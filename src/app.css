@@ -1,0 +1,39 @@
+:root {
+	--color-bg: #0a0a0f;
+	--color-surface: #12121a;
+	--color-primary: #6366f1;
+	--color-primary-light: #818cf8;
+	--color-text: #e2e8f0;
+	--color-text-muted: #94a3b8;
+	--color-accent: #22d3ee;
+	--font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+	--font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+*,
+*::before,
+*::after {
+	margin: 0;
+	padding: 0;
+	box-sizing: border-box;
+}
+
+html {
+	font-family: var(--font-sans);
+	background: var(--color-bg);
+	color: var(--color-text);
+	-webkit-font-smoothing: antialiased;
+}
+
+body {
+	min-height: 100vh;
+}
+
+a {
+	color: var(--color-primary-light);
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}

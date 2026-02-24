@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build
+.svelte-kit/
+build/
+
+# Environment
+.env
+.env.local
+.env.production
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+coverage/
+playwright-report/
+test-results/
