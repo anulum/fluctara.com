@@ -1,0 +1,36 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { auth } from '$lib/stores/auth.svelte';
+	import AppShell from '$lib/components/layout/AppShell.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+
+	let { children } = $props();
+	let checking = $state(true);
+
+	$effect(() => {
+		auth.init();
+		if (!auth.isAuthenticated) {
+			goto('/login');
+		}
+		checking = false;
+	});
+</script>
+
+{#if checking}
+	<div class="loading">
+		<Spinner size={32} />
+	</div>
+{:else if auth.isAuthenticated}
+	<AppShell>
+		{@render children()}
+	</AppShell>
+{/if}
+
+<style>
+	.loading {
+		min-height: 100vh;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+</style>

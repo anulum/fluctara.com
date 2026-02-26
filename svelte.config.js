@@ -8,9 +8,9 @@ const config = {
 		adapter: adapter({
 			pages: 'build',
 			assets: 'build',
-			fallback: undefined,
-			precompress: false,
-			strict: true
+			fallback: '200.html',
+			precompress: true,
+			strict: false
 		})
 	}
 };
