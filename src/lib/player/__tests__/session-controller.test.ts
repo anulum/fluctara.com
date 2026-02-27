@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('$lib/audio/controller', () => ({
+	audioController: {
+		playWav: vi.fn().mockResolvedValue(undefined),
+		pause: vi.fn(),
+		resume: vi.fn(),
+		stop: vi.fn(),
+		isPlaying: false
+	}
+}));
+
+vi.mock('$lib/api/endpoints', () => ({
+	entrainmentApi: {
+		start: vi.fn().mockResolvedValue({}),
+	},
+	audioApi: {
+		binaural: vi.fn().mockResolvedValue(new Blob(['audio']))
+	},
+	sessionsApi: {
+		create: vi.fn().mockResolvedValue({ id: 'session-1' }),
+		update: vi.fn().mockResolvedValue({})
+	}
+}));
+
+vi.mock('$lib/api/ws', () => {
+	class MockWsChannel {
+		connect = vi.fn();
+		close = vi.fn();
+		send = vi.fn();
+		onmessage = vi.fn().mockReturnValue(() => {});
+		constructor(_path: string) {}
+	}
+	return { WsChannel: MockWsChannel };
+});
+
+vi.mock('$lib/stores/toast.svelte', () => ({
+	addToast: vi.fn()
+}));
+
+vi.mock('$lib/stores/session.svelte', () => {
+	let state = {
+		playbackState: 'idle' as string,
+		elapsed: 0,
+		evsScore: 0,
+		evsVerified: false,
+		protocol: null as any,
+		phase: null as any,
+		latestEvs: null as any
+	};
+	return {
+		session: {
+			get playbackState() { return state.playbackState; },
+			set playbackState(v: string) { state.playbackState = v; },
+			get elapsed() { return state.elapsed; },
+			set elapsed(v: number) { state.elapsed = v; },
+			get evsScore() { return state.evsScore; },
+			set evsScore(v: number) { state.evsScore = v; },
+			get evsVerified() { return state.evsVerified; },
+			set evsVerified(v: boolean) { state.evsVerified = v; },
+			get protocol() { return state.protocol; },
+			set protocol(v: any) { state.protocol = v; },
+			get phase() { return state.phase; },
+			set phase(v: any) { state.phase = v; },
+			get latestEvs() { return state.latestEvs; },
+			set latestEvs(v: any) { state.latestEvs = v; },
+			reset() {
+				state.playbackState = 'idle';
+				state.elapsed = 0;
+				state.evsScore = 0;
+				state.evsVerified = false;
+				state.protocol = null;
+				state.phase = null;
+				state.latestEvs = null;
+			}
+		}
+	};
+});
+
+import { startSession, pauseSession, stopSession } from '../session-controller.svelte';
+import { session } from '$lib/stores/session.svelte';
+import { audioController } from '$lib/audio/controller';
+import { addToast } from '$lib/stores/toast.svelte';
+import { entrainmentApi } from '$lib/api/endpoints';
+
+const mockProtocol = {
+	id: 'p1',
+	name: 'Focus',
+	category: 'focus',
+	description: 'Deep focus',
+	duration_s: 1800,
+	phases: [{ name: 'Alpha', duration_s: 600, target_hz: 10, intensity: 0.8 }]
+};
+
+describe('session-controller', () => {
+	beforeEach(() => {
+		session.reset();
+		vi.mocked(audioController.playWav).mockClear();
+		vi.mocked(audioController.stop).mockClear();
+		vi.mocked(audioController.pause).mockClear();
+		vi.mocked(entrainmentApi.start).mockResolvedValue({} as any);
+	});
+
+	it('startSession transitions to playing on success', async () => {
+		await startSession(mockProtocol);
+		expect(session.playbackState).toBe('playing');
+	});
+
+	it('startSession calls entrainmentApi.start and audioController.playWav', async () => {
+		await startSession(mockProtocol);
+		expect(entrainmentApi.start).toHaveBeenCalledWith('p1');
+		expect(audioController.playWav).toHaveBeenCalled();
+	});
+
+	it('pauseSession stops audio + timer', async () => {
+		await startSession(mockProtocol);
+		pauseSession();
+		expect(audioController.pause).toHaveBeenCalled();
+		expect(session.playbackState).toBe('paused');
+	});
+
+	it('stopSession cleans up', async () => {
+		await startSession(mockProtocol);
+		await stopSession();
+		expect(audioController.stop).toHaveBeenCalled();
+		expect(session.playbackState).toBe('stopped');
+	});
+
+	it('error on start falls back to idle', async () => {
+		vi.mocked(entrainmentApi.start).mockRejectedValueOnce(new Error('fail'));
+		await startSession(mockProtocol);
+		expect(session.playbackState).toBe('idle');
+		expect(addToast).toHaveBeenCalledWith('Failed to start session', 'error');
+	});
+});
