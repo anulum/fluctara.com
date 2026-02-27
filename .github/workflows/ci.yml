@@ -19,6 +19,8 @@ jobs:
 
       - run: npm ci
 
+      - run: npx svelte-kit sync
+
       - run: npx svelte-check --tsconfig ./tsconfig.json
 
       - run: npm run build
