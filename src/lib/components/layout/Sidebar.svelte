@@ -1,26 +1,53 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 
+	let open = $state(false);
+
 	const links = [
 		{ href: '/app', label: 'Dashboard', icon: '&#9632;' },
 		{ href: '/app/player', label: 'Player', icon: '&#9654;' },
 		{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
+		{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;' },
+		{ href: '/app/billing', label: 'Billing', icon: '&#9733;' },
 		{ href: '/app/settings', label: 'Settings', icon: '&#9881;' }
 	];
+
+	function close() {
+		open = false;
+	}
 </script>
 
-<aside class="sidebar">
-	<a href="/" class="brand">Fluctara</a>
+<!-- Mobile hamburger -->
+<button
+	class="hamburger"
+	onclick={() => (open = !open)}
+	aria-label="Toggle navigation"
+	aria-expanded={open}
+>
+	<span class="bar"></span>
+	<span class="bar"></span>
+	<span class="bar"></span>
+</button>
 
-	<nav>
+<!-- Backdrop -->
+{#if open}
+	<div class="backdrop" onclick={close} role="presentation"></div>
+{/if}
+
+<aside class="sidebar" class:open aria-label="Main navigation" role="navigation">
+	<a href="/" class="brand" onclick={close}>Fluctara</a>
+
+	<nav aria-label="App sections">
 		{#each links as link}
 			<a
 				href={link.href}
 				class="nav-item"
 				class:active={$page.url.pathname === link.href ||
 					(link.href !== '/app' && $page.url.pathname.startsWith(link.href))}
+				onclick={close}
+				aria-current={$page.url.pathname === link.href ? 'page' : undefined}
 			>
-				<span class="icon">{@html link.icon}</span>
+				<span class="icon" aria-hidden="true">{@html link.icon}</span>
 				{link.label}
 			</a>
 		{/each}
@@ -41,6 +68,7 @@
 		padding: 1.25rem 0.75rem;
 		gap: 2rem;
 		z-index: 50;
+		transition: transform var(--transition-base);
 	}
 
 	.brand {
@@ -87,5 +115,53 @@
 		width: 1.25rem;
 		text-align: center;
 		font-size: 0.875rem;
+	}
+
+	.hamburger {
+		display: none;
+		position: fixed;
+		top: 0.75rem;
+		left: 0.75rem;
+		z-index: 60;
+		background: var(--bg-card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		padding: 0.5rem;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.bar {
+		display: block;
+		width: 18px;
+		height: 2px;
+		background: var(--text-primary);
+		border-radius: 1px;
+	}
+
+	.backdrop {
+		display: none;
+	}
+
+	@media (max-width: 768px) {
+		.sidebar {
+			transform: translateX(-100%);
+		}
+
+		.sidebar.open {
+			transform: translateX(0);
+		}
+
+		.hamburger {
+			display: flex;
+		}
+
+		.backdrop {
+			display: block;
+			position: fixed;
+			inset: 0;
+			background: rgba(0, 0, 0, 0.5);
+			z-index: 40;
+		}
 	}
 </style>

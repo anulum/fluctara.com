@@ -1,4 +1,6 @@
+/* ---- Dark theme (default) ---- */
 :root {
+	color-scheme: dark light;
 	--bg-primary: #0a0e1a;
 	--bg-secondary: #0f1424;
 	--bg-card: #141a2e;
@@ -31,8 +33,62 @@
 
 	--transition-fast: 150ms ease;
 	--transition-base: 250ms ease;
+
+	--sidebar-w: 220px;
 }
 
+/* ---- Light theme ---- */
+:root[data-theme='light'] {
+	color-scheme: light;
+	--bg-primary: #f8f9fb;
+	--bg-secondary: #ffffff;
+	--bg-card: #ffffff;
+	--bg-card-hover: #f1f4f9;
+	--bg-input: #f0f2f6;
+	--border: #d8dde6;
+	--border-focus: #0099cc44;
+
+	--accent-cyan: #0891b2;
+	--accent-purple: #7c3aed;
+	--accent-green: #059669;
+	--accent-red: #dc2626;
+	--accent-amber: #d97706;
+
+	--text-primary: #111827;
+	--text-secondary: #4b5563;
+	--text-muted: #9ca3af;
+
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+	--shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+	--shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.1);
+}
+
+/* Auto-detect OS preference when no explicit toggle */
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]) {
+		color-scheme: light;
+		--bg-primary: #f8f9fb;
+		--bg-secondary: #ffffff;
+		--bg-card: #ffffff;
+		--bg-card-hover: #f1f4f9;
+		--bg-input: #f0f2f6;
+		--border: #d8dde6;
+		--border-focus: #0099cc44;
+		--accent-cyan: #0891b2;
+		--accent-purple: #7c3aed;
+		--accent-green: #059669;
+		--accent-red: #dc2626;
+		--accent-amber: #d97706;
+		--text-primary: #111827;
+		--text-secondary: #4b5563;
+		--text-muted: #9ca3af;
+		--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+		--shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+		--shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.1);
+	}
+}
+
+/* ---- Reset ---- */
 *,
 *::before,
 *::after {
@@ -72,6 +128,7 @@ input, select, textarea {
 	color: inherit;
 }
 
+/* ---- Accessibility ---- */
 :focus-visible {
 	outline: 2px solid var(--accent-cyan);
 	outline-offset: 2px;
@@ -80,4 +137,65 @@ input, select, textarea {
 ::selection {
 	background: var(--accent-purple);
 	color: var(--text-primary);
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border-width: 0;
+}
+
+.skip-link {
+	position: absolute;
+	top: -40px;
+	left: 0;
+	padding: 0.5rem 1rem;
+	background: var(--accent-cyan);
+	color: var(--bg-primary);
+	font-weight: 600;
+	z-index: 100;
+	transition: top var(--transition-fast);
+}
+
+.skip-link:focus {
+	top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+/* ---- Mobile responsive ---- */
+@media (max-width: 768px) {
+	:root {
+		--sidebar-w: 0px;
+	}
+}
+
+@media (max-width: 480px) {
+	html {
+		font-size: 13px;
+	}
+}
+
+/* ---- Print ---- */
+@media print {
+	nav, .sidebar, header, button, .skip-link { display: none !important; }
+	:root {
+		--bg-primary: white;
+		--bg-card: white;
+		--text-primary: black;
+		--text-secondary: #333;
+		--border: #ccc;
+	}
 }

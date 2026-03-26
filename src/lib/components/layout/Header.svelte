@@ -1,6 +1,26 @@
 <script lang="ts">
 	import { auth } from '$lib/stores/auth.svelte';
 	import { goto } from '$app/navigation';
+	import { browser } from '$app/environment';
+
+	let theme = $state<'dark' | 'light'>('dark');
+
+	$effect(() => {
+		if (!browser) return;
+		const saved = localStorage.getItem('fluctara_theme');
+		if (saved === 'light' || saved === 'dark') {
+			theme = saved;
+		} else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
+			theme = 'light';
+		}
+		document.documentElement.setAttribute('data-theme', theme);
+	});
+
+	function toggleTheme() {
+		theme = theme === 'dark' ? 'light' : 'dark';
+		document.documentElement.setAttribute('data-theme', theme);
+		localStorage.setItem('fluctara_theme', theme);
+	}
 
 	function logout() {
 		auth.logout();
@@ -11,6 +31,18 @@
 <header class="header">
 	<div class="spacer"></div>
 	<div class="user-area">
+		<button
+			class="theme-toggle"
+			onclick={toggleTheme}
+			aria-label="Switch to {theme === 'dark' ? 'light' : 'dark'} theme"
+			title="Toggle theme"
+		>
+			{#if theme === 'dark'}
+				<span aria-hidden="true">&#9788;</span>
+			{:else}
+				<span aria-hidden="true">&#9790;</span>
+			{/if}
+		</button>
 		{#if auth.user}
 			<span class="name">{auth.user.display_name}</span>
 		{/if}
@@ -42,6 +74,22 @@
 		color: var(--text-secondary);
 	}
 
+	.theme-toggle {
+		background: none;
+		border: 1px solid var(--border);
+		color: var(--text-secondary);
+		padding: 0.3rem 0.5rem;
+		border-radius: var(--radius-md);
+		font-size: 1rem;
+		line-height: 1;
+		transition: all var(--transition-fast);
+	}
+
+	.theme-toggle:hover {
+		border-color: var(--accent-amber);
+		color: var(--accent-amber);
+	}
+
 	.logout {
 		background: none;
 		border: 1px solid var(--border);
@@ -55,5 +103,11 @@
 	.logout:hover {
 		border-color: var(--accent-red);
 		color: var(--accent-red);
+	}
+
+	@media (max-width: 768px) {
+		.header {
+			padding-left: 3.5rem;
+		}
 	}
 </style>
