@@ -15,16 +15,8 @@ export interface Protocol {
 	id: string;
 	name: string;
 	category: string;
-	description: string;
 	duration_s: number;
-	phases: ProtocolPhase[];
-}
-
-export interface ProtocolPhase {
-	name: string;
-	duration_s: number;
-	target_hz: number;
-	intensity: number;
+	phase_count: number;
 }
 
 export interface BrainwaveBand {

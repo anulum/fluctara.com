@@ -19,10 +19,9 @@ export async function startSession(protocol: Protocol) {
 	try {
 		await entrainmentApi.start(protocol.id);
 
-		const phase = protocol.phases[0];
 		audioBlob = await audioApi.binaural({
 			carrier_hz: 400,
-			beat_hz: phase.target_hz,
+			beat_hz: 10,
 			duration_s: protocol.duration_s,
 			amplitude: 0.8
 		});

@@ -87,9 +87,8 @@ const mockProtocol = {
 	id: 'p1',
 	name: 'Focus',
 	category: 'focus',
-	description: 'Deep focus',
 	duration_s: 1800,
-	phases: [{ name: 'Alpha', duration_s: 600, target_hz: 10, intensity: 0.8 }]
+	phase_count: 3
 };
 
 describe('session-controller', () => {

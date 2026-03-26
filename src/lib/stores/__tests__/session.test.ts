@@ -45,7 +45,7 @@ describe('session store', () => {
 		session.elapsed = 42;
 		session.evsScore = 0.9;
 		session.evsVerified = true;
-		session.protocol = { id: 'p1', name: 'Test', category: 'focus', description: '', duration_s: 300, phases: [] };
+		session.protocol = { id: 'p1', name: 'Test', category: 'focus', duration_s: 300, phase_count: 0 };
 		session.phase = { state: 'active', progress: 0.5, protocol_id: 'p1', phase_name: 'a', target_hz: 10, intensity: 0.8, elapsed_s: 10 };
 
 		session.reset();

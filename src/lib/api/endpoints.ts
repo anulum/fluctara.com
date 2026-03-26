@@ -25,18 +25,30 @@ export const authApi = {
 		api.post<AuthTokens>('/api/v1/auth/login', { email, password }),
 	me: () => api.get<User>('/api/v1/auth/me'),
 	updatePreferences: (prefs: Record<string, unknown>) =>
-		api.patch<User>('/api/v1/auth/preferences', prefs)
+		api.patch<{ preferences: Record<string, unknown> }>('/api/v1/auth/preferences', {
+			preferences: prefs
+		})
 };
 
 export const entrainmentApi = {
-	protocols: () => api.get<Protocol[]>('/api/v1/entrainment/protocols'),
-	bands: () => api.get<BrainwaveBand[]>('/api/v1/entrainment/bands'),
-	start: (protocol_id: string) => api.post<EntrainmentSnapshot>('/api/v1/entrainment/start', { protocol_id }),
-	tick: (dt_s: number) => api.post<EntrainmentSnapshot>('/api/v1/entrainment/tick', { dt_s }),
-	snapshot: () => api.get<EntrainmentSnapshot>('/api/v1/entrainment/snapshot'),
-	pause: () => api.post<void>('/api/v1/entrainment/pause'),
-	resume: () => api.post<void>('/api/v1/entrainment/resume'),
-	stop: () => api.post<void>('/api/v1/entrainment/stop')
+	protocols: () =>
+		api
+			.get<{ protocols: Protocol[] }>('/api/v1/entrainment/protocols')
+			.then((r) => r.protocols),
+	bands: () =>
+		api.get<{ bands: BrainwaveBand[] }>('/api/v1/entrainment/bands').then((r) => r.bands),
+	start: (protocol_id: string, session_id = 'default') =>
+		api.post<EntrainmentSnapshot>('/api/v1/entrainment/start', { protocol_id, session_id }),
+	tick: (dt_s: number, session_id = 'default') =>
+		api.post<EntrainmentSnapshot>('/api/v1/entrainment/tick', { session_id, dt_s }),
+	snapshot: (session_id = 'default') =>
+		api.get<EntrainmentSnapshot>(`/api/v1/entrainment/snapshot/${session_id}`),
+	pause: (session_id = 'default') =>
+		api.post<void>(`/api/v1/entrainment/pause/${session_id}`),
+	resume: (session_id = 'default') =>
+		api.post<void>(`/api/v1/entrainment/resume/${session_id}`),
+	stop: (session_id = 'default') =>
+		api.post<void>(`/api/v1/entrainment/stop/${session_id}`)
 };
 
 export const evsApi = {
@@ -54,7 +66,8 @@ export const sessionsApi = {
 	get: (id: string) => api.get<Session>(`/api/v1/sessions/${id}`),
 	create: (protocol_id: string, state: Record<string, unknown> = {}) =>
 		api.post<Session>('/api/v1/sessions', { protocol_id, state }),
-	update: (id: string, data: Partial<Session>) => api.patch<Session>(`/api/v1/sessions/${id}`, data),
+	update: (id: string, data: Partial<Session>) =>
+		api.patch<Session>(`/api/v1/sessions/${id}`, data),
 	delete: (id: string) => api.delete<void>(`/api/v1/sessions/${id}`)
 };
 
