@@ -9,7 +9,10 @@
 		{ href: '/app/calibration', label: 'Calibration', icon: '&#8982;' },
 		{ href: '/app/player', label: 'Player', icon: '&#9654;' },
 		{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
+		{ href: '/app/protocols', label: 'Protocols', icon: '&#9836;' },
+		{ href: '/app/analytics', label: 'Analytics', icon: '&#9652;' },
 		{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;' },
+		{ href: '/app/scpn', label: 'SCPN Explorer', icon: '&#10026;' },
 		{ href: '/app/billing', label: 'Billing', icon: '&#9733;' },
 		{ href: '/app/settings', label: 'Settings', icon: '&#9881;' }
 	];

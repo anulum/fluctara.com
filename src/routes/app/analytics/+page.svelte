@@ -1,0 +1,199 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import type { Session } from '$lib/types/api';
+	import { sessionsApi } from '$lib/api/endpoints';
+	import Card from '$lib/components/ui/Card.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import type { DataPoint } from '$lib/types/charts';
+	import type { BarData } from '$lib/types/charts';
+	import LineChart from '$lib/components/charts/LineChart.svelte';
+	import BarChart from '$lib/components/charts/BarChart.svelte';
+	import StatCard from '$lib/components/dashboard/StatCard.svelte';
+
+	let sessions = $state<Session[]>([]);
+	let loading = $state(true);
+
+	onMount(async () => {
+		try {
+			sessions = await sessionsApi.list(100);
+		} catch { /* API unavailable */ }
+		loading = false;
+	});
+
+	function computeEvsData(): DataPoint[] {
+		return sessions
+			.filter((s) => s.evs_avg != null)
+			.slice(-20)
+			.map((s) => ({
+				label: new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+				value: s.evs_avg!
+			}));
+	}
+
+	function computeDurationData(): DataPoint[] {
+		return sessions
+			.slice(-20)
+			.map((s) => ({
+				label: new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+				value: Math.round(s.duration_s / 60)
+			}));
+	}
+
+	function computeProtocolCounts(): BarData[] {
+		const counts: Record<string, number> = {};
+		for (const s of sessions) {
+			const p = s.protocol_id ?? 'unknown';
+			counts[p] = (counts[p] || 0) + 1;
+		}
+		return Object.entries(counts)
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, 8)
+			.map(([label, value]) => ({ label, value }));
+	}
+
+	function computeWeekdayCounts(): BarData[] {
+		const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+		const counts = new Array(7).fill(0);
+		for (const s of sessions) {
+			counts[new Date(s.created_at).getDay()]++;
+		}
+		return days.map((d, i) => ({ label: d, value: counts[i] }));
+	}
+
+	let evsData = $derived(computeEvsData());
+	let durationData = $derived(computeDurationData());
+	let protocolCounts = $derived(computeProtocolCounts());
+	let weekdayCounts = $derived(computeWeekdayCounts());
+
+	let totalMinutes = $derived(Math.round(sessions.reduce((a, s) => a + s.duration_s, 0) / 60));
+	function computeAvgEvs(): number | null {
+		const scored = sessions.filter((s) => s.evs_avg != null);
+		if (!scored.length) return null;
+		return scored.reduce((a, s) => a + s.evs_avg!, 0) / scored.length;
+	}
+	function computeBestEvs(): number | null {
+		const peaks = sessions.filter((s) => s.evs_peak != null).map((s) => s.evs_peak!);
+		return peaks.length ? Math.max(...peaks) : null;
+	}
+	function computeAvgDuration(): number {
+		if (!sessions.length) return 0;
+		return Math.round(sessions.reduce((a, s) => a + s.duration_s, 0) / sessions.length / 60);
+	}
+
+	let avgEvs = $derived(computeAvgEvs());
+	let bestEvs = $derived(computeBestEvs());
+	let avgDuration = $derived(computeAvgDuration());
+</script>
+
+<svelte:head>
+	<title>Analytics — Fluctara</title>
+</svelte:head>
+
+<div class="page">
+	<h2>Analytics</h2>
+	<p class="subtitle">Session performance and trends</p>
+
+	{#if loading}
+		<div class="center"><Spinner /></div>
+	{:else if sessions.length === 0}
+		<Card>
+			<div class="empty">
+				<p>No session data yet. Complete a session to see your analytics.</p>
+			</div>
+		</Card>
+	{:else}
+		<section class="stats" aria-label="Summary statistics">
+			<StatCard label="Sessions" value={sessions.length} />
+			<StatCard label="Total Time" value="{totalMinutes} min" />
+			<StatCard label="Avg EVS" value={avgEvs != null ? avgEvs!.toFixed(0) : '—'} sub="out of 100" />
+			<StatCard label="Best EVS" value={bestEvs != null ? bestEvs!.toFixed(0) : '—'} />
+			<StatCard label="Avg Duration" value="{avgDuration} min" />
+		</section>
+
+		<div class="charts-grid">
+			<Card>
+				<div class="chart-panel">
+					<h3>EVS Trend</h3>
+					{#if evsData.length >= 2}
+						<LineChart data={evsData} color="var(--accent-cyan)" yLabel="EVS" />
+					{:else}
+						<p class="no-data">Need at least 2 scored sessions for trend.</p>
+					{/if}
+				</div>
+			</Card>
+
+			<Card>
+				<div class="chart-panel">
+					<h3>Session Duration</h3>
+					{#if durationData.length >= 2}
+						<LineChart data={durationData} color="var(--accent-purple)" yLabel="min" />
+					{:else}
+						<p class="no-data">Need at least 2 sessions for trend.</p>
+					{/if}
+				</div>
+			</Card>
+
+			<Card>
+				<div class="chart-panel">
+					<h3>Protocols Used</h3>
+					{#if protocolCounts.length > 0}
+						<BarChart data={protocolCounts} defaultColor="var(--accent-cyan)" />
+					{:else}
+						<p class="no-data">No protocol data.</p>
+					{/if}
+				</div>
+			</Card>
+
+			<Card>
+				<div class="chart-panel">
+					<h3>Sessions by Day</h3>
+					<BarChart data={weekdayCounts} defaultColor="var(--accent-purple)" />
+				</div>
+			</Card>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.page { max-width: 960px; }
+
+	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
+	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	h3 { font-size: 0.9375rem; font-weight: 600; margin-bottom: 0.75rem; }
+
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+		gap: 0.75rem;
+		margin-bottom: 1.5rem;
+	}
+
+	.charts-grid {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 1rem;
+	}
+
+	.chart-panel { padding: 1.25rem; }
+
+	.empty {
+		padding: 3rem;
+		text-align: center;
+		color: var(--text-muted);
+		font-size: 0.875rem;
+	}
+
+	.no-data {
+		color: var(--text-muted);
+		font-size: 0.8125rem;
+		text-align: center;
+		padding: 2rem 0;
+	}
+
+	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	@media (max-width: 768px) {
+		.charts-grid { grid-template-columns: 1fr; }
+		.stats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+	}
+</style>
