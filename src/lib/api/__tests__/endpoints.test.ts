@@ -11,7 +11,10 @@ vi.mock('../client', () => ({
 }));
 
 import { api, fetchBlob } from '../client';
-import { healthApi, authApi, entrainmentApi, evsApi, sessionsApi, audioApi, scpnApi } from '../endpoints';
+import {
+	healthApi, authApi, entrainmentApi, evsApi, sessionsApi, audioApi, scpnApi,
+	onboardingApi, membershipApi, biometricsApi
+} from '../endpoints';
 
 describe('endpoints', () => {
 	beforeEach(() => {
@@ -51,9 +54,11 @@ describe('endpoints', () => {
 		expect(api.get).toHaveBeenCalledWith('/api/v1/entrainment/protocols');
 	});
 
-	it('entrainmentApi.start sends protocol_id', async () => {
+	it('entrainmentApi.start sends protocol_id and session_id', async () => {
 		await entrainmentApi.start('proto-1');
-		expect(api.post).toHaveBeenCalledWith('/api/v1/entrainment/start', { protocol_id: 'proto-1' });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/entrainment/start', {
+			protocol_id: 'proto-1', session_id: 'default'
+		});
 	});
 
 	it('sessionsApi.list passes limit param', async () => {
@@ -70,5 +75,94 @@ describe('endpoints', () => {
 		const params = { carrier_hz: 400, beat_hz: 10, duration_s: 300, amplitude: 0.8 };
 		await audioApi.binaural(params);
 		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/audio/binaural', params);
+	});
+
+	// --- Onboarding API ---
+
+	it('onboardingApi.goals calls GET /api/v1/onboarding/goals', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ goals: { relax: {} } });
+		const result = await onboardingApi.goals();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/onboarding/goals');
+		expect(result).toEqual({ relax: {} });
+	});
+
+	it('onboardingApi.contraindications calls GET /api/v1/onboarding/contraindications', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ contraindications: ['epilepsy'] });
+		const result = await onboardingApi.contraindications();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/onboarding/contraindications');
+		expect(result).toEqual(['epilepsy']);
+	});
+
+	it('onboardingApi.experienceLevels calls GET /api/v1/onboarding/experience-levels', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ levels: ['beginner', 'advanced'] });
+		const result = await onboardingApi.experienceLevels();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/onboarding/experience-levels');
+		expect(result).toEqual(['beginner', 'advanced']);
+	});
+
+	it('onboardingApi.process sends POST with full payload', async () => {
+		const payload = {
+			user_id: 'u1',
+			goals: ['relax'],
+			experience: 'beginner',
+			contraindications: [],
+			uses_headphones: true,
+			accepts_terms: true,
+			age: 30
+		};
+		await onboardingApi.process(payload);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/onboarding/process', payload);
+	});
+
+	// --- Membership API ---
+
+	it('membershipApi.tiers calls GET /api/v1/membership/tiers', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ tiers: { FREE: {} } });
+		const result = await membershipApi.tiers();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/membership/tiers');
+		expect(result).toEqual({ FREE: {} });
+	});
+
+	it('membershipApi.limits calls GET with tier param', async () => {
+		await membershipApi.limits('PREMIUM');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/membership/limits/PREMIUM');
+	});
+
+	it('membershipApi.checkFeature calls GET with feature and tier', async () => {
+		await membershipApi.checkFeature('clinical_protocols', 'PRO');
+		expect(api.get).toHaveBeenCalledWith(
+			'/api/v1/membership/check/feature/clinical_protocols?tier=PRO'
+		);
+	});
+
+	it('membershipApi.gates calls GET /api/v1/membership/gates', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ gates: {} });
+		const result = await membershipApi.gates();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/membership/gates');
+		expect(result).toEqual({});
+	});
+
+	// --- Biometrics API ---
+
+	it('biometricsApi.addHrv sends POST with rr_ms', async () => {
+		await biometricsApi.addHrv(812.5);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/biometrics/hrv/add', { rr_ms: 812.5 });
+	});
+
+	it('biometricsApi.analyzeHrv calls GET /api/v1/biometrics/hrv/analyze', async () => {
+		await biometricsApi.analyzeHrv();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/biometrics/hrv/analyze');
+	});
+
+	it('biometricsApi.eegBandPowers sends signal array', async () => {
+		const signal = [0.1, -0.2, 0.3];
+		await biometricsApi.eegBandPowers(signal);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/biometrics/eeg/band_powers', { signal });
+	});
+
+	it('biometricsApi.eegPeakFrequency sends signal array', async () => {
+		const signal = [0.5, -0.1, 0.4];
+		await biometricsApi.eegPeakFrequency(signal);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/biometrics/eeg/peak_frequency', { signal });
 	});
 });
