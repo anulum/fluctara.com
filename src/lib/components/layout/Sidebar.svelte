@@ -5,6 +5,8 @@
 
 	const links = [
 		{ href: '/app', label: 'Dashboard', icon: '&#9632;' },
+		{ href: '/app/onboarding', label: 'Get Started', icon: '&#9998;' },
+		{ href: '/app/calibration', label: 'Calibration', icon: '&#8982;' },
 		{ href: '/app/player', label: 'Player', icon: '&#9654;' },
 		{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
 		{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;' },

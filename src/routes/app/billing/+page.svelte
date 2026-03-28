@@ -1,6 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { membershipApi } from '$lib/api/endpoints';
+	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	interface Plan {
 		id: string;
@@ -12,7 +16,7 @@
 		accent: string;
 	}
 
-	const plans: Plan[] = [
+	let plans = $state<Plan[]>([
 		{
 			id: 'free',
 			name: 'Free',
@@ -53,7 +57,48 @@
 			current: false,
 			accent: 'var(--accent-purple)'
 		}
-	];
+	]);
+
+	let loading = $state(true);
+	let upgrading = $state<string | null>(null);
+
+	onMount(async () => {
+		try {
+			const tiers = await membershipApi.tiers();
+			if (tiers && Object.keys(tiers).length > 0) {
+				// Enrich plans with backend tier data if available
+				for (const plan of plans) {
+					const tierKey = plan.id.toUpperCase();
+					if (tiers[tierKey]) {
+						const limits = await membershipApi.limits(tierKey);
+						if (limits && typeof limits.sessions_per_week === 'number') {
+							plan.features[0] = limits.sessions_per_week >= 999
+								? 'Unlimited sessions'
+								: `${limits.sessions_per_week} sessions/week`;
+						}
+					}
+				}
+			}
+		} catch {
+			/* API unavailable — use defaults */
+		}
+		loading = false;
+	});
+
+	async function handleUpgrade(planId: string) {
+		upgrading = planId;
+		try {
+			const allowed = await membershipApi.checkFeature('upgrade', planId.toUpperCase());
+			if (allowed.allowed) {
+				addToast(`Upgrade to ${planId} initiated. Payment integration coming soon.`, 'info');
+			} else {
+				addToast('Upgrade not available for this tier.', 'warning');
+			}
+		} catch {
+			addToast('Payment integration coming soon.', 'info');
+		}
+		upgrading = null;
+	}
 </script>
 
 <svelte:head>
@@ -63,6 +108,10 @@
 <div class="page">
 	<h2>Billing & Subscription</h2>
 	<p class="subtitle">Manage your plan and payment method</p>
+
+	{#if loading}
+		<div class="center"><Spinner /></div>
+	{/if}
 
 	<section class="plans" aria-label="Subscription plans">
 		{#each plans as plan}
@@ -87,8 +136,12 @@
 						{#if plan.current}
 							<Button variant="secondary" disabled>Current plan</Button>
 						{:else}
-							<Button variant={plan.id === 'pro' ? 'primary' : 'secondary'}>
-								Upgrade to {plan.name}
+							<Button
+								variant={plan.id === 'pro' ? 'primary' : 'secondary'}
+								loading={upgrading === plan.id}
+								onclick={() => handleUpgrade(plan.id)}
+							>
+								{upgrading === plan.id ? 'Processing…' : `Upgrade to ${plan.name}`}
 							</Button>
 						{/if}
 					</div>

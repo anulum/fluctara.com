@@ -81,3 +81,44 @@ export const scpnApi = {
 	state: () => api.get<SCPNState>('/api/v1/scpn/state'),
 	audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio')
 };
+
+export const onboardingApi = {
+	goals: () =>
+		api.get<{ goals: Record<string, unknown> }>('/api/v1/onboarding/goals').then((r) => r.goals),
+	contraindications: () =>
+		api
+			.get<{ contraindications: string[] }>('/api/v1/onboarding/contraindications')
+			.then((r) => r.contraindications),
+	experienceLevels: () =>
+		api.get<{ levels: string[] }>('/api/v1/onboarding/experience-levels').then((r) => r.levels),
+	process: (data: {
+		user_id: string;
+		goals: string[];
+		experience: string;
+		contraindications: string[];
+		uses_headphones: boolean;
+		accepts_terms: boolean;
+		age: number | null;
+	}) => api.post<Record<string, unknown>>('/api/v1/onboarding/process', data)
+};
+
+export const membershipApi = {
+	tiers: () =>
+		api.get<{ tiers: Record<string, unknown> }>('/api/v1/membership/tiers').then((r) => r.tiers),
+	limits: (tier: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/membership/limits/${tier}`),
+	checkFeature: (feature: string, tier = 'FREE') =>
+		api.get<{ allowed: boolean }>(`/api/v1/membership/check/feature/${feature}?tier=${tier}`),
+	gates: () =>
+		api.get<{ gates: Record<string, unknown> }>('/api/v1/membership/gates').then((r) => r.gates)
+};
+
+export const biometricsApi = {
+	addHrv: (rr_ms: number) =>
+		api.post<{ buffer_len: number }>('/api/v1/biometrics/hrv/add', { rr_ms }),
+	analyzeHrv: () => api.get<Record<string, unknown>>('/api/v1/biometrics/hrv/analyze'),
+	eegBandPowers: (signal: number[]) =>
+		api.post<Record<string, number>>('/api/v1/biometrics/eeg/band_powers', { signal }),
+	eegPeakFrequency: (signal: number[]) =>
+		api.post<{ peak_hz: number }>('/api/v1/biometrics/eeg/peak_frequency', { signal })
+};

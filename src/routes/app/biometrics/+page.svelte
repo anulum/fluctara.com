@@ -1,15 +1,65 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import type { Session } from '$lib/types/api';
+	import { biometricsApi, sessionsApi } from '$lib/api/endpoints';
 	import Card from '$lib/components/ui/Card.svelte';
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	const bands = [
-		{ name: 'Delta', value: 12.4, color: '#6366f1' },
-		{ name: 'Theta', value: 18.7, color: '#8b5cf6' },
-		{ name: 'Alpha', value: 25.1, color: '#3b82f6' },
-		{ name: 'Beta', value: 14.3, color: '#f59e0b' },
-		{ name: 'Gamma', value: 8.2, color: '#ef4444' }
-	];
+	let loading = $state(true);
+	let hrvData = $state<Record<string, unknown> | null>(null);
+	let sessions = $state<Session[]>([]);
+	let bands = $state([
+		{ name: 'Delta', value: 0, color: '#6366f1' },
+		{ name: 'Theta', value: 0, color: '#8b5cf6' },
+		{ name: 'Alpha', value: 0, color: '#3b82f6' },
+		{ name: 'Beta', value: 0, color: '#f59e0b' },
+		{ name: 'Gamma', value: 0, color: '#ef4444' }
+	]);
+
+	let avgEvs = $derived(() => {
+		const scored = sessions.filter((s) => s.evs_avg != null);
+		if (!scored.length) return null;
+		return scored.reduce((a, s) => a + s.evs_avg!, 0) / scored.length;
+	});
+
+	let totalSessions = $derived(sessions.length);
+
+	let rmssd = $derived(
+		hrvData && typeof hrvData.rmssd === 'number' ? hrvData.rmssd : null
+	);
+	let sdnn = $derived(
+		hrvData && typeof hrvData.sdnn === 'number' ? hrvData.sdnn : null
+	);
+	let meanHr = $derived(
+		hrvData && typeof hrvData.mean_hr === 'number' ? hrvData.mean_hr : null
+	);
+	let lfHf = $derived(
+		hrvData && typeof hrvData.lf_hf_ratio === 'number' ? hrvData.lf_hf_ratio : null
+	);
+
+	function statusFor(val: number | null, low: number, high: number): 'good' | 'neutral' | 'warn' | 'alert' {
+		if (val == null) return 'neutral';
+		if (val >= low && val <= high) return 'good';
+		return 'neutral';
+	}
+
+	onMount(async () => {
+		const results = await Promise.allSettled([
+			biometricsApi.analyzeHrv(),
+			sessionsApi.list(50)
+		]);
+
+		if (results[0].status === 'fulfilled') {
+			hrvData = results[0].value;
+		}
+		if (results[1].status === 'fulfilled') {
+			sessions = results[1].value;
+		}
+
+		loading = false;
+	});
 </script>
 
 <svelte:head>
@@ -18,60 +68,109 @@
 
 <div class="page">
 	<h2>Biometric Dashboard</h2>
-	<p class="subtitle">Real-time physiological metrics and trends</p>
+	<p class="subtitle">Physiological metrics and session trends</p>
 
-	<section class="metrics" aria-label="Current biometric readings">
-		<MetricTile label="Heart Rate" value={68} unit="bpm" status="good" trend="stable" />
-		<MetricTile label="HRV (RMSSD)" value={42.3} unit="ms" status="good" trend="up" />
-		<MetricTile label="Coherence" value={0.72} status="good" trend="up" />
-		<MetricTile label="Stress Index" value={0.35} status="good" trend="down" />
-		<MetricTile label="SpO2" value={98} unit="%" status="good" trend="stable" />
-		<MetricTile label="Resp. Rate" value={14} unit="/min" status="neutral" trend="stable" />
-	</section>
+	{#if loading}
+		<div class="center"><Spinner /></div>
+	{:else}
+		<section class="metrics" aria-label="Current biometric readings">
+			<MetricTile
+				label="Heart Rate"
+				value={meanHr != null ? Math.round(meanHr) : '—'}
+				unit={meanHr != null ? 'bpm' : ''}
+				status={statusFor(meanHr, 50, 100)}
+				trend="stable"
+			/>
+			<MetricTile
+				label="HRV (RMSSD)"
+				value={rmssd != null ? rmssd.toFixed(1) : '—'}
+				unit={rmssd != null ? 'ms' : ''}
+				status={statusFor(rmssd, 20, 100)}
+				trend="stable"
+			/>
+			<MetricTile
+				label="LF/HF Ratio"
+				value={lfHf != null ? lfHf.toFixed(2) : '—'}
+				status={statusFor(lfHf, 0.5, 2.5)}
+				trend="stable"
+			/>
+			<MetricTile
+				label="SDNN"
+				value={sdnn != null ? sdnn.toFixed(1) : '—'}
+				unit={sdnn != null ? 'ms' : ''}
+				status={statusFor(sdnn, 30, 120)}
+				trend="stable"
+			/>
+			<MetricTile
+				label="Avg EVS"
+				value={avgEvs() != null ? avgEvs()!.toFixed(0) : '—'}
+				unit={avgEvs() != null ? '/100' : ''}
+				status={statusFor(avgEvs(), 40, 100)}
+				trend="stable"
+			/>
+			<MetricTile
+				label="Sessions"
+				value={totalSessions}
+				status="neutral"
+				trend="stable"
+			/>
+		</section>
 
-	<div class="panels">
-		<Card>
-			<div class="panel-inner">
-				<h3>EEG Band Power</h3>
-				<BandChart {bands} />
-			</div>
-		</Card>
-
-		<Card>
-			<div class="panel-inner">
-				<h3>Session Trends</h3>
-				<div class="trend-list" role="list" aria-label="Recent session trends">
-					<div class="trend-item" role="listitem">
-						<span class="trend-label">Avg EVS (7d)</span>
-						<span class="trend-value good">72.4</span>
-						<span class="trend-delta up">+3.2</span>
-					</div>
-					<div class="trend-item" role="listitem">
-						<span class="trend-label">Avg HRV (7d)</span>
-						<span class="trend-value good">45.1 ms</span>
-						<span class="trend-delta up">+2.8</span>
-					</div>
-					<div class="trend-item" role="listitem">
-						<span class="trend-label">Sessions (7d)</span>
-						<span class="trend-value">5</span>
-						<span class="trend-delta stable">=</span>
-					</div>
-					<div class="trend-item" role="listitem">
-						<span class="trend-label">Stress (7d avg)</span>
-						<span class="trend-value good">0.32</span>
-						<span class="trend-delta down">-0.08</span>
-					</div>
+		<div class="panels">
+			<Card>
+				<div class="panel-inner">
+					<h3>EEG Band Power</h3>
+					<BandChart {bands} />
+					{#if !hrvData}
+						<p class="empty-state">Connect a device or run a session to see live EEG data.</p>
+					{/if}
 				</div>
+			</Card>
+
+			<Card>
+				<div class="panel-inner">
+					<h3>Session Trends</h3>
+					{#if sessions.length > 0}
+						<div class="trend-list" role="list" aria-label="Recent session trends">
+							<div class="trend-item" role="listitem">
+								<span class="trend-label">Avg EVS</span>
+								<span class="trend-value" class:good={avgEvs() != null && avgEvs()! >= 40}>
+									{avgEvs() != null ? avgEvs()!.toFixed(1) : '—'}
+								</span>
+							</div>
+							<div class="trend-item" role="listitem">
+								<span class="trend-label">Total Sessions</span>
+								<span class="trend-value">{totalSessions}</span>
+							</div>
+							<div class="trend-item" role="listitem">
+								<span class="trend-label">Total Time</span>
+								<span class="trend-value">
+									{Math.round(sessions.reduce((a, s) => a + s.duration_s, 0) / 60)} min
+								</span>
+							</div>
+							<div class="trend-item" role="listitem">
+								<span class="trend-label">Best EVS</span>
+								<span class="trend-value good">
+									{sessions.some((s) => s.evs_peak != null)
+										? Math.max(...sessions.filter((s) => s.evs_peak != null).map((s) => s.evs_peak!)).toFixed(0)
+										: '—'}
+								</span>
+							</div>
+						</div>
+					{:else}
+						<p class="empty-state">Complete a session to see trends.</p>
+					{/if}
+				</div>
+			</Card>
+		</div>
+
+		<Card>
+			<div class="panel-inner">
+				<h3>Connected Devices</h3>
+				<p class="empty-state">No devices connected. Pair a wearable in Settings to see live data.</p>
 			</div>
 		</Card>
-	</div>
-
-	<Card>
-		<div class="panel-inner">
-			<h3>Connected Devices</h3>
-			<p class="empty-state">No devices connected. Pair a wearable in Settings to see live data.</p>
-		</div>
-	</Card>
+	{/if}
 </div>
 
 <style>
@@ -136,17 +235,6 @@
 	}
 
 	.trend-value.good { color: var(--accent-green); }
-
-	.trend-delta {
-		font-size: 0.75rem;
-		font-weight: 600;
-		min-width: 3rem;
-		text-align: right;
-	}
-
-	.trend-delta.up { color: var(--accent-green); }
-	.trend-delta.down { color: var(--accent-green); }
-	.trend-delta.stable { color: var(--text-muted); }
 
 	.empty-state {
 		color: var(--text-muted);
