@@ -113,6 +113,26 @@ export const membershipApi = {
 		api.get<{ gates: Record<string, unknown> }>('/api/v1/membership/gates').then((r) => r.gates)
 };
 
+export const billingApi = {
+	createCheckout: (user_id: string, tier: string, interval = 'monthly') =>
+		api.post<{ session_id: string; url: string; amount_cents: number }>(
+			'/api/v1/billing/checkout/session',
+			{ user_id, tier, interval }
+		),
+	completeCheckout: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/billing/checkout/complete/${sessionId}`),
+	getSubscription: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/billing/subscription/${userId}`),
+	cancelSubscription: (userId: string) =>
+		api.post<{ ok: boolean }>('/api/v1/billing/subscription/cancel', { user_id: userId }),
+	getTier: (userId: string) =>
+		api.get<{ tier: string }>(`/api/v1/billing/tier/${userId}`),
+	getInvoices: (userId: string, limit = 20) =>
+		api.get<{ invoices: Record<string, unknown>[] }>(`/api/v1/billing/invoices/${userId}?limit=${limit}`)
+			.then((r) => r.invoices),
+	getMode: () => api.get<{ live: boolean; mode: string }>('/api/v1/billing/mode')
+};
+
 export const biometricsApi = {
 	addHrv: (rr_ms: number) =>
 		api.post<{ buffer_len: number }>('/api/v1/biometrics/hrv/add', { rr_ms }),

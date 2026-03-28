@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { membershipApi } from '$lib/api/endpoints';
+	import { auth } from '$lib/stores/auth.svelte';
+	import { membershipApi, billingApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 
 	interface Plan {
 		id: string;
@@ -29,7 +31,7 @@
 		{
 			id: 'premium',
 			name: 'Premium',
-			price: '$9',
+			price: '$9.99',
 			interval: '/month',
 			features: [
 				'Unlimited sessions',
@@ -44,7 +46,7 @@
 		{
 			id: 'pro',
 			name: 'Pro',
-			price: '$29',
+			price: '$19.99',
 			interval: '/month',
 			features: [
 				'Everything in Premium',
@@ -61,43 +63,119 @@
 
 	let loading = $state(true);
 	let upgrading = $state<string | null>(null);
+	let currentTier = $state('FREE');
+	let subscription = $state<Record<string, unknown> | null>(null);
+	let invoices = $state<Record<string, unknown>[]>([]);
+	let billingMode = $state<string>('demo');
+	let canceling = $state(false);
 
 	onMount(async () => {
-		try {
-			const tiers = await membershipApi.tiers();
-			if (tiers && Object.keys(tiers).length > 0) {
-				// Enrich plans with backend tier data if available
+		const userId = auth.user?.id;
+		if (!userId) { loading = false; return; }
+
+		const results = await Promise.allSettled([
+			billingApi.getTier(userId),
+			billingApi.getSubscription(userId),
+			billingApi.getInvoices(userId),
+			billingApi.getMode(),
+			membershipApi.tiers()
+		]);
+
+		if (results[0].status === 'fulfilled') {
+			currentTier = results[0].value.tier;
+		}
+		if (results[1].status === 'fulfilled') {
+			subscription = results[1].value;
+		}
+		if (results[2].status === 'fulfilled') {
+			invoices = results[2].value;
+		}
+		if (results[3].status === 'fulfilled') {
+			billingMode = results[3].value.mode;
+		}
+
+		// Mark current plan
+		for (const plan of plans) {
+			plan.current = plan.id.toUpperCase() === currentTier;
+		}
+
+		// Enrich from tiers API
+		if (results[4].status === 'fulfilled') {
+			const tiers = results[4].value;
+			if (tiers && typeof tiers === 'object') {
 				for (const plan of plans) {
-					const tierKey = plan.id.toUpperCase();
-					if (tiers[tierKey]) {
-						const limits = await membershipApi.limits(tierKey);
+					try {
+						const limits = await membershipApi.limits(plan.id.toUpperCase());
 						if (limits && typeof limits.sessions_per_week === 'number') {
 							plan.features[0] = limits.sessions_per_week >= 999
 								? 'Unlimited sessions'
 								: `${limits.sessions_per_week} sessions/week`;
 						}
-					}
+					} catch { /* skip */ }
 				}
 			}
-		} catch {
-			/* API unavailable — use defaults */
 		}
+
 		loading = false;
 	});
 
 	async function handleUpgrade(planId: string) {
+		const userId = auth.user?.id;
+		if (!userId) return;
 		upgrading = planId;
 		try {
-			const allowed = await membershipApi.checkFeature('upgrade', planId.toUpperCase());
-			if (allowed.allowed) {
-				addToast(`Upgrade to ${planId} initiated. Payment integration coming soon.`, 'info');
-			} else {
-				addToast('Upgrade not available for this tier.', 'warning');
+			const result = await billingApi.createCheckout(userId, planId.toUpperCase());
+			if (result.url) {
+				if (result.url.startsWith('http')) {
+					window.location.href = result.url;
+				} else {
+					// Demo mode — complete checkout directly
+					const sub = await billingApi.completeCheckout(result.session_id);
+					if (sub && !('error' in sub)) {
+						currentTier = planId.toUpperCase();
+						for (const plan of plans) {
+							plan.current = plan.id.toUpperCase() === currentTier;
+						}
+						invoices = await billingApi.getInvoices(userId);
+						subscription = await billingApi.getSubscription(userId);
+						addToast(`Upgraded to ${planId}!`, 'success');
+					} else {
+						addToast('Checkout failed. Please try again.', 'error');
+					}
+				}
 			}
 		} catch {
-			addToast('Payment integration coming soon.', 'info');
+			addToast('Checkout unavailable. Please try again later.', 'error');
 		}
 		upgrading = null;
+	}
+
+	async function handleCancel() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		canceling = true;
+		try {
+			const result = await billingApi.cancelSubscription(userId);
+			if (result.ok) {
+				currentTier = 'FREE';
+				for (const plan of plans) {
+					plan.current = plan.id === 'free';
+				}
+				subscription = await billingApi.getSubscription(userId);
+				addToast('Subscription canceled.', 'info');
+			}
+		} catch {
+			addToast('Failed to cancel. Please try again.', 'error');
+		}
+		canceling = false;
+	}
+
+	function formatDate(iso: string) {
+		return new Date(iso).toLocaleDateString();
+	}
+
+	function formatAmount(cents: number) {
+		return `$${(cents / 100).toFixed(2)}`;
 	}
 </script>
 
@@ -150,19 +228,62 @@
 		{/each}
 	</section>
 
-	<Card>
-		<div class="section">
-			<h3>Payment Method</h3>
-			<p class="empty-state">No payment method on file. Add one when upgrading your plan.</p>
-		</div>
-	</Card>
+	{#if subscription && subscription.status === 'active'}
+		<Card>
+			<div class="section">
+				<h3>Active Subscription</h3>
+				<div class="sub-details">
+					<div class="sub-row">
+						<span class="sub-label">Plan</span>
+						<Badge>{subscription.tier}</Badge>
+					</div>
+					<div class="sub-row">
+						<span class="sub-label">Billing</span>
+						<span>{subscription.interval}</span>
+					</div>
+					{#if typeof subscription.current_period_end === 'string'}
+						<div class="sub-row">
+							<span class="sub-label">Renews</span>
+							<span>{formatDate(subscription.current_period_end)}</span>
+						</div>
+					{/if}
+				</div>
+				<Button variant="ghost" loading={canceling} onclick={handleCancel}>
+					Cancel subscription
+				</Button>
+			</div>
+		</Card>
+	{/if}
 
 	<Card>
 		<div class="section">
 			<h3>Billing History</h3>
-			<p class="empty-state">No invoices yet.</p>
+			{#if invoices.length === 0}
+				<p class="empty-state">No invoices yet.</p>
+			{:else}
+				<div class="invoice-list" role="list">
+					{#each invoices as inv}
+						<div class="invoice-row" role="listitem">
+							<span class="inv-date">
+								{typeof inv.created_at === 'string' ? formatDate(inv.created_at) : '—'}
+							</span>
+							<span class="inv-amount">
+								{typeof inv.amount_cents === 'number' ? formatAmount(inv.amount_cents) : '—'}
+							</span>
+							<Badge>{inv.status}</Badge>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	</Card>
+
+	{#if billingMode === 'demo'}
+		<p class="demo-notice">
+			Running in demo mode. Upgrades are simulated without real payment processing.
+			Set <code>STRIPE_SECRET_KEY</code> environment variable to enable live payments.
+		</p>
+	{/if}
 </div>
 
 <style>
@@ -266,6 +387,63 @@
 	.empty-state {
 		color: var(--text-muted);
 		font-size: 0.875rem;
+	}
+
+	.sub-details {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.sub-row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.sub-label {
+		font-size: 0.8125rem;
+		color: var(--text-muted);
+		min-width: 5rem;
+	}
+
+	.invoice-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.invoice-row {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--border);
+		font-size: 0.8125rem;
+	}
+
+	.invoice-row:last-child { border-bottom: none; }
+
+	.inv-date { color: var(--text-secondary); min-width: 6rem; }
+	.inv-amount { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+	.demo-notice {
+		margin-top: 1rem;
+		padding: 0.75rem 1rem;
+		background: color-mix(in srgb, var(--accent-amber) 10%, transparent);
+		border: 1px solid color-mix(in srgb, var(--accent-amber) 30%, transparent);
+		border-radius: var(--radius-md);
+		color: var(--accent-amber);
+		font-size: 0.8125rem;
+		line-height: 1.5;
+	}
+
+	.demo-notice code {
+		background: var(--bg-input);
+		padding: 0.125rem 0.375rem;
+		border-radius: var(--radius-sm);
+		font-size: 0.75rem;
 	}
 
 	@media (max-width: 768px) {

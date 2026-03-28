@@ -13,7 +13,7 @@ vi.mock('../client', () => ({
 import { api, fetchBlob } from '../client';
 import {
 	healthApi, authApi, entrainmentApi, evsApi, sessionsApi, audioApi, scpnApi,
-	onboardingApi, membershipApi, biometricsApi
+	onboardingApi, membershipApi, biometricsApi, billingApi
 } from '../endpoints';
 
 describe('endpoints', () => {
@@ -164,5 +164,46 @@ describe('endpoints', () => {
 		const signal = [0.5, -0.1, 0.4];
 		await biometricsApi.eegPeakFrequency(signal);
 		expect(api.post).toHaveBeenCalledWith('/api/v1/biometrics/eeg/peak_frequency', { signal });
+	});
+
+	// --- Billing API ---
+
+	it('billingApi.createCheckout calls POST with tier and interval', async () => {
+		await billingApi.createCheckout('u1', 'PREMIUM', 'monthly');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/billing/checkout/session', {
+			user_id: 'u1', tier: 'PREMIUM', interval: 'monthly'
+		});
+	});
+
+	it('billingApi.completeCheckout calls POST with session_id', async () => {
+		await billingApi.completeCheckout('sess123');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/billing/checkout/complete/sess123');
+	});
+
+	it('billingApi.getSubscription calls GET with userId', async () => {
+		await billingApi.getSubscription('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/billing/subscription/u1');
+	});
+
+	it('billingApi.cancelSubscription calls POST with user_id', async () => {
+		await billingApi.cancelSubscription('u1');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/billing/subscription/cancel', { user_id: 'u1' });
+	});
+
+	it('billingApi.getTier calls GET with userId', async () => {
+		await billingApi.getTier('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/billing/tier/u1');
+	});
+
+	it('billingApi.getInvoices calls GET and unwraps invoices', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ invoices: [{ id: 'inv1' }] });
+		const result = await billingApi.getInvoices('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/billing/invoices/u1?limit=20');
+		expect(result).toEqual([{ id: 'inv1' }]);
+	});
+
+	it('billingApi.getMode calls GET /api/v1/billing/mode', async () => {
+		await billingApi.getMode();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/billing/mode');
 	});
 });
