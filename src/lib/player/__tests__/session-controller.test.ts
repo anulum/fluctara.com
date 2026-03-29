@@ -83,11 +83,11 @@ vi.mock('$lib/stores/session.svelte', () => {
 	};
 });
 
-import { startSession, pauseSession, stopSession } from '../session-controller.svelte';
+import { startSession, pauseSession, resumeSession, stopSession } from '../session-controller.svelte';
 import { session } from '$lib/stores/session.svelte';
 import { audioController } from '$lib/audio/controller';
 import { addToast } from '$lib/stores/toast.svelte';
-import { entrainmentApi } from '$lib/api/endpoints';
+import { entrainmentApi, sessionsApi } from '$lib/api/endpoints';
 
 const mockProtocol = {
 	id: 'p1',
@@ -136,5 +136,33 @@ describe('session-controller', () => {
 		await startSession(mockProtocol);
 		expect(session.playbackState).toBe('idle');
 		expect(addToast).toHaveBeenCalledWith('Failed to start session', 'error');
+	});
+
+	it('resumeSession resumes audio and resets state to playing', async () => {
+		await startSession(mockProtocol);
+		pauseSession();
+		resumeSession();
+		expect(audioController.resume).toHaveBeenCalled();
+		expect(session.playbackState).toBe('playing');
+	});
+
+	it('stopSession persists duration via sessionsApi.update', async () => {
+		await startSession(mockProtocol);
+		session.elapsed = 120;
+		await stopSession();
+		expect(sessionsApi.update).toHaveBeenCalledWith('session-1', { duration_s: 120 });
+	});
+
+	it('stopSession handles update failure gracefully', async () => {
+		vi.mocked(sessionsApi.update).mockRejectedValueOnce(new Error('fail'));
+		await startSession(mockProtocol);
+		await stopSession();
+		// Should not throw, best-effort
+		expect(session.playbackState).toBe('stopped');
+	});
+
+	it('stopSession when no session started', async () => {
+		await stopSession();
+		expect(session.playbackState).toBe('stopped');
 	});
 });

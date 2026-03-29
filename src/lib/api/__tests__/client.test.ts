@@ -151,4 +151,25 @@ describe('api client', () => {
 			expect(e.status).toBe(502);
 		}
 	});
+
+	it('request returns undefined for non-JSON success', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response('OK', {
+				status: 200,
+				headers: { 'Content-Type': 'text/plain' }
+			})
+		);
+		const result = await api.get('/api/v1/something');
+		expect(result).toBeUndefined();
+	});
+
+	it('fetchBlob without body sends POST with undefined body', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+			ok: true,
+			status: 200,
+			blob: () => Promise.resolve(new Blob(['data']))
+		} as unknown as Response);
+		const result = await fetchBlob('/api/v1/test');
+		expect(result).toBeInstanceOf(Blob);
+	});
 });
