@@ -1,3 +1,11 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+  © Code 2020–2026 Miroslav Šotek. All rights reserved.
+  ORCID: 0009-0009-3560-0851
+  Contact: www.anulum.li | protoscience@anulum.li
+  Fluctara — Login Page
+-->
 <script lang="ts">
 	import Nav from '$lib/components/layout/Nav.svelte';
 	import LoginForm from '$lib/components/auth/LoginForm.svelte';
