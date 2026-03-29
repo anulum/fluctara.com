@@ -94,9 +94,11 @@ describe('api client', () => {
 
 	it('fetchBlob returns blob on success', async () => {
 		const mockBlob = new Blob(['audio-data'], { type: 'audio/wav' });
-		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-			new Response(mockBlob, { status: 200 })
-		);
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+			ok: true,
+			status: 200,
+			blob: () => Promise.resolve(mockBlob)
+		} as unknown as Response);
 
 		const result = await fetchBlob('/api/v1/audio/binaural', { carrier_hz: 400 });
 		expect(result).toBeInstanceOf(Blob);
