@@ -18,9 +18,10 @@
 	/>
 </svelte:head>
 
+<a class="skip-link" href="#main-content">Skip to content</a>
 <Nav />
 
-<main>
+<main id="main-content">
 	<section class="hero">
 		<div class="hero-glow"></div>
 		<div class="hero-content">

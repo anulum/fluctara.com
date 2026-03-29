@@ -10,7 +10,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 </script>
 
-<nav class="nav">
+<nav class="nav" aria-label="Site navigation">
 	<a href="/" class="brand">Fluctara</a>
 	<div class="links">
 		{#if auth.isAuthenticated}

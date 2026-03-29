@@ -11,11 +11,11 @@
 </script>
 
 {#if toasts.items.length > 0}
-	<div class="toast-container">
+	<div class="toast-container" aria-live="assertive" role="status">
 		{#each toasts.items as toast (toast.id)}
-			<div class="toast {toast.type}">
+			<div class="toast {toast.type}" role="alert">
 				<span class="message">{toast.message}</span>
-				<button class="dismiss" onclick={() => dismissToast(toast.id)}>&times;</button>
+				<button class="dismiss" onclick={() => dismissToast(toast.id)} aria-label="Dismiss">&times;</button>
 			</div>
 		{/each}
 	</div>
