@@ -44,4 +44,38 @@ describe('biofeedback store', () => {
 		expect(biofeedback.connected).toBe(false);
 		expect(biofeedback.event_count).toBe(0);
 	});
+
+	it('tracks running state', () => {
+		biofeedback.setRunning(true);
+		expect(biofeedback.running).toBe(true);
+		biofeedback.setRunning(false);
+		expect(biofeedback.running).toBe(false);
+	});
+
+	it('updates all HRV fields', () => {
+		biofeedback.update({
+			hrv_rmssd: 45,
+			hrv_sdnn: 60,
+			hrv_lf_hf: 1.2,
+			breathing_rate: 14,
+			peak_hz: 10.5,
+		});
+		expect(biofeedback.hrv_sdnn).toBe(60);
+		expect(biofeedback.hrv_lf_hf).toBe(1.2);
+		expect(biofeedback.breathing_rate).toBe(14);
+	});
+
+	it('updates eeg_bands', () => {
+		biofeedback.update({
+			eeg_bands: { delta: 1, theta: 2, alpha: 5, beta: 3, gamma: 1 },
+		});
+		expect(biofeedback.eeg_bands.alpha).toBe(5);
+	});
+
+	it('increments event_count on each update', () => {
+		biofeedback.update({ hrv_rmssd: 10 });
+		biofeedback.update({ hrv_rmssd: 20 });
+		biofeedback.update({ hrv_rmssd: 30 });
+		expect(biofeedback.event_count).toBe(3);
+	});
 });

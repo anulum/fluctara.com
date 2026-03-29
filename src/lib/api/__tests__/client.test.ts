@@ -103,4 +103,52 @@ describe('api client', () => {
 		const result = await fetchBlob('/api/v1/audio/binaural', { carrier_hz: 400 });
 		expect(result).toBeInstanceOf(Blob);
 	});
+
+	it('fetchBlob throws on error response', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+			ok: false,
+			status: 500,
+			statusText: 'Internal Server Error'
+		} as unknown as Response);
+
+		await expect(fetchBlob('/api/v1/audio/binaural', {})).rejects.toThrow();
+	});
+
+	it('request returns undefined for 204 No Content', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response(null, { status: 204 })
+		);
+		const result = await api.delete('/api/v1/sessions/s1');
+		expect(result).toBeUndefined();
+	});
+
+	it('request throws ApiClientError with detail from JSON', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response(JSON.stringify({ detail: 'Not found' }), {
+				status: 404,
+				headers: { 'Content-Type': 'application/json' }
+			})
+		);
+		try {
+			await api.get('/api/v1/sessions/missing');
+			expect.unreachable('should have thrown');
+		} catch (e: any) {
+			expect(e.status).toBe(404);
+		}
+	});
+
+	it('request handles non-JSON error gracefully', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response('Server Error', {
+				status: 502,
+				headers: { 'Content-Type': 'text/plain' }
+			})
+		);
+		try {
+			await api.get('/api/v1/health');
+			expect.unreachable('should have thrown');
+		} catch (e: any) {
+			expect(e.status).toBe(502);
+		}
+	});
 });

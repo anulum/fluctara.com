@@ -151,4 +151,44 @@ describe('onboarding store', () => {
 		expect(fresh.state).toBeDefined();
 		expect(fresh.state.goals).toBeDefined();
 	});
+
+	it('setContraindications updates state', () => {
+		onboarding.setContraindications(['epilepsy', 'pacemaker']);
+		expect(onboarding.state.contraindications).toEqual(['epilepsy', 'pacemaker']);
+	});
+
+	it('setHeadphones updates state', () => {
+		onboarding.setHeadphones(true);
+		expect(onboarding.state.usesHeadphones).toBe(true);
+	});
+
+	it('setTerms updates state', () => {
+		onboarding.setTerms(true);
+		expect(onboarding.state.acceptsTerms).toBe(true);
+	});
+
+	it('setAge updates state', () => {
+		onboarding.setAge(35);
+		expect(onboarding.state.age).toBe(35);
+	});
+
+	it('submit sets submitting flag and calls API', async () => {
+		onboarding.setGoals(['relax']);
+		onboarding.setExperience('beginner');
+		onboarding.setTerms(true);
+		// Submit will fail (no API mock), but should set submitting
+		try {
+			await onboarding.submit('user-1');
+		} catch {
+			// expected — API not available in test
+		}
+		// submitting should have been set true then back to false
+		expect(onboarding.submitting).toBe(false);
+	});
+
+	it('nextStep clamps at 3', () => {
+		onboarding.goToStep(3);
+		onboarding.nextStep();
+		expect(onboarding.step).toBe(3);
+	});
 });

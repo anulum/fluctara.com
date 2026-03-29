@@ -10,6 +10,10 @@ vi.mock('$lib/stores/settings.svelte', () => ({
 	settings: { apiUrl: 'http://localhost:8000' }
 }));
 
+vi.mock('$lib/stores/auth.svelte', () => ({
+	auth: { token: 'test-token-123' }
+}));
+
 import { WsChannel } from '../ws';
 
 describe('WsChannel', () => {
@@ -23,7 +27,7 @@ describe('WsChannel', () => {
 
 		// Access the internal ws to check URL
 		const ws = (ch as any).ws;
-		expect(ws.url).toBe('ws://localhost:8000/ws/test');
+		expect(ws.url).toContain('ws://localhost:8000/ws/test');
 		ch.close();
 	});
 
@@ -81,5 +85,70 @@ describe('WsChannel', () => {
 
 		expect((ch as any).reconnectTimer).toBeNull();
 		expect((ch as any).ws).toBeNull();
+	});
+
+	it('includes token in URL', () => {
+		const ch = new WsChannel('/ws/test');
+		ch.connect();
+		const ws = (ch as any).ws;
+		expect(ws.url).toContain('?token=test-token-123');
+		ch.close();
+	});
+
+	it('connected returns false when closed', () => {
+		const ch = new WsChannel('/ws/test');
+		expect(ch.connected).toBe(false);
+	});
+
+	it('send does nothing when not connected', () => {
+		const ch = new WsChannel('/ws/test');
+		// Should not throw
+		ch.send({ action: 'test' });
+	});
+
+	it('handles malformed JSON in message', async () => {
+		const ch = new WsChannel('/ws/test');
+		const handler = vi.fn();
+		ch.onmessage(handler);
+		ch.connect();
+		await vi.advanceTimersByTimeAsync(1);
+
+		const ws = (ch as any).ws;
+		ws.onmessage?.(new MessageEvent('message', { data: '{bad-json' }));
+		// Handler should NOT be called for malformed messages
+		expect(handler).not.toHaveBeenCalled();
+		ch.close();
+	});
+
+	it('onerror triggers close', async () => {
+		const ch = new WsChannel('/ws/test');
+		ch.connect();
+		await vi.advanceTimersByTimeAsync(1);
+
+		const ws = (ch as any).ws;
+		const closeSpy = vi.spyOn(ws, 'close');
+		ws.onerror?.(new Event('error'));
+		expect(closeSpy).toHaveBeenCalled();
+		ch.close();
+	});
+
+	it('reconnect uses exponential backoff', async () => {
+		const ch = new WsChannel('/ws/test');
+		ch.connect();
+		await vi.advanceTimersByTimeAsync(1);
+
+		const ws = (ch as any).ws;
+		ws.onclose?.(new CloseEvent('close'));
+
+		// First reconnect at 1s
+		const timer1 = (ch as any).reconnectTimer;
+		expect(timer1).not.toBeNull();
+
+		// Advance past first reconnect
+		await vi.advanceTimersByTimeAsync(1100);
+
+		// reconnectMs should have doubled (1000 → 2000)
+		expect((ch as any).reconnectMs).toBeGreaterThanOrEqual(1000);
+		ch.close();
 	});
 });

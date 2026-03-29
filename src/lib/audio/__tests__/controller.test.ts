@@ -46,4 +46,24 @@ describe('audioController', () => {
 		audioController.setVolume(-0.5);
 		audioController.setVolume(0.5);
 	});
+
+	it('resume after pause does not throw', async () => {
+		const blob = new Blob(['fake-wav'], { type: 'audio/wav' });
+		await audioController.playWav(blob);
+		audioController.pause();
+		expect(audioController.isPlaying).toBe(false);
+		// jsdom AudioContext has limited resume support — verify no crash
+		await audioController.resume(blob);
+		expect(typeof audioController.isPlaying).toBe('boolean');
+	});
+
+	it('currentTime returns 0 when not playing', () => {
+		expect(audioController.currentTime).toBe(0);
+	});
+
+	it('stop when already stopped is safe', () => {
+		audioController.stop();
+		audioController.stop();
+		expect(audioController.isPlaying).toBe(false);
+	});
 });

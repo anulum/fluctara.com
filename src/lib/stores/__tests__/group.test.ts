@@ -55,4 +55,34 @@ describe('group session store', () => {
 		expect(groupSession.participants).toHaveLength(0);
 		expect(groupSession.chat).toHaveLength(0);
 	});
+
+	it('setStatus changes status', () => {
+		groupSession.setStatus('active');
+		expect(groupSession.status).toBe('active');
+		groupSession.setStatus('ended');
+		expect(groupSession.status).toBe('ended');
+	});
+
+	it('syncParticipants replaces list', () => {
+		groupSession.addParticipant({ user_id: 'old', display_name: 'Old', evs_score: 10 });
+		groupSession.syncParticipants(
+			[{ user_id: 'new', display_name: 'New', evs_score: 50 }],
+			50
+		);
+		expect(groupSession.participants).toHaveLength(1);
+		expect(groupSession.participants[0].user_id).toBe('new');
+		expect(groupSession.group_avg).toBe(50);
+	});
+
+	it('addChat accumulates messages', () => {
+		groupSession.addChat({ user_id: 'a', text: 'hello' });
+		groupSession.addChat({ user_id: 'b', text: 'world' });
+		expect(groupSession.chat).toHaveLength(2);
+	});
+
+	it('does not duplicate participants', () => {
+		groupSession.addParticipant({ user_id: 'a', display_name: 'Alice', evs_score: 0 });
+		groupSession.addParticipant({ user_id: 'a', display_name: 'Alice', evs_score: 10 });
+		expect(groupSession.participants).toHaveLength(1);
+	});
 });
