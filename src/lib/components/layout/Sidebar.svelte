@@ -19,6 +19,7 @@
 		{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
 		{ href: '/app/protocols', label: 'Protocols', icon: '&#9836;' },
 		{ href: '/app/analytics', label: 'Analytics', icon: '&#9652;' },
+		{ href: '/app/discoveries', label: 'Discoveries', icon: '&#10024;' },
 		{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;' },
 		{ href: '/app/biofeedback', label: 'Biofeedback', icon: '&#8635;' },
 		{ href: '/app/group', label: 'Group', icon: '&#9782;' },
