@@ -4,6 +4,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — WebSocket Channel
+import { auth } from '$lib/stores/auth.svelte';
 import { settings } from '$lib/stores/settings.svelte';
 import type { WsMessage } from '$lib/types/api';
 
@@ -24,7 +25,8 @@ export class WsChannel {
 	connect() {
 		this.intentionallyClosed = false;
 		const base = settings.apiUrl.replace(/^http/, 'ws');
-		this.ws = new WebSocket(`${base}${this.path}`);
+		const token = auth.token ? `?token=${encodeURIComponent(auth.token)}` : '';
+		this.ws = new WebSocket(`${base}${this.path}${token}`);
 
 		this.ws.onopen = () => {
 			this.reconnectMs = RECONNECT_BASE_MS;
