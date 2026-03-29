@@ -29,13 +29,17 @@ vi.mock('$lib/api/endpoints', () => ({
 	}
 }));
 
+const wsHandlers: Array<(msg: any) => void> = [];
 vi.mock('$lib/api/ws', () => {
 	class MockWsChannel {
 		connect = vi.fn();
 		close = vi.fn();
 		send = vi.fn();
-		onmessage = vi.fn().mockReturnValue(() => {});
-		constructor(_path: string) {}
+		onmessage = vi.fn().mockImplementation((handler: (msg: any) => void) => {
+			wsHandlers.push(handler);
+			return () => {};
+		});
+		constructor(public path: string) {}
 	}
 	return { WsChannel: MockWsChannel };
 });
@@ -100,6 +104,7 @@ const mockProtocol = {
 describe('session-controller', () => {
 	beforeEach(() => {
 		session.reset();
+		wsHandlers.length = 0;
 		vi.mocked(audioController.playWav).mockClear();
 		vi.mocked(audioController.stop).mockClear();
 		vi.mocked(audioController.pause).mockClear();
@@ -164,5 +169,49 @@ describe('session-controller', () => {
 	it('stopSession when no session started', async () => {
 		await stopSession();
 		expect(session.playbackState).toBe('stopped');
+	});
+
+	it('WS entrainment message updates session phase', async () => {
+		await startSession(mockProtocol);
+		// wsHandlers[0] = entrainment, wsHandlers[1] = evs
+		const entrainmentHandler = wsHandlers[0];
+		expect(entrainmentHandler).toBeDefined();
+		entrainmentHandler({
+			type: 'entrainment_update',
+			data: { state: 'running', progress: 0.5, protocol_id: 'p1', phase_name: 'main', target_hz: 10, intensity: 0.7, elapsed_s: 60 }
+		});
+		expect(session.phase).toBeDefined();
+		expect(session.phase.progress).toBe(0.5);
+	});
+
+	it('WS entrainment snapshot also updates phase', async () => {
+		await startSession(mockProtocol);
+		const handler = wsHandlers[0];
+		handler({
+			type: 'snapshot',
+			data: { state: 'running', progress: 0.3, protocol_id: 'p1', phase_name: 'induction', target_hz: 8, intensity: 0.6, elapsed_s: 30 }
+		});
+		expect(session.phase.phase_name).toBe('induction');
+	});
+
+	it('WS EVS message updates EVS score and verified', async () => {
+		await startSession(mockProtocol);
+		const evsHandler = wsHandlers[1];
+		expect(evsHandler).toBeDefined();
+		evsHandler({
+			type: 'evs_update',
+			data: { evs_score: 72.5, is_verified: true, confidence: 0.85, relative_increase: 0.3, peak_alignment: 0.8, band_dominance: 0.6, temporal_consistency: 0.7, target_hz: 10, peak_hz: 10.2, timestamp: 123 }
+		});
+		expect(session.evsScore).toBe(72.5);
+		expect(session.evsVerified).toBe(true);
+		expect(session.latestEvs).toBeDefined();
+	});
+
+	it('unrecognised WS message does not crash', async () => {
+		await startSession(mockProtocol);
+		const handler = wsHandlers[0];
+		handler({ type: 'unknown_type', data: {} });
+		// Should not throw
+		expect(session.phase).toBeNull();
 	});
 });
