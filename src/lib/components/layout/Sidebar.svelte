@@ -21,6 +21,7 @@
 		{ href: '/app/analytics', label: 'Analytics', icon: '&#9652;' },
 		{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;' },
 		{ href: '/app/biofeedback', label: 'Biofeedback', icon: '&#8635;' },
+		{ href: '/app/group', label: 'Group', icon: '&#9782;' },
 		{ href: '/app/scpn', label: 'SCPN Explorer', icon: '&#10026;' },
 		{ href: '/app/export', label: 'Export', icon: '&#8615;' },
 		{ href: '/app/billing', label: 'Billing', icon: '&#9733;' },
