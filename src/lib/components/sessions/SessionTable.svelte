@@ -38,7 +38,8 @@
 		background: var(--bg-card);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);
-		overflow: hidden;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
 	}
 
 	.header {
@@ -51,6 +52,7 @@
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		border-bottom: 1px solid var(--border);
+		min-width: 420px;
 	}
 
 	.empty {
@@ -58,5 +60,13 @@
 		text-align: center;
 		color: var(--text-muted);
 		font-size: 0.875rem;
+	}
+
+	@media (max-width: 480px) {
+		.header {
+			grid-template-columns: 100px 1fr 60px 60px;
+			gap: 0.5rem;
+			min-width: 320px;
+		}
 	}
 </style>

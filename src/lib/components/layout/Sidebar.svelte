@@ -145,6 +145,10 @@
 		padding: 0.5rem;
 		flex-direction: column;
 		gap: 4px;
+		min-width: 44px;
+		min-height: 44px;
+		align-items: center;
+		justify-content: center;
 	}
 
 	.bar {

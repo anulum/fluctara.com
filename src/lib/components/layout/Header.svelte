@@ -91,6 +91,8 @@
 		font-size: 1rem;
 		line-height: 1;
 		transition: all var(--transition-fast);
+		min-width: 44px;
+		min-height: 44px;
 	}
 
 	.theme-toggle:hover {
@@ -106,6 +108,7 @@
 		border-radius: var(--radius-md);
 		font-size: 0.8125rem;
 		transition: all var(--transition-fast);
+		min-height: 44px;
 	}
 
 	.logout:hover {

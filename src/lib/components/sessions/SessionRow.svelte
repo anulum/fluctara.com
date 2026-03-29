@@ -44,6 +44,8 @@
 		border-radius: var(--radius-md);
 		color: var(--text-primary);
 		transition: background var(--transition-fast);
+		min-height: 44px;
+		min-width: 420px;
 	}
 
 	.row:hover {
@@ -52,6 +54,14 @@
 	}
 
 	.date { font-size: 0.8125rem; color: var(--text-secondary); }
-	.proto { font-size: 0.875rem; }
+	.proto { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.dur { font-size: 0.8125rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+	@media (max-width: 480px) {
+		.row {
+			grid-template-columns: 100px 1fr 60px 60px;
+			gap: 0.5rem;
+			min-width: 320px;
+		}
+	}
 </style>
