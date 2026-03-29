@@ -17,6 +17,7 @@
 	import PhaseIndicator from '$lib/components/player/PhaseIndicator.svelte';
 	import SessionSummary from '$lib/components/player/SessionSummary.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
 
 	let state = $derived(session.playbackState);
 
@@ -35,6 +36,7 @@
 
 <div class="player-page">
 	{#if state === 'idle'}
+		<ReadinessCard />
 		<ProtocolPicker onselect={onSelect} />
 
 	{:else if state === 'loading'}
