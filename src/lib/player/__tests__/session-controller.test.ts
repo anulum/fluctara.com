@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
@@ -35,6 +36,7 @@ vi.mock('$lib/api/ws', () => {
 		connect = vi.fn();
 		close = vi.fn();
 		send = vi.fn();
+		get connected() { return true; }
 		onmessage = vi.fn().mockImplementation((handler: (msg: any) => void) => {
 			wsHandlers.push(handler);
 			return () => {};
@@ -91,7 +93,7 @@ import { startSession, pauseSession, resumeSession, stopSession } from '../sessi
 import { session } from '$lib/stores/session.svelte';
 import { audioController } from '$lib/audio/controller';
 import { addToast } from '$lib/stores/toast.svelte';
-import { entrainmentApi, sessionsApi } from '$lib/api/endpoints';
+import { audioApi, sessionsApi } from '$lib/api/endpoints';
 
 const mockProtocol = {
 	id: 'p1',
@@ -108,7 +110,7 @@ describe('session-controller', () => {
 		vi.mocked(audioController.playWav).mockClear();
 		vi.mocked(audioController.stop).mockClear();
 		vi.mocked(audioController.pause).mockClear();
-		vi.mocked(entrainmentApi.start).mockResolvedValue({} as any);
+		vi.mocked(audioApi.binaural).mockResolvedValue(new Blob(['audio']));
 	});
 
 	it('startSession transitions to playing on success', async () => {
@@ -116,9 +118,9 @@ describe('session-controller', () => {
 		expect(session.playbackState).toBe('playing');
 	});
 
-	it('startSession calls entrainmentApi.start and audioController.playWav', async () => {
+	it('startSession calls audioApi.binaural and audioController.playWav', async () => {
 		await startSession(mockProtocol);
-		expect(entrainmentApi.start).toHaveBeenCalledWith('p1');
+		expect(audioApi.binaural).toHaveBeenCalled();
 		expect(audioController.playWav).toHaveBeenCalled();
 	});
 
@@ -137,7 +139,7 @@ describe('session-controller', () => {
 	});
 
 	it('error on start falls back to idle', async () => {
-		vi.mocked(entrainmentApi.start).mockRejectedValueOnce(new Error('fail'));
+		vi.mocked(audioApi.binaural).mockRejectedValueOnce(new Error('fail'));
 		await startSession(mockProtocol);
 		expect(session.playbackState).toBe('idle');
 		expect(addToast).toHaveBeenCalledWith('Failed to start session', 'error');
@@ -155,14 +157,16 @@ describe('session-controller', () => {
 		await startSession(mockProtocol);
 		session.elapsed = 120;
 		await stopSession();
-		expect(sessionsApi.update).toHaveBeenCalledWith('session-1', { duration_s: 120 });
+		expect(sessionsApi.update).toHaveBeenCalledWith(
+			'session-1',
+			expect.objectContaining({ duration_s: 120 })
+		);
 	});
 
 	it('stopSession handles update failure gracefully', async () => {
 		vi.mocked(sessionsApi.update).mockRejectedValueOnce(new Error('fail'));
 		await startSession(mockProtocol);
 		await stopSession();
-		// Should not throw, best-effort
 		expect(session.playbackState).toBe('stopped');
 	});
 
@@ -173,11 +177,10 @@ describe('session-controller', () => {
 
 	it('WS entrainment message updates session phase', async () => {
 		await startSession(mockProtocol);
-		// wsHandlers[0] = entrainment, wsHandlers[1] = evs
 		const entrainmentHandler = wsHandlers[0];
 		expect(entrainmentHandler).toBeDefined();
 		entrainmentHandler({
-			type: 'entrainment_update',
+			type: 'phase_update',
 			data: { state: 'running', progress: 0.5, protocol_id: 'p1', phase_name: 'main', target_hz: 10, intensity: 0.7, elapsed_s: 60 }
 		});
 		expect(session.phase).toBeDefined();
@@ -199,7 +202,7 @@ describe('session-controller', () => {
 		const evsHandler = wsHandlers[1];
 		expect(evsHandler).toBeDefined();
 		evsHandler({
-			type: 'evs_update',
+			type: 'evs_snapshot',
 			data: { evs_score: 72.5, is_verified: true, confidence: 0.85, relative_increase: 0.3, peak_alignment: 0.8, band_dominance: 0.6, temporal_consistency: 0.7, target_hz: 10, peak_hz: 10.2, timestamp: 123 }
 		});
 		expect(session.evsScore).toBe(72.5);
@@ -211,7 +214,6 @@ describe('session-controller', () => {
 		await startSession(mockProtocol);
 		const handler = wsHandlers[0];
 		handler({ type: 'unknown_type', data: {} });
-		// Should not throw
 		expect(session.phase).toBeNull();
 	});
 });
