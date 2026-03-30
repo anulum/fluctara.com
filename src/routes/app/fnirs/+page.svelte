@@ -22,9 +22,9 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			fnirsApi.devices().then(r => { data.devices = r; }).catch(() => {}),
-			fnirsApi.regions().then(r => { data.regions = r; }).catch(() => {}),
-			fnirsApi.sessions().then(r => { data.sessions = r; }).catch(() => {}),
+			fnirsApi.deviceList().then((r: Record<string, unknown>[]) => { data.devices = r; }).catch(() => {}),
+			fnirsApi.regions().then((r: Record<string, unknown>[]) => { data.regions = r; }).catch(() => {}),
+			fnirsApi.sessionActive().then((r: Record<string, unknown>) => { data.sessions = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
@@ -44,15 +44,15 @@
 		<section>
 			<h3>Devices</h3>
 			<div class="item-grid">
-				{#each (data.devices ?? []) as item}
+				{#each ((data.devices ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.status ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).status ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.devices?.length}
+				{#if !(data.devices as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>
@@ -60,15 +60,15 @@
 		<section>
 			<h3>Regions</h3>
 			<div class="item-grid">
-				{#each (data.regions ?? []) as item}
+				{#each ((data.regions ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.description ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.regions?.length}
+				{#if !(data.regions as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>
@@ -76,15 +76,15 @@
 		<section>
 			<h3>Sessions</h3>
 			<div class="item-grid">
-				{#each (data.sessions ?? []) as item}
+				{#each ((data.sessions ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.session_id ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.status ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).session_id ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).status ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.sessions?.length}
+				{#if !(data.sessions as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

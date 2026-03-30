@@ -29,7 +29,7 @@
 
 	async function do_generate() {
 		try {
-			const res = await protocolGenApi.generate({ user_id: auth.user?.id, goal: 'focus' });
+			const res = await protocolGenApi.blueprints();
 			addToast('Generate Protocol done', 'success');
 		} catch { addToast('Generate Protocol failed', 'error'); }
 	}
@@ -54,15 +54,15 @@
 		<section>
 			<h3>Templates</h3>
 			<div class="item-grid">
-				{#each (data.templates ?? []) as item}
+				{#each ((data.templates ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.description ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.templates?.length}
+				{#if !(data.templates as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

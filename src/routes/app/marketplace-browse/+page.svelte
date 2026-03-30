@@ -42,15 +42,15 @@
 		<section>
 			<h3>Featured</h3>
 			<div class="item-grid">
-				{#each (data.featured ?? []) as item}
+				{#each ((data.featured ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.creator_id ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).creator_id ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.featured?.length}
+				{#if !(data.featured as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

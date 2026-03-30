@@ -22,7 +22,7 @@
 	onMount(async () => {
 		const userId = auth.user?.id;
 		if (userId) {
-			await presetsApi.list(userId).then(p => { data.presets = p; }).catch(() => {});
+			await presetsApi.list().then((p: Record<string, unknown>[]) => { data.presets = p; }).catch(() => {});
 		}
 		loading = false;
 	});
@@ -50,7 +50,7 @@
 								</div>
 							{/each}
 						{:else if typeof val === 'object'}
-							{#each Object.entries(val).filter(([k]) => k !== 'user_id') as [k, v]}
+							{#each Object.entries(val ?? {}).filter(([k]) => k !== 'user_id') as [k, v]}
 								<div class="kv-row">
 									<span class="kv-key">{k.replace(/_/g, ' ')}</span>
 									<span class="kv-val">{typeof v === 'number' ? v.toFixed(2) : String(v)}</span>

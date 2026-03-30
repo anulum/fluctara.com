@@ -40,15 +40,15 @@
 		<section>
 			<h3>Courses</h3>
 			<div class="item-grid">
-				{#each (data.courses ?? []) as item}
+				{#each ((data.courses ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.title ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.description ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).title ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.courses?.length}
+				{#if !(data.courses as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

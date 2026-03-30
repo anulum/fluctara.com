@@ -189,8 +189,8 @@ describe('session-controller', () => {
 			snapshot: { beat_hz: 10, carrier_hz: 174, volume: 0.7, phase_elapsed_s: 60, phase_remaining_s: 60, session_elapsed_s: 60 }
 		});
 		expect(session.phase).toBeDefined();
-		expect(session.phase.progress).toBe(0.5);
-		expect(session.phase.target_hz).toBe(10);
+		expect(session.phase!.progress).toBe(0.5);
+		expect(session.phase!.target_hz).toBe(10);
 	});
 
 	it('WS entrainment snapshot also updates phase', async () => {
@@ -202,7 +202,7 @@ describe('session-controller', () => {
 			snapshot: { beat_hz: 8, carrier_hz: 174, volume: 0.6, phase_elapsed_s: 0, phase_remaining_s: 120, session_elapsed_s: 0 }
 		});
 		expect(session.phase).toBeDefined();
-		expect(session.phase.target_hz).toBe(8);
+		expect(session.phase!.target_hz).toBe(8);
 	});
 
 	it('WS EVS message updates EVS score and verified', async () => {

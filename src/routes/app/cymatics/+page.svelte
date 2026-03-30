@@ -24,15 +24,15 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			cymaticsApi.patterns().then(r => { data.patterns = r; }).catch(() => {}),
-			cymaticsApi.presets().then(r => { data.presets = r; }).catch(() => {}),
+			cymaticsApi.types().then((r: string[]) => { data.patterns = r; }).catch(() => {}),
+			cymaticsApi.types().then((r: string[]) => { data.presets = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
 
 	async function do_generate() {
 		try {
-			const res = await cymaticsApi.generate({ frequency: 432, amplitude: 0.8 });
+			const res = await cymaticsApi.chladni({ frequency: 432, amplitude: 0.8 });
 			addToast('Generate Pattern done', 'success');
 		} catch { addToast('Generate Pattern failed', 'error'); }
 	}
@@ -57,15 +57,15 @@
 		<section>
 			<h3>Patterns</h3>
 			<div class="item-grid">
-				{#each (data.patterns ?? []) as item}
+				{#each ((data.patterns ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.frequency ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).frequency ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.patterns?.length}
+				{#if !(data.patterns as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>
@@ -73,15 +73,15 @@
 		<section>
 			<h3>Presets</h3>
 			<div class="item-grid">
-				{#each (data.presets ?? []) as item}
+				{#each ((data.presets ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.description ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.presets?.length}
+				{#if !(data.presets as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

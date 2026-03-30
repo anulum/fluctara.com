@@ -22,8 +22,8 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			immersiveApi.environments().then(r => { data.environments = r; }).catch(() => {}),
-			immersiveApi.audioSources().then(r => { data.audio_sources = r; }).catch(() => {}),
+			immersiveApi.journeys().then((r: Record<string, unknown>[]) => { data.environments = r; }).catch(() => {}),
+			immersiveApi.noiseTypes().then((r: Record<string, unknown>[]) => { data.audio_sources = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
@@ -55,15 +55,15 @@
 		<section>
 			<h3>Environments</h3>
 			<div class="item-grid">
-				{#each (data.environments ?? []) as item}
+				{#each ((data.environments ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.description ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.environments?.length}
+				{#if !(data.environments as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>
@@ -71,15 +71,15 @@
 		<section>
 			<h3>Audio Sources</h3>
 			<div class="item-grid">
-				{#each (data.audio_sources ?? []) as item}
+				{#each ((data.audio_sources ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.type ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).type ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.audio_sources?.length}
+				{#if !(data.audio_sources as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

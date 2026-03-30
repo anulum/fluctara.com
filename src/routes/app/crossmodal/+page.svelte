@@ -22,15 +22,15 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			crossmodalApi.modes().then(r => { data.modes = r; }).catch(() => {}),
-			crossmodalApi.mappings().then(r => { data.mappings = r; }).catch(() => {}),
+			crossmodalApi.patterns().then((r: Record<string, unknown>[]) => { data.modes = r; }).catch(() => {}),
+			crossmodalApi.solfeggio().then((r: Record<string, unknown>[]) => { data.mappings = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
 
 	async function do_start() {
 		try {
-			const res = await crossmodalApi.start({ mode: 'audio_visual' });
+			const res = await crossmodalApi.register({ mode: 'audio_visual' });
 			addToast('Start Session done', 'success');
 		} catch { addToast('Start Session failed', 'error'); }
 	}
@@ -55,15 +55,15 @@
 		<section>
 			<h3>Modes</h3>
 			<div class="item-grid">
-				{#each (data.modes ?? []) as item}
+				{#each ((data.modes ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.description ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.modes?.length}
+				{#if !(data.modes as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>
@@ -71,15 +71,15 @@
 		<section>
 			<h3>Mappings</h3>
 			<div class="item-grid">
-				{#each (data.mappings ?? []) as item}
+				{#each ((data.mappings ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.source ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.target ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).source ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).target ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.mappings?.length}
+				{#if !(data.mappings as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

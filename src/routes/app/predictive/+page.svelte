@@ -22,14 +22,14 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			predictiveApi.models().then(r => { data.models = r; }).catch(() => {}),
+			predictiveApi.metrics().then((r: Record<string, unknown>[]) => { data.models = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
 
 	async function do_predict() {
 		try {
-			const res = await predictiveApi.predict({ user_id: auth.user?.id, types: ['mood', 'stress'] });
+			const res = await predictiveApi.forecast(auth.user?.id ?? '', 'mood');
 			addToast('Run Prediction done', 'success');
 		} catch { addToast('Run Prediction failed', 'error'); }
 	}
@@ -54,15 +54,15 @@
 		<section>
 			<h3>Models</h3>
 			<div class="item-grid">
-				{#each (data.models ?? []) as item}
+				{#each ((data.models ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.accuracy ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).accuracy ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.models?.length}
+				{#if !(data.models as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

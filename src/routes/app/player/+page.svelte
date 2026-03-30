@@ -25,7 +25,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
 
-	let state = $derived(session.playbackState);
+	let pbState = $derived(session.playbackState);
 	let loadingStart = $state(0);
 	let loadingElapsed = $state(0);
 	let loadingTimer: ReturnType<typeof setInterval> | null = null;
@@ -51,7 +51,7 @@
 
 	async function startOrchestration() {
 		try {
-			await orchestratorApi.start({ session_id: session.id });
+			await orchestratorApi.start({ session_id: session.protocol?.id ?? 'default' });
 			orchestratorStatus = await orchestratorApi.status();
 			addToast('Orchestration started', 'success');
 		} catch { addToast('Failed to start orchestration', 'error'); }
@@ -201,7 +201,7 @@
 	let phaseInfo = $derived(() => {
 		const p = session.phase;
 		if (!p || typeof p !== 'object') return null;
-		const phase = p as Record<string, unknown>;
+		const phase = p as unknown as Record<string, unknown>;
 		return {
 			name: (phase.phase_name ?? '') as string,
 			targetHz: (phase.target_hz ?? phase.beat_hz ?? 0) as number,
@@ -221,11 +221,11 @@
 </svelte:head>
 
 <div class="player-page">
-	{#if state === 'idle'}
+	{#if pbState === 'idle'}
 		<ReadinessCard />
 		<ProtocolPicker onselect={onSelect} />
 
-	{:else if state === 'loading'}
+	{:else if pbState === 'loading'}
 		<div class="center">
 			<Spinner size={40} />
 			<div class="loading-info">
@@ -243,14 +243,14 @@
 			</div>
 		</div>
 
-	{:else if state === 'playing' || state === 'paused'}
+	{:else if pbState === 'playing' || pbState === 'paused'}
 		<div class="active">
 			<div class="session-header">
 				<div>
 					<h2>{session.protocol?.name ?? 'Session'}</h2>
 					<span class="session-meta">{session.protocol?.category ?? ''} · {formatDur(session.protocol?.duration_s ?? 0)}</span>
 				</div>
-				<Badge variant={state === 'playing' ? 'success' : 'warning'}>{state}</Badge>
+				<Badge variant={pbState === 'playing' ? 'success' : 'warning'}>{pbState}</Badge>
 			</div>
 
 			<TransportBar onpause={pauseSession} onresume={resumeSession} onstop={stopSession} />
@@ -369,7 +369,7 @@
 			</div>
 		</div>
 
-	{:else if state === 'stopped'}
+	{:else if pbState === 'stopped'}
 		<SessionSummary onreset={onReset} />
 	{/if}
 </div>

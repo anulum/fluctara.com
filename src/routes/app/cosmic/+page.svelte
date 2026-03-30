@@ -22,9 +22,9 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			cosmicApi.current().then(r => { data.current = r; }).catch(() => {}),
-			cosmicApi.protocols().then(r => { data.protocols = r; }).catch(() => {}),
-			cosmicApi.forecast().then(r => { data.forecast = r; }).catch(() => {}),
+			cosmicApi.positions().then((r: Record<string, unknown>) => { data.current = r; }).catch(() => {}),
+			cosmicApi.bodies().then((r: Record<string, unknown>[]) => { data.protocols = r; }).catch(() => {}),
+			cosmicApi.frequencies().then((r: Record<string, unknown>[]) => { data.forecast = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
@@ -61,15 +61,15 @@
 		<section>
 			<h3>Protocols</h3>
 			<div class="item-grid">
-				{#each (data.protocols ?? []) as item}
+				{#each (data.protocols as Record<string, unknown>[] ?? []) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.name ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.frequency ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).frequency ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.protocols?.length}
+				{#if !(data.protocols as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>
@@ -77,15 +77,15 @@
 		<section>
 			<h3>Forecast</h3>
 			<div class="item-grid">
-				{#each (data.forecast ?? []) as item}
+				{#each (data.forecast as Record<string, unknown>[] ?? []) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.date ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.frequency ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).date ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).frequency ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.forecast?.length}
+				{#if !(data.forecast as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

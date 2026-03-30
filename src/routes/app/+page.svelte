@@ -87,7 +87,7 @@
 			<StatCard label="Avg EVS" value={avgEvs()} sub="out of 100" />
 			<StatCard label="Total Time" value="{totalMinutes()} min" />
 			{#if readinessScore() != null}
-				<StatCard label="Readiness" value={readinessScore()} sub="out of 100" />
+				<StatCard label="Readiness" value={readinessScore() ?? 0} sub="out of 100" />
 			{/if}
 		</div>
 

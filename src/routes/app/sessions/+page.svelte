@@ -60,7 +60,7 @@
 			<a href="/app/player"><Button variant="primary">Start Session</Button></a>
 		</div>
 	{:else}
-		<SessionTable {sessions} ondelete={deleteSession} />
+		<SessionTable {sessions} />
 	{/if}
 </div>
 

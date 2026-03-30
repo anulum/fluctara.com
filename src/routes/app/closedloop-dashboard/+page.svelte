@@ -22,7 +22,7 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			closedLoopApi.state().then(r => { data.state = r; }).catch(() => {}),
+			closedLoopApi.status().then((r: Record<string, unknown>) => { data.state = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});

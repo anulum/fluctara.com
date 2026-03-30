@@ -60,15 +60,15 @@
 		<section>
 			<h3>Transits</h3>
 			<div class="item-grid">
-				{#each (data.transits ?? []) as item}
+				{#each ((data.transits ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.planet ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.aspect ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).planet ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).aspect ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.transits?.length}
+				{#if !(data.transits as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

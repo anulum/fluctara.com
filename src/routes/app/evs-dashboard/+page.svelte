@@ -21,7 +21,7 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			evsStandaloneApi.history().then(r => { data.history = r; }).catch(() => {}),
+			evsStandaloneApi.history(50).then((r: Record<string, unknown>[]) => { data.history = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
@@ -52,15 +52,15 @@
 		<section>
 			<h3>History</h3>
 			<div class="item-grid">
-				{#each (data.history ?? []) as item}
+				{#each ((data.history ?? []) as Record<string, unknown>[]) as item}
 					<Card>
 						<div class="item-card">
-							<strong>{item.evs_score ?? item.name ?? item.id ?? '—'}</strong>
-							<p class="meta">{item.timestamp ?? ''}</p>
+							<strong>{(item as Record<string, unknown>).evs_score ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
+							<p class="meta">{(item as Record<string, unknown>).timestamp ?? ''}</p>
 						</div>
 					</Card>
 				{/each}
-				{#if !data.history?.length}
+				{#if !(data.history as Record<string, unknown>[] | undefined)?.length}
 					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
 			</div>

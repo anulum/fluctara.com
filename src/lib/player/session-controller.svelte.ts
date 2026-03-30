@@ -139,15 +139,13 @@ function onEntrainmentMsg(msg: WsMessage) {
 	if (msg.type === 'started' || msg.type === 'phase_update' || msg.type === 'snapshot') {
 		const snapshot = (m.snapshot ?? {}) as Record<string, unknown>;
 		session.phase = {
-			phase_name: m.phase_name ?? snapshot.phase_name ?? '',
-			target_hz: snapshot.beat_hz ?? m.target_hz ?? 0,
-			carrier_hz: snapshot.carrier_hz ?? 0,
-			intensity: snapshot.volume ?? m.intensity ?? 0,
-			progress: m.progress ?? 0,
-			state: m.state ?? 'running',
-			phase_elapsed_s: snapshot.phase_elapsed_s ?? 0,
-			phase_remaining_s: snapshot.phase_remaining_s ?? 0,
-			session_elapsed_s: snapshot.session_elapsed_s ?? 0
+			phase_name: (m.phase_name ?? snapshot.phase_name ?? '') as string,
+			target_hz: (snapshot.beat_hz ?? m.target_hz ?? 0) as number,
+			intensity: (snapshot.volume ?? m.intensity ?? 0) as number,
+			progress: (m.progress ?? 0) as number,
+			state: (m.state ?? 'running') as string,
+			protocol_id: (m.protocol_id ?? '') as string,
+			elapsed_s: (snapshot.session_elapsed_s ?? 0) as number
 		};
 	} else if (msg.type === 'stopped') {
 		// Engine confirmed stop
@@ -161,7 +159,7 @@ function onEvsMsg(msg: WsMessage) {
 		const snap = msg.data ?? msg;
 		if (snap && typeof snap === 'object' && 'evs_score' in snap) {
 			const s = snap as Record<string, unknown>;
-			session.latestEvs = s;
+			session.latestEvs = s as unknown as import('$lib/types/api').EVSSnapshot;
 			session.evsScore = Number(s.evs_score) || 0;
 			session.evsVerified = Boolean(s.is_verified);
 		}
