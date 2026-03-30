@@ -8,10 +8,12 @@
 let ctx: AudioContext | null = null;
 let source: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
+let analyserNode: AnalyserNode | null = null;
 let currentBuffer: AudioBuffer | null = null;
 let playing = false;
 let pauseOffset = 0;
 let startTime = 0;
+let volume = 0.8;
 
 function ensureContext(): AudioContext {
 	if (!ctx) ctx = new AudioContext();
@@ -28,7 +30,13 @@ export const audioController = {
 		this.stop();
 
 		gainNode = ac.createGain();
-		gainNode.connect(ac.destination);
+		gainNode.gain.value = volume;
+
+		analyserNode = ac.createAnalyser();
+		analyserNode.fftSize = 2048;
+
+		gainNode.connect(analyserNode);
+		analyserNode.connect(ac.destination);
 
 		source = ac.createBufferSource();
 		source.buffer = buf;
@@ -59,16 +67,36 @@ export const audioController = {
 			source.disconnect();
 			source = null;
 		}
+		if (analyserNode) {
+			analyserNode.disconnect();
+			analyserNode = null;
+		}
 		playing = false;
 		pauseOffset = 0;
 		currentBuffer = null;
 	},
 
 	setVolume(v: number) {
-		if (gainNode) gainNode.gain.value = Math.max(0, Math.min(1, v));
+		volume = Math.max(0, Math.min(1, v));
+		if (gainNode) gainNode.gain.value = volume;
+	},
+
+	getWaveformData(): Float32Array | null {
+		if (!analyserNode) return null;
+		const data = new Float32Array(analyserNode.fftSize);
+		analyserNode.getFloatTimeDomainData(data);
+		return data;
+	},
+
+	getFrequencyData(): Uint8Array | null {
+		if (!analyserNode) return null;
+		const data = new Uint8Array(analyserNode.frequencyBinCount);
+		analyserNode.getByteFrequencyData(data);
+		return data;
 	},
 
 	get isPlaying() { return playing; },
+	get volume() { return volume; },
 	get currentTime() {
 		if (!playing || !ctx) return pauseOffset;
 		return ctx.currentTime - startTime;
