@@ -7,15 +7,84 @@
   Fluctara — Settings Page
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import ApiUrlField from '$lib/components/settings/ApiUrlField.svelte';
 	import AudioOutputPicker from '$lib/components/settings/AudioOutputPicker.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Input from '$lib/components/ui/Input.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { profileApi, privacyApi, syncApi, authApi } from '$lib/api/endpoints';
+
+	let displayName = $state('');
+	let profileLoading = $state(false);
+	let profileSaving = $state(false);
+
+	let privacyConsent = $state<Record<string, unknown> | null>(null);
+	let exportRequested = $state(false);
+
+	let backups = $state<Record<string, unknown>[]>([]);
+	let syncLoading = $state(false);
+
+	onMount(async () => {
+		const userId = auth.user?.id;
+		if (!userId) return;
+
+		profileLoading = true;
+		await Promise.allSettled([
+			profileApi.sections().then(() => {
+				displayName = auth.user?.display_name ?? '';
+			}),
+			privacyApi.consent(userId).then(c => { privacyConsent = c; }),
+			syncApi.backups(userId).then(b => { backups = b; })
+		]);
+		profileLoading = false;
+	});
+
+	async function saveProfile() {
+		try {
+			profileSaving = true;
+			await authApi.updatePreferences({ display_name: displayName });
+			addToast('Profile saved', 'success');
+		} catch { addToast('Failed to save profile', 'error'); }
+		profileSaving = false;
+	}
+
+	async function requestExport() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		try {
+			await privacyApi.exportData(userId);
+			exportRequested = true;
+			addToast('Data export requested', 'info');
+		} catch { addToast('Export request failed', 'error'); }
+	}
+
+	async function createBackup() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		syncLoading = true;
+		try {
+			await syncApi.backup({ user_id: userId });
+			backups = await syncApi.backups(userId);
+			addToast('Backup created', 'success');
+		} catch { addToast('Backup failed', 'error'); }
+		syncLoading = false;
+	}
+
+	async function restoreBackup(backupId: string) {
+		try {
+			await syncApi.restore(backupId);
+			addToast('Backup restored', 'success');
+		} catch { addToast('Restore failed', 'error'); }
+	}
 
 	function resetSettings() {
 		settings.reset();
@@ -38,12 +107,19 @@
 
 	<div class="sections">
 		<Card>
-			<h3>Account</h3>
-			{#if auth.user}
-				<dl>
-					<dt>Email</dt><dd>{auth.user.email}</dd>
-					<dt>Name</dt><dd>{auth.user.display_name}</dd>
-				</dl>
+			<h3>Profile</h3>
+			{#if profileLoading}
+				<Spinner />
+			{:else}
+				<div class="form-group">
+					{#if auth.user}
+						<dl>
+							<dt>Email</dt><dd>{auth.user.email}</dd>
+						</dl>
+					{/if}
+					<Input label="Display name" bind:value={displayName} placeholder="Your name" />
+					<Button variant="primary" size="sm" onclick={saveProfile} loading={profileSaving}>Save profile</Button>
+				</div>
 			{/if}
 		</Card>
 
@@ -65,6 +141,53 @@
 			</dl>
 			<a href="/app/billing" class="upgrade-link">Manage subscription</a>
 		</Card>
+
+		<Card>
+			<h3>Privacy & Data</h3>
+			<div class="privacy-actions">
+				<Button variant="secondary" size="sm" onclick={requestExport} disabled={exportRequested}>
+					{exportRequested ? 'Export requested' : 'Export my data'}
+				</Button>
+			</div>
+			{#if privacyConsent}
+				<div class="consent-info">
+					{#each Object.entries(privacyConsent).filter(([k]) => k !== 'user_id') as [key, val]}
+						<div class="consent-row">
+							<span>{key.replace(/_/g, ' ')}</span>
+							<span class="val">{val}</span>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</Card>
+
+		<TierGate required="premium">
+		<Card>
+			<h3>Backup & Sync</h3>
+			{#if syncLoading}
+				<Spinner />
+			{:else}
+				<div class="sync-section">
+					<div class="sync-actions">
+						<Button variant="primary" size="sm" onclick={createBackup}>Create backup</Button>
+					</div>
+					{#if backups.length > 0}
+						<div class="sync-devices">
+							<span class="label">Backups:</span>
+							{#each backups as backup}
+								<div class="device-row">
+									<span>{backup.created_at ? new Date(backup.created_at as string).toLocaleDateString() : backup.backup_id}</span>
+									<button class="remove-btn" onclick={() => restoreBackup((backup.backup_id ?? backup.id) as string)}>Restore</button>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<p class="muted">No backups yet.</p>
+					{/if}
+				</div>
+			{/if}
+		</Card>
+		</TierGate>
 
 		<Card>
 			<h3>Connection</h3>
@@ -125,4 +248,82 @@
 		font-size: 0.8125rem;
 		color: var(--accent-cyan);
 	}
+
+	.form-group {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.privacy-toggles {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		margin-bottom: 1rem;
+	}
+
+	.toggle-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		font-size: 0.875rem;
+		text-transform: capitalize;
+		cursor: pointer;
+	}
+
+	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
+
+	.privacy-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.muted { font-size: 0.8125rem; color: var(--text-muted); }
+
+	.sync-section {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.sync-status {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+	}
+
+	.sync-actions { display: flex; gap: 0.5rem; }
+
+	.sync-devices {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+	}
+
+	.sync-devices .label {
+		font-size: 0.8125rem;
+		color: var(--text-secondary);
+		font-weight: 500;
+	}
+
+	.device-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		font-size: 0.8125rem;
+		padding: 0.25rem 0;
+	}
+
+	.remove-btn {
+		background: none;
+		border: none;
+		color: var(--accent-red);
+		font-size: 0.75rem;
+		cursor: pointer;
+		padding: 0.125rem 0.375rem;
+	}
+
+	.remove-btn:hover { text-decoration: underline; }
 </style>

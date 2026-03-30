@@ -554,12 +554,19 @@ export const webxrApi = {
 };
 
 export const cymaticsApi = {
-	patterns: () => api.get<Record<string, unknown>[]>('/api/v1/cymatics/patterns'),
-	generate: (params: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/cymatics/generate', params),
-	presets: () => api.get<Record<string, unknown>[]>('/api/v1/cymatics/presets'),
-	frequencies: () => api.get<Record<string, unknown>[]>('/api/v1/cymatics/frequencies'),
-	modes: () => api.get<string[]>('/api/v1/cymatics/modes')
+	types: () => api.get<string[]>('/api/v1/cymatics/types'),
+	chladni: (params: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/cymatics/chladni', params),
+	faraday: (params: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/cymatics/faraday', params),
+	lissajous: (params: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/cymatics/lissajous', params),
+	oscilloscope: (params: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/cymatics/oscilloscope', params),
+	spectrum: (params: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/cymatics/spectrum', params),
+	scpnLayer: (layer: number) =>
+		api.get<Record<string, unknown>>(`/api/v1/cymatics/scpn/${layer}`)
 };
 
 export const ssgfApi = {
@@ -573,80 +580,102 @@ export const ssgfApi = {
 };
 
 export const evsStandaloneApi = {
-	configure: (config: Record<string, unknown>) =>
-		api.post<void>('/api/v1/evs/configure', config),
 	baselineStart: () => api.post<void>('/api/v1/evs/baseline/start'),
+	baselineSample: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/evs/baseline/sample', data),
 	baselineFinalize: () =>
 		api.post<Record<string, number>>('/api/v1/evs/baseline/finalize'),
 	snapshot: () => api.get<Record<string, unknown>>('/api/v1/evs/snapshot'),
 	history: (n: number) =>
 		api.get<Record<string, unknown>[]>(`/api/v1/evs/history?n=${n}`),
+	sample: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/evs/sample', data),
+	samples: () => api.get<Record<string, unknown>[]>('/api/v1/evs/samples'),
 	sessionStart: () => api.post<void>('/api/v1/evs/session/start'),
 	sessionStop: () =>
 		api.post<Record<string, unknown>>('/api/v1/evs/session/stop'),
-	grades: () => api.get<Record<string, unknown>>('/api/v1/evs/grades'),
-	bands: () => api.get<Record<string, unknown>[]>('/api/v1/evs/bands')
+	reset: () => api.post<void>('/api/v1/evs/reset')
 };
 
 export const closedLoopApi = {
 	start: (rules: Record<string, unknown>[]) =>
 		api.post<Record<string, unknown>>('/api/v1/closedloop/start', { rules }),
 	stop: () => api.post<void>('/api/v1/closedloop/stop'),
-	state: () => api.get<Record<string, unknown>>('/api/v1/closedloop/state'),
-	adapt: (metrics: Record<string, number>) =>
-		api.post<Record<string, unknown>>('/api/v1/closedloop/adapt', { metrics })
+	status: () => api.get<Record<string, unknown>>('/api/v1/closedloop/status'),
+	history: () => api.get<Record<string, unknown>[]>('/api/v1/closedloop/history')
 };
 
 export const fnirsApi = {
-	devices: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/devices'),
+	info: () => api.get<Record<string, unknown>>('/api/v1/fnirs/info'),
+	deviceList: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/device/list'),
+	deviceSupported: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/device/supported'),
 	connect: (deviceId: string) =>
-		api.post<Record<string, unknown>>('/api/v1/fnirs/connect', { device_id: deviceId }),
-	disconnect: () => api.post<void>('/api/v1/fnirs/disconnect'),
-	channels: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/channels'),
-	data: () => api.get<Record<string, unknown>>('/api/v1/fnirs/data'),
-	hbo: () => api.get<Record<string, unknown>>('/api/v1/fnirs/hbo'),
-	hbr: () => api.get<Record<string, unknown>>('/api/v1/fnirs/hbr'),
+		api.post<Record<string, unknown>>('/api/v1/fnirs/device/connect', { device_id: deviceId }),
+	disconnect: (deviceId: string) =>
+		api.post<void>(`/api/v1/fnirs/device/${deviceId}/disconnect`),
+	deviceStatus: (deviceId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/fnirs/device/${deviceId}/status`),
 	regions: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/regions'),
-	activation: (regionId: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/fnirs/activation/${regionId}`),
-	sessions: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/sessions'),
-	startSession: (config: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/fnirs/sessions/start', config),
-	stopSession: (sessionId: string) =>
-		api.post<Record<string, unknown>>(`/api/v1/fnirs/sessions/${sessionId}/stop`)
+	protocols: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/protocols'),
+	protocol: (protocolId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/fnirs/protocols/${protocolId}`),
+	analyzeActivation: () => api.get<Record<string, unknown>>('/api/v1/fnirs/analyze/activation'),
+	analyzeHemodynamics: () => api.get<Record<string, unknown>>('/api/v1/fnirs/analyze/hemodynamics'),
+	analyzeLaterality: () => api.get<Record<string, unknown>>('/api/v1/fnirs/analyze/laterality'),
+	signalQuality: () => api.get<Record<string, unknown>>('/api/v1/fnirs/analyze/signal-quality'),
+	mappingHeatmap: () => api.get<Record<string, unknown>>('/api/v1/fnirs/mapping/heatmap'),
+	mappingActivation: () => api.get<Record<string, unknown>>('/api/v1/fnirs/mapping/activation'),
+	sessionStart: (config: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/fnirs/session/start', config),
+	sessionActive: () => api.get<Record<string, unknown>>('/api/v1/fnirs/session/active'),
+	session: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/fnirs/session/${sessionId}`),
+	sessionStop: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/fnirs/session/${sessionId}/stop`)
 };
 
 export const crossmodalApi = {
-	modes: () => api.get<Record<string, unknown>[]>('/api/v1/crossmodal/modes'),
-	start: (config: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/crossmodal/start', config),
-	stop: (sessionId: string) =>
-		api.post<void>(`/api/v1/crossmodal/stop/${sessionId}`),
-	state: (sessionId: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/crossmodal/state/${sessionId}`),
-	mappings: () => api.get<Record<string, unknown>[]>('/api/v1/crossmodal/mappings'),
-	sync: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/crossmodal/sync', data)
+	patterns: () => api.get<Record<string, unknown>[]>('/api/v1/crossmodal/patterns'),
+	pattern: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/crossmodal/pattern', data),
+	register: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/crossmodal/register', data),
+	state: () => api.get<Record<string, unknown>>('/api/v1/crossmodal/state'),
+	tick: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/crossmodal/tick', data),
+	update: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/crossmodal/update', data),
+	master: () => api.get<Record<string, unknown>>('/api/v1/crossmodal/master'),
+	solfeggio: () => api.get<Record<string, unknown>[]>('/api/v1/crossmodal/frequencies/solfeggio'),
+	schumann: () => api.get<Record<string, unknown>[]>('/api/v1/crossmodal/frequencies/schumann'),
+	golden: () => api.get<Record<string, unknown>[]>('/api/v1/crossmodal/frequencies/golden')
 };
 
 export const cosmicApi = {
-	current: () => api.get<Record<string, unknown>>('/api/v1/cosmic/current'),
-	forecast: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/forecast'),
-	protocols: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/protocols'),
-	recommend: () => api.get<Record<string, unknown>>('/api/v1/cosmic/recommend'),
-	history: (days: number) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/cosmic/history?days=${days}`)
+	positions: () => api.get<Record<string, unknown>>('/api/v1/cosmic/positions'),
+	bodies: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/bodies'),
+	body: (name: string) => api.get<Record<string, unknown>>(`/api/v1/cosmic/bodies/${name}`),
+	frequencies: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/frequencies'),
+	alignments: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/alignments'),
+	chart: () => api.get<Record<string, unknown>>('/api/v1/cosmic/chart'),
+	fixedStars: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/fixed-stars'),
+	pulsarBrainwave: () => api.get<Record<string, unknown>>('/api/v1/cosmic/pulsars/brainwave')
 };
 
 export const immersiveApi = {
-	environments: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/environments'),
-	scenes: (envId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/immersive/environments/${envId}/scenes`),
+	journeys: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/journeys'),
+	journey: (journeyId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/immersive/journeys/${journeyId}`),
+	noiseTypes: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/noise/types'),
+	noiseGenerate: (params: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/immersive/noise/generate', params),
+	sessions: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/sessions'),
 	start: (config: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/immersive/start', config),
+		api.post<Record<string, unknown>>('/api/v1/immersive/sessions/start', config),
 	stop: (sessionId: string) =>
-		api.post<void>(`/api/v1/immersive/stop/${sessionId}`),
-	audioSources: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/audio-sources')
+		api.post<void>(`/api/v1/immersive/sessions/${sessionId}/stop`),
+	spatialCompute: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/immersive/spatial/compute', data)
 };
 
 export const temporalApi = {
@@ -663,39 +692,45 @@ export const temporalApi = {
 };
 
 export const predictiveApi = {
-	models: () => api.get<Record<string, unknown>[]>('/api/v1/predictive/models'),
-	predict: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/predictive/predict', data),
-	train: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/predictive/train', data),
-	evaluate: (modelId: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/predictive/evaluate/${modelId}`),
-	history: (userId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/predictive/history/${userId}`)
+	metrics: () => api.get<Record<string, unknown>[]>('/api/v1/predictive/metrics'),
+	userMetrics: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/predictive/metrics/${userId}`),
+	risk: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/predictive/risk/${userId}`),
+	forecast: (userId: string, metricType: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/predictive/forecast/${userId}/${metricType}`),
+	trends: (userId: string, metricType: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/predictive/trends/${userId}/${metricType}`),
+	population: () => api.get<Record<string, unknown>>('/api/v1/predictive/population'),
+	interventions: () => api.get<Record<string, unknown>[]>('/api/v1/predictive/interventions'),
+	cohorts: () => api.get<Record<string, unknown>[]>('/api/v1/predictive/cohorts')
 };
 
 export const reportingApi = {
-	generate: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/reporting/generate', data),
-	list: (userId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/reporting/list/${userId}`),
-	download: (reportId: string) =>
-		fetchBlob(`/api/v1/reporting/download/${reportId}`),
-	templates: () => api.get<Record<string, unknown>[]>('/api/v1/reporting/templates'),
-	schedule: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/reporting/schedule', data)
+	types: () => api.get<Record<string, unknown>[]>('/api/v1/reporting/types'),
+	reports: () => api.get<Record<string, unknown>[]>('/api/v1/reporting/reports'),
+	report: (reportId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/reporting/reports/${reportId}`),
+	dashboard: () => api.get<Record<string, unknown>>('/api/v1/reporting/dashboard'),
+	schedules: () => api.get<Record<string, unknown>[]>('/api/v1/reporting/schedules'),
+	submissions: () => api.get<Record<string, unknown>[]>('/api/v1/reporting/submissions')
 };
 
 export const protocolGenApi = {
-	generate: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/protocolgen/generate', data),
+	goals: () => api.get<Record<string, unknown>[]>('/api/v1/protocolgen/goals'),
 	templates: () => api.get<Record<string, unknown>[]>('/api/v1/protocolgen/templates'),
-	history: (userId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/protocolgen/history/${userId}`),
-	validate: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/protocolgen/validate', data),
-	export: (protocolId: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/protocolgen/export/${protocolId}`)
+	template: (templateId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/protocolgen/templates/${templateId}`),
+	blueprints: () => api.get<Record<string, unknown>[]>('/api/v1/protocolgen/blueprints'),
+	blueprint: (blueprintId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/protocolgen/blueprints/${blueprintId}`),
+	blueprintStatus: (blueprintId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/protocolgen/blueprints/${blueprintId}/status`),
+	efficacy: (goal: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/protocolgen/efficacy/${goal}`),
+	recommendations: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/protocolgen/recommendations/${userId}`),
+	outcomes: () => api.get<Record<string, unknown>[]>('/api/v1/protocolgen/outcomes')
 };
 
 export const personalizationApi = {
@@ -712,20 +747,26 @@ export const personalizationApi = {
 };
 
 export const marketplaceApi = {
-	browse: (params: Record<string, unknown>) =>
-		api.post<Record<string, unknown>[]>('/api/v1/marketplace/browse', params),
+	plugins: () => api.get<Record<string, unknown>[]>('/api/v1/marketplace/plugins'),
+	plugin: (pluginId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/marketplace/plugins/${pluginId}`),
+	pluginBySlug: (slug: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/marketplace/plugins/slug/${slug}`),
+	install: (pluginId: string) =>
+		api.post<void>(`/api/v1/marketplace/plugins/${pluginId}/install`),
+	uninstall: (pluginId: string) =>
+		api.post<void>(`/api/v1/marketplace/plugins/${pluginId}/uninstall`),
+	reviews: (pluginId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/marketplace/plugins/${pluginId}/reviews`),
+	versions: (pluginId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/marketplace/plugins/${pluginId}/versions`),
 	featured: () => api.get<Record<string, unknown>[]>('/api/v1/marketplace/featured'),
-	categories: () => api.get<string[]>('/api/v1/marketplace/categories'),
-	protocol: (id: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/marketplace/protocol/${id}`),
-	download: (id: string, userId: string) =>
-		api.post<void>(`/api/v1/marketplace/protocol/${id}/download`, { user_id: userId }),
-	rate: (id: string, userId: string, stars: number) =>
-		api.post<void>(`/api/v1/marketplace/protocol/${id}/rate`, { user_id: userId, stars }),
-	publish: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/marketplace/publish', data),
-	myProtocols: (userId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/marketplace/user/${userId}`)
+	trending: () => api.get<Record<string, unknown>[]>('/api/v1/marketplace/trending'),
+	search: (query: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/marketplace/search?q=${encodeURIComponent(query)}`),
+	collections: () => api.get<Record<string, unknown>[]>('/api/v1/marketplace/collections'),
+	installs: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/marketplace/installs/${userId}`)
 };
 
 export const spaceweatherApi = {
@@ -754,14 +795,203 @@ export const cgmApi = {
 };
 
 export const presetsApi = {
-	list: (userId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/presets/user/${userId}`),
-	save: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/presets/save', data),
-	load: (presetId: string) =>
+	list: () => api.get<Record<string, unknown>[]>('/api/v1/presets/'),
+	builtin: () => api.get<Record<string, unknown>[]>('/api/v1/presets/builtin'),
+	get: (presetId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/presets/${presetId}`),
-	delete: (presetId: string) =>
-		api.delete<void>(`/api/v1/presets/${presetId}`)
+	search: (query: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/presets/search/${encodeURIComponent(query)}`)
+};
+
+export const profileApi = {
+	sections: () => api.get<Record<string, unknown>[]>('/api/v1/profile/sections'),
+	exportProfile: () =>
+		api.get<Record<string, unknown>>('/api/v1/profile/export'),
+	importProfile: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/profile/import', data)
+};
+
+export const privacyApi = {
+	consent: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/privacy/consent/${userId}`),
+	grantConsent: (data: Record<string, unknown>) =>
+		api.post<void>('/api/v1/privacy/consent', data),
+	withdrawConsent: (userId: string, purpose: string) =>
+		api.post<void>(`/api/v1/privacy/consent/${userId}/withdraw/${purpose}`),
+	exportData: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/privacy/export/${userId}`),
+	userData: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/privacy/data/${userId}`),
+	audit: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/privacy/audit/${userId}`),
+	anonymize: (data: Record<string, unknown>) =>
+		api.post<void>('/api/v1/privacy/anonymize', data)
+};
+
+export const syncApi = {
+	share: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/sync/share', data),
+	browse: () => api.get<Record<string, unknown>[]>('/api/v1/sync/browse'),
+	download: (protocolId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/sync/download/${protocolId}`),
+	rate: (data: Record<string, unknown>) =>
+		api.post<void>('/api/v1/sync/rate', data),
+	backup: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/sync/backup', data),
+	backups: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/sync/backups/${userId}`),
+	restore: (backupId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/sync/restore/${backupId}`)
+};
+
+export const voiceCommandApi = {
+	command: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/voice/command', data),
+	categories: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/voice/categories'),
+	intents: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/voice/intents'),
+	history: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/voice/history'),
+	suggest: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/voice/suggest', data),
+	detectWake: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/voice/detect-wake', data)
+};
+
+export const orchestratorApi = {
+	start: (config: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/orchestrator/start', config),
+	status: () =>
+		api.get<Record<string, unknown>>('/api/v1/orchestrator/status'),
+	abort: () =>
+		api.post<void>('/api/v1/orchestrator/abort'),
+	telemetry: () =>
+		api.get<Record<string, unknown>>('/api/v1/orchestrator/telemetry')
+};
+
+export const coachApi = {
+	start: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/coach/start', data),
+	message: (sessionId: string, message: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/coach/${sessionId}/message`, { message }),
+	debrief: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/coach/${sessionId}/debrief`)
+};
+
+export const knowledgeApi = {
+	categories: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/knowledge/categories'),
+	entry: (entryId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/knowledge/${entryId}`),
+	search: (query: string) =>
+		api.post<Record<string, unknown>[]>('/api/v1/knowledge/search', { query })
+};
+
+export const dataApi = {
+	userData: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/data/user/${userId}`),
+	exportData: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/data/export/${userId}`),
+	consent: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/data/consent/${userId}`),
+	consentGrant: (data: Record<string, unknown>) =>
+		api.post<void>('/api/v1/data/consent/grant', data),
+	consentRevoke: (data: Record<string, unknown>) =>
+		api.post<void>('/api/v1/data/consent/revoke', data),
+	consentCheck: (userId: string, purpose: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/data/consent/${userId}/check/${purpose}`),
+	outcomes: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/data/outcomes'),
+	userOutcomes: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/data/outcomes/${userId}`),
+	reports: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/data/reports'),
+	userReports: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/data/reports/${userId}`)
+};
+
+export const voiceaiApi = {
+	analyzeVoice: (userId: string, audioSamples?: number[]) =>
+		api.post<Record<string, unknown>>('/api/v1/voiceai/voice/analyze', {
+			user_id: userId, audio_samples: audioSamples
+		}),
+	voiceHistory: (userId: string, limit = 20) =>
+		api.get<{ history: Record<string, unknown>[] }>(`/api/v1/voiceai/voice/history/${userId}?limit=${limit}`)
+			.then((r) => r.history),
+	generateSoundscape: (config: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/voiceai/soundscape/generate', config),
+	soundscapeTypes: () =>
+		api.get<{ types: Record<string, unknown>[] }>('/api/v1/voiceai/soundscape/types')
+			.then((r) => r.types),
+	updateTwin: (userId: string, data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>(`/api/v1/voiceai/twin/${userId}`, data),
+	getTwin: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/voiceai/twin/${userId}`)
+};
+
+export const lazarusApi = {
+	startSession: (target: string) =>
+		api.post<Record<string, unknown>>('/api/v1/lazarus/sessions/start', { target }),
+	update: (dt: number, biometricCoherence: number) =>
+		api.post<Record<string, unknown>>('/api/v1/lazarus/sessions/update', { dt, biometric_coherence: biometricCoherence }),
+	stopSession: () =>
+		api.post<Record<string, unknown>>('/api/v1/lazarus/sessions/stop'),
+	session: () =>
+		api.get<Record<string, unknown>>('/api/v1/lazarus/session'),
+	targets: () =>
+		api.get<{ targets: string[] }>('/api/v1/lazarus/targets').then((r) => r.targets)
+};
+
+export const vibranaApi = {
+	modes: () =>
+		api.get<{ modes: string[] }>('/api/v1/vibrana/modes').then((r) => r.modes),
+	patterns: () =>
+		api.get<{ patterns: string[] }>('/api/v1/vibrana/patterns').then((r) => r.patterns),
+	configure: (mode?: string, pattern?: string) =>
+		api.post<Record<string, unknown>>('/api/v1/vibrana/configure', { mode, pattern }),
+	startSession: () =>
+		api.post<Record<string, unknown>>('/api/v1/vibrana/session/start'),
+	stopSession: () =>
+		api.post<Record<string, unknown>>('/api/v1/vibrana/session/stop'),
+	sync: (audioFreq: number, coherence: number) =>
+		api.post<Record<string, unknown>>('/api/v1/vibrana/sync', { audio_freq: audioFreq, coherence }),
+	geometry: (pattern?: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/vibrana/geometry${pattern ? `?pattern=${pattern}` : ''}`),
+	state: () =>
+		api.get<Record<string, unknown>>('/api/v1/vibrana/state')
+};
+
+export const atlasApi = {
+	chakras: () =>
+		api.get<{ chakras: Record<string, unknown>[] }>('/api/v1/atlas/chakras').then((r) => r.chakras),
+	chakra: (id: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/atlas/chakras/${id}`),
+	meridians: () =>
+		api.get<{ meridians: Record<string, unknown>[] }>('/api/v1/atlas/meridians').then((r) => r.meridians),
+	meridian: (id: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/atlas/meridians/${id}`),
+	acupoints: (meridian?: string) =>
+		api.get<{ acupoints: Record<string, unknown>[] }>(
+			`/api/v1/atlas/acupoints${meridian ? `?meridian=${meridian}` : ''}`
+		).then((r) => r.acupoints),
+	activeMeridian: (hour: number) =>
+		api.get<Record<string, unknown>>(`/api/v1/atlas/active-meridian?hour=${hour}`),
+	scpnMapping: (layer: number) =>
+		api.get<Record<string, unknown>>(`/api/v1/atlas/scpn-mapping/${layer}`)
+};
+
+export const genusApi = {
+	protocol: () =>
+		api.get<Record<string, unknown>>('/api/v1/genus/protocol'),
+	tests: () =>
+		api.get<{ tests: string[] }>('/api/v1/genus/tests').then((r) => r.tests),
+	assessPre: (userId: string) =>
+		api.post<Record<string, unknown>>('/api/v1/genus/assess/pre', { user_id: userId }),
+	assessPost: (userId: string) =>
+		api.post<Record<string, unknown>>('/api/v1/genus/assess/post', { user_id: userId }),
+	results: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v1/genus/results/${userId}`)
 };
 
 export const educationApi = {

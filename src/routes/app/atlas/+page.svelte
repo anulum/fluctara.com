@@ -1,0 +1,161 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+  © Code 2020–2026 Miroslav Šotek. All rights reserved.
+  ORCID: 0009-0009-3560-0851
+  Contact: www.anulum.li | protoscience@anulum.li
+  Fluctara — Body Atlas Page
+-->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { atlasApi } from '$lib/api/endpoints';
+	import { addToast } from '$lib/stores/toast.svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
+	import Card from '$lib/components/ui/Card.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+
+	let chakras = $state<Record<string, unknown>[]>([]);
+	let meridians = $state<Record<string, unknown>[]>([]);
+	let acupoints = $state<Record<string, unknown>[]>([]);
+	let selectedChakra = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
+
+	onMount(async () => {
+		await Promise.allSettled([
+			atlasApi.chakras().then(c => { chakras = c; }),
+			atlasApi.meridians().then(m => { meridians = m; }),
+			atlasApi.acupoints().then(a => { acupoints = a; })
+		]);
+		loading = false;
+	});
+
+	async function selectChakra(id: string) {
+		try {
+			selectedChakra = await atlasApi.chakra(id);
+		} catch { addToast('Failed to load chakra', 'error'); }
+	}
+
+	async function loadMeridianPoints(abbr: string) {
+		try {
+			acupoints = await atlasApi.acupoints(abbr);
+		} catch { addToast('Failed to load points', 'error'); }
+	}
+</script>
+
+<svelte:head><title>Body Atlas — Fluctara</title></svelte:head>
+
+<TierGate required="premium">
+<div class="page">
+	<h2>Body Atlas</h2>
+	<p class="subtitle">Chakra system, meridians, and acupuncture points with SCPN layer mapping</p>
+
+	{#if loading}
+		<div class="center"><Spinner /></div>
+	{:else}
+		<div class="grid-2">
+			<section>
+				<h3>Chakras</h3>
+				<div class="chakra-list">
+					{#each chakras as ch}
+						<Card hover>
+							<button class="chakra-card" onclick={() => selectChakra(ch.id as string)}>
+								<div class="chakra-header">
+									<span class="chakra-dot" style:background={ch.colour as string}></span>
+									<strong>{ch.name}</strong>
+									<span class="sanskrit">{ch.sanskrit}</span>
+								</div>
+								<p class="meta">{ch.location} · {ch.frequency_hz} Hz · {ch.element}</p>
+								<div class="layer-tags">
+									{#each (ch.scpn_layers as number[] ?? []) as layer}
+										<Badge>L{layer}</Badge>
+									{/each}
+								</div>
+							</button>
+						</Card>
+					{/each}
+				</div>
+
+				{#if selectedChakra}
+					<Card>
+						<div class="detail-panel">
+							<h4>{selectedChakra.name} ({selectedChakra.sanskrit})</h4>
+							<dl>
+								<dt>Location</dt><dd>{selectedChakra.location}</dd>
+								<dt>Frequency</dt><dd>{selectedChakra.frequency_hz} Hz</dd>
+								<dt>Element</dt><dd>{selectedChakra.element}</dd>
+								<dt>SCPN Layers</dt><dd>{(selectedChakra.scpn_layers as number[])?.join(', ')}</dd>
+							</dl>
+						</div>
+					</Card>
+				{/if}
+			</section>
+
+			<section>
+				<h3>Meridians</h3>
+				<div class="meridian-list">
+					{#each meridians as m}
+						<Card hover>
+							<button class="meridian-card" onclick={() => loadMeridianPoints(m.abbreviation as string)}>
+								<div class="meridian-header">
+									<strong>{m.name}</strong>
+									<Badge variant={m.yin_yang === 'yin' ? 'info' : 'warning'}>{m.yin_yang}</Badge>
+								</div>
+								<p class="meta">{m.abbreviation} · {m.n_points} points · {m.element} · peak {m.peak_hour_start}:00–{m.peak_hour_end}:00</p>
+							</button>
+						</Card>
+					{/each}
+				</div>
+
+				{#if acupoints.length > 0}
+					<h3 class="mt">Acupuncture Points</h3>
+					<div class="acu-list">
+						{#each acupoints as pt}
+							<div class="acu-row">
+								<Badge>{pt.point_id}</Badge>
+								<span class="acu-name">{pt.name}</span>
+								<span class="acu-loc">{pt.location}</span>
+								<span class="acu-ind">{pt.indication}</span>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</section>
+		</div>
+	{/if}
+</div>
+</TierGate>
+
+<style>
+	.page { max-width: 960px; }
+	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
+	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
+	.mt { margin-top: 1.5rem; }
+	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	section { margin-bottom: 2rem; }
+	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+	.center { display: flex; justify-content: center; padding: 3rem; }
+	.chakra-list, .meridian-list { display: flex; flex-direction: column; gap: 0.5rem; }
+	.chakra-card, .meridian-card {
+		padding: 0.75rem; width: 100%; text-align: left; background: none;
+		border: none; cursor: pointer; font: inherit; color: var(--text-primary);
+		display: flex; flex-direction: column; gap: 0.25rem;
+	}
+	.chakra-header { display: flex; align-items: center; gap: 0.5rem; }
+	.chakra-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+	.sanskrit { font-size: 0.75rem; color: var(--text-muted); font-style: italic; }
+	.meridian-header { display: flex; justify-content: space-between; align-items: center; }
+	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
+	.layer-tags { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+	.detail-panel { padding: 1rem; }
+	.detail-panel h4 { margin: 0 0 0.75rem; font-size: 1rem; }
+	dl { display: grid; grid-template-columns: 100px 1fr; gap: 0.375rem; }
+	dt { font-size: 0.8125rem; color: var(--text-muted); }
+	dd { font-size: 0.875rem; }
+	.acu-list { display: flex; flex-direction: column; gap: 0.375rem; }
+	.acu-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
+	.acu-name { font-weight: 600; }
+	.acu-loc { color: var(--text-secondary); }
+	.acu-ind { color: var(--text-muted); font-size: 0.75rem; margin-left: auto; }
+	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>

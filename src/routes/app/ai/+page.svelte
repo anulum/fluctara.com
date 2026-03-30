@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
-	import { advancedAiApi } from '$lib/api/endpoints';
+	import { advancedAiApi, coachApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -25,6 +25,8 @@
 	let selectedStyle = $state('supportive');
 	let chatLoading = $state(false);
 	let loading = $state(true);
+
+	let coachSessionId = $state<string | null>(null);
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -50,13 +52,21 @@
 
 	async function generateProtocol() {
 		try {
-			const res = await advancedAiApi.generateProtocol({
+			await advancedAiApi.generateProtocol({
 				user_id: auth.user?.id,
 				goal: 'personalised',
 				context: patterns ?? {}
 			});
 			addToast('Protocol generated', 'success');
 		} catch { addToast('Generation failed', 'error'); }
+	}
+
+	async function startCoachSession() {
+		try {
+			const res = await coachApi.start({ user_id: auth.user?.id });
+			coachSessionId = (res.session_id ?? res.id ?? null) as string | null;
+			addToast('Coach session started', 'success');
+		} catch { addToast('Failed to start coach session', 'error'); }
 	}
 </script>
 
@@ -126,6 +136,17 @@
 						<Button variant="primary" size="sm" onclick={generateProtocol}>Generate Protocol</Button>
 					</div>
 				</Card>
+
+				<h3 class="mt">Coaching Session</h3>
+				<Card>
+					<div class="gen-card">
+						<p>Start a one-on-one coaching session for personalised guidance.</p>
+						<Button variant="primary" size="sm" onclick={startCoachSession}>Start Session</Button>
+						{#if coachSessionId}
+							<p class="muted">Session active: {coachSessionId}</p>
+						{/if}
+					</div>
+				</Card>
 			</section>
 		</div>
 	{/if}
@@ -156,5 +177,14 @@
 	.gen-card p { font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.75rem; }
 	.empty { color: var(--text-muted); font-size: 0.8125rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	.insights-list { padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+	.insight-row { display: flex; flex-direction: column; gap: 0.125rem; }
+	.insight-title { font-size: 0.875rem; font-weight: 600; }
+	.insight-text { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
+	.plan-form { display: flex; gap: 0.5rem; align-items: flex-end; }
+	.plan-result { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.plan-row { display: flex; justify-content: space-between; font-size: 0.875rem; text-transform: capitalize; }
+	.plan-key { color: var(--text-secondary); }
+	.plan-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; max-width: 60%; text-align: right; overflow: hidden; text-overflow: ellipsis; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
 </style>

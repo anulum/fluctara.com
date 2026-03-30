@@ -8,17 +8,21 @@
   Fluctara — Player Page
 -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import type { Protocol } from '$lib/types/api';
 	import { session } from '$lib/stores/session.svelte';
+	import { auth } from '$lib/stores/auth.svelte';
 	import { audioController } from '$lib/audio/controller';
 	import { startSession, pauseSession, resumeSession, stopSession } from '$lib/player/session-controller.svelte';
+	import { voiceCommandApi, orchestratorApi } from '$lib/api/endpoints';
+	import { addToast } from '$lib/stores/toast.svelte';
 	import ProtocolPicker from '$lib/components/player/ProtocolPicker.svelte';
 	import TransportBar from '$lib/components/player/TransportBar.svelte';
 	import SessionSummary from '$lib/components/player/SessionSummary.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
 
 	let state = $derived(session.playbackState);
@@ -29,6 +33,37 @@
 	let spectrumCanvas: HTMLCanvasElement;
 	let animFrame: number | null = null;
 	let vol = $state(0.8);
+
+	// Voice commands
+	let voiceHistory = $state<Record<string, unknown>[]>([]);
+	let voiceCategories = $state<Record<string, unknown>[]>([]);
+
+	// Orchestrator
+	let orchestratorStatus = $state<Record<string, unknown> | null>(null);
+
+	onMount(async () => {
+		await Promise.allSettled([
+			voiceCommandApi.history().then(h => { voiceHistory = h; }),
+			voiceCommandApi.categories().then(c => { voiceCategories = c; }),
+			orchestratorApi.status().then(s => { orchestratorStatus = s; })
+		]);
+	});
+
+	async function startOrchestration() {
+		try {
+			await orchestratorApi.start({ session_id: session.id });
+			orchestratorStatus = await orchestratorApi.status();
+			addToast('Orchestration started', 'success');
+		} catch { addToast('Failed to start orchestration', 'error'); }
+	}
+
+	async function stopOrchestration() {
+		try {
+			await orchestratorApi.abort();
+			orchestratorStatus = null;
+			addToast('Orchestration stopped', 'info');
+		} catch { addToast('Failed to stop orchestration', 'error'); }
+	}
 
 	function onSelect(p: Protocol) {
 		loadingStart = Date.now();
@@ -290,6 +325,38 @@
 				</Card>
 			</div>
 
+			<!-- Voice + Orchestrator controls -->
+			<div class="player-extras">
+				<Card>
+					<div class="extra-panel">
+						<span class="extra-label">Voice Commands</span>
+						{#if voiceHistory.length > 0}
+							<div class="voice-history">
+								{#each voiceHistory.slice(0, 3) as cmd}
+									<span class="voice-cmd">{cmd.command ?? cmd.text}</span>
+								{/each}
+							</div>
+						{:else}
+							<span class="muted">No recent commands</span>
+						{/if}
+					</div>
+				</Card>
+
+				<Card>
+					<div class="extra-panel">
+						<span class="extra-label">Orchestrator</span>
+						{#if orchestratorStatus?.active}
+							<div class="orch-active">
+								<Badge variant="success">Active</Badge>
+								<Button variant="secondary" size="sm" onclick={stopOrchestration}>Stop</Button>
+							</div>
+						{:else}
+							<Button variant="secondary" size="sm" onclick={startOrchestration}>Start</Button>
+						{/if}
+					</div>
+				</Card>
+			</div>
+
 			<!-- Audio quality info -->
 			<div class="audio-info">
 				<span>44.1 kHz</span>
@@ -371,8 +438,33 @@
 		padding: 0.5rem;
 	}
 
+	.player-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+	.extra-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.extra-header { display: flex; justify-content: space-between; align-items: center; }
+	.extra-label { font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+	.toggle-row { display: flex; align-items: center; gap: 0.375rem; cursor: pointer; }
+	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
+	.toggle-text { font-size: 0.75rem; color: var(--text-secondary); }
+	.voice-history { display: flex; gap: 0.375rem; flex-wrap: wrap; }
+	.voice-cmd {
+		font-size: 0.6875rem; padding: 0.125rem 0.375rem;
+		background: var(--bg-card); border: 1px solid var(--border);
+		border-radius: var(--radius-sm); color: var(--text-secondary);
+	}
+	.orch-active { display: flex; align-items: center; gap: 0.5rem; }
+	.chain-list { display: flex; gap: 0.375rem; flex-wrap: wrap; }
+	.chain-btn {
+		font-size: 0.75rem; padding: 0.25rem 0.5rem;
+		background: var(--bg-primary); border: 1px solid var(--border);
+		border-radius: var(--radius-md); color: var(--text-primary);
+		cursor: pointer; transition: border-color var(--transition-fast);
+	}
+	.chain-btn:hover { border-color: var(--accent-cyan); }
+	.muted { font-size: 0.75rem; color: var(--text-muted); }
+
 	@media (max-width: 768px) {
 		.viz-row { grid-template-columns: 1fr; }
 		.metrics-row { grid-template-columns: repeat(2, 1fr); }
+		.player-extras { grid-template-columns: 1fr; }
 	}
 </style>
