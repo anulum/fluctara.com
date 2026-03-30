@@ -142,7 +142,9 @@ describe('session-controller', () => {
 		vi.mocked(audioApi.binaural).mockRejectedValueOnce(new Error('fail'));
 		await startSession(mockProtocol);
 		expect(session.playbackState).toBe('idle');
-		expect(addToast).toHaveBeenCalledWith('Failed to start session', 'error');
+		expect(addToast).toHaveBeenCalledWith(
+			expect.stringContaining('Failed to start session'), 'error'
+		);
 	});
 
 	it('resumeSession resumes audio and resets state to playing', async () => {

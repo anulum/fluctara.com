@@ -17,28 +17,36 @@ let wsEvs: WsChannel | null = null;
 let tickInterval: ReturnType<typeof setInterval> | null = null;
 let audioBlob: Blob | null = null;
 let sessionId: string | null = null;
-let pendingProtocol: Protocol | null = null;
+
+const AUDIO_CHUNK_S = 10;
 
 export async function startSession(protocol: Protocol) {
 	session.reset();
 	session.protocol = protocol;
 	session.playbackState = 'loading';
-	pendingProtocol = protocol;
 
 	try {
-		// Generate audio
-		audioBlob = await audioApi.binaural({
-			carrier_hz: 400,
-			beat_hz: protocol.category === 'delta' ? 2 : protocol.category === 'theta' ? 6 : 10,
-			duration_s: protocol.duration_s,
-			amplitude: 0.8
-		});
+		// 1. Create DB session + open WS in parallel with short audio chunk
+		const beatHz = protocol.category === 'delta' ? 2
+			: protocol.category === 'theta' ? 6
+			: protocol.category === 'alpha' ? 10
+			: protocol.category === 'focus' ? 14
+			: 10;
 
-		// Persist session to DB
-		const created = await sessionsApi.create(protocol.id);
+		const [created, blob] = await Promise.all([
+			sessionsApi.create(protocol.id),
+			audioApi.binaural({
+				carrier_hz: 400,
+				beat_hz: beatHz,
+				duration_s: AUDIO_CHUNK_S,
+				amplitude: 0.8
+			})
+		]);
+
 		sessionId = created.id;
+		audioBlob = blob;
 
-		// Open WS channels — entrainment engine starts via WS action
+		// 2. Connect WS channels
 		wsEntrainment = new WsChannel('/ws/entrainment');
 		wsEntrainment.onmessage(onEntrainmentMsg);
 		wsEntrainment.connect();
@@ -47,23 +55,29 @@ export async function startSession(protocol: Protocol) {
 		wsEvs.onmessage(onEvsMsg);
 		wsEvs.connect();
 
-		// Wait for WS to connect, then send start action
-		await waitForConnection(wsEntrainment, 3000);
+		// 3. Wait for WS, then start entrainment engine
+		await waitForConnection(wsEntrainment, 10000);
 		wsEntrainment.send({ action: 'start', protocol_id: protocol.id });
 
-		// Play audio
+		// 4. Play audio (loops the short chunk)
 		await audioController.playWav(audioBlob);
 		session.playbackState = 'playing';
 
-		// Tick every 500ms — sends tick to WS engine and increments elapsed
+		// 5. Tick every 500ms
 		tickInterval = setInterval(() => {
 			session.elapsed += 0.5;
 			wsEntrainment?.send({ action: 'tick', dt_s: 0.5 });
+
+			// Re-loop audio when chunk ends
+			if (audioBlob && !audioController.isPlaying && session.playbackState === 'playing') {
+				audioController.playWav(audioBlob);
+			}
 		}, 500);
 	} catch (err) {
+		const msg = err instanceof Error ? err.message : 'Unknown error';
 		cleanup();
 		session.playbackState = 'idle';
-		addToast('Failed to start session', 'error');
+		addToast(`Failed to start session: ${msg}`, 'error');
 	}
 }
 
@@ -118,17 +132,15 @@ function cleanup() {
 	wsEvs = null;
 	audioBlob = null;
 	sessionId = null;
-	pendingProtocol = null;
 }
 
 function onEntrainmentMsg(msg: WsMessage) {
 	if (msg.type === 'started') {
 		// Engine confirmed start
 	} else if (msg.type === 'phase_update' || msg.type === 'snapshot') {
-		if (msg.data) {
-			session.phase = msg.data;
-		} else if (msg.snapshot) {
-			session.phase = msg.snapshot;
+		const data = msg.data ?? msg.snapshot ?? msg;
+		if (data && typeof data === 'object') {
+			session.phase = data;
 		}
 	} else if (msg.type === 'stopped') {
 		// Engine confirmed stop
@@ -140,15 +152,16 @@ function onEntrainmentMsg(msg: WsMessage) {
 function onEvsMsg(msg: WsMessage) {
 	if (msg.type === 'evs_snapshot' || msg.type === 'evs_update') {
 		const snap = msg.data ?? msg;
-		if (snap.evs_score !== undefined) {
-			session.latestEvs = snap;
-			session.evsScore = snap.evs_score;
-			session.evsVerified = snap.is_verified ?? false;
+		if (snap && typeof snap === 'object' && 'evs_score' in snap) {
+			const s = snap as Record<string, unknown>;
+			session.latestEvs = s;
+			session.evsScore = Number(s.evs_score) || 0;
+			session.evsVerified = Boolean(s.is_verified);
 		}
 	} else if (msg.type === 'session_summary') {
 		const summary = msg.data ?? msg;
-		if (summary.evs_avg !== undefined) {
-			session.evsScore = summary.evs_avg;
+		if (summary && typeof summary === 'object' && 'evs_avg' in summary) {
+			session.evsScore = Number((summary as Record<string, unknown>).evs_avg) || 0;
 		}
 	}
 }
@@ -162,7 +175,7 @@ function waitForConnection(channel: WsChannel, timeoutMs: number): Promise<void>
 			} else if (Date.now() - start > timeoutMs) {
 				reject(new Error('WebSocket connection timeout'));
 			} else {
-				setTimeout(check, 50);
+				setTimeout(check, 100);
 			}
 		};
 		check();
