@@ -10,7 +10,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { Protocol } from '$lib/types/api';
-	import { entrainmentApi } from '$lib/api/endpoints';
+	import { entrainmentApi, protocolsApi } from '$lib/api/endpoints';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
@@ -18,14 +18,16 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let protocols = $state<Protocol[]>([]);
+	let clinicalTypes = $state<string[]>([]);
 	let loading = $state(true);
 	let search = $state('');
 	let categoryFilter = $state('');
 
 	onMount(async () => {
-		try {
-			protocols = await entrainmentApi.protocols();
-		} catch { /* API unavailable */ }
+		await Promise.allSettled([
+			entrainmentApi.protocols().then(p => { protocols = p; }),
+			protocolsApi.types().then(t => { clinicalTypes = t; })
+		]);
 		loading = false;
 	});
 
