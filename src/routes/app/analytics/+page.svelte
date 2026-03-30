@@ -9,7 +9,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Session } from '$lib/types/api';
-	import { sessionsApi } from '$lib/api/endpoints';
+	import { sessionsApi, analyticsApi } from '$lib/api/endpoints';
+	import { auth } from '$lib/stores/auth.svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import type { DataPoint } from '$lib/types/charts';
@@ -19,12 +21,21 @@
 	import StatCard from '$lib/components/dashboard/StatCard.svelte';
 
 	let sessions = $state<Session[]>([]);
+	let metrics = $state<Record<string, unknown> | null>(null);
+	let trends = $state<Record<string, unknown> | null>(null);
+	let goals = $state<Record<string, unknown>[]>([]);
+	let insights = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
 
 	onMount(async () => {
-		try {
-			sessions = await sessionsApi.list(100);
-		} catch { /* API unavailable */ }
+		const userId = auth.user?.id;
+		await Promise.allSettled([
+			sessionsApi.list(100).then(s => { sessions = s; }),
+			userId ? analyticsApi.metrics(userId, 'month').then(m => { metrics = m; }) : Promise.resolve(),
+			userId ? analyticsApi.trends(userId).then(t => { trends = t; }) : Promise.resolve(),
+			userId ? analyticsApi.goals(userId).then(g => { goals = g; }) : Promise.resolve(),
+			userId ? analyticsApi.insights(userId).then(i => { insights = i; }) : Promise.resolve()
+		]);
 		loading = false;
 	});
 
@@ -97,6 +108,7 @@
 	<title>Analytics — Fluctara</title>
 </svelte:head>
 
+<TierGate required="premium">
 <div class="page">
 	<h2>Analytics</h2>
 	<p class="subtitle">Session performance and trends</p>
@@ -161,6 +173,7 @@
 		</div>
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.page { max-width: 960px; }

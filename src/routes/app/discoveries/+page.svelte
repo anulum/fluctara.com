@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { api } from '$lib/api/client';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
@@ -66,6 +67,7 @@
 
 <svelte:head><title>Discoveries — Fluctara</title></svelte:head>
 
+<TierGate required="premium">
 <div class="discoveries-page">
 	<h2>Your Discoveries</h2>
 	<p class="subtitle">Cross-domain patterns found in your session data</p>
@@ -116,6 +118,7 @@
 		</div>
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.discoveries-page {

@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { WsChannel } from '$lib/api/ws';
 	import { biofeedback } from '$lib/stores/biofeedback.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
@@ -101,6 +102,7 @@
 
 <svelte:head><title>Biofeedback — Fluctara</title></svelte:head>
 
+<TierGate required="premium">
 <div class="biofeedback-page">
 	<div class="header-row">
 		<h2>Biofeedback</h2>
@@ -179,6 +181,7 @@
 		{/if}
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.biofeedback-page {

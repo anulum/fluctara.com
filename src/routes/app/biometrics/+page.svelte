@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import type { Session } from '$lib/types/api';
 	import { biometricsApi, sessionsApi } from '$lib/api/endpoints';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
@@ -74,6 +75,7 @@
 	<title>Biometrics — Fluctara</title>
 </svelte:head>
 
+<TierGate required="premium">
 <div class="page">
 	<h2>Biometric Dashboard</h2>
 	<p class="subtitle">Physiological metrics and session trends</p>
@@ -180,6 +182,7 @@
 		</Card>
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.page { max-width: 960px; }
