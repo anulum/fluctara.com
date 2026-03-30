@@ -13,11 +13,19 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { i18n } from '$lib/stores/i18n.svelte';
+	import { tier } from '$lib/stores/tier.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 
 	function resetSettings() {
 		settings.reset();
 		addToast('Settings reset to defaults', 'info');
+	}
+
+	function changeLocale(e: Event) {
+		const code = (e.target as HTMLSelectElement).value;
+		i18n.setLocale(code);
+		addToast(`Language: ${i18n.locales.find(l => l.code === code)?.name ?? code}`, 'info');
 	}
 </script>
 
@@ -37,6 +45,25 @@
 					<dt>Name</dt><dd>{auth.user.display_name}</dd>
 				</dl>
 			{/if}
+		</Card>
+
+		<Card>
+			<h3>Language</h3>
+			<div class="lang-select">
+				<select onchange={changeLocale} value={i18n.locale}>
+					{#each i18n.locales as loc}
+						<option value={loc.code}>{loc.name}</option>
+					{/each}
+				</select>
+			</div>
+		</Card>
+
+		<Card>
+			<h3>Tier</h3>
+			<dl>
+				<dt>Current</dt><dd>{tier.current.charAt(0).toUpperCase() + tier.current.slice(1)}</dd>
+			</dl>
+			<a href="/app/billing" class="upgrade-link">Manage subscription</a>
 		</Card>
 
 		<Card>
@@ -80,4 +107,22 @@
 
 	dt { font-size: 0.8125rem; color: var(--text-muted); }
 	dd { font-size: 0.875rem; }
+
+	.lang-select select {
+		padding: 0.375rem 0.75rem;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--border);
+		background: var(--bg-primary);
+		color: var(--text-primary);
+		font-size: 0.875rem;
+		width: 100%;
+		max-width: 280px;
+	}
+
+	.upgrade-link {
+		display: inline-block;
+		margin-top: 0.5rem;
+		font-size: 0.8125rem;
+		color: var(--accent-cyan);
+	}
 </style>

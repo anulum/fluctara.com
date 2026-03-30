@@ -10,6 +10,7 @@
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
+	import { i18n } from '$lib/stores/i18n.svelte';
 	import AppShell from '$lib/components/layout/AppShell.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
@@ -23,6 +24,7 @@
 			return;
 		}
 		tier.fetch();
+		i18n.fetch();
 		checking = false;
 	});
 </script>
