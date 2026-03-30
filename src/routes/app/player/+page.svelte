@@ -168,9 +168,11 @@
 		if (!p || typeof p !== 'object') return null;
 		const phase = p as Record<string, unknown>;
 		return {
-			name: (phase.phase_name ?? phase.name ?? '') as string,
-			targetHz: (phase.target_hz ?? 0) as number,
-			intensity: (phase.intensity ?? 0) as number
+			name: (phase.phase_name ?? '') as string,
+			targetHz: (phase.target_hz ?? phase.beat_hz ?? 0) as number,
+			carrierHz: (phase.carrier_hz ?? 0) as number,
+			intensity: (phase.intensity ?? phase.volume ?? 0) as number,
+			phaseRemaining: (phase.phase_remaining_s ?? 0) as number
 		};
 	});
 
@@ -262,15 +264,19 @@
 						<span class="metric-label">Phase</span>
 						<span class="metric-value phase">{phaseInfo()?.name || 'Init'}</span>
 						<span class="metric-sub">
-							{phaseInfo() ? `${phaseInfo()?.targetHz?.toFixed(1)} Hz` : '...'}
+							{phaseInfo()?.phaseRemaining ? `${formatTime(phaseInfo()!.phaseRemaining)} remaining` : '...'}
 						</span>
 					</div>
 				</Card>
 				<Card>
 					<div class="metric">
-						<span class="metric-label">Progress</span>
-						<span class="metric-value">{progress().toFixed(0)}%</span>
-						<span class="metric-sub">{formatTime(session.elapsed)}</span>
+						<span class="metric-label">Beat</span>
+						<span class="metric-value">
+							{phaseInfo()?.targetHz ? `${phaseInfo()!.targetHz.toFixed(1)}` : '—'}
+						</span>
+						<span class="metric-sub">
+							{phaseInfo()?.carrierHz ? `Carrier: ${phaseInfo()!.carrierHz.toFixed(0)} Hz` : 'Hz'}
+						</span>
 					</div>
 				</Card>
 				<Card>
@@ -282,6 +288,17 @@
 						<span class="metric-sub">Beat amplitude</span>
 					</div>
 				</Card>
+			</div>
+
+			<!-- Audio quality info -->
+			<div class="audio-info">
+				<span>44.1 kHz</span>
+				<span>·</span>
+				<span>16-bit</span>
+				<span>·</span>
+				<span>Stereo WAV</span>
+				<span>·</span>
+				<span>Binaural beat</span>
 			</div>
 		</div>
 
@@ -343,6 +360,16 @@
 	.metric-value.green { color: var(--accent-green); }
 	.metric-value.phase { font-size: 1rem; color: var(--accent-cyan); text-transform: capitalize; }
 	.metric-sub { font-size: 0.6875rem; color: var(--text-muted); }
+
+	.audio-info {
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+		font-size: 0.6875rem;
+		color: var(--text-muted);
+		font-family: monospace;
+		padding: 0.5rem;
+	}
 
 	@media (max-width: 768px) {
 		.viz-row { grid-template-columns: 1fr; }

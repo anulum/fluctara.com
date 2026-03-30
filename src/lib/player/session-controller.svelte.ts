@@ -135,17 +135,24 @@ function cleanup() {
 }
 
 function onEntrainmentMsg(msg: WsMessage) {
-	if (msg.type === 'started') {
-		// Engine confirmed start
-	} else if (msg.type === 'phase_update' || msg.type === 'snapshot') {
-		const data = msg.data ?? msg.snapshot ?? msg;
-		if (data && typeof data === 'object') {
-			session.phase = data;
-		}
+	const m = msg as Record<string, unknown>;
+	if (msg.type === 'started' || msg.type === 'phase_update' || msg.type === 'snapshot') {
+		const snapshot = (m.snapshot ?? {}) as Record<string, unknown>;
+		session.phase = {
+			phase_name: m.phase_name ?? snapshot.phase_name ?? '',
+			target_hz: snapshot.beat_hz ?? m.target_hz ?? 0,
+			carrier_hz: snapshot.carrier_hz ?? 0,
+			intensity: snapshot.volume ?? m.intensity ?? 0,
+			progress: m.progress ?? 0,
+			state: m.state ?? 'running',
+			phase_elapsed_s: snapshot.phase_elapsed_s ?? 0,
+			phase_remaining_s: snapshot.phase_remaining_s ?? 0,
+			session_elapsed_s: snapshot.session_elapsed_s ?? 0
+		};
 	} else if (msg.type === 'stopped') {
 		// Engine confirmed stop
 	} else if (msg.type === 'error') {
-		addToast(`Entrainment: ${msg.msg || 'unknown error'}`, 'error');
+		addToast(`Entrainment: ${m.msg || 'unknown error'}`, 'error');
 	}
 }
 
