@@ -111,4 +111,5 @@ export type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused' | 'stopped
 export interface WsMessage<T = unknown> {
 	type: string;
 	data: T;
+	[key: string]: unknown;
 }
