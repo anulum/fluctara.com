@@ -183,20 +183,26 @@ describe('session-controller', () => {
 		expect(entrainmentHandler).toBeDefined();
 		entrainmentHandler({
 			type: 'phase_update',
-			data: { state: 'running', progress: 0.5, protocol_id: 'p1', phase_name: 'main', target_hz: 10, intensity: 0.7, elapsed_s: 60 }
+			state: 'running',
+			progress: 0.5,
+			phase_name: 'main',
+			snapshot: { beat_hz: 10, carrier_hz: 174, volume: 0.7, phase_elapsed_s: 60, phase_remaining_s: 60, session_elapsed_s: 60 }
 		});
 		expect(session.phase).toBeDefined();
 		expect(session.phase.progress).toBe(0.5);
+		expect(session.phase.target_hz).toBe(10);
 	});
 
 	it('WS entrainment snapshot also updates phase', async () => {
 		await startSession(mockProtocol);
 		const handler = wsHandlers[0];
 		handler({
-			type: 'snapshot',
-			data: { state: 'running', progress: 0.3, protocol_id: 'p1', phase_name: 'induction', target_hz: 8, intensity: 0.6, elapsed_s: 30 }
+			type: 'started',
+			protocol_id: 'p1',
+			snapshot: { beat_hz: 8, carrier_hz: 174, volume: 0.6, phase_elapsed_s: 0, phase_remaining_s: 120, session_elapsed_s: 0 }
 		});
-		expect(session.phase.phase_name).toBe('induction');
+		expect(session.phase).toBeDefined();
+		expect(session.phase.target_hz).toBe(8);
 	});
 
 	it('WS EVS message updates EVS score and verified', async () => {

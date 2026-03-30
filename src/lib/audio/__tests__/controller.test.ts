@@ -1,10 +1,45 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio Controller Tests
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// Mock AudioContext for jsdom
+const mockGainNode = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
+const mockAnalyser = {
+	fftSize: 2048,
+	frequencyBinCount: 1024,
+	connect: vi.fn(),
+	disconnect: vi.fn(),
+	getFloatTimeDomainData: vi.fn(),
+	getByteFrequencyData: vi.fn()
+};
+const mockSource = {
+	buffer: null as AudioBuffer | null,
+	loop: false,
+	connect: vi.fn(),
+	start: vi.fn(),
+	stop: vi.fn(),
+	disconnect: vi.fn()
+};
+const mockBuffer = { duration: 10, length: 441000, sampleRate: 44100, numberOfChannels: 2, getChannelData: vi.fn() };
+
+class MockAudioContext {
+	state = 'running';
+	currentTime = 0;
+	resume = vi.fn().mockResolvedValue(undefined);
+	createGain = vi.fn().mockReturnValue(mockGainNode);
+	createAnalyser = vi.fn().mockReturnValue(mockAnalyser);
+	createBufferSource = vi.fn().mockReturnValue({ ...mockSource });
+	decodeAudioData = vi.fn().mockResolvedValue(mockBuffer);
+	get destination() { return {}; }
+}
+
+vi.stubGlobal('AudioContext', MockAudioContext);
+
 import { audioController } from '../controller';
 
 describe('audioController', () => {
@@ -34,14 +69,12 @@ describe('audioController', () => {
 		await audioController.playWav(blob);
 		audioController.pause();
 		expect(audioController.isPlaying).toBe(false);
-		// currentTime should reflect the paused offset
 		expect(typeof audioController.currentTime).toBe('number');
 	});
 
 	it('setVolume clamps to 0-1', async () => {
 		const blob = new Blob(['fake-wav'], { type: 'audio/wav' });
 		await audioController.playWav(blob);
-		// Should not throw
 		audioController.setVolume(1.5);
 		audioController.setVolume(-0.5);
 		audioController.setVolume(0.5);
@@ -52,7 +85,6 @@ describe('audioController', () => {
 		await audioController.playWav(blob);
 		audioController.pause();
 		expect(audioController.isPlaying).toBe(false);
-		// jsdom AudioContext has limited resume support — verify no crash
 		await audioController.resume(blob);
 		expect(typeof audioController.isPlaying).toBe('boolean');
 	});
@@ -65,5 +97,13 @@ describe('audioController', () => {
 		audioController.stop();
 		audioController.stop();
 		expect(audioController.isPlaying).toBe(false);
+	});
+
+	it('getWaveformData returns null when not playing', () => {
+		expect(audioController.getWaveformData()).toBeNull();
+	});
+
+	it('getFrequencyData returns null when not playing', () => {
+		expect(audioController.getFrequencyData()).toBeNull();
 	});
 });
