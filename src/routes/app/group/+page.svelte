@@ -12,6 +12,7 @@
 	import { WsChannel } from '$lib/api/ws';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { groupSession } from '$lib/stores/group.svelte';
+	import { communityApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import ParticipantList from '$lib/components/group/ParticipantList.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -24,6 +25,7 @@
 	let joinCode = $state('');
 	let chatText = $state('');
 	let ws: WsChannel | null = $state(null);
+	let activeSessions = $state<Record<string, unknown>[]>([]);
 
 	function userId(): string {
 		return auth.user?.id ?? 'anonymous';
@@ -117,6 +119,10 @@
 	}
 
 	onMount(() => {
+		communityApi.activeSessions()
+			.then(s => { activeSessions = s; })
+			.catch(() => {});
+
 		ws = new WsChannel('/ws/group');
 		ws.onmessage(handleMessage);
 		ws.connect();

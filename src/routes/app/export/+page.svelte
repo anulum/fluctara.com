@@ -9,7 +9,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
-	import { sessionsApi } from '$lib/api/endpoints';
+	import { sessionsApi, researchApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { Session } from '$lib/types/api';
 	import Button from '$lib/components/ui/Button.svelte';

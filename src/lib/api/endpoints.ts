@@ -523,3 +523,32 @@ export const clinicalApi = {
 	complianceGap: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/clinicalcert/regulatory/compliance-gap', data)
 };
+
+export const webxrApi = {
+	environments: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/webxr/environments'),
+	environment: (envId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/webxr/environments/${envId}`),
+	visualisations: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/webxr/visualizations'),
+	rooms: () => api.get<Record<string, unknown>[]>('/api/v1/webxr/rooms'),
+	createRoom: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/webxr/rooms', data),
+	joinRoom: (roomId: string) =>
+		api.post<void>(`/api/v1/webxr/rooms/${roomId}/join`),
+	leaveRoom: (roomId: string) =>
+		api.post<void>(`/api/v1/webxr/rooms/${roomId}/leave`),
+	roomState: (roomId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/webxr/rooms/${roomId}/state`),
+	sessions: () => api.get<Record<string, unknown>[]>('/api/v1/webxr/sessions'),
+	createSession: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v1/webxr/sessions', data),
+	session: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/webxr/sessions/${sessionId}`),
+	endSession: (sessionId: string) =>
+		api.post<void>(`/api/v1/webxr/sessions/${sessionId}/end`),
+	audioSources: (sessionId: string) =>
+		api.get<Record<string, unknown>[]>(
+			`/api/v1/webxr/sessions/${sessionId}/audio-sources`
+		)
+};
