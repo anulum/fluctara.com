@@ -75,13 +75,13 @@ export const i18n = {
 		loading = true;
 		try {
 			const data = await api.get<Record<string, unknown>>(
-				`/api/v1/i18n/locale/${currentLocale}`
+				`/api/v1/i18n/translations/${currentLocale}`
 			);
 			strings = data;
 		} catch {
 			if (currentLocale !== 'en') {
 				try {
-					const en = await api.get<Record<string, unknown>>('/api/v1/i18n/locale/en');
+					const en = await api.get<Record<string, unknown>>('/api/v1/i18n/translations/en');
 					strings = en;
 				} catch {}
 			}

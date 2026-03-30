@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -7,6 +8,7 @@
   Fluctara — App Layout
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
@@ -15,9 +17,9 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let { children } = $props();
-	let checking = $state(true);
+	let ready = $state(false);
 
-	$effect(() => {
+	onMount(() => {
 		auth.init();
 		if (!auth.isAuthenticated) {
 			goto('/login');
@@ -25,15 +27,15 @@
 		}
 		tier.fetch();
 		i18n.fetch();
-		checking = false;
+		ready = true;
 	});
 </script>
 
-{#if checking}
+{#if !ready}
 	<div class="loading">
 		<Spinner size={32} />
 	</div>
-{:else if auth.isAuthenticated}
+{:else}
 	<AppShell>
 		{@render children()}
 	</AppShell>
