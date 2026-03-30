@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -8,33 +9,101 @@
 -->
 <script lang="ts">
 	import { page } from '$app/stores';
+	import { tier } from '$lib/stores/tier.svelte';
 
 	let open = $state(false);
 
-	const links = [
-		{ href: '/app', label: 'Dashboard', icon: '&#9632;' },
-		{ href: '/app/onboarding', label: 'Get Started', icon: '&#9998;' },
-		{ href: '/app/calibration', label: 'Calibration', icon: '&#8982;' },
-		{ href: '/app/player', label: 'Player', icon: '&#9654;' },
-		{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
-		{ href: '/app/protocols', label: 'Protocols', icon: '&#9836;' },
-		{ href: '/app/analytics', label: 'Analytics', icon: '&#9652;' },
-		{ href: '/app/discoveries', label: 'Discoveries', icon: '&#10024;' },
-		{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;' },
-		{ href: '/app/biofeedback', label: 'Biofeedback', icon: '&#8635;' },
-		{ href: '/app/group', label: 'Group', icon: '&#9782;' },
-		{ href: '/app/scpn', label: 'SCPN Explorer', icon: '&#10026;' },
-		{ href: '/app/export', label: 'Export', icon: '&#8615;' },
-		{ href: '/app/billing', label: 'Billing', icon: '&#9733;' },
-		{ href: '/app/settings', label: 'Settings', icon: '&#9881;' }
+	interface NavLink {
+		href: string;
+		label: string;
+		icon: string;
+		minTier?: string;
+	}
+
+	interface NavGroup {
+		title: string;
+		minTier?: string;
+		links: NavLink[];
+	}
+
+	const groups: NavGroup[] = [
+		{
+			title: 'Core',
+			links: [
+				{ href: '/app', label: 'Dashboard', icon: '&#9632;' },
+				{ href: '/app/player', label: 'Player', icon: '&#9654;' },
+				{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
+				{ href: '/app/protocols', label: 'Protocols', icon: '&#9836;' },
+				{ href: '/app/onboarding', label: 'Get Started', icon: '&#9998;' },
+				{ href: '/app/calibration', label: 'Calibration', icon: '&#8982;' }
+			]
+		},
+		{
+			title: 'Premium',
+			minTier: 'premium',
+			links: [
+				{ href: '/app/analytics', label: 'Analytics', icon: '&#9652;', minTier: 'premium' },
+				{ href: '/app/biometrics', label: 'Biometrics', icon: '&#9829;', minTier: 'premium' },
+				{ href: '/app/biofeedback', label: 'Biofeedback', icon: '&#8635;', minTier: 'premium' },
+				{ href: '/app/devices', label: 'Devices', icon: '&#9881;', minTier: 'premium' },
+				{ href: '/app/discoveries', label: 'Discoveries', icon: '&#10024;', minTier: 'premium' },
+				{ href: '/app/wellness', label: 'Wellness AI', icon: '&#9827;', minTier: 'premium' }
+			]
+		},
+		{
+			title: 'Pro',
+			minTier: 'pro',
+			links: [
+				{ href: '/app/scpn', label: 'SCPN Explorer', icon: '&#10026;', minTier: 'pro' },
+				{ href: '/app/therapy', label: 'Therapy', icon: '&#9770;', minTier: 'pro' },
+				{ href: '/app/clinical', label: 'Clinical', icon: '&#9769;', minTier: 'pro' },
+				{ href: '/app/sleep', label: 'Sleep', icon: '&#9790;', minTier: 'pro' },
+				{ href: '/app/research', label: 'Research', icon: '&#9878;', minTier: 'pro' },
+				{ href: '/app/export', label: 'Export', icon: '&#8615;', minTier: 'pro' }
+			]
+		},
+		{
+			title: 'Community',
+			minTier: 'premium',
+			links: [
+				{ href: '/app/community', label: 'Community', icon: '&#9784;', minTier: 'premium' },
+				{ href: '/app/group', label: 'Group', icon: '&#9782;', minTier: 'premium' },
+				{ href: '/app/gamification', label: 'Progress', icon: '&#9733;', minTier: 'premium' }
+			]
+		},
+		{
+			title: 'Advanced',
+			minTier: 'pro',
+			links: [
+				{ href: '/app/ai', label: 'AI Coach', icon: '&#10070;', minTier: 'pro' },
+				{ href: '/app/voice', label: 'Voice AI', icon: '&#9835;', minTier: 'pro' },
+				{ href: '/app/xr', label: 'WebXR', icon: '&#9672;', minTier: 'pro' }
+			]
+		},
+		{
+			title: 'Account',
+			links: [
+				{ href: '/app/billing', label: 'Billing', icon: '&#9733;' },
+				{ href: '/app/settings', label: 'Settings', icon: '&#9881;' }
+			]
+		}
 	];
+
+	function isActive(href: string): boolean {
+		const path = $page.url.pathname;
+		return path === href || (href !== '/app' && path.startsWith(href));
+	}
+
+	function canAccess(minTier?: string): boolean {
+		if (!minTier) return true;
+		return tier.canAccess(minTier);
+	}
 
 	function close() {
 		open = false;
 	}
 </script>
 
-<!-- Mobile hamburger -->
 <button
 	class="hamburger"
 	onclick={() => (open = !open)}
@@ -46,7 +115,6 @@
 	<span class="bar"></span>
 </button>
 
-<!-- Backdrop -->
 {#if open}
 	<div class="backdrop" onclick={close} role="presentation"></div>
 {/if}
@@ -55,18 +123,36 @@
 	<a href="/" class="brand" onclick={close}>Fluctara</a>
 
 	<nav aria-label="App sections">
-		{#each links as link}
-			<a
-				href={link.href}
-				class="nav-item"
-				class:active={$page.url.pathname === link.href ||
-					(link.href !== '/app' && $page.url.pathname.startsWith(link.href))}
-				onclick={close}
-				aria-current={$page.url.pathname === link.href ? 'page' : undefined}
-			>
-				<span class="icon" aria-hidden="true">{@html link.icon}</span>
-				{link.label}
-			</a>
+		{#each groups as group}
+			<div class="group">
+				{#if group.title !== 'Core' && group.title !== 'Account'}
+					<span class="group-title" class:locked={!canAccess(group.minTier)}>
+						{group.title}
+						{#if !canAccess(group.minTier)}
+							<span class="lock" aria-label="Requires {group.minTier}">&#128274;</span>
+						{/if}
+					</span>
+				{/if}
+
+				{#each group.links as link}
+					{@const locked = !canAccess(link.minTier)}
+					<a
+						href={locked ? '/app/billing' : link.href}
+						class="nav-item"
+						class:active={isActive(link.href)}
+						class:locked
+						onclick={close}
+						aria-current={isActive(link.href) ? 'page' : undefined}
+						title={locked ? `Requires ${link.minTier} tier` : link.label}
+					>
+						<span class="icon" aria-hidden="true">{@html link.icon}</span>
+						<span class="label">{link.label}</span>
+						{#if locked}
+							<span class="lock-sm" aria-hidden="true">&#128274;</span>
+						{/if}
+					</a>
+				{/each}
+			</div>
 		{/each}
 	</nav>
 </aside>
@@ -83,9 +169,10 @@
 		display: flex;
 		flex-direction: column;
 		padding: 1.25rem 0.75rem;
-		gap: 2rem;
+		gap: 1rem;
 		z-index: 50;
 		transition: transform var(--transition-base);
+		overflow-y: auto;
 	}
 
 	.brand {
@@ -103,16 +190,46 @@
 	nav {
 		display: flex;
 		flex-direction: column;
-		gap: 0.25rem;
+		gap: 0.125rem;
+	}
+
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+	}
+
+	.group + .group {
+		margin-top: 0.5rem;
+	}
+
+	.group-title {
+		font-size: 0.6875rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--text-muted);
+		padding: 0.375rem 0.75rem 0.125rem;
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+
+	.group-title.locked {
+		opacity: 0.5;
+	}
+
+	.lock {
+		font-size: 0.625rem;
 	}
 
 	.nav-item {
 		display: flex;
 		align-items: center;
 		gap: 0.625rem;
-		padding: 0.5rem 0.75rem;
+		padding: 0.4375rem 0.75rem;
 		border-radius: var(--radius-md);
-		font-size: 0.875rem;
+		font-size: 0.8125rem;
 		color: var(--text-secondary);
 		transition: all var(--transition-fast);
 	}
@@ -128,10 +245,28 @@
 		color: var(--accent-cyan);
 	}
 
+	.nav-item.locked {
+		opacity: 0.4;
+	}
+
+	.nav-item.locked:hover {
+		opacity: 0.6;
+	}
+
 	.icon {
 		width: 1.25rem;
 		text-align: center;
-		font-size: 0.875rem;
+		font-size: 0.8125rem;
+		flex-shrink: 0;
+	}
+
+	.label {
+		flex: 1;
+	}
+
+	.lock-sm {
+		font-size: 0.5625rem;
+		opacity: 0.7;
 	}
 
 	.hamburger {

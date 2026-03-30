@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { auth } from '$lib/stores/auth.svelte';
+	import { tier } from '$lib/stores/tier.svelte';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 
@@ -32,6 +33,7 @@
 
 	function logout() {
 		auth.logout();
+		tier.clear();
 		goto('/login');
 	}
 </script>

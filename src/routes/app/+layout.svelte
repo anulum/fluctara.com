@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { tier } from '$lib/stores/tier.svelte';
 	import AppShell from '$lib/components/layout/AppShell.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
@@ -19,7 +20,9 @@
 		auth.init();
 		if (!auth.isAuthenticated) {
 			goto('/login');
+			return;
 		}
+		tier.fetch();
 		checking = false;
 	});
 </script>
