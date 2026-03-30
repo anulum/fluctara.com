@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { scpnApi } from '$lib/api/endpoints';
 	import type { SCPNState, SCPNAudioMapping } from '$lib/types/api';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -141,6 +142,7 @@
 	<title>SCPN Explorer — Fluctara</title>
 </svelte:head>
 
+<TierGate required="pro">
 <div class="page">
 	<h2>SCPN Phase Explorer</h2>
 	<p class="subtitle">16-layer coupled oscillator network — real-time phase dynamics</p>
@@ -209,6 +211,7 @@
 		</div>
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.page { max-width: 960px; }

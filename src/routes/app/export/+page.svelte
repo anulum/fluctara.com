@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { Session } from '$lib/types/api';
@@ -104,6 +105,7 @@
 
 <svelte:head><title>Export — Fluctara</title></svelte:head>
 
+<TierGate required="pro">
 <div class="export-page">
 	<h2>Export Sessions</h2>
 
@@ -157,6 +159,7 @@
 		</Card>
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.export-page {
