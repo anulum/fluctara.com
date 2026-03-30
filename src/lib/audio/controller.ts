@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
@@ -7,6 +8,7 @@
 let ctx: AudioContext | null = null;
 let source: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
+let currentBuffer: AudioBuffer | null = null;
 let playing = false;
 let pauseOffset = 0;
 let startTime = 0;
@@ -22,6 +24,7 @@ export const audioController = {
 		if (ac.state === 'suspended') await ac.resume();
 
 		const buf = await ac.decodeAudioData(await blob.arrayBuffer());
+		currentBuffer = buf;
 		this.stop();
 
 		gainNode = ac.createGain();
@@ -29,6 +32,7 @@ export const audioController = {
 
 		source = ac.createBufferSource();
 		source.buffer = buf;
+		source.loop = true;
 		source.connect(gainNode);
 		source.start(0, pauseOffset);
 		startTime = ac.currentTime - pauseOffset;
@@ -37,7 +41,7 @@ export const audioController = {
 
 	pause() {
 		if (!playing || !ctx || !source) return;
-		pauseOffset = ctx.currentTime - startTime;
+		pauseOffset = (ctx.currentTime - startTime) % (currentBuffer?.duration ?? 1);
 		source.stop();
 		source.disconnect();
 		source = null;
@@ -57,6 +61,7 @@ export const audioController = {
 		}
 		playing = false;
 		pauseOffset = 0;
+		currentBuffer = null;
 	},
 
 	setVolume(v: number) {
