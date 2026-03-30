@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { WsChannel } from '$lib/api/ws';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { groupSession } from '$lib/stores/group.svelte';
@@ -129,6 +130,7 @@
 
 <svelte:head><title>Group Session — Fluctara</title></svelte:head>
 
+<TierGate required="premium">
 <div class="group-page">
 	<h2>Group Session</h2>
 
@@ -225,6 +227,7 @@
 		</div>
 	{/if}
 </div>
+</TierGate>
 
 <style>
 	.group-page {
