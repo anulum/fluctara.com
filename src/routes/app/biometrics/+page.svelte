@@ -47,6 +47,11 @@
 		{ name: 'Gamma', value: 0, color: '#ef4444' }
 	]);
 
+	// EEG spectral history for waveform trace
+	let eegTraceHistory = $state<number[][]>([]);
+	const EEG_TRACE_MAX = 40;
+	let eegCanvas: HTMLCanvasElement;
+
 	// Trend history (ring buffers)
 	let hrHistory = $state<number[]>([]);
 	let hrvHistory = $state<number[]>([]);
@@ -114,10 +119,14 @@
 			}
 			if (type === 'eeg_bands' || type === 'band_powers') {
 				const powers = data.powers as Record<string, number> ?? data as Record<string, number>;
-				bands = bands.map(b => ({
+				const newBands = bands.map(b => ({
 					...b,
 					value: (powers[b.name.toLowerCase()] ?? b.value) * 100
 				}));
+				bands = newBands;
+				// Track history for spectral trace
+				eegTraceHistory = [...eegTraceHistory.slice(-(EEG_TRACE_MAX - 1)), newBands.map(b => b.value)];
+				drawEegTrace();
 			}
 			if (type === 'alert' || type === 'biometric_alert') {
 				const alert = {
@@ -173,10 +182,13 @@
 			const result = await biometricsApi.eegBandPowers(signal);
 			if (result && typeof result === 'object') {
 				const powers = result as Record<string, number>;
-				bands = bands.map(b => ({
+				const newBands = bands.map(b => ({
 					...b,
 					value: Math.round((powers[b.name.toLowerCase()] ?? 0) * 100)
 				}));
+				bands = newBands;
+				eegTraceHistory = [...eegTraceHistory.slice(-(EEG_TRACE_MAX - 1)), newBands.map(b => b.value)];
+				drawEegTrace();
 				addToast('EEG analysis complete', 'success');
 			}
 		} catch { addToast('EEG analysis failed', 'error'); }
@@ -200,6 +212,81 @@
 
 	function dismissAlert(id: string) {
 		alerts = alerts.filter(a => a.id !== id);
+	}
+
+	function drawEegTrace() {
+		if (!eegCanvas) return;
+		const ctx = eegCanvas.getContext('2d');
+		if (!ctx) return;
+
+		const dpr = window.devicePixelRatio || 1;
+		const w = eegCanvas.clientWidth;
+		const h = eegCanvas.clientHeight;
+		eegCanvas.width = w * dpr;
+		eegCanvas.height = h * dpr;
+		ctx.scale(dpr, dpr);
+
+		ctx.fillStyle = '#0d1117';
+		ctx.fillRect(0, 0, w, h);
+
+		if (eegTraceHistory.length < 2) {
+			ctx.fillStyle = '#4a5568';
+			ctx.font = '12px monospace';
+			ctx.textAlign = 'center';
+			ctx.fillText('Analyse EEG or connect a device to see trace', w / 2, h / 2);
+			return;
+		}
+
+		const pad = { top: 12, right: 12, bottom: 20, left: 36 };
+		const pw = w - pad.left - pad.right;
+		const ph = h - pad.top - pad.bottom;
+
+		// Find max across all history
+		let maxVal = 1;
+		for (const row of eegTraceHistory) {
+			for (const v of row) maxVal = Math.max(maxVal, v);
+		}
+
+		// Grid
+		ctx.strokeStyle = '#1e293b';
+		ctx.lineWidth = 0.5;
+		for (let y = 0; y <= 3; y++) {
+			const py = pad.top + (y / 3) * ph;
+			ctx.beginPath();
+			ctx.moveTo(pad.left, py);
+			ctx.lineTo(pad.left + pw, py);
+			ctx.stroke();
+		}
+
+		// Band colours
+		const colours = ['#6366f1', '#8b5cf6', '#3b82f6', '#f59e0b', '#ef4444'];
+		const names = ['δ', 'θ', 'α', 'β', 'γ'];
+
+		// Draw each band as a line across time
+		for (let b = 0; b < 5; b++) {
+			ctx.strokeStyle = colours[b];
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			for (let i = 0; i < eegTraceHistory.length; i++) {
+				const x = pad.left + (i / (eegTraceHistory.length - 1)) * pw;
+				const val = eegTraceHistory[i][b] ?? 0;
+				const y = pad.top + (1 - val / maxVal) * ph;
+				if (i === 0) ctx.moveTo(x, y);
+				else ctx.lineTo(x, y);
+			}
+			ctx.stroke();
+		}
+
+		// Legend
+		ctx.font = '10px monospace';
+		let lx = pad.left;
+		for (let b = 0; b < 5; b++) {
+			ctx.fillStyle = colours[b];
+			ctx.fillRect(lx, h - 12, 10, 4);
+			ctx.fillStyle = '#94a3b8';
+			ctx.fillText(names[b], lx + 14, h - 6);
+			lx += 30;
+		}
 	}
 
 	onMount(async () => {
@@ -274,6 +361,17 @@
 			<MetricTile label="EDA" value={eda != null ? eda.toFixed(2) : '—'} unit={eda != null ? 'µS' : ''} status={statusFor(eda, 0.1, 20)} trend="stable" />
 			<MetricTile label="Glucose" value={glucose != null ? Math.round(glucose) : '—'} unit={glucose != null ? 'mg/dL' : ''} status={statusFor(glucose, 70, 180)} trend="stable" />
 		</section>
+
+		<!-- EEG Spectral Trace (time-series of all 5 bands) -->
+		<Card>
+			<div class="panel-inner">
+				<div class="panel-header">
+					<h3>EEG Spectral Trace</h3>
+					<span class="trace-count">{eegTraceHistory.length} / {EEG_TRACE_MAX}</span>
+				</div>
+				<canvas bind:this={eegCanvas} class="eeg-trace-canvas"></canvas>
+			</div>
+		</Card>
 
 		<div class="panels">
 			<!-- EEG Bands -->
@@ -439,6 +537,9 @@
 
 	.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; }
 	.device-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; text-transform: capitalize; }
+
+	.eeg-trace-canvas { width: 100%; height: 140px; border-radius: var(--radius-md); }
+	.trace-count { font-size: 0.75rem; color: var(--text-muted); font-family: monospace; }
 
 	.empty-state { color: var(--text-muted); font-size: 0.875rem; padding: 1.5rem 0; text-align: center; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
