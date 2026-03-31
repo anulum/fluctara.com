@@ -11,16 +11,22 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { gamificationApi } from '$lib/api/endpoints';
+	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let progress = $state<Record<string, unknown> | null>(null);
 	let achievements = $state<Record<string, unknown>[]>([]);
+	let allAchievements = $state<Record<string, unknown>[]>([]);
 	let leaderboard = $state<Record<string, unknown>[]>([]);
 	let skillTrees = $state<Record<string, unknown>[]>([]);
+	let challenges = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
+	let checking = $state(false);
+	let leaderboardType = $state<'global' | 'friends'>('global');
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -28,10 +34,60 @@
 		await Promise.allSettled([
 			gamificationApi.progress(userId).then(p => { progress = p; }),
 			gamificationApi.achievements(userId).then(a => { achievements = a; }),
+			gamificationApi.allAchievements().then(a => { allAchievements = a; }),
 			gamificationApi.globalLeaderboard(10).then(l => { leaderboard = l; }),
-			gamificationApi.skillTrees().then(s => { skillTrees = s; })
+			gamificationApi.skillTrees().then(s => { skillTrees = s; }),
 		]);
 		loading = false;
+	});
+
+	async function checkAchievements() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		checking = true;
+		try {
+			const newAch = await gamificationApi.checkAchievements(userId);
+			if (Array.isArray(newAch) && newAch.length > 0) {
+				addToast(`${newAch.length} new achievement(s) unlocked!`, 'success');
+				achievements = await gamificationApi.achievements(userId);
+			} else {
+				addToast('No new achievements', 'info');
+			}
+		} catch { addToast('Check failed', 'error'); }
+		checking = false;
+	}
+
+	async function switchLeaderboard(type: 'global' | 'friends') {
+		leaderboardType = type;
+		const userId = auth.user?.id;
+		if (!userId) return;
+		try {
+			if (type === 'global') {
+				leaderboard = await gamificationApi.globalLeaderboard(10);
+			} else {
+				leaderboard = await gamificationApi.friendsLeaderboard(userId);
+			}
+		} catch { /* keep existing */ }
+	}
+
+	async function unlockSkill(nodeId: string) {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		try {
+			await gamificationApi.unlockSkill(nodeId, userId);
+			addToast('Skill unlocked!', 'success');
+			progress = await gamificationApi.progress(userId);
+		} catch { addToast('Not enough XP or prerequisites missing', 'error'); }
+	}
+
+	let xpToNext = $derived(() => {
+		if (!progress) return 0;
+		return Number(progress.xp_to_next ?? progress.xp_required ?? 100);
+	});
+	let currentXp = $derived(() => Number(progress?.xp ?? 0));
+	let xpPct = $derived(() => {
+		const next = xpToNext();
+		return next > 0 ? Math.min(100, (currentXp() / next) * 100) : 0;
 	});
 </script>
 
@@ -39,8 +95,13 @@
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Progress &amp; Achievements</h2>
-	<p class="subtitle">XP, levels, achievements, leaderboard, and skill trees</p>
+	<div class="gam-header">
+		<div>
+			<h2>Progress &amp; Achievements</h2>
+			<p class="subtitle">XP, levels, achievements, leaderboard, and skill trees</p>
+		</div>
+		<Button variant="primary" size="sm" onclick={checkAchievements} loading={checking}>Check Achievements</Button>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -72,11 +133,15 @@
 					</div>
 				</Card>
 			</div>
+			<div class="xp-bar-wrap">
+				<div class="xp-bar"><div class="xp-fill" style:width="{xpPct()}%"></div></div>
+				<span class="xp-label">{currentXp()} / {xpToNext()} XP to next level</span>
+			</div>
 		{/if}
 
 		<div class="grid-2">
 			<section>
-				<h3>Achievements ({achievements.length})</h3>
+				<h3>Achievements ({achievements.length} / {allAchievements.length})</h3>
 				<div class="achievement-list">
 					{#each achievements as ach}
 						<Card>
@@ -98,7 +163,13 @@
 			</section>
 
 			<section>
-				<h3>Leaderboard</h3>
+				<div class="lb-header">
+					<h3>Leaderboard</h3>
+					<div class="lb-tabs">
+						<button class="lb-tab" class:active={leaderboardType === 'global'} onclick={() => switchLeaderboard('global')}>Global</button>
+						<button class="lb-tab" class:active={leaderboardType === 'friends'} onclick={() => switchLeaderboard('friends')}>Friends</button>
+					</div>
+				</div>
 				<Card>
 					<div class="leaderboard">
 						{#each leaderboard as entry, i}
@@ -125,7 +196,10 @@
 							<div class="tree-card">
 								<strong>{tree.name ?? tree.tree_id}</strong>
 								<p class="meta">{tree.description ?? ''}</p>
-								<Badge>{tree.node_count ?? '?'} nodes</Badge>
+								<div class="tree-footer">
+									<Badge>{tree.node_count ?? '?'} nodes</Badge>
+									<Button variant="secondary" size="sm" onclick={() => unlockSkill((tree.tree_id ?? tree.id ?? '') as string)}>Unlock Next</Button>
+								</div>
 							</div>
 						</Card>
 					{/each}
@@ -157,7 +231,19 @@
 	.lb-name { flex: 1; }
 	.lb-xp { font-family: monospace; font-weight: 600; }
 	.tree-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
+	.gam-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.xp-bar-wrap { margin-bottom: 1.5rem; }
+	.xp-bar { height: 8px; background: var(--bg-card); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+	.xp-fill { height: 100%; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple)); border-radius: 4px; transition: width 0.5s; }
+	.xp-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; display: block; }
+	.lb-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+	.lb-header h3 { margin-bottom: 0; }
+	.lb-tabs { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+	.lb-tab { padding: 0.25rem 0.5rem; font-size: 0.75rem; background: var(--bg-primary); border: none; color: var(--text-secondary); cursor: pointer; }
+	.lb-tab:not(:last-child) { border-right: 1px solid var(--border); }
+	.lb-tab.active { background: var(--accent-cyan); color: var(--bg-primary); }
 	.tree-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.tree-footer { display: flex; justify-content: space-between; align-items: center; }
 	.empty { padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
