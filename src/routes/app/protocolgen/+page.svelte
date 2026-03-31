@@ -21,6 +21,8 @@
 	let templates = $state<Record<string, unknown>[]>([]);
 	let blueprints = $state<Record<string, unknown>[]>([]);
 	let recommendations = $state<Record<string, unknown>[]>([]);
+	let efficacyResult = $state<Record<string, unknown> | null>(null);
+	let selectedBlueprint = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let selectedGoal = $state('');
 	let generating = $state(false);
@@ -53,7 +55,7 @@
 		if (!selectedGoal) return;
 		generating = true;
 		try {
-			const efficacy = await protocolGenApi.efficacy(selectedGoal);
+			efficacyResult = await protocolGenApi.efficacy(selectedGoal);
 			addToast(`Protocol generated for ${selectedGoal}`, 'success');
 			// Refresh blueprints
 			const b = await protocolGenApi.blueprints();
@@ -65,8 +67,8 @@
 
 	async function viewBlueprint(blueprintId: string) {
 		try {
-			const bp = await protocolGenApi.blueprint(blueprintId);
-			addToast(`Blueprint loaded: ${JSON.stringify(bp).slice(0, 60)}`, 'info');
+			selectedBlueprint = await protocolGenApi.blueprint(blueprintId);
+			addToast('Blueprint loaded', 'success');
 		} catch { addToast('Blueprint unavailable', 'error'); }
 	}
 </script>
@@ -96,6 +98,36 @@
 				</div>
 			</div>
 		</Card>
+
+		<!-- Efficacy result -->
+		{#if efficacyResult}
+			<Card>
+				<div class="gen-panel">
+					<h3>Efficacy Analysis — {selectedGoal}</h3>
+					{#each Object.entries(efficacyResult).filter(([k]) => !k.startsWith('_')).slice(0, 8) as [key, val]}
+						<div class="kv-row">
+							<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+							<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : String(val)}</span>
+						</div>
+					{/each}
+				</div>
+			</Card>
+		{/if}
+
+		<!-- Blueprint detail -->
+		{#if selectedBlueprint}
+			<Card>
+				<div class="gen-panel">
+					<h3>{selectedBlueprint.name ?? 'Blueprint Detail'}</h3>
+					{#each Object.entries(selectedBlueprint).filter(([k]) => k !== 'name' && !k.startsWith('_')).slice(0, 10) as [key, val]}
+						<div class="kv-row">
+							<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+							<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : typeof val === 'object' ? JSON.stringify(val).slice(0, 60) : String(val)}</span>
+						</div>
+					{/each}
+				</div>
+			</Card>
+		{/if}
 
 		<div class="grid-2">
 			<!-- Blueprints -->
@@ -163,6 +195,9 @@
 	.rec-card { padding: 0.75rem; }
 	.rec-card strong { font-size: 0.875rem; text-transform: capitalize; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.125rem 0 0; }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; padding: 0.125rem 0; }
+	.kv-key { color: var(--text-muted); }
+	.kv-val { font-weight: 600; font-family: monospace; max-width: 250px; overflow: hidden; text-overflow: ellipsis; }
 	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
