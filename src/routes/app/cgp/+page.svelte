@@ -1,78 +1,182 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later
-  Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Cosmogram Page
+  Fluctara — Cosmogram (CGP score, temporal evolution, transit-based entrainment)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { auth } from '$lib/stores/auth.svelte';
-	import { cgpApi } from '$lib/api/endpoints';
+	import { cgpApi, cosmicApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	let data = $state<Record<string, unknown>>({});
+	let score = $state<Record<string, unknown> | null>(null);
+	let transits = $state<Record<string, unknown>[]>([]);
+	let temporal = $state<Record<string, unknown> | null>(null);
+	let frequencies = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
+	let computing = $state('');
 
 	onMount(async () => {
 		await Promise.allSettled([
-			cgpApi.score().then(r => { data.score = r; }).catch(() => {}),
-			cgpApi.transits().then(r => { data.transits = r; }).catch(() => {}),
+			cgpApi.score().then(s => { score = s; }),
+			cgpApi.transits().then(t => {
+				const d = t as Record<string, unknown>;
+				transits = (d.transits ?? t) as Record<string, unknown>[];
+			}),
+			cosmicApi.frequencies().then(f => {
+				const d = f as Record<string, unknown>;
+				frequencies = Object.entries(d.frequencies ?? d ?? {}).map(([name, hz]) => ({ name, hz }));
+			}),
 		]);
 		loading = false;
 	});
 
+	async function refreshScore() {
+		computing = 'score';
+		try {
+			score = await cgpApi.score();
+			addToast('CGP score refreshed', 'success');
+		} catch { addToast('Failed to refresh', 'error'); }
+		computing = '';
+	}
+
+	async function computeTemporal() {
+		computing = 'temporal';
+		try {
+			temporal = await cgpApi.temporal();
+			addToast('Temporal evolution computed', 'success');
+		} catch { addToast('Temporal computation failed', 'error'); }
+		computing = '';
+	}
+
+	async function startCosmicEntrainment() {
+		if (!score) { addToast('Compute CGP score first', 'info'); return; }
+		addToast('Cosmic entrainment protocol queued — open Player to start', 'success');
+	}
+
+	let harmonyPct = $derived(() => {
+		if (!score || typeof score.harmony !== 'number' || typeof score.total !== 'number') return 0;
+		return score.total > 0 ? Math.round((score.harmony as number / (score.total as number)) * 100) : 0;
+	});
 </script>
 
 <svelte:head><title>Cosmogram — Fluctara</title></svelte:head>
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Cosmogram</h2>
-	<p class="subtitle">Cosmogram Profile — planetary transit scoring and temporal recommendations</p>
+	<div class="page-header">
+		<div>
+			<h2>Cosmogram</h2>
+			<p class="subtitle">Cosmic Geometry Protocol — planetary transit scoring and entrainment</p>
+		</div>
+		<div class="header-actions">
+			<Button variant="primary" size="sm" onclick={refreshScore} loading={computing === 'score'}>Refresh Score</Button>
+			<Button variant="secondary" size="sm" onclick={computeTemporal} loading={computing === 'temporal'}>Temporal</Button>
+			<Button variant="secondary" size="sm" onclick={startCosmicEntrainment}>Cosmic Entrainment</Button>
+		</div>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		<section>
-			<h3>Score</h3>
-			<Card>
-				<div class="object-view">
-					{#if data.score}
-						{#each Object.entries(data.score).filter(([k]) => k !== 'user_id') as [key, val]}
+		<!-- Score -->
+		{#if score}
+			<div class="score-grid">
+				<Card>
+					<div class="score-card">
+						<span class="score-label">Total CGP</span>
+						<span class="score-value">{typeof score.total === 'number' ? (score.total as number).toFixed(1) : '—'}</span>
+					</div>
+				</Card>
+				<Card>
+					<div class="score-card">
+						<span class="score-label">Harmony</span>
+						<span class="score-value harmony">{typeof score.harmony === 'number' ? (score.harmony as number).toFixed(1) : '—'}</span>
+					</div>
+				</Card>
+				<Card>
+					<div class="score-card">
+						<span class="score-label">Tension</span>
+						<span class="score-value tension">{typeof score.tension === 'number' ? (score.tension as number).toFixed(1) : '—'}</span>
+					</div>
+				</Card>
+				<Card>
+					<div class="score-card">
+						<span class="score-label">Dominant</span>
+						<span class="score-value">{score.dominant_planet ?? '—'}</span>
+					</div>
+				</Card>
+			</div>
+
+			<!-- Harmony bar -->
+			<div class="harmony-bar-wrap">
+				<div class="harmony-bar"><div class="harmony-fill" style:width="{harmonyPct()}%"></div></div>
+				<span class="harmony-label">{harmonyPct()}% harmony · {100 - harmonyPct()}% tension</span>
+			</div>
+		{/if}
+
+		<!-- Temporal -->
+		{#if temporal}
+			<section>
+				<h3>Temporal Evolution</h3>
+				<Card>
+					<div class="temporal-panel">
+						{#each Object.entries(temporal).filter(([k]) => !k.startsWith('_')).slice(0, 8) as [key, val]}
 							<div class="kv-row">
 								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
 								<span class="kv-val">{typeof val === 'number' ? val.toFixed(2) : String(val)}</span>
 							</div>
 						{/each}
-					{:else}
-						<p class="empty">No data.</p>
-					{/if}
-				</div>
-			</Card>
-		</section>
+					</div>
+				</Card>
+			</section>
+		{/if}
+
+		<!-- Transits -->
 		<section>
-			<h3>Transits</h3>
-			<div class="item-grid">
-				{#each ((data.transits ?? []) as Record<string, unknown>[]) as item}
-					<Card>
-						<div class="item-card">
-							<strong>{(item as Record<string, unknown>).planet ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
-							<p class="meta">{(item as Record<string, unknown>).aspect ?? ''}</p>
-						</div>
-					</Card>
-				{/each}
-				{#if !(data.transits as Record<string, unknown>[] | undefined)?.length}
-					<Card><div class="empty">No data yet.</div></Card>
-				{/if}
-			</div>
+			<h3>Active Transits ({transits.length})</h3>
+			{#if transits.length > 0}
+				<div class="transit-grid">
+					{#each transits as transit}
+						<Card>
+							<div class="transit-card">
+								<div class="transit-header">
+									<strong>{transit.planet1 ?? transit.planet ?? '—'}</strong>
+									<Badge variant={transit.harmony ? 'success' : 'warning'}>{transit.aspect ?? transit.transit_type ?? '—'}</Badge>
+								</div>
+								{#if transit.planet2}
+									<span class="transit-target">{transit.aspect ?? ''} {transit.planet2}</span>
+								{/if}
+								{#if transit.recommended_protocol}
+									<span class="transit-rec">{transit.recommended_protocol}</span>
+								{/if}
+							</div>
+						</Card>
+					{/each}
+				</div>
+			{:else}
+				<Card><div class="empty">No active transits.</div></Card>
+			{/if}
 		</section>
+
+		<!-- Planetary frequencies -->
+		{#if frequencies.length > 0}
+			<section>
+				<h3>Planetary Frequencies</h3>
+				<div class="freq-grid">
+					{#each frequencies as f}
+						<span class="freq-chip">{f.name}: {typeof f.hz === 'number' ? (f.hz as number).toFixed(1) : f.hz} Hz</span>
+					{/each}
+				</div>
+			</section>
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -81,16 +185,38 @@
 	.page { max-width: 960px; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
-	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 	section { margin-bottom: 2rem; }
-	.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-	.item-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
-	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.object-view { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.kv-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
+	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; }
+
+	.score-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+	.score-card { padding: 1rem; text-align: center; }
+	.score-label { font-size: 0.6875rem; text-transform: uppercase; color: var(--text-muted); display: block; }
+	.score-value { font-size: 1.5rem; font-weight: 700; text-transform: capitalize; }
+	.score-value.harmony { color: var(--accent-green); }
+	.score-value.tension { color: var(--accent-red); }
+
+	.harmony-bar-wrap { margin-bottom: 1.5rem; }
+	.harmony-bar { height: 8px; background: var(--accent-red); border-radius: 4px; overflow: hidden; }
+	.harmony-fill { height: 100%; background: var(--accent-green); border-radius: 4px; transition: width 0.5s; }
+	.harmony-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; display: block; }
+
+	.temporal-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; }
-	.actions-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
+	.kv-val { font-weight: 600; font-family: monospace; }
+
+	.transit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
+	.transit-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.transit-header { display: flex; justify-content: space-between; align-items: center; }
+	.transit-target { font-size: 0.8125rem; color: var(--text-secondary); text-transform: capitalize; }
+	.transit-rec { font-size: 0.75rem; color: var(--accent-cyan); }
+
+	.freq-grid { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+	.freq-chip { font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: monospace; text-transform: capitalize; }
+
+	.empty { padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 768px) { .score-grid { grid-template-columns: repeat(2, 1fr); } .page-header { flex-direction: column; gap: 0.5rem; } }
 </style>
