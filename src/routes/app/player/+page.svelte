@@ -9,13 +9,15 @@
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { page } from '$app/stores';
 	import type { Protocol } from '$lib/types/api';
 	import { session } from '$lib/stores/session.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { audioController } from '$lib/audio/controller';
 	import { startSession, pauseSession, resumeSession, stopSession } from '$lib/player/session-controller.svelte';
-	import { voiceCommandApi, orchestratorApi } from '$lib/api/endpoints';
+	import { voiceCommandApi, orchestratorApi, sessionsApi, biometricsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import type { RecordingSample, SessionRecording } from '$lib/types/api';
 	import ProtocolPicker from '$lib/components/player/ProtocolPicker.svelte';
 	import TransportBar from '$lib/components/player/TransportBar.svelte';
 	import SessionSummary from '$lib/components/player/SessionSummary.svelte';
@@ -41,12 +43,28 @@
 	// Orchestrator
 	let orchestratorStatus = $state<Record<string, unknown> | null>(null);
 
+	// Replay
+	let replayData = $state<SessionRecording | null>(null);
+	let replayIdx = $state(0);
+	let replayTimer: ReturnType<typeof setInterval> | null = null;
+	let replayPlaying = $state(false);
+	let replayLoading = $state(false);
+
+	// Biometric overlay canvas
+	let bioCanvas: HTMLCanvasElement;
+
 	onMount(async () => {
 		await Promise.allSettled([
 			voiceCommandApi.history().then(h => { voiceHistory = h; }),
 			voiceCommandApi.categories().then(c => { voiceCategories = c; }),
 			orchestratorApi.status().then(s => { orchestratorStatus = s; })
 		]);
+
+		// Auto-load replay if ?replay=<session_id> in URL
+		const replayId = $page.url.searchParams.get('replay');
+		if (replayId) {
+			await loadReplay(replayId);
+		}
 	});
 
 	async function startOrchestration() {
@@ -89,9 +107,13 @@
 
 	function startVisualisation() {
 		if (animFrame) return;
+		let bioDrawCounter = 0;
 		const draw = () => {
 			drawOscilloscope();
 			drawSpectrum();
+			bioDrawCounter++;
+			// Redraw biometric overlay every 10 frames (~6 Hz) to avoid thrashing
+			if (bioDrawCounter % 10 === 0) drawBiometricOverlay();
 			animFrame = requestAnimationFrame(draw);
 		};
 		animFrame = requestAnimationFrame(draw);
@@ -193,6 +215,148 @@
 		return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
 	}
 
+	// ── Biometric overlay ─────────────────────────────────────
+
+	function drawBiometricOverlay() {
+		if (!bioCanvas) return;
+		const timeline = replayData ? replayData.samples : session.recordingTimeline;
+		if (!timeline || timeline.length < 2) return;
+
+		const ctx = bioCanvas.getContext('2d');
+		if (!ctx) return;
+
+		const dpr = window.devicePixelRatio || 1;
+		const w = bioCanvas.clientWidth;
+		const h = bioCanvas.clientHeight;
+		bioCanvas.width = w * dpr;
+		bioCanvas.height = h * dpr;
+		ctx.scale(dpr, dpr);
+
+		ctx.fillStyle = getComputedStyle(bioCanvas).getPropertyValue('--bg-card').trim() || '#1a1a2e';
+		ctx.fillRect(0, 0, w, h);
+
+		const maxT = timeline[timeline.length - 1].t_s || 1;
+		const cursorIdx = replayData ? replayIdx : timeline.length - 1;
+
+		// Grid lines
+		ctx.strokeStyle = '#1e293b';
+		ctx.lineWidth = 0.5;
+		for (let y = 0; y <= 4; y++) {
+			ctx.beginPath();
+			ctx.moveTo(0, (y / 4) * h);
+			ctx.lineTo(w, (y / 4) * h);
+			ctx.stroke();
+		}
+
+		// Draw series: EVS (cyan), HRV RMSSD (green), Heart Rate (red), EEG Alpha (purple)
+		const series: { key: keyof RecordingSample; colour: string; max: number }[] = [
+			{ key: 'evs_score', colour: '#00d4ff', max: 100 },
+			{ key: 'hrv_rmssd', colour: '#34d399', max: 120 },
+			{ key: 'heart_rate', colour: '#f87171', max: 180 },
+			{ key: 'eeg_alpha', colour: '#a78bfa', max: 1.0 },
+		];
+
+		for (const s of series) {
+			ctx.strokeStyle = s.colour;
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			let started = false;
+			for (let i = 0; i < timeline.length; i++) {
+				const val = timeline[i][s.key] as number | null;
+				if (val == null) continue;
+				const x = (timeline[i].t_s / maxT) * w;
+				const y = h - (Math.min(val, s.max) / s.max) * h;
+				if (!started) { ctx.moveTo(x, y); started = true; }
+				else ctx.lineTo(x, y);
+			}
+			ctx.stroke();
+		}
+
+		// Cursor line (current position)
+		if (cursorIdx >= 0 && cursorIdx < timeline.length) {
+			const cx = (timeline[cursorIdx].t_s / maxT) * w;
+			ctx.strokeStyle = '#fbbf24';
+			ctx.lineWidth = 1;
+			ctx.setLineDash([4, 3]);
+			ctx.beginPath();
+			ctx.moveTo(cx, 0);
+			ctx.lineTo(cx, h);
+			ctx.stroke();
+			ctx.setLineDash([]);
+		}
+
+		// Legend
+		ctx.font = '10px monospace';
+		const legendY = h - 8;
+		const labels = [
+			{ text: 'EVS', colour: '#00d4ff' },
+			{ text: 'HRV', colour: '#34d399' },
+			{ text: 'HR', colour: '#f87171' },
+			{ text: 'α', colour: '#a78bfa' },
+		];
+		let lx = 8;
+		for (const l of labels) {
+			ctx.fillStyle = l.colour;
+			ctx.fillRect(lx, legendY - 4, 8, 4);
+			ctx.fillStyle = '#94a3b8';
+			ctx.fillText(l.text, lx + 12, legendY);
+			lx += ctx.measureText(l.text).width + 24;
+		}
+	}
+
+	// ── Replay ─────────────────────────────────────────────────
+
+	async function loadReplay(sessionId: string) {
+		replayLoading = true;
+		try {
+			replayData = await sessionsApi.getRecording(sessionId);
+			replayIdx = 0;
+			if (replayData.sample_count === 0) {
+				addToast('No recording data for this session', 'info');
+				replayData = null;
+			} else {
+				drawBiometricOverlay();
+			}
+		} catch { addToast('Failed to load recording', 'error'); }
+		replayLoading = false;
+	}
+
+	function startReplay() {
+		if (!replayData || replayData.samples.length === 0) return;
+		replayPlaying = true;
+		replayTimer = setInterval(() => {
+			if (replayIdx >= replayData!.samples.length - 1) {
+				stopReplay();
+				return;
+			}
+			replayIdx++;
+			drawBiometricOverlay();
+		}, 200);
+	}
+
+	function stopReplay() {
+		replayPlaying = false;
+		if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+	}
+
+	function seekReplay(e: Event) {
+		if (!replayData) return;
+		const val = parseInt((e.target as HTMLInputElement).value);
+		replayIdx = val;
+		drawBiometricOverlay();
+	}
+
+	function closeReplay() {
+		stopReplay();
+		replayData = null;
+		replayIdx = 0;
+	}
+
+	let replaySample = $derived(() => {
+		if (!replayData || replayIdx >= replayData.samples.length) return null;
+		return replayData.samples[replayIdx];
+	});
+
 	let progress = $derived(() => {
 		if (!session.protocol) return 0;
 		return Math.min(100, (session.elapsed / session.protocol.duration_s) * 100);
@@ -221,7 +385,47 @@
 </svelte:head>
 
 <div class="player-page">
-	{#if pbState === 'idle'}
+	{#if pbState === 'idle' && replayData}
+		<!-- Replay mode (loaded from ?replay= or sessions page) -->
+		<Card>
+			<div class="replay-section">
+				<div class="replay-header">
+					<h3>Session Replay — {replayData.session_id}</h3>
+					<Button variant="secondary" size="sm" onclick={closeReplay}>Close</Button>
+				</div>
+				<div class="replay-overlay">
+					<canvas bind:this={bioCanvas} class="bio-canvas"></canvas>
+				</div>
+				<div class="replay-controls">
+					<Button variant={replayPlaying ? 'secondary' : 'primary'} size="sm"
+						onclick={replayPlaying ? stopReplay : startReplay}>
+						{replayPlaying ? 'Pause' : 'Play'}
+					</Button>
+					<input type="range" min="0" max={replayData.samples.length - 1}
+						value={replayIdx} oninput={seekReplay} class="replay-slider" />
+					<span class="replay-time">
+						{replaySample() ? formatTime(replaySample()!.t_s) : '0:00'}
+						/ {formatTime(replayData.duration_s)}
+					</span>
+				</div>
+				{#if replaySample()}
+					{@const s = replaySample()!}
+					<div class="replay-metrics">
+						<div class="kv-row"><span class="kv-key">Phase</span><span class="kv-val">{s.phase_name ?? '—'}</span></div>
+						<div class="kv-row"><span class="kv-key">Target Hz</span><span class="kv-val">{s.target_hz?.toFixed(1) ?? '—'}</span></div>
+						<div class="kv-row"><span class="kv-key">EVS</span><span class="kv-val">{s.evs_score?.toFixed(0) ?? '—'}{s.evs_verified ? ' ✓' : ''}</span></div>
+						<div class="kv-row"><span class="kv-key">HRV RMSSD</span><span class="kv-val">{s.hrv_rmssd?.toFixed(1) ?? '—'} ms</span></div>
+						<div class="kv-row"><span class="kv-key">Coherence</span><span class="kv-val">{s.hrv_coherence?.toFixed(3) ?? '—'}</span></div>
+						<div class="kv-row"><span class="kv-key">Heart Rate</span><span class="kv-val">{s.heart_rate?.toFixed(0) ?? '—'} bpm</span></div>
+						{#if s.eeg_alpha != null}
+							<div class="kv-row"><span class="kv-key">EEG Bands</span><span class="kv-val">δ{s.eeg_delta?.toFixed(2)} θ{s.eeg_theta?.toFixed(2)} α{s.eeg_alpha?.toFixed(2)} β{s.eeg_beta?.toFixed(2)} γ{s.eeg_gamma?.toFixed(2)}</span></div>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		</Card>
+
+	{:else if pbState === 'idle'}
 		<ReadinessCard />
 		<ProtocolPicker onselect={onSelect} />
 
@@ -283,6 +487,14 @@
 				</div>
 			</div>
 
+			<!-- Biometric Overlay (time-synced telemetry) -->
+			{#if session.recordingTimeline.length > 1}
+				<div class="viz-panel bio-overlay">
+					<span class="viz-label">Biometric Timeline — {session.recordingTimeline.length} samples</span>
+					<canvas bind:this={bioCanvas} class="bio-canvas"></canvas>
+				</div>
+			{/if}
+
 			<!-- Metrics -->
 			<div class="metrics-row">
 				<Card>
@@ -321,6 +533,40 @@
 							{phaseInfo() ? `${((phaseInfo()?.intensity ?? 0) * 100).toFixed(0)}%` : '—'}
 						</span>
 						<span class="metric-sub">Beat amplitude</span>
+					</div>
+				</Card>
+			</div>
+
+			<!-- Biometric metrics -->
+			<div class="metrics-row bio-metrics">
+				<Card>
+					<div class="metric">
+						<span class="metric-label">HRV RMSSD</span>
+						<span class="metric-value">{session.hrvRmssd != null ? session.hrvRmssd.toFixed(1) : '—'}</span>
+						<span class="metric-sub">ms</span>
+					</div>
+				</Card>
+				<Card>
+					<div class="metric">
+						<span class="metric-label">Coherence</span>
+						<span class="metric-value" class:green={session.hrvCoherence != null && session.hrvCoherence > 0.6}>
+							{session.hrvCoherence != null ? session.hrvCoherence.toFixed(3) : '—'}
+						</span>
+						<span class="metric-sub">HRV-EEG</span>
+					</div>
+				</Card>
+				<Card>
+					<div class="metric">
+						<span class="metric-label">Heart Rate</span>
+						<span class="metric-value">{session.heartRate != null ? session.heartRate.toFixed(0) : '—'}</span>
+						<span class="metric-sub">bpm</span>
+					</div>
+				</Card>
+				<Card>
+					<div class="metric">
+						<span class="metric-label">Rec</span>
+						<span class="metric-value rec">{session.recordingTimeline.length}</span>
+						<span class="metric-sub">samples</span>
 					</div>
 				</Card>
 			</div>
@@ -371,6 +617,60 @@
 
 	{:else if pbState === 'stopped'}
 		<SessionSummary onreset={onReset} />
+
+		<!-- Recording & Replay panel -->
+		{#if session.recordingTimeline.length > 0 && !replayData}
+			<Card>
+				<div class="replay-section">
+					<h3>Session Recording</h3>
+					<p class="replay-info">{session.recordingTimeline.length} telemetry samples captured over {formatTime(session.elapsed)}</p>
+					<div class="replay-overlay">
+						<canvas bind:this={bioCanvas} class="bio-canvas"></canvas>
+					</div>
+				</div>
+			</Card>
+		{/if}
+
+		<!-- Replay of past session -->
+		{#if replayData}
+			<Card>
+				<div class="replay-section">
+					<div class="replay-header">
+						<h3>Session Replay</h3>
+						<Button variant="secondary" size="sm" onclick={closeReplay}>Close</Button>
+					</div>
+					<div class="replay-overlay">
+						<canvas bind:this={bioCanvas} class="bio-canvas"></canvas>
+					</div>
+					<div class="replay-controls">
+						<Button variant={replayPlaying ? 'secondary' : 'primary'} size="sm"
+							onclick={replayPlaying ? stopReplay : startReplay}>
+							{replayPlaying ? 'Pause' : 'Play'}
+						</Button>
+						<input type="range" min="0" max={replayData.samples.length - 1}
+							value={replayIdx} oninput={seekReplay} class="replay-slider" />
+						<span class="replay-time">
+							{replaySample() ? formatTime(replaySample()!.t_s) : '0:00'}
+							/ {formatTime(replayData.duration_s)}
+						</span>
+					</div>
+					{#if replaySample()}
+						{@const s = replaySample()!}
+						<div class="replay-metrics">
+							<div class="kv-row"><span class="kv-key">Phase</span><span class="kv-val">{s.phase_name ?? '—'}</span></div>
+							<div class="kv-row"><span class="kv-key">Target Hz</span><span class="kv-val">{s.target_hz?.toFixed(1) ?? '—'}</span></div>
+							<div class="kv-row"><span class="kv-key">EVS</span><span class="kv-val">{s.evs_score?.toFixed(0) ?? '—'}{s.evs_verified ? ' ✓' : ''}</span></div>
+							<div class="kv-row"><span class="kv-key">HRV RMSSD</span><span class="kv-val">{s.hrv_rmssd?.toFixed(1) ?? '—'} ms</span></div>
+							<div class="kv-row"><span class="kv-key">Coherence</span><span class="kv-val">{s.hrv_coherence?.toFixed(3) ?? '—'}</span></div>
+							<div class="kv-row"><span class="kv-key">Heart Rate</span><span class="kv-val">{s.heart_rate?.toFixed(0) ?? '—'} bpm</span></div>
+							{#if s.eeg_alpha != null}
+								<div class="kv-row"><span class="kv-key">EEG Bands</span><span class="kv-val">δ{s.eeg_delta?.toFixed(2)} θ{s.eeg_theta?.toFixed(2)} α{s.eeg_alpha?.toFixed(2)} β{s.eeg_beta?.toFixed(2)} γ{s.eeg_gamma?.toFixed(2)}</span></div>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			</Card>
+		{/if}
 	{/if}
 </div>
 
@@ -462,9 +762,34 @@
 	.chain-btn:hover { border-color: var(--accent-cyan); }
 	.muted { font-size: 0.75rem; color: var(--text-muted); }
 
+	/* Biometric overlay */
+	.bio-overlay { margin-bottom: 0.25rem; }
+	.bio-canvas {
+		width: 100%; height: 120px;
+		background: var(--bg-card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+	}
+	.bio-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
+	.metric-value.rec { color: var(--accent-cyan); font-size: 1.25rem; }
+
+	/* Replay */
+	.replay-section { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+	.replay-section h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+	.replay-header { display: flex; justify-content: space-between; align-items: center; }
+	.replay-info { font-size: 0.8125rem; color: var(--text-muted); margin: 0; }
+	.replay-overlay { margin-top: 0.25rem; }
+	.replay-controls { display: flex; align-items: center; gap: 0.75rem; }
+	.replay-slider { flex: 1; accent-color: var(--accent-cyan); }
+	.replay-time { font-size: 0.75rem; font-family: monospace; color: var(--text-muted); min-width: 80px; text-align: right; }
+	.replay-metrics { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; border-top: 1px solid var(--border); }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; }
+	.kv-key { color: var(--text-muted); }
+	.kv-val { font-weight: 600; font-family: monospace; }
+
 	@media (max-width: 768px) {
 		.viz-row { grid-template-columns: 1fr; }
-		.metrics-row { grid-template-columns: repeat(2, 1fr); }
+		.metrics-row, .bio-metrics { grid-template-columns: repeat(2, 1fr); }
 		.player-extras { grid-template-columns: 1fr; }
 	}
 </style>

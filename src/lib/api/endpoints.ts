@@ -17,7 +17,10 @@ import type {
 	AudioParams,
 	SCPNState,
 	SCPNAudioMapping,
-	HealthResponse
+	HealthResponse,
+	RecordingSample,
+	SessionRecording,
+	RecordingSummary
 } from '$lib/types/api';
 
 export const healthApi = {
@@ -74,7 +77,17 @@ export const sessionsApi = {
 		api.post<Session>('/api/v1/sessions', { protocol_id, state }),
 	update: (id: string, data: Partial<Session>) =>
 		api.patch<Session>(`/api/v1/sessions/${id}`, data),
-	delete: (id: string) => api.delete<void>(`/api/v1/sessions/${id}`)
+	delete: (id: string) => api.delete<void>(`/api/v1/sessions/${id}`),
+	addRecording: (id: string, samples: RecordingSample[]) =>
+		api.post<{ session_id: string; samples_added: number }>(
+			`/api/v1/sessions/${id}/recording`, { samples }
+		),
+	getRecording: (id: string) =>
+		api.get<SessionRecording>(`/api/v1/sessions/${id}/recording`),
+	recordingSummary: (id: string) =>
+		api.get<RecordingSummary>(`/api/v1/sessions/${id}/recording/summary`),
+	deleteRecording: (id: string) =>
+		api.delete<{ samples_deleted: number }>(`/api/v1/sessions/${id}/recording`)
 };
 
 export const audioApi = {

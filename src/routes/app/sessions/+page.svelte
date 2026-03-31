@@ -195,6 +195,7 @@
 									</div>
 								{/if}
 								<div class="detail-actions">
+									<a href="/app/player?replay={s.id}"><Button variant="primary" size="sm">Replay</Button></a>
 									<a href="/app/sessions/{s.id}"><Button variant="secondary" size="sm">Full Detail</Button></a>
 									<Button variant="secondary" size="sm" loading={deleting === s.id} onclick={() => deleteSession(s.id)}>Delete</Button>
 								</div>

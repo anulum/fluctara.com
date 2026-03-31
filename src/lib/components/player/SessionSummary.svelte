@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { session } from '$lib/stores/session.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 
 	interface Props {
 		onreset: () => void;
@@ -38,7 +39,17 @@
 			<span class="label">Verified</span>
 			<span class="value">{session.evsVerified ? 'Yes' : 'No'}</span>
 		</div>
+		<div class="stat">
+			<span class="label">Recorded</span>
+			<span class="value">{session.recordingTimeline.length}</span>
+			<span class="sub">samples</span>
+		</div>
 	</div>
+	{#if session.recordingTimeline.length > 0}
+		<div class="recording-badge">
+			<Badge variant="success">Recording saved</Badge>
+		</div>
+	{/if}
 	<div class="actions">
 		<a href="/app/sessions"><Button variant="secondary">View Sessions</Button></a>
 		<Button onclick={onreset}>New Session</Button>
@@ -67,5 +78,7 @@
 	.label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
 	.value { font-size: 1.375rem; font-weight: 600; color: var(--accent-cyan); }
 
+	.sub { font-size: 0.625rem; color: var(--text-muted); text-transform: uppercase; }
+	.recording-badge { margin-bottom: 0.5rem; }
 	.actions { display: flex; justify-content: center; gap: 0.75rem; }
 </style>

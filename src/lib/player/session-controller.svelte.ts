@@ -63,10 +63,17 @@ export async function startSession(protocol: Protocol) {
 		await audioController.playWav(audioBlob);
 		session.playbackState = 'playing';
 
-		// 5. Tick every 500ms
+		// 5. Tick every 500ms — capture telemetry every 2s
+		let tickCount = 0;
 		tickInterval = setInterval(() => {
 			session.elapsed += 0.5;
 			wsEntrainment?.send({ action: 'tick', dt_s: 0.5 });
+			tickCount++;
+
+			// Capture telemetry snapshot every 2s (4 ticks)
+			if (tickCount % 4 === 0) {
+				session.captureSnapshot();
+			}
 
 			// Re-loop audio when chunk ends
 			if (audioBlob && !audioController.isPlaying && session.playbackState === 'playing') {
@@ -106,12 +113,20 @@ export async function stopSession() {
 	wsEntrainment?.send({ action: 'stop' });
 
 	if (sessionId) {
+		// Capture final snapshot
+		session.captureSnapshot();
+
 		try {
 			await sessionsApi.update(sessionId, {
 				duration_s: session.elapsed,
 				evs_avg: session.evsScore,
-				state: { completed: true }
+				state: { completed: true, sample_count: session.recordingTimeline.length }
 			});
+
+			// Persist recording timeline
+			if (session.recordingTimeline.length > 0) {
+				await sessionsApi.addRecording(sessionId, session.recordingTimeline);
+			}
 		} catch {
 			/* best-effort persist */
 		}

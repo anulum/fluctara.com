@@ -106,6 +106,39 @@ export interface ApiError {
 	status: number;
 }
 
+export interface RecordingSample {
+	t_s: number;
+	evs_score: number | null;
+	evs_verified: boolean;
+	phase_name: string | null;
+	target_hz: number | null;
+	carrier_hz: number | null;
+	intensity: number | null;
+	hrv_rmssd: number | null;
+	hrv_coherence: number | null;
+	heart_rate: number | null;
+	eeg_delta: number | null;
+	eeg_theta: number | null;
+	eeg_alpha: number | null;
+	eeg_beta: number | null;
+	eeg_gamma: number | null;
+	extra: Record<string, unknown>;
+}
+
+export interface SessionRecording {
+	session_id: string;
+	sample_count: number;
+	duration_s: number;
+	samples: RecordingSample[];
+}
+
+export interface RecordingSummary {
+	session_id: string;
+	sample_count: number;
+	duration_s: number;
+	has_recording: boolean;
+}
+
 export type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused' | 'stopped';
 
 export interface WsMessage<T = unknown> {
