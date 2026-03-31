@@ -21,6 +21,7 @@
 	let dashboardData = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let selectedStudy = $state<Record<string, unknown> | null>(null);
+	let statistics = $state<Record<string, unknown> | null>(null);
 	let exporting = $state(false);
 
 	onMount(async () => {
@@ -55,8 +56,8 @@
 
 	async function viewStatistics(studyId: string) {
 		try {
-			const stats = await researchApi.statistics(studyId);
-			addToast(`Statistics loaded`, 'info');
+			statistics = await researchApi.statistics(studyId);
+			addToast('Statistics loaded', 'success');
 		} catch { addToast('Statistics unavailable', 'info'); }
 	}
 
@@ -105,6 +106,22 @@
 					</div>
 				</div>
 			</Card>
+		{/if}
+
+		{#if statistics}
+			<section>
+				<h3>Statistical Analysis</h3>
+				<Card>
+					<div class="stats-panel">
+						{#each Object.entries(statistics).filter(([k]) => !k.startsWith('_')).slice(0, 12) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(4) : typeof val === 'object' ? JSON.stringify(val).slice(0, 80) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
 		{/if}
 
 		<section>
@@ -168,6 +185,7 @@
 	.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
 	.tpl-card { padding: 0.75rem; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
+	.stats-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 </style>
