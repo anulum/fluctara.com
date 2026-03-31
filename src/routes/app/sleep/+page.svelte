@@ -21,6 +21,7 @@
 	let sessions = $state<Record<string, unknown>[]>([]);
 	let circadian = $state<Record<string, unknown> | null>(null);
 	let stages = $state<Record<string, unknown>[]>([]);
+	let recommendation = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let activeSession = $state<string | null>(null);
 
@@ -72,8 +73,8 @@
 		const userId = auth.user?.id;
 		if (!userId) return;
 		try {
-			const rec = await sleepApi.circadianRecommend(userId);
-			addToast(`Recommended: ${JSON.stringify(rec).slice(0, 80)}`, 'info');
+			recommendation = await sleepApi.circadianRecommend(userId);
+			addToast('Circadian recommendation loaded', 'success');
 		} catch { addToast('No recommendation available', 'info'); }
 	}
 </script>
@@ -157,6 +158,22 @@
 				</Card>
 			</section>
 		</div>
+
+		{#if recommendation}
+			<section>
+				<h3>Circadian Recommendation</h3>
+				<Card>
+					<div class="circadian">
+						{#each Object.entries(recommendation).filter(([k]) => k !== 'user_id').slice(0, 8) as [key, val]}
+							<div class="circ-row">
+								<span>{key.replace(/_/g, ' ')}</span>
+								<span class="val">{typeof val === 'number' ? (val as number).toFixed(2) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
 
 		{#if sessions.length > 0}
 			<section>
