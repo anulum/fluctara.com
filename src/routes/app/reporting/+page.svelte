@@ -20,6 +20,7 @@
 	let reports = $state<Record<string, unknown>[]>([]);
 	let schedules = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
+	let generatedReport = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let generating = $state(false);
 	let selectedType = $state('');
@@ -48,7 +49,7 @@
 		if (!selectedType) { addToast('Select a report type', 'error'); return; }
 		generating = true;
 		try {
-			const result = await reportingApi.report(selectedType);
+			generatedReport = await reportingApi.report(selectedType);
 			addToast('Report generated', 'success');
 			const r = await reportingApi.reports();
 			const d = r as unknown as Record<string, unknown>;
@@ -94,6 +95,23 @@
 				<Button variant="primary" size="sm" onclick={generateReport} loading={generating}>Generate</Button>
 			</div>
 		</section>
+
+		<!-- Generated report detail -->
+		{#if generatedReport}
+			<section>
+				<h3>Generated Report</h3>
+				<Card>
+					<div class="gen-detail">
+						{#each Object.entries(generatedReport).filter(([k]) => !k.startsWith('_')).slice(0, 10) as [key, val]}
+							<div class="report-kv">
+								<span class="report-key">{key.replace(/_/g, ' ')}</span>
+								<span class="report-val">{typeof val === 'number' ? (val as number).toFixed(2) : typeof val === 'object' ? JSON.stringify(val).slice(0, 80) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
 
 		<!-- Recent reports -->
 		<section>
@@ -159,6 +177,10 @@
 	.report-row strong { flex: 1; text-transform: capitalize; font-size: 0.875rem; }
 	.report-date { font-size: 0.75rem; color: var(--text-muted); font-family: monospace; }
 
+	.gen-detail { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.report-kv { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
+	.report-key { color: var(--text-muted); }
+	.report-val { font-weight: 600; font-family: monospace; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 </style>
