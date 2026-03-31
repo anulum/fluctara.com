@@ -1,32 +1,60 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later
-  Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Marketplace Page
+  Fluctara — Marketplace (CCW-parity: search, install, featured, trending)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { auth } from '$lib/stores/auth.svelte';
 	import { marketplaceApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	let data = $state<Record<string, unknown>>({});
+	let featured = $state<Record<string, unknown>[]>([]);
+	let trending = $state<Record<string, unknown>[]>([]);
+	let searchResults = $state<Record<string, unknown>[] | null>(null);
+	let searchQuery = $state('');
 	let loading = $state(true);
+	let installing = $state('');
 
 	onMount(async () => {
 		await Promise.allSettled([
-			marketplaceApi.featured().then(r => { data.featured = r; }).catch(() => {}),
+			marketplaceApi.featured().then(f => {
+				const d = f as Record<string, unknown>;
+				featured = (d.plugins ?? f) as Record<string, unknown>[];
+			}),
+			marketplaceApi.trending().then(t => {
+				const d = t as Record<string, unknown>;
+				trending = (d.plugins ?? t) as Record<string, unknown>[];
+			}),
 		]);
 		loading = false;
 	});
 
+	async function search() {
+		if (!searchQuery.trim()) { searchResults = null; return; }
+		try {
+			const r = await marketplaceApi.search(searchQuery.trim());
+			const d = r as Record<string, unknown>;
+			searchResults = (d.plugins ?? d.results ?? r) as Record<string, unknown>[];
+		} catch { addToast('Search failed', 'error'); }
+	}
+
+	async function install(pluginId: string) {
+		installing = pluginId;
+		try {
+			await marketplaceApi.install(pluginId);
+			addToast('Plugin installed', 'success');
+		} catch { addToast('Install failed', 'error'); }
+		installing = '';
+	}
 </script>
 
 <svelte:head><title>Marketplace — Fluctara</title></svelte:head>
@@ -34,27 +62,74 @@
 <TierGate required="premium">
 <div class="page">
 	<h2>Marketplace</h2>
-	<p class="subtitle">Browse, download, and share entrainment protocols</p>
+	<p class="subtitle">Browse, search, and install community plugins and protocols</p>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		<section>
-			<h3>Featured</h3>
-			<div class="item-grid">
-				{#each ((data.featured ?? []) as Record<string, unknown>[]) as item}
-					<Card>
-						<div class="item-card">
-							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
-							<p class="meta">{(item as Record<string, unknown>).creator_id ?? ''}</p>
-						</div>
-					</Card>
-				{/each}
-				{#if !(data.featured as Record<string, unknown>[] | undefined)?.length}
-					<Card><div class="empty">No data yet.</div></Card>
-				{/if}
-			</div>
-		</section>
+		<div class="search-row">
+			<form class="search-form" onsubmit={(e) => { e.preventDefault(); search(); }}>
+				<Input label="" placeholder="Search plugins…" bind:value={searchQuery} />
+				<Button variant="primary" size="sm">Search</Button>
+			</form>
+		</div>
+
+		{#if searchResults}
+			<section>
+				<h3>Results ({searchResults.length})</h3>
+				<div class="plugin-grid">
+					{#each searchResults as plugin}
+						<Card hover>
+							<div class="plugin-card">
+								<strong>{plugin.name ?? plugin.slug ?? plugin.plugin_id}</strong>
+								<p class="meta">{plugin.description ?? ''}</p>
+								<div class="plugin-footer">
+									<Badge>{plugin.category ?? 'plugin'}</Badge>
+									<Button variant="primary" size="sm" loading={installing === String(plugin.plugin_id ?? plugin.id)} onclick={() => install(String(plugin.plugin_id ?? plugin.id))}>Install</Button>
+								</div>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			</section>
+		{:else}
+			{#if featured.length > 0}
+				<section>
+					<h3>Featured</h3>
+					<div class="plugin-grid">
+						{#each featured as plugin}
+							<Card hover>
+								<div class="plugin-card">
+									<strong>{plugin.name ?? plugin.slug ?? plugin.plugin_id}</strong>
+									<p class="meta">{plugin.description ?? ''}</p>
+									<div class="plugin-footer">
+										<Badge variant="info">Featured</Badge>
+										<Button variant="primary" size="sm" loading={installing === String(plugin.plugin_id ?? plugin.id)} onclick={() => install(String(plugin.plugin_id ?? plugin.id))}>Install</Button>
+									</div>
+								</div>
+							</Card>
+						{/each}
+					</div>
+				</section>
+			{/if}
+
+			{#if trending.length > 0}
+				<section>
+					<h3>Trending</h3>
+					<div class="plugin-grid">
+						{#each trending as plugin}
+							<Card hover>
+								<div class="plugin-card">
+									<strong>{plugin.name ?? plugin.slug ?? plugin.plugin_id}</strong>
+									<p class="meta">{plugin.description ?? ''}</p>
+									<Button variant="secondary" size="sm" loading={installing === String(plugin.plugin_id ?? plugin.id)} onclick={() => install(String(plugin.plugin_id ?? plugin.id))}>Install</Button>
+								</div>
+							</Card>
+						{/each}
+					</div>
+				</section>
+			{/if}
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -65,14 +140,11 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	section { margin-bottom: 2rem; }
-	.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-	.item-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.search-row { margin-bottom: 1.5rem; }
+	.search-form { display: flex; gap: 0.5rem; align-items: flex-end; max-width: 400px; }
+	.plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.75rem; }
+	.plugin-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.plugin-footer { display: flex; justify-content: space-between; align-items: center; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.object-view { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.kv-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
-	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; }
-	.actions-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 </style>

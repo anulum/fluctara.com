@@ -1,15 +1,15 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later
-  Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Research Page
+  Fluctara — Research Page (CCW-parity: study management, export, statistics)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { researchApi } from '$lib/api/endpoints';
+	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -17,70 +17,124 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let studies = $state<Record<string, unknown>[]>([]);
-	let dashboard = $state<Record<string, unknown> | null>(null);
 	let templates = $state<Record<string, unknown>[]>([]);
+	let dashboardData = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let selectedStudy = $state<Record<string, unknown> | null>(null);
+	let exporting = $state(false);
 
 	onMount(async () => {
 		await Promise.allSettled([
-			researchApi.studies().then(s => { studies = s; }),
-			researchApi.dashboard().then(d => { dashboard = d; }),
-			researchApi.templates().then(t => { templates = t; })
+			researchApi.studies().then(s => {
+				const d = s as Record<string, unknown>;
+				studies = (d.studies ?? s) as Record<string, unknown>[];
+			}),
+			researchApi.templates().then(t => {
+				const d = t as Record<string, unknown>;
+				templates = (d.templates ?? t) as Record<string, unknown>[];
+			}),
+			researchApi.dashboard().then(d => { dashboardData = d; }),
 		]);
 		loading = false;
 	});
+
+	async function viewStudy(studyId: string) {
+		try {
+			selectedStudy = await researchApi.study(studyId);
+		} catch { addToast('Failed to load study', 'error'); }
+	}
+
+	async function exportStudy(studyId: string) {
+		exporting = true;
+		try {
+			await researchApi.exportStudy(studyId);
+			addToast('Study data exported', 'success');
+		} catch { addToast('Export failed', 'error'); }
+		exporting = false;
+	}
+
+	async function viewStatistics(studyId: string) {
+		try {
+			const stats = await researchApi.statistics(studyId);
+			addToast(`Statistics loaded`, 'info');
+		} catch { addToast('Statistics unavailable', 'info'); }
+	}
+
+	function closeStudy() { selectedStudy = null; }
 </script>
 
 <svelte:head><title>Research — Fluctara</title></svelte:head>
 
 <TierGate required="pro">
 <div class="page">
-	<h2>Research Platform</h2>
-	<p class="subtitle">Manage clinical studies, export data, and track publications</p>
+	<h2>Research</h2>
+	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		{#if dashboard}
-			<div class="stats">
-				{#each Object.entries(dashboard).filter(([,v]) => typeof v === 'number').slice(0, 4) as [key, val]}
+		{#if dashboardData}
+			<div class="dash-row">
+				{#each Object.entries(dashboardData).filter(([k]) => typeof dashboardData![k] === 'number').slice(0, 4) as [key, val]}
 					<Card>
-						<div class="stat">
-							<span class="stat-label">{key.replace(/_/g, ' ')}</span>
-							<span class="stat-value">{val}</span>
+						<div class="dash-stat">
+							<span class="dash-label">{key.replace(/_/g, ' ')}</span>
+							<span class="dash-val">{val}</span>
 						</div>
 					</Card>
 				{/each}
 			</div>
 		{/if}
 
+		{#if selectedStudy}
+			<Card>
+				<div class="study-detail">
+					<div class="detail-header">
+						<h3>{selectedStudy.title ?? selectedStudy.name ?? selectedStudy.study_id}</h3>
+						<button class="close-btn" onclick={closeStudy}>×</button>
+					</div>
+					{#each Object.entries(selectedStudy).filter(([k]) => k !== 'study_id' && k !== 'id').slice(0, 8) as [key, val]}
+						<div class="kv-row">
+							<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+							<span class="kv-val">{typeof val === 'object' ? JSON.stringify(val).slice(0, 60) : String(val)}</span>
+						</div>
+					{/each}
+					<div class="detail-actions">
+						<Button variant="primary" size="sm" onclick={() => exportStudy(String(selectedStudy!.study_id ?? selectedStudy!.id))} loading={exporting}>Export</Button>
+						<Button variant="secondary" size="sm" onclick={() => viewStatistics(String(selectedStudy!.study_id ?? selectedStudy!.id))}>Statistics</Button>
+					</div>
+				</div>
+			</Card>
+		{/if}
+
 		<section>
 			<h3>Studies ({studies.length})</h3>
-			{#each studies as study}
-				<Card>
-					<div class="study-row">
-						<div>
-							<strong>{study.title ?? study.study_id}</strong>
-							<p class="study-desc">{study.description ?? ''}</p>
-						</div>
-						<Badge>{study.status ?? 'draft'}</Badge>
-					</div>
-				</Card>
-			{/each}
-			{#if studies.length === 0}
-				<Card><div class="empty">No studies yet. Create one from a template.</div></Card>
+			{#if studies.length > 0}
+				<div class="study-list">
+					{#each studies as study}
+						<Card hover>
+							<button class="study-card" onclick={() => viewStudy(String(study.study_id ?? study.id))}>
+								<strong>{study.title ?? study.name ?? study.study_id}</strong>
+								<p class="meta">{study.description ?? ''}</p>
+								<Badge variant={study.status === 'active' ? 'success' : 'info'}>{String(study.status ?? 'draft')}</Badge>
+							</button>
+						</Card>
+					{/each}
+				</div>
+			{:else}
+				<Card><div class="empty">No studies yet.</div></Card>
 			{/if}
 		</section>
 
 		{#if templates.length > 0}
 			<section>
 				<h3>Templates</h3>
-				<div class="template-grid">
-					{#each templates as tmpl}
-						<Card hover>
-							<div class="tmpl-card">
-								<strong>{tmpl.name ?? tmpl.template_id}</strong>
-								<p class="tmpl-desc">{tmpl.description ?? ''}</p>
+				<div class="tpl-grid">
+					{#each templates as tpl}
+						<Card>
+							<div class="tpl-card">
+								<strong>{tpl.name ?? tpl.template_id}</strong>
+								<p class="meta">{tpl.description ?? ''}</p>
 							</div>
 						</Card>
 					{/each}
@@ -97,14 +151,23 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	section { margin-bottom: 2rem; }
-	.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; margin-bottom: 2rem; }
-	.stat { padding: 1rem; text-align: center; }
-	.stat-label { font-size: 0.6875rem; text-transform: uppercase; color: var(--text-muted); display: block; }
-	.stat-value { font-size: 1.5rem; font-weight: 700; }
-	.study-row { padding: 1rem; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-	.study-desc, .tmpl-desc { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.25rem 0 0; }
-	.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-	.tmpl-card { padding: 0.75rem; }
+	.dash-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+	.dash-stat { padding: 1rem; text-align: center; }
+	.dash-label { font-size: 0.6875rem; text-transform: uppercase; color: var(--text-muted); display: block; }
+	.dash-val { font-size: 1.25rem; font-weight: 700; }
+	.study-list { display: flex; flex-direction: column; gap: 0.5rem; }
+	.study-card { padding: 1rem; width: 100%; text-align: left; background: none; border: none; cursor: pointer; font: inherit; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.375rem; }
+	.study-detail { padding: 1.5rem; margin-bottom: 1rem; }
+	.detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+	.detail-header h3 { margin: 0; }
+	.close-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem; }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; padding: 0.25rem 0; }
+	.kv-key { color: var(--text-muted); }
+	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; max-width: 60%; text-align: right; }
+	.detail-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+	.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
+	.tpl-card { padding: 0.75rem; }
+	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 </style>
