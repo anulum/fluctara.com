@@ -21,8 +21,13 @@
 	let selectedJourney = $state<Record<string, unknown> | null>(null);
 	let activeSession = $state<Record<string, unknown> | null>(null);
 	let selectedNoise = $state('pink');
+	let spatialResult = $state<Record<string, unknown> | null>(null);
+	let azimuth = $state(45);
+	let elevation = $state(0);
+	let distance = $state(2.0);
 	let loading = $state(true);
 	let generating = $state(false);
+	let computing = $state(false);
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -72,10 +77,12 @@
 	}
 
 	async function computeSpatial() {
+		computing = true;
 		try {
-			const result = await immersiveApi.spatialCompute({ azimuth: 45, elevation: 0, distance: 2.0 });
-			addToast('Spatial processing complete', 'info');
+			spatialResult = await immersiveApi.spatialCompute({ azimuth, elevation, distance });
+			addToast('Spatial HRTF computed', 'success');
 		} catch { addToast('Spatial compute failed', 'error'); }
+		computing = false;
 	}
 
 	function closeJourney() { selectedJourney = null; }
@@ -160,10 +167,39 @@
 								{/if}
 							</select>
 						</div>
-						<div class="btn-row">
-							<Button variant="primary" size="sm" onclick={generateNoise} loading={generating}>Generate</Button>
-							<Button variant="secondary" size="sm" onclick={computeSpatial}>Spatial Compute</Button>
+						<Button variant="primary" size="sm" onclick={generateNoise} loading={generating}>Generate</Button>
+					</div>
+				</Card>
+
+				<h3>Spatial HRTF</h3>
+				<Card>
+					<div class="noise-panel">
+						<div class="form-row">
+							<label for="az">Azimuth:</label>
+							<input id="az" type="range" min="-180" max="180" bind:value={azimuth} />
+							<span class="range-val">{azimuth}°</span>
 						</div>
+						<div class="form-row">
+							<label for="el">Elevation:</label>
+							<input id="el" type="range" min="-90" max="90" bind:value={elevation} />
+							<span class="range-val">{elevation}°</span>
+						</div>
+						<div class="form-row">
+							<label for="dist">Distance:</label>
+							<input id="dist" type="range" min="0.5" max="10" step="0.5" bind:value={distance} />
+							<span class="range-val">{distance}m</span>
+						</div>
+						<Button variant="secondary" size="sm" onclick={computeSpatial} loading={computing}>Compute HRTF</Button>
+						{#if spatialResult}
+							<div class="spatial-result">
+								{#each Object.entries(spatialResult).filter(([k]) => !k.startsWith('_')).slice(0, 6) as [key, val]}
+									<div class="kv-row">
+										<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+										<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : String(val)}</span>
+									</div>
+								{/each}
+							</div>
+						{/if}
 					</div>
 				</Card>
 			</section>
@@ -196,6 +232,8 @@
 	.form-row select { flex: 1; padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem; text-transform: capitalize; }
 	.btn-row { display: flex; gap: 0.5rem; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.125rem 0 0; }
+	.range-val { font-weight: 700; font-family: monospace; min-width: 40px; text-align: right; font-size: 0.8125rem; }
+	.spatial-result { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.25rem; }
 	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
