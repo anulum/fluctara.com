@@ -17,13 +17,16 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let compliance = $state<Record<string, unknown> | null>(null);
+	let complianceGap = $state<Record<string, unknown> | null>(null);
 	let outcomes = $state<Record<string, unknown>[]>([]);
 	let insuranceCodes = $state<Record<string, unknown>[]>([]);
 	let checklist = $state<Record<string, unknown> | null>(null);
 	let fhirBundle = $state<Record<string, unknown> | null>(null);
+	let ceReqs = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let recording = $state(false);
 	let exporting = $state(false);
+	let showReport = $state(false);
 
 	// Outcome form
 	let outcomeMetric = $state('improvement');
@@ -47,6 +50,9 @@
 			clinicalApi.outcomes().then(o => { outcomes = o; }),
 			clinicalApi.insuranceCodes().then(c => { insuranceCodes = c; }),
 			clinicalApi.regulatoryChecklist().then(c => { checklist = c; }),
+			clinicalApi.ceRequirements().then(c => { ceReqs = c; }),
+			clinicalApi.complianceGap({ features: ['entrainment', 'evs', 'biometrics', 'clinical'] })
+				.then(g => { complianceGap = g; }).catch(() => {}),
 		]);
 		loading = false;
 	});
@@ -88,6 +94,32 @@
 		addToast('FHIR JSON downloaded', 'success');
 	}
 
+	function generateReport() {
+		showReport = true;
+		// Wait for next tick so the report DOM is rendered, then trigger print
+		setTimeout(() => window.print(), 100);
+	}
+
+	let complianceCategories = $derived(() => {
+		if (!compliance) return [];
+		const cats: Record<string, { passed: number; total: number; items: [string, boolean][] }> = {};
+		for (const [key, val] of Object.entries(compliance)) {
+			const parts = key.split('_');
+			const category = parts.length > 1 ? parts[0] : 'general';
+			if (!cats[category]) cats[category] = { passed: 0, total: 0, items: [] };
+			cats[category].total++;
+			if (val === true) cats[category].passed++;
+			cats[category].items.push([key, val as boolean]);
+		}
+		return Object.entries(cats).map(([name, data]) => ({
+			name,
+			score: data.total > 0 ? Math.round((data.passed / data.total) * 100) : 0,
+			passed: data.passed,
+			total: data.total,
+			items: data.items,
+		}));
+	});
+
 	let complianceScore = $derived(() => {
 		if (!compliance) return 0;
 		const entries = Object.values(compliance);
@@ -112,7 +144,8 @@
 			<p class="subtitle">Compliance tracking, outcome recording, FHIR R4 export, regulatory status</p>
 		</div>
 		<div class="header-actions">
-			<Button variant="primary" size="sm" onclick={() => exportFhir('latest')} loading={exporting}>FHIR Export</Button>
+			<Button variant="primary" size="sm" onclick={generateReport}>PDF Report</Button>
+			<Button variant="secondary" size="sm" onclick={() => exportFhir('latest')} loading={exporting}>FHIR Export</Button>
 			{#if fhirBundle}
 				<Button variant="secondary" size="sm" onclick={downloadFhirJson}>Download JSON</Button>
 			{/if}
@@ -122,14 +155,33 @@
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		<!-- Compliance score bar -->
+		<!-- Compliance score bar + category breakdown -->
 		{#if compliance}
 			<div class="compliance-bar-section">
 				<div class="compliance-header">
-					<h3>Compliance</h3>
-					<span class="compliance-pct">{complianceScore()}%</span>
+					<h3>Compliance Score</h3>
+					<span class="compliance-pct" class:green={complianceScore() >= 80} class:amber={complianceScore() >= 50 && complianceScore() < 80} class:red={complianceScore() < 50}>{complianceScore()}%</span>
 				</div>
 				<div class="compliance-bar"><div class="compliance-fill" style:width="{complianceScore()}%"></div></div>
+
+				<!-- Category breakdown -->
+				{#if complianceCategories().length > 1}
+					<div class="cat-grid">
+						{#each complianceCategories() as cat}
+							<Card>
+								<div class="cat-card">
+									<div class="cat-header">
+										<strong class="cat-name">{cat.name}</strong>
+										<span class="cat-score" class:green={cat.score >= 80} class:amber={cat.score >= 50 && cat.score < 80} class:red={cat.score < 50}>{cat.score}%</span>
+									</div>
+									<div class="cat-bar"><div class="cat-fill" style:width="{cat.score}%"></div></div>
+									<span class="cat-count">{cat.passed}/{cat.total} passed</span>
+								</div>
+							</Card>
+						{/each}
+					</div>
+				{/if}
+
 				<Card>
 					<div class="compliance-detail">
 						{#each Object.entries(compliance) as [key, val]}
@@ -141,6 +193,23 @@
 					</div>
 				</Card>
 			</div>
+		{/if}
+
+		<!-- Compliance Gap Analysis -->
+		{#if complianceGap}
+			<section>
+				<h3>Compliance Gap Analysis</h3>
+				<Card>
+					<div class="compliance-detail">
+						{#each Object.entries(complianceGap).filter(([k]) => !k.startsWith('_')).slice(0, 12) as [key, val]}
+							<div class="comp-row">
+								<span>{key.replace(/_/g, ' ')}</span>
+								<span class="gap-val">{typeof val === 'number' ? `${(val as number * 100).toFixed(0)}%` : typeof val === 'boolean' ? (val ? 'Compliant' : 'Gap') : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
 		{/if}
 
 		<div class="grid-2">
@@ -250,6 +319,23 @@
 			</section>
 		{/if}
 
+		<!-- CE Requirements -->
+		{#if ceReqs}
+			<section>
+				<h3>CE Mark Requirements</h3>
+				<Card>
+					<div class="compliance-detail">
+						{#each Object.entries(ceReqs).filter(([k]) => !k.startsWith('_')).slice(0, 12) as [key, val]}
+							<div class="comp-row">
+								<span>{key.replace(/_/g, ' ')}</span>
+								<Badge variant={val === true ? 'success' : 'warning'}>{val === true ? 'Met' : typeof val === 'string' ? val : 'Required'}</Badge>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
+
 		<!-- Insurance Codes -->
 		{#if insuranceCodes.length > 0}
 			<section>
@@ -326,7 +412,36 @@
 	.code-card p { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.25rem 0 0; }
 	.code-rate { font-size: 0.75rem; color: var(--accent-cyan); font-family: monospace; }
 
+	/* Category breakdown */
+	.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem; }
+	.cat-card { padding: 0.75rem; }
+	.cat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.375rem; }
+	.cat-name { text-transform: capitalize; font-size: 0.8125rem; }
+	.cat-score { font-weight: 700; font-family: monospace; font-size: 0.875rem; }
+	.cat-bar { height: 4px; background: var(--bg-primary); border-radius: 2px; overflow: hidden; margin-bottom: 0.25rem; }
+	.cat-fill { height: 100%; background: var(--accent-green); border-radius: 2px; }
+	.cat-count { font-size: 0.6875rem; color: var(--text-muted); }
+	.green { color: #22c55e; }
+	.amber { color: #f59e0b; }
+	.red { color: #ef4444; }
+	.gap-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; }
+
 	.empty { color: var(--text-muted); font-size: 0.8125rem; text-align: center; padding: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	/* Print styling for PDF report */
+	@media print {
+		:global(nav), :global(.sidebar), :global(.toast-container), :global(header) { display: none !important; }
+		.page { max-width: 100%; padding: 0; }
+		.header-actions { display: none; }
+		h2 { font-size: 18pt; }
+		h3 { font-size: 14pt; page-break-after: avoid; }
+		.grid-2 { grid-template-columns: 1fr 1fr; }
+		.compliance-bar { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+		.compliance-fill { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+		.cat-fill { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+		section { page-break-inside: avoid; }
+	}
+
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } .page-header { flex-direction: column; gap: 0.5rem; } }
 </style>
