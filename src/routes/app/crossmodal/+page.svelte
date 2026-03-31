@@ -62,7 +62,8 @@
 	async function getMaster() {
 		try {
 			const m = await crossmodalApi.master();
-			addToast(`Master: ${JSON.stringify(m).slice(0, 80)}`, 'info');
+			syncState = { ...syncState, ...m };
+			addToast('Master clock loaded', 'success');
 		} catch { addToast('Master unavailable', 'info'); }
 	}
 </script>
