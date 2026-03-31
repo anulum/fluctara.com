@@ -10,9 +10,11 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { api } from '$lib/api/client';
+	import { discoveryApi } from '$lib/api/endpoints';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
@@ -28,7 +30,11 @@
 	}
 
 	let insights: Insight[] = $state([]);
+	let readinessResult = $state<Record<string, unknown> | null>(null);
+	let doseInfo = $state<Record<string, unknown> | null>(null);
+	let optimalTiming = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let checking = $state('');
 
 	function effectBadge(size: number): 'success' | 'warning' | 'danger' | 'default' {
 		const abs = Math.abs(size);
@@ -63,6 +69,49 @@
 		}
 		loading = false;
 	});
+
+	async function checkReadiness() {
+		checking = 'readiness';
+		try {
+			readinessResult = await discoveryApi.readiness({
+				prior_sleep_quality: 70, pre_hrv_rmssd: 35, chronotype_alignment: 0.7,
+				estimated_stress: 0.4, days_since_last_session: 1,
+				total_session_count: insights.length, hour_of_day: new Date().getHours()
+			});
+			addToast('Readiness assessed', 'success');
+		} catch { addToast('Readiness check failed', 'error'); }
+		checking = '';
+	}
+
+	async function loadDose() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		checking = 'dose';
+		try {
+			doseInfo = await discoveryApi.doseGet(userId);
+			optimalTiming = await discoveryApi.doseOptimalTiming(userId);
+			addToast('Dose data loaded', 'info');
+		} catch { addToast('No dose data available', 'info'); }
+		checking = '';
+	}
+
+	async function checkReproducibility() {
+		checking = 'repro';
+		try {
+			await discoveryApi.reproducibility({ user_id: auth.user?.id ?? 'default' });
+			addToast('Reproducibility analysis complete', 'info');
+		} catch { addToast('Analysis failed', 'error'); }
+		checking = '';
+	}
+
+	async function checkPolyvagal() {
+		checking = 'polyvagal';
+		try {
+			await discoveryApi.polyvagal({ user_id: auth.user?.id ?? 'default' });
+			addToast('Polyvagal analysis complete', 'info');
+		} catch { addToast('Analysis failed', 'error'); }
+		checking = '';
+	}
 </script>
 
 <svelte:head><title>Discoveries — Fluctara</title></svelte:head>
@@ -70,7 +119,33 @@
 <TierGate required="premium">
 <div class="discoveries-page">
 	<h2>Your Discoveries</h2>
-	<p class="subtitle">Cross-domain patterns found in your session data</p>
+	<p class="subtitle">Cross-domain patterns, dose tracking, readiness, and reproducibility</p>
+
+	<!-- Controls -->
+	<Card>
+		<div class="controls-panel">
+			<Button variant="primary" size="sm" onclick={checkReadiness} loading={checking === 'readiness'}>Check Readiness</Button>
+			<Button variant="secondary" size="sm" onclick={loadDose} loading={checking === 'dose'}>Dose Tracking</Button>
+			<Button variant="secondary" size="sm" onclick={checkReproducibility} loading={checking === 'repro'}>Reproducibility</Button>
+			<Button variant="secondary" size="sm" onclick={checkPolyvagal} loading={checking === 'polyvagal'}>Polyvagal</Button>
+		</div>
+		{#if readinessResult}
+			<div class="result-row">
+				<Badge variant={Number(readinessResult.readiness_score ?? 0) > 70 ? 'success' : 'warning'}>
+					Readiness: {typeof readinessResult.readiness_score === 'number' ? readinessResult.readiness_score.toFixed(0) : '—'}%
+				</Badge>
+				<span class="result-detail">{readinessResult.recommendation ?? ''}</span>
+			</div>
+		{/if}
+		{#if doseInfo}
+			<div class="result-row">
+				<Badge variant="info">Dose</Badge>
+				{#each Object.entries(doseInfo).filter(([k]) => k !== 'user_id').slice(0, 4) as [key, val]}
+					<span class="result-detail">{key.replace(/_/g, ' ')}: {typeof val === 'number' ? val.toFixed(1) : val}</span>
+				{/each}
+			</div>
+		{/if}
+	</Card>
 
 	{#if loading}
 		<div class="centre"><Spinner /></div>
@@ -140,6 +215,10 @@
 		justify-content: center;
 		padding: 4rem 0;
 	}
+
+	.controls-panel { padding: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0; }
+	.result-row { padding: 0.5rem 1rem; display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; border-top: 1px solid var(--border); }
+	.result-detail { color: var(--text-secondary); }
 
 	.empty {
 		text-align: center;
