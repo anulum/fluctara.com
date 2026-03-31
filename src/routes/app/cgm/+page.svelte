@@ -27,7 +27,7 @@
 		await Promise.allSettled([
 			cgmApi.adaptation().then(a => { adaptation = a; }),
 			cgmApi.demoReadings().then(r => {
-				const d = r as Record<string, unknown>;
+				const d = r as unknown as Record<string, unknown>;
 				readings = (d.readings ?? []) as Record<string, unknown>[];
 			}),
 		]);
@@ -85,7 +85,7 @@
 		computing = 'demo';
 		try {
 			const r = await cgmApi.demoReadings();
-			const d = r as Record<string, unknown>;
+			const d = r as unknown as Record<string, unknown>;
 			readings = (d.readings ?? []) as Record<string, unknown>[];
 			summary = null;
 			hourly = null;

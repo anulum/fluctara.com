@@ -743,7 +743,15 @@ export const personalizationApi = {
 	preferences: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/personalization/preferences/${userId}`),
 	setPreferences: (userId: string, data: Record<string, unknown>) =>
-		api.post<void>(`/api/v1/personalization/preferences/${userId}`, data)
+		api.post<void>(`/api/v1/personalization/preferences/${userId}`, data),
+	questionnaires: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/personalization/questionnaires'),
+	contraindications: () =>
+		api.get<Record<string, unknown>[]>('/api/v1/personalization/contraindications'),
+	personalize: (userId: string, data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>(`/api/v1/personalization/personalize/${userId}`, data),
+	validate: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/personalization/validate/${userId}`)
 };
 
 export const marketplaceApi = {

@@ -26,11 +26,11 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			presetsApi.list().then(p => {
-				const d = p as Record<string, unknown>;
+				const d = p as unknown as Record<string, unknown>;
 				userPresets = (d.presets ?? p) as Record<string, unknown>[];
 			}),
 			presetsApi.builtin().then(b => {
-				const d = b as Record<string, unknown>;
+				const d = b as unknown as Record<string, unknown>;
 				builtinPresets = Object.values(d.presets ?? d ?? {}) as Record<string, unknown>[];
 			}),
 		]);
@@ -41,7 +41,7 @@
 		if (!searchQuery.trim()) { searchResults = null; return; }
 		try {
 			const r = await presetsApi.search(searchQuery.trim());
-			const d = r as Record<string, unknown>;
+			const d = r as unknown as Record<string, unknown>;
 			searchResults = (d.presets ?? d.results ?? r) as Record<string, unknown>[];
 		} catch { addToast('Search failed', 'error'); }
 	}

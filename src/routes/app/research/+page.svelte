@@ -26,11 +26,11 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			researchApi.studies().then(s => {
-				const d = s as Record<string, unknown>;
+				const d = s as unknown as Record<string, unknown>;
 				studies = (d.studies ?? s) as Record<string, unknown>[];
 			}),
 			researchApi.templates().then(t => {
-				const d = t as Record<string, unknown>;
+				const d = t as unknown as Record<string, unknown>;
 				templates = (d.templates ?? t) as Record<string, unknown>[];
 			}),
 			researchApi.dashboard().then(d => { dashboardData = d; }),

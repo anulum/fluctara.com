@@ -29,15 +29,15 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			fnirsApi.deviceList().then(d => {
-				const r = d as Record<string, unknown>;
+				const r = d as unknown as Record<string, unknown>;
 				devices = (r.devices ?? d) as Record<string, unknown>[];
 			}),
 			fnirsApi.regions().then(r => {
-				const d = r as Record<string, unknown>;
+				const d = r as unknown as Record<string, unknown>;
 				regions = (d.regions ?? r) as Record<string, unknown>[];
 			}),
 			fnirsApi.protocols().then(p => {
-				const d = p as Record<string, unknown>;
+				const d = p as unknown as Record<string, unknown>;
 				protocols = (d.protocols ?? p) as Record<string, unknown>[];
 				if (protocols.length > 0) selectedProtocol = String(protocols[0].protocol_id ?? protocols[0].id ?? '');
 			}),

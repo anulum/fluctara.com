@@ -19,7 +19,7 @@
 
 	let questionnaires = $state<Record<string, unknown>[]>([]);
 	let recommendations = $state<Record<string, unknown>[]>([]);
-	let contraindications = $state<Record<string, unknown> | null>(null);
+	let contraindications = $state<Record<string, unknown>[] | null>(null);
 	let loading = $state(true);
 	let personalising = $state(false);
 
@@ -27,11 +27,11 @@
 		const userId = auth.user?.id;
 		await Promise.allSettled([
 			personalizationApi.questionnaires().then(q => {
-				const d = q as Record<string, unknown>;
+				const d = q as unknown as Record<string, unknown>;
 				questionnaires = (d.questionnaires ?? q) as Record<string, unknown>[];
 			}),
 			userId ? personalizationApi.recommend(userId).then(r => {
-				const d = r as Record<string, unknown>;
+				const d = r as unknown as Record<string, unknown>;
 				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
 			}) : Promise.resolve(),
 			personalizationApi.contraindications().then(c => { contraindications = c; }),
@@ -42,11 +42,11 @@
 	async function personalize() {
 		personalising = true;
 		try {
-			await personalizationApi.personalize({ user_id: auth.user?.id ?? 'default', goal: 'optimize' });
+			await personalizationApi.personalize(auth.user?.id ?? 'default', { goal: 'optimize' });
 			const userId = auth.user?.id;
 			if (userId) {
 				const r = await personalizationApi.recommend(userId);
-				const d = r as Record<string, unknown>;
+				const d = r as unknown as Record<string, unknown>;
 				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
 			}
 			addToast('Personalisation complete', 'success');
@@ -56,7 +56,7 @@
 
 	async function validate() {
 		try {
-			await personalizationApi.validate({ user_id: auth.user?.id ?? 'default' });
+			await personalizationApi.validate(auth.user?.id ?? 'default');
 			addToast('Profile validated', 'info');
 		} catch { addToast('Validation failed', 'error'); }
 	}

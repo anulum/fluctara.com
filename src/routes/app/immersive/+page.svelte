@@ -27,11 +27,11 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			immersiveApi.journeys().then(j => {
-				const d = j as Record<string, unknown>;
+				const d = j as unknown as Record<string, unknown>;
 				journeys = (d.journeys ?? j) as Record<string, unknown>[];
 			}),
 			immersiveApi.noiseTypes().then(n => {
-				const d = n as Record<string, unknown>;
+				const d = n as unknown as Record<string, unknown>;
 				noiseTypes = (d.types ?? n) as Record<string, unknown>[];
 				if (noiseTypes.length > 0) selectedNoise = String(noiseTypes[0].name ?? noiseTypes[0].type ?? noiseTypes[0]);
 			}),

@@ -27,11 +27,11 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			marketplaceApi.featured().then(f => {
-				const d = f as Record<string, unknown>;
+				const d = f as unknown as Record<string, unknown>;
 				featured = (d.plugins ?? f) as Record<string, unknown>[];
 			}),
 			marketplaceApi.trending().then(t => {
-				const d = t as Record<string, unknown>;
+				const d = t as unknown as Record<string, unknown>;
 				trending = (d.plugins ?? t) as Record<string, unknown>[];
 			}),
 		]);
@@ -42,7 +42,7 @@
 		if (!searchQuery.trim()) { searchResults = null; return; }
 		try {
 			const r = await marketplaceApi.search(searchQuery.trim());
-			const d = r as Record<string, unknown>;
+			const d = r as unknown as Record<string, unknown>;
 			searchResults = (d.plugins ?? d.results ?? r) as Record<string, unknown>[];
 		} catch { addToast('Search failed', 'error'); }
 	}

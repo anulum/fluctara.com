@@ -27,15 +27,15 @@
 		await Promise.allSettled([
 			cosmicApi.positions().then(p => { positions = p; }),
 			cosmicApi.bodies().then(b => {
-				const d = b as Record<string, unknown>;
-				bodies = (d.bodies ?? d) as Record<string, unknown>;
+				const d = b as unknown as Record<string, unknown>;
+				bodies = (d.bodies ?? d) as unknown as Record<string, unknown>;
 			}),
 			cosmicApi.frequencies().then(f => {
-				const d = f as Record<string, unknown>;
-				frequencies = (d.frequencies ?? d) as Record<string, unknown>;
+				const d = f as unknown as Record<string, unknown>;
+				frequencies = (d.frequencies ?? d) as unknown as Record<string, unknown>;
 			}),
 			cosmicApi.alignments().then(a => {
-				const d = a as Record<string, unknown>;
+				const d = a as unknown as Record<string, unknown>;
 				alignments = (d.alignments ?? a) as Record<string, unknown>[];
 			}),
 		]);

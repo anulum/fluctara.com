@@ -27,11 +27,11 @@
 		await Promise.allSettled([
 			cgpApi.score().then(s => { score = s; }),
 			cgpApi.transits().then(t => {
-				const d = t as Record<string, unknown>;
+				const d = t as unknown as Record<string, unknown>;
 				transits = (d.transits ?? t) as Record<string, unknown>[];
 			}),
 			cosmicApi.frequencies().then(f => {
-				const d = f as Record<string, unknown>;
+				const d = f as unknown as Record<string, unknown>;
 				frequencies = Object.entries(d.frequencies ?? d ?? {}).map(([name, hz]) => ({ name, hz }));
 			}),
 		]);

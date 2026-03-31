@@ -27,16 +27,16 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			reportingApi.types().then(t => {
-				const d = t as Record<string, unknown>;
+				const d = t as unknown as Record<string, unknown>;
 				types = (d.types ?? t) as Record<string, unknown>[];
 				if (types.length > 0) selectedType = String(types[0].id ?? types[0].name ?? types[0]);
 			}),
 			reportingApi.reports().then(r => {
-				const d = r as Record<string, unknown>;
+				const d = r as unknown as Record<string, unknown>;
 				reports = (d.reports ?? r) as Record<string, unknown>[];
 			}),
 			reportingApi.schedules().then(s => {
-				const d = s as Record<string, unknown>;
+				const d = s as unknown as Record<string, unknown>;
 				schedules = (d.schedules ?? s) as Record<string, unknown>[];
 			}),
 			reportingApi.dashboard().then(d => { dashboard = d; }),
@@ -51,7 +51,7 @@
 			const result = await reportingApi.report(selectedType);
 			addToast('Report generated', 'success');
 			const r = await reportingApi.reports();
-			const d = r as Record<string, unknown>;
+			const d = r as unknown as Record<string, unknown>;
 			reports = (d.reports ?? r) as Record<string, unknown>[];
 		} catch { addToast('Generation failed', 'error'); }
 		generating = false;

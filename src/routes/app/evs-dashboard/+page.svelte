@@ -59,8 +59,9 @@
 		try {
 			await evsStandaloneApi.sessionStop();
 			phase = 'idle';
-			history = (await evsStandaloneApi.history(30) as Record<string, unknown>[] | Record<string, unknown>);
-			if (!Array.isArray(history)) history = (history as Record<string, unknown>).history as Record<string, unknown>[] ?? [];
+			const raw = await evsStandaloneApi.history(30) as unknown;
+			if (Array.isArray(raw)) { history = raw as Record<string, unknown>[]; }
+			else { const d = raw as Record<string, unknown>; history = (d.history ?? []) as Record<string, unknown>[]; }
 			addToast('Session stopped', 'info');
 		} catch { addToast('Failed to stop', 'error'); }
 	}

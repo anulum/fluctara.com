@@ -29,20 +29,20 @@
 		const userId = auth.user?.id ?? 'default';
 		await Promise.allSettled([
 			protocolGenApi.goals().then(g => {
-				const d = g as Record<string, unknown>;
+				const d = g as unknown as Record<string, unknown>;
 				goals = (d.goals ?? g) as Record<string, unknown>[];
 				if (goals.length > 0) selectedGoal = String(goals[0].id ?? goals[0].name ?? goals[0]);
 			}),
 			protocolGenApi.templates().then(t => {
-				const d = t as Record<string, unknown>;
+				const d = t as unknown as Record<string, unknown>;
 				templates = (d.templates ?? t) as Record<string, unknown>[];
 			}),
 			protocolGenApi.blueprints().then(b => {
-				const d = b as Record<string, unknown>;
+				const d = b as unknown as Record<string, unknown>;
 				blueprints = (d.blueprints ?? b) as Record<string, unknown>[];
 			}),
 			protocolGenApi.recommendations(userId).then(r => {
-				const d = r as Record<string, unknown>;
+				const d = r as unknown as Record<string, unknown>;
 				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
 			}),
 		]);
@@ -57,7 +57,7 @@
 			addToast(`Protocol generated for ${selectedGoal}`, 'success');
 			// Refresh blueprints
 			const b = await protocolGenApi.blueprints();
-			const d = b as Record<string, unknown>;
+			const d = b as unknown as Record<string, unknown>;
 			blueprints = (d.blueprints ?? b) as Record<string, unknown>[];
 		} catch { addToast('Generation failed', 'error'); }
 		generating = false;

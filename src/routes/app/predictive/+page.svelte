@@ -28,12 +28,12 @@
 		const userId = auth.user?.id ?? 'default';
 		await Promise.allSettled([
 			predictiveApi.metrics().then(m => {
-				const d = m as Record<string, unknown>;
+				const d = m as unknown as Record<string, unknown>;
 				metrics = (d.metrics ?? m) as Record<string, unknown>[];
 			}),
 			predictiveApi.risk(userId).then(r => { risk = r; }),
 			predictiveApi.interventions().then(i => {
-				const d = i as Record<string, unknown>;
+				const d = i as unknown as Record<string, unknown>;
 				interventions = (d.interventions ?? i) as Record<string, unknown>[];
 			}),
 		]);

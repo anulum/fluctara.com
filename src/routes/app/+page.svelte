@@ -39,7 +39,7 @@
 				hour_of_day: new Date().getHours()
 			}).then(r => { readiness = r; }).catch(() => {}),
 			intelligenceApi.recommend().then(r => {
-				const data = r as Record<string, unknown>;
+				const data = r as unknown as Record<string, unknown>;
 				recommendations = (data.recommendations ?? []) as Record<string, unknown>[];
 			}).catch(() => {}),
 			devicesApi.status().then(d => { connectedDevices = (d ?? []) as Record<string, unknown>[]; }).catch(() => {}),
