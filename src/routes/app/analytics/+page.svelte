@@ -29,22 +29,59 @@
 	let goals = $state<Record<string, unknown>[]>([]);
 	let insights = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
-
+	let timeRange = $state('month');
 	let userData = $state<Record<string, unknown> | null>(null);
 	let exporting = $state(false);
+	let newGoalType = $state('sessions');
+	let newGoalTarget = $state(10);
 
 	onMount(async () => {
+		await loadData();
+	});
+
+	async function loadData() {
+		loading = true;
 		const userId = auth.user?.id;
 		await Promise.allSettled([
 			sessionsApi.list(100).then(s => { sessions = s; }),
-			userId ? analyticsApi.metrics(userId, 'month').then(m => { metrics = m; }) : Promise.resolve(),
+			userId ? analyticsApi.metrics(userId, timeRange).then(m => { metrics = m; }) : Promise.resolve(),
 			userId ? analyticsApi.trends(userId).then(t => { trends = t; }) : Promise.resolve(),
 			userId ? analyticsApi.goals(userId).then(g => { goals = g; }) : Promise.resolve(),
 			userId ? analyticsApi.insights(userId).then(i => { insights = i; }) : Promise.resolve(),
 			userId ? dataApi.userData(userId).then(d => { userData = d; }) : Promise.resolve()
 		]);
 		loading = false;
-	});
+	}
+
+	async function changeTimeRange(range: string) {
+		timeRange = range;
+		const userId = auth.user?.id;
+		if (userId) {
+			try {
+				metrics = await analyticsApi.metrics(userId, timeRange);
+			} catch { /* keep existing */ }
+		}
+	}
+
+	async function createGoal() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		try {
+			await analyticsApi.createGoal(userId, newGoalType, newGoalTarget, 30);
+			goals = await analyticsApi.goals(userId);
+			addToast('Goal created', 'success');
+		} catch { addToast('Failed to create goal', 'error'); }
+	}
+
+	async function dismissInsight(insightId: string) {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		try {
+			await analyticsApi.dismissInsight(userId, insightId);
+			insights = insights.filter(i => i.id !== insightId && i.insight_id !== insightId);
+			addToast('Insight dismissed', 'info');
+		} catch { addToast('Failed to dismiss', 'error'); }
+	}
 
 	async function exportData() {
 		const userId = auth.user?.id;
@@ -128,8 +165,17 @@
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Analytics</h2>
-	<p class="subtitle">Session performance and trends</p>
+	<div class="analytics-header">
+		<div>
+			<h2>Analytics</h2>
+			<p class="subtitle">Session performance and trends</p>
+		</div>
+		<div class="time-range">
+			{#each ['week', 'month', 'quarter', 'year'] as range}
+				<button class="range-btn" class:active={timeRange === range} onclick={() => changeTimeRange(range)}>{range}</button>
+			{/each}
+		</div>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -189,6 +235,52 @@
 				</div>
 			</Card>
 		</div>
+
+		<!-- Goals -->
+		<section class="goals-section">
+			<h3>Goals</h3>
+			<div class="goal-create">
+				<select bind:value={newGoalType}>
+					<option value="sessions">Sessions</option>
+					<option value="minutes">Minutes</option>
+					<option value="evs_score">EVS Score</option>
+					<option value="streak">Streak</option>
+				</select>
+				<input type="number" bind:value={newGoalTarget} min="1" max="1000" />
+				<Button variant="primary" size="sm" onclick={createGoal}>Add Goal</Button>
+			</div>
+			{#if goals.length > 0}
+				<div class="goal-list">
+					{#each goals as goal}
+						<div class="goal-row">
+							<span class="goal-type">{(goal.goal_type ?? goal.type) as string}</span>
+							<div class="goal-bar">
+								<div class="goal-fill" style:width="{Math.min(100, Number(goal.progress ?? 0))}%"></div>
+							</div>
+							<span class="goal-target">{goal.progress ?? 0}/{goal.target_value ?? goal.target}</span>
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<p class="empty-state">No goals set. Create one above.</p>
+			{/if}
+		</section>
+
+		<!-- Insights -->
+		{#if insights.length > 0}
+			<section class="insights-section">
+				<h3>Insights</h3>
+				<div class="insight-list">
+					{#each insights as insight}
+						<div class="insight-row">
+							<Badge variant="info">{(insight.type ?? 'insight') as string}</Badge>
+							<span class="insight-msg">{(insight.message ?? insight.title ?? '') as string}</span>
+							<button class="dismiss-btn" onclick={() => dismissInsight((insight.id ?? insight.insight_id ?? '') as string)}>×</button>
+						</div>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		<section class="data-section">
 			<h3>Data Management</h3>
@@ -260,6 +352,39 @@
 	}
 
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	.analytics-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.time-range { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+	.range-btn {
+		padding: 0.375rem 0.75rem; font-size: 0.75rem; text-transform: capitalize;
+		background: var(--bg-primary); border: none; color: var(--text-secondary);
+		cursor: pointer; transition: all var(--transition-fast);
+	}
+	.range-btn:not(:last-child) { border-right: 1px solid var(--border); }
+	.range-btn:hover { color: var(--text-primary); }
+	.range-btn.active { background: var(--accent-cyan); color: var(--bg-primary); }
+
+	.goals-section { margin-top: 1.5rem; }
+	.goal-create { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+	.goal-create select, .goal-create input {
+		padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md);
+		background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem;
+	}
+	.goal-create input { width: 80px; }
+	.goal-list { display: flex; flex-direction: column; gap: 0.5rem; }
+	.goal-row { display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; }
+	.goal-type { font-weight: 600; text-transform: capitalize; min-width: 80px; }
+	.goal-bar { flex: 1; height: 6px; background: var(--bg-card); border-radius: 3px; overflow: hidden; border: 1px solid var(--border); }
+	.goal-fill { height: 100%; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple)); border-radius: 3px; transition: width 0.5s; }
+	.goal-target { font-family: monospace; font-size: 0.75rem; color: var(--text-muted); }
+
+	.insights-section { margin-top: 1.5rem; }
+	.insight-list { display: flex; flex-direction: column; gap: 0.375rem; }
+	.insight-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; padding: 0.375rem 0; border-bottom: 1px solid var(--border); }
+	.insight-msg { flex: 1; }
+	.dismiss-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem; }
+	.dismiss-btn:hover { color: var(--text-primary); }
+	.empty-state { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 1rem 0; }
 
 	.data-section { margin-top: 2rem; }
 	.data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; }
