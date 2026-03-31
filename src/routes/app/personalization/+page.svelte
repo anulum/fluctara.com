@@ -1,11 +1,10 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later
-  Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Personalisation Page
+  Fluctara — Personalisation (profile, questionnaires, personalize, contraindications)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -15,60 +14,128 @@
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	let data = $state<Record<string, unknown>>({});
+	let questionnaires = $state<Record<string, unknown>[]>([]);
+	let recommendations = $state<Record<string, unknown>[]>([]);
+	let contraindications = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let personalising = $state(false);
 
 	onMount(async () => {
 		const userId = auth.user?.id;
-		if (userId) {
-			await Promise.allSettled([
-				personalizationApi.profile(userId).then(p => { data.profile = p; }),
-				personalizationApi.recommend(userId).then(r => { data.recommendations = r; }),
-				personalizationApi.preferences(userId).then(p => { data.preferences = p; })
-			]);
-		}
+		await Promise.allSettled([
+			personalizationApi.questionnaires().then(q => {
+				const d = q as Record<string, unknown>;
+				questionnaires = (d.questionnaires ?? q) as Record<string, unknown>[];
+			}),
+			userId ? personalizationApi.recommend(userId).then(r => {
+				const d = r as Record<string, unknown>;
+				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
+			}) : Promise.resolve(),
+			personalizationApi.contraindications().then(c => { contraindications = c; }),
+		]);
 		loading = false;
 	});
 
+	async function personalize() {
+		personalising = true;
+		try {
+			await personalizationApi.personalize({ user_id: auth.user?.id ?? 'default', goal: 'optimize' });
+			const userId = auth.user?.id;
+			if (userId) {
+				const r = await personalizationApi.recommend(userId);
+				const d = r as Record<string, unknown>;
+				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
+			}
+			addToast('Personalisation complete', 'success');
+		} catch { addToast('Personalisation failed', 'error'); }
+		personalising = false;
+	}
+
+	async function validate() {
+		try {
+			await personalizationApi.validate({ user_id: auth.user?.id ?? 'default' });
+			addToast('Profile validated', 'info');
+		} catch { addToast('Validation failed', 'error'); }
+	}
 </script>
 
 <svelte:head><title>Personalisation — Fluctara</title></svelte:head>
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Personalisation</h2>
-	<p class="subtitle">Personalised entrainment profiles — learned preferences and adaptive protocols</p>
+	<div class="page-header">
+		<div>
+			<h2>Personalisation</h2>
+			<p class="subtitle">Adaptive profiles, questionnaires, and personalised protocol recommendations</p>
+		</div>
+		<div class="header-actions">
+			<Button variant="primary" size="sm" onclick={personalize} loading={personalising}>Personalise</Button>
+			<Button variant="secondary" size="sm" onclick={validate}>Validate</Button>
+		</div>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		{#each Object.entries(data).filter(([,v]) => v != null) as [key, val]}
+		<div class="grid-2">
+			<!-- Questionnaires -->
 			<section>
-				<h3>{key.replace(/_/g, ' ')}</h3>
+				<h3>Questionnaires ({questionnaires.length})</h3>
+				{#if questionnaires.length > 0}
+					{#each questionnaires as q}
+						<Card>
+							<div class="q-card">
+								<strong>{q.name ?? q.template_id ?? '—'}</strong>
+								<p class="meta">{q.description ?? ''}</p>
+								<Badge>{q.category ?? q.type ?? 'survey'}</Badge>
+							</div>
+						</Card>
+					{/each}
+				{:else}
+					<p class="empty">No questionnaires available.</p>
+				{/if}
+			</section>
+
+			<!-- Recommendations -->
+			<section>
+				<h3>Recommendations</h3>
+				{#if recommendations.length > 0}
+					{#each recommendations.slice(0, 6) as rec}
+						<Card>
+							<div class="rec-card">
+								<strong>{rec.protocol_id ?? rec.name ?? 'Recommendation'}</strong>
+								<p class="meta">{rec.reason ?? rec.description ?? ''}</p>
+								{#if rec.confidence}
+									<span class="confidence">{Math.round(Number(rec.confidence) * 100)}%</span>
+								{/if}
+							</div>
+						</Card>
+					{/each}
+				{:else}
+					<p class="empty">Click Personalise to generate recommendations.</p>
+				{/if}
+			</section>
+		</div>
+
+		<!-- Contraindications -->
+		{#if contraindications}
+			<section>
+				<h3>Contraindications</h3>
 				<Card>
-					<div class="object-view">
-						{#if Array.isArray(val)}
-							{#each val as item}
-								<div class="kv-row">
-									<span class="kv-val">{JSON.stringify(item).slice(0, 120)}</span>
-								</div>
-							{/each}
-						{:else if typeof val === 'object'}
-							{#each Object.entries(val ?? {}).filter(([k]) => k !== 'user_id') as [k, v]}
-								<div class="kv-row">
-									<span class="kv-key">{k.replace(/_/g, ' ')}</span>
-									<span class="kv-val">{typeof v === 'number' ? v.toFixed(2) : String(v)}</span>
-								</div>
-							{/each}
-						{:else}
-							<p>{String(val)}</p>
-						{/if}
+					<div class="contra-panel">
+						{#each Object.entries(contraindications).filter(([k]) => k !== 'user_id').slice(0, 10) as [key, val]}
+							<div class="contra-row">
+								<span>{key.replace(/_/g, ' ')}</span>
+								<Badge variant={val ? 'warning' : 'success'}>{val ? 'Flagged' : 'Clear'}</Badge>
+							</div>
+						{/each}
 					</div>
 				</Card>
 			</section>
-		{/each}
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -77,16 +144,18 @@
 	.page { max-width: 960px; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
-	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 	section { margin-bottom: 2rem; }
-	.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-	.item-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; }
+	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+	.q-card, .rec-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.q-card strong, .rec-card strong { font-size: 0.875rem; text-transform: capitalize; }
+	.confidence { font-size: 0.75rem; color: var(--accent-cyan); font-weight: 600; }
+	.contra-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.contra-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.object-view { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.kv-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
-	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; }
-	.actions-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
+	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } .page-header { flex-direction: column; gap: 0.5rem; } }
 </style>
