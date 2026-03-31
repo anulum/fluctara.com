@@ -774,9 +774,13 @@ export const spaceweatherApi = {
 	correlations: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/spaceweather/correlations/${userId}`),
 	history: (days: number) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/spaceweather/history?days=${days}`),
+		api.get<Record<string, unknown>>(`/api/v1/spaceweather/history?days=${days}`),
 	recommendations: (userId: string) =>
-		api.get<string[]>(`/api/v1/spaceweather/recommendations/${userId}`)
+		api.get<Record<string, unknown>>(`/api/v1/spaceweather/recommendations/${userId}`),
+	alertsEvaluate: () =>
+		api.post<Record<string, unknown>>('/api/v1/spaceweather/alerts/evaluate', {}),
+	hrvCorrelation: () =>
+		api.get<Record<string, unknown>>('/api/v1/spaceweather/alerts/hrv-correlation')
 };
 
 export const cgpApi = {

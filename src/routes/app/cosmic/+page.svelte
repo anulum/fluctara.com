@@ -141,10 +141,10 @@
 				<h3>Celestial Bodies</h3>
 				<div class="body-grid">
 					{#each Object.entries(bodies).slice(0, 16) as [name, body]}
+						{@const b = body as Record<string, unknown>}
 						<Card hover>
 							<button class="body-card" onclick={() => viewBody(name)}>
 								<strong>{name}</strong>
-								{@const b = body as Record<string, unknown>}
 								<span class="freq">{b.frequency_hz ? `${b.frequency_hz} Hz` : ''}</span>
 							</button>
 						</Card>
