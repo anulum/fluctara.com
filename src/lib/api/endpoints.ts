@@ -388,7 +388,23 @@ export const therapyApi = {
 	profile: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/therapy/profile/${userId}`),
 	updateProfile: (userId: string, data: Record<string, unknown>) =>
-		api.patch<void>(`/api/v1/therapy/profile/${userId}`, data)
+		api.patch<void>(`/api/v1/therapy/profile/${userId}`, data),
+	recommend: (userId: string, emotionalState: string, framework: string) =>
+		api.post<Record<string, unknown>>('/api/v1/therapy/interventions/recommend', {
+			user_id: userId, emotional_state: emotionalState, framework
+		}),
+	affirmation: (category: string, context?: string) =>
+		api.post<Record<string, unknown>>('/api/v1/therapy/content/affirmation', { category, context }),
+	journalingPrompt: (category: string) =>
+		api.post<Record<string, unknown>>('/api/v1/therapy/content/journaling', { category }),
+	meditationScript: (theme: string, durationMinutes: number) =>
+		api.post<Record<string, unknown>>('/api/v1/therapy/content/meditation', {
+			theme, duration_minutes: durationMinutes
+		}),
+	cognitiveReframe: (thought: string, distortions: string[]) =>
+		api.post<Record<string, unknown>>('/api/v1/therapy/content/reframe', { thought, distortions }),
+	assessmentProgress: (measureId: string, userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/therapy/assessments/${measureId}/progress/${userId}`)
 };
 
 export const communityApi = {
@@ -477,7 +493,14 @@ export const sleepApi = {
 		api.post<void>('/api/v1/sleep/circadian/profile', data),
 	circadianRecommend: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/sleep/circadian/${userId}/recommend`),
-	stages: () => api.get<Record<string, unknown>[]>('/api/v1/sleep/stages')
+	stages: () => api.get<Record<string, unknown>[]>('/api/v1/sleep/stages'),
+	dreamStart: (protocol: string) =>
+		api.post<Record<string, unknown>>('/api/v1/sleep/dreams/start', { protocol }),
+	dreamCue: (sessionId: string, cue: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/sleep/dreams/${sessionId}/cue`, { cue }),
+	dreamStop: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/sleep/dreams/${sessionId}/stop`),
+	dreams: () => api.get<Record<string, unknown>[]>('/api/v1/sleep/dreams')
 };
 
 export const researchApi = {
