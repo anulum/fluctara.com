@@ -1,94 +1,215 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later
-  Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — fNIRS Page
+  Fluctara — fNIRS (device connect, session lifecycle, brain analysis, mapping)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { auth } from '$lib/stores/auth.svelte';
 	import { fnirsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	let data = $state<Record<string, unknown>>({});
+	let devices = $state<Record<string, unknown>[]>([]);
+	let regions = $state<Record<string, unknown>[]>([]);
+	let protocols = $state<Record<string, unknown>[]>([]);
+	let activeSession = $state<Record<string, unknown> | null>(null);
+	let analysisResult = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let connecting = $state('');
+	let analysing = $state('');
+	let selectedProtocol = $state('');
 
 	onMount(async () => {
 		await Promise.allSettled([
-			fnirsApi.deviceList().then((r: Record<string, unknown>[]) => { data.devices = r; }).catch(() => {}),
-			fnirsApi.regions().then((r: Record<string, unknown>[]) => { data.regions = r; }).catch(() => {}),
-			fnirsApi.sessionActive().then((r: Record<string, unknown>) => { data.sessions = r; }).catch(() => {}),
+			fnirsApi.deviceList().then(d => {
+				const r = d as Record<string, unknown>;
+				devices = (r.devices ?? d) as Record<string, unknown>[];
+			}),
+			fnirsApi.regions().then(r => {
+				const d = r as Record<string, unknown>;
+				regions = (d.regions ?? r) as Record<string, unknown>[];
+			}),
+			fnirsApi.protocols().then(p => {
+				const d = p as Record<string, unknown>;
+				protocols = (d.protocols ?? p) as Record<string, unknown>[];
+				if (protocols.length > 0) selectedProtocol = String(protocols[0].protocol_id ?? protocols[0].id ?? '');
+			}),
+			fnirsApi.sessionActive().then(s => {
+				if (s && typeof s === 'object' && Object.keys(s).length > 0) activeSession = s;
+			}),
 		]);
 		loading = false;
 	});
 
+	async function connectDevice(deviceId: string) {
+		connecting = deviceId;
+		try {
+			await fnirsApi.connect(deviceId);
+			addToast(`fNIRS device ${deviceId} connected`, 'success');
+		} catch { addToast('Connection failed', 'error'); }
+		connecting = '';
+	}
+
+	async function disconnectDevice(deviceId: string) {
+		try {
+			await fnirsApi.disconnect(deviceId);
+			addToast('Device disconnected', 'info');
+		} catch { addToast('Disconnect failed', 'error'); }
+	}
+
+	async function startSession() {
+		try {
+			activeSession = await fnirsApi.sessionStart({ protocol_id: selectedProtocol });
+			addToast('fNIRS session started', 'success');
+		} catch { addToast('Failed to start session', 'error'); }
+	}
+
+	async function stopSession() {
+		if (!activeSession) return;
+		const sid = String(activeSession.session_id ?? activeSession.id ?? '');
+		try {
+			await fnirsApi.sessionStop(sid);
+			activeSession = null;
+			addToast('Session stopped', 'info');
+		} catch { addToast('Failed to stop', 'error'); }
+	}
+
+	async function runAnalysis(type: string) {
+		analysing = type;
+		try {
+			let result: Record<string, unknown>;
+			if (type === 'activation') result = await fnirsApi.analyzeActivation();
+			else if (type === 'hemodynamics') result = await fnirsApi.analyzeHemodynamics();
+			else if (type === 'laterality') result = await fnirsApi.analyzeLaterality();
+			else result = await fnirsApi.signalQuality();
+			analysisResult = { type, ...result };
+			addToast(`${type} analysis complete`, 'success');
+		} catch { addToast(`${type} analysis failed`, 'error'); }
+		analysing = '';
+	}
+
+	async function viewHeatmap() {
+		try {
+			const hm = await fnirsApi.mappingHeatmap();
+			addToast('Heatmap loaded', 'info');
+		} catch { addToast('Heatmap unavailable', 'info'); }
+	}
 </script>
 
 <svelte:head><title>fNIRS — Fluctara</title></svelte:head>
 
 <TierGate required="pro">
 <div class="page">
-	<h2>fNIRS</h2>
-	<p class="subtitle">Functional near-infrared spectroscopy — brain oxygenation imaging</p>
+	<h2>fNIRS Brain Imaging</h2>
+	<p class="subtitle">Functional near-infrared spectroscopy — real-time brain oxygenation</p>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		<section>
-			<h3>Devices</h3>
-			<div class="item-grid">
-				{#each ((data.devices ?? []) as Record<string, unknown>[]) as item}
+		<div class="grid-2">
+			<!-- Devices -->
+			<section>
+				<h3>Devices</h3>
+				{#if devices.length > 0}
+					{#each devices as dev}
+						<Card>
+							<div class="dev-card">
+								<div class="dev-header">
+									<strong>{dev.name ?? dev.device_id ?? '—'}</strong>
+									<Badge variant={dev.status === 'connected' ? 'success' : 'warning'}>{String(dev.status ?? 'available')}</Badge>
+								</div>
+								{#if dev.status === 'connected'}
+									<Button variant="secondary" size="sm" onclick={() => disconnectDevice(String(dev.device_id ?? dev.id))}>Disconnect</Button>
+								{:else}
+									<Button variant="primary" size="sm" loading={connecting === String(dev.device_id ?? dev.id)} onclick={() => connectDevice(String(dev.device_id ?? dev.id))}>Connect</Button>
+								{/if}
+							</div>
+						</Card>
+					{/each}
+				{:else}
+					<Card><div class="empty">No fNIRS devices found.</div></Card>
+				{/if}
+			</section>
+
+			<!-- Session -->
+			<section>
+				<h3>Session</h3>
+				{#if activeSession}
 					<Card>
-						<div class="item-card">
-							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
-							<p class="meta">{(item as Record<string, unknown>).status ?? ''}</p>
+						<div class="session-active">
+							<Badge variant="success">Active</Badge>
+							<p>Session: {activeSession.session_id ?? 'running'}</p>
+							<Button variant="secondary" size="sm" onclick={stopSession}>Stop Session</Button>
 						</div>
 					</Card>
-				{/each}
-				{#if !(data.devices as Record<string, unknown>[] | undefined)?.length}
-					<Card><div class="empty">No data yet.</div></Card>
-				{/if}
-			</div>
-		</section>
-		<section>
-			<h3>Regions</h3>
-			<div class="item-grid">
-				{#each ((data.regions ?? []) as Record<string, unknown>[]) as item}
+				{:else}
 					<Card>
-						<div class="item-card">
-							<strong>{(item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
-							<p class="meta">{(item as Record<string, unknown>).description ?? ''}</p>
+						<div class="session-start">
+							<div class="form-row">
+								<label for="proto">Protocol:</label>
+								<select id="proto" bind:value={selectedProtocol}>
+									{#each protocols as p}
+										<option value={String(p.protocol_id ?? p.id)}>{p.name ?? p.protocol_id ?? '—'}</option>
+									{/each}
+									{#if protocols.length === 0}
+										<option value="">No protocols</option>
+									{/if}
+								</select>
+							</div>
+							<Button variant="primary" size="sm" onclick={startSession}>Start Session</Button>
 						</div>
 					</Card>
-				{/each}
-				{#if !(data.regions as Record<string, unknown>[] | undefined)?.length}
-					<Card><div class="empty">No data yet.</div></Card>
 				{/if}
-			</div>
-		</section>
+			</section>
+		</div>
+
+		<!-- Analysis -->
 		<section>
-			<h3>Sessions</h3>
-			<div class="item-grid">
-				{#each ((data.sessions ?? []) as Record<string, unknown>[]) as item}
-					<Card>
-						<div class="item-card">
-							<strong>{(item as Record<string, unknown>).session_id ?? (item as Record<string, unknown>).name ?? (item as Record<string, unknown>).id ?? '—'}</strong>
-							<p class="meta">{(item as Record<string, unknown>).status ?? ''}</p>
-						</div>
-					</Card>
+			<h3>Analysis</h3>
+			<div class="analysis-row">
+				{#each ['activation', 'hemodynamics', 'laterality', 'signal-quality'] as type}
+					<Button variant="secondary" size="sm" loading={analysing === type} onclick={() => runAnalysis(type)}>{type.replace('-', ' ')}</Button>
 				{/each}
-				{#if !(data.sessions as Record<string, unknown>[] | undefined)?.length}
-					<Card><div class="empty">No data yet.</div></Card>
-				{/if}
+				<Button variant="secondary" size="sm" onclick={viewHeatmap}>Heatmap</Button>
 			</div>
+			{#if analysisResult}
+				<Card>
+					<div class="analysis-result">
+						<Badge variant="info">{String(analysisResult.type)}</Badge>
+						{#each Object.entries(analysisResult).filter(([k]) => k !== 'type').slice(0, 8) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			{/if}
 		</section>
+
+		<!-- Brain Regions -->
+		{#if regions.length > 0}
+			<section>
+				<h3>Brain Regions ({regions.length})</h3>
+				<div class="region-grid">
+					{#each regions as region}
+						<Card>
+							<div class="region-card">
+								<strong>{region.name ?? region.region_id ?? '—'}</strong>
+								<span class="meta">{region.hemisphere ?? ''} {region.lobe ?? ''}</span>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			</section>
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -99,14 +220,23 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	section { margin-bottom: 2rem; }
-	.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-	.item-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
-	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.object-view { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.kv-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
+	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+	.dev-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.dev-header { display: flex; justify-content: space-between; align-items: center; }
+	.session-active, .session-start { padding: 1.25rem; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+	.form-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; width: 100%; }
+	.form-row label { min-width: 70px; color: var(--text-secondary); }
+	.form-row select { flex: 1; padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem; }
+	.analysis-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+	.analysis-result { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; }
-	.actions-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+	.kv-val { font-weight: 600; font-family: monospace; }
+	.region-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.5rem; }
+	.region-card { padding: 0.75rem; }
+	.region-card strong { font-size: 0.875rem; display: block; }
+	.meta { font-size: 0.8125rem; color: var(--text-secondary); }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
 </style>
