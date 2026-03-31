@@ -21,6 +21,7 @@
 	let protocols = $state<Record<string, unknown>[]>([]);
 	let activeSession = $state<Record<string, unknown> | null>(null);
 	let analysisResult = $state<Record<string, unknown> | null>(null);
+	let heatmapData = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let connecting = $state('');
 	let analysing = $state('');
@@ -97,8 +98,8 @@
 
 	async function viewHeatmap() {
 		try {
-			const hm = await fnirsApi.mappingHeatmap();
-			addToast('Heatmap loaded', 'info');
+			heatmapData = await fnirsApi.mappingHeatmap();
+			addToast('Heatmap loaded', 'success');
 		} catch { addToast('Heatmap unavailable', 'info'); }
 	}
 </script>
@@ -194,6 +195,30 @@
 			{/if}
 		</section>
 
+		<!-- Heatmap -->
+		{#if heatmapData}
+			<section>
+				<h3>Brain Activity Heatmap</h3>
+				<Card>
+					<div class="analysis-result">
+						{#each Object.entries(heatmapData).filter(([k]) => !k.startsWith('_')).slice(0, 12) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								{#if typeof val === 'number'}
+									<div class="heatmap-bar-wrap">
+										<div class="heatmap-bar" style:width="{Math.min(100, (val as number) * 100)}%" class:hot={(val as number) > 0.7} class:warm={(val as number) > 0.4 && (val as number) <= 0.7}></div>
+										<span class="kv-val">{(val as number).toFixed(3)}</span>
+									</div>
+								{:else}
+									<span class="kv-val">{String(val)}</span>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
+
 		<!-- Brain Regions -->
 		{#if regions.length > 0}
 			<section>
@@ -236,6 +261,10 @@
 	.region-card { padding: 0.75rem; }
 	.region-card strong { font-size: 0.875rem; display: block; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); }
+	.heatmap-bar-wrap { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
+	.heatmap-bar { height: 6px; background: var(--accent-cyan); border-radius: 3px; transition: width 0.3s; min-width: 2px; }
+	.heatmap-bar.hot { background: var(--accent-red); }
+	.heatmap-bar.warm { background: var(--accent-yellow, #f59e0b); }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
