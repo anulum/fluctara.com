@@ -20,10 +20,12 @@
 
 	let patterns = $state<Record<string, unknown>[]>([]);
 	let trend = $state<Record<string, unknown> | null>(null);
+	let cycles = $state<Record<string, unknown>[] | null>(null);
+	let correlations = $state<Record<string, unknown>[] | null>(null);
 	let loading = $state(true);
 	let channelName = $state('evs_score');
 	let ingestValue = $state(50);
-	let detecting = $state(false);
+	let detecting = $state('');
 
 	onMount(async () => {
 		const userId = auth.user?.id ?? 'default';
@@ -47,28 +49,36 @@
 	}
 
 	async function detectTrend() {
-		detecting = true;
+		detecting = 'trend';
 		try {
 			trend = await api.get(`/api/v1/temporal/trend/${channelName}`);
 			addToast('Trend detected', 'success');
 		} catch { addToast('Trend detection failed', 'error'); }
-		detecting = false;
+		detecting = '';
 	}
 
 	async function detectCycles() {
+		detecting = 'cycles';
 		try {
-			const cycles = await api.get(`/api/v1/temporal/cycles/${channelName}`);
-			addToast(`Cycles: ${JSON.stringify(cycles).slice(0, 80)}`, 'info');
+			const raw = await api.get<Record<string, unknown>>(`/api/v1/temporal/cycles/${channelName}`);
+			const c = (raw as Record<string, unknown>).cycles ?? raw;
+			cycles = (Array.isArray(c) ? c : []) as Record<string, unknown>[];
+			addToast(`${cycles.length} cycles detected`, 'success');
 		} catch { addToast('Cycle detection failed', 'error'); }
+		detecting = '';
 	}
 
 	async function correlate() {
+		detecting = 'correlate';
 		try {
-			const result = await api.post('/api/v1/temporal/correlate', {
+			const raw = await api.post<Record<string, unknown>>('/api/v1/temporal/correlate', {
 				channels: [channelName, 'hrv'],
 			});
-			addToast('Correlation computed', 'info');
+			const c = (raw as Record<string, unknown>).correlations ?? raw;
+			correlations = (Array.isArray(c) ? c : []) as Record<string, unknown>[];
+			addToast(`${correlations.length} correlations found`, 'success');
 		} catch { addToast('Correlation failed', 'error'); }
+		detecting = '';
 	}
 </script>
 
@@ -100,9 +110,9 @@
 					<Button variant="primary" size="sm" onclick={ingestSample}>Ingest</Button>
 				</div>
 				<div class="action-row">
-					<Button variant="secondary" size="sm" onclick={detectTrend} loading={detecting}>Detect Trend</Button>
-					<Button variant="secondary" size="sm" onclick={detectCycles}>Detect Cycles</Button>
-					<Button variant="secondary" size="sm" onclick={correlate}>Correlate</Button>
+					<Button variant="secondary" size="sm" onclick={detectTrend} loading={detecting === 'trend'}>Detect Trend</Button>
+					<Button variant="secondary" size="sm" onclick={detectCycles} loading={detecting === 'cycles'}>Detect Cycles</Button>
+					<Button variant="secondary" size="sm" onclick={correlate} loading={detecting === 'correlate'}>Correlate</Button>
 				</div>
 			</div>
 		</Card>
@@ -141,6 +151,43 @@
 								<strong>{pat.name ?? pat.type ?? 'Pattern'}</strong>
 								<span class="meta">{pat.frequency_hz ? `${pat.frequency_hz} Hz` : ''} {pat.period_s ? `· ${pat.period_s}s period` : ''}</span>
 								<Badge>{String(pat.time_scale ?? pat.category ?? 'temporal')}</Badge>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			</section>
+		{/if}
+		<!-- Cycles -->
+		{#if cycles && cycles.length > 0}
+			<section>
+				<h3>Detected Cycles ({cycles.length})</h3>
+				<div class="pattern-list">
+					{#each cycles as c}
+						<Card>
+							<div class="pat-row">
+								<strong>{typeof c.frequency_hz === 'number' ? (c.frequency_hz as number).toFixed(4) + ' Hz' : '—'}</strong>
+								<span class="meta">period {typeof c.period_s === 'number' ? (c.period_s as number).toFixed(1) + 's' : '—'} · power {typeof c.power === 'number' ? (c.power as number).toFixed(1) : '—'}</span>
+								{#if c.time_scale}
+									<Badge>{c.time_scale}</Badge>
+								{/if}
+							</div>
+						</Card>
+					{/each}
+				</div>
+			</section>
+		{/if}
+
+		<!-- Correlations -->
+		{#if correlations && correlations.length > 0}
+			<section>
+				<h3>Cross-Correlations ({correlations.length})</h3>
+				<div class="pattern-list">
+					{#each correlations as corr}
+						<Card>
+							<div class="pat-row">
+								<strong>{corr.source ?? '—'} ↔ {corr.target ?? '—'}</strong>
+								<span class="meta">r = {typeof corr.coefficient === 'number' ? (corr.coefficient as number).toFixed(4) : '—'} · lag {corr.lag_samples ?? 0}</span>
+								<Badge variant={typeof corr.coefficient === 'number' && Math.abs(corr.coefficient as number) > 0.5 ? 'success' : 'info'}>{corr.type ?? 'direct'}</Badge>
 							</div>
 						</Card>
 					{/each}
