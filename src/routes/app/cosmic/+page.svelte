@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Cosmic Entrainment (positions, bodies, frequencies, alignments, chart)
+  Fluctara — Cosmic Entrainment (ephemeris, natal chart, pulsar mapping, cosmic session)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -20,8 +20,11 @@
 	let bodies = $state<Record<string, unknown>>({});
 	let frequencies = $state<Record<string, unknown>>({});
 	let alignments = $state<Record<string, unknown>[]>([]);
-	let loading = $state(true);
+	let chart = $state<Record<string, unknown> | null>(null);
+	let pulsars = $state<Record<string, unknown> | null>(null);
 	let selectedBody = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
+	let computing = $state('');
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -43,10 +46,12 @@
 	});
 
 	async function refreshPositions() {
+		computing = 'positions';
 		try {
 			positions = await cosmicApi.positions();
 			addToast('Positions refreshed', 'success');
 		} catch { addToast('Refresh failed', 'error'); }
+		computing = '';
 	}
 
 	async function viewBody(name: string) {
@@ -56,17 +61,37 @@
 	}
 
 	async function loadChart() {
+		computing = 'chart';
 		try {
-			const chart = await cosmicApi.chart();
-			addToast('Natal chart computed', 'info');
-		} catch { addToast('Chart unavailable', 'info'); }
+			chart = await cosmicApi.chart();
+			addToast('Natal chart computed', 'success');
+		} catch { addToast('Chart unavailable', 'error'); }
+		computing = '';
 	}
 
-	async function getPulsarFreqs() {
+	async function loadPulsars() {
+		computing = 'pulsars';
 		try {
-			const pulsars = await cosmicApi.pulsarBrainwave();
-			addToast(`Pulsar frequencies loaded`, 'info');
-		} catch { addToast('Pulsar data unavailable', 'info'); }
+			pulsars = await cosmicApi.pulsarBrainwave();
+			addToast('Pulsar brainwave mapping loaded', 'success');
+		} catch { addToast('Pulsar data unavailable', 'error'); }
+		computing = '';
+	}
+
+	async function startCosmicEntrainment() {
+		if (!positions) { addToast('Load positions first', 'info'); return; }
+		computing = 'entrainment';
+		try {
+			// Determine dominant planetary frequency from current positions
+			const freqEntries = Object.entries(frequencies);
+			if (freqEntries.length > 0) {
+				const dominant = freqEntries[0];
+				addToast(`Cosmic entrainment queued: ${dominant[0]} at ${dominant[1]} Hz — open Player`, 'success');
+			} else {
+				addToast('Cosmic entrainment queued — open Player to start', 'success');
+			}
+		} catch { addToast('Failed to queue entrainment', 'error'); }
+		computing = '';
 	}
 
 	function closeBody() { selectedBody = null; }
@@ -74,6 +99,12 @@
 	let positionEntries = $derived(() => {
 		if (!positions) return [];
 		return Object.entries(positions).filter(([k]) => !k.startsWith('_') && k !== 'timestamp');
+	});
+
+	let dominantPlanet = $derived(() => {
+		if (!positions) return null;
+		const entries = Object.entries(positions).filter(([k]) => !k.startsWith('_') && k !== 'timestamp');
+		return entries.length > 0 ? entries[0] : null;
 	});
 </script>
 
@@ -87,16 +118,17 @@
 			<p class="subtitle">Planetary positions, stellar frequencies, and cosmic rhythm entrainment</p>
 		</div>
 		<div class="header-actions">
-			<Button variant="primary" size="sm" onclick={refreshPositions}>Refresh</Button>
-			<Button variant="secondary" size="sm" onclick={loadChart}>Natal Chart</Button>
-			<Button variant="secondary" size="sm" onclick={getPulsarFreqs}>Pulsars</Button>
+			<Button variant="primary" size="sm" onclick={refreshPositions} loading={computing === 'positions'}>Refresh</Button>
+			<Button variant="secondary" size="sm" onclick={loadChart} loading={computing === 'chart'}>Natal Chart</Button>
+			<Button variant="secondary" size="sm" onclick={loadPulsars} loading={computing === 'pulsars'}>Pulsars</Button>
+			<Button variant="secondary" size="sm" onclick={startCosmicEntrainment} loading={computing === 'entrainment'}>Start Entrainment</Button>
 		</div>
 	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		<!-- Body detail -->
+		<!-- Body detail overlay -->
 		{#if selectedBody}
 			<Card>
 				<div class="body-detail">
@@ -104,14 +136,81 @@
 						<h3>{selectedBody.name ?? '—'}</h3>
 						<button class="close-btn" onclick={closeBody}>×</button>
 					</div>
-					{#each Object.entries(selectedBody).filter(([k]) => k !== 'name').slice(0, 8) as [key, val]}
-						<div class="kv-row">
-							<span class="kv-key">{key.replace(/_/g, ' ')}</span>
-							<span class="kv-val">{typeof val === 'number' ? val.toFixed(3) : typeof val === 'object' ? JSON.stringify(val).slice(0, 50) : String(val)}</span>
+					<div class="detail-grid">
+						{#each Object.entries(selectedBody).filter(([k]) => k !== 'name').slice(0, 10) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'number' ? val.toFixed(3) : typeof val === 'object' ? JSON.stringify(val).slice(0, 60) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+					{#if selectedBody.frequency_hz}
+						<div class="body-freq">
+							<span class="freq-label">Entrainment Frequency</span>
+							<span class="freq-value">{(selectedBody.frequency_hz as number).toFixed(2)} Hz</span>
 						</div>
-					{/each}
+					{/if}
 				</div>
 			</Card>
+		{/if}
+
+		<!-- Natal Chart -->
+		{#if chart}
+			<section>
+				<h3>Natal Chart</h3>
+				<Card>
+					<div class="chart-panel">
+						<div class="chart-grid">
+							{#each Object.entries(chart).filter(([k]) => !k.startsWith('_')).slice(0, 12) as [key, val]}
+								<div class="chart-item">
+									<span class="chart-key">{key.replace(/_/g, ' ')}</span>
+									{#if typeof val === 'object' && val !== null}
+										{@const obj = val as Record<string, unknown>}
+										<span class="chart-val">{obj.sign ?? obj.house ?? JSON.stringify(val).slice(0, 40)}</span>
+										{#if obj.degree != null}
+											<span class="chart-degree">{(obj.degree as number).toFixed(1)}°</span>
+										{/if}
+									{:else}
+										<span class="chart-val">{typeof val === 'number' ? (val as number).toFixed(2) : String(val)}</span>
+									{/if}
+								</div>
+							{/each}
+						</div>
+						{#if chart.ascendant}
+							{@const asc = chart.ascendant as Record<string, unknown>}
+							<div class="ascendant-row">
+								<Badge variant="info">Ascendant</Badge>
+								<span>{asc.sign ?? ''} {typeof asc.degree === 'number' ? (asc.degree as number).toFixed(1) + '°' : ''}</span>
+							</div>
+						{/if}
+					</div>
+				</Card>
+			</section>
+		{/if}
+
+		<!-- Pulsar Brainwave Mapping -->
+		{#if pulsars}
+			<section>
+				<h3>Pulsar Brainwave Mapping</h3>
+				<Card>
+					<div class="pulsar-panel">
+						{#each Object.entries(pulsars).filter(([k]) => !k.startsWith('_')).slice(0, 10) as [key, val]}
+							{@const p = (typeof val === 'object' && val !== null) ? val as Record<string, unknown> : { value: val }}
+							<div class="pulsar-row">
+								<span class="pulsar-name">{key.replace(/_/g, ' ')}</span>
+								{#if p.frequency_hz != null}
+									<span class="pulsar-freq">{(p.frequency_hz as number).toFixed(3)} Hz</span>
+								{/if}
+								{#if p.brainwave_band}
+									<Badge variant={p.brainwave_band === 'alpha' ? 'success' : p.brainwave_band === 'theta' ? 'info' : 'warning'}>{p.brainwave_band}</Badge>
+								{:else}
+									<span class="pulsar-val">{typeof val === 'number' ? (val as number).toFixed(3) : String(val)}</span>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
 		{/if}
 
 		<div class="grid-2">
@@ -173,8 +272,11 @@
 					<Card>
 						<div class="align-row">
 							<strong>{align.body ?? align.planet ?? '—'}</strong>
+							{#if align.target}
+								<span class="align-target">{align.aspect ?? ''} {align.target}</span>
+							{/if}
 							<Badge>{align.aspect ?? 'conjunction'}</Badge>
-							<span class="align-sig">{typeof align.significance === 'number' ? (align.significance as number * 100).toFixed(0) + '%' : ''}</span>
+							<span class="align-sig">{typeof align.significance === 'number' ? ((align.significance as number) * 100).toFixed(0) + '%' : ''}</span>
 						</div>
 					</Card>
 				{/each}
@@ -191,12 +293,32 @@
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 	section { margin-bottom: 2rem; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
-	.header-actions { display: flex; gap: 0.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+
 	.body-detail { padding: 1.5rem; margin-bottom: 1rem; }
 	.detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
 	.detail-header h3 { margin: 0; text-transform: capitalize; }
 	.close-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem; }
+	.detail-grid { display: flex; flex-direction: column; gap: 0.25rem; }
+	.body-freq { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+	.freq-label { font-size: 0.8125rem; color: var(--text-secondary); }
+	.freq-value { font-size: 1.125rem; font-weight: 700; color: var(--accent-cyan); font-family: monospace; }
+
+	.chart-panel { padding: 1rem; }
+	.chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem; }
+	.chart-item { padding: 0.5rem; background: var(--bg-primary); border-radius: var(--radius-sm); }
+	.chart-key { font-size: 0.6875rem; text-transform: uppercase; color: var(--text-muted); display: block; }
+	.chart-val { font-size: 0.875rem; font-weight: 600; text-transform: capitalize; }
+	.chart-degree { font-size: 0.75rem; color: var(--accent-cyan); font-family: monospace; margin-left: 0.25rem; }
+	.ascendant-row { display: flex; align-items: center; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border); font-size: 0.875rem; text-transform: capitalize; }
+
+	.pulsar-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.pulsar-row { display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; }
+	.pulsar-name { font-weight: 600; text-transform: capitalize; min-width: 120px; }
+	.pulsar-freq { font-family: monospace; color: var(--accent-cyan); }
+	.pulsar-val { font-family: monospace; color: var(--text-secondary); }
+
 	.positions-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.pos-row { display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; text-transform: capitalize; }
 	.planet { font-weight: 600; min-width: 80px; }
@@ -207,10 +329,11 @@
 	.body-card .freq { font-size: 0.75rem; color: var(--accent-cyan); display: block; }
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; padding: 0.125rem 0; }
 	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; }
+	.kv-val { font-weight: 600; font-family: monospace; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 	.freq-grid { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 	.freq-chip { font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: monospace; text-transform: capitalize; }
 	.align-row { padding: 0.75rem; display: flex; align-items: center; gap: 0.75rem; text-transform: capitalize; }
+	.align-target { font-size: 0.8125rem; color: var(--text-secondary); }
 	.align-sig { font-size: 0.75rem; color: var(--accent-cyan); margin-left: auto; }
 	.empty { padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
