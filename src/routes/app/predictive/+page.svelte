@@ -21,7 +21,9 @@
 	let risk = $state<Record<string, unknown> | null>(null);
 	let interventions = $state<Record<string, unknown>[]>([]);
 	let forecast = $state<Record<string, unknown> | null>(null);
+	let trends = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let computing = $state('');
 	let selectedMetric = $state('evs');
 
 	onMount(async () => {
@@ -41,19 +43,23 @@
 	});
 
 	async function loadForecast() {
+		computing = 'forecast';
 		const userId = auth.user?.id ?? 'default';
 		try {
 			forecast = await predictiveApi.forecast(userId, selectedMetric);
 			addToast('Forecast loaded', 'success');
 		} catch { addToast('Forecast unavailable', 'info'); }
+		computing = '';
 	}
 
 	async function loadTrends() {
+		computing = 'trends';
 		const userId = auth.user?.id ?? 'default';
 		try {
-			const t = await predictiveApi.trends(userId, selectedMetric);
-			addToast('Trends loaded', 'info');
+			trends = await predictiveApi.trends(userId, selectedMetric);
+			addToast('Trends loaded', 'success');
 		} catch { addToast('Trends unavailable', 'info'); }
+		computing = '';
 	}
 </script>
 
@@ -109,6 +115,23 @@
 				</Card>
 			{/if}
 		</section>
+
+		<!-- Trends -->
+		{#if trends}
+			<section>
+				<h3>Trends — {selectedMetric}</h3>
+				<Card>
+					<div class="forecast-result">
+						{#each Object.entries(trends).filter(([k]) => k !== 'user_id' && k !== 'metric_type').slice(0, 8) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'number' ? val.toFixed(3) : typeof val === 'object' ? JSON.stringify(val).slice(0, 60) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
 
 		<!-- Interventions -->
 		{#if interventions.length > 0}
