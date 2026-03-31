@@ -1,80 +1,166 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later
-  Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Closed-Loop Dashboard Page
+  Fluctara — Closed-Loop Dashboard (biometric feedback adaptation engine)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { auth } from '$lib/stores/auth.svelte';
 	import { closedLoopApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	let data = $state<Record<string, unknown>>({});
+	let status = $state<Record<string, unknown> | null>(null);
+	let startResult = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let starting = $state(false);
+	let stopping = $state(false);
+
+	// Configurable adaptation rules
+	let rules = $state([
+		{ metric: 'hrv_rmssd', threshold: 30, action: 'increase_frequency' },
+		{ metric: 'eeg_alpha', threshold: 0.5, action: 'maintain' },
+		{ metric: 'coherence', threshold: 0.6, action: 'deepen' },
+	]);
 
 	onMount(async () => {
 		await Promise.allSettled([
-			closedLoopApi.status().then((r: Record<string, unknown>) => { data.state = r; }).catch(() => {}),
+			closedLoopApi.status().then(r => { status = r; }).catch(() => {}),
 		]);
 		loading = false;
 	});
 
-	async function do_start() {
+	async function startLoop() {
+		starting = true;
 		try {
-			const res = await closedLoopApi.start([{ metric: 'hrv_rmssd', threshold: 30, action: 'increase_frequency' }]);
-			addToast('Start done', 'success');
+			startResult = await closedLoopApi.start(rules);
+			status = await closedLoopApi.status();
+			addToast('Closed-loop started', 'success');
 		} catch { addToast('Start failed', 'error'); }
+		starting = false;
 	}
-	async function do_stop() {
+
+	async function stopLoop() {
+		stopping = true;
 		try {
 			await closedLoopApi.stop();
-			addToast('Stop done', 'success');
+			startResult = null;
+			status = await closedLoopApi.status();
+			addToast('Closed-loop stopped', 'info');
 		} catch { addToast('Stop failed', 'error'); }
+		stopping = false;
 	}
+
+	async function refreshStatus() {
+		try {
+			status = await closedLoopApi.status();
+		} catch { addToast('Status unavailable', 'info'); }
+	}
+
+	function addRule() {
+		rules = [...rules, { metric: 'stress', threshold: 0.5, action: 'reduce_intensity' }];
+	}
+
+	function removeRule(index: number) {
+		rules = rules.filter((_, i) => i !== index);
+	}
+
+	let isActive = $derived(() => {
+		if (!status) return false;
+		return status.active === true || status.state === 'running';
+	});
 </script>
 
 <svelte:head><title>Closed-Loop Dashboard — Fluctara</title></svelte:head>
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Closed-Loop Dashboard</h2>
-	<p class="subtitle">Real-time closed-loop biometric adaptation engine</p>
+	<div class="page-header">
+		<div>
+			<h2>Closed-Loop Dashboard</h2>
+			<p class="subtitle">Real-time biometric feedback adaptation engine</p>
+		</div>
+		<div class="header-actions">
+			{#if isActive()}
+				<Badge variant="success">Active</Badge>
+				<Button variant="danger" size="sm" onclick={stopLoop} loading={stopping}>Stop</Button>
+			{:else}
+				<Badge variant="warning">Idle</Badge>
+				<Button variant="primary" size="sm" onclick={startLoop} loading={starting}>Start</Button>
+			{/if}
+			<Button variant="secondary" size="sm" onclick={refreshStatus}>Refresh</Button>
+		</div>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
+		<!-- Adaptation Rules -->
 		<section>
-			<h3>Actions</h3>
-			<div class="actions-row">
-				<Button variant="primary" size="sm" onclick={do_start}>Start</Button>
-				<Button variant="primary" size="sm" onclick={do_stop}>Stop</Button>
-			</div>
-		</section>
-		<section>
-			<h3>State</h3>
+			<h3>Adaptation Rules</h3>
 			<Card>
-				<div class="object-view">
-					{#if data.state}
-						{#each Object.entries(data.state).filter(([k]) => k !== 'user_id') as [key, val]}
-							<div class="kv-row">
-								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
-								<span class="kv-val">{typeof val === 'number' ? val.toFixed(2) : String(val)}</span>
-							</div>
-						{/each}
-					{:else}
-						<p class="empty">No data.</p>
-					{/if}
+				<div class="rules-panel">
+					{#each rules as rule, i}
+						<div class="rule-row">
+							<select bind:value={rule.metric} class="rule-select">
+								{#each ['hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress', 'heart_rate'] as m}
+									<option value={m}>{m.replace(/_/g, ' ')}</option>
+								{/each}
+							</select>
+							<span class="rule-op">&ge;</span>
+							<input type="number" bind:value={rule.threshold} min="0" max="200" step="0.1" class="rule-input" />
+							<select bind:value={rule.action} class="rule-select">
+								{#each ['increase_frequency', 'decrease_frequency', 'maintain', 'deepen', 'reduce_intensity', 'pause'] as a}
+									<option value={a}>{a.replace(/_/g, ' ')}</option>
+								{/each}
+							</select>
+							<button class="remove-btn" onclick={() => removeRule(i)}>×</button>
+						</div>
+					{/each}
+					<Button variant="secondary" size="sm" onclick={addRule}>Add Rule</Button>
 				</div>
 			</Card>
 		</section>
+
+		<!-- Status -->
+		{#if status}
+			<section>
+				<h3>Engine Status</h3>
+				<Card>
+					<div class="status-panel">
+						{#each Object.entries(status).filter(([k]) => !k.startsWith('_')).slice(0, 10) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : typeof val === 'object' ? JSON.stringify(val).slice(0, 60) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
+
+		<!-- Start Result -->
+		{#if startResult}
+			<section>
+				<h3>Session Info</h3>
+				<Card>
+					<div class="status-panel">
+						{#each Object.entries(startResult).filter(([k]) => !k.startsWith('_')).slice(0, 8) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -83,16 +169,30 @@
 	.page { max-width: 960px; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
-	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 	section { margin-bottom: 2rem; }
-	.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-	.item-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
-	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.object-view { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.kv-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
+	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; align-items: center; }
+
+	.rules-panel { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.rule-row { display: flex; align-items: center; gap: 0.5rem; }
+	.rule-select {
+		padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md);
+		background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem; text-transform: capitalize;
+	}
+	.rule-op { font-size: 0.8125rem; color: var(--text-muted); }
+	.rule-input {
+		width: 70px; padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md);
+		background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem; font-family: monospace;
+	}
+	.remove-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.125rem; padding: 0 0.25rem; }
+	.remove-btn:hover { color: var(--accent-red); }
+
+	.status-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; }
-	.actions-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
+	.kv-val { font-weight: 600; font-family: monospace; max-width: 250px; overflow: hidden; text-overflow: ellipsis; }
+
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 768px) { .rule-row { flex-wrap: wrap; } .page-header { flex-direction: column; gap: 0.5rem; } }
 </style>
