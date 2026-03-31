@@ -795,7 +795,11 @@ export const cgmApi = {
 	summary: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/cgm/summary', data),
 	exportCsv: (data: Record<string, unknown>) =>
-		api.post<Record<string, unknown>>('/api/v1/cgm/export/csv', data)
+		api.post<Record<string, unknown>>('/api/v1/cgm/export/csv', data),
+	adaptation: () =>
+		api.get<Record<string, unknown>>('/api/v1/cgm/adaptation'),
+	demoReadings: () =>
+		api.post<Record<string, unknown>>('/api/v1/cgm/demo-readings', {})
 };
 
 export const presetsApi = {
