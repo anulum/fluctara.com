@@ -10,32 +10,65 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { clinicalApi } from '$lib/api/endpoints';
+	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let compliance = $state<Record<string, unknown> | null>(null);
 	let outcomes = $state<Record<string, unknown>[]>([]);
 	let insuranceCodes = $state<Record<string, unknown>[]>([]);
+	let checklist = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	let recording = $state(false);
+	let exporting = $state(false);
 
 	onMount(async () => {
 		await Promise.allSettled([
 			clinicalApi.compliance().then(c => { compliance = c; }),
 			clinicalApi.outcomes().then(o => { outcomes = o; }),
-			clinicalApi.insuranceCodes().then(c => { insuranceCodes = c; })
+			clinicalApi.insuranceCodes().then(c => { insuranceCodes = c; }),
+			clinicalApi.regulatoryChecklist().then(c => { checklist = c; }),
 		]);
 		loading = false;
 	});
+
+	async function recordOutcome() {
+		recording = true;
+		try {
+			await clinicalApi.record({ session_id: 'latest', metric: 'improvement', value: 1 });
+			outcomes = await clinicalApi.outcomes();
+			addToast('Outcome recorded', 'success');
+		} catch { addToast('Failed to record', 'error'); }
+		recording = false;
+	}
+
+	async function exportFhir(sessionId: string) {
+		exporting = true;
+		try {
+			const bundle = await clinicalApi.fhir(sessionId);
+			addToast('FHIR R4 bundle exported', 'success');
+		} catch { addToast('FHIR export failed', 'error'); }
+		exporting = false;
+	}
 </script>
 
 <svelte:head><title>Clinical — Fluctara</title></svelte:head>
 
 <TierGate required="pro">
 <div class="page">
-	<h2>Clinical</h2>
-	<p class="subtitle">Compliance tracking, FHIR export, regulatory status, and insurance codes</p>
+	<div class="clinical-header">
+		<div>
+			<h2>Clinical</h2>
+			<p class="subtitle">Compliance tracking, FHIR export, regulatory status, and insurance codes</p>
+		</div>
+		<div class="header-actions">
+			<Button variant="secondary" size="sm" onclick={recordOutcome} loading={recording}>Record Outcome</Button>
+			<Button variant="primary" size="sm" onclick={() => exportFhir('latest')} loading={exporting}>FHIR Export</Button>
+		</div>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -77,6 +110,22 @@
 			</section>
 		</div>
 
+		{#if checklist}
+			<section>
+				<h3>Regulatory Checklist (510(k))</h3>
+				<Card>
+					<div class="compliance">
+						{#each Object.entries(checklist).filter(([k]) => k !== 'id') as [key, val]}
+							<div class="comp-row">
+								<span>{key.replace(/_/g, ' ')}</span>
+								<Badge variant={val ? 'success' : 'warning'}>{val ? 'Met' : 'Required'}</Badge>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
+
 		{#if insuranceCodes.length > 0}
 			<section>
 				<h3>Insurance Codes</h3>
@@ -109,6 +158,8 @@
 	.codes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
 	.code-card { padding: 0.75rem; }
 	.code-card p { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.25rem 0 0; }
+	.clinical-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; }
 	.empty { color: var(--text-muted); font-size: 0.8125rem; text-align: center; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }

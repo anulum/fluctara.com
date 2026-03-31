@@ -47,8 +47,34 @@
 		try {
 			await sleepApi.stopSession(activeSession);
 			activeSession = null;
+			sessions = await sleepApi.sessions();
 			addToast('Session stopped', 'info');
 		} catch { addToast('Failed to stop', 'error'); }
+	}
+
+	let chronotype = $state('intermediate');
+	let wakeTime = $state('07:00');
+	let sleepTime = $state('23:00');
+
+	async function saveCircadian() {
+		try {
+			await sleepApi.setCircadian({
+				user_id: auth.user?.id ?? 'default',
+				chronotype, wake_time: wakeTime, sleep_time: sleepTime
+			});
+			const userId = auth.user?.id;
+			if (userId) circadian = await sleepApi.circadianProfile(userId);
+			addToast('Circadian profile saved', 'success');
+		} catch { addToast('Failed to save profile', 'error'); }
+	}
+
+	async function getRecommendation() {
+		const userId = auth.user?.id;
+		if (!userId) return;
+		try {
+			const rec = await sleepApi.circadianRecommend(userId);
+			addToast(`Recommended: ${JSON.stringify(rec).slice(0, 80)}`, 'info');
+		} catch { addToast('No recommendation available', 'info'); }
 	}
 </script>
 
@@ -104,6 +130,29 @@
 						{:else}
 							<p class="empty">No circadian profile set.</p>
 						{/if}
+						<div class="circ-form">
+							<div class="form-row">
+								<label for="chrono">Chronotype:</label>
+								<select id="chrono" bind:value={chronotype}>
+									<option value="early">Early (Lion)</option>
+									<option value="intermediate">Intermediate (Bear)</option>
+									<option value="late">Late (Wolf)</option>
+									<option value="irregular">Irregular (Dolphin)</option>
+								</select>
+							</div>
+							<div class="form-row">
+								<label for="wake">Wake:</label>
+								<input id="wake" type="time" bind:value={wakeTime} />
+							</div>
+							<div class="form-row">
+								<label for="bed">Sleep:</label>
+								<input id="bed" type="time" bind:value={sleepTime} />
+							</div>
+							<div class="form-actions">
+								<Button variant="primary" size="sm" onclick={saveCircadian}>Save</Button>
+								<Button variant="secondary" size="sm" onclick={getRecommendation}>Recommend</Button>
+							</div>
+						</div>
 					</div>
 				</Card>
 			</section>
@@ -145,6 +194,11 @@
 	.val { font-weight: 600; font-family: monospace; }
 	.session-list { display: flex; flex-direction: column; gap: 0.5rem; }
 	.session-row { padding: 0.75rem; display: flex; justify-content: space-between; align-items: center; }
+	.circ-form { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.5rem; }
+	.form-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
+	.form-row label { min-width: 80px; color: var(--text-secondary); }
+	.form-row select, .form-row input { padding: 0.25rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem; }
+	.form-actions { display: flex; gap: 0.5rem; }
 	.empty { color: var(--text-muted); font-size: 0.8125rem; text-align: center; padding: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) { .grid-2, .stage-grid { grid-template-columns: 1fr; } }
