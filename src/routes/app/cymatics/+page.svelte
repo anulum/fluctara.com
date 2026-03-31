@@ -26,6 +26,8 @@
 	let generating = $state(false);
 	let patternData = $state<number[][] | null>(null);
 	let lissajousData = $state<{ x: number[]; y: number[] } | null>(null);
+	let spectrumData = $state<Record<string, unknown> | null>(null);
+	let oscilloscopeData = $state<Record<string, unknown> | null>(null);
 	let canvas: HTMLCanvasElement;
 
 	onMount(async () => {
@@ -55,10 +57,16 @@
 				patternData = null;
 				drawLissajous(lissajousData);
 			} else if (selectedType === 'spectrum') {
-				const result = await cymaticsApi.spectrum({ frequencies: [freqX * 100, freqY * 100] });
+				spectrumData = await cymaticsApi.spectrum({ frequencies: [freqX * 100, freqY * 100] });
+				oscilloscopeData = null;
+				patternData = null;
+				lissajousData = null;
 				addToast('Spectrum generated', 'success');
 			} else if (selectedType === 'oscilloscope') {
-				const result = await cymaticsApi.oscilloscope({ frequencies: [freqX * 100], duration_ms: 50 });
+				oscilloscopeData = await cymaticsApi.oscilloscope({ frequencies: [freqX * 100], duration_ms: 50 });
+				spectrumData = null;
+				patternData = null;
+				lissajousData = null;
 				addToast('Oscilloscope generated', 'success');
 			}
 		} catch { addToast('Generation failed', 'error'); }
@@ -165,7 +173,27 @@
 			<Card>
 				<div class="canvas-wrap">
 					<canvas bind:this={canvas} class="pattern-canvas"></canvas>
-					{#if !patternData && !lissajousData}
+					{#if spectrumData}
+						<div class="data-panel">
+							<h4>Spectrum</h4>
+							{#each Object.entries(spectrumData).filter(([k]) => !k.startsWith('_')).slice(0, 8) as [key, val]}
+								<div class="kv-row">
+									<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+									<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : Array.isArray(val) ? `[${(val as number[]).slice(0, 5).map(v => typeof v === 'number' ? v.toFixed(1) : v).join(', ')}${(val as unknown[]).length > 5 ? '...' : ''}]` : String(val)}</span>
+								</div>
+							{/each}
+						</div>
+					{:else if oscilloscopeData}
+						<div class="data-panel">
+							<h4>Oscilloscope</h4>
+							{#each Object.entries(oscilloscopeData).filter(([k]) => !k.startsWith('_')).slice(0, 8) as [key, val]}
+								<div class="kv-row">
+									<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+									<span class="kv-val">{typeof val === 'number' ? (val as number).toFixed(3) : Array.isArray(val) ? `${(val as unknown[]).length} samples` : String(val)}</span>
+								</div>
+							{/each}
+						</div>
+					{:else if !patternData && !lissajousData}
 						<p class="empty">Adjust parameters and click Generate to see the pattern.</p>
 					{/if}
 				</div>
@@ -206,6 +234,11 @@
 		border-radius: var(--radius-md); background: var(--bg-card);
 		image-rendering: pixelated;
 	}
+	h4 { font-size: 0.875rem; font-weight: 600; margin: 0.75rem 0 0.375rem; color: var(--text-secondary); }
+	.data-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
+	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
+	.kv-key { color: var(--text-muted); }
+	.kv-val { font-weight: 600; font-family: monospace; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 2rem 0; }
 	.type-grid { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
