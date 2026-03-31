@@ -19,7 +19,14 @@ vi.mock('../client', () => ({
 import { api, fetchBlob } from '../client';
 import {
 	healthApi, authApi, entrainmentApi, evsApi, sessionsApi, audioApi, scpnApi,
-	onboardingApi, membershipApi, biometricsApi, billingApi
+	onboardingApi, membershipApi, biometricsApi, billingApi,
+	protocolsApi, devicesApi, analyticsApi, discoveryApi, wellnessApi,
+	therapyApi, communityApi, gamificationApi, sleepApi, researchApi,
+	advancedAiApi, clinicalApi, cymaticsApi, ssgfApi, closedLoopApi,
+	cosmicApi, immersiveApi, temporalApi, predictiveApi, reportingApi,
+	protocolGenApi, marketplaceApi, spaceweatherApi, cgpApi, presetsApi,
+	voiceCommandApi, orchestratorApi, coachApi, knowledgeApi,
+	voiceaiApi, lazarusApi, vibranaApi, atlasApi, genusApi, dataApi,
 } from '../endpoints';
 
 describe('endpoints', () => {
@@ -400,5 +407,524 @@ describe('endpoints', () => {
 	it('biometricsApi.eegPeakFrequency calls POST', async () => {
 		await biometricsApi.eegPeakFrequency([1, 2, 3]);
 		expect(api.post).toHaveBeenCalledWith('/api/v1/biometrics/eeg/peak_frequency', { signal: [1, 2, 3] });
+	});
+
+	// ── protocolsApi ────────────────────────────────────────────────
+
+	it('protocolsApi.types unwraps types array from response', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ types: ['gamma', 'vagus', 'hrv', 'tinnitus'] });
+		const result = await protocolsApi.types();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/types');
+		expect(result).toEqual(['gamma', 'vagus', 'hrv', 'tinnitus']);
+		expect(Array.isArray(result)).toBe(true);
+	});
+
+	it('protocolsApi.info passes protocol type in URL path', async () => {
+		await protocolsApi.info('gamma');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/info/gamma');
+	});
+
+	it('protocolsApi.gamma calls fetchBlob for binary audio', async () => {
+		const params = { duration_s: 60, intensity: 0.8 };
+		await protocolsApi.gamma(params);
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/protocols/gamma/generate', params);
+	});
+
+	it('protocolsApi.vagus calls fetchBlob with params', async () => {
+		await protocolsApi.vagus({ duration_s: 300 });
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/protocols/vagus/generate', { duration_s: 300 });
+	});
+
+	it('protocolsApi.iafEstimate sends age and returns iaf_hz', async () => {
+		vi.mocked(api.post).mockResolvedValueOnce({ iaf_hz: 10.2 });
+		const result = await protocolsApi.iafEstimate(35);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/protocols/iaf/estimate', { age: 35 });
+		expect(result).toEqual({ iaf_hz: 10.2 });
+	});
+
+	it('protocolsApi.sessionsStart sends protocol_type merged with config', async () => {
+		await protocolsApi.sessionsStart('gamma', { duration_s: 600 });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/protocols/sessions/start', {
+			protocol_type: 'gamma', duration_s: 600
+		});
+	});
+
+	it('protocolsApi.sessionsStop includes session ID in path', async () => {
+		await protocolsApi.sessionsStop('sess-42');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/protocols/sessions/sess-42/stop');
+	});
+
+	it('protocolsApi.sessionsList calls GET', async () => {
+		await protocolsApi.sessionsList();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/sessions');
+	});
+
+	// ── devicesApi ──────────────────────────────────────────────────
+
+	it('devicesApi.catalog unwraps devices array', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ devices: [{ device_type: 'muse_2' }] });
+		const result = await devicesApi.catalog();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/devices/catalog');
+		expect(result).toEqual([{ device_type: 'muse_2' }]);
+	});
+
+	it('devicesApi.connect sends device_type in POST body', async () => {
+		await devicesApi.connect('polar_h10', { sample_rate: 256 });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/devices/connect', {
+			device_type: 'polar_h10', sample_rate: 256
+		});
+	});
+
+	it('devicesApi.disconnect sends device_id', async () => {
+		await devicesApi.disconnect('dev-123');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/devices/disconnect', { device_id: 'dev-123' });
+	});
+
+	// ── analyticsApi ───────────────────────────────────────────────
+
+	it('analyticsApi.recordSession sends full payload', async () => {
+		const data = { user_id: 'u1', protocol_id: 'p1', duration_s: 300 };
+		await analyticsApi.recordSession(data);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/analytics/sessions/record', data);
+	});
+
+	it('analyticsApi.metrics passes userId and timeRange', async () => {
+		await analyticsApi.metrics('u1', 'month');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/analytics/metrics/u1?time_range=month');
+	});
+
+	it('analyticsApi.createGoal sends all required fields', async () => {
+		await analyticsApi.createGoal('u1', 'sessions', 10, 30);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/analytics/goals', {
+			user_id: 'u1', goal_type: 'sessions', target_value: 10, target_days: 30
+		});
+	});
+
+	// ── discoveryApi ───────────────────────────────────────────────
+
+	it('discoveryApi.readiness sends POST', async () => {
+		const data = { user_id: 'u1', session_type: 'gamma' };
+		await discoveryApi.readiness(data);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/discovery/readiness', data);
+	});
+
+	it('discoveryApi.doseGet calls GET with user path param', async () => {
+		await discoveryApi.doseGet('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/discovery/dose/u1');
+	});
+
+	// ── therapyApi ─────────────────────────────────────────────────
+
+	it('therapyApi.startSession sends framework', async () => {
+		await therapyApi.startSession('cbt');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/therapy/session/start', { framework: 'cbt' });
+	});
+
+	it('therapyApi.sendMessage includes session ID in path', async () => {
+		await therapyApi.sendMessage('sess-1', 'I feel anxious');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/therapy/session/sess-1/message', { message: 'I feel anxious' });
+	});
+
+	it('therapyApi.frameworks calls GET', async () => {
+		await therapyApi.frameworks();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/therapy/frameworks');
+	});
+
+	// ── communityApi ───────────────────────────────────────────────
+
+	it('communityApi.browseProtocols sends POST with params', async () => {
+		await communityApi.browseProtocols({ limit: 10 });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/community/marketplace/browse', { limit: 10 });
+	});
+
+	it('communityApi.experts calls GET', async () => {
+		await communityApi.experts();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/community/experts');
+	});
+
+	// ── gamificationApi ────────────────────────────────────────────
+
+	it('gamificationApi.progress passes userId in path', async () => {
+		await gamificationApi.progress('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/gamification/progress/u1');
+	});
+
+	it('gamificationApi.checkAchievements sends user_id in POST', async () => {
+		await gamificationApi.checkAchievements('u1');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/gamification/achievements/check', { user_id: 'u1' });
+	});
+
+	// ── sleepApi ───────────────────────────────────────────────────
+
+	it('sleepApi.startSession sends target_stage', async () => {
+		await sleepApi.startSession('n3');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/sleep/sessions/start', { target_stage: 'n3' });
+	});
+
+	it('sleepApi.circadianProfile calls GET with userId', async () => {
+		await sleepApi.circadianProfile('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/sleep/circadian/u1');
+	});
+
+	// ── advancedAiApi ──────────────────────────────────────────────
+
+	it('advancedAiApi.coachChat sends message and style', async () => {
+		await advancedAiApi.coachChat('help me focus', 'analytical');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/advancedai/coach/chat', {
+			message: 'help me focus', style: 'analytical'
+		});
+	});
+
+	it('advancedAiApi.learnPatterns passes userId in path', async () => {
+		await advancedAiApi.learnPatterns('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/advancedai/learn/patterns/u1');
+	});
+
+	// ── clinicalApi ────────────────────────────────────────────────
+
+	it('clinicalApi.record sends POST', async () => {
+		const data = { session_id: 's1', outcome: 'improved' };
+		await clinicalApi.record(data);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/clinical/record', data);
+	});
+
+	it('clinicalApi.fhir passes sessionId in path', async () => {
+		await clinicalApi.fhir('sess-42');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/clinical/fhir/sess-42');
+	});
+
+	// ── cymaticsApi ────────────────────────────────────────────────
+
+	it('cymaticsApi.chladni sends pattern params via POST', async () => {
+		await cymaticsApi.chladni({ m: 3, n: 5 });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/cymatics/chladni', { m: 3, n: 5 });
+	});
+
+	it('cymaticsApi.types calls GET', async () => {
+		await cymaticsApi.types();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cymatics/types');
+	});
+
+	// ── ssgfApi ────────────────────────────────────────────────────
+
+	it('ssgfApi.step sends n_steps in POST body', async () => {
+		await ssgfApi.step(10);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/ssgf/step', { n_steps: 10 });
+	});
+
+	// ── closedLoopApi ──────────────────────────────────────────────
+
+	it('closedLoopApi.start sends rules array', async () => {
+		await closedLoopApi.start([{ threshold: 0.5 }]);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/closedloop/start', { rules: [{ threshold: 0.5 }] });
+	});
+
+	it('closedLoopApi.status calls GET', async () => {
+		await closedLoopApi.status();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/closedloop/status');
+	});
+
+	// ── cosmicApi ──────────────────────────────────────────────────
+
+	it('cosmicApi.positions calls GET', async () => {
+		await cosmicApi.positions();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cosmic/positions');
+	});
+
+	it('cosmicApi.body passes name in path', async () => {
+		await cosmicApi.body('mars');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cosmic/bodies/mars');
+	});
+
+	// ── immersiveApi ───────────────────────────────────────────────
+
+	it('immersiveApi.journeys calls GET', async () => {
+		await immersiveApi.journeys();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/immersive/journeys');
+	});
+
+	it('immersiveApi.start sends config via POST', async () => {
+		await immersiveApi.start({ journey_id: 'forest' });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/immersive/sessions/start', { journey_id: 'forest' });
+	});
+
+	// ── temporalApi ────────────────────────────────────────────────
+
+	it('temporalApi.patterns passes userId in path', async () => {
+		await temporalApi.patterns('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/temporal/patterns/u1');
+	});
+
+	it('temporalApi.forecast passes userId and days', async () => {
+		await temporalApi.forecast('u1', 7);
+		expect(api.get).toHaveBeenCalledWith('/api/v1/temporal/forecast/u1?days=7');
+	});
+
+	// ── predictiveApi ──────────────────────────────────────────────
+
+	it('predictiveApi.risk passes userId in path', async () => {
+		await predictiveApi.risk('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/predictive/risk/u1');
+	});
+
+	it('predictiveApi.forecast passes userId and metricType', async () => {
+		await predictiveApi.forecast('u1', 'evs');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/predictive/forecast/u1/evs');
+	});
+
+	// ── reportingApi ───────────────────────────────────────────────
+
+	it('reportingApi.types calls GET', async () => {
+		await reportingApi.types();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/reporting/types');
+	});
+
+	it('reportingApi.dashboard calls GET', async () => {
+		await reportingApi.dashboard();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/reporting/dashboard');
+	});
+
+	// ── protocolGenApi ─────────────────────────────────────────────
+
+	it('protocolGenApi.goals calls GET', async () => {
+		await protocolGenApi.goals();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocolgen/goals');
+	});
+
+	it('protocolGenApi.recommendations passes userId', async () => {
+		await protocolGenApi.recommendations('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocolgen/recommendations/u1');
+	});
+
+	// ── marketplaceApi ─────────────────────────────────────────────
+
+	it('marketplaceApi.featured calls GET', async () => {
+		await marketplaceApi.featured();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/marketplace/featured');
+	});
+
+	it('marketplaceApi.install sends POST with pluginId in path', async () => {
+		await marketplaceApi.install('plug-1');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/marketplace/plugins/plug-1/install');
+	});
+
+	// ── spaceweatherApi ────────────────────────────────────────────
+
+	it('spaceweatherApi.current calls GET', async () => {
+		await spaceweatherApi.current();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/spaceweather/current');
+	});
+
+	// ── cgpApi ──────────────────────────────────────────────────────
+
+	it('cgpApi.score calls GET /api/v1/cgp/score', async () => {
+		await cgpApi.score();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cgp/score');
+	});
+
+	it('cgpApi.transits calls GET', async () => {
+		await cgpApi.transits();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cgp/transits');
+	});
+
+	// ── presetsApi ─────────────────────────────────────────────────
+
+	it('presetsApi.list calls GET /api/v1/presets/', async () => {
+		await presetsApi.list();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/presets/');
+	});
+
+	it('presetsApi.builtin calls GET', async () => {
+		await presetsApi.builtin();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/presets/builtin');
+	});
+
+	// ── voiceCommandApi ────────────────────────────────────────────
+
+	it('voiceCommandApi.command sends POST', async () => {
+		await voiceCommandApi.command({ text: 'start focus session' });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/voice/command', { text: 'start focus session' });
+	});
+
+	it('voiceCommandApi.categories calls GET', async () => {
+		await voiceCommandApi.categories();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/voice/categories');
+	});
+
+	// ── orchestratorApi ────────────────────────────────────────────
+
+	it('orchestratorApi.start sends config via POST', async () => {
+		await orchestratorApi.start({ goal: 'relax' });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/orchestrator/start', { goal: 'relax' });
+	});
+
+	it('orchestratorApi.status calls GET', async () => {
+		await orchestratorApi.status();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/orchestrator/status');
+	});
+
+	it('orchestratorApi.abort calls POST', async () => {
+		await orchestratorApi.abort();
+		expect(api.post).toHaveBeenCalledWith('/api/v1/orchestrator/abort');
+	});
+
+	// ── coachApi ───────────────────────────────────────────────────
+
+	it('coachApi.start sends POST', async () => {
+		await coachApi.start({ user_id: 'u1' });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/coach/start', { user_id: 'u1' });
+	});
+
+	it('coachApi.message includes sessionId in path', async () => {
+		await coachApi.message('sess-1', 'What should I focus on?');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/coach/sess-1/message', { message: 'What should I focus on?' });
+	});
+
+	// ── knowledgeApi ───────────────────────────────────────────────
+
+	it('knowledgeApi.categories calls GET', async () => {
+		await knowledgeApi.categories();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/knowledge/categories');
+	});
+
+	it('knowledgeApi.search sends query via POST', async () => {
+		await knowledgeApi.search('entrainment');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/knowledge/search', { query: 'entrainment' });
+	});
+
+	// ── voiceaiApi ─────────────────────────────────────────────────
+
+	it('voiceaiApi.analyzeVoice sends userId and optional samples', async () => {
+		await voiceaiApi.analyzeVoice('u1', [0.1, 0.2]);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/voiceai/voice/analyze', {
+			user_id: 'u1', audio_samples: [0.1, 0.2]
+		});
+	});
+
+	it('voiceaiApi.voiceHistory unwraps history array', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ history: [{ mood: 'calm' }] });
+		const result = await voiceaiApi.voiceHistory('u1', 5);
+		expect(api.get).toHaveBeenCalledWith('/api/v1/voiceai/voice/history/u1?limit=5');
+		expect(result).toEqual([{ mood: 'calm' }]);
+	});
+
+	it('voiceaiApi.updateTwin sends state to specific user', async () => {
+		await voiceaiApi.updateTwin('u1', { stress: 0.8 });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/voiceai/twin/u1', { stress: 0.8 });
+	});
+
+	it('voiceaiApi.getTwin calls GET with userId', async () => {
+		await voiceaiApi.getTwin('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/voiceai/twin/u1');
+	});
+
+	// ── lazarusApi ─────────────────────────────────────────────────
+
+	it('lazarusApi.startSession sends target', async () => {
+		await lazarusApi.startSession('immune_boost');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/lazarus/sessions/start', { target: 'immune_boost' });
+	});
+
+	it('lazarusApi.update sends dt and biometric_coherence', async () => {
+		await lazarusApi.update(0.05, 0.7);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/lazarus/sessions/update', {
+			dt: 0.05, biometric_coherence: 0.7
+		});
+	});
+
+	it('lazarusApi.targets unwraps targets array', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ targets: ['stress_reduction', 'immune_boost'] });
+		const result = await lazarusApi.targets();
+		expect(result).toEqual(['stress_reduction', 'immune_boost']);
+	});
+
+	// ── vibranaApi ─────────────────────────────────────────────────
+
+	it('vibranaApi.sync sends audio_freq and coherence', async () => {
+		await vibranaApi.sync(40.0, 0.9);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/vibrana/sync', {
+			audio_freq: 40.0, coherence: 0.9
+		});
+	});
+
+	it('vibranaApi.modes unwraps modes array', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ modes: ['meditation', 'healing'] });
+		const result = await vibranaApi.modes();
+		expect(result).toEqual(['meditation', 'healing']);
+	});
+
+	// ── atlasApi ───────────────────────────────────────────────────
+
+	it('atlasApi.chakras unwraps chakras array', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ chakras: [{ name: 'Root' }] });
+		const result = await atlasApi.chakras();
+		expect(result).toEqual([{ name: 'Root' }]);
+	});
+
+	it('atlasApi.chakra passes id in path', async () => {
+		await atlasApi.chakra('heart');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/atlas/chakras/heart');
+	});
+
+	it('atlasApi.acupoints passes meridian as query param', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ acupoints: [{ point_id: 'LI-4' }] });
+		const result = await atlasApi.acupoints('LI');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/atlas/acupoints?meridian=LI');
+		expect(result).toEqual([{ point_id: 'LI-4' }]);
+	});
+
+	it('atlasApi.scpnMapping passes layer number in path', async () => {
+		await atlasApi.scpnMapping(7);
+		expect(api.get).toHaveBeenCalledWith('/api/v1/atlas/scpn-mapping/7');
+	});
+
+	// ── genusApi ───────────────────────────────────────────────────
+
+	it('genusApi.protocol calls GET', async () => {
+		await genusApi.protocol();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/genus/protocol');
+	});
+
+	it('genusApi.assessPre sends userId in POST', async () => {
+		await genusApi.assessPre('u1');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/genus/assess/pre', { user_id: 'u1' });
+	});
+
+	// ── dataApi ────────────────────────────────────────────────────
+
+	it('dataApi.userData passes userId in path', async () => {
+		await dataApi.userData('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/data/user/u1');
+	});
+
+	it('dataApi.consentGrant sends POST', async () => {
+		await dataApi.consentGrant({ user_id: 'u1', purpose: 'analytics' });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/data/consent/grant', { user_id: 'u1', purpose: 'analytics' });
+	});
+
+	// ── wellnessApi ────────────────────────────────────────────────
+
+	it('wellnessApi.record sends metric data', async () => {
+		await wellnessApi.record('u1', 'stress', 0.7);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/wellnessai/data/record', {
+			user_id: 'u1', metric: 'stress', value: 0.7, source: 'manual'
+		});
+	});
+
+	it('wellnessApi.dashboard passes userId in path', async () => {
+		await wellnessApi.dashboard('u1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/wellnessai/dashboard/u1');
+	});
+
+	// ── researchApi ────────────────────────────────────────────────
+
+	it('researchApi.studies calls GET', async () => {
+		await researchApi.studies();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/research/studies');
+	});
+
+	it('researchApi.dashboard calls GET', async () => {
+		await researchApi.dashboard();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/research/dashboard');
 	});
 });

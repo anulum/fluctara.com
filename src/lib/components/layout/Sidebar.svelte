@@ -85,6 +85,8 @@
 				{ href: '/app/therapy', label: 'Therapy', icon: '&#9770;', minTier: 'pro' },
 				{ href: '/app/clinical', label: 'Clinical', icon: '&#9769;', minTier: 'pro' },
 				{ href: '/app/sleep', label: 'Sleep', icon: '&#9790;', minTier: 'pro' },
+				{ href: '/app/lazarus', label: 'Lazarus', icon: '&#10016;', minTier: 'pro' },
+				{ href: '/app/atlas', label: 'Body Atlas', icon: '&#9775;', minTier: 'premium' },
 				{ href: '/app/reporting', label: 'Reports', icon: '&#9776;', minTier: 'pro' },
 				{ href: '/app/research', label: 'Research', icon: '&#9878;', minTier: 'pro' },
 				{ href: '/app/export', label: 'Export', icon: '&#8615;', minTier: 'pro' }
