@@ -1011,11 +1011,13 @@ export const genusApi = {
 };
 
 export const educationApi = {
-	courses: () => api.get<Record<string, unknown>[]>('/api/v1/education/courses'),
-	course: (courseId: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/education/courses/${courseId}`),
-	lessons: (courseId: string) =>
-		api.get<Record<string, unknown>[]>(`/api/v1/education/courses/${courseId}/lessons`),
+	lessons: () => api.get<Record<string, unknown>[]>('/api/v1/education/lessons'),
+	lesson: (lessonId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/education/lessons/${lessonId}`),
+	complete: (lessonId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/education/lessons/${lessonId}/complete`, {}),
 	progress: (userId: string) =>
-		api.get<Record<string, unknown>>(`/api/v1/education/progress/${userId}`)
+		api.get<Record<string, unknown>>(`/api/v1/education/progress/${userId}`),
+	next: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/education/next/${userId}`)
 };
