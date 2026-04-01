@@ -20,7 +20,11 @@ import type {
 	HealthResponse,
 	RecordingSample,
 	SessionRecording,
-	RecordingSummary
+	RecordingSummary,
+        ChaosParams, GenerativeParams,
+        BinauralChaosParams, GenerativeParams,
+        KnowledgeResult,
+        KnowledgeSyncResponse,
 } from '$lib/types/api';
 
 export const healthApi = {
@@ -91,14 +95,20 @@ export const sessionsApi = {
 };
 
 export const audioApi = {
-	binaural: (params: AudioParams) => fetchBlob('/api/v1/audio/binaural', params)
+	binaural: (params: AudioParams) => fetchBlob('/api/v1/audio/binaural', params),
+        chaos: (params: ChaosParams) => fetchBlob('/api/v1/audio/chaos', params),
+        binauralChaos: (params: BinauralChaosParams) => fetchBlob('/api/v1/audio/binaural/chaos', params),
+        isochronicChaos: (params: Record<string, unknown>) => fetchBlob('/api/v1/audio/isochronic/chaos', params),
+		generative: (params: GenerativeParams) => fetchBlob('/api/v1/audio/generative', params)
 };
 
 export const scpnApi = {
 	init: () => api.post<void>('/api/v1/scpn/init'),
 	step: (n: number) => api.post<SCPNState>('/api/v1/scpn/step', { n_steps: n }),
 	state: () => api.get<SCPNState>('/api/v1/scpn/state'),
-	audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio')
+        audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio'),
+        knowledgeSearch: (query: string) => api.get<KnowledgeResult>(`/api/v1/scpn/knowledge/search?query=${encodeURIComponent(query)}`),
+        knowledgeSync: (path?: string) => api.post<KnowledgeSyncResponse>('/api/v1/scpn/knowledge/sync', { path })
 };
 
 export const onboardingApi = {
@@ -1010,8 +1020,8 @@ export const vibranaApi = {
 		api.post<Record<string, unknown>>('/api/v1/vibrana/sync', { audio_freq: audioFreq, coherence }),
 	geometry: (pattern?: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/vibrana/geometry${pattern ? `?pattern=${pattern}` : ''}`),
-	state: () =>
-		api.get<Record<string, unknown>>('/api/v1/vibrana/state')
+        state: () => api.get<Record<string, unknown>>('/api/v1/vibrana/state'),
+        audio: (duration_s: number, sample_rate = 44100, bit_depth = 16) => fetchBlob('/api/v1/vibrana/audio', { duration_s, sample_rate, bit_depth }),
 };
 
 export const atlasApi = {

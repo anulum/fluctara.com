@@ -82,6 +82,31 @@ export interface AudioParams {
 	amplitude?: number;
 }
 
+export interface GenerativeParams {
+	model_path?: string;
+	latent_dim?: number;
+	carrier_hz: number;
+	beat_hz: number;
+	duration_s: number;
+	sample_rate?: number;
+	bit_depth?: 16 | 24 | 32;
+}
+
+export interface ChaosParams {
+	attractor_type: string;
+	dt: number;
+	initial_state?: [number, number, number];
+	duration_s: number;
+	sample_rate?: number;
+	bit_depth?: 16 | 24 | 32;
+}
+
+export interface BinauralChaosParams extends AudioParams {
+	chaos_type: string;
+	chaos_intensity: number;
+	bit_depth?: 16 | 24 | 32;
+}
+
 export interface SCPNState {
 	theta: number[];
 	r_global: number;
@@ -94,6 +119,16 @@ export interface SCPNAudioMapping {
 	intensity: number;
 	spatial_angle: number;
 	theurgic_mode: boolean;
+}
+
+export interface KnowledgeResult {
+	query: string;
+	result: string | null;
+}
+
+export interface KnowledgeSyncResponse {
+	status: string;
+	parameters_loaded: number;
 }
 
 export interface HealthResponse {

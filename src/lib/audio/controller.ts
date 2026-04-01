@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Audio Controller
+// Fluctara — Audio Controller (WASM + Fetch fallback)
 let ctx: AudioContext | null = null;
 let source: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
@@ -15,90 +15,161 @@ let pauseOffset = 0;
 let startTime = 0;
 let volume = 0.8;
 
+// WASM Engine State
+let wasmEngine: any = null;
+let wasmInitPromise: Promise<void> | null = null;
+
 function ensureContext(): AudioContext {
-	if (!ctx) ctx = new AudioContext();
-	return ctx;
+        if (!ctx) ctx = new AudioContext();
+        return ctx;
 }
 
 export const audioController = {
-	async playWav(blob: Blob) {
-		const ac = ensureContext();
-		if (ac.state === 'suspended') await ac.resume();
+        async initWasm() {
+                if (wasmInitPromise) return wasmInitPromise;
+                wasmInitPromise = (async () => {
+                        try {
+                                // @ts-ignore
+                                const module = await import(/* @vite-ignore */ '/wasm/fluctara_wasm.js');
+                                await module.default('/wasm/fluctara_wasm_bg.wasm');
+                                const ac = ensureContext();
+                                wasmEngine = new module.WasmAudioEngine(ac.sampleRate);
+                                console.log('[Fluctara] WASM Audio Engine initialized. True Phase-Locked Stimulation Ready.');
+                        } catch (e) {
+                                console.error('[Fluctara] Failed to initialize WASM audio engine. Falling back to API.', e);
+                        }
+                })();
+                return wasmInitPromise;
+        },
 
-		const buf = await ac.decodeAudioData(await blob.arrayBuffer());
-		currentBuffer = buf;
-		this.stop();
+        async playWav(blob: Blob) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
 
-		gainNode = ac.createGain();
-		gainNode.gain.value = volume;
+                const buf = await ac.decodeAudioData(await blob.arrayBuffer());
+                this._playAudioBuffer(ac, buf);
+        },
 
-		analyserNode = ac.createAnalyser();
-		analyserNode.fftSize = 2048;
+        async playWasmBinaural(carrier_hz: number, beat_hz: number, amplitude: number, duration_s: number) {
+                await this.initWasm();
+                if (!wasmEngine) {
+                        throw new Error('WASM engine not available');
+                }
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
 
-		gainNode.connect(analyserNode);
-		analyserNode.connect(ac.destination);
+                const numSamples = Math.floor(ac.sampleRate * duration_s);
+                
+                // Rust generate_binaural returns interleaved f32 array (L, R, L, R...)
+                const f32Array = wasmEngine.generate_binaural(carrier_hz, beat_hz, amplitude, numSamples);
+                
+                const buf = ac.createBuffer(2, numSamples, ac.sampleRate);
+                const left = buf.getChannelData(0);
+                const right = buf.getChannelData(1);
+                
+                for (let i = 0; i < numSamples; i++) {
+                        left[i] = f32Array[i * 2];
+                        right[i] = f32Array[i * 2 + 1];
+                }
+                this._playAudioBuffer(ac, buf);
+        },
 
-		source = ac.createBufferSource();
-		source.buffer = buf;
-		source.loop = true;
-		source.connect(gainNode);
-		source.start(0, pauseOffset);
-		startTime = ac.currentTime - pauseOffset;
-		playing = true;
-	},
+        async playWasmIsochronic(carrier_hz: number, pulse_hz: number, amplitude: number, duty_cycle: number, duration_s: number) {
+                await this.initWasm();
+                if (!wasmEngine) {
+                        throw new Error('WASM engine not available');
+                }
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
 
-	pause() {
-		if (!playing || !ctx || !source) return;
-		pauseOffset = (ctx.currentTime - startTime) % (currentBuffer?.duration ?? 1);
-		source.stop();
-		source.disconnect();
-		source = null;
-		playing = false;
-	},
+                const numSamples = Math.floor(ac.sampleRate * duration_s);
+                const f32Array = wasmEngine.generate_isochronic(carrier_hz, pulse_hz, amplitude, duty_cycle, numSamples);
+                
+                const buf = ac.createBuffer(1, numSamples, ac.sampleRate);
+                const channel = buf.getChannelData(0);
+                channel.set(f32Array);
+                
+                this._playAudioBuffer(ac, buf);
+        },
 
-	resume(blob: Blob) {
-		if (playing) return;
-		this.playWav(blob);
-	},
+        _playAudioBuffer(ac: AudioContext, buf: AudioBuffer) {
+                currentBuffer = buf;
+                this.stop();
 
-	stop() {
-		if (source) {
-			try { source.stop(); } catch { /* already stopped */ }
-			source.disconnect();
-			source = null;
-		}
-		if (analyserNode) {
-			analyserNode.disconnect();
-			analyserNode = null;
-		}
-		playing = false;
-		pauseOffset = 0;
-		currentBuffer = null;
-	},
+                gainNode = ac.createGain();
+                gainNode.gain.value = volume;
 
-	setVolume(v: number) {
-		volume = Math.max(0, Math.min(1, v));
-		if (gainNode) gainNode.gain.value = volume;
-	},
+                analyserNode = ac.createAnalyser();
+                analyserNode.fftSize = 2048;
 
-	getWaveformData(): Float32Array | null {
-		if (!analyserNode) return null;
-		const data = new Float32Array(analyserNode.fftSize);
-		analyserNode.getFloatTimeDomainData(data);
-		return data;
-	},
+                gainNode.connect(analyserNode);
+                analyserNode.connect(ac.destination);
 
-	getFrequencyData(): Uint8Array | null {
-		if (!analyserNode) return null;
-		const data = new Uint8Array(analyserNode.frequencyBinCount);
-		analyserNode.getByteFrequencyData(data);
-		return data;
-	},
+                source = ac.createBufferSource();
+                source.buffer = buf;
+                source.loop = true;
+                source.connect(gainNode);
+                source.start(0, pauseOffset);
+                startTime = ac.currentTime - pauseOffset;
+                playing = true;
+        },
 
-	get isPlaying() { return playing; },
-	get volume() { return volume; },
-	get currentTime() {
-		if (!playing || !ctx) return pauseOffset;
-		return ctx.currentTime - startTime;
-	}
+        pause() {
+                if (!playing || !ctx || !source) return;
+                pauseOffset = (ctx.currentTime - startTime) % (currentBuffer?.duration ?? 1);
+                source.stop();
+                source.disconnect();
+                source = null;
+                playing = false;
+        },
+
+        resume(blob: Blob) {
+                if (playing) return;
+                if (currentBuffer && ctx) {
+                    this._playAudioBuffer(ctx, currentBuffer);
+                } else {
+                    this.playWav(blob);
+                }
+        },
+
+        stop() {
+                if (source) {
+                        try { source.stop(); } catch { /* already stopped */ }
+                        source.disconnect();
+                        source = null;
+                }
+                if (analyserNode) {
+                        analyserNode.disconnect();
+                        analyserNode = null;
+                }
+                playing = false;
+                pauseOffset = 0;
+                currentBuffer = null;
+        },
+
+        setVolume(v: number) {
+                volume = Math.max(0, Math.min(1, v));
+                if (gainNode) gainNode.gain.value = volume;
+        },
+
+        getWaveformData(): Float32Array | null {
+                if (!analyserNode) return null;
+                const data = new Float32Array(analyserNode.fftSize);
+                analyserNode.getFloatTimeDomainData(data);
+                return data;
+        },
+
+        getFrequencyData(): Uint8Array | null {
+                if (!analyserNode) return null;
+                const data = new Uint8Array(analyserNode.frequencyBinCount);
+                analyserNode.getByteFrequencyData(data);
+                return data;
+        },
+
+        get isPlaying() { return playing; },
+        get volume() { return volume; },
+        get currentTime() {
+                if (!playing || !ctx) return pauseOffset;
+                return ctx.currentTime - startTime;
+        }
 };

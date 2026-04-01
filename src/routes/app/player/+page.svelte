@@ -690,6 +690,32 @@
 	.elapsed-label { font-size: 0.75rem; font-family: monospace; color: var(--text-muted); margin: 0; }
 
 	.active { display: flex; flex-direction: column; gap: 1rem; }
+        .controls-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr 1fr;
+                gap: 0.75rem;
+        }
+        .control-panel {
+                padding: 0.75rem;
+                display: flex;
+                flex-direction: column;
+                gap: 0.5rem;
+        }
+        .slider-row {
+                display: flex;
+                align-items: center;
+                gap: 0.75rem;
+        }
+        .slider-row input { flex: 1; accent-color: var(--accent-cyan); }
+        .mode-select {
+                background: var(--bg-card);
+                border: 1px solid var(--border);
+                color: var(--text-primary);
+                border-radius: var(--radius-sm);
+                padding: 0.25rem;
+                font-size: 0.8125rem;
+        }
+
 
 	.session-header { display: flex; justify-content: space-between; align-items: flex-start; }
 	.session-header h2 { margin: 0; font-size: 1.25rem; }
