@@ -15,7 +15,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { audioController } from '$lib/audio/controller';
 	import { startSession, pauseSession, resumeSession, stopSession } from '$lib/player/session-controller.svelte';
-	import { voiceCommandApi, orchestratorApi, sessionsApi, biometricsApi } from '$lib/api/endpoints';
+	import { voiceCommandApi, orchestratorApi, sessionsApi, biometricsApi, audioApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { RecordingSample, SessionRecording } from '$lib/types/api';
 	import ProtocolPicker from '$lib/components/player/ProtocolPicker.svelte';
@@ -86,7 +86,6 @@
 		} catch { addToast('Failed to stop orchestration', 'error'); }
 	}
 
-	
 	async function onSelect(p: Protocol) {
 		loadingStart = Date.now();
 		loadingElapsed = 0;
@@ -113,13 +112,10 @@
 		} catch (e) {
 			console.error('Session start failed', e);
 			addToast('Failed to start session', 'error');
-		}
-	}
-, 200);
-		startSession(p).finally(() => {
+		} finally {
 			if (loadingTimer) { clearInterval(loadingTimer); loadingTimer = null; }
 			startVisualisation();
-		});
+		}
 	}
 
 	function onReset() {
@@ -487,41 +483,11 @@
 			<TransportBar onpause={pauseSession} onresume={resumeSession} onstop={stopSession} />
 
 			<!-- Volume -->
-			
-			<div class="controls-grid">
-				<Card>
-					<div class="control-panel">
-						<span class="viz-label">Soundscape Mode</span>
-						<select bind:value={soundscapeMode} class="mode-select">
-							<option value="synthetic">Synthetic Tones</option>
-							<option value="generative">AI Generative</option>
-						</select>
-					</div>
-				</Card>
-				<Card>
-					<div class="control-panel">
-						<span class="viz-label">Chaos Modulation</span>
-						<div class="slider-row">
-							<input type="range" min="0" max="1" step="0.01" bind:value={chaosIntensity} />
-							<span class="vol-pct">{Math.round(chaosIntensity * 100)}%</span>
-						</div>
-					</div>
-				</Card>
-				<Card>
-					<div class="control-panel">
-						<span class="viz-label">VIBRANA Mode</span>
-						<select bind:value={vibranaMode} class="mode-select">
-							<option value="theurgic">Theurgic</option>
-							<option value="healing">Healing</option>
-							<option value="meditation">Meditation</option>
-							<option value="cosmic">Cosmic</option>
-							<option value="focus">Focus</option>
-							<option value="creativity">Creativity</option>
-						</select>
-					</div>
-				</Card>
+			<div class="volume-row">
+				<label for="vol">Volume</label>
+				<input id="vol" type="range" min="0" max="1" step="0.01" value={vol} oninput={onVolChange} />
+				<span class="vol-pct">{Math.round(vol * 100)}%</span>
 			</div>
-
 
 			<!-- Progress -->
 			<div class="progress-wrap">
@@ -747,31 +713,11 @@
 	.elapsed-label { font-size: 0.75rem; font-family: monospace; color: var(--text-muted); margin: 0; }
 
 	.active { display: flex; flex-direction: column; gap: 1rem; }
-        .controls-grid {
-                display: grid;
-                grid-template-columns: 1fr 1fr 1fr;
-                gap: 0.75rem;
-        }
-        .control-panel {
-                padding: 0.75rem;
-                display: flex;
-                flex-direction: column;
-                gap: 0.5rem;
-        }
-        .slider-row {
-                display: flex;
-                align-items: center;
-                gap: 0.75rem;
-        }
-        .slider-row input { flex: 1; accent-color: var(--accent-cyan); }
-        .mode-select {
-                background: var(--bg-card);
-                border: 1px solid var(--border);
-                color: var(--text-primary);
-                border-radius: var(--radius-sm);
-                padding: 0.25rem;
-                font-size: 0.8125rem;
-        }
+	.controls-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+	.control-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.slider-row { display: flex; align-items: center; gap: 0.75rem; }
+	.slider-row input { flex: 1; accent-color: var(--accent-cyan); }
+	.mode-select { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); border-radius: var(--radius-sm); padding: 0.25rem; font-size: 0.8125rem; }
 
 
 	.session-header { display: flex; justify-content: space-between; align-items: flex-start; }

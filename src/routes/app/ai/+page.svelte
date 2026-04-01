@@ -12,6 +12,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { advancedAiApi, coachApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { biofeedback } from '$lib/stores/biofeedback.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
