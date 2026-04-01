@@ -35,6 +35,9 @@
 	let spectrumCanvas: HTMLCanvasElement;
 	let animFrame: number | null = null;
 	let vol = $state(0.8);
+	let chaosIntensity = $state(0.0);
+	let vibranaMode = $state('meditation');
+	let soundscapeMode = $state('synthetic');
 
 	// Voice commands
 	let voiceHistory = $state<Record<string, unknown>[]>([]);
@@ -83,12 +86,36 @@
 		} catch { addToast('Failed to stop orchestration', 'error'); }
 	}
 
-	function onSelect(p: Protocol) {
+	
+	async function onSelect(p: Protocol) {
 		loadingStart = Date.now();
 		loadingElapsed = 0;
 		loadingTimer = setInterval(() => {
 			loadingElapsed = Math.round((Date.now() - loadingStart) / 1000);
 		}, 200);
+
+		try {
+			if (soundscapeMode === 'generative') {
+				session.reset();
+				session.protocol = p;
+				session.playbackState = 'loading';
+				const beatHz = p.category === 'delta' ? 2 : p.category === 'theta' ? 6 : 10;
+				const blob = await audioApi.generative({
+					carrier_hz: 400,
+					beat_hz: beatHz,
+					duration_s: 10
+				});
+				await audioController.playWav(blob);
+				session.playbackState = 'playing';
+			} else {
+				await startSession(p);
+			}
+		} catch (e) {
+			console.error('Session start failed', e);
+			addToast('Failed to start session', 'error');
+		}
+	}
+, 200);
 		startSession(p).finally(() => {
 			if (loadingTimer) { clearInterval(loadingTimer); loadingTimer = null; }
 			startVisualisation();
@@ -460,11 +487,41 @@
 			<TransportBar onpause={pauseSession} onresume={resumeSession} onstop={stopSession} />
 
 			<!-- Volume -->
-			<div class="volume-row">
-				<label for="vol">Volume</label>
-				<input id="vol" type="range" min="0" max="1" step="0.01" value={vol} oninput={onVolChange} />
-				<span class="vol-pct">{Math.round(vol * 100)}%</span>
+			
+			<div class="controls-grid">
+				<Card>
+					<div class="control-panel">
+						<span class="viz-label">Soundscape Mode</span>
+						<select bind:value={soundscapeMode} class="mode-select">
+							<option value="synthetic">Synthetic Tones</option>
+							<option value="generative">AI Generative</option>
+						</select>
+					</div>
+				</Card>
+				<Card>
+					<div class="control-panel">
+						<span class="viz-label">Chaos Modulation</span>
+						<div class="slider-row">
+							<input type="range" min="0" max="1" step="0.01" bind:value={chaosIntensity} />
+							<span class="vol-pct">{Math.round(chaosIntensity * 100)}%</span>
+						</div>
+					</div>
+				</Card>
+				<Card>
+					<div class="control-panel">
+						<span class="viz-label">VIBRANA Mode</span>
+						<select bind:value={vibranaMode} class="mode-select">
+							<option value="theurgic">Theurgic</option>
+							<option value="healing">Healing</option>
+							<option value="meditation">Meditation</option>
+							<option value="cosmic">Cosmic</option>
+							<option value="focus">Focus</option>
+							<option value="creativity">Creativity</option>
+						</select>
+					</div>
+				</Card>
 			</div>
+
 
 			<!-- Progress -->
 			<div class="progress-wrap">

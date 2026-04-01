@@ -6,25 +6,31 @@
 // Fluctara — API Endpoints
 import { api, fetchBlob } from './client';
 import type {
-	AuthTokens,
-	User,
-	Protocol,
-	BrainwaveBand,
-	Session,
-	EVSSnapshot,
-	EVSSessionSummary,
-	EntrainmentSnapshot,
 	AudioParams,
-	SCPNState,
-	SCPNAudioMapping,
+	AuthTokens,
+	BinauralChaosParams,
+	BrainwaveBand,
+	ChaosParams,
+	EVSSessionSummary,
+	EVSSnapshot,
+	EntrainmentSnapshot,
+	FederatedResponse,
+	GenerativeParams,
+	HapticPatternResponse,
 	HealthResponse,
+	KnowledgeResult,
+	KnowledgeSyncResponse,
+	LocalUpdate,
+	NodeMappingResponse,
+	Protocol,
 	RecordingSample,
-	SessionRecording,
 	RecordingSummary,
-        ChaosParams, GenerativeParams,
-        BinauralChaosParams, GenerativeParams,
-        KnowledgeResult,
-        KnowledgeSyncResponse, XRMappingResponse, NodeMappingResponse, LocalUpdate, FederatedResponse, HapticPatternResponse,
+	SCPNAudioMapping,
+	SCPNState,
+	Session,
+	SessionRecording,
+	User,
+	XRMappingResponse
 } from '$lib/types/api';
 
 export const healthApi = {
@@ -94,16 +100,18 @@ export const sessionsApi = {
 		api.delete<{ samples_deleted: number }>(`/api/v1/sessions/${id}/recording`)
 };
 
+
+
 export const audioApi = {
 	binaural: (params: AudioParams) => fetchBlob('/api/v1/audio/binaural', params),
-        chaos: (params: ChaosParams) => fetchBlob('/api/v1/audio/chaos', params),
-        binauralChaos: (params: BinauralChaosParams) => fetchBlob('/api/v1/audio/binaural/chaos', params),
-        isochronicChaos: (params: Record<string, unknown>) => fetchBlob('/api/v1/audio/isochronic/chaos', params),
-		generative: (params: GenerativeParams) => fetchBlob('/api/v1/audio/generative', params)
+	chaos: (params: ChaosParams) => fetchBlob('/api/v1/audio/chaos', params),
+	binauralChaos: (params: BinauralChaosParams) => fetchBlob('/api/v1/audio/binaural/chaos', params),
+	isochronicChaos: (params: Record<string, unknown>) => fetchBlob('/api/v1/audio/isochronic/chaos', params),
+	generative: (params: GenerativeParams) => fetchBlob('/api/v1/audio/generative', params)
 };
 
 export const scpnApi = {
-	init: () => api.post<void>('/api/v1/scpn/init'),
+	init: (mode = 'standard', num_nodes = 16) => api.post<void>('/api/v1/scpn/init', { mode, num_nodes }),
 	step: (n: number) => api.post<SCPNState>('/api/v1/scpn/step', { n_steps: n }),
 	state: () => api.get<SCPNState>('/api/v1/scpn/state'),
         audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio'),
@@ -571,6 +579,8 @@ export const clinicalApi = {
 };
 
 export const webxrApi = {
+        mapping: (radius = 2.0, pattern = 'metatron') => api.post<XRMappingResponse>('/api/v1/webxr/mapping', { radius, pattern }),
+        status: () => api.get<{ webxr_supported: boolean }>('/api/v1/webxr/status'),
 	environments: () =>
 		api.get<Record<string, unknown>[]>('/api/v1/webxr/environments'),
 	environment: (envId: string) =>

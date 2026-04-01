@@ -21,13 +21,18 @@
 	let running = $state(false);
 	let initialized = $state(false);
 	let error = $state('');
+	let simMode = $state('standard');
+	let searchQuery = $state('');
+	let searchResult = $state<string | null>(null);
+	let syncing = $state(false);
 	let canvas: HTMLCanvasElement;
 	let interval: ReturnType<typeof setInterval> | null = null;
 
 	async function initialize() {
 		error = '';
 		try {
-			await scpnApi.init();
+			const nodes = simMode === 'stochastic' ? 500 : 16;
+			await scpnApi.init(simMode, nodes);
 			scpnState = await scpnApi.state();
 			audioMap = await scpnApi.audio();
 			initialized = true;
@@ -135,6 +140,24 @@
 		ctx.fillText(`step ${scpnState.step_count}`, cx, cy + 12);
 	}
 
+	
+	async function searchKnowledge() {
+		if (!searchQuery) return;
+		try {
+			const res = await scpnApi.knowledgeSearch(searchQuery);
+			searchResult = res.result;
+		} catch { searchResult = 'Search failed'; }
+	}
+
+	async function syncCatalogue() {
+		syncing = true;
+		try {
+			const res = await scpnApi.knowledgeSync();
+			addToast(`Synced ${res.parameters_loaded} parameters`, 'success');
+		} catch { addToast('Sync failed', 'error'); }
+		syncing = false;
+	}
+
 	onMount(initialize);
 	onDestroy(stopRunning);
 </script>
@@ -163,6 +186,10 @@
 				<div class="viz-panel">
 					<canvas bind:this={canvas} class="ring-canvas" aria-label="SCPN oscillator ring"></canvas>
 					<div class="controls">
+						<select bind:value={simMode} onchange={initialize} class="mode-select" style="margin-right: 1rem;">
+							<option value="standard">Standard (16-Layer FP64)</option>
+							<option value="stochastic">Massive Swarm (500-Node SC)</option>
+						</select>
 						{#if running}
 							<Button variant="secondary" onclick={stopRunning}>Pause</Button>
 						{:else}

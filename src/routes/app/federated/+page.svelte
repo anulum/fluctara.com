@@ -72,7 +72,7 @@
 							<div class="status-rows">
 								<div class="status-row">
 									<span class="label">Algorithm</span>
-									<Badge variant="outline">{status.algorithm}</Badge>
+									<Badge variant="default">{status.algorithm}</Badge>
 								</div>
 								<div class="status-row">
 									<span class="label">Privacy Layer</span>
