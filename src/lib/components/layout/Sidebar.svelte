@@ -69,6 +69,8 @@
 			title: 'Entrainment',
 			minTier: 'premium',
 			links: [
+				{ href: '/app/vibrana', label: 'VIBRANA', icon: '&#9783;', minTier: 'premium' },
+				{ href: '/app/somatic', label: 'Somatic', icon: '&#10032;', minTier: 'premium' },
 				{ href: '/app/cymatics', label: 'Cymatics', icon: '&#10026;', minTier: 'premium' },
 				{ href: '/app/crossmodal', label: 'Cross-Modal', icon: '&#9783;', minTier: 'pro' },
 				{ href: '/app/cosmic', label: 'Cosmic', icon: '&#9788;', minTier: 'pro' },

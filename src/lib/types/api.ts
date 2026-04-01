@@ -134,6 +134,23 @@ export interface XRNode {
 	frequency_hz: number;
 }
 
+export interface SomaticNode {
+	id: string;
+	index: number;
+	label: string;
+	intensity: number;
+}
+
+export interface HapticPatternResponse {
+	pattern: string;
+	signal_length: number;
+	sample_rate: number;
+}
+
+export interface NodeMappingResponse {
+	nodes: SomaticNode[];
+}
+
 export interface XRMappingResponse {
 	pattern: string;
 	nodes: XRNode[];

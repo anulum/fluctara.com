@@ -24,7 +24,7 @@ import type {
         ChaosParams, GenerativeParams,
         BinauralChaosParams, GenerativeParams,
         KnowledgeResult,
-        KnowledgeSyncResponse, XRMappingResponse,
+        KnowledgeSyncResponse, XRMappingResponse, NodeMappingResponse, HapticPatternResponse,
 } from '$lib/types/api';
 
 export const healthApi = {
@@ -1066,4 +1066,11 @@ export const educationApi = {
 		api.get<Record<string, unknown>>(`/api/v1/education/progress/${userId}`),
 	next: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/education/next/${userId}`)
+};
+
+export const somaticApi = {
+	pattern: (pattern: string, frequency_hz: number, intensity: number, duration_s = 5.0) => 
+		api.post<HapticPatternResponse>('/api/v1/somatic/pattern', { pattern, frequency_hz, intensity, duration_s }),
+	mapping: (frequencies: number[]) => api.post<NodeMappingResponse>('/api/v1/somatic/mapping', { frequencies }),
+	status: () => api.get<{ supported_devices: string[], channels: number }>('/api/v1/somatic/status')
 };
