@@ -24,7 +24,7 @@ import type {
         ChaosParams, GenerativeParams,
         BinauralChaosParams, GenerativeParams,
         KnowledgeResult,
-        KnowledgeSyncResponse,
+        KnowledgeSyncResponse, XRMappingResponse,
 } from '$lib/types/api';
 
 export const healthApi = {

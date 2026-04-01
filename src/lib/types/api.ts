@@ -126,6 +126,19 @@ export interface KnowledgeResult {
 	result: string | null;
 }
 
+export interface XRNode {
+	id: string;
+	azimuth: number;
+	elevation: number;
+	distance: number;
+	frequency_hz: number;
+}
+
+export interface XRMappingResponse {
+	pattern: string;
+	nodes: XRNode[];
+}
+
 export interface KnowledgeSyncResponse {
 	status: string;
 	parameters_loaded: number;
