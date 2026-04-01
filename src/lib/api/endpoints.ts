@@ -24,7 +24,7 @@ import type {
         ChaosParams, GenerativeParams,
         BinauralChaosParams, GenerativeParams,
         KnowledgeResult,
-        KnowledgeSyncResponse, XRMappingResponse, NodeMappingResponse, HapticPatternResponse,
+        KnowledgeSyncResponse, XRMappingResponse, NodeMappingResponse, LocalUpdate, FederatedResponse, HapticPatternResponse,
 } from '$lib/types/api';
 
 export const healthApi = {
@@ -1073,4 +1073,9 @@ export const somaticApi = {
 		api.post<HapticPatternResponse>('/api/v1/somatic/pattern', { pattern, frequency_hz, intensity, duration_s }),
 	mapping: (frequencies: number[]) => api.post<NodeMappingResponse>('/api/v1/somatic/mapping', { frequencies }),
 	status: () => api.get<{ supported_devices: string[], channels: number }>('/api/v1/somatic/status')
+};
+
+export const federatedApi = {
+	aggregate: (updates: LocalUpdate[], epsilon = 1.0) => api.post<FederatedResponse>('/api/v1/federated/aggregate', { updates, epsilon }),
+	status: () => api.get<{ algorithm: string, privacy: string, active_nodes: number }>('/api/v1/federated/status')
 };

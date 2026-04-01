@@ -134,6 +134,18 @@ export interface XRNode {
 	frequency_hz: number;
 }
 
+export interface LocalUpdate {
+	protocol_id: string;
+	parameters: Record<string, number>;
+	evs_score: number;
+}
+
+export interface FederatedResponse {
+	protocol_id: string;
+	parameters: Record<string, number>;
+	avg_evs: number;
+}
+
 export interface SomaticNode {
 	id: string;
 	index: number;
