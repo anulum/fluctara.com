@@ -26,23 +26,62 @@ src/
 │   ├── +page.svelte           # Landing page (public)
 │   ├── login/                 # Login page
 │   ├── register/              # Registration page
-│   └── app/                   # Authenticated app shell
+│   └── app/                   # Authenticated app shell (49 routes)
 │       ├── +layout.svelte     # Auth guard + AppShell
 │       ├── +page.svelte       # Dashboard
-│       ├── onboarding/        # 4-step onboarding wizard
-│       ├── calibration/       # EVS baseline calibration
-│       ├── player/            # Session player (WebSocket + WebAudio)
-│       ├── sessions/          # Session list + [id] detail with EVS timeline
-│       ├── protocols/         # Protocol browser with search + category filter
+│       ├── ai/                # AI Coach (biometric context)
 │       ├── analytics/         # Analytics dashboard with Canvas charts
-│       ├── biometrics/        # Live biometric dashboard (HRV, EEG bands)
-│       ├── scpn/              # SCPN 16-layer oscillator visualization
+│       ├── atlas/             # Body Atlas
 │       ├── billing/           # Subscription plans + membership API
-│       └── settings/          # API URL + audio device config
+│       ├── biofeedback/       # Biofeedback dashboard
+│       ├── biometrics/        # Live biometric dashboard (HRV, EEG bands)
+│       ├── calibration/       # EVS baseline calibration
+│       ├── cgm/               # Glucose monitoring (Dexcom, Libre)
+│       ├── cgp/               # Cosmogram planetary positions
+│       ├── clinical/          # Clinical outcome tracking
+│       ├── closedloop-dashboard/ # Closed-loop control dashboard
+│       ├── community/         # Community hub
+│       ├── cosmic/            # Cosmic entrainment
+│       ├── crossmodal/        # Cross-modal entrainment
+│       ├── cymatics/          # Cymatics visualisation
+│       ├── devices/           # Device management
+│       ├── discoveries/       # Discovery engine
+│       ├── education/         # Learning resources
+│       ├── evs-dashboard/     # EVS standalone dashboard
+│       ├── export/            # Data export
+│       ├── federated/         # Global Evolution (federated learning)
+│       ├── fnirs/             # fNIRS dashboard
+│       ├── gamification/      # XP, achievements, streaks
+│       ├── group/             # Group sessions
+│       ├── immersive/         # Immersive entrainment
+│       ├── lazarus/           # Lazarus healing engine
+│       ├── marketplace-browse/ # Plugin marketplace
+│       ├── onboarding/        # 4-step onboarding wizard
+│       ├── personalization/   # Personalisation engine
+│       ├── player/            # Session player (WebSocket + WebAudio)
+│       ├── predictive/        # Predictive analytics
+│       ├── presets/           # Preset management
+│       ├── protocolgen/       # Protocol generator
+│       ├── protocols/         # Protocol browser with search + category filter
+│       ├── reporting/         # Clinical reports
+│       ├── research/          # Research framework
+│       ├── scpn/              # SCPN 16-layer oscillator + Massive Swarm SC
+│       ├── sessions/          # Session list + [id] detail with EVS timeline
+│       ├── settings/          # API URL + audio device config
+│       ├── sleep/             # Sleep analysis
+│       ├── somatic/           # Somatic routing & haptic control
+│       ├── spaceweather/      # Space weather dashboard
+│       ├── ssgf/              # SSGF spectral sampling
+│       ├── temporal/          # Temporal analysis
+│       ├── therapy/           # Therapy frameworks
+│       ├── vibrana/           # VIBRANA sacred geometry
+│       ├── voice/             # Voice AI
+│       ├── wellness/          # Wellness AI
+│       └── xr/                # WebXR 3D mapping
 ├── lib/
 │   ├── api/
 │   │   ├── client.ts          # Generic HTTP client (Bearer auth)
-│   │   ├── endpoints.ts       # Typed API facade (11 groups)
+│   │   ├── endpoints.ts       # Typed API facade (60 endpoint groups)
 │   │   └── ws.ts              # WebSocket channel (auto-reconnect)
 │   ├── stores/
 │   │   ├── auth.svelte.ts     # Auth state (token + user, localStorage)
@@ -58,12 +97,16 @@ src/
 │   │   ├── layout/            # AppShell, Header, Nav, Sidebar
 │   │   ├── ui/                # Button, Card, Input, Badge, Spinner, Toast
 │   │   ├── auth/              # LoginForm, RegisterForm
-│   │   ├── dashboard/         # StatCard, RecentSessions, QuickStart
-│   │   ├── player/            # ProtocolPicker, TransportBar, WaveformCanvas,
-│   │   │                      # PhaseIndicator, EVSGauge, SessionSummary
-│   │   ├── sessions/          # SessionTable, SessionRow, EVSBadge
+│   │   ├── billing/           # Plan cards, payment forms
 │   │   ├── biometrics/        # MetricTile, BandChart
 │   │   ├── charts/            # LineChart, BarChart, CGPWheel
+│   │   ├── dashboard/         # StatCard, RecentSessions, QuickStart
+│   │   ├── group/             # Group session components
+│   │   ├── onboarding/        # Wizard steps, progress indicator
+│   │   ├── player/            # ProtocolPicker, TransportBar, WaveformCanvas,
+│   │   │                      # PhaseIndicator, EVSGauge, SessionSummary
+│   │   ├── readiness/         # Readiness assessment components
+│   │   ├── sessions/          # SessionTable, SessionRow, EVSBadge
 │   │   └── settings/          # ApiUrlField, AudioOutputPicker
 │   ├── audio/
 │   │   └── controller.ts      # WebAudio API wrapper (play, pause, volume)
@@ -96,17 +139,60 @@ All stores use Svelte 5 reactive primitives (`$state`, `$derived`, `$effect`):
 
 **WebSocket:** `WsChannel` class with auto-reconnect (exponential backoff 1s → 16s), handler-based message routing.
 
-**Endpoint Groups (11):**
-- `healthApi` — Server health check
-- `authApi` — Register, login, me, updatePreferences
-- `entrainmentApi` — Protocol lifecycle (start, tick, pause, resume, stop)
-- `evsApi` — EVS baseline + scoring
-- `sessionsApi` — Session CRUD
-- `audioApi` — Binaural audio blob generation
-- `scpnApi` — SCPN simulation (init, step, state, audio mapping)
-- `onboardingApi` — Goals, contraindications, experience levels, process
-- `membershipApi` — Tiers, limits, feature gates
-- `biometricsApi` — HRV add/analyze, EEG band powers, peak frequency
+**Endpoint Groups (60):**
+
+| Group | Purpose |
+|-------|---------|
+| `healthApi` | Server health check |
+| `authApi` | Register, login, me, updatePreferences |
+| `entrainmentApi` | Protocol lifecycle (start, tick, pause, resume, stop) |
+| `evsApi`, `evsStandaloneApi` | EVS baseline, scoring, standalone dashboard |
+| `sessionsApi` | Session CRUD |
+| `audioApi` | Binaural audio blob generation |
+| `scpnApi` | SCPN simulation (init, step, state, audio mapping) |
+| `onboardingApi` | Goals, contraindications, experience levels |
+| `membershipApi`, `billingApi` | Tiers, limits, feature gates, payments |
+| `biometricsApi` | HRV add/analyze, EEG band powers, peak frequency |
+| `analyticsApi` | Session metrics, trends, insights |
+| `intelligenceApi` | Recommendations, optimiser, coach |
+| `advancedAiApi`, `coachApi` | Biorhythm prediction, AI coaching |
+| `devicesApi` | Device catalogue, connection management |
+| `protocolsApi`, `protocolGenApi` | Protocol CRUD, dynamic generation |
+| `clinicalApi` | PHQ-9, GAD-7, ISI outcomes, FHIR R4 |
+| `sleepApi` | Sleep stage analysis |
+| `therapyApi` | CBT, ACT, DBT, MI, MBCT, SF frameworks |
+| `communityApi`, `gamificationApi` | Social, challenges, XP, leaderboards |
+| `marketplaceApi` | Plugins, reviews, collections |
+| `researchApi` | Studies, protocols, data collection |
+| `privacyApi` | GDPR/HIPAA consent, anonymisation |
+| `closedLoopApi` | Closed-loop control dashboard |
+| `cymaticsApi` | Cymatics visualisation |
+| `ssgfApi` | Spectral sampling gradient field |
+| `fnirsApi` | fNIRS signal processing |
+| `crossmodalApi` | Cross-modal entrainment |
+| `cosmicApi` | Astrology, sacred geometry, CGP |
+| `immersiveApi` | Immersive audio environments |
+| `temporalApi` | Temporal analysis |
+| `predictiveApi` | Health forecasting |
+| `reportingApi` | Reports (JSON, CSV, PDF) |
+| `personalizationApi` | User personalisation, SCIP |
+| `spaceweatherApi` | Kp, Schumann, solar wind |
+| `cgpApi`, `cgmApi` | Cosmogram, glucose monitoring |
+| `presetsApi` | Preset management |
+| `profileApi` | Profile I/O |
+| `syncApi` | Data synchronisation |
+| `voiceCommandApi`, `voiceaiApi` | Voice commands, voice AI |
+| `webxrApi` | WebXR/AR/VR immersive entrainment |
+| `somaticApi` | Somatic routing, haptic feedback |
+| `federatedApi` | Federated learning, Global Evolution |
+| `discoveryApi` | Discovery engine |
+| `wellnessApi` | Wellness recommendations |
+| `educationApi` | Learning resources |
+| `knowledgeApi`, `dataApi` | Knowledge store, data collection |
+| `notificationsApi` | Multi-channel notifications |
+| `orchestratorApi` | Session orchestration |
+| `genusApi` | GENUS classification |
+| `atlasApi`, `lazarusApi`, `vibranaApi` | Body atlas, Lazarus healing, VIBRANA |
 
 ## Routing
 
@@ -141,5 +227,5 @@ Pure Canvas 2D rendering (no external charting library):
 
 ## Testing
 
-- **Unit (Vitest):** 118 tests across 13 files. Stores tested via dynamic import + localStorage clear. API tested via vi.mock.
-- **E2E (Playwright):** 24 specs across 4 files. Auth simulated via localStorage injection. Chromium-only.
+- **Unit (Vitest):** Stores tested via dynamic import + localStorage clear. API tested via vi.mock.
+- **E2E (Playwright):** Auth simulated via localStorage injection. Chromium-only.
