@@ -21,6 +21,7 @@
 	let visualisations = $state<Record<string, unknown>[]>([]);
 	let sessions = $state<Record<string, unknown>[]>([]);
 	let rooms = $state<Record<string, unknown>[]>([]);
+	let xrNodes = $state<any[]>([]);
 	let loading = $state(true);
 
 	onMount(async () => {
@@ -28,7 +29,8 @@
 			webxrApi.environments().then(e => { environments = e; }),
 			webxrApi.visualisations().then(v => { visualisations = v; }),
 			webxrApi.sessions().then(s => { sessions = s; }),
-			webxrApi.rooms().then(r => { rooms = r; })
+			webxrApi.rooms().then(r => { rooms = r; }),
+			webxrApi.mapping(2.0, 'metatron').then(res => { xrNodes = res.nodes; })
 		]);
 		loading = false;
 	});
@@ -167,4 +169,10 @@
 	.xr-info li { margin-bottom: 0.375rem; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+        .node-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; }
+        .node-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+        .node-header { display: flex; justify-content: space-between; align-items: center; }
+        .node-id { font-size: 0.75rem; font-weight: 700; color: var(--accent-cyan); text-transform: uppercase; }
+        .node-coords { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; font-family: monospace; font-size: 0.6875rem; color: var(--text-muted); }
+
 </style>

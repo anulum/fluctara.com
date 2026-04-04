@@ -10,6 +10,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { scpnApi } from '$lib/api/endpoints';
+        import { addToast } from '$lib/stores/toast.svelte';
 	import type { SCPNState, SCPNAudioMapping } from '$lib/types/api';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -20,13 +21,18 @@
 	let running = $state(false);
 	let initialized = $state(false);
 	let error = $state('');
+	let simMode = $state('standard');
+	let searchQuery = $state('');
+	let searchResult = $state<string | null>(null);
+	let syncing = $state(false);
 	let canvas: HTMLCanvasElement;
 	let interval: ReturnType<typeof setInterval> | null = null;
 
 	async function initialize() {
 		error = '';
 		try {
-			await scpnApi.init();
+			const nodes = simMode === 'stochastic' ? 500 : 16;
+			await scpnApi.init(simMode, nodes);
 			scpnState = await scpnApi.state();
 			audioMap = await scpnApi.audio();
 			initialized = true;
@@ -134,6 +140,24 @@
 		ctx.fillText(`step ${scpnState.step_count}`, cx, cy + 12);
 	}
 
+	
+	async function searchKnowledge() {
+		if (!searchQuery) return;
+		try {
+			const res = await scpnApi.knowledgeSearch(searchQuery);
+			searchResult = res.result;
+		} catch { searchResult = 'Search failed'; }
+	}
+
+	async function syncCatalogue() {
+		syncing = true;
+		try {
+			const res = await scpnApi.knowledgeSync();
+			addToast(`Synced ${res.parameters_loaded} parameters`, 'success');
+		} catch { addToast('Sync failed', 'error'); }
+		syncing = false;
+	}
+
 	onMount(initialize);
 	onDestroy(stopRunning);
 </script>
@@ -162,6 +186,10 @@
 				<div class="viz-panel">
 					<canvas bind:this={canvas} class="ring-canvas" aria-label="SCPN oscillator ring"></canvas>
 					<div class="controls">
+						<select bind:value={simMode} onchange={initialize} class="mode-select" style="margin-right: 1rem;">
+							<option value="standard">Standard (16-Layer FP64)</option>
+							<option value="stochastic">Massive Swarm (500-Node SC)</option>
+						</select>
 						{#if running}
 							<Button variant="secondary" onclick={stopRunning}>Pause</Button>
 						{:else}
@@ -259,7 +287,19 @@
 		gap: 0.375rem 1rem;
 	}
 
-	dt { font-size: 0.8125rem; color: var(--text-muted); }
+	        .search-box { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+        .search-box input {
+                flex: 1; background: var(--bg-card); border: 1px solid var(--border);
+                border-radius: var(--radius-sm); padding: 0.25rem 0.5rem; color: var(--text-primary);
+                font-size: 0.8125rem;
+        }
+        .search-result {
+                font-size: 0.75rem; padding: 0.5rem; background: var(--bg-primary);
+                border-left: 2px solid var(--accent-cyan); margin-bottom: 0.75rem;
+                color: var(--text-secondary); line-height: 1.4;
+        }
+        .sync-row { border-top: 1px solid var(--border); padding-top: 0.75rem; }
+        dt { font-size: 0.8125rem; color: var(--text-muted); }
 	dd { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 	dd.accent { color: var(--accent-cyan); font-weight: 600; }
 

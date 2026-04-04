@@ -15,7 +15,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { audioController } from '$lib/audio/controller';
 	import { startSession, pauseSession, resumeSession, stopSession } from '$lib/player/session-controller.svelte';
-	import { voiceCommandApi, orchestratorApi, sessionsApi, biometricsApi } from '$lib/api/endpoints';
+	import { voiceCommandApi, orchestratorApi, sessionsApi, biometricsApi, audioApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { RecordingSample, SessionRecording } from '$lib/types/api';
 	import ProtocolPicker from '$lib/components/player/ProtocolPicker.svelte';
@@ -35,6 +35,9 @@
 	let spectrumCanvas: HTMLCanvasElement;
 	let animFrame: number | null = null;
 	let vol = $state(0.8);
+	let chaosIntensity = $state(0.0);
+	let vibranaMode = $state('meditation');
+	let soundscapeMode = $state('synthetic');
 
 	// Voice commands
 	let voiceHistory = $state<Record<string, unknown>[]>([]);
@@ -83,16 +86,36 @@
 		} catch { addToast('Failed to stop orchestration', 'error'); }
 	}
 
-	function onSelect(p: Protocol) {
+	async function onSelect(p: Protocol) {
 		loadingStart = Date.now();
 		loadingElapsed = 0;
 		loadingTimer = setInterval(() => {
 			loadingElapsed = Math.round((Date.now() - loadingStart) / 1000);
 		}, 200);
-		startSession(p).finally(() => {
+
+		try {
+			if (soundscapeMode === 'generative') {
+				session.reset();
+				session.protocol = p;
+				session.playbackState = 'loading';
+				const beatHz = p.category === 'delta' ? 2 : p.category === 'theta' ? 6 : 10;
+				const blob = await audioApi.generative({
+					carrier_hz: 400,
+					beat_hz: beatHz,
+					duration_s: 10
+				});
+				await audioController.playWav(blob);
+				session.playbackState = 'playing';
+			} else {
+				await startSession(p);
+			}
+		} catch (e) {
+			console.error('Session start failed', e);
+			addToast('Failed to start session', 'error');
+		} finally {
 			if (loadingTimer) { clearInterval(loadingTimer); loadingTimer = null; }
 			startVisualisation();
-		});
+		}
 	}
 
 	function onReset() {
@@ -690,6 +713,12 @@
 	.elapsed-label { font-size: 0.75rem; font-family: monospace; color: var(--text-muted); margin: 0; }
 
 	.active { display: flex; flex-direction: column; gap: 1rem; }
+	.controls-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+	.control-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.slider-row { display: flex; align-items: center; gap: 0.75rem; }
+	.slider-row input { flex: 1; accent-color: var(--accent-cyan); }
+	.mode-select { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); border-radius: var(--radius-sm); padding: 0.25rem; font-size: 0.8125rem; }
+
 
 	.session-header { display: flex; justify-content: space-between; align-items: flex-start; }
 	.session-header h2 { margin: 0; font-size: 1.25rem; }

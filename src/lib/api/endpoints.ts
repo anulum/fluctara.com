@@ -20,7 +20,8 @@ import type {
 	HealthResponse,
 	RecordingSample,
 	SessionRecording,
-	RecordingSummary
+	RecordingSummary,
+	ChaosParams, BinauralChaosParams, GenerativeParams, KnowledgeResult, KnowledgeSyncResponse, XRMappingResponse, SomaticNode, HapticPatternResponse, NodeMappingResponse, LocalUpdate, FederatedResponse,
 } from '$lib/types/api';
 
 export const healthApi = {
@@ -91,14 +92,22 @@ export const sessionsApi = {
 };
 
 export const audioApi = {
-	binaural: (params: AudioParams) => fetchBlob('/api/v1/audio/binaural', params)
+	binaural: (params: AudioParams) => fetchBlob('/api/v1/audio/binaural', params),
+	chaos: (params: ChaosParams) => fetchBlob('/api/v1/audio/chaos', params),
+	binauralChaos: (params: BinauralChaosParams) => fetchBlob('/api/v1/audio/binaural/chaos', params),
+	isochronicChaos: (params: Record<string, unknown>) => fetchBlob('/api/v1/audio/isochronic/chaos', params),
+	generative: (params: GenerativeParams) => fetchBlob('/api/v1/audio/generative', params),
+
 };
 
 export const scpnApi = {
-	init: () => api.post<void>('/api/v1/scpn/init'),
+	init: (mode = 'standard', num_nodes = 16) => api.post<void>('/api/v1/scpn/init', { mode, num_nodes }),
 	step: (n: number) => api.post<SCPNState>('/api/v1/scpn/step', { n_steps: n }),
 	state: () => api.get<SCPNState>('/api/v1/scpn/state'),
-	audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio')
+	audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio'),
+	knowledgeSearch: (query: string) => api.get<KnowledgeResult>(`/api/v1/scpn/knowledge/search?query=${encodeURIComponent(query)}`),
+	knowledgeSync: (path?: string) => api.post<KnowledgeSyncResponse>('/api/v1/scpn/knowledge/sync', { path }),
+
 };
 
 export const onboardingApi = {
@@ -522,8 +531,8 @@ export const researchApi = {
 export const advancedAiApi = {
 	recommend: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/advancedai/recommend', data),
-	coachChat: (message: string, style?: string) =>
-		api.post<Record<string, unknown>>('/api/v1/advancedai/coach/chat', { message, style }),
+	coachChat: (message: string, style?: string, biometric_context?: string) =>
+		api.post<Record<string, unknown>>('/api/v1/advancedai/coach/chat', { message, style, biometric_context }),
 	coachStyles: () => api.get<string[]>('/api/v1/advancedai/coach/styles'),
 	learnPatterns: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/advancedai/learn/patterns/${userId}`),
@@ -561,6 +570,9 @@ export const clinicalApi = {
 };
 
 export const webxrApi = {
+	
+	mapping: (radius = 2.0, pattern = 'metatron') => api.post<XRMappingResponse>('/api/v1/webxr/mapping', { radius, pattern }),
+	status: () => api.get<{ webxr_supported: boolean }>('/api/v1/webxr/status'),
 	environments: () =>
 		api.get<Record<string, unknown>[]>('/api/v1/webxr/environments'),
 	environment: (envId: string) =>
@@ -1011,7 +1023,8 @@ export const vibranaApi = {
 	geometry: (pattern?: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/vibrana/geometry${pattern ? `?pattern=${pattern}` : ''}`),
 	state: () =>
-		api.get<Record<string, unknown>>('/api/v1/vibrana/state')
+		api.get<Record<string, unknown>>('/api/v1/vibrana/state'),
+	audio: (duration_s: number, sample_rate = 44100, bit_depth = 16) => fetchBlob('/api/v1/vibrana/audio', { duration_s, sample_rate, bit_depth })
 };
 
 export const atlasApi = {
@@ -1056,4 +1069,15 @@ export const educationApi = {
 		api.get<Record<string, unknown>>(`/api/v1/education/progress/${userId}`),
 	next: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/education/next/${userId}`)
+};
+
+export const somaticApi = {
+	pattern: (pattern: string, frequency_hz: number, intensity: number, duration_s = 5.0) => api.post<HapticPatternResponse>('/api/v1/somatic/pattern', { pattern, frequency_hz, intensity, duration_s }),
+	mapping: (frequencies: number[]) => api.post<NodeMappingResponse>('/api/v1/somatic/mapping', { frequencies }),
+	status: () => api.get<{ supported_devices: string[], channels: number }>('/api/v1/somatic/status')
+};
+
+export const federatedApi = {
+	aggregate: (updates: LocalUpdate[], epsilon = 1.0) => api.post<FederatedResponse>('/api/v1/federated/aggregate', { updates, epsilon }),
+	status: () => api.get<{ algorithm: string, privacy: string, active_nodes: number }>('/api/v1/federated/status')
 };

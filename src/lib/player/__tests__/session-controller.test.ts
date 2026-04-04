@@ -26,7 +26,8 @@ vi.mock('$lib/api/endpoints', () => ({
 	},
 	sessionsApi: {
 		create: vi.fn().mockResolvedValue({ id: 'session-1' }),
-		update: vi.fn().mockResolvedValue({})
+		update: vi.fn().mockResolvedValue({}),
+		addRecording: vi.fn().mockResolvedValue({})
 	}
 }));
 
@@ -58,7 +59,8 @@ vi.mock('$lib/stores/session.svelte', () => {
 		evsVerified: false,
 		protocol: null as any,
 		phase: null as any,
-		latestEvs: null as any
+		latestEvs: null as any,
+		recordingTimeline: [] as any[]
 	};
 	return {
 		session: {
@@ -76,6 +78,13 @@ vi.mock('$lib/stores/session.svelte', () => {
 			set phase(v: any) { state.phase = v; },
 			get latestEvs() { return state.latestEvs; },
 			set latestEvs(v: any) { state.latestEvs = v; },
+			get recordingTimeline() { return state.recordingTimeline; },
+			set recordingTimeline(v: any[]) { state.recordingTimeline = v; },
+			captureSnapshot: vi.fn().mockImplementation(() => {
+				const snap = { t_s: state.elapsed, evs_score: state.evsScore };
+				state.recordingTimeline.push(snap);
+				return snap;
+			}),
 			reset() {
 				state.playbackState = 'idle';
 				state.elapsed = 0;
@@ -84,6 +93,7 @@ vi.mock('$lib/stores/session.svelte', () => {
 				state.protocol = null;
 				state.phase = null;
 				state.latestEvs = null;
+				state.recordingTimeline = [];
 			}
 		}
 	};
@@ -111,6 +121,8 @@ describe('session-controller', () => {
 		vi.mocked(audioController.stop).mockClear();
 		vi.mocked(audioController.pause).mockClear();
 		vi.mocked(audioApi.binaural).mockResolvedValue(new Blob(['audio']));
+		vi.mocked(sessionsApi.update).mockClear();
+		vi.mocked(sessionsApi.addRecording).mockClear();
 	});
 
 	it('startSession transitions to playing on success', async () => {

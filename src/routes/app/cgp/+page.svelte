@@ -20,6 +20,7 @@
 	let transits = $state<Record<string, unknown>[]>([]);
 	let temporal = $state<Record<string, unknown> | null>(null);
 	let frequencies = $state<Record<string, unknown>[]>([]);
+        let fixedStars = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
 	let computing = $state('');
 
@@ -30,7 +31,8 @@
 				const d = t as unknown as Record<string, unknown>;
 				transits = (d.transits ?? t) as Record<string, unknown>[];
 			}),
-			cosmicApi.frequencies().then(f => {
+			cosmicApi.fixedStars().then(fs => { fixedStars = fs; }),
+                        cosmicApi.frequencies().then(f => {
 				const d = f as unknown as Record<string, unknown>;
 				frequencies = Object.entries(d.frequencies ?? d ?? {}).map(([name, hz]) => ({ name, hz }));
 			}),
@@ -213,7 +215,11 @@
 	.transit-target { font-size: 0.8125rem; color: var(--text-secondary); text-transform: capitalize; }
 	.transit-rec { font-size: 0.75rem; color: var(--accent-cyan); }
 
-	.freq-grid { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+	        .star-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; }
+        .star-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }
+        .constellation { font-size: 0.75rem; color: var(--text-muted); }
+        .star-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.6875rem; color: var(--text-secondary); margin-top: 0.25rem; }
+        .freq-grid { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 	.freq-chip { font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: monospace; text-transform: capitalize; }
 
 	.empty { padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
