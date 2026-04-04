@@ -9,6 +9,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [sveltekit()],
+	build: {
+		rollupOptions: {
+			external: ['/wasm/fluctara_wasm.js']
+		}
+	},
 	test: {
 		include: ['src/**/*.test.ts'],
 		environment: 'jsdom',
