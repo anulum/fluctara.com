@@ -2,25 +2,17 @@
 
 ## Supported Versions
 
-| Version | Supported          | Notes |
-|---------|--------------------|-------|
-| 3.13.x  | :white_check_mark: | Current stable (Rust engine + Python bridge) |
-| 2.2.x   | :x:                | Superseded (pure-Python legacy) |
-| < 2.0   | :x:                | Pre-release / unreleased |
-
-Only the latest `3.x` patch receives security fixes. Upgrade with:
-
-```bash
-pip install --upgrade fluctara.com
-```
+| Version | Supported          |
+|---------|--------------------|
+| 0.1.x   | :white_check_mark: |
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in Fluctara, please report it
+If you discover a security vulnerability in Fluctara.com, please report it
 responsibly:
 
 1. **GitHub Security Advisories** (preferred): [Report a vulnerability](https://github.com/anulum/fluctara.com/security/advisories/new)
-2. **Email:** protoscience@anulum.li — Subject: `[SECURITY] Fluctara — <brief description>`
+2. **Email:** protoscience@anulum.li — Subject: `[SECURITY] Fluctara.com — <brief description>`
 3. **Do not** open a public GitHub issue for security vulnerabilities.
 
 We will acknowledge receipt within 48 hours and aim to provide a fix within
@@ -28,42 +20,24 @@ We will acknowledge receipt within 48 hours and aim to provide a fix within
 
 ## Scope
 
-Fluctara is a neuromorphic computing simulation library. It does not handle
-user authentication, financial data, or network services in its default
-configuration. Security concerns are primarily:
+Fluctara.com is a SvelteKit frontend consuming the Fluctara API. Security
+concerns are primarily:
 
-- Malicious input files (JSON configs, NumPy `.npz`, ONNX models)
-- Unsafe deserialization (pickle, NumPy load)
-- Numerical overflow / denial of service via pathological inputs
-- Native code memory safety (Rust engine via PyO3)
-- HDL generation safety (SystemVerilog emitter input validation)
-- Supply chain integrity (dependency audit)
+- XSS via user-generated content or API responses
+- JWT token handling (localStorage storage, Bearer auth)
+- WebSocket message validation
+- CORS and CSP header configuration
+- Third-party dependency vulnerabilities (npm audit)
 
 ## Hardening Measures in Place
 
-### Rust Engine Safety
-The v3 Rust engine uses safe Rust by default. All `unsafe` blocks are limited
-to SIMD intrinsics with documented invariants. PyO3 boundary types enforce
-correct Python ↔ Rust conversions.
-
-### Input Validation
-- Pickle allowlist restricts deserialization to known-safe classes
-- Path traversal prevention on file I/O operations
-- Array shape/dtype validation on all public API entry points
-
-### Dependency Auditing
-- **Rust:** `cargo audit` in CI
-- **Python:** Minimal dependencies (`numpy`, `scipy`). No `pickle.load` of
-  untrusted data in any production module.
+- TypeScript strict mode (compile-time type safety)
+- SvelteKit built-in XSS protection (template escaping)
+- Auth guard on all `/app/*` routes
+- WebSocket auto-reconnect with exponential backoff
 
 ## Known Limitations
 
-- **No fuzzing harness yet.** Property-based testing via `proptest` (Rust) and
-  `hypothesis` (Python) covers many input paths, but dedicated fuzzing has not
-  been set up.
-- **No third-party security audit.** The codebase has not been reviewed by an
-  external security firm.
-- **No CVE history.** No vulnerabilities have been reported to date.
-
-Contributions to improve security coverage (fuzzing harnesses, static analysis
-integration, audit reports) are welcome.
+- JWT stored in localStorage (susceptible to XSS; consider httpOnly cookies)
+- No Content Security Policy headers configured yet
+- No third-party security audit

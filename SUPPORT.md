@@ -2,9 +2,8 @@
 
 ## Getting Help
 
-- **Documentation**: [anulum.github.io/fluctara.com](https://anulum.github.io/fluctara.com/)
-- **Bug Reports**: [GitHub Issues](https://github.com/anulum/fluctara.com/issues/new?template=bug_report.yml)
-- **Feature Requests**: [GitHub Issues](https://github.com/anulum/fluctara.com/issues/new?template=feature_request.yml)
+- **Bug Reports**: [GitHub Issues](https://github.com/anulum/fluctara.com/issues/new)
+- **Feature Requests**: [GitHub Issues](https://github.com/anulum/fluctara.com/issues/new)
 - **Discussions**: [GitHub Discussions](https://github.com/anulum/fluctara.com/discussions)
 
 ## Security
