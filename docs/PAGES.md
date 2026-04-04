@@ -153,6 +153,162 @@ Data enriched from `membershipApi.tiers()` + `limits()`.
 - API URL configuration (default `http://localhost:8000`)
 - Audio output device selector
 
+### `/app/ai` — AI Coach
+
+**Purpose:** Biometric-context-aware AI coaching. Uses `advancedAiApi` and `coachApi` with real-time biometric data from active session.
+
+### `/app/atlas` — Body Atlas
+
+**Purpose:** Interactive body-map visualisation of somatic and biometric data. Uses `atlasApi`.
+
+### `/app/biofeedback` — Biofeedback Dashboard
+
+**Purpose:** Real-time biofeedback display with closed-loop visualisation. Uses `biometricsApi` and `closedLoopApi`.
+
+### `/app/cgm` — Glucose Monitoring
+
+**Purpose:** Continuous glucose monitoring integration (Dexcom G6/G7, FreeStyle Libre). Uses `cgmApi`.
+
+### `/app/cgp` — Cosmogram
+
+**Purpose:** Planetary position wheel with 7 orbits, zodiac divisions, phase-based positioning. Uses `cgpApi`.
+
+### `/app/clinical` — Clinical Outcomes
+
+**Purpose:** PHQ-9, GAD-7, ISI outcome tracking and FHIR R4 export. Uses `clinicalApi`.
+
+### `/app/closedloop-dashboard` — Closed-Loop Control
+
+**Purpose:** Real-time PID feedback dashboard: biometric→audio adaptation, state machine visualisation. Uses `closedLoopApi`.
+
+### `/app/community` — Community Hub
+
+**Purpose:** Protocol sharing, group sessions, social profiles, challenges. Uses `communityApi`.
+
+### `/app/cosmic` — Cosmic Entrainment
+
+**Purpose:** Astrology-based entrainment with sacred geometry. Uses `cosmicApi`.
+
+### `/app/crossmodal` — Cross-Modal Entrainment
+
+**Purpose:** Multi-sensory entrainment combining audio, visual, and haptic channels. Uses `crossmodalApi`.
+
+### `/app/cymatics` — Cymatics Visualisation
+
+**Purpose:** Chladni, Faraday, and Lissajous pattern visualisation. Uses `cymaticsApi`.
+
+### `/app/devices` — Device Management
+
+**Purpose:** 30+ device catalogue, connection management, data streams. Uses `devicesApi`.
+
+### `/app/discoveries` — Discovery Engine
+
+**Purpose:** AI-driven session insights and pattern discovery. Uses `discoveryApi`.
+
+### `/app/education` — Learning Resources
+
+**Purpose:** Educational content about entrainment, SCPN, biometrics. Uses `educationApi`.
+
+### `/app/evs-dashboard` — EVS Dashboard
+
+**Purpose:** Standalone EVS monitoring: baseline, scoring history, grade breakdown. Uses `evsApi` and `evsStandaloneApi`.
+
+### `/app/export` — Data Export
+
+**Purpose:** Export session data, reports, and clinical records (JSON, CSV, PDF). Uses `reportingApi`.
+
+### `/app/federated` — Global Evolution
+
+**Purpose:** Federated learning network dashboard. Privacy-preserving aggregate training. Uses `federatedApi`.
+
+### `/app/fnirs` — fNIRS Dashboard
+
+**Purpose:** Near-infrared spectroscopy signal processing and visualisation. Uses `fnirsApi`.
+
+### `/app/gamification` — Progress & Achievements
+
+**Purpose:** XP, levels, achievements, streaks, leaderboards, skill trees. Uses `gamificationApi`.
+
+### `/app/group` — Group Sessions
+
+**Purpose:** Shared entrainment sessions with synchronised playback. Uses `communityApi`.
+
+### `/app/immersive` — Immersive Entrainment
+
+**Purpose:** Immersive audio environments with spatial scenes. Uses `immersiveApi`.
+
+### `/app/lazarus` — Lazarus Healing Engine
+
+**Purpose:** 16-layer Kuramoto healing engine with targeted frequency protocols. Uses `lazarusApi`.
+
+### `/app/marketplace-browse` — Marketplace
+
+**Purpose:** Plugin marketplace: browse, install, review community protocols and extensions. Uses `marketplaceApi`.
+
+### `/app/personalization` — Personalisation
+
+**Purpose:** User personalisation engine (SCIP protocol), preference learning. Uses `personalizationApi`.
+
+### `/app/predictive` — Predictive Analytics
+
+**Purpose:** Health forecasting, session outcome prediction. Uses `predictiveApi`.
+
+### `/app/presets` — Presets
+
+**Purpose:** Saved protocol configurations and quick-launch presets. Uses `presetsApi`.
+
+### `/app/protocolgen` — Protocol Generator
+
+**Purpose:** Dynamic protocol synthesis from goals, biometrics, and preferences. Uses `protocolGenApi`.
+
+### `/app/reporting` — Reports
+
+**Purpose:** Clinical and session report generation. Uses `reportingApi`.
+
+### `/app/research` — Research Framework
+
+**Purpose:** Study management, research protocols, data collection. Uses `researchApi`.
+
+### `/app/sleep` — Sleep Analysis
+
+**Purpose:** Sleep stage analysis, sleep protocols, circadian tracking. Uses `sleepApi`.
+
+### `/app/somatic` — Somatic Routing
+
+**Purpose:** Somatic routing with haptic feedback SDK and body-map scoring. Uses `somaticApi`.
+
+### `/app/spaceweather` — Space Weather
+
+**Purpose:** Kp index, Schumann resonance, solar wind correlation (experimental). Uses `spaceweatherApi`.
+
+### `/app/ssgf` — SSGF Explorer
+
+**Purpose:** Spectral Sampling Gradient Field: micro/macro cycle engine visualisation. Uses `ssgfApi`.
+
+### `/app/temporal` — Temporal Analysis
+
+**Purpose:** Signal-level temporal analysis: cycle detection, trends, cross-correlation. Uses `temporalApi`.
+
+### `/app/therapy` — Therapy Frameworks
+
+**Purpose:** 6 therapy frameworks: CBT, ACT, DBT, MI, MBCT, SF. Uses `therapyApi`.
+
+### `/app/vibrana` — VIBRANA
+
+**Purpose:** Sacred geometry entrainment patterns with chaos modulation. Uses `vibranaApi`.
+
+### `/app/voice` — Voice AI
+
+**Purpose:** Voice analysis (pitch, jitter, shimmer, HNR) and voice commands. Uses `voiceCommandApi` and `voiceaiApi`.
+
+### `/app/wellness` — Wellness AI
+
+**Purpose:** Wellness recommendations engine. Uses `wellnessApi`.
+
+### `/app/xr` — WebXR
+
+**Purpose:** WebXR/AR/VR immersive entrainment with 3D spatial mapping. Uses `webxrApi`.
+
 ---
 
 ## Components
@@ -180,18 +336,17 @@ Data enriched from `membershipApi.tiers()` + `limits()`.
 
 ## Navigation
 
-Sidebar links (in order):
+Sidebar organised into 8 tier-gated groups (52 links total):
 
-1. Dashboard (`/app`)
-2. Get Started (`/app/onboarding`)
-3. Calibration (`/app/calibration`)
-4. Player (`/app/player`)
-5. Sessions (`/app/sessions`)
-6. Protocols (`/app/protocols`)
-7. Analytics (`/app/analytics`)
-8. Biometrics (`/app/biometrics`)
-9. SCPN Explorer (`/app/scpn`)
-10. Billing (`/app/billing`)
-11. Settings (`/app/settings`)
+| Group | Tier | Links |
+|-------|------|-------|
+| **Core** | Free | Dashboard, Player, Sessions, Protocols, EVS, Presets, Learn, Calibration, Get Started |
+| **Intelligence** | Premium | Analytics, Predictions, Temporal, Discoveries, Personal, Wellness AI |
+| **Biometrics** | Premium/Pro | Biometrics, Biofeedback, Closed-Loop, Devices, fNIRS (Pro), Glucose (Pro) |
+| **Entrainment** | Premium/Pro | VIBRANA, Somatic, Cymatics, Cross-Modal (Pro), Cosmic (Pro), Immersive (Pro), Generator (Pro), SSGF (Pro), SCPN (Pro) |
+| **Clinical** | Pro | Therapy, Clinical, Sleep, Lazarus, Body Atlas, Reports, Research, Export |
+| **Community** | Premium | Community, Marketplace, Group, Progress |
+| **Advanced** | Pro | AI Coach, Voice AI, WebXR, Space Weather, Cosmogram |
+| **Account** | Free | Billing, Settings |
 
 Active link highlighted. Mobile: hamburger toggle with backdrop overlay.
