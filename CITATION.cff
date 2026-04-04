@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Fluctara.com"
+version: 0.1.0
+date-released: 2026-04-04
+authors:
+  - family-names: Šotek
+    given-names: Miroslav
+    orcid: "https://orcid.org/0009-0009-3560-0851"
+    affiliation: "ANULUM / Fortis Studio"
+url: "https://github.com/anulum/fluctara.com"
+repository-code: "https://github.com/anulum/fluctara.com"
+license: AGPL-3.0-or-later
+keywords:
+  - audio-entrainment
+  - sveltekit
+  - biometrics
+  - scpn
+  - webxr
