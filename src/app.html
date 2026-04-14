@@ -9,5 +9,19 @@
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
+
+		<!-- GoatCounter analytics — fluctara.com (slug: fluctara) -->
+		<div id="gc-counter" style="position:fixed;bottom:14px;right:18px;font-family:'JetBrains Mono','SF Mono',Consolas,monospace;font-size:0.65rem;letter-spacing:0.04em;color:rgba(0,212,255,0.45);z-index:9999;transition:color 0.3s;pointer-events:auto" onmouseover="this.style.color='rgba(0,212,255,0.85)'" onmouseout="this.style.color='rgba(0,212,255,0.45)'"></div>
+		<script>
+			(function () {
+				var el = document.getElementById('gc-counter');
+				if (!el) return;
+				fetch('https://fluctara.goatcounter.com/counter/TOTAL.json')
+					.then(function (r) { return r.json(); })
+					.then(function (d) { el.textContent = '\u25c7 ' + d.count.toLocaleString() + ' visits'; })
+					.catch(function () {});
+			})();
+		</script>
+		<script data-goatcounter="https://fluctara.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 	</body>
 </html>

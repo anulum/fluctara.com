@@ -24,6 +24,19 @@ import type {
 	ChaosParams, BinauralChaosParams, GenerativeParams, KnowledgeResult, KnowledgeSyncResponse, XRMappingResponse, SomaticNode, HapticPatternResponse, NodeMappingResponse, LocalUpdate, FederatedResponse,
 } from '$lib/types/api';
 
+function withQuery(
+	path: string,
+	params: Record<string, string | number | boolean | null | undefined>
+): string {
+	const query = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) {
+		if (value === undefined || value === null || value === '') continue;
+		query.set(key, String(value));
+	}
+	const suffix = query.toString();
+	return suffix ? `${path}?${suffix}` : path;
+}
+
 export const healthApi = {
 	check: () => api.get<HealthResponse>('/health')
 };
@@ -454,6 +467,326 @@ export const communityApi = {
 		api.post<void>(`/api/v1/community/challenges/${challengeId}/join`, { user_id: userId })
 };
 
+export const collabMsgApi = {
+	status: () => api.get<Record<string, unknown>>('/api/v3/collab-msg/status'),
+	createChannel: (
+		name: string,
+		channelType: string,
+		createdBy: string,
+		description = '',
+		members?: string[]
+	) =>
+		api.post<Record<string, unknown>>('/api/v3/collab-msg/channels', {
+			name,
+			channel_type: channelType,
+			created_by: createdBy,
+			description,
+			members
+		}),
+	channels: (channelType?: string, memberId?: string, includeArchived = false) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v3/collab-msg/channels', {
+				channel_type: channelType,
+				member_id: memberId,
+				include_archived: includeArchived
+			})
+		),
+	channel: (channelId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}`),
+	join: (channelId: string, userId: string) =>
+		api.post<Record<string, unknown>>(
+			withQuery(`/api/v3/collab-msg/channels/${channelId}/join`, { user_id: userId })
+		),
+	leave: (channelId: string, userId: string) =>
+		api.post<Record<string, unknown>>(
+			withQuery(`/api/v3/collab-msg/channels/${channelId}/leave`, { user_id: userId })
+		),
+	archive: (channelId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}/archive`),
+	dm: (userA: string, userB: string) =>
+		api.post<Record<string, unknown>>('/api/v3/collab-msg/dm', {
+			user_a: userA,
+			user_b: userB
+		}),
+	sendMessage: (
+		channelId: string,
+		senderId: string,
+		content: string,
+		messageType = 'text',
+		replyTo?: string
+	) =>
+		api.post<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}/messages`, {
+			sender_id: senderId,
+			content,
+			message_type: messageType,
+			reply_to: replyTo
+		}),
+	messages: (channelId: string, limit = 50, beforeId?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery(`/api/v3/collab-msg/channels/${channelId}/messages`, {
+				limit,
+				before_id: beforeId
+			})
+		),
+	search: (query: string, channelId?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v3/collab-msg/messages/search', {
+				query,
+				channel_id: channelId
+			})
+		),
+	editMessage: (messageId: string, senderId: string, content: string) =>
+		api.put<Record<string, unknown>>(`/api/v3/collab-msg/messages/${messageId}`, {
+			sender_id: senderId,
+			content
+		}),
+	deleteMessage: (messageId: string, senderId: string) =>
+		api.delete<Record<string, unknown>>(
+			withQuery(`/api/v3/collab-msg/messages/${messageId}`, {
+				sender_id: senderId
+			})
+		),
+	addReaction: (messageId: string, userId: string, emoji: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/collab-msg/messages/${messageId}/reactions`, {
+			user_id: userId,
+			emoji
+		}),
+	removeReaction: (messageId: string, userId: string, emoji: string) =>
+		api.delete<Record<string, unknown>>(
+			withQuery(`/api/v3/collab-msg/messages/${messageId}/reactions`, {
+				user_id: userId,
+				emoji
+			})
+		),
+	pin: (messageId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/collab-msg/messages/${messageId}/pin`),
+	unpin: (messageId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/collab-msg/messages/${messageId}/unpin`),
+	pins: (channelId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}/pins`),
+	setPresence: (userId: string, status: string, statusText = '') =>
+		api.post<Record<string, unknown>>('/api/v3/collab-msg/presence', {
+			user_id: userId,
+			status,
+			status_text: statusText
+		}),
+	presence: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/collab-msg/presence/${userId}`),
+	channelPresence: (channelId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}/presence`),
+	setTyping: (channelId: string, userId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}/typing`, {
+			user_id: userId
+		}),
+	clearTyping: (channelId: string, userId: string) =>
+		api.delete<Record<string, unknown>>(
+			withQuery(`/api/v3/collab-msg/channels/${channelId}/typing`, {
+				user_id: userId
+			})
+		),
+	typing: (channelId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/collab-msg/channels/${channelId}/typing`),
+	setNotificationPreference: (
+		userId: string,
+		channelId: string,
+		level = 'all',
+		mutedUntil?: string
+	) =>
+		api.post<Record<string, unknown>>('/api/v3/collab-msg/notifications', {
+			user_id: userId,
+			channel_id: channelId,
+			level,
+			muted_until: mutedUntil
+		}),
+	notificationPreferences: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/collab-msg/notifications/${userId}`)
+};
+
+export const enterpriseApi = {
+	status: () => api.get<Record<string, unknown>>('/api/v3/enterprise/status')
+};
+
+export const developerApi = {
+	catalogue: () => api.get<Record<string, unknown>>('/api/v3/developer/catalogue'),
+	tiers: () => api.get<Record<string, unknown>>('/api/v3/developer/tiers'),
+	keys: () =>
+		api.get<{ keys: Record<string, unknown>[] }>('/api/v3/developer/keys').then((r) => r.keys),
+	createKey: (name: string, tier = 'free') =>
+		api.post<Record<string, unknown>>('/api/v3/developer/keys', { name, tier }),
+	revokeKey: (keyId: string) =>
+		api.post<Record<string, unknown>>('/api/v3/developer/keys/revoke', { key_id: keyId }),
+	usage: (keyId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/developer/keys/${keyId}/usage`)
+};
+
+export const partnersApi = {
+	register: (data: { name: string; email: string; company: string }) =>
+		api.post<Record<string, unknown>>('/api/v4/partners', data),
+	details: (partnerId: string) =>
+		api.get<Record<string, unknown>>(`/api/v4/partners/${partnerId}`),
+	updateTier: (partnerId: string, tier: string) =>
+		api.patch<Record<string, unknown>>(
+			`/api/v4/partners/${partnerId}/tier?tier=${encodeURIComponent(tier)}`
+		),
+	regenerateKey: (partnerId: string) =>
+		api.post<Record<string, unknown>>(`/api/v4/partners/${partnerId}/regenerate-key`),
+	configureWebhook: (partnerId: string, url: string, events: string[]) =>
+		api.post<Record<string, unknown>>(`/api/v4/partners/${partnerId}/webhooks`, {
+			url,
+			events
+		}),
+	webhookHistory: (partnerId: string, limit = 50) =>
+		api.get<Record<string, unknown>>(
+			`/api/v4/partners/${partnerId}/webhooks/history?limit=${limit}`
+		),
+	usage: (partnerId: string, days = 30) =>
+		api.get<Record<string, unknown>>(`/api/v4/partners/${partnerId}/usage?days=${days}`),
+	rateLimit: (partnerId: string) =>
+		api.get<Record<string, unknown>>(`/api/v4/partners/${partnerId}/rate-limit`)
+};
+
+export const tenantApi = {
+	status: () => api.get<Record<string, unknown>>('/api/v3/tenant/status'),
+	createTenant: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v3/tenant/tenants', data),
+	listTenants: (limit = 50, offset = 0) =>
+		api.get<Record<string, unknown>>(`/api/v3/tenant/tenants?offset=${offset}&limit=${limit}`),
+	getTenant: (tenantId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}`),
+	updateTenant: (tenantId: string, data: Record<string, unknown>) =>
+		api.put<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}`, data),
+	updateBranding: (tenantId: string, data: Record<string, unknown>) =>
+		api.put<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/branding`, data),
+	getBranding: (tenantId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/branding`),
+	addMember: (tenantId: string, data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/members`, data),
+	listMembers: (tenantId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/members`),
+	usage: (tenantId: string, period = 'current_month') =>
+		api.get<Record<string, unknown>>(
+			`/api/v3/tenant/tenants/${tenantId}/usage?period=${encodeURIComponent(period)}`
+		),
+	audit: (tenantId: string, limit = 100) =>
+		api.get<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/audit?limit=${limit}`),
+	getSettings: (tenantId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/settings`),
+	updateSettings: (tenantId: string, settings: Record<string, unknown>) =>
+		api.put<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/settings`, { settings }),
+	addDomain: (tenantId: string, domain: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/domains`, { domain }),
+	exportTenant: (tenantId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/tenant/tenants/${tenantId}/export`)
+};
+
+export const multipersonApi = {
+	status: () => api.get<Record<string, unknown>>('/api/v2/multiperson/status'),
+	createRoom: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v2/multiperson/rooms', data),
+	joinRoom: (joinCode: string, data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/join/${encodeURIComponent(joinCode)}`,
+			data
+		),
+	leaveRoom: (roomId: string, userId: string) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/${roomId}/leave?user_id=${encodeURIComponent(userId)}`
+		),
+	startSession: (roomId: string, userId: string) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/${roomId}/start?user_id=${encodeURIComponent(userId)}`
+		),
+	pauseSession: (roomId: string, userId: string) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/${roomId}/pause?user_id=${encodeURIComponent(userId)}`
+		),
+	endSession: (roomId: string, userId: string) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/${roomId}/end?user_id=${encodeURIComponent(userId)}`
+		),
+	setSyncMode: (roomId: string, syncMode: string, userId: string) =>
+		api.put<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/${roomId}/sync-mode?sync_mode=${encodeURIComponent(syncMode)}&user_id=${encodeURIComponent(userId)}`
+		),
+	updateBiometrics: (roomId: string, userId: string, data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/multiperson/rooms/${roomId}/biometrics?user_id=${encodeURIComponent(userId)}`,
+			data
+		),
+	room: (roomId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/multiperson/rooms/${roomId}`),
+	coherence: (roomId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/multiperson/rooms/${roomId}/coherence`)
+};
+
+export const monitorApi = {
+	status: () => api.get<Record<string, unknown>>('/api/v2/monitor/status'),
+	startSession: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v2/monitor/session/start', data),
+	addSample: (sessionId: string, data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>(`/api/v2/monitor/session/${sessionId}/sample`, data),
+	sessionState: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/monitor/session/${sessionId}/state`),
+	stopSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/monitor/session/${sessionId}/stop`),
+	setBaseline: (data: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v2/monitor/baseline', data),
+	baseline: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/monitor/baseline/${encodeURIComponent(userId)}`),
+	calculateBaseline: (userId: string, samples: Record<string, unknown>[]) =>
+		api.post<Record<string, unknown>>('/api/v2/monitor/baseline/calculate', { user_id: userId, samples }),
+	acknowledgeAlert: (sessionId: string, alertId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/monitor/session/${sessionId}/alert/${alertId}/acknowledge`)
+};
+
+export const breathPacerApi = {
+	status: () => api.get<Record<string, unknown>>('/api/v2/breath-pacer/status'),
+	patterns: () => api.get<Record<string, unknown>>('/api/v2/breath-pacer/patterns'),
+	pattern: (patternId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/breath-pacer/patterns/${encodeURIComponent(patternId)}`),
+	startSession: (config: Record<string, unknown>, userId?: string) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/breath-pacer/session/start${userId ? `?user_id=${encodeURIComponent(userId)}` : ''}`,
+			config
+		),
+	sessionState: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/breath-pacer/session/${sessionId}`),
+	updateHrv: (sessionId: string, rrIntervals: number[], heartRate?: number) =>
+		api.post<Record<string, unknown>>(`/api/v2/breath-pacer/session/${sessionId}/hrv`, {
+			rr_intervals: rrIntervals,
+			heart_rate: heartRate
+		}),
+	pauseSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/breath-pacer/session/${sessionId}/pause`),
+	resumeSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/breath-pacer/session/${sessionId}/resume`),
+	stopSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/breath-pacer/session/${sessionId}/stop`),
+	recommend: (goal: string, userId?: string) =>
+		api.get<Record<string, unknown>>(
+			`/api/v2/breath-pacer/recommend?goal=${encodeURIComponent(goal)}${userId ? `&user_id=${encodeURIComponent(userId)}` : ''}`
+		),
+	userResonance: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/breath-pacer/resonance/user/${encodeURIComponent(userId)}`),
+	setUserResonance: (userId: string, frequencyHz: number) =>
+		api.post<Record<string, unknown>>(
+			`/api/v2/breath-pacer/resonance/user/${encodeURIComponent(userId)}?frequency_hz=${encodeURIComponent(String(frequencyHz))}`
+		)
+};
+
+export const mobilePwaApi = {
+	manifest: () => api.get<Record<string, unknown>>('/api/v3/mobile-pwa/manifest.json'),
+	config: () => api.get<Record<string, unknown>>('/api/v3/mobile-pwa/config'),
+	health: () => api.get<Record<string, unknown>>('/api/v3/mobile-pwa/health'),
+	quickSessions: () => api.get<Record<string, unknown>>('/api/v3/mobile-pwa/quick-session'),
+	registerDevice: (deviceId: string, platform: string, pushToken?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/mobile-pwa/register-device', {
+			device_id: deviceId,
+			platform,
+			push_token: pushToken
+		})
+};
+
 export const gamificationApi = {
 	progress: (userId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/gamification/progress/${userId}`),
@@ -526,6 +859,118 @@ export const researchApi = {
 		api.get<Record<string, unknown>>(`/api/v1/research/studies/${studyId}/statistics`),
 	templates: () => api.get<Record<string, unknown>[]>('/api/v1/research/templates'),
 	dashboard: () => api.get<Record<string, unknown>>('/api/v1/research/dashboard')
+};
+
+export const researchCollabApi = {
+	createDsa: (
+		studyId: string,
+		title: string,
+		parties: string[],
+		dataTypes: string[] = [],
+		purpose = '',
+		expiresAt?: string
+	) =>
+		api.post<Record<string, unknown>>('/api/v1/researchcollab/dsa', {
+			study_id: studyId,
+			title,
+			parties,
+			data_types: dataTypes,
+			purpose,
+			expires_at: expiresAt
+		}),
+	dsas: (studyId?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v1/researchcollab/dsa', { study_id: studyId })
+		),
+	dsa: (dsaId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/researchcollab/dsa/${dsaId}`),
+	activateDsa: (dsaId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/researchcollab/dsa/${dsaId}/activate`),
+	revokeDsa: (dsaId: string, actor = 'system') =>
+		api.post<Record<string, unknown>>(
+			withQuery(`/api/v1/researchcollab/dsa/${dsaId}/revoke`, { actor })
+		),
+	requestAccess: (dsaId: string, requester: string, justification: string) =>
+		api.post<Record<string, unknown>>('/api/v1/researchcollab/access', {
+			dsa_id: dsaId,
+			requester,
+			justification
+		}),
+	reviewAccess: (requestId: string, approved: boolean, reviewer = 'admin', note = '') =>
+		api.post<Record<string, unknown>>(`/api/v1/researchcollab/access/${requestId}/review`, {
+			approved,
+			reviewer,
+			note
+		}),
+	accessRequests: (dsaId?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v1/researchcollab/access', { dsa_id: dsaId })
+		),
+	addComment: (studyId: string, author: string, body: string, parentId?: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/researchcollab/studies/${studyId}/comments`, {
+			author,
+			body,
+			parent_id: parentId
+		}),
+	comments: (studyId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/researchcollab/studies/${studyId}/comments`),
+	thread: (studyId: string, parentId: string) =>
+		api.get<Record<string, unknown>>(
+			`/api/v1/researchcollab/studies/${studyId}/comments/${parentId}/thread`
+		),
+	publishVersion: (
+		datasetId: string,
+		versionTag: string,
+		recordCount = 0,
+		sizeBytes = 0,
+		contentHash = '',
+		publishedBy = ''
+	) =>
+		api.post<Record<string, unknown>>(`/api/v1/researchcollab/datasets/${datasetId}/versions`, {
+			version_tag: versionTag,
+			record_count: recordCount,
+			size_bytes: sizeBytes,
+			content_hash: contentHash,
+			published_by: publishedBy
+		}),
+	versions: (datasetId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/researchcollab/datasets/${datasetId}/versions`),
+	version: (datasetId: string, versionTag: string) =>
+		api.get<Record<string, unknown>>(
+			`/api/v1/researchcollab/datasets/${datasetId}/versions/${versionTag}`
+		),
+	addSite: (
+		studyId: string,
+		name: string,
+		institution: string,
+		piName: string,
+		targetEnrollment = 0
+	) =>
+		api.post<Record<string, unknown>>('/api/v1/researchcollab/sites', {
+			study_id: studyId,
+			name,
+			institution,
+			pi_name: piName,
+			target_enrollment: targetEnrollment
+		}),
+	sites: (studyId?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v1/researchcollab/sites', { study_id: studyId })
+		),
+	site: (siteId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/researchcollab/sites/${siteId}`),
+	updateSiteStatus: (siteId: string, status: string) =>
+		api.patch<Record<string, unknown>>(
+			withQuery(`/api/v1/researchcollab/sites/${siteId}/status`, { status })
+		),
+	updateEnrollment: (siteId: string, count: number) =>
+		api.patch<Record<string, unknown>>(
+			withQuery(`/api/v1/researchcollab/sites/${siteId}/enrollment`, { count })
+		),
+	activity: (studyId?: string, limit = 50) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v1/researchcollab/activity', { study_id: studyId, limit })
+		)
 };
 
 export const advancedAiApi = {
@@ -905,7 +1350,7 @@ export const syncApi = {
 	backups: (userId: string) =>
 		api.get<Record<string, unknown>[]>(`/api/v1/sync/backups/${userId}`),
 	restore: (backupId: string) =>
-		api.post<Record<string, unknown>>(`/api/v1/sync/restore/${backupId}`)
+		api.get<Record<string, unknown>>(`/api/v1/sync/restore/${backupId}`)
 };
 
 export const voiceCommandApi = {

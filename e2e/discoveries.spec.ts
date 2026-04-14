@@ -5,28 +5,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Discoveries + Readiness E2E Tests
 import { test, expect } from '@playwright/test';
-
-function authenticateViaLocalStorage(page: import('@playwright/test').Page) {
-	return page.evaluate(() => {
-		localStorage.setItem('fluctara:token', 'test-jwt');
-		localStorage.setItem(
-			'fluctara:user',
-			JSON.stringify({
-				id: '1',
-				email: 'test@test.com',
-				display_name: 'Test',
-				created_at: '2026-01-01',
-				preferences: {}
-			})
-		);
-	});
-}
-
-async function authAndGo(page: import('@playwright/test').Page, path: string) {
-	await page.goto('/login');
-	await authenticateViaLocalStorage(page);
-	await page.goto(path);
-}
+import { authAndGo } from './helpers/auth';
 
 test.describe('Discoveries page', () => {
 	test('renders page title', async ({ page }) => {

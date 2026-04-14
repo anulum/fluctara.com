@@ -5,28 +5,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Export E2E Tests
 import { test, expect } from '@playwright/test';
-
-function authenticateViaLocalStorage(page: import('@playwright/test').Page) {
-	return page.evaluate(() => {
-		localStorage.setItem('fluctara:token', 'test-jwt');
-		localStorage.setItem(
-			'fluctara:user',
-			JSON.stringify({
-				id: '1',
-				email: 'test@test.com',
-				display_name: 'Test',
-				created_at: '2026-01-01',
-				preferences: {}
-			})
-		);
-	});
-}
-
-async function authAndGo(page: import('@playwright/test').Page, path: string) {
-	await page.goto('/login');
-	await authenticateViaLocalStorage(page);
-	await page.goto(path);
-}
+import { authAndGo } from './helpers/auth';
 
 test.describe('Export page', () => {
 	test('renders page title', async ({ page }) => {
@@ -36,9 +15,8 @@ test.describe('Export page', () => {
 
 	test('shows format picker with CSV and JSON', async ({ page }) => {
 		await authAndGo(page, '/app/export');
-		const csv = page.locator('input[type="radio"][value="csv"]');
-		const json = page.locator('input[type="radio"][value="json"]');
-		await expect(csv).toBeAttached();
-		await expect(json).toBeAttached();
+		const picker = page.getByRole('radiogroup', { name: 'Export format' });
+		await expect(picker).toContainText('CSV');
+		await expect(picker).toContainText('JSON');
 	});
 });

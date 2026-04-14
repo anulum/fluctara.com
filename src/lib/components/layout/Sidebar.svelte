@@ -38,7 +38,8 @@
 				{ href: '/app/presets', label: 'Presets', icon: '&#9881;' },
 				{ href: '/app/education', label: 'Learn', icon: '&#9733;' },
 				{ href: '/app/calibration', label: 'Calibration', icon: '&#8982;' },
-				{ href: '/app/onboarding', label: 'Get Started', icon: '&#9998;' }
+				{ href: '/app/onboarding', label: 'Get Started', icon: '&#9998;' },
+				{ href: '/app/mobile-pwa', label: 'Mobile App', icon: '&#128241;' }
 			]
 		},
 		{
@@ -61,6 +62,7 @@
 				{ href: '/app/biofeedback', label: 'Biofeedback', icon: '&#8635;', minTier: 'premium' },
 				{ href: '/app/closedloop-dashboard', label: 'Closed-Loop', icon: '&#8634;', minTier: 'premium' },
 				{ href: '/app/devices', label: 'Devices', icon: '&#9881;', minTier: 'premium' },
+				{ href: '/app/monitor', label: 'Monitor', icon: '&#9681;', minTier: 'premium' },
 				{ href: '/app/fnirs', label: 'fNIRS', icon: '&#9672;', minTier: 'pro' },
 				{ href: '/app/cgm', label: 'Glucose', icon: '&#9672;', minTier: 'pro' }
 			]
@@ -75,6 +77,7 @@
 				{ href: '/app/crossmodal', label: 'Cross-Modal', icon: '&#9783;', minTier: 'pro' },
 				{ href: '/app/cosmic', label: 'Cosmic', icon: '&#9788;', minTier: 'pro' },
 				{ href: '/app/immersive', label: 'Immersive', icon: '&#9834;', minTier: 'pro' },
+				{ href: '/app/breathpacer', label: 'Breath Pacer', icon: '&#9716;', minTier: 'premium' },
 				{ href: '/app/protocolgen', label: 'Generator', icon: '&#10070;', minTier: 'pro' },
 				{ href: '/app/ssgf', label: 'SSGF', icon: '&#10026;', minTier: 'pro' },
 				{ href: '/app/scpn', label: 'SCPN', icon: '&#10026;', minTier: 'pro' }
@@ -91,6 +94,7 @@
 				{ href: '/app/atlas', label: 'Body Atlas', icon: '&#9775;', minTier: 'premium' },
 				{ href: '/app/reporting', label: 'Reports', icon: '&#9776;', minTier: 'pro' },
 				{ href: '/app/research', label: 'Research', icon: '&#9878;', minTier: 'pro' },
+				{ href: '/app/research-collab', label: 'Research Collab', icon: '&#9874;', minTier: 'pro' },
 				{ href: '/app/export', label: 'Export', icon: '&#8615;', minTier: 'pro' }
 			]
 		},
@@ -101,6 +105,8 @@
 				{ href: '/app/community', label: 'Community', icon: '&#9784;', minTier: 'premium' },
 				{ href: '/app/marketplace-browse', label: 'Marketplace', icon: '&#9733;', minTier: 'premium' },
 				{ href: '/app/group', label: 'Group', icon: '&#9782;', minTier: 'premium' },
+				{ href: '/app/messages', label: 'Messages', icon: '&#9993;', minTier: 'premium' },
+				{ href: '/app/multiperson', label: 'Multiperson', icon: '&#8646;', minTier: 'premium' },
 				{ href: '/app/gamification', label: 'Progress', icon: '&#9733;', minTier: 'premium' }
 			]
 		},
@@ -113,6 +119,16 @@
 				{ href: '/app/xr', label: 'WebXR', icon: '&#9672;', minTier: 'pro' },
 				{ href: '/app/spaceweather', label: 'Space Weather', icon: '&#9788;', minTier: 'pro' },
 				{ href: '/app/cgp', label: 'Cosmogram', icon: '&#9790;', minTier: 'premium' }
+			]
+		},
+		{
+			title: 'Platform',
+			minTier: 'pro',
+			links: [
+				{ href: '/app/enterprise', label: 'Enterprise', icon: '&#9873;', minTier: 'pro' },
+				{ href: '/app/tenant', label: 'Tenant', icon: '&#9635;', minTier: 'pro' },
+				{ href: '/app/partners', label: 'Partners', icon: '&#9877;', minTier: 'pro' },
+				{ href: '/app/developer', label: 'Developer', icon: '&#9000;', minTier: 'pro' }
 			]
 		},
 		{

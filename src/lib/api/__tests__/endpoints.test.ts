@@ -10,6 +10,7 @@ vi.mock('../client', () => ({
 	api: {
 		get: vi.fn().mockResolvedValue({}),
 		post: vi.fn().mockResolvedValue({}),
+		put: vi.fn().mockResolvedValue({}),
 		patch: vi.fn().mockResolvedValue({}),
 		delete: vi.fn().mockResolvedValue(undefined)
 	},
@@ -21,18 +22,21 @@ import {
 	healthApi, authApi, entrainmentApi, evsApi, sessionsApi, audioApi, scpnApi,
 	onboardingApi, membershipApi, biometricsApi, billingApi,
 	protocolsApi, devicesApi, analyticsApi, discoveryApi, wellnessApi,
-	therapyApi, communityApi, gamificationApi, sleepApi, researchApi,
+	therapyApi, communityApi, collabMsgApi, gamificationApi, sleepApi, researchApi, researchCollabApi,
 	advancedAiApi, clinicalApi, cymaticsApi, ssgfApi, closedLoopApi,
 	cosmicApi, immersiveApi, temporalApi, predictiveApi, reportingApi,
 	protocolGenApi, marketplaceApi, spaceweatherApi, cgpApi, presetsApi,
 	voiceCommandApi, orchestratorApi, coachApi, knowledgeApi,
 	voiceaiApi, lazarusApi, vibranaApi, atlasApi, genusApi, dataApi,
+	enterpriseApi, developerApi, partnersApi, tenantApi, multipersonApi,
+	monitorApi, breathPacerApi, mobilePwaApi,
 } from '../endpoints';
 
 describe('endpoints', () => {
 	beforeEach(() => {
 		vi.mocked(api.get).mockClear();
 		vi.mocked(api.post).mockClear();
+		vi.mocked(api.put).mockClear();
 		vi.mocked(api.patch).mockClear();
 		vi.mocked(api.delete).mockClear();
 		vi.mocked(fetchBlob).mockClear();
@@ -320,7 +324,7 @@ describe('endpoints', () => {
 
 	it('scpnApi.init calls POST', async () => {
 		await scpnApi.init();
-		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/init');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/init', { mode: 'standard', num_nodes: 16 });
 	});
 
 	it('scpnApi.step calls POST with n_steps', async () => {
@@ -540,6 +544,39 @@ describe('endpoints', () => {
 	it('communityApi.experts calls GET', async () => {
 		await communityApi.experts();
 		expect(api.get).toHaveBeenCalledWith('/api/v1/community/experts');
+	});
+
+	// ── collabMsgApi ───────────────────────────────────────────────
+
+	it('collabMsgApi.createChannel posts channel metadata', async () => {
+		await collabMsgApi.createChannel('Realtime Ops', 'public', 'u1', 'Coordination', ['u2']);
+		expect(api.post).toHaveBeenCalledWith('/api/v3/collab-msg/channels', {
+			name: 'Realtime Ops',
+			channel_type: 'public',
+			created_by: 'u1',
+			description: 'Coordination',
+			members: ['u2']
+		});
+	});
+
+	it('collabMsgApi.messages encodes limit and beforeId as query params', async () => {
+		await collabMsgApi.messages('ch-1', 25, 'msg-2');
+		expect(api.get).toHaveBeenCalledWith('/api/v3/collab-msg/channels/ch-1/messages?limit=25&before_id=msg-2');
+	});
+
+	it('collabMsgApi.removeReaction encodes delete query params', async () => {
+		await collabMsgApi.removeReaction('msg-1', 'u1', 'fire');
+		expect(api.delete).toHaveBeenCalledWith('/api/v3/collab-msg/messages/msg-1/reactions?user_id=u1&emoji=fire');
+	});
+
+	it('collabMsgApi.setNotificationPreference posts preference payload', async () => {
+		await collabMsgApi.setNotificationPreference('u1', 'ch-1', 'mentions');
+		expect(api.post).toHaveBeenCalledWith('/api/v3/collab-msg/notifications', {
+			user_id: 'u1',
+			channel_id: 'ch-1',
+			level: 'mentions',
+			muted_until: undefined
+		});
 	});
 
 	// ── gamificationApi ────────────────────────────────────────────
@@ -926,5 +963,158 @@ describe('endpoints', () => {
 	it('researchApi.dashboard calls GET', async () => {
 		await researchApi.dashboard();
 		expect(api.get).toHaveBeenCalledWith('/api/v1/research/dashboard');
+	});
+
+	// ── researchCollabApi ──────────────────────────────────────────
+
+	it('researchCollabApi.createDsa posts standalone-compatible payload', async () => {
+		await researchCollabApi.createDsa('study-1', 'Cross-site Sharing', ['A', 'B'], ['eeg'], 'analysis');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/researchcollab/dsa', {
+			study_id: 'study-1',
+			title: 'Cross-site Sharing',
+			parties: ['A', 'B'],
+			data_types: ['eeg'],
+			purpose: 'analysis',
+			expires_at: undefined
+		});
+	});
+
+	it('researchCollabApi.updateSiteStatus sends the status as a query param', async () => {
+		await researchCollabApi.updateSiteStatus('site-1', 'active');
+		expect(api.patch).toHaveBeenCalledWith('/api/v1/researchcollab/sites/site-1/status?status=active');
+	});
+
+	it('researchCollabApi.activity encodes optional filters', async () => {
+		await researchCollabApi.activity('study-1', 20);
+		expect(api.get).toHaveBeenCalledWith('/api/v1/researchcollab/activity?study_id=study-1&limit=20');
+	});
+
+	// ── enterpriseApi / developerApi / partnersApi / tenantApi / multipersonApi ──
+
+	it('enterpriseApi.status calls GET /api/v3/enterprise/status', async () => {
+		await enterpriseApi.status();
+		expect(api.get).toHaveBeenCalledWith('/api/v3/enterprise/status');
+	});
+
+	it('developerApi.keys unwraps keys array', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ keys: [{ key_id: 'key-1' }] });
+		const result = await developerApi.keys();
+		expect(api.get).toHaveBeenCalledWith('/api/v3/developer/keys');
+		expect(result).toEqual([{ key_id: 'key-1' }]);
+	});
+
+	it('developerApi.createKey posts name and tier', async () => {
+		await developerApi.createKey('SDK Key', 'pro');
+		expect(api.post).toHaveBeenCalledWith('/api/v3/developer/keys', { name: 'SDK Key', tier: 'pro' });
+	});
+
+	it('developerApi.usage targets the key usage route', async () => {
+		await developerApi.usage('key-1');
+		expect(api.get).toHaveBeenCalledWith('/api/v3/developer/keys/key-1/usage');
+	});
+
+	it('partnersApi.register posts partner data', async () => {
+		await partnersApi.register({ name: 'Partner', email: 'partner@test.local', company: 'Test Co' });
+		expect(api.post).toHaveBeenCalledWith('/api/v4/partners', {
+			name: 'Partner',
+			email: 'partner@test.local',
+			company: 'Test Co'
+		});
+	});
+
+	it('partnersApi.configureWebhook posts url and events', async () => {
+		await partnersApi.configureWebhook('prt-1', 'https://partner.test/webhooks', ['session.started']);
+		expect(api.post).toHaveBeenCalledWith('/api/v4/partners/prt-1/webhooks', {
+			url: 'https://partner.test/webhooks',
+			events: ['session.started']
+		});
+	});
+
+	it('tenantApi.updateBranding calls PUT on the branding route', async () => {
+		await tenantApi.updateBranding('tnt-1', { organization_name: 'Clinic' });
+		expect(api.put).toHaveBeenCalledWith('/api/v3/tenant/tenants/tnt-1/branding', {
+			organization_name: 'Clinic'
+		});
+	});
+
+	it('tenantApi.updateSettings wraps settings in PUT payload', async () => {
+		await tenantApi.updateSettings('tnt-1', { locale: 'en-GB' });
+		expect(api.put).toHaveBeenCalledWith('/api/v3/tenant/tenants/tnt-1/settings', {
+			settings: { locale: 'en-GB' }
+		});
+	});
+
+	it('tenantApi.exportTenant calls POST export route', async () => {
+		await tenantApi.exportTenant('tnt-1');
+		expect(api.post).toHaveBeenCalledWith('/api/v3/tenant/tenants/tnt-1/export');
+	});
+
+	it('multipersonApi.setSyncMode calls PUT with query args', async () => {
+		await multipersonApi.setSyncMode('room-1', 'democratic', 'user-1');
+		expect(api.put).toHaveBeenCalledWith(
+			'/api/v2/multiperson/rooms/room-1/sync-mode?sync_mode=democratic&user_id=user-1'
+		);
+	});
+
+	it('multipersonApi.updateBiometrics posts participant payload', async () => {
+		await multipersonApi.updateBiometrics('room-1', 'user-1', { coherence: 0.9 });
+		expect(api.post).toHaveBeenCalledWith(
+			'/api/v2/multiperson/rooms/room-1/biometrics?user_id=user-1',
+			{ coherence: 0.9 }
+		);
+	});
+
+	it('monitorApi.startSession posts monitor session data', async () => {
+		await monitorApi.startSession({ user_id: 'user-1', sources: ['manual'] });
+		expect(api.post).toHaveBeenCalledWith('/api/v2/monitor/session/start', {
+			user_id: 'user-1',
+			sources: ['manual']
+		});
+	});
+
+	it('monitorApi.acknowledgeAlert targets the compat acknowledge route', async () => {
+		await monitorApi.acknowledgeAlert('session-1', 'alert-9');
+		expect(api.post).toHaveBeenCalledWith('/api/v2/monitor/session/session-1/alert/alert-9/acknowledge');
+	});
+
+	it('breathPacerApi.startSession appends user_id when present', async () => {
+		await breathPacerApi.startSession({ pattern_id: 'coherence', duration_minutes: 6 }, 'user-2');
+		expect(api.post).toHaveBeenCalledWith(
+			'/api/v2/breath-pacer/session/start?user_id=user-2',
+			{ pattern_id: 'coherence', duration_minutes: 6 }
+		);
+	});
+
+	it('breathPacerApi.recommend encodes goal and optional user', async () => {
+		await breathPacerApi.recommend('stress relief', 'user-2');
+		expect(api.get).toHaveBeenCalledWith(
+			'/api/v2/breath-pacer/recommend?goal=stress%20relief&user_id=user-2'
+		);
+	});
+
+	it('breathPacerApi.setUserResonance sends the frequency as query string', async () => {
+		await breathPacerApi.setUserResonance('user-2', 0.095);
+		expect(api.post).toHaveBeenCalledWith(
+			'/api/v2/breath-pacer/resonance/user/user-2?frequency_hz=0.095'
+		);
+	});
+
+	it('mobilePwaApi.manifest calls the compat manifest route', async () => {
+		await mobilePwaApi.manifest();
+		expect(api.get).toHaveBeenCalledWith('/api/v3/mobile-pwa/manifest.json');
+	});
+
+	it('mobilePwaApi.quickSessions calls the quick-session route', async () => {
+		await mobilePwaApi.quickSessions();
+		expect(api.get).toHaveBeenCalledWith('/api/v3/mobile-pwa/quick-session');
+	});
+
+	it('mobilePwaApi.registerDevice posts device registration payload', async () => {
+		await mobilePwaApi.registerDevice('device-1', 'android', 'push-123');
+		expect(api.post).toHaveBeenCalledWith('/api/v3/mobile-pwa/register-device', {
+			device_id: 'device-1',
+			platform: 'android',
+			push_token: 'push-123'
+		});
 	});
 });

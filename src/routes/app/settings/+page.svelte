@@ -72,7 +72,18 @@
 		if (!userId) return;
 		syncLoading = true;
 		try {
-			await syncApi.backup({ user_id: userId });
+			await syncApi.backup({
+				user_id: userId,
+				session_id: `settings-${Date.now()}`,
+				data: {
+					settings: {
+						api_url: settings.apiUrl,
+						audio_output_id: settings.audioOutputId,
+						locale: i18n.locale,
+						display_name: displayName
+					}
+				}
+			});
 			backups = await syncApi.backups(userId);
 			addToast('Backup created', 'success');
 		} catch { addToast('Backup failed', 'error'); }

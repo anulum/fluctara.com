@@ -6,12 +6,24 @@
   Contact: www.anulum.li | protoscience@anulum.li
   Fluctara — Root Layout
 -->
-<script>
+<script lang="ts">
+	import { onMount } from 'svelte';
 	import '../app.css';
 	let { children } = $props();
+
+	onMount(() => {
+		if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+			return;
+		}
+		navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+	});
 </script>
 
 <svelte:head>
+	<link rel="manifest" href="/manifest.webmanifest" />
+	<meta name="theme-color" content="#0b1220" />
+	<meta name="apple-mobile-web-app-capable" content="yes" />
+	<meta name="apple-mobile-web-app-title" content="Fluctara" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link
