@@ -111,8 +111,6 @@
 
 	{#if loading}
 		<div class="centre"><Spinner /></div>
-	{:else if sessions.length === 0}
-		<Card><p class="empty">No sessions to export.</p></Card>
 	{:else}
 		<div class="controls">
 			<fieldset class="format-picker" role="radiogroup" aria-label="Export format">
@@ -125,7 +123,7 @@
 			</fieldset>
 
 			<div class="actions">
-				<button class="select-all" onclick={toggleAll}>
+				<button class="select-all" onclick={toggleAll} disabled={sessions.length === 0}>
 					{selected.size === sessions.length ? 'Deselect all' : 'Select all'}
 				</button>
 				<Button
@@ -139,24 +137,28 @@
 			</div>
 		</div>
 
-		<Card padding="0">
-			<div class="session-list" role="list" aria-label="Sessions">
-				{#each sessions as s (s.id)}
-					<label class="session-row" role="listitem">
-						<input
-							type="checkbox"
-							checked={selected.has(s.id)}
-							onchange={() => toggle(s.id)}
-							aria-label="Select session {s.id}"
-						/>
-						<span class="date">{formatDate(s.created_at)}</span>
-						<span class="protocol">{s.protocol_id ?? '—'}</span>
-						<span class="duration">{formatDuration(s.duration_s)}</span>
-						<span class="evs">{s.evs_grade ?? '—'}</span>
-					</label>
-				{/each}
-			</div>
-		</Card>
+		{#if sessions.length === 0}
+			<Card><p class="empty">No sessions to export.</p></Card>
+		{:else}
+			<Card padding="0">
+				<div class="session-list" role="list" aria-label="Sessions">
+					{#each sessions as s (s.id)}
+						<label class="session-row" role="listitem">
+							<input
+								type="checkbox"
+								checked={selected.has(s.id)}
+								onchange={() => toggle(s.id)}
+								aria-label="Select session {s.id}"
+							/>
+							<span class="date">{formatDate(s.created_at)}</span>
+							<span class="protocol">{s.protocol_id ?? '—'}</span>
+							<span class="duration">{formatDuration(s.duration_s)}</span>
+							<span class="evs">{s.evs_grade ?? '—'}</span>
+						</label>
+					{/each}
+				</div>
+			</Card>
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -237,6 +239,11 @@
 
 	.select-all:hover {
 		color: var(--text-primary);
+	}
+
+	.select-all:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	.session-list {

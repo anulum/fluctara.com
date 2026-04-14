@@ -92,6 +92,19 @@ describe('api client', () => {
 		expect(call[1]?.body).toBe(JSON.stringify({ email: 'a@b.com', password: 'secret' }));
 	});
 
+	it('PUT sends JSON body with PUT method', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response(JSON.stringify({ status: 'updated' }), {
+				headers: { 'content-type': 'application/json' }
+			})
+		);
+
+		await api.put('/api/v3/tenant/tenants/tnt-1/settings', { settings: { locale: 'en-GB' } });
+		const call = vi.mocked(fetch).mock.calls[0];
+		expect(call[1]?.method).toBe('PUT');
+		expect(call[1]?.body).toBe(JSON.stringify({ settings: { locale: 'en-GB' } }));
+	});
+
 	it('fetchBlob returns blob on success', async () => {
 		const mockBlob = new Blob(['audio-data'], { type: 'audio/wav' });
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue({

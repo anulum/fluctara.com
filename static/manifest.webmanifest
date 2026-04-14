@@ -1,0 +1,20 @@
+{
+	"name": "Fluctara Mobile",
+	"short_name": "Fluctara",
+	"description": "Fluctara mobile shell for quick sessions, offline readiness, and installable entrainment workflows.",
+	"start_url": "/app/mobile-pwa",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "portrait-primary",
+	"background_color": "#0b1220",
+	"theme_color": "#0b1220",
+	"categories": ["health", "medical", "productivity", "lifestyle"],
+	"icons": [
+		{
+			"src": "/icon-fluctara.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any maskable"
+		}
+	]
+}

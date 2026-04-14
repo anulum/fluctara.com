@@ -14,6 +14,8 @@ let playing = false;
 let pauseOffset = 0;
 let startTime = 0;
 let volume = 0.8;
+const WASM_MODULE_PATH = '/wasm/fluctara_wasm.js';
+const WASM_BINARY_PATH = '/wasm/fluctara_wasm_bg.wasm';
 
 // WASM Engine State
 let wasmEngine: any = null;
@@ -25,13 +27,13 @@ function ensureContext(): AudioContext {
 }
 
 export const audioController = {
-        async initWasm() {
-                if (wasmInitPromise) return wasmInitPromise;
-                wasmInitPromise = (async () => {
-                        try {
-                                // @ts-ignore
-                                const module = await import(/* @vite-ignore */ '/wasm/fluctara_wasm.js');
-                                await module.default('/wasm/fluctara_wasm_bg.wasm');
+		async initWasm() {
+				if (wasmInitPromise) return wasmInitPromise;
+				wasmInitPromise = (async () => {
+						try {
+								// @ts-ignore
+								const module = await import(/* @vite-ignore */ WASM_MODULE_PATH);
+								await module.default(WASM_BINARY_PATH);
                                 const ac = ensureContext();
                                 wasmEngine = new module.WasmAudioEngine(ac.sampleRate);
                                 console.log('[Fluctara] WASM Audio Engine initialized. True Phase-Locked Stimulation Ready.');

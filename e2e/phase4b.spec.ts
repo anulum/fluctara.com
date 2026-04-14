@@ -5,28 +5,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Phase 4B E2E Tests
 import { test, expect } from '@playwright/test';
-
-function authenticateViaLocalStorage(page: import('@playwright/test').Page) {
-	return page.evaluate(() => {
-		localStorage.setItem('fluctara:token', 'test-jwt');
-		localStorage.setItem(
-			'fluctara:user',
-			JSON.stringify({
-				id: '1',
-				email: 'test@test.com',
-				display_name: 'Test',
-				created_at: '2026-01-01',
-				preferences: {}
-			})
-		);
-	});
-}
-
-async function authAndGo(page: import('@playwright/test').Page, path: string) {
-	await page.goto('/login');
-	await authenticateViaLocalStorage(page);
-	await page.goto(path);
-}
+import { authAndGo } from './helpers/auth';
 
 // --- Analytics ---
 
@@ -52,9 +31,9 @@ test.describe('analytics page', () => {
 		await authAndGo(page, '/app/analytics');
 		const empty = page.locator('.empty');
 		const charts = page.locator('.charts-grid');
-		// One of the two should be visible depending on data
-		const isVisible = await empty.isVisible() || await charts.isVisible();
-		expect(isVisible).toBe(true);
+		await expect
+			.poll(async () => (await empty.isVisible()) || (await charts.isVisible()), { timeout: 10000 })
+			.toBe(true);
 	});
 });
 
@@ -113,12 +92,18 @@ test.describe('SCPN explorer page', () => {
 
 	test('shows error panel or canvas', async ({ page }) => {
 		await authAndGo(page, '/app/scpn');
-		// Without backend, shows error panel or spinner
 		const errPanel = page.locator('.error-panel');
 		const spinner = page.locator('.center');
 		const canvas = page.locator('.ring-canvas');
-		const any = await errPanel.isVisible() || await spinner.isVisible() || await canvas.isVisible();
-		expect(any).toBe(true);
+		await expect
+			.poll(
+				async () =>
+					(await errPanel.isVisible()) ||
+					(await spinner.isVisible()) ||
+					(await canvas.isVisible()),
+				{ timeout: 10000 }
+			)
+			.toBe(true);
 	});
 });
 
@@ -145,8 +130,9 @@ test.describe('session detail enhancement', () => {
 		await authAndGo(page, '/app/sessions/test-id');
 		const error = page.locator('.error-msg');
 		const heading = page.locator('h2');
-		const isVisible = await error.isVisible() || await heading.isVisible();
-		expect(isVisible).toBe(true);
+		await expect
+			.poll(async () => (await error.isVisible()) || (await heading.isVisible()), { timeout: 10000 })
+			.toBe(true);
 	});
 });
 
