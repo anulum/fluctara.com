@@ -40,7 +40,7 @@
 	let signatureHistory = $state<Record<string, unknown>[]>([]);
 	let lastSample = $state<Record<string, unknown> | null>(null);
 
-	let sourceDevice = $state('simulation');
+	let sourceDevice = $state('runtime_stream');
 	let aggressiveness = $state('0.6');
 	let initialFrequency = $state('10.0');
 	let initialAmplitude = $state('0.7');
@@ -426,6 +426,15 @@
 		void (async () => {
 			await Promise.allSettled([devicesRuntime.bootstrap(), loadLoopState()]);
 			if (cancelled) return;
+			if (sourceDevice === 'runtime_stream') {
+				const firstConnected = devicesRuntime.connectedDevices[0] as Record<string, unknown> | undefined;
+				const connectedType = typeof firstConnected?.device_type === 'string'
+					? String(firstConnected.device_type)
+					: typeof firstConnected?.type === 'string'
+						? String(firstConnected.type)
+						: '';
+				sourceDevice = connectedType || 'runtime_stream';
+			}
 			if (!streamWasConnected) {
 				devicesRuntime.connectStream();
 				attachedStream = true;

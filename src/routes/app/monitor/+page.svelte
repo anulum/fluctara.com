@@ -93,7 +93,7 @@
 	let loading = $state(true);
 	let refreshing = $state(false);
 
-	let userId = $state(auth.user?.id ?? 'monitor-demo');
+	let userId = $state(auth.user?.id ?? 'default');
 	let includeManual = $state(true);
 	let includeAppleWatch = $state(true);
 	let includeGarmin = $state(false);
@@ -304,7 +304,7 @@
 					event.preventDefault();
 					void saveBaseline();
 				}}>
-					<Input label="User ID" bind:value={userId} placeholder="monitor-demo" />
+					<Input label="User ID" bind:value={userId} placeholder="default" />
 					<Input label="Baseline HRV SDNN" bind:value={baselineHrv} type="number" />
 					<Input label="Baseline heart rate" bind:value={baselineHeartRate} type="number" />
 					<Input label="Baseline stress" bind:value={baselineStress} type="number" />

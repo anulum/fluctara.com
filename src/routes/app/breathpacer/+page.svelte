@@ -97,7 +97,7 @@
 	let loading = $state(true);
 	let refreshing = $state(false);
 
-	let userId = $state(auth.user?.id ?? 'breath-demo');
+	let userId = $state(auth.user?.id ?? 'default');
 	let goal = $state('stress relief');
 	let selectedPatternId = $state('coherence');
 	let durationMinutes = $state('6');
@@ -322,7 +322,7 @@
 			<Card>
 				<h3>User Resonance</h3>
 				<div class="stack">
-					<Input label="User ID" bind:value={userId} placeholder="breath-demo" />
+					<Input label="User ID" bind:value={userId} placeholder="default" />
 					<Input label="Resonance frequency" bind:value={resonanceFrequency} type="number" step="0.001" />
 					<Button variant="primary" onclick={saveResonance}>
 						{#snippet children()}Save resonance{/snippet}
