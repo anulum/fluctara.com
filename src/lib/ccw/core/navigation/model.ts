@@ -41,6 +41,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/monitor', label: 'Live Monitor', icon: '◌', description: 'Observe live biosignal state', mode: 'operator' },
 	{ href: '/app/breathpacer', label: 'Breath Pacer', icon: '◔', description: 'Control resonance pacing flows', mode: 'operator' },
 	{ href: '/app/evs-dashboard', label: 'EVS Surface', icon: '△', description: 'Inspect entrainment verification signals', mode: 'operator' },
+	{ href: '/app/calibration', label: 'Calibration', icon: '⌘', description: 'Calibrate device and signal inputs', mode: 'operator' },
 
 	{ href: '/app/predictive', label: 'Predictive Health', icon: '◆', description: 'Forecast trends and risks', mode: 'intelligence' },
 	{ href: '/app/analytics', label: 'Analytics', icon: '▲', description: 'Inspect session performance and trends', mode: 'intelligence' },
@@ -50,6 +51,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/discoveries', label: 'Discoveries', icon: '✧', description: 'Cross-domain insight findings', mode: 'intelligence' },
 	{ href: '/app/temporal', label: 'Temporal', icon: '◷', description: 'Temporal and cycle intelligence', mode: 'intelligence' },
 	{ href: '/app/personalization', label: 'Personalization', icon: '♙', description: 'Adaptive parameter surfaces', mode: 'intelligence' },
+	{ href: '/app/education', label: 'Education', icon: '★', description: 'Learning and guided explanations', mode: 'intelligence' },
 
 	{ href: '/app/clinical', label: 'Clinical', icon: '⚕', description: 'Clinical coordination and study flows', mode: 'clinical' },
 	{ href: '/app/therapy', label: 'Therapy', icon: '⚑', description: 'Therapeutic session controls', mode: 'clinical' },
@@ -59,6 +61,10 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/reporting', label: 'Reports', icon: '☰', description: 'Clinical and research reporting', mode: 'clinical' },
 	{ href: '/app/export', label: 'Export', icon: '⇅', description: 'Extract data and session artefacts', mode: 'clinical' },
 	{ href: '/app/lazarus', label: 'Lazarus', icon: '✠', description: 'Recovery and Lazarus specialist surface', mode: 'clinical', dedicated: true },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop', icon: '↺', description: 'Closed-loop adaptive control surface', mode: 'clinical' },
+	{ href: '/app/fnirs', label: 'fNIRS', icon: '◉', description: 'Functional near-infrared spectroscopy', mode: 'clinical' },
+	{ href: '/app/cgm', label: 'Glucose', icon: '◍', description: 'Continuous glucose monitoring', mode: 'clinical' },
+	{ href: '/app/presets', label: 'Presets', icon: '◎', description: 'Browse and stage protocol presets', mode: 'clinical' },
 
 	{ href: '/app/community', label: 'Community', icon: '☄', description: 'Community and challenge surface', mode: 'collective' },
 	{ href: '/app/group', label: 'Group', icon: '☍', description: 'Shared group session layer', mode: 'collective' },
@@ -76,10 +82,15 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/cosmic', label: 'Cosmic', icon: '☽', description: 'Cosmic geometry and alignment surface', mode: 'advanced' },
 	{ href: '/app/vibrana', label: 'Vibrana', icon: '♒', description: 'Vibrana geometry and resonance', mode: 'advanced' },
 	{ href: '/app/cymatics', label: 'Cymatics', icon: '✷', description: 'Wave field visualisation', mode: 'advanced' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal', icon: '⊛', description: 'Cross-modal entrainment mapping', mode: 'advanced' },
+	{ href: '/app/cgp', label: 'Cosmogram', icon: '☍', description: 'Cosmogram and transit analysis', mode: 'advanced' },
+	{ href: '/app/somatic', label: 'Somatic', icon: '✳', description: 'Somatic resonance surface', mode: 'advanced' },
+	{ href: '/app/protocolgen', label: 'Protocol Generator', icon: '✎', description: 'Generate and refine protocols', mode: 'advanced' },
 
 	{ href: '/app/enterprise', label: 'Enterprise', icon: '⚑', description: 'Enterprise orchestration and compliance', mode: 'platform' },
 	{ href: '/app/tenant', label: 'Tenant', icon: '▣', description: 'Tenant and organisation controls', mode: 'platform' },
 	{ href: '/app/partners', label: 'Partners', icon: '⚯', description: 'Partner lifecycle and webhooks', mode: 'platform' },
+	{ href: '/app/federated', label: 'Federated', icon: '◫', description: 'Federated learning and model sync', mode: 'platform' },
 	{ href: '/app/developer', label: 'Developer', icon: '⌘', description: 'Developer portal and keys', mode: 'platform' },
 	{ href: '/app/billing', label: 'Billing', icon: '¤', description: 'Subscriptions and plan state', mode: 'platform' },
 	{ href: '/app/settings', label: 'Settings', icon: '⚙', description: 'Global settings and sync controls', mode: 'platform', dedicated: true },

@@ -128,6 +128,7 @@
 				{ href: '/app/enterprise', label: 'Enterprise', icon: '&#9873;', minTier: 'pro' },
 				{ href: '/app/tenant', label: 'Tenant', icon: '&#9635;', minTier: 'pro' },
 				{ href: '/app/partners', label: 'Partners', icon: '&#9877;', minTier: 'pro' },
+				{ href: '/app/federated', label: 'Federated', icon: '&#9851;', minTier: 'pro' },
 				{ href: '/app/developer', label: 'Developer', icon: '&#9000;', minTier: 'pro' }
 			]
 		},

@@ -38,8 +38,20 @@
 		{ href: '/app/atlas', label: 'Body Atlas' },
 		{ href: '/app/biofeedback', label: 'Biofeedback' },
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+		{ href: '/app/calibration', label: 'Calibration' },
+		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' },
+		{ href: '/app/cgm', label: 'Glucose' },
+		{ href: '/app/cgp', label: 'Cosmogram' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/education', label: 'Education' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/federated', label: 'Federated' },
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/presets', label: 'Presets' },
+		{ href: '/app/protocolgen', label: 'Protocol Generator' },
 		{ href: '/app/lazarus', label: 'Lazarus' },
 		{ href: '/app/multiperson', label: 'Multiperson Session' },
+		{ href: '/app/somatic', label: 'Somatic' },
 		{ href: '/app/settings', label: 'Settings' }
 	] as const;
 
