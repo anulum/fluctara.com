@@ -27,3 +27,6 @@ test-results/
 # Claude
 CLAUDE.md
 .claude/
+
+# Local archive
+archive/
