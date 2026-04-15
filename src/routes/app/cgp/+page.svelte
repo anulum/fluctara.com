@@ -8,19 +8,22 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { cgpApi, cosmicApi } from '$lib/api/endpoints';
+	import { goto } from '$app/navigation';
+	import { cgpApi, cosmicApi, entrainmentApi } from '$lib/api/endpoints';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import type { Protocol } from '$lib/types/api';
 
 	let score = $state<Record<string, unknown> | null>(null);
 	let transits = $state<Record<string, unknown>[]>([]);
 	let temporal = $state<Record<string, unknown> | null>(null);
-	let frequencies = $state<Record<string, unknown>[]>([]);
-        let fixedStars = $state<Record<string, unknown>[]>([]);
+	let frequencies = $state<Record<string, number>>({});
+	let fixedStars = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
 	let computing = $state('');
 
@@ -32,9 +35,9 @@
 				transits = (d.transits ?? t) as Record<string, unknown>[];
 			}),
 			cosmicApi.fixedStars().then(fs => { fixedStars = fs; }),
-                        cosmicApi.frequencies().then(f => {
+			cosmicApi.frequencies().then(f => {
 				const d = f as unknown as Record<string, unknown>;
-				frequencies = Object.entries(d.frequencies ?? d ?? {}).map(([name, hz]) => ({ name, hz }));
+				frequencies = (d.all_mappings ?? d.frequencies ?? d) as Record<string, number>;
 			}),
 		]);
 		loading = false;
@@ -60,7 +63,38 @@
 
 	async function startCosmicEntrainment() {
 		if (!score) { addToast('Compute CGP score first', 'info'); return; }
-		addToast('Cosmic entrainment protocol queued — open Player to start', 'success');
+		computing = 'entrainment';
+		try {
+			if (sessionRuntime.isActive) {
+				addToast('An entrainment session is already active — opening Player', 'info');
+				await goto('/app/player');
+				return;
+			}
+
+			const protocols = await entrainmentApi.protocols();
+			const harmony = harmonyPct();
+			const transitHint = transits.find(
+				(transit) => typeof transit.recommended_protocol === 'string'
+					&& String(transit.recommended_protocol).trim().length > 0
+			);
+			const targetCategory = harmony >= 75 ? 'alpha' : harmony >= 50 ? 'theta' : 'focus';
+			const hint = String(transitHint?.recommended_protocol ?? '').toLowerCase();
+			const protocol = protocols.find((p: Protocol) => p.category === hint || p.name.toLowerCase() === hint)
+				?? protocols.find((p: Protocol) => p.category === targetCategory)
+				?? protocols[0];
+
+			if (!protocol) {
+				throw new Error('No entrainment protocols available');
+			}
+
+			await sessionRuntime.start(protocol);
+			addToast(`Cosmic entrainment started with ${protocol.name}`, 'success');
+			await goto('/app/player');
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Failed to start entrainment';
+			addToast(msg, 'error');
+		}
+		computing = '';
 	}
 
 	let harmonyPct = $derived(() => {
@@ -169,12 +203,12 @@
 		</section>
 
 		<!-- Planetary frequencies -->
-		{#if frequencies.length > 0}
+		{#if Object.keys(frequencies).length > 0}
 			<section>
 				<h3>Planetary Frequencies</h3>
 				<div class="freq-grid">
-					{#each frequencies as f}
-						<span class="freq-chip">{f.name}: {typeof f.hz === 'number' ? (f.hz as number).toFixed(1) : f.hz} Hz</span>
+					{#each Object.entries(frequencies) as [name, hz]}
+						<span class="freq-chip">{name}: {typeof hz === 'number' ? hz.toFixed(1) : hz} Hz</span>
 					{/each}
 				</div>
 			</section>

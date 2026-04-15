@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -8,17 +9,20 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { cosmicApi } from '$lib/api/endpoints';
+	import { goto } from '$app/navigation';
+	import { cosmicApi, entrainmentApi } from '$lib/api/endpoints';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import type { Protocol } from '$lib/types/api';
 
 	let positions = $state<Record<string, unknown> | null>(null);
 	let bodies = $state<Record<string, unknown>>({});
-	let frequencies = $state<Record<string, unknown>>({});
+	let frequencies = $state<Record<string, number>>({});
 	let alignments = $state<Record<string, unknown>[]>([]);
 	let chart = $state<Record<string, unknown> | null>(null);
 	let pulsars = $state<Record<string, unknown> | null>(null);
@@ -35,7 +39,7 @@
 			}),
 			cosmicApi.frequencies().then(f => {
 				const d = f as unknown as Record<string, unknown>;
-				frequencies = (d.frequencies ?? d) as unknown as Record<string, unknown>;
+				frequencies = (d.all_mappings ?? d.frequencies ?? d) as Record<string, number>;
 			}),
 			cosmicApi.alignments().then(a => {
 				const d = a as unknown as Record<string, unknown>;
@@ -82,15 +86,34 @@
 		if (!positions) { addToast('Load positions first', 'info'); return; }
 		computing = 'entrainment';
 		try {
-			// Determine dominant planetary frequency from current positions
-			const freqEntries = Object.entries(frequencies);
-			if (freqEntries.length > 0) {
-				const dominant = freqEntries[0];
-				addToast(`Cosmic entrainment queued: ${dominant[0]} at ${dominant[1]} Hz — open Player`, 'success');
-			} else {
-				addToast('Cosmic entrainment queued — open Player to start', 'success');
+			if (sessionRuntime.isActive) {
+				addToast('An entrainment session is already active — opening Player', 'info');
+				await goto('/app/player');
+				return;
 			}
-		} catch { addToast('Failed to queue entrainment', 'error'); }
+
+			const protocols = await entrainmentApi.protocols();
+			const freqEntries = Object.entries(frequencies).filter(([, hz]) => typeof hz === 'number');
+			const dominantHz = freqEntries.length > 0
+				? Math.max(...freqEntries.map(([, hz]) => hz))
+				: 10;
+			const targetCategory = dominantHz < 4 ? 'delta'
+				: dominantHz < 8 ? 'theta'
+				: dominantHz < 12 ? 'alpha'
+				: 'focus';
+			const protocol = protocols.find((p: Protocol) => p.category === targetCategory) ?? protocols[0];
+
+			if (!protocol) {
+				throw new Error('No entrainment protocols available');
+			}
+
+			await sessionRuntime.start(protocol);
+			addToast(`Cosmic entrainment started with ${protocol.name}`, 'success');
+			await goto('/app/player');
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Failed to start entrainment';
+			addToast(msg, 'error');
+		}
 		computing = '';
 	}
 

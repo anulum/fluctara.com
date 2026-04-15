@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { federatedApi } from '$lib/api/endpoints';
+	import { federatedApi, sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -32,17 +32,38 @@
 		}
 	});
 
-	async function runMockSync() {
+	async function runConsensusSync() {
 		syncing = true;
 		try {
-			// Mock local updates from successful sessions
-			const mockUpdates = [
-				{ protocol_id: 'focus_gamma', parameters: { 'beta_carrier': 40.2, 'gamma_mod': 0.85 }, evs_score: 0.92 },
-				{ protocol_id: 'focus_gamma', parameters: { 'beta_carrier': 39.8, 'gamma_mod': 0.78 }, evs_score: 0.88 },
-				{ protocol_id: 'focus_gamma', parameters: { 'beta_carrier': 40.0, 'gamma_mod': 0.82 }, evs_score: 0.95 }
-			];
-			result = await federatedApi.aggregate(mockUpdates, 1.0);
-			addToast('Global Protocol Consensus Updated', 'success');
+			const sessions = await sessionsApi.list(12);
+			const updates = sessions
+				.filter((session) => session.evs_avg != null || session.evs_peak != null)
+				.slice(0, 3)
+				.map((session, index) => {
+					const evsAvg = Number(session.evs_avg ?? session.evs_peak ?? 0);
+					const evsScore = evsAvg > 1 ? evsAvg / 100 : evsAvg;
+					const state = session.state as Record<string, unknown>;
+					return {
+						protocol_id: String(session.protocol_id ?? session.id ?? `session-${index + 1}`),
+						parameters: {
+							duration_s: Number(session.duration_s ?? 0),
+							evs_avg: evsAvg,
+							evs_peak: Number(session.evs_peak ?? evsAvg),
+							normalized_evs: evsScore,
+							sample_count: Number(state?.sample_count ?? 0),
+							time_verified_pct: Number(state?.time_verified_pct ?? 0)
+						},
+						evs_score: evsScore
+					};
+				});
+
+			if (updates.length === 0) {
+				addToast('No scored sessions available to aggregate', 'info');
+				return;
+			}
+
+			result = await federatedApi.aggregate(updates, 1.0);
+			addToast(`Aggregated ${updates.length} live sessions`, 'success');
 		} catch {
 			addToast('Synchronization failed', 'error');
 		} finally {
@@ -84,8 +105,8 @@
 								</div>
 							</div>
 						{/if}
-						<Button variant="primary" onclick={runMockSync} disabled={syncing}>
-							{#if syncing}<Spinner size={16} />{:else}Sync with Master Cluster{/if}
+						<Button variant="primary" onclick={runConsensusSync} disabled={syncing}>
+							{#if syncing}<Spinner size={16} />{:else}Aggregate Live Sessions{/if}
 						</Button>
 					</div>
 				</Card>
