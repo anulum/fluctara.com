@@ -4,7 +4,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Session Store
-import type { PlaybackState, EVSSnapshot, EntrainmentSnapshot, Protocol, RecordingSample } from '$lib/types/api';
+import type { PlaybackState, EVSSnapshot, EVSSessionSummary, EntrainmentSnapshot, Protocol, RecordingSample } from '$lib/types/api';
 
 let playbackState = $state<PlaybackState>('idle');
 let elapsed = $state(0);
@@ -13,6 +13,7 @@ let evsVerified = $state(false);
 let protocol = $state<Protocol | null>(null);
 let phase = $state<EntrainmentSnapshot | null>(null);
 let latestEvs = $state<EVSSnapshot | null>(null);
+let lastSummary = $state<EVSSessionSummary | null>(null);
 let recordingTimeline = $state<RecordingSample[]>([]);
 let hrvRmssd = $state<number | null>(null);
 let hrvCoherence = $state<number | null>(null);
@@ -40,6 +41,9 @@ export const session = {
 
 	get latestEvs() { return latestEvs; },
 	set latestEvs(v: EVSSnapshot | null) { latestEvs = v; },
+
+	get lastSummary() { return lastSummary; },
+	set lastSummary(v: EVSSessionSummary | null) { lastSummary = v; },
 
 	get recordingTimeline() { return recordingTimeline; },
 	set recordingTimeline(v: RecordingSample[]) { recordingTimeline = v; },
@@ -89,6 +93,7 @@ export const session = {
 		protocol = null;
 		phase = null;
 		latestEvs = null;
+		lastSummary = null;
 		recordingTimeline = [];
 		hrvRmssd = null;
 		hrvCoherence = null;

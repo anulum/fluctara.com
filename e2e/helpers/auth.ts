@@ -90,7 +90,7 @@ export async function authenticateViaLocalStorage(
 }
 
 export async function authAndGo(page: Page, path: string) {
-	await page.goto('/login');
+	await page.goto('/auth?tab=login');
 	await authenticateViaLocalStorage(page);
 	await page.goto(path);
 }

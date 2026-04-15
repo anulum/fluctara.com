@@ -4,15 +4,16 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Dashboard (CCW-parity: readiness ring, goal cards, AI insights, device status)
+  Fluctara — CCW Operator Workspace
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Session } from '$lib/types/api';
-	import { sessionsApi, analyticsApi, discoveryApi, devicesApi, intelligenceApi } from '$lib/api/endpoints';
+	import { sessionsApi, analyticsApi, intelligenceApi } from '$lib/api/endpoints';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
-	import StatCard from '$lib/components/dashboard/StatCard.svelte';
 	import RecentSessions from '$lib/components/dashboard/RecentSessions.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
@@ -21,219 +22,341 @@
 
 	let sessions = $state<Session[]>([]);
 	let metrics = $state<Record<string, unknown> | null>(null);
-	let readiness = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown>[]>([]);
-	let connectedDevices = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
+
+	const coreStations = [
+		{ href: '/app/player', label: 'Session Runtime', note: 'Launch live entrainment control' },
+		{ href: '/app/protocols', label: 'Protocol Library', note: 'Select and stage protocol families' },
+		{ href: '/app/devices', label: 'Device Matrix', note: 'Attach hardware and signal sources' },
+		{ href: '/app/research', label: 'Research Ops', note: 'Jump into study coordination flows' },
+		{ href: '/app/messages', label: 'Collective Channel', note: 'Coordinate multi-user messaging' },
+		{ href: '/app/xr', label: 'Immersive Runtime', note: 'Open XR and immersive specialist tools' }
+	] as const;
+
+	const specialistSurfaces = [
+		{ href: '/atlas', label: 'Body Atlas' },
+		{ href: '/biofeedback', label: 'Biofeedback' },
+		{ href: '/biometric-dashboard', label: 'Biometric Dashboard' },
+		{ href: '/lazarus', label: 'Lazarus' },
+		{ href: '/multiperson-session', label: 'Multiperson Session' },
+		{ href: '/settings', label: 'Settings' }
+	] as const;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
 		if (!userId) { loading = false; return; }
 
 		await Promise.allSettled([
-			sessionsApi.list(20).then(s => { sessions = s; }).catch(() => {}),
+			sessionsApi.list(12).then(s => { sessions = s; }).catch(() => {}),
 			analyticsApi.metrics(userId, 'week').then(m => { metrics = m; }).catch(() => {}),
-			discoveryApi.readiness({
-				prior_sleep_quality: 70, pre_hrv_rmssd: 35, chronotype_alignment: 0.7,
-				estimated_stress: 0.4, days_since_last_session: 1, total_session_count: 0,
-				hour_of_day: new Date().getHours()
-			}).then(r => { readiness = r; }).catch(() => {}),
 			intelligenceApi.recommend().then(r => {
 				const data = r as unknown as Record<string, unknown>;
 				recommendations = (data.recommendations ?? []) as Record<string, unknown>[];
 			}).catch(() => {}),
-			devicesApi.status().then(d => { connectedDevices = (d ?? []) as Record<string, unknown>[]; }).catch(() => {}),
+			devicesRuntime.bootstrap().catch(() => {}),
 		]);
 		loading = false;
 	});
 
 	let totalSessions = $derived((metrics as Record<string, number>)?.sessions_completed ?? sessions.length);
-	let avgEvs = $derived(() => {
-		const val = (metrics as Record<string, number>)?.average_evs;
-		if (val != null) return val.toFixed(0);
-		const scored = sessions.filter(s => s.evs_avg != null);
-		if (scored.length === 0) return '—';
-		return (scored.reduce((a, s) => a + s.evs_avg!, 0) / scored.length).toFixed(0);
-	});
-	let totalMinutes = $derived(() => {
+	let totalMinutes = $derived.by(() => {
 		const val = (metrics as Record<string, number>)?.total_duration_min;
 		if (val != null) return Math.round(val);
 		return Math.round(sessions.reduce((a, s) => a + s.duration_s, 0) / 60);
 	});
-	let readinessScore = $derived(() => {
-		const score = (readiness as Record<string, number>)?.readiness_score;
-		return score != null ? Math.round(score) : null;
-	});
-	let readinessPct = $derived(() => {
-		const s = readinessScore();
-		return s != null ? s : 0;
-	});
 	let tierLabel = $derived(tier.current.charAt(0).toUpperCase() + tier.current.slice(1));
-
-	// SVG ring computation
-	const RING_R = 54;
-	const RING_CIRC = 2 * Math.PI * RING_R;
-	let ringOffset = $derived(() => RING_CIRC - (readinessPct() / 100) * RING_CIRC);
+	let activeRuntime = $derived(sessionRuntime.statusLabel);
+	let recommendationSummary = $derived(recommendations[0]?.protocol_id ?? recommendations[0]?.title ?? 'Awaiting session data');
 </script>
 
 <svelte:head>
-	<title>Dashboard — Fluctara</title>
+	<title>CCW Workspace — Fluctara</title>
 </svelte:head>
 
-<div class="dashboard">
-	<div class="header-row">
-		<h2>Welcome back{auth.user ? `, ${auth.user.display_name}` : ''}</h2>
-		<div class="header-badges">
-			<Badge variant={tier.current === 'free' ? 'default' : 'success'}>{tierLabel}</Badge>
-			{#if connectedDevices.length > 0}
-				<Badge variant="success">{connectedDevices.length} device{connectedDevices.length > 1 ? 's' : ''}</Badge>
-			{/if}
+<div class="workspace-page" data-test="ccw-workspace-home">
+	<section class="hero">
+		<div class="hero-copy">
+			<p class="eyebrow">CCW Operator Surface</p>
+			<h1>CCW Operator Workspace</h1>
+			<p class="lede">
+				Run the entrainment core, open dedicated specialist pages, and coordinate device,
+				collaboration, research, and immersive runtimes from a single workspace.
+			</p>
 		</div>
-	</div>
+		<div class="hero-actions">
+			<Badge variant={tier.current === 'free' ? 'default' : 'success'}>{tierLabel}</Badge>
+			{#if devicesRuntime.connectedDevices.length > 0}
+				<Badge variant="success">{devicesRuntime.connectedDevices.length} device{devicesRuntime.connectedDevices.length > 1 ? 's' : ''}</Badge>
+			{/if}
+			<a href="/app/player"><Button variant="primary">Enter Session Runtime</Button></a>
+			<a href="/app/protocols"><Button variant="secondary">Open Protocol Library</Button></a>
+		</div>
+	</section>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
-		<!-- Hero: Readiness ring + goal cards -->
-		<div class="hero-row">
-			<div class="readiness-ring">
-				<svg viewBox="0 0 120 120" class="ring-svg">
-					<circle cx="60" cy="60" r={RING_R} fill="none" stroke="var(--border)" stroke-width="8" />
-					<circle cx="60" cy="60" r={RING_R} fill="none" stroke="url(#ring-grad)" stroke-width="8"
-						stroke-linecap="round" stroke-dasharray={RING_CIRC} stroke-dashoffset={ringOffset()}
-						transform="rotate(-90 60 60)" class="ring-progress" />
-					<defs>
-						<linearGradient id="ring-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-							<stop offset="0%" stop-color="var(--accent-cyan)" />
-							<stop offset="100%" stop-color="var(--accent-purple)" />
-						</linearGradient>
-					</defs>
-				</svg>
-				<div class="ring-label">
-					<span class="ring-value">{readinessScore() ?? '—'}</span>
-					<span class="ring-sub">Readiness</span>
+		<section class="runtime-grid" aria-label="Workspace runtime state">
+			<Card hover={true}>
+				<div class="runtime-card">
+					<p class="eyebrow">Live runtime</p>
+					<h2>{activeRuntime}</h2>
+					<p>Current entrainment runtime state for the operator surface.</p>
 				</div>
-			</div>
+			</Card>
+			<Card hover={true}>
+				<div class="runtime-card">
+					<p class="eyebrow">Session history</p>
+					<h2>{totalSessions}</h2>
+					<p>{totalMinutes} total minutes executed in this workspace.</p>
+				</div>
+			</Card>
+			<Card hover={true}>
+				<div class="runtime-card">
+					<p class="eyebrow">Device matrix</p>
+					<h2>{devicesRuntime.connectedDevices.length}</h2>
+					<p>{devicesRuntime.connectedDevices.length > 0 ? 'Attached signal streams ready for routing.' : 'No live device streams attached yet.'}</p>
+				</div>
+			</Card>
+			<Card hover={true}>
+				<div class="runtime-card">
+					<p class="eyebrow">Intelligence queue</p>
+					<h2>{recommendations.length}</h2>
+					<p>{recommendationSummary}</p>
+				</div>
+			</Card>
+		</section>
 
-			<div class="goal-cards">
-				{#each [
-					{ label: 'Focus', icon: '🎯', href: '/app/player', protocol: 'deep_focus' },
-					{ label: 'Relax', icon: '🧘', href: '/app/player', protocol: 'instant_calm' },
-					{ label: 'Sleep', icon: '🌙', href: '/app/player', protocol: 'gentle_relax' },
-					{ label: 'Meditate', icon: '🔮', href: '/app/player', protocol: 'hrv_coherence' },
-				] as goal}
-					<a href={goal.href} class="goal-card">
-						<span class="goal-icon">{goal.icon}</span>
-						<span class="goal-label">{goal.label}</span>
+		<section class="section-block">
+			<div class="section-head">
+				<div>
+					<p class="eyebrow">Operator stations</p>
+					<h2>Core Workspace Stations</h2>
+				</div>
+				<p class="section-copy">These are the primary operator launches replacing the old dashboard-card landing.</p>
+			</div>
+			<div class="station-grid">
+				{#each coreStations as station}
+					<a href={station.href} class="station-card">
+						<strong>{station.label}</strong>
+						<span>{station.note}</span>
 					</a>
 				{/each}
 			</div>
-		</div>
+		</section>
 
-		<!-- Stats -->
-		<div class="stats">
-			<StatCard label="Sessions" value={totalSessions} />
-			<StatCard label="Avg EVS" value={avgEvs()} sub="out of 100" />
-			<StatCard label="Total Time" value="{totalMinutes()} min" />
-		</div>
+		<section class="section-block">
+			<div class="section-head">
+				<div>
+					<p class="eyebrow">Dedicated pages</p>
+					<h2>CCW Specialist Surfaces</h2>
+				</div>
+				<p class="section-copy">These remain first-class surfaces instead of being collapsed into generic dashboard panels.</p>
+			</div>
+			<div class="surface-grid">
+				{#each specialistSurfaces as surface}
+					<a href={surface.href} class="surface-card">{surface.label}</a>
+				{/each}
+			</div>
+		</section>
 
-		<div class="grid">
-			<!-- Sessions list -->
+		<div class="lower-grid">
 			<RecentSessions {sessions} />
 
-			<div class="side">
-				<!-- AI Recommendations -->
-				<Card>
-					<div class="side-panel">
-						<h3>AI Insights</h3>
-						{#if recommendations.length > 0}
-							{#each recommendations.slice(0, 3) as rec}
-								<div class="insight-card">
-									<strong>{rec.protocol_id ?? rec.title ?? 'Recommendation'}</strong>
-									<p>{rec.reason ?? rec.description ?? ''}</p>
-									{#if rec.confidence}
-										<span class="confidence">{Math.round(Number(rec.confidence) * 100)}% match</span>
-									{/if}
-								</div>
-							{/each}
-						{:else}
-							<p class="muted">Complete a few sessions to get personalised recommendations.</p>
-						{/if}
-					</div>
-				</Card>
-
-				<!-- Quick actions -->
-				<Card>
-					<div class="side-panel">
-						<h3>Quick Start</h3>
-						<p class="muted">Begin an entrainment session with a recommended protocol.</p>
-						<a href="/app/player"><Button variant="primary">Open Player</Button></a>
-					</div>
-				</Card>
-
-				{#if tier.current === 'free'}
-					<Card>
-						<div class="side-panel upgrade">
-							<strong>Unlock more</strong>
-							<p class="muted">Upgrade to Premium for analytics, biometrics, devices, and AI features.</p>
-							<a href="/app/billing" class="upgrade-link">View plans</a>
-						</div>
-					</Card>
-				{/if}
-			</div>
+			<Card>
+				<div class="insight-panel">
+					<p class="eyebrow">Adaptive suggestions</p>
+					<h2>Intelligence Queue</h2>
+					{#if recommendations.length > 0}
+						{#each recommendations.slice(0, 3) as rec}
+							<div class="insight-card">
+								<strong>{rec.protocol_id ?? rec.title ?? 'Recommendation'}</strong>
+								<p>{rec.reason ?? rec.description ?? ''}</p>
+							</div>
+						{/each}
+					{:else}
+						<p class="muted">Complete live sessions to populate adaptive recommendations.</p>
+					{/if}
+				</div>
+			</Card>
 		</div>
 	{/if}
 </div>
 
 <style>
-	.dashboard { max-width: 960px; }
-	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
-	h3 { font-size: 0.9375rem; font-weight: 600; margin-bottom: 0.75rem; }
-	.header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
-	.header-badges { display: flex; gap: 0.5rem; }
-
-	.hero-row { display: flex; align-items: center; gap: 2rem; margin-bottom: 1.5rem; }
-
-	.readiness-ring { position: relative; width: 120px; height: 120px; flex-shrink: 0; }
-	.ring-svg { width: 100%; height: 100%; }
-	.ring-progress { transition: stroke-dashoffset 0.8s ease; }
-	.ring-label {
-		position: absolute; inset: 0; display: flex; flex-direction: column;
-		align-items: center; justify-content: center; pointer-events: none;
+	.workspace-page {
+		display: flex;
+		flex-direction: column;
+		gap: 1.35rem;
+		max-width: 1120px;
 	}
-	.ring-value { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-	.ring-sub { font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 
-	.goal-cards { display: flex; gap: 0.75rem; flex: 1; }
-	.goal-card {
-		flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.375rem;
-		padding: 1rem; background: var(--bg-card); border: 1px solid var(--border);
-		border-radius: var(--radius-lg); text-decoration: none; color: var(--text-primary);
-		transition: border-color var(--transition-fast), transform var(--transition-fast);
-		cursor: pointer;
+	.hero {
+		padding: 1.5rem;
+		border-radius: 1.4rem;
+		border: 1px solid rgba(0, 212, 255, 0.16);
+		background:
+			radial-gradient(circle at top right, rgba(0, 212, 255, 0.12), transparent 32%),
+			linear-gradient(180deg, rgba(20, 26, 46, 0.92), rgba(10, 14, 26, 0.86));
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
 	}
-	.goal-card:hover { border-color: var(--accent-cyan); transform: translateY(-2px); }
-	.goal-icon { font-size: 1.5rem; }
-	.goal-label { font-size: 0.8125rem; font-weight: 500; }
 
-	.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-	.grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
-	.side { display: flex; flex-direction: column; gap: 1rem; }
-	.side-panel { padding: 1.25rem; }
+	.hero-copy {
+		max-width: 44rem;
+	}
 
-	.insight-card { margin-bottom: 0.75rem; }
-	.insight-card strong { font-size: 0.875rem; text-transform: capitalize; }
-	.insight-card p { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.25rem 0; }
-	.confidence { font-size: 0.75rem; color: var(--accent-cyan); }
+	.eyebrow {
+		font-size: 0.72rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--accent-cyan);
+	}
 
-	.muted { font-size: 0.8125rem; color: var(--text-muted); }
-	.upgrade { text-align: center; }
-	.upgrade-link { font-size: 0.8125rem; color: var(--accent-cyan); display: inline-block; margin-top: 0.5rem; }
-	.center { display: flex; justify-content: center; padding: 3rem; }
+	h1 {
+		font-size: clamp(2rem, 4vw, 2.8rem);
+		line-height: 1.05;
+		margin-top: 0.35rem;
+	}
 
-	@media (max-width: 768px) {
-		.grid { grid-template-columns: 1fr; }
-		.hero-row { flex-direction: column; align-items: flex-start; }
-		.goal-cards { flex-wrap: wrap; }
+	h2 {
+		font-size: 1.15rem;
+	}
+
+	.lede,
+	.section-copy,
+	.runtime-card p,
+	.insight-card p,
+	.muted {
+		color: var(--text-muted);
+		line-height: 1.5;
+	}
+
+	.hero-actions {
+		display: flex;
+		align-items: flex-start;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.6rem;
+	}
+
+	.runtime-grid {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 1rem;
+	}
+
+	.runtime-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.section-block {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.section-head {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		align-items: end;
+	}
+
+	.section-copy {
+		max-width: 26rem;
+		font-size: 0.9rem;
+	}
+
+	.station-grid,
+	.surface-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.9rem;
+	}
+
+	.station-card,
+	.surface-card {
+		padding: 1rem;
+		border-radius: var(--radius-lg);
+		border: 1px solid var(--border);
+		background: rgba(20, 26, 46, 0.72);
+		color: var(--text-primary);
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.station-card:hover,
+	.surface-card:hover {
+		text-decoration: none;
+		border-color: rgba(0, 212, 255, 0.32);
+		transform: translateY(-1px);
+	}
+
+	.station-card span {
+		color: var(--text-muted);
+		font-size: 0.82rem;
+		line-height: 1.45;
+	}
+
+	.surface-card {
+		justify-content: center;
+		min-height: 5.4rem;
+	}
+
+	.lower-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
+		gap: 1rem;
+	}
+
+	.insight-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.insight-card {
+		padding: 0.8rem;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--border);
+		background: rgba(15, 20, 36, 0.72);
+	}
+
+	.center {
+		display: flex;
+		justify-content: center;
+		padding: 3rem;
+	}
+
+	@media (max-width: 1100px) {
+		.runtime-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.station-grid,
+		.surface-grid,
+		.lower-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 820px) {
+		.hero,
+		.section-head {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+
+		.station-grid,
+		.surface-grid,
+		.runtime-grid {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

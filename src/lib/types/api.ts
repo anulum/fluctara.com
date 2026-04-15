@@ -71,8 +71,10 @@ export interface EntrainmentSnapshot {
 	protocol_id: string;
 	phase_name: string;
 	target_hz: number;
+	carrier_hz?: number;
 	intensity: number;
 	elapsed_s: number;
+	phase_remaining_s?: number;
 }
 
 

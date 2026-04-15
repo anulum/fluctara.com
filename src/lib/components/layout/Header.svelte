@@ -88,7 +88,7 @@
 		wsNotif?.close();
 		auth.logout();
 		tier.clear();
-		goto('/login');
+		goto('/auth?tab=login');
 	}
 </script>
 

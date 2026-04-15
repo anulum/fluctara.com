@@ -14,10 +14,10 @@
 	<a href="/" class="brand">Fluctara</a>
 	<div class="links">
 		{#if auth.isAuthenticated}
-			<a href="/app" class="nav-link">Dashboard</a>
+			<a href="/app" class="nav-link">Workspace</a>
 		{:else}
-			<a href="/login" class="nav-link">Log in</a>
-			<a href="/register" class="nav-link cta">Get started</a>
+			<a href="/auth?tab=login" class="nav-link">Log in</a>
+			<a href="/auth?tab=register" class="nav-link cta">Get started</a>
 		{/if}
 	</div>
 </nav>

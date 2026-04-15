@@ -8,8 +8,10 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Sidebar from './Sidebar.svelte';
-	import Header from './Header.svelte';
+	import WorkspaceCommandDeck from '$lib/ccw/components/WorkspaceCommandDeck.svelte';
+	import WorkspaceContextPanel from '$lib/ccw/components/WorkspaceContextPanel.svelte';
+	import WorkspaceRail from '$lib/ccw/components/WorkspaceRail.svelte';
+	import WorkspaceTopbar from '$lib/ccw/components/WorkspaceTopbar.svelte';
 	import Toast from '$lib/components/ui/Toast.svelte';
 
 	interface Props {
@@ -21,38 +23,57 @@
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
-<div class="shell">
-	<Sidebar />
+<div class="shell" data-test="ccw-shell">
+	<WorkspaceRail />
 	<div class="main-area">
-		<Header />
-		<main id="main-content" class="content">
-			{@render children()}
-		</main>
+		<WorkspaceTopbar />
+		<div class="workspace-body">
+			<main id="main-content" class="content">
+				{@render children()}
+			</main>
+			<WorkspaceContextPanel />
+		</div>
 	</div>
 </div>
+<WorkspaceCommandDeck />
 <Toast />
 
 <style>
 	.shell {
 		display: flex;
 		min-height: 100vh;
+		background:
+			radial-gradient(circle at top right, rgba(124, 58, 237, 0.12), transparent 28%),
+			var(--bg-primary);
 	}
 
 	.main-area {
-		margin-left: var(--sidebar-w, 220px);
+		margin-left: var(--workspace-rail-w, 18.5rem);
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
 	}
 
+	.workspace-body {
+		flex: 1;
+		display: flex;
+		min-height: 0;
+	}
+
 	.content {
 		flex: 1;
-		padding: 1.5rem;
+		padding: 1.4rem;
 		overflow-y: auto;
 	}
 
-	@media (max-width: 768px) {
+	@media (max-width: 1280px) {
+		.content {
+			padding: 1.2rem;
+		}
+	}
+
+	@media (max-width: 1024px) {
 		.main-area {
 			margin-left: 0;
 		}

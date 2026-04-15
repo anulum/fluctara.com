@@ -15,6 +15,22 @@
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { ApiClientError } from '$lib/api/client';
 
+	interface Props {
+		alternateHref?: string;
+		alternateLabel?: string;
+		alternatePrompt?: string;
+		title?: string;
+		successPath?: string;
+	}
+
+	let {
+		alternateHref = '/auth?tab=register',
+		alternateLabel = 'Create one',
+		alternatePrompt = 'No account?',
+		title = 'Log in',
+		successPath = '/app'
+	}: Props = $props();
+
 	let email = $state('');
 	let password = $state('');
 	let loading = $state(false);
@@ -28,7 +44,7 @@
 			const data = await authApi.login(email, password);
 			auth.setSession(data);
 			addToast('Logged in', 'success');
-			goto('/app');
+			goto(successPath);
 		} catch (err) {
 			error = err instanceof ApiClientError ? err.detail : 'Connection failed';
 		} finally {
@@ -38,7 +54,7 @@
 </script>
 
 <form onsubmit={submit}>
-	<h2>Log in</h2>
+	<h2>{title}</h2>
 
 	{#if error}
 		<div class="form-error">{error}</div>
@@ -50,7 +66,7 @@
 	<Button type="submit" {loading}>Log in</Button>
 
 	<p class="alt">
-		No account? <a href="/register">Create one</a>
+		{alternatePrompt} <a href={alternateHref}>{alternateLabel}</a>
 	</p>
 </form>
 
