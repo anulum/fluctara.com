@@ -7,44 +7,198 @@
 // Fluctara — Session Controller
 import { audioController } from '$lib/audio/controller';
 import { WsChannel } from '$lib/api/ws';
-import { audioApi, sessionsApi } from '$lib/api/endpoints';
+import { audioApi, evsApi, sessionsApi } from '$lib/api/endpoints';
 import { session } from '$lib/stores/session.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
-import type { Protocol, WsMessage } from '$lib/types/api';
+import type { AudioParams, EVSSessionSummary, Protocol, WsMessage } from '$lib/types/api';
 
 let wsEntrainment: WsChannel | null = null;
 let wsEvs: WsChannel | null = null;
 let tickInterval: ReturnType<typeof setInterval> | null = null;
 let audioBlob: Blob | null = null;
 let sessionId: string | null = null;
+let currentAudioParams: AudioParams | null = null;
+let queuedAudioChunk: { blob: Blob; params: AudioParams } | null = null;
+let audioChunkStartedAt = 0;
+let nextSnapshotAt = 2;
+let audioRefreshPromise: Promise<void> | null = null;
+let audioRetryAfterElapsed = 0;
 
 const AUDIO_CHUNK_S = 10;
+const AUDIO_PREFETCH_LEAD_S = 2;
+const AUDIO_SWAP_LEAD_S = 0.5;
+const AUDIO_MIN_STABLE_S = 3;
+const AUDIO_REFRESH_RETRY_S = 2;
+const DEFAULT_CARRIER_HZ = 400;
+const DEFAULT_AMPLITUDE = 0.8;
+const AUDIO_PARAM_TOLERANCE = 0.05;
+
+function deriveEvsGrade(score: number, verifiedPct: number): string {
+	if (score >= 80 && verifiedPct >= 70) return 'A';
+	if (score >= 60 && verifiedPct >= 50) return 'B';
+	if (score >= 40 && verifiedPct >= 30) return 'C';
+	if (score >= 20) return 'D';
+	return 'F';
+}
+
+function buildFallbackSummary(): EVSSessionSummary {
+	const scoredSamples = session.recordingTimeline
+		.map((sample) => sample.evs_score)
+		.filter((score): score is number => typeof score === 'number');
+	const evsAvg = scoredSamples.length > 0
+		? scoredSamples.reduce((total, score) => total + score, 0) / scoredSamples.length
+		: session.evsScore;
+	const evsPeak = scoredSamples.length > 0 ? Math.max(...scoredSamples) : session.evsScore;
+	const verifiedSamples = session.recordingTimeline.filter((sample) => sample.evs_verified).length;
+	const snapshotCount = session.recordingTimeline.length;
+	const timeVerifiedPct = snapshotCount > 0
+		? (verifiedSamples / snapshotCount) * 100
+		: (session.evsVerified ? 100 : 0);
+
+	return {
+		evs_avg: evsAvg,
+		evs_peak: evsPeak,
+		evs_grade: deriveEvsGrade(evsAvg, timeVerifiedPct),
+		time_verified_pct: timeVerifiedPct,
+		snapshot_count: snapshotCount,
+		duration_s: session.elapsed
+	};
+}
+
+function beatHzFor(protocol: Protocol): number {
+	return protocol.category === 'delta' ? 2
+		: protocol.category === 'theta' ? 6
+		: protocol.category === 'alpha' ? 10
+		: protocol.category === 'focus' ? 14
+		: 10;
+}
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.min(max, Math.max(min, value));
+}
+
+function desiredAudioParams(protocol: Protocol): AudioParams {
+	return {
+		carrier_hz: session.phase?.carrier_hz && session.phase.carrier_hz > 0
+			? session.phase.carrier_hz
+			: DEFAULT_CARRIER_HZ,
+		beat_hz: session.phase?.target_hz && session.phase.target_hz > 0
+			? session.phase.target_hz
+			: beatHzFor(protocol),
+		duration_s: AUDIO_CHUNK_S,
+		amplitude: clamp(session.phase?.intensity ?? DEFAULT_AMPLITUDE, 0.05, 1)
+	};
+}
+
+function approxEqual(a: number | undefined, b: number | undefined): boolean {
+	return Math.abs((a ?? 0) - (b ?? 0)) < AUDIO_PARAM_TOLERANCE;
+}
+
+function sameAudioParams(a: AudioParams | null, b: AudioParams | null): boolean {
+	if (!a || !b) return false;
+	return approxEqual(a.carrier_hz, b.carrier_hz)
+		&& approxEqual(a.beat_hz, b.beat_hz)
+		&& approxEqual(a.duration_s, b.duration_s)
+		&& approxEqual(a.amplitude, b.amplitude);
+}
+
+async function fetchAudioChunk(params: AudioParams): Promise<{ blob: Blob; params: AudioParams }> {
+	const blob = await audioApi.binaural(params);
+	return { blob, params };
+}
+
+async function playAudioChunk(chunk: { blob: Blob; params: AudioParams }) {
+	audioBlob = chunk.blob;
+	currentAudioParams = chunk.params;
+	audioChunkStartedAt = session.elapsed;
+	queuedAudioChunk = null;
+	await audioController.playWav(chunk.blob);
+}
+
+async function maintainAudioStream(forceImmediate = false) {
+	if (!session.protocol || session.playbackState !== 'playing') return;
+
+	const desiredParams = desiredAudioParams(session.protocol);
+	const chunkAge = Math.max(0, session.elapsed - audioChunkStartedAt);
+	const paramsChanged = !sameAudioParams(currentAudioParams, desiredParams);
+	const nearBoundary = chunkAge >= AUDIO_CHUNK_S - AUDIO_PREFETCH_LEAD_S;
+
+	if (
+		(forceImmediate || paramsChanged || nearBoundary)
+		&& (!queuedAudioChunk || !sameAudioParams(queuedAudioChunk.params, desiredParams))
+	) {
+		if (session.elapsed < audioRetryAfterElapsed) return;
+		try {
+			queuedAudioChunk = await fetchAudioChunk(desiredParams);
+			audioRetryAfterElapsed = 0;
+		} catch {
+			audioRetryAfterElapsed = session.elapsed + AUDIO_REFRESH_RETRY_S;
+			return;
+		}
+	}
+
+	const shouldSwapForPhase = paramsChanged && chunkAge >= AUDIO_MIN_STABLE_S;
+	const shouldSwapForBoundary = chunkAge >= AUDIO_CHUNK_S - AUDIO_SWAP_LEAD_S;
+	if (queuedAudioChunk && (forceImmediate || shouldSwapForPhase || shouldSwapForBoundary)) {
+		await playAudioChunk(queuedAudioChunk);
+	}
+}
+
+function scheduleAudioMaintenance(forceImmediate = false) {
+	if (audioRefreshPromise) return;
+	audioRefreshPromise = maintainAudioStream(forceImmediate).finally(() => {
+		audioRefreshPromise = null;
+	});
+}
+
+function stopTicking() {
+	if (tickInterval) {
+		clearInterval(tickInterval);
+		tickInterval = null;
+	}
+}
+
+function startTicking() {
+	stopTicking();
+	tickInterval = setInterval(() => {
+		session.elapsed = Math.round((session.elapsed + 0.5) * 10) / 10;
+		wsEntrainment?.send({ action: 'tick', dt_s: 0.5 });
+
+		if (session.elapsed + 1e-6 >= nextSnapshotAt) {
+			session.captureSnapshot();
+			nextSnapshotAt += 2;
+		}
+
+		if (session.protocol?.duration_s && session.elapsed + 1e-6 >= session.protocol.duration_s) {
+			void stopSession();
+			return;
+		}
+
+		scheduleAudioMaintenance();
+	}, 500);
+}
 
 export async function startSession(protocol: Protocol) {
 	session.reset();
 	session.protocol = protocol;
 	session.playbackState = 'loading';
+	nextSnapshotAt = 2;
+	audioRetryAfterElapsed = 0;
+	currentAudioParams = null;
+	queuedAudioChunk = null;
+	audioChunkStartedAt = 0;
 
 	try {
-		// 1. Create DB session + open WS in parallel with short audio chunk
-		const beatHz = protocol.category === 'delta' ? 2
-			: protocol.category === 'theta' ? 6
-			: protocol.category === 'alpha' ? 10
-			: protocol.category === 'focus' ? 14
-			: 10;
+		// 1. Create DB session + open WS in parallel with the first audio chunk
+		const initialAudioParams = desiredAudioParams(protocol);
 
-		const [created, blob] = await Promise.all([
+		const [created, initialChunk] = await Promise.all([
 			sessionsApi.create(protocol.id),
-			audioApi.binaural({
-				carrier_hz: 400,
-				beat_hz: beatHz,
-				duration_s: AUDIO_CHUNK_S,
-				amplitude: 0.8
-			})
+			fetchAudioChunk(initialAudioParams),
+			evsApi.sessionStart().catch(() => undefined)
 		]);
 
 		sessionId = created.id;
-		audioBlob = blob;
 
 		// 2. Connect WS channels
 		wsEntrainment = new WsChannel('/ws/entrainment');
@@ -59,30 +213,16 @@ export async function startSession(protocol: Protocol) {
 		await waitForConnection(wsEntrainment, 10000);
 		wsEntrainment.send({ action: 'start', protocol_id: protocol.id });
 
-		// 4. Play audio (loops the short chunk)
-		await audioController.playWav(audioBlob);
+		// 4. Play the first chunk and let the runtime keep rolling fresh chunks.
+		await playAudioChunk(initialChunk);
 		session.playbackState = 'playing';
 
-		// 5. Tick every 500ms — capture telemetry every 2s
-		let tickCount = 0;
-		tickInterval = setInterval(() => {
-			session.elapsed += 0.5;
-			wsEntrainment?.send({ action: 'tick', dt_s: 0.5 });
-			tickCount++;
-
-			// Capture telemetry snapshot every 2s (4 ticks)
-			if (tickCount % 4 === 0) {
-				session.captureSnapshot();
-			}
-
-			// Re-loop audio when chunk ends
-			if (audioBlob && !audioController.isPlaying && session.playbackState === 'playing') {
-				audioController.playWav(audioBlob);
-			}
-		}, 500);
+		// 5. Tick the transport and keep the audio stream aligned with live phase updates.
+		startTicking();
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : 'Unknown error';
 		cleanup();
+		void evsApi.sessionStop().catch(() => undefined);
 		session.playbackState = 'idle';
 		addToast(`Failed to start session: ${msg}`, 'error');
 	}
@@ -92,35 +232,50 @@ export function pauseSession() {
 	audioController.pause();
 	wsEntrainment?.send({ action: 'pause' });
 	session.playbackState = 'paused';
-	if (tickInterval) {
-		clearInterval(tickInterval);
-		tickInterval = null;
-	}
+	stopTicking();
 }
 
 export function resumeSession() {
 	if (audioBlob) audioController.resume(audioBlob);
 	wsEntrainment?.send({ action: 'resume' });
 	session.playbackState = 'playing';
-	tickInterval = setInterval(() => {
-		session.elapsed += 0.5;
-		wsEntrainment?.send({ action: 'tick', dt_s: 0.5 });
-	}, 500);
+	startTicking();
+	scheduleAudioMaintenance();
 }
 
 export async function stopSession() {
+	stopTicking();
 	audioController.stop();
 	wsEntrainment?.send({ action: 'stop' });
 
-	if (sessionId) {
-		// Capture final snapshot
+	if (session.protocol) {
 		session.captureSnapshot();
+	}
+
+	let evsSummary: EVSSessionSummary | null = null;
+	if (session.protocol) {
+		try {
+			evsSummary = await evsApi.sessionStop();
+		} catch {
+			evsSummary = buildFallbackSummary();
+		}
+		session.lastSummary = evsSummary;
+	}
+
+	if (sessionId) {
+		const persistedSummary = evsSummary ?? buildFallbackSummary();
 
 		try {
 			await sessionsApi.update(sessionId, {
 				duration_s: session.elapsed,
-				evs_avg: session.evsScore,
-				state: { completed: true, sample_count: session.recordingTimeline.length }
+				evs_avg: persistedSummary.evs_avg,
+				state: {
+					completed: true,
+					sample_count: persistedSummary.snapshot_count,
+					time_verified_pct: persistedSummary.time_verified_pct,
+					evs_grade: persistedSummary.evs_grade,
+					evs_peak: persistedSummary.evs_peak
+				}
 			});
 
 			// Persist recording timeline
@@ -137,16 +292,19 @@ export async function stopSession() {
 }
 
 function cleanup() {
-	if (tickInterval) {
-		clearInterval(tickInterval);
-		tickInterval = null;
-	}
+	stopTicking();
 	wsEntrainment?.close();
 	wsEvs?.close();
 	wsEntrainment = null;
 	wsEvs = null;
 	audioBlob = null;
 	sessionId = null;
+	currentAudioParams = null;
+	queuedAudioChunk = null;
+	audioChunkStartedAt = 0;
+	nextSnapshotAt = 2;
+	audioRetryAfterElapsed = 0;
+	audioRefreshPromise = null;
 }
 
 function onEntrainmentMsg(msg: WsMessage) {
@@ -156,12 +314,17 @@ function onEntrainmentMsg(msg: WsMessage) {
 		session.phase = {
 			phase_name: (m.phase_name ?? snapshot.phase_name ?? '') as string,
 			target_hz: (snapshot.beat_hz ?? m.target_hz ?? 0) as number,
+			carrier_hz: (snapshot.carrier_hz ?? m.carrier_hz ?? 0) as number,
 			intensity: (snapshot.volume ?? m.intensity ?? 0) as number,
 			progress: (m.progress ?? 0) as number,
 			state: (m.state ?? 'running') as string,
 			protocol_id: (m.protocol_id ?? '') as string,
-			elapsed_s: (snapshot.session_elapsed_s ?? 0) as number
+			elapsed_s: (snapshot.session_elapsed_s ?? 0) as number,
+			phase_remaining_s: (snapshot.phase_remaining_s ?? m.phase_remaining_s ?? 0) as number
 		};
+		if (session.playbackState === 'playing') {
+			scheduleAudioMaintenance();
+		}
 	} else if (msg.type === 'stopped') {
 		// Engine confirmed stop
 	} else if (msg.type === 'error') {
