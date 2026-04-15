@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
-	import { session } from '$lib/stores/session.svelte';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 
 	interface Props {
 		onpause: () => void;
@@ -18,18 +18,12 @@
 
 	let { onpause, onresume, onstop }: Props = $props();
 
-	let elapsed = $derived(session.elapsed);
-	let state = $derived(session.playbackState);
-
-	function formatTime(s: number) {
-		const m = Math.floor(s / 60);
-		const sec = Math.floor(s % 60);
-		return `${m}:${sec.toString().padStart(2, '0')}`;
-	}
+	let elapsed = $derived(sessionRuntime.elapsedLabel);
+	let state = $derived(sessionRuntime.playbackState);
 </script>
 
 <div class="transport">
-	<span class="time">{formatTime(elapsed)}</span>
+	<span class="time">{elapsed}</span>
 
 	<div class="controls">
 		{#if state === 'playing'}
@@ -42,8 +36,8 @@
 		{/if}
 	</div>
 
-	{#if session.protocol}
-		<span class="proto-name">{session.protocol.name}</span>
+	{#if sessionRuntime.protocol}
+		<span class="proto-name">{sessionRuntime.protocolLabel}</span>
 	{/if}
 </div>
 

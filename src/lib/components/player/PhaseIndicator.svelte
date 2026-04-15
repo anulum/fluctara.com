@@ -7,18 +7,18 @@
   Fluctara — Phase Indicator Component
 -->
 <script lang="ts">
-	import { session } from '$lib/stores/session.svelte';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 
-	let phase = $derived(session.phase);
+	let phase = $derived(sessionRuntime.phase);
 </script>
 
 {#if phase}
 	<div class="indicator">
 		<span class="phase-name">{phase.phase_name}</span>
 		<div class="bar-track">
-			<div class="bar-fill" style:width="{phase.progress * 100}%"></div>
+			<div class="bar-fill" style:width="{sessionRuntime.phaseProgressPercent}%"></div>
 		</div>
-		<span class="target">{phase.target_hz.toFixed(1)} Hz</span>
+		<span class="target">{sessionRuntime.phaseTargetLabel}</span>
 	</div>
 {/if}
 

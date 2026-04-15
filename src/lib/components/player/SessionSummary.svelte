@@ -7,7 +7,7 @@
   Fluctara — Session Summary Component
 -->
 <script lang="ts">
-	import { session } from '$lib/stores/session.svelte';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 
@@ -16,36 +16,38 @@
 	}
 
 	let { onreset }: Props = $props();
-
-	function formatTime(s: number) {
-		const m = Math.floor(s / 60);
-		const sec = Math.floor(s % 60);
-		return `${m}:${sec.toString().padStart(2, '0')}`;
-	}
 </script>
 
 <div class="summary">
 	<h3>Session Complete</h3>
+	{#if sessionRuntime.lastSummary}
+		<div class="grade-row">
+			<Badge variant={sessionRuntime.lastSummary.evs_grade === 'A' || sessionRuntime.lastSummary.evs_grade === 'B' ? 'success' : sessionRuntime.lastSummary.evs_grade === 'C' ? 'warning' : 'danger'}>
+				Grade {sessionRuntime.lastSummary.evs_grade}
+			</Badge>
+			<span class="grade-copy">{sessionRuntime.proofVerifiedLabel}</span>
+		</div>
+	{/if}
 	<div class="stats">
 		<div class="stat">
 			<span class="label">Duration</span>
-			<span class="value">{formatTime(session.elapsed)}</span>
+			<span class="value">{sessionRuntime.elapsedLabel}</span>
 		</div>
 		<div class="stat">
-			<span class="label">EVS Score</span>
-			<span class="value">{session.evsScore.toFixed(0)}</span>
+			<span class="label">EVS Average</span>
+			<span class="value">{sessionRuntime.proofScoreLabel}</span>
 		</div>
 		<div class="stat">
-			<span class="label">Verified</span>
-			<span class="value">{session.evsVerified ? 'Yes' : 'No'}</span>
+			<span class="label">Peak EVS</span>
+			<span class="value">{sessionRuntime.lastSummary ? sessionRuntime.lastSummary.evs_peak.toFixed(0) : '—'}</span>
 		</div>
 		<div class="stat">
-			<span class="label">Recorded</span>
-			<span class="value">{session.recordingTimeline.length}</span>
-			<span class="sub">samples</span>
+			<span class="label">Time Verified</span>
+			<span class="value">{sessionRuntime.lastSummary ? `${sessionRuntime.lastSummary.time_verified_pct.toFixed(0)}%` : '—'}</span>
+			<span class="sub">{sessionRuntime.proofSamplesLabel}</span>
 		</div>
 	</div>
-	{#if session.recordingTimeline.length > 0}
+	{#if sessionRuntime.recordingCount > 0}
 		<div class="recording-badge">
 			<Badge variant="success">Recording saved</Badge>
 		</div>
@@ -66,6 +68,19 @@
 	}
 
 	h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 1.5rem; }
+
+	.grade-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.75rem;
+		margin-bottom: 1rem;
+	}
+
+	.grade-copy {
+		font-size: 0.8125rem;
+		color: var(--text-secondary);
+	}
 
 	.stats {
 		display: flex;

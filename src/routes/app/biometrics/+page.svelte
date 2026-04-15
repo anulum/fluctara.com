@@ -7,10 +7,10 @@
   Fluctara — Biometric Dashboard (CCW-parity: real-time WS, metrics, charts, alerts)
 -->
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
 	import type { Session } from '$lib/types/api';
-	import { biometricsApi, sessionsApi, devicesApi } from '$lib/api/endpoints';
-	import { WsChannel } from '$lib/api/ws';
+	import { biometricsApi, sessionsApi } from '$lib/api/endpoints';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -22,43 +22,12 @@
 
 	// State
 	let loading = $state(true);
-	let wsConnected = $state(false);
 	let sessions = $state<Session[]>([]);
-	let devices = $state<Record<string, unknown>[]>([]);
-	let alerts = $state<Array<{ id: string; severity: string; message: string; time: string }>>([]);
 	let activeTab = $state<'realtime' | 'trends' | 'devices'>('realtime');
 
-	// Real-time metrics (updated via WebSocket)
-	let heartRate = $state<number | null>(null);
-	let hrv_rmssd = $state<number | null>(null);
-	let hrv_sdnn = $state<number | null>(null);
-	let lfHfRatio = $state<number | null>(null);
-	let spo2 = $state<number | null>(null);
-	let temperature = $state<number | null>(null);
-	let eda = $state<number | null>(null);
-	let glucose = $state<number | null>(null);
-
-	// EEG bands
-	let bands = $state([
-		{ name: 'Delta', value: 0, color: '#6366f1' },
-		{ name: 'Theta', value: 0, color: '#8b5cf6' },
-		{ name: 'Alpha', value: 0, color: '#3b82f6' },
-		{ name: 'Beta', value: 0, color: '#f59e0b' },
-		{ name: 'Gamma', value: 0, color: '#ef4444' }
-	]);
-
 	// EEG spectral history for waveform trace
-	let eegTraceHistory = $state<number[][]>([]);
 	const EEG_TRACE_MAX = 40;
 	let eegCanvas: HTMLCanvasElement;
-
-	// Trend history (ring buffers)
-	let hrHistory = $state<number[]>([]);
-	let hrvHistory = $state<number[]>([]);
-	const MAX_HISTORY = 60;
-
-	// WebSocket
-	let ws: WsChannel | null = null;
 
 	// Derived
 	let avgEvs = $derived(() => {
@@ -66,6 +35,17 @@
 		if (!scored.length) return null;
 		return scored.reduce((a, s) => a + s.evs_avg!, 0) / scored.length;
 	});
+
+	function bands() {
+		const eeg = devicesRuntime.eegBands;
+		return [
+			{ name: 'Delta', value: (eeg?.delta ?? 0) * 100, color: '#6366f1' },
+			{ name: 'Theta', value: (eeg?.theta ?? 0) * 100, color: '#8b5cf6' },
+			{ name: 'Alpha', value: (eeg?.alpha ?? 0) * 100, color: '#3b82f6' },
+			{ name: 'Beta', value: (eeg?.beta ?? 0) * 100, color: '#f59e0b' },
+			{ name: 'Gamma', value: (eeg?.gamma ?? 0) * 100, color: '#ef4444' }
+		];
+	}
 
 	function statusFor(val: number | null, low: number, high: number): 'good' | 'neutral' | 'warn' | 'alert' {
 		if (val == null) return 'neutral';
@@ -85,71 +65,11 @@
 	}
 
 	function connectWs() {
-		if (ws) ws.close();
-		ws = new WsChannel('/ws/devices');
-		ws.onmessage((msg) => {
-			const data = msg as Record<string, unknown>;
-			const type = data.type as string;
-
-			if (type === 'heart_rate' || type === 'hr_update') {
-				heartRate = data.bpm as number ?? data.value as number ?? heartRate;
-				if (heartRate != null) {
-					hrHistory = [...hrHistory.slice(-(MAX_HISTORY - 1)), heartRate];
-				}
-			}
-			if (type === 'hrv_update' || type === 'hrv') {
-				hrv_rmssd = data.rmssd as number ?? data.value as number ?? hrv_rmssd;
-				hrv_sdnn = data.sdnn as number ?? hrv_sdnn;
-				lfHfRatio = data.lf_hf_ratio as number ?? lfHfRatio;
-				if (hrv_rmssd != null) {
-					hrvHistory = [...hrvHistory.slice(-(MAX_HISTORY - 1)), hrv_rmssd];
-				}
-			}
-			if (type === 'spo2_update' || type === 'spo2') {
-				spo2 = data.value as number ?? data.spo2 as number ?? spo2;
-			}
-			if (type === 'temperature_update' || type === 'temperature') {
-				temperature = data.value as number ?? data.celsius as number ?? temperature;
-			}
-			if (type === 'eda_update' || type === 'eda') {
-				eda = data.value as number ?? data.eda as number ?? eda;
-			}
-			if (type === 'glucose_update' || type === 'glucose') {
-				glucose = data.value as number ?? data.mg_dl as number ?? glucose;
-			}
-			if (type === 'eeg_bands' || type === 'band_powers') {
-				const powers = data.powers as Record<string, number> ?? data as Record<string, number>;
-				const newBands = bands.map(b => ({
-					...b,
-					value: (powers[b.name.toLowerCase()] ?? b.value) * 100
-				}));
-				bands = newBands;
-				// Track history for spectral trace
-				eegTraceHistory = [...eegTraceHistory.slice(-(EEG_TRACE_MAX - 1)), newBands.map(b => b.value)];
-				drawEegTrace();
-			}
-			if (type === 'alert' || type === 'biometric_alert') {
-				const alert = {
-					id: crypto.randomUUID(),
-					severity: (data.severity as string) ?? 'info',
-					message: (data.message as string) ?? (data.detail as string) ?? 'Alert',
-					time: new Date().toLocaleTimeString(),
-				};
-				alerts = [alert, ...alerts.slice(0, 19)];
-			}
-		});
-		ws.connect();
-		wsConnected = true;
-		addToast('Biometric stream connected', 'success');
+		devicesRuntime.connectStream();
 	}
 
 	function disconnectWs() {
-		if (ws) {
-			ws.close();
-			ws = null;
-		}
-		wsConnected = false;
-		addToast('Biometric stream disconnected', 'info');
+		devicesRuntime.disconnectStream();
 	}
 
 	async function addHrvSample() {
@@ -166,11 +86,7 @@
 		try {
 			const result = await biometricsApi.analyzeHrv();
 			if (result && typeof result === 'object') {
-				const r = result as Record<string, number>;
-				hrv_rmssd = r.rmssd ?? hrv_rmssd;
-				hrv_sdnn = r.sdnn ?? hrv_sdnn;
-				heartRate = r.mean_hr ?? heartRate;
-				lfHfRatio = r.lf_hf_ratio ?? lfHfRatio;
+				devicesRuntime.ingestSnapshot(result as Record<string, unknown>);
 				addToast('HRV analysis complete', 'success');
 			}
 		} catch { addToast('HRV analysis failed', 'error'); }
@@ -181,14 +97,7 @@
 			const signal = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
 			const result = await biometricsApi.eegBandPowers(signal);
 			if (result && typeof result === 'object') {
-				const powers = result as Record<string, number>;
-				const newBands = bands.map(b => ({
-					...b,
-					value: Math.round((powers[b.name.toLowerCase()] ?? 0) * 100)
-				}));
-				bands = newBands;
-				eegTraceHistory = [...eegTraceHistory.slice(-(EEG_TRACE_MAX - 1)), newBands.map(b => b.value)];
-				drawEegTrace();
+				devicesRuntime.ingestSnapshot({ eeg_bands: result as Record<string, unknown> });
 				addToast('EEG analysis complete', 'success');
 			}
 		} catch { addToast('EEG analysis failed', 'error'); }
@@ -196,22 +105,18 @@
 
 	async function connectDevice(deviceType: string) {
 		try {
-			await devicesApi.connect(deviceType);
-			devices = (await devicesApi.status()) as Record<string, unknown>[];
-			addToast(`${deviceType} connected`, 'success');
-		} catch { addToast(`Failed to connect ${deviceType}`, 'error'); }
+			await devicesRuntime.connectDevice(deviceType);
+		} catch { /* toast handled in runtime */ }
 	}
 
 	async function disconnectDevice(deviceId: string) {
 		try {
-			await devicesApi.disconnect(deviceId);
-			devices = (await devicesApi.status()) as Record<string, unknown>[];
-			addToast('Device disconnected', 'info');
-		} catch { addToast('Failed to disconnect', 'error'); }
+			await devicesRuntime.disconnectDevice(deviceId);
+		} catch { /* toast handled in runtime */ }
 	}
 
 	function dismissAlert(id: string) {
-		alerts = alerts.filter(a => a.id !== id);
+		devicesRuntime.dismissAlert(id);
 	}
 
 	function drawEegTrace() {
@@ -229,7 +134,7 @@
 		ctx.fillStyle = '#0d1117';
 		ctx.fillRect(0, 0, w, h);
 
-		if (eegTraceHistory.length < 2) {
+		if (devicesRuntime.eegTraceHistory.length < 2) {
 			ctx.fillStyle = '#4a5568';
 			ctx.font = '12px monospace';
 			ctx.textAlign = 'center';
@@ -243,7 +148,7 @@
 
 		// Find max across all history
 		let maxVal = 1;
-		for (const row of eegTraceHistory) {
+		for (const row of devicesRuntime.eegTraceHistory) {
 			for (const v of row) maxVal = Math.max(maxVal, v);
 		}
 
@@ -267,9 +172,9 @@
 			ctx.strokeStyle = colours[b];
 			ctx.lineWidth = 1.5;
 			ctx.beginPath();
-			for (let i = 0; i < eegTraceHistory.length; i++) {
-				const x = pad.left + (i / (eegTraceHistory.length - 1)) * pw;
-				const val = eegTraceHistory[i][b] ?? 0;
+			for (let i = 0; i < devicesRuntime.eegTraceHistory.length; i++) {
+				const x = pad.left + (i / (devicesRuntime.eegTraceHistory.length - 1)) * pw;
+				const val = devicesRuntime.eegTraceHistory[i][b] ?? 0;
 				const y = pad.top + (1 - val / maxVal) * ph;
 				if (i === 0) ctx.moveTo(x, y);
 				else ctx.lineTo(x, y);
@@ -289,31 +194,25 @@
 		}
 	}
 
+	$effect(() => {
+		devicesRuntime.eegTraceHistory;
+		drawEegTrace();
+	});
+
 	onMount(async () => {
 		const results = await Promise.allSettled([
 			biometricsApi.analyzeHrv(),
 			sessionsApi.list(50),
-			devicesApi.status(),
+			devicesRuntime.bootstrap(),
 		]);
 
 		if (results[0].status === 'fulfilled') {
-			const r = results[0].value as Record<string, number>;
-			hrv_rmssd = r.rmssd ?? null;
-			hrv_sdnn = r.sdnn ?? null;
-			heartRate = r.mean_hr ?? null;
-			lfHfRatio = r.lf_hf_ratio ?? null;
+			devicesRuntime.ingestSnapshot(results[0].value as Record<string, unknown>);
 		}
 		if (results[1].status === 'fulfilled') {
 			sessions = results[1].value as Session[];
 		}
-		if (results[2].status === 'fulfilled') {
-			devices = (results[2].value ?? []) as Record<string, unknown>[];
-		}
 		loading = false;
-	});
-
-	onDestroy(() => {
-		if (ws) ws.close();
 	});
 </script>
 
@@ -329,7 +228,7 @@
 			<p class="subtitle">Real-time physiological monitoring and signal analysis</p>
 		</div>
 		<div class="header-actions">
-			{#if wsConnected}
+			{#if devicesRuntime.wsConnected}
 				<Badge variant="success">Live</Badge>
 				<Button variant="secondary" size="sm" onclick={disconnectWs}>Disconnect</Button>
 			{:else}
@@ -352,25 +251,25 @@
 	{:else if activeTab === 'realtime'}
 		<!-- Real-time metrics grid -->
 		<section class="metrics" aria-label="Current biometric readings">
-			<MetricTile label="Heart Rate" value={heartRate != null ? Math.round(heartRate) : '—'} unit={heartRate != null ? 'bpm' : ''} status={statusFor(heartRate, 50, 100)} trend={trendFor(hrHistory)} />
-			<MetricTile label="HRV (RMSSD)" value={hrv_rmssd != null ? hrv_rmssd.toFixed(1) : '—'} unit={hrv_rmssd != null ? 'ms' : ''} status={statusFor(hrv_rmssd, 20, 100)} trend={trendFor(hrvHistory)} />
-			<MetricTile label="SDNN" value={hrv_sdnn != null ? hrv_sdnn.toFixed(1) : '—'} unit={hrv_sdnn != null ? 'ms' : ''} status={statusFor(hrv_sdnn, 30, 120)} trend="stable" />
-			<MetricTile label="LF/HF" value={lfHfRatio != null ? lfHfRatio.toFixed(2) : '—'} status={statusFor(lfHfRatio, 0.5, 2.5)} trend="stable" />
-			<MetricTile label="SpO2" value={spo2 != null ? spo2.toFixed(0) : '—'} unit={spo2 != null ? '%' : ''} status={statusFor(spo2, 95, 100)} trend="stable" />
-			<MetricTile label="Temp" value={temperature != null ? temperature.toFixed(1) : '—'} unit={temperature != null ? '°C' : ''} status={statusFor(temperature, 36.0, 37.5)} trend="stable" />
-			<MetricTile label="EDA" value={eda != null ? eda.toFixed(2) : '—'} unit={eda != null ? 'µS' : ''} status={statusFor(eda, 0.1, 20)} trend="stable" />
-			<MetricTile label="Glucose" value={glucose != null ? Math.round(glucose) : '—'} unit={glucose != null ? 'mg/dL' : ''} status={statusFor(glucose, 70, 180)} trend="stable" />
+			<MetricTile label="Heart Rate" value={devicesRuntime.heartRate != null ? Math.round(devicesRuntime.heartRate) : '—'} unit={devicesRuntime.heartRate != null ? 'bpm' : ''} status={statusFor(devicesRuntime.heartRate, 50, 100)} trend={trendFor(devicesRuntime.hrHistory)} />
+			<MetricTile label="HRV (RMSSD)" value={devicesRuntime.hrvRmssd != null ? devicesRuntime.hrvRmssd.toFixed(1) : '—'} unit={devicesRuntime.hrvRmssd != null ? 'ms' : ''} status={statusFor(devicesRuntime.hrvRmssd, 20, 100)} trend={trendFor(devicesRuntime.hrvHistory)} />
+			<MetricTile label="SDNN" value={devicesRuntime.hrvSdnn != null ? devicesRuntime.hrvSdnn.toFixed(1) : '—'} unit={devicesRuntime.hrvSdnn != null ? 'ms' : ''} status={statusFor(devicesRuntime.hrvSdnn, 30, 120)} trend="stable" />
+			<MetricTile label="LF/HF" value={devicesRuntime.hrvLfHf != null ? devicesRuntime.hrvLfHf.toFixed(2) : '—'} status={statusFor(devicesRuntime.hrvLfHf, 0.5, 2.5)} trend="stable" />
+			<MetricTile label="SpO2" value={devicesRuntime.spo2 != null ? devicesRuntime.spo2.toFixed(0) : '—'} unit={devicesRuntime.spo2 != null ? '%' : ''} status={statusFor(devicesRuntime.spo2, 95, 100)} trend="stable" />
+			<MetricTile label="Temp" value={devicesRuntime.temperature != null ? devicesRuntime.temperature.toFixed(1) : '—'} unit={devicesRuntime.temperature != null ? '°C' : ''} status={statusFor(devicesRuntime.temperature, 36.0, 37.5)} trend="stable" />
+			<MetricTile label="EDA" value={devicesRuntime.eda != null ? devicesRuntime.eda.toFixed(2) : '—'} unit={devicesRuntime.eda != null ? 'µS' : ''} status={statusFor(devicesRuntime.eda, 0.1, 20)} trend="stable" />
+			<MetricTile label="Glucose" value={devicesRuntime.glucose != null ? Math.round(devicesRuntime.glucose) : '—'} unit={devicesRuntime.glucose != null ? 'mg/dL' : ''} status={statusFor(devicesRuntime.glucose, 70, 180)} trend="stable" />
 		</section>
 
 		<!-- EEG Spectral Trace (time-series of all 5 bands) -->
-		<Card>
-			<div class="panel-inner">
-				<div class="panel-header">
-					<h3>EEG Spectral Trace</h3>
-					<span class="trace-count">{eegTraceHistory.length} / {EEG_TRACE_MAX}</span>
+			<Card>
+				<div class="panel-inner">
+					<div class="panel-header">
+						<h3>EEG Spectral Trace</h3>
+						<span class="trace-count">{devicesRuntime.eegTraceHistory.length} / {EEG_TRACE_MAX}</span>
+					</div>
+					<canvas bind:this={eegCanvas} class="eeg-trace-canvas"></canvas>
 				</div>
-				<canvas bind:this={eegCanvas} class="eeg-trace-canvas"></canvas>
-			</div>
 		</Card>
 
 		<div class="panels">
@@ -381,7 +280,7 @@
 						<h3>EEG Band Power</h3>
 						<Button variant="secondary" size="sm" onclick={analyseEeg}>Analyse</Button>
 					</div>
-					<BandChart {bands} />
+					<BandChart bands={bands()} />
 				</div>
 			</Card>
 
@@ -395,9 +294,9 @@
 							<Button variant="primary" size="sm" onclick={analyseHrv}>Analyse</Button>
 						</div>
 					</div>
-					{#if hrHistory.length > 0}
+					{#if devicesRuntime.hrHistory.length > 0}
 						<div class="sparkline" aria-label="Heart rate trend">
-							{#each hrHistory.slice(-30) as val, i}
+							{#each devicesRuntime.hrHistory.slice(-30) as val}
 								<div class="spark-bar" style:height="{Math.max(5, ((val - 40) / 120) * 100)}%" style:background={val > 100 ? 'var(--accent-red)' : val < 50 ? 'var(--accent-amber)' : 'var(--accent-green)'}></div>
 							{/each}
 						</div>
@@ -409,12 +308,12 @@
 		</div>
 
 		<!-- Alerts -->
-		{#if alerts.length > 0}
+		{#if devicesRuntime.alerts.length > 0}
 			<Card>
 				<div class="panel-inner">
 					<h3>Alerts</h3>
 					<div class="alert-list">
-						{#each alerts as alert}
+						{#each devicesRuntime.alerts as alert}
 							<div class="alert-row" class:alert-warn={alert.severity === 'warning'} class:alert-critical={alert.severity === 'critical'}>
 								<Badge variant={alert.severity === 'critical' ? 'warning' : 'info'}>{alert.severity}</Badge>
 								<span class="alert-msg">{alert.message}</span>
@@ -477,9 +376,15 @@
 				<Card hover>
 					<div class="device-card">
 						<strong>{dt.replace(/_/g, ' ')}</strong>
-						{#if Array.isArray(devices) && devices.some(d => (d as Record<string, unknown>).device_type === dt)}
+						{#if devicesRuntime.connectedDevices.some(d => (d as Record<string, unknown>).device_type === dt)}
 							<Badge variant="success">Connected</Badge>
-							<Button variant="secondary" size="sm" onclick={() => disconnectDevice(dt)}>Disconnect</Button>
+							<Button
+								variant="secondary"
+								size="sm"
+								onclick={() => disconnectDevice(String(devicesRuntime.connectedDevices.find(d => (d as Record<string, unknown>).device_type === dt)?.device_id ?? dt))}
+							>
+								Disconnect
+							</Button>
 						{:else}
 							<Badge variant="warning">Available</Badge>
 							<Button variant="primary" size="sm" onclick={() => connectDevice(dt)}>Connect</Button>
