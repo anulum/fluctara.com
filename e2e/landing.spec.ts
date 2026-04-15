@@ -22,4 +22,10 @@ test.describe('landing page', () => {
 		await expect(page.locator('a.btn-primary', { hasText: 'Get started' })).toBeVisible();
 		await expect(page.locator('a.btn-secondary', { hasText: 'Log in' })).toBeVisible();
 	});
+
+	test('CTA buttons point to canonical auth tabs', async ({ page }) => {
+		await page.goto('/');
+		await expect(page.locator('a.btn-primary')).toHaveAttribute('href', '/auth?tab=register');
+		await expect(page.locator('a.btn-secondary')).toHaveAttribute('href', '/auth?tab=login');
+	});
 });

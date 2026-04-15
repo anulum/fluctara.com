@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Session Controller Tests
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('$lib/audio/controller', () => ({
 	audioController: {
@@ -20,6 +20,17 @@ vi.mock('$lib/audio/controller', () => ({
 vi.mock('$lib/api/endpoints', () => ({
 	entrainmentApi: {
 		start: vi.fn().mockResolvedValue({}),
+	},
+	evsApi: {
+		sessionStart: vi.fn().mockResolvedValue(undefined),
+		sessionStop: vi.fn().mockResolvedValue({
+			evs_avg: 68,
+			evs_peak: 82,
+			evs_grade: 'B',
+			time_verified_pct: 64,
+			snapshot_count: 12,
+			duration_s: 120
+		})
 	},
 	audioApi: {
 		binaural: vi.fn().mockResolvedValue(new Blob(['audio']))
@@ -60,6 +71,7 @@ vi.mock('$lib/stores/session.svelte', () => {
 		protocol: null as any,
 		phase: null as any,
 		latestEvs: null as any,
+		lastSummary: null as any,
 		recordingTimeline: [] as any[]
 	};
 	return {
@@ -78,6 +90,8 @@ vi.mock('$lib/stores/session.svelte', () => {
 			set phase(v: any) { state.phase = v; },
 			get latestEvs() { return state.latestEvs; },
 			set latestEvs(v: any) { state.latestEvs = v; },
+			get lastSummary() { return state.lastSummary; },
+			set lastSummary(v: any) { state.lastSummary = v; },
 			get recordingTimeline() { return state.recordingTimeline; },
 			set recordingTimeline(v: any[]) { state.recordingTimeline = v; },
 			captureSnapshot: vi.fn().mockImplementation(() => {
@@ -93,6 +107,7 @@ vi.mock('$lib/stores/session.svelte', () => {
 				state.protocol = null;
 				state.phase = null;
 				state.latestEvs = null;
+				state.lastSummary = null;
 				state.recordingTimeline = [];
 			}
 		}
@@ -103,7 +118,7 @@ import { startSession, pauseSession, resumeSession, stopSession } from '../sessi
 import { session } from '$lib/stores/session.svelte';
 import { audioController } from '$lib/audio/controller';
 import { addToast } from '$lib/stores/toast.svelte';
-import { audioApi, sessionsApi } from '$lib/api/endpoints';
+import { audioApi, evsApi, sessionsApi } from '$lib/api/endpoints';
 
 const mockProtocol = {
 	id: 'p1',
@@ -120,9 +135,17 @@ describe('session-controller', () => {
 		vi.mocked(audioController.playWav).mockClear();
 		vi.mocked(audioController.stop).mockClear();
 		vi.mocked(audioController.pause).mockClear();
+		vi.mocked(audioApi.binaural).mockClear();
 		vi.mocked(audioApi.binaural).mockResolvedValue(new Blob(['audio']));
+		vi.mocked(evsApi.sessionStart).mockClear();
+		vi.mocked(evsApi.sessionStop).mockClear();
 		vi.mocked(sessionsApi.update).mockClear();
 		vi.mocked(sessionsApi.addRecording).mockClear();
+	});
+
+	afterEach(async () => {
+		await stopSession();
+		vi.useRealTimers();
 	});
 
 	it('startSession transitions to playing on success', async () => {
@@ -134,6 +157,12 @@ describe('session-controller', () => {
 		await startSession(mockProtocol);
 		expect(audioApi.binaural).toHaveBeenCalled();
 		expect(audioController.playWav).toHaveBeenCalled();
+	});
+
+	it('startSession opens EVS tracking without blocking playback', async () => {
+		await startSession(mockProtocol);
+		expect(evsApi.sessionStart).toHaveBeenCalled();
+		expect(session.playbackState).toBe('playing');
 	});
 
 	it('pauseSession stops audio + timer', async () => {
@@ -167,6 +196,61 @@ describe('session-controller', () => {
 		expect(session.playbackState).toBe('playing');
 	});
 
+	it('rotates audio chunks before the first chunk can loop forever', async () => {
+		vi.useFakeTimers();
+		await startSession(mockProtocol);
+		vi.mocked(audioController.playWav).mockClear();
+
+		await vi.advanceTimersByTimeAsync(9500);
+
+		expect(audioApi.binaural).toHaveBeenCalledTimes(2);
+		expect(audioController.playWav).toHaveBeenCalledTimes(1);
+	});
+
+	it('refreshes chunk generation from live phase parameters', async () => {
+		vi.useFakeTimers();
+		await startSession(mockProtocol);
+		vi.mocked(audioController.playWav).mockClear();
+
+		const entrainmentHandler = wsHandlers[0];
+		entrainmentHandler({
+			type: 'phase_update',
+			state: 'running',
+			progress: 0.25,
+			phase_name: 'deep-focus',
+			snapshot: {
+				beat_hz: 7.5,
+				carrier_hz: 432,
+				volume: 0.65,
+				session_elapsed_s: 0,
+				phase_remaining_s: 90
+			}
+		});
+
+		await vi.advanceTimersByTimeAsync(3000);
+
+		expect(audioApi.binaural).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				beat_hz: 7.5,
+				carrier_hz: 432,
+				amplitude: 0.65,
+				duration_s: 10
+			})
+		);
+		expect(audioController.playWav).toHaveBeenCalledTimes(1);
+	});
+
+	it('resumeSession keeps telemetry snapshots flowing', async () => {
+		vi.useFakeTimers();
+		await startSession(mockProtocol);
+		pauseSession();
+		resumeSession();
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(session.recordingTimeline).toHaveLength(1);
+	});
+
 	it('stopSession persists duration via sessionsApi.update', async () => {
 		await startSession(mockProtocol);
 		session.elapsed = 120;
@@ -177,11 +261,42 @@ describe('session-controller', () => {
 		);
 	});
 
+	it('stopSession stores the EVS proof summary', async () => {
+		await startSession(mockProtocol);
+		session.elapsed = 120;
+		await stopSession();
+		expect(evsApi.sessionStop).toHaveBeenCalled();
+		expect(session.lastSummary).toEqual(expect.objectContaining({
+			evs_avg: 68,
+			evs_peak: 82,
+			evs_grade: 'B',
+			time_verified_pct: 64
+		}));
+	});
+
 	it('stopSession handles update failure gracefully', async () => {
 		vi.mocked(sessionsApi.update).mockRejectedValueOnce(new Error('fail'));
 		await startSession(mockProtocol);
 		await stopSession();
 		expect(session.playbackState).toBe('stopped');
+	});
+
+	it('stopSession falls back to a derived EVS summary when EVS stop fails', async () => {
+		vi.mocked(evsApi.sessionStop).mockRejectedValueOnce(new Error('fail'));
+		await startSession(mockProtocol);
+		session.elapsed = 90;
+		session.evsScore = 55;
+		session.evsVerified = true;
+		session.recordingTimeline = [
+			{ t_s: 10, evs_score: 40, evs_verified: true },
+			{ t_s: 20, evs_score: 70, evs_verified: true }
+		] as any[];
+		await stopSession();
+		expect(session.lastSummary).toEqual(expect.objectContaining({
+			evs_avg: 55,
+			evs_peak: 70,
+			duration_s: 90
+		}));
 	});
 
 	it('stopSession when no session started', async () => {

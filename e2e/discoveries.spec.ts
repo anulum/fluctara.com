@@ -10,7 +10,7 @@ import { authAndGo } from './helpers/auth';
 test.describe('Discoveries page', () => {
 	test('renders page title', async ({ page }) => {
 		await authAndGo(page, '/app/discoveries');
-		await expect(page.locator('h2')).toHaveText('Your Discoveries');
+		await expect(page.getByRole('heading', { level: 2, name: 'Your Discoveries' })).toBeVisible();
 	});
 
 	test('shows subtitle', async ({ page }) => {
@@ -29,6 +29,6 @@ test.describe('Player page has readiness', () => {
 test.describe('Sidebar navigation', () => {
 	test('discoveries link present', async ({ page }) => {
 		await authAndGo(page, '/app');
-		await expect(page.locator('a[href="/app/discoveries"]')).toBeVisible();
+		await expect(page.locator('[data-test="workspace-rail"] a[href="/app/discoveries"]').first()).toBeVisible();
 	});
 });

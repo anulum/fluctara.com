@@ -10,16 +10,17 @@ import { authAndGo } from './helpers/auth';
 // --- Analytics ---
 
 test.describe('analytics page', () => {
-	test('unauthenticated redirects to login', async ({ page }) => {
+	test('unauthenticated redirects to auth', async ({ page }) => {
 		await page.goto('/app/analytics');
-		await page.waitForURL('**/login');
-		expect(page.url()).toContain('/login');
+		await page.waitForURL('**/auth**');
+		expect(page.url()).toContain('/auth');
+		expect(page.url()).toContain('tab=login');
 	});
 
 	test('renders with title', async ({ page }) => {
 		await authAndGo(page, '/app/analytics');
 		await expect(page).toHaveTitle(/Analytics/);
-		await expect(page.locator('h2')).toContainText('Analytics');
+		await expect(page.getByRole('heading', { level: 2, name: 'Analytics' })).toBeVisible();
 	});
 
 	test('shows subtitle', async ({ page }) => {
@@ -40,16 +41,17 @@ test.describe('analytics page', () => {
 // --- Protocols ---
 
 test.describe('protocols page', () => {
-	test('unauthenticated redirects to login', async ({ page }) => {
+	test('unauthenticated redirects to auth', async ({ page }) => {
 		await page.goto('/app/protocols');
-		await page.waitForURL('**/login');
-		expect(page.url()).toContain('/login');
+		await page.waitForURL('**/auth**');
+		expect(page.url()).toContain('/auth');
+		expect(page.url()).toContain('tab=login');
 	});
 
 	test('renders with title and search', async ({ page }) => {
 		await authAndGo(page, '/app/protocols');
 		await expect(page).toHaveTitle(/Protocols/);
-		await expect(page.locator('h2')).toContainText('Protocols');
+		await expect(page.getByRole('heading', { level: 2, name: 'Protocols' })).toBeVisible();
 	});
 
 	test('has an All filter chip', async ({ page }) => {
@@ -74,10 +76,11 @@ test.describe('protocols page', () => {
 // --- SCPN Explorer ---
 
 test.describe('SCPN explorer page', () => {
-	test('unauthenticated redirects to login', async ({ page }) => {
+	test('unauthenticated redirects to auth', async ({ page }) => {
 		await page.goto('/app/scpn');
-		await page.waitForURL('**/login');
-		expect(page.url()).toContain('/login');
+		await page.waitForURL('**/auth**');
+		expect(page.url()).toContain('/auth');
+		expect(page.url()).toContain('tab=login');
 	});
 
 	test('renders with title', async ({ page }) => {
@@ -110,10 +113,11 @@ test.describe('SCPN explorer page', () => {
 // --- Session Detail ---
 
 test.describe('session detail enhancement', () => {
-	test('unauthenticated redirects to login', async ({ page }) => {
+	test('unauthenticated redirects to auth', async ({ page }) => {
 		await page.goto('/app/sessions/test-id');
-		await page.waitForURL('**/login');
-		expect(page.url()).toContain('/login');
+		await page.waitForURL('**/auth**');
+		expect(page.url()).toContain('/auth');
+		expect(page.url()).toContain('tab=login');
 	});
 
 	test('renders with title', async ({ page }) => {
@@ -129,7 +133,7 @@ test.describe('session detail enhancement', () => {
 	test('shows error or session data', async ({ page }) => {
 		await authAndGo(page, '/app/sessions/test-id');
 		const error = page.locator('.error-msg');
-		const heading = page.locator('h2');
+		const heading = page.getByRole('heading', { level: 2, name: 'Session Detail' });
 		await expect
 			.poll(async () => (await error.isVisible()) || (await heading.isVisible()), { timeout: 10000 })
 			.toBe(true);
@@ -141,16 +145,16 @@ test.describe('session detail enhancement', () => {
 test.describe('sidebar navigation includes Phase 4B routes', () => {
 	test('sidebar has Analytics link', async ({ page }) => {
 		await authAndGo(page, '/app');
-		await expect(page.locator('a[href="/app/analytics"]')).toBeVisible();
+		await expect(page.locator('[data-test="workspace-rail"] a[href="/app/analytics"]').first()).toBeVisible();
 	});
 
 	test('sidebar has Protocols link', async ({ page }) => {
 		await authAndGo(page, '/app');
-		await expect(page.locator('a[href="/app/protocols"]')).toBeVisible();
+		await expect(page.locator('[data-test="workspace-rail"] a[href="/app/protocols"]').first()).toBeVisible();
 	});
 
 	test('sidebar has SCPN Explorer link', async ({ page }) => {
 		await authAndGo(page, '/app');
-		await expect(page.locator('a[href="/app/scpn"]')).toBeVisible();
+		await expect(page.locator('[data-test="workspace-rail"] a[href="/app/scpn"]').first()).toBeVisible();
 	});
 });

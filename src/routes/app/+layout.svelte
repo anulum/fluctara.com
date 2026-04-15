@@ -8,44 +8,11 @@
   Fluctara — App Layout
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { auth } from '$lib/stores/auth.svelte';
-	import { tier } from '$lib/stores/tier.svelte';
-	import { i18n } from '$lib/stores/i18n.svelte';
-	import AppShell from '$lib/components/layout/AppShell.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import ProtectedWorkspaceLayout from '$lib/ccw/layouts/ProtectedWorkspaceLayout.svelte';
 
 	let { children } = $props();
-	let ready = $state(false);
-
-	onMount(() => {
-		auth.init();
-		if (!auth.isAuthenticated) {
-			goto('/login');
-			return;
-		}
-		tier.fetch();
-		i18n.fetch();
-		ready = true;
-	});
 </script>
 
-{#if !ready}
-	<div class="loading">
-		<Spinner size={32} />
-	</div>
-{:else}
-	<AppShell>
-		{@render children()}
-	</AppShell>
-{/if}
-
-<style>
-	.loading {
-		min-height: 100vh;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-</style>
+<ProtectedWorkspaceLayout>
+	{@render children()}
+</ProtectedWorkspaceLayout>

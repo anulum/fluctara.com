@@ -7,15 +7,16 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('onboarding pages', () => {
-	test('unauthenticated /app/onboarding redirects to /login', async ({ page }) => {
+	test('unauthenticated /app/onboarding redirects to /auth', async ({ page }) => {
 		await page.goto('/app/onboarding');
-		await page.waitForURL('**/login');
-		expect(page.url()).toContain('/login');
+		await page.waitForURL('**/auth**');
+		expect(page.url()).toContain('/auth');
+		expect(page.url()).toContain('tab=login');
 	});
 
 	test('onboarding page renders with title', async ({ page }) => {
 		// Simulate auth by setting localStorage before navigating
-		await page.goto('/login');
+		await page.goto('/auth?tab=login');
 		await page.evaluate(() => {
 			localStorage.setItem('fluctara:token', 'test-jwt');
 			localStorage.setItem(
@@ -29,7 +30,7 @@ test.describe('onboarding pages', () => {
 	});
 
 	test('onboarding shows step progress indicators', async ({ page }) => {
-		await page.goto('/login');
+		await page.goto('/auth?tab=login');
 		await page.evaluate(() => {
 			localStorage.setItem('fluctara:token', 'test-jwt');
 			localStorage.setItem(
@@ -45,14 +46,15 @@ test.describe('onboarding pages', () => {
 });
 
 test.describe('calibration pages', () => {
-	test('unauthenticated /app/calibration redirects to /login', async ({ page }) => {
+	test('unauthenticated /app/calibration redirects to /auth', async ({ page }) => {
 		await page.goto('/app/calibration');
-		await page.waitForURL('**/login');
-		expect(page.url()).toContain('/login');
+		await page.waitForURL('**/auth**');
+		expect(page.url()).toContain('/auth');
+		expect(page.url()).toContain('tab=login');
 	});
 
 	test('calibration page renders with title', async ({ page }) => {
-		await page.goto('/login');
+		await page.goto('/auth?tab=login');
 		await page.evaluate(() => {
 			localStorage.setItem('fluctara:token', 'test-jwt');
 			localStorage.setItem(
@@ -66,7 +68,7 @@ test.describe('calibration pages', () => {
 	});
 
 	test('calibration shows instructions and begin button', async ({ page }) => {
-		await page.goto('/login');
+		await page.goto('/auth?tab=login');
 		await page.evaluate(() => {
 			localStorage.setItem('fluctara:token', 'test-jwt');
 			localStorage.setItem(

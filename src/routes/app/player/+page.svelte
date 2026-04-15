@@ -11,11 +11,9 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/stores';
 	import type { Protocol } from '$lib/types/api';
-	import { session } from '$lib/stores/session.svelte';
-	import { auth } from '$lib/stores/auth.svelte';
+	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { audioController } from '$lib/audio/controller';
-	import { startSession, pauseSession, resumeSession, stopSession } from '$lib/player/session-controller.svelte';
-	import { voiceCommandApi, orchestratorApi, sessionsApi, biometricsApi, audioApi } from '$lib/api/endpoints';
+	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { RecordingSample, SessionRecording } from '$lib/types/api';
 	import ProtocolPicker from '$lib/components/player/ProtocolPicker.svelte';
@@ -27,7 +25,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
 
-	let pbState = $derived(session.playbackState);
+	let pbState = $derived(sessionRuntime.playbackState);
 	let loadingStart = $state(0);
 	let loadingElapsed = $state(0);
 	let loadingTimer: ReturnType<typeof setInterval> | null = null;
@@ -35,13 +33,10 @@
 	let spectrumCanvas: HTMLCanvasElement;
 	let animFrame: number | null = null;
 	let vol = $state(0.8);
-	let chaosIntensity = $state(0.0);
-	let vibranaMode = $state('meditation');
 	let soundscapeMode = $state('synthetic');
 
 	// Voice commands
 	let voiceHistory = $state<Record<string, unknown>[]>([]);
-	let voiceCategories = $state<Record<string, unknown>[]>([]);
 
 	// Orchestrator
 	let orchestratorStatus = $state<Record<string, unknown> | null>(null);
@@ -59,7 +54,6 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			voiceCommandApi.history().then(h => { voiceHistory = h; }),
-			voiceCommandApi.categories().then(c => { voiceCategories = c; }),
 			orchestratorApi.status().then(s => { orchestratorStatus = s; })
 		]);
 
@@ -72,7 +66,7 @@
 
 	async function startOrchestration() {
 		try {
-			await orchestratorApi.start({ session_id: session.protocol?.id ?? 'default' });
+			await orchestratorApi.start({ session_id: sessionRuntime.protocol?.id ?? 'default' });
 			orchestratorStatus = await orchestratorApi.status();
 			addToast('Orchestration started', 'success');
 		} catch { addToast('Failed to start orchestration', 'error'); }
@@ -89,38 +83,34 @@
 	async function onSelect(p: Protocol) {
 		loadingStart = Date.now();
 		loadingElapsed = 0;
+		let startedSession = false;
 		loadingTimer = setInterval(() => {
 			loadingElapsed = Math.round((Date.now() - loadingStart) / 1000);
 		}, 200);
 
 		try {
 			if (soundscapeMode === 'generative') {
-				session.reset();
-				session.protocol = p;
-				session.playbackState = 'loading';
-				const beatHz = p.category === 'delta' ? 2 : p.category === 'theta' ? 6 : 10;
-				const blob = await audioApi.generative({
-					carrier_hz: 400,
-					beat_hz: beatHz,
-					duration_s: 10
-				});
-				await audioController.playWav(blob);
-				session.playbackState = 'playing';
+				await sessionRuntime.startGenerative(p);
 			} else {
-				await startSession(p);
+				await sessionRuntime.start(p);
 			}
+			startedSession = true;
 		} catch (e) {
 			console.error('Session start failed', e);
 			addToast('Failed to start session', 'error');
 		} finally {
 			if (loadingTimer) { clearInterval(loadingTimer); loadingTimer = null; }
-			startVisualisation();
+			if (startedSession) {
+				startVisualisation();
+			} else {
+				stopVisualisation();
+			}
 		}
 	}
 
 	function onReset() {
 		stopVisualisation();
-		session.reset();
+		sessionRuntime.reset();
 	}
 
 	function onVolChange(e: Event) {
@@ -233,16 +223,11 @@
 		return `${m}:${sec.toString().padStart(2, '0')}`;
 	}
 
-	function formatDur(s: number): string {
-		const m = Math.floor(s / 60);
-		return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
-	}
-
 	// ── Biometric overlay ─────────────────────────────────────
 
 	function drawBiometricOverlay() {
 		if (!bioCanvas) return;
-		const timeline = replayData ? replayData.samples : session.recordingTimeline;
+		const timeline = replayData ? replayData.samples : sessionRuntime.recordingTimeline;
 		if (!timeline || timeline.length < 2) return;
 
 		const ctx = bioCanvas.getContext('2d');
@@ -381,12 +366,11 @@
 	});
 
 	let progress = $derived(() => {
-		if (!session.protocol) return 0;
-		return Math.min(100, (session.elapsed / session.protocol.duration_s) * 100);
+		return sessionRuntime.progressPercent;
 	});
 
 	let phaseInfo = $derived(() => {
-		const p = session.phase;
+		const p = sessionRuntime.phase;
 		if (!p || typeof p !== 'object') return null;
 		const phase = p as unknown as Record<string, unknown>;
 		return {
@@ -457,9 +441,9 @@
 			<Spinner size={40} />
 			<div class="loading-info">
 				<h3>Preparing session</h3>
-				{#if session.protocol}
-					<p class="proto-name">{session.protocol.name}</p>
-					<p class="proto-detail">{session.protocol.category} · {formatDur(session.protocol.duration_s)}</p>
+				{#if sessionRuntime.protocol}
+					<p class="proto-name">{sessionRuntime.protocolLabel}</p>
+					<p class="proto-detail">{sessionRuntime.protocolCategoryLabel} · {sessionRuntime.protocolDurationLabel}</p>
 				{/if}
 				<div class="progress-steps">
 					<span class="step" class:done={loadingElapsed >= 1}>Generating audio</span>
@@ -474,13 +458,13 @@
 		<div class="active">
 			<div class="session-header">
 				<div>
-					<h2>{session.protocol?.name ?? 'Session'}</h2>
-					<span class="session-meta">{session.protocol?.category ?? ''} · {formatDur(session.protocol?.duration_s ?? 0)}</span>
+					<h2>{sessionRuntime.protocolLabel}</h2>
+					<span class="session-meta">{sessionRuntime.protocolCategoryLabel} · {sessionRuntime.protocolDurationLabel}</span>
 				</div>
 				<Badge variant={pbState === 'playing' ? 'success' : 'warning'}>{pbState}</Badge>
 			</div>
 
-			<TransportBar onpause={pauseSession} onresume={resumeSession} onstop={stopSession} />
+			<TransportBar onpause={() => sessionRuntime.pause()} onresume={() => sessionRuntime.resume()} onstop={() => sessionRuntime.stop()} />
 
 			<!-- Volume -->
 			<div class="volume-row">
@@ -493,8 +477,8 @@
 			<div class="progress-wrap">
 				<div class="progress-bar"><div class="progress-fill" style:width="{progress()}%"></div></div>
 				<div class="time-row">
-					<span>{formatTime(session.elapsed)}</span>
-					<span>{formatTime(session.protocol?.duration_s ?? 0)}</span>
+					<span>{sessionRuntime.elapsedLabel}</span>
+					<span>{formatTime(sessionRuntime.protocolDurationSeconds)}</span>
 				</div>
 			</div>
 
@@ -511,9 +495,9 @@
 			</div>
 
 			<!-- Biometric Overlay (time-synced telemetry) -->
-			{#if session.recordingTimeline.length > 1}
+			{#if sessionRuntime.recordingCount > 1}
 				<div class="viz-panel bio-overlay">
-					<span class="viz-label">Biometric Timeline — {session.recordingTimeline.length} samples</span>
+					<span class="viz-label">Biometric Timeline — {sessionRuntime.recordingCount} samples</span>
 					<canvas bind:this={bioCanvas} class="bio-canvas"></canvas>
 				</div>
 			{/if}
@@ -523,10 +507,10 @@
 				<Card>
 					<div class="metric">
 						<span class="metric-label">EVS</span>
-						<span class="metric-value" class:green={session.evsVerified}>
-							{session.evsScore > 0 ? session.evsScore.toFixed(0) : '—'}
+						<span class="metric-value" class:green={sessionRuntime.evsVerified}>
+							{sessionRuntime.evsScore > 0 ? sessionRuntime.evsScore.toFixed(0) : '—'}
 						</span>
-						<span class="metric-sub">{session.evsVerified ? 'Verified' : 'Measuring'}</span>
+						<span class="metric-sub">{sessionRuntime.evsVerified ? 'Verified' : 'Measuring'}</span>
 					</div>
 				</Card>
 				<Card>
@@ -565,15 +549,15 @@
 				<Card>
 					<div class="metric">
 						<span class="metric-label">HRV RMSSD</span>
-						<span class="metric-value">{session.hrvRmssd != null ? session.hrvRmssd.toFixed(1) : '—'}</span>
+						<span class="metric-value">{sessionRuntime.hrvRmssd != null ? sessionRuntime.hrvRmssd.toFixed(1) : '—'}</span>
 						<span class="metric-sub">ms</span>
 					</div>
 				</Card>
 				<Card>
 					<div class="metric">
 						<span class="metric-label">Coherence</span>
-						<span class="metric-value" class:green={session.hrvCoherence != null && session.hrvCoherence > 0.6}>
-							{session.hrvCoherence != null ? session.hrvCoherence.toFixed(3) : '—'}
+						<span class="metric-value" class:green={sessionRuntime.hrvCoherence != null && sessionRuntime.hrvCoherence > 0.6}>
+							{sessionRuntime.hrvCoherence != null ? sessionRuntime.hrvCoherence.toFixed(3) : '—'}
 						</span>
 						<span class="metric-sub">HRV-EEG</span>
 					</div>
@@ -581,14 +565,14 @@
 				<Card>
 					<div class="metric">
 						<span class="metric-label">Heart Rate</span>
-						<span class="metric-value">{session.heartRate != null ? session.heartRate.toFixed(0) : '—'}</span>
+						<span class="metric-value">{sessionRuntime.heartRate != null ? sessionRuntime.heartRate.toFixed(0) : '—'}</span>
 						<span class="metric-sub">bpm</span>
 					</div>
 				</Card>
 				<Card>
 					<div class="metric">
 						<span class="metric-label">Rec</span>
-						<span class="metric-value rec">{session.recordingTimeline.length}</span>
+						<span class="metric-value rec">{sessionRuntime.recordingCount}</span>
 						<span class="metric-sub">samples</span>
 					</div>
 				</Card>
@@ -642,11 +626,11 @@
 		<SessionSummary onreset={onReset} />
 
 		<!-- Recording & Replay panel -->
-		{#if session.recordingTimeline.length > 0 && !replayData}
+		{#if sessionRuntime.recordingCount > 0 && !replayData}
 			<Card>
 				<div class="replay-section">
 					<h3>Session Recording</h3>
-					<p class="replay-info">{session.recordingTimeline.length} telemetry samples captured over {formatTime(session.elapsed)}</p>
+					<p class="replay-info">{sessionRuntime.recordingCount} telemetry samples captured over {sessionRuntime.elapsedLabel}</p>
 					<div class="replay-overlay">
 						<canvas bind:this={bioCanvas} class="bio-canvas"></canvas>
 					</div>

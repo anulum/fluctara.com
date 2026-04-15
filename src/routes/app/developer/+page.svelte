@@ -156,7 +156,7 @@
 			<Card>
 				<p class="eyebrow">Catalogue Endpoints</p>
 				<p class="metric">{catalogue?.total_endpoints ?? '...'}</p>
-				<p class="muted">Static placeholder catalogue matching the standalone contract shape.</p>
+				<p class="muted">Live router catalogue derived from the current backend contract surface.</p>
 			</Card>
 			<Card>
 				<p class="eyebrow">Categories</p>

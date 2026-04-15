@@ -33,8 +33,8 @@
 				Every session verified by real-time brainwave measurement.
 			</p>
 			<div class="cta-group">
-				<a href="/register" class="btn-primary">Get started</a>
-				<a href="/login" class="btn-secondary">Log in</a>
+				<a href="/auth?tab=register" class="btn-primary">Get started</a>
+				<a href="/auth?tab=login" class="btn-secondary">Log in</a>
 			</div>
 		</div>
 	</section>

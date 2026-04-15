@@ -51,6 +51,7 @@ describe('session store', () => {
 		session.elapsed = 42;
 		session.evsScore = 0.9;
 		session.evsVerified = true;
+		session.lastSummary = { evs_avg: 55, evs_peak: 72, evs_grade: 'B', time_verified_pct: 61, snapshot_count: 10, duration_s: 42 };
 		session.protocol = { id: 'p1', name: 'Test', category: 'focus', duration_s: 300, phase_count: 0 };
 		session.phase = { state: 'active', progress: 0.5, protocol_id: 'p1', phase_name: 'a', target_hz: 10, intensity: 0.8, elapsed_s: 10 };
 
@@ -63,5 +64,6 @@ describe('session store', () => {
 		expect(session.protocol).toBeNull();
 		expect(session.phase).toBeNull();
 		expect(session.latestEvs).toBeNull();
+		expect(session.lastSummary).toBeNull();
 	});
 });
