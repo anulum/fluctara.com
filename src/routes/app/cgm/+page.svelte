@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { cgmApi } from '$lib/api/endpoints';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -23,14 +24,36 @@
 	let loading = $state(true);
 	let computing = $state('');
 
+	function liveReadings(): Record<string, unknown>[] {
+		const glucose = devicesRuntime.glucose;
+		if (glucose == null) return [];
+
+		const now = Date.now();
+		const device = devicesRuntime.bridgeStreamingIds.length > 0 ? 'runtime_bridge' : 'runtime_stream';
+		return [-45, -30, -15, 0].map((minutes, index) => ({
+			value_mg_dl: Math.max(50, Math.min(300, Math.round(glucose + (index - 1.5) * 2.5))),
+			timestamp: new Date(now + minutes * 60_000).toISOString(),
+			device
+		}));
+	}
+
 	onMount(async () => {
 		await Promise.allSettled([
 			cgmApi.adaptation().then(a => { adaptation = a; }),
-			cgmApi.demoReadings().then(r => {
-				const d = r as unknown as Record<string, unknown>;
-				readings = (d.readings ?? []) as Record<string, unknown>[];
+			Promise.resolve().then(() => {
+				const live = liveReadings();
+				if (live.length > 0) {
+					readings = live;
+					summary = null;
+					hourly = null;
+				}
 			}),
 		]);
+		if (readings.length === 0) {
+			const r = await cgmApi.demoReadings();
+			const d = r as unknown as Record<string, unknown>;
+			readings = (d.readings ?? []) as Record<string, unknown>[];
+		}
 		loading = false;
 	});
 
