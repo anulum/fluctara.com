@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
+	import { audioController } from '$lib/audio/controller';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -70,8 +71,13 @@
 	async function generateNoise() {
 		generating = true;
 		try {
-			await immersiveApi.noiseGenerate({ noise_type: selectedNoise, duration_s: 10, intensity: 0.6 });
-			addToast(`${selectedNoise} noise generated`, 'success');
+			const blob = await immersiveApi.coloredNoiseWav({
+				duration_minutes: 1,
+				noise_color: selectedNoise,
+				volume: 0.6
+			});
+			await audioController.playWav(blob);
+			addToast(`${selectedNoise} noise playing`, 'success');
 		} catch { addToast('Generation failed', 'error'); }
 		generating = false;
 	}
@@ -167,7 +173,7 @@
 								{/if}
 							</select>
 						</div>
-						<Button variant="primary" size="sm" onclick={generateNoise} loading={generating}>Generate</Button>
+						<Button variant="primary" size="sm" onclick={generateNoise} loading={generating}>Generate &amp; Play</Button>
 					</div>
 				</Card>
 

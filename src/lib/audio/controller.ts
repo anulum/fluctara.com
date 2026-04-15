@@ -95,8 +95,8 @@ export const audioController = {
         },
 
         _playAudioBuffer(ac: AudioContext, buf: AudioBuffer) {
-                currentBuffer = buf;
                 this.stop();
+                currentBuffer = buf;
 
                 gainNode = ac.createGain();
                 gainNode.gain.value = volume;

@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { voiceaiApi, advancedAiApi } from '$lib/api/endpoints';
+	import { audioController } from '$lib/audio/controller';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -25,6 +26,22 @@
 	let analysisResult = $state<Record<string, unknown> | null>(null);
 	let analysing = $state(false);
 	let generatingSoundscape = $state(false);
+
+	function soundscapeStyleFor(type: string): 'ambient' | 'nature' | 'cosmic' | 'minimal' | 'drone' | 'generative' {
+		if (['rain', 'ocean', 'forest', 'wind'].includes(type)) return 'nature';
+		if (type === 'fireplace') return 'ambient';
+		if (type === 'singing_bowls') return 'minimal';
+		if (type === 'drone') return 'drone';
+		return 'generative';
+	}
+
+	function soundscapeMoodFor(type: string): 'calm' | 'focus' | 'energize' | 'meditative' | 'dreamy' {
+		if (['rain', 'ocean', 'forest'].includes(type)) return 'calm';
+		if (type === 'wind') return 'dreamy';
+		if (type === 'fireplace' || type === 'singing_bowls') return 'meditative';
+		if (type === 'drone') return 'focus';
+		return 'calm';
+	}
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -52,8 +69,14 @@
 	async function generateSoundscape(type: string) {
 		generatingSoundscape = true;
 		try {
-			await voiceaiApi.generateSoundscape({ soundscape_type: type, intensity: 0.6, duration_minutes: 15 });
-			addToast(`${type} soundscape generated`, 'success');
+			const blob = await voiceaiApi.generateSoundscapeWav({
+				duration_minutes: 15,
+				style: soundscapeStyleFor(type),
+				mood: soundscapeMoodFor(type),
+				evolution_rate: 0.5
+			});
+			await audioController.playWav(blob);
+			addToast(`${type} soundscape playing`, 'success');
 		} catch { addToast('Soundscape generation failed', 'error'); }
 		generatingSoundscape = false;
 	}

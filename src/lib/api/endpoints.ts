@@ -1234,6 +1234,8 @@ export const immersiveApi = {
 	noiseTypes: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/noise/types'),
 	noiseGenerate: (params: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/immersive/noise/generate', params),
+	coloredNoiseWav: (params: Record<string, unknown>) =>
+		fetchBlob('/api/v3/immersive/colored-noise', params),
 	sessions: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/sessions'),
 	start: (config: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/immersive/sessions/start', config),
@@ -1502,6 +1504,8 @@ export const voiceaiApi = {
 			.then((r) => r.history),
 	generateSoundscape: (config: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/voiceai/soundscape/generate', config),
+	generateSoundscapeWav: (config: Record<string, unknown>) =>
+		fetchBlob('/api/v3/ai-voice/generative-soundscape', config),
 	soundscapeTypes: () =>
 		api.get<{ types: Record<string, unknown>[] }>('/api/v1/voiceai/soundscape/types')
 			.then((r) => r.types),
