@@ -323,7 +323,7 @@ test.describe('backend-wired page functionality', () => {
 		}
 	});
 
-	test('multiperson page creates a room, starts a session, applies sync mode, and updates biometrics', async ({ page }) => {
+	test('multiperson page rejoins a persisted room, starts a session, applies sync mode, and updates biometrics', async ({ page }) => {
 		const traffic = trackApiTraffic(page);
 		const suffix = Date.now();
 		try {
@@ -347,6 +347,28 @@ test.describe('backend-wired page functionality', () => {
 			await page.getByRole('button', { name: 'Create room' }).click();
 			await createRoom;
 			await roomLoad;
+			const joinCode = ((await page.locator('code').first().textContent()) ?? '').trim();
+			expect(joinCode).toHaveLength(6);
+
+			await page.reload();
+			await expect(page.getByRole('heading', { level: 2, name: 'Multiperson Session' })).toBeVisible();
+			await waitForApiPrefix(traffic, '/api/v2/multiperson/status');
+			await page.getByLabel('Guest name').fill(`Guest ${suffix}`);
+			await page.getByLabel('Existing join code').fill(joinCode);
+			const joinRoom = page.waitForResponse((response) =>
+				response.request().method() === 'POST' &&
+				response.url().includes('/api/v2/multiperson/rooms/join/') &&
+				response.status() === 200
+			);
+			const restoredRoom = page.waitForResponse((response) =>
+				response.request().method() === 'GET' &&
+				/\/api\/v2\/multiperson\/rooms\/[^/]+$/.test(response.url()) &&
+				response.status() === 200
+			);
+			await page.getByRole('button', { name: 'Join existing room' }).click();
+			await joinRoom;
+			await restoredRoom;
+			await expect(page.locator('.participant-list').getByText(`Guest ${suffix}`)).toBeVisible();
 
 			const startSession = page.waitForResponse((response) =>
 				response.request().method() === 'POST' &&

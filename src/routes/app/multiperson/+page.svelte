@@ -64,6 +64,7 @@
 	let roomName = $state('Research Circle');
 	let hostName = $state(auth.user?.display_name ?? 'Session Host');
 	let guestName = $state('Guest Two');
+	let joinCode = $state('');
 	let maxParticipants = $state('8');
 	let createSyncMode = $state('adaptive');
 	let controlSyncMode = $state('democratic');
@@ -74,6 +75,21 @@
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Multiperson request failed';
+	}
+
+	function applyRoomEnvelope(nextRoom: RoomEnvelope, preferredParticipantId = selectedParticipantId) {
+		room = nextRoom;
+		joinCode = nextRoom.join_code;
+		leaderId =
+			nextRoom.participants.find((participant) => participant.role === 'leader')?.id ??
+			nextRoom.participants[0]?.id ??
+			'';
+		controlSyncMode = nextRoom.sync_mode;
+		selectedParticipantId =
+			(preferredParticipantId &&
+				nextRoom.participants.some((participant) => participant.id === preferredParticipantId)
+				? preferredParticipantId
+				: nextRoom.participants[0]?.id) ?? '';
 	}
 
 	async function loadStatus() {
@@ -94,26 +110,40 @@
 			multipersonApi.room(room.id),
 			multipersonApi.coherence(room.id)
 		]);
-		room = roomResult as RoomEnvelope;
+		applyRoomEnvelope(roomResult as RoomEnvelope);
 		coherence = coherenceResult as CoherenceEnvelope;
-		if (!selectedParticipantId && room.participants.length) {
-			selectedParticipantId = room.participants[0].id;
-		}
 	}
 
 	async function createRoom() {
 		error = '';
 		try {
-			room = (await multipersonApi.createRoom({
+			const createdRoom = (await multipersonApi.createRoom({
 				name: roomName,
 				username: hostName,
 				display_name: hostName,
 				max_participants: Number(maxParticipants),
 				sync_mode: createSyncMode
 			})) as RoomEnvelope;
-			leaderId = room.participants[0]?.id ?? '';
-			selectedParticipantId = leaderId;
-			controlSyncMode = room.sync_mode;
+			applyRoomEnvelope(createdRoom);
+			await Promise.all([refreshRoom(), loadStatus()]);
+		} catch (errorLike) {
+			error = detail(errorLike);
+		}
+	}
+
+	async function joinExistingRoom() {
+		if (!joinCode.trim()) {
+			error = 'Enter a join code to reconnect to an existing room';
+			return;
+		}
+		error = '';
+		try {
+			const joinedRoom = (await multipersonApi.joinRoom(joinCode.trim(), {
+				username: guestName,
+				display_name: guestName
+			})) as RoomEnvelope;
+			const newest = joinedRoom.participants[joinedRoom.participants.length - 1];
+			applyRoomEnvelope(joinedRoom, newest?.id ?? '');
 			await Promise.all([refreshRoom(), loadStatus()]);
 		} catch (errorLike) {
 			error = detail(errorLike);
@@ -124,12 +154,12 @@
 		if (!room) return;
 		error = '';
 		try {
-			room = (await multipersonApi.joinRoom(room.join_code, {
+			const joinedRoom = (await multipersonApi.joinRoom(room.join_code, {
 				username: guestName,
 				display_name: guestName
 			})) as RoomEnvelope;
-			const newest = room.participants[room.participants.length - 1];
-			selectedParticipantId = newest?.id ?? selectedParticipantId;
+			const newest = joinedRoom.participants[joinedRoom.participants.length - 1];
+			applyRoomEnvelope(joinedRoom, newest?.id ?? '');
 			await Promise.all([refreshRoom(), loadStatus()]);
 		} catch (errorLike) {
 			error = detail(errorLike);
@@ -230,7 +260,7 @@
 			<Card>
 				<p class="eyebrow">Active Rooms</p>
 				<p class="metric">{serviceStatus?.active_rooms ?? 0}</p>
-				<p class="muted">Rooms are in-memory and reset on backend restart.</p>
+				<p class="muted">Room state persists in backend storage and can be rejoined by code.</p>
 			</Card>
 			<Card>
 				<p class="eyebrow">Participants in Coherence</p>
@@ -265,6 +295,20 @@
 			</Card>
 
 			<Card>
+				<h3>Join Existing Room</h3>
+				<form class="stack" onsubmit={(event) => {
+					event.preventDefault();
+					void joinExistingRoom();
+				}}>
+					<Input label="Guest name" bind:value={guestName} placeholder="Guest Two" />
+					<Input label="Existing join code" bind:value={joinCode} placeholder="AB12CD" />
+					<Button variant="secondary">
+						{#snippet children()}Join existing room{/snippet}
+					</Button>
+				</form>
+			</Card>
+
+			<Card>
 				<h3>Room Snapshot</h3>
 				{#if room}
 					<div class="snapshot">
@@ -286,7 +330,7 @@
 						</div>
 					</div>
 				{:else}
-					<p class="muted">Create a room to load the multiperson room contract.</p>
+					<p class="muted">Create or join a room to load the multiperson room contract.</p>
 				{/if}
 			</Card>
 		</div>
@@ -296,7 +340,7 @@
 				<Card>
 					<h3>Participants</h3>
 					<div class="stack">
-						<Input label="Guest name" bind:value={guestName} placeholder="Guest Two" />
+						<Input label="Participant name" bind:value={guestName} placeholder="Guest Two" />
 						<Button variant="secondary" onclick={joinParticipant}>
 							{#snippet children()}Add participant{/snippet}
 						</Button>
