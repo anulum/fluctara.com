@@ -58,12 +58,12 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/research-collab', label: 'Research Collab', icon: '⟷', description: 'Cross-site research coordination', mode: 'clinical' },
 	{ href: '/app/reporting', label: 'Reports', icon: '☰', description: 'Clinical and research reporting', mode: 'clinical' },
 	{ href: '/app/export', label: 'Export', icon: '⇅', description: 'Extract data and session artefacts', mode: 'clinical' },
-	{ href: '/lazarus', label: 'Lazarus', icon: '✠', description: 'Recovery and Lazarus specialist surface', mode: 'clinical', dedicated: true },
+	{ href: '/app/lazarus', label: 'Lazarus', icon: '✠', description: 'Recovery and Lazarus specialist surface', mode: 'clinical', dedicated: true },
 
 	{ href: '/app/community', label: 'Community', icon: '☄', description: 'Community and challenge surface', mode: 'collective' },
 	{ href: '/app/group', label: 'Group', icon: '☍', description: 'Shared group session layer', mode: 'collective' },
 	{ href: '/app/messages', label: 'Messages', icon: '✉', description: 'Direct and collaborative messaging', mode: 'collective' },
-	{ href: '/multiperson-session', label: 'Multiperson', icon: '⇆', description: 'Multiperson session coordination', mode: 'collective', dedicated: true },
+	{ href: '/app/multiperson', label: 'Multiperson', icon: '⇆', description: 'Multiperson session coordination', mode: 'collective', dedicated: true },
 	{ href: '/app/gamification', label: 'Progress', icon: '★', description: 'Achievements and progression loops', mode: 'collective' },
 	{ href: '/app/marketplace-browse', label: 'Marketplace', icon: '✪', description: 'Browse community and partner assets', mode: 'collective' },
 	{ href: '/app/mobile-pwa', label: 'Mobile and Offline', icon: '⌁', description: 'Install, offline, and sync state', mode: 'collective' },
@@ -82,11 +82,11 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/partners', label: 'Partners', icon: '⚯', description: 'Partner lifecycle and webhooks', mode: 'platform' },
 	{ href: '/app/developer', label: 'Developer', icon: '⌘', description: 'Developer portal and keys', mode: 'platform' },
 	{ href: '/app/billing', label: 'Billing', icon: '¤', description: 'Subscriptions and plan state', mode: 'platform' },
-	{ href: '/settings', label: 'Settings', icon: '⚙', description: 'Global settings and sync controls', mode: 'platform', dedicated: true },
-	{ href: '/onboarding', label: 'Onboarding', icon: '✎', description: 'Initial operator setup and profile', mode: 'platform', dedicated: true },
-	{ href: '/atlas', label: 'Body Atlas', icon: '☋', description: 'Atlas specialist surface', mode: 'platform', dedicated: true },
-	{ href: '/biofeedback', label: 'Biofeedback', icon: '↻', description: 'Biofeedback specialist surface', mode: 'platform', dedicated: true },
-	{ href: '/biometric-dashboard', label: 'Biometric Dashboard', icon: '♥', description: 'Biometric specialist surface', mode: 'platform', dedicated: true }
+	{ href: '/app/settings', label: 'Settings', icon: '⚙', description: 'Global settings and sync controls', mode: 'platform', dedicated: true },
+	{ href: '/app/onboarding', label: 'Onboarding', icon: '✎', description: 'Initial operator setup and profile', mode: 'platform', dedicated: true },
+	{ href: '/app/atlas', label: 'Body Atlas', icon: '☋', description: 'Atlas specialist surface', mode: 'platform', dedicated: true },
+	{ href: '/app/biofeedback', label: 'Biofeedback', icon: '↻', description: 'Biofeedback specialist surface', mode: 'platform', dedicated: true },
+	{ href: '/app/biometrics', label: 'Biometric Dashboard', icon: '♥', description: 'Biometric specialist surface', mode: 'platform', dedicated: true }
 ];
 
 function modeLinks(mode: WorkspaceModeId): WorkspaceLink[] {

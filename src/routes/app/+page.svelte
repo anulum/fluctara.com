@@ -35,12 +35,12 @@
 	] as const;
 
 	const specialistSurfaces = [
-		{ href: '/atlas', label: 'Body Atlas' },
-		{ href: '/biofeedback', label: 'Biofeedback' },
-		{ href: '/biometric-dashboard', label: 'Biometric Dashboard' },
-		{ href: '/lazarus', label: 'Lazarus' },
-		{ href: '/multiperson-session', label: 'Multiperson Session' },
-		{ href: '/settings', label: 'Settings' }
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/biofeedback', label: 'Biofeedback' },
+		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+		{ href: '/app/lazarus', label: 'Lazarus' },
+		{ href: '/app/multiperson', label: 'Multiperson Session' },
+		{ href: '/app/settings', label: 'Settings' }
 	] as const;
 
 	onMount(async () => {
