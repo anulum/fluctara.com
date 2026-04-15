@@ -232,6 +232,61 @@ export const devicesApi = {
 	data: () => api.get<Record<string, unknown>>('/api/v1/devices/data')
 };
 
+export const devicesCompatApi = {
+	scan: () =>
+		api.post<{ found: Record<string, unknown>[] }>('/api/v1/devices/scan').then((r) => r.found),
+	list: () =>
+		api.get<{ devices: Record<string, unknown>[] }>('/api/v1/devices').then((r) => r.devices),
+	dashboard: () => api.get<Record<string, unknown>>('/api/v1/devices/dashboard'),
+	allHealth: () =>
+		api.get<{ devices: Record<string, unknown>[] }>('/api/v1/devices/health').then((r) => r.devices),
+	deviceData: (deviceId: string) =>
+		api.get<Record<string, unknown>>(`/api/v1/devices/${deviceId}/data`),
+	aggregatedData: () => api.get<Record<string, unknown>>('/api/v1/devices/data/aggregated'),
+	connectDiscovered: (deviceId: string, userId = 'default') =>
+		api.post<Record<string, unknown>>(`/api/v1/devices/${deviceId}/connect`, { user_id: userId }),
+	disconnectDiscovered: (deviceId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/devices/${deviceId}/disconnect`),
+	startDeviceStream: (deviceId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/devices/${deviceId}/stream/start`),
+	stopDeviceStream: (deviceId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/devices/${deviceId}/stream/stop`),
+	available: () => api.get<Record<string, unknown>>('/api/v3/devices/available'),
+	eegSupported: () =>
+		api.get<{ devices: Record<string, unknown>[] }>('/api/v3/devices/eeg/supported').then((r) => r.devices),
+	bleScan: () =>
+		api.get<{ devices: Record<string, unknown>[] }>('/api/v3/devices/ble/scan').then((r) => r.devices),
+	eegConnect: (deviceName: string, port?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/eeg/connect', {
+			device_name: deviceName,
+			...(port ? { port } : {})
+		}),
+	bleConnect: (address: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/ble/connect', { address }),
+	eegDisconnect: (deviceId?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/eeg/disconnect', deviceId ? { device_id: deviceId } : {}),
+	bleDisconnect: (deviceId?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/ble/disconnect', deviceId ? { device_id: deviceId } : {}),
+	disconnectAll: () => api.post<Record<string, unknown>>('/api/v3/devices/disconnect-all'),
+	startStream: (deviceId?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/stream/start', deviceId ? { device_id: deviceId } : {}),
+	stopStream: (deviceId?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/stream/stop', deviceId ? { device_id: deviceId } : {}),
+	currentData: () => api.get<Record<string, unknown>>('/api/v3/devices/data/current'),
+	eegData: () => api.get<Record<string, unknown>>('/api/v3/devices/data/eeg'),
+	hrvData: () => api.get<Record<string, unknown>>('/api/v3/devices/data/hrv'),
+	heartRateData: () => api.get<Record<string, unknown>>('/api/v3/devices/data/heart-rate'),
+	status: () => api.get<Record<string, unknown>>('/api/v3/devices/status'),
+	calibrate: (durationSeconds = 60, deviceId?: string) =>
+		api.post<Record<string, unknown>>('/api/v3/devices/calibrate', {
+			duration_seconds: durationSeconds,
+			...(deviceId ? { device_id: deviceId } : {})
+		}),
+	librariesStatus: () => api.get<Record<string, unknown>>('/api/v3/devices/libraries/status'),
+	serialPorts: () =>
+		api.get<{ ports: Record<string, unknown>[] }>('/api/v3/devices/serial-ports').then((r) => r.ports)
+};
+
 export const analyticsApi = {
 	recordSession: (data: Record<string, unknown>) =>
 		api.post<void>('/api/v1/analytics/sessions/record', data),
