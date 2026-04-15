@@ -1153,6 +1153,23 @@ export const closedLoopApi = {
 	history: () => api.get<Record<string, unknown>[]>('/api/v1/closedloop/history')
 };
 
+export const closedLoopCompatApi = {
+	start: (config: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v2/closedloop/start', config),
+	stop: () => api.post<Record<string, unknown>>('/api/v2/closedloop/stop'),
+	ingest: (sample: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v2/closedloop/ingest', sample),
+	status: () => api.get<Record<string, unknown>>('/api/v2/closedloop/status'),
+	parameters: () => api.get<Record<string, unknown>>('/api/v2/closedloop/parameters'),
+	setAggressiveness: (value: number) =>
+		api.post<Record<string, unknown>>(`/api/v2/closedloop/aggressiveness/${value}`),
+	adaptationHistory: (limit = 20) =>
+		api.get<Record<string, unknown>[]>(`/api/v2/closedloop/history/adaptations?limit=${limit}`),
+	signatureHistory: (limit = 60) =>
+		api.get<Record<string, unknown>[]>(`/api/v2/closedloop/history/signatures?limit=${limit}`),
+	rules: () => api.get<Record<string, unknown>[]>('/api/v2/closedloop/rules')
+};
+
 export const fnirsApi = {
 	info: () => api.get<Record<string, unknown>>('/api/v1/fnirs/info'),
 	deviceList: () => api.get<Record<string, unknown>[]>('/api/v1/fnirs/device/list'),
