@@ -177,7 +177,7 @@
 			<Card>
 				<p class="eyebrow">Remaining</p>
 				<p class="metric">{rateLimit?.remaining ?? latestCredentials?.rate_limit ?? 0}</p>
-				<p class="muted">Closed-form stub, no real consumption yet.</p>
+				<p class="muted">Derived from recent compat traffic and partner workspace actions.</p>
 			</Card>
 		</div>
 
@@ -281,7 +281,7 @@
 			</div>
 
 			<Card>
-				<h3>Webhook History</h3>
+				<h3>Integration History</h3>
 				{#if webhookHistory.length}
 					<div class="history-list">
 						{#each webhookHistory as item}
@@ -289,7 +289,7 @@
 						{/each}
 					</div>
 				{:else}
-					<p class="muted">No deliveries yet. The compat route stores configuration but does not send live events.</p>
+					<p class="muted">No integration events yet. Configure a webhook or rotate/update partner settings to seed the audit stream.</p>
 				{/if}
 			</Card>
 		{/if}
