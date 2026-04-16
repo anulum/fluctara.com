@@ -70,6 +70,11 @@
 <div class="page">
 	<h2>Community</h2>
 	<p class="subtitle">Protocol marketplace, group sessions, challenges, and expert network</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.25rem;">
+		<a href="/app/group"><Button variant="secondary">Open Group</Button></a>
+		<a href="/app/messages"><Button variant="ghost">Open Messages</Button></a>
+		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

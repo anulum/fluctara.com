@@ -338,6 +338,11 @@
 				<p class="subtitle">
 					Phase 53 collaboration workflow over the compat REST surface: workspace provisioning, DSAs, access review, study comments, site coordination, and dataset versioning.
 				</p>
+				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+					<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
+					<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
+					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
+				</div>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>
 				{#snippet children()}Refresh workspace{/snippet}

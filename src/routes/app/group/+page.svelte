@@ -139,6 +139,11 @@
 <TierGate required="premium">
 <div class="group-page">
 	<h2>Group Session</h2>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.25rem;">
+		<a href="/app/community"><Button variant="secondary">Open Community</Button></a>
+		<a href="/app/messages"><Button variant="ghost">Open Messages</Button></a>
+		<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
+	</div>
 
 	{#if groupSession.status === 'idle'}
 		<div class="tabs" role="tablist" aria-label="Group session mode">

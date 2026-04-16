@@ -154,6 +154,11 @@
 				<p class="lead">
 					Register partner access, inspect rate limits, and configure outbound webhooks against the compatibility-layer contract.
 				</p>
+				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+					<a href="/app/enterprise"><Button variant="secondary">Open Enterprise</Button></a>
+					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
+					<a href="/app/onboarding"><Button variant="ghost">Open Onboarding</Button></a>
+				</div>
 			</div>
 		</div>
 

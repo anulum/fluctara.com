@@ -116,6 +116,8 @@
 		<div class="header-actions">
 			<Button variant="secondary" size="sm" onclick={refreshSessions} loading={refreshing}>Refresh</Button>
 			<a href="/app/player"><Button variant="primary" size="sm">New Session</Button></a>
+			<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
 		</div>
 	</div>
 

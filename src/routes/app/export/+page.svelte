@@ -108,6 +108,10 @@
 <TierGate required="pro">
 <div class="export-page">
 	<h2>Export Sessions</h2>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.75rem 0 1.25rem;">
+		<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
+		<a href="/app/reporting"><Button variant="ghost">Open Reports</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="centre"><Spinner /></div>

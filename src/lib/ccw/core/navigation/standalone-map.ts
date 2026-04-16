@@ -36,6 +36,12 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Reports', href: '/app/reporting', labelHint: 'Reports', description: 'Clinical and compliance reports', icon: '☰', group: 'Clinical' },
 	{ label: 'fNIRS', href: '/app/fnirs', labelHint: 'fNIRS', description: 'Functional near-infrared imaging', icon: '◉', group: 'Clinical' },
 	{ label: 'Lazarus', href: '/app/lazarus', labelHint: 'Lazarus', description: 'Synchronization and recovery', icon: '✠', group: 'Clinical' },
+	{ label: 'Community', href: '/app/community', labelHint: 'Community', description: 'Protocol marketplace and expert network', icon: '◌', group: 'Collaboration' },
+	{ label: 'Group Session', href: '/app/group', labelHint: 'Group', description: 'Shared group session controls', icon: '⊕', group: 'Collaboration' },
+	{ label: 'Partners Hub', href: '/app/partners', labelHint: 'Partners', description: 'Partner access and webhooks', icon: '⚭', group: 'Collaboration' },
+	{ label: 'Research Collaboration', href: '/app/research-collab', labelHint: 'Research', description: 'Workspace provisioning and study coordination', icon: '☍', group: 'Collaboration' },
+	{ label: 'Sessions', href: '/app/sessions', labelHint: 'Sessions', description: 'Session history and launch controls', icon: '↺', group: 'Sessions' },
+	{ label: 'Export Sessions', href: '/app/export', labelHint: 'Export', description: 'Session export workflows', icon: '⇩', group: 'Clinical' },
 	{ label: 'Cloud Clinical', href: '/app/research', labelHint: 'Study ops', description: 'Clinical and research coordination surfaces', icon: '⌬', group: 'Clinical' },
 	{ label: 'Platform+', href: '/app/enterprise', labelHint: 'Ops', description: 'Enterprise and partner operations', icon: '⚑', group: 'Platform' }
 ];
