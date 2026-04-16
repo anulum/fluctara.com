@@ -56,6 +56,7 @@
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				<a href="/app/devices"><Button variant="primary">Devices</Button></a>
 				<a href="/app/biometrics"><Button variant="secondary">Biometrics</Button></a>
+				<a href="/app/av-studio"><Button variant="ghost">AV Studio</Button></a>
 				<a href="/app/calibration"><Button variant="ghost">Calibration</Button></a>
 				<a href="/app/alerts"><Button variant="ghost">Alerts</Button></a>
 				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>

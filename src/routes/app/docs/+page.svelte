@@ -113,6 +113,14 @@
 					<span>{link.note}</span>
 				</a>
 			{/each}
+			<a href="/app/av-studio" class="docs-card">
+				<strong>AV Studio</strong>
+				<span>Multichannel audio and immersive journeys</span>
+			</a>
+			<a href="/app/hardware" class="docs-card">
+				<strong>Hardware</strong>
+				<span>Device connections and runtime alerts</span>
+			</a>
 		</div>
 	</section>
 </div>

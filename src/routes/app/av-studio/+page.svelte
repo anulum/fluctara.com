@@ -77,6 +77,7 @@
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				<a href="/app/crossmodal"><Button variant="primary">Cross-Modal</Button></a>
 				<a href="/app/xr"><Button variant="secondary">WebXR</Button></a>
+				<a href="/app/hardware"><Button variant="ghost">Hardware</Button></a>
 				<a href="/app/vibrana"><Button variant="ghost">VIBRANA</Button></a>
 				<a href="/app/ssgf"><Button variant="ghost">SSGF</Button></a>
 				<a href="/app/immersive"><Button variant="ghost">Immersive</Button></a>
