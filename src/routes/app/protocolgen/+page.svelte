@@ -28,6 +28,7 @@
 	let generating = $state(false);
 	const relatedStations = [
 		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/ai-gen', label: 'AI Generator' },
 		{ href: '/app/presets', label: 'Presets' },
 		{ href: '/app/marketplace-browse', label: 'Marketplace' },
 		{ href: '/app/protocols', label: 'Protocols' },

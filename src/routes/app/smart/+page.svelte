@@ -27,6 +27,7 @@
 	let biometricState = $state('{"heart_rate":72,"hrv":58}');
 	const relatedStations = [
 		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/ai-gen', label: 'AI Generator' },
 		{ href: '/app/personalization', label: 'Personalisation' },
 		{ href: '/app/wellness', label: 'Wellness AI' },
 		{ href: '/app/reporting', label: 'Reporting' },
@@ -86,6 +87,7 @@
 		</div>
 		<div class="hero-actions">
 			<a href="/app/ai"><Button variant="primary">Open AI coach</Button></a>
+			<a href="/app/ai-gen"><Button variant="secondary">Open AI generator</Button></a>
 			<a href="/app/wellness"><Button variant="secondary">Open wellness</Button></a>
 			<a href="/app/protocols"><Button variant="ghost">Protocols</Button></a>
 			<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>

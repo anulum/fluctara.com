@@ -30,6 +30,7 @@
 	let coachSessionId = $state<string | null>(null);
 	const relatedStations = [
 		{ href: '/app/protocolgen', label: 'Protocol Generator' },
+		{ href: '/app/ai-gen', label: 'AI Generator' },
 		{ href: '/app/presets', label: 'Presets' },
 		{ href: '/app/marketplace-browse', label: 'Marketplace' },
 		{ href: '/app/smart', label: 'Smart' },

@@ -30,6 +30,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Sync Center', href: '/app/sync', labelHint: 'Sync', description: 'Cloud sync, offline queue, and mobile/PWA readiness', icon: '☁', group: 'Platform' },
 	{ label: 'Notification Center', href: '/app/notifications', labelHint: 'Notifications', description: 'Notification delivery, reminders, and inbox management', icon: '🔔', group: 'Platform' },
 	{ label: 'Pattern Intel', href: '/app/discoveries', labelHint: 'Insights', description: 'Cross-session pattern discovery and reproducibility', icon: '✧', group: 'Intelligence' },
+	{ label: 'AI Generator', href: '/app/ai-gen', labelHint: 'Generator', description: 'Protocol generation, blueprints, templates, and recommendations', icon: '✦', group: 'Intelligence' },
 	{ label: 'Astrology', href: '/app/cgp', labelHint: 'Cosmogram', description: 'Cosmogram and transit analysis surface', icon: '☍', group: 'Intelligence' },
 	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },
 	{ label: 'Voice AI', href: '/app/voice', labelHint: 'Voice AI', description: 'Voice biomarkers and generative soundscapes', icon: '♪', group: 'Intelligence' },
