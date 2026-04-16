@@ -19,6 +19,7 @@
 		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
 		{ href: '/app/privacy', label: 'Privacy', note: 'Consent, audit, export, and anonymisation' },
 		{ href: '/app/voice-commands', label: 'Voice Commands', note: 'Command submission, wake detection, and intents' },
+		{ href: '/app/natural-language', label: 'Natural Language', note: 'NLP control, knowledge lookup, and effectiveness' },
 		{ href: '/app/cloud', label: 'Cloud Suite', note: 'Cloud sync, studies, consent, and compliance' },
 		{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
 		{ href: '/app/tenant', label: 'Tenant Console', note: 'White-label tenant management' },
@@ -67,6 +68,7 @@
 				<a href="/app/mobile-pwa"><Button variant="ghost">Mobile App</Button></a>
 				<a href="/app/privacy"><Button variant="ghost">Privacy</Button></a>
 				<a href="/app/voice-commands"><Button variant="ghost">Voice Commands</Button></a>
+				<a href="/app/natural-language"><Button variant="ghost">Natural Language</Button></a>
 				<a href="/app/atlas"><Button variant="ghost">Body Atlas</Button></a>
 				<a href="/app/clinical"><Button variant="ghost">Clinical</Button></a>
 				<a href="/app/somatic"><Button variant="ghost">Somatic</Button></a>

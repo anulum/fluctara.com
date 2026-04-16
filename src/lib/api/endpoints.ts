@@ -341,6 +341,11 @@ export const intelligenceApi = {
 		api.post<void>(`/api/v1/intelligence/monitor/stop/${sessionId}`)
 };
 
+export const naturalLanguageApi = {
+	process: (text: string) =>
+		api.post<Record<string, unknown>>('/api/v2/nlp/process', { text })
+};
+
 export const discoveryApi = {
 	insights: (userId: string) =>
 		api.get<Record<string, unknown>[]>(`/api/v1/discovery/insights/${userId}`),
