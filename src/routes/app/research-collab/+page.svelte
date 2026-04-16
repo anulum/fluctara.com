@@ -49,6 +49,15 @@
 	let sitePi = $state(auth.user?.display_name ?? 'Research Lead');
 	let targetEnrollment = $state('24');
 	let versionTag = $state('v1.0.0');
+	const relatedStations = [
+		{ href: '/app/research', label: 'Research' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/enterprise', label: 'Enterprise' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Research collaboration request failed';
@@ -340,11 +349,9 @@
 				</p>
 				<div class="quick-links">
 					<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
-					<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
-					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
-					<a href="/app/community"><Button variant="ghost">Open Community</Button></a>
-					<a href="/app/group"><Button variant="ghost">Open Group</Button></a>
-					<a href="/app/enterprise"><Button variant="ghost">Open Enterprise</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>

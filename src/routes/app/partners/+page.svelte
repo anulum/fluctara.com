@@ -68,6 +68,15 @@
 	let webhookResult = $state<WebhookResponse | null>(null);
 	let webhookHistory = $state<Record<string, unknown>[]>([]);
 	let rotatedKey = $state('');
+	const relatedStations = [
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/onboarding', label: 'Onboarding' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Partner hub request failed';
@@ -156,12 +165,9 @@
 				</p>
 				<div class="quick-links">
 					<a href="/app/enterprise"><Button variant="secondary">Open Enterprise</Button></a>
-					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
-					<a href="/app/onboarding"><Button variant="ghost">Open Onboarding</Button></a>
-					<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
-					<a href="/app/community"><Button variant="ghost">Open Community</Button></a>
-					<a href="/app/group"><Button variant="ghost">Open Group</Button></a>
-					<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 		</div>

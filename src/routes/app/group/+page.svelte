@@ -26,6 +26,15 @@
 	let chatText = $state('');
 	let ws: WsChannel | null = $state(null);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
+	const relatedStations = [
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/enterprise', label: 'Enterprise' }
+	];
 
 	function userId(): string {
 		return auth.user?.id ?? 'anonymous';
@@ -141,12 +150,9 @@
 	<h2>Group Session</h2>
 	<div class="quick-links">
 		<a href="/app/community"><Button variant="secondary">Open Community</Button></a>
-		<a href="/app/messages"><Button variant="ghost">Open Messages</Button></a>
-		<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
-		<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
-		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
-		<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
-		<a href="/app/enterprise"><Button variant="ghost">Open Enterprise</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if groupSession.status === 'idle'}
