@@ -113,6 +113,9 @@
 	<div class="top-actions">
 		<a href="/app/biometrics"><Button variant="secondary">Open Biometrics</Button></a>
 		<a href="/app/monitor"><Button variant="ghost">Open Monitor</Button></a>
+		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
+		<a href="/app/wellness"><Button variant="ghost">Open Wellness AI</Button></a>
+		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
 	</div>
 
 	{#if loading}
@@ -272,5 +275,8 @@
 	.heatmap-bar.warm { background: var(--accent-yellow, #f59e0b); }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
-	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+	@media (max-width: 768px) {
+		.grid-2 { grid-template-columns: 1fr; }
+		.top-actions { justify-content: flex-start; }
+	}
 </style>

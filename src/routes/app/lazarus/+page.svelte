@@ -85,6 +85,9 @@
 	<div class="top-actions">
 		<a href="/app/scpn"><Button variant="secondary">Open SCPN</Button></a>
 		<a href="/app/evs-dashboard"><Button variant="ghost">Open EVS Dashboard</Button></a>
+		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
+		<a href="/app/wellness"><Button variant="ghost">Open Wellness AI</Button></a>
+		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
 	</div>
 
 		{#if loading}

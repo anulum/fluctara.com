@@ -99,6 +99,7 @@
 	<div class="top-actions">
 		<a href="/app/wellness"><Button variant="secondary">Open Wellness AI</Button></a>
 		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
+		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
 	</div>
 
 	{#if loading}

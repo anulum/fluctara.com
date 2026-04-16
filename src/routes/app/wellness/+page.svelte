@@ -73,11 +73,14 @@
 
 <TierGate required="premium">
 	<div class="page">
-		<h2>Wellness AI</h2>
+	<h2>Wellness AI</h2>
 	<p class="subtitle">Predictions, risk assessment, and personalised recommendations</p>
 	<div class="top-actions">
 		<a href="/app/reporting"><Button variant="secondary">Open Reports</Button></a>
 		<a href="/app/predictive"><Button variant="ghost">Open Predictive</Button></a>
+		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
+		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
+		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
 	</div>
 
 		{#if loading}
