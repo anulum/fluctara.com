@@ -74,7 +74,7 @@
 	let currentTier = $state('FREE');
 	let subscription = $state<Record<string, unknown> | null>(null);
 	let invoices = $state<Record<string, unknown>[]>([]);
-	let billingMode = $state<string>('demo');
+	let billingMode = $state<string>('unknown');
 	let canceling = $state(false);
 
 	onMount(async () => {
