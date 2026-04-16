@@ -524,6 +524,8 @@
 				<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
 				<a href="/app/monitor"><Button variant="ghost" size="sm">Continuous Monitor</Button></a>
 				<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
+				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop Dashboard</Button></a>
 			</div>
 		</div>
 		<div class="header-badges">

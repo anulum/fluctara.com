@@ -19,6 +19,9 @@
 		{ href: '/app/breathpacer', label: 'Breath Pacer' },
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/calibration', label: 'Calibration' },
+		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop Dashboard' },
 	] as const;
 
 	type MonitorStatus = {

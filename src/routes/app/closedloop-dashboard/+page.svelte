@@ -85,6 +85,12 @@
 		<div>
 			<h2>Closed-Loop Dashboard</h2>
 			<p class="subtitle">Real-time biometric feedback adaptation engine</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
+				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			{#if isActive()}

@@ -78,6 +78,8 @@
 				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
 				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
 				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop Dashboard</Button></a>
+				<a href="/app/devices"><Button variant="ghost" size="sm">Devices</Button></a>
 			</div>
 
 			<div class="instructions">
