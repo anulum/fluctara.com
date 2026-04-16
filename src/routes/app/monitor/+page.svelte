@@ -296,11 +296,14 @@
 				{#snippet children()}Refresh monitor{/snippet}
 			</Button>
 		</div>
-		<div class="header-actions">
-			{#each relatedSurfaces as surface}
-				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
-			{/each}
-		</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+		<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
+	</div>
 
 		{#if error}
 			<Card>

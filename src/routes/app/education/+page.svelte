@@ -105,6 +105,14 @@
 <div class="page">
 	<h2>Learn</h2>
 	<p class="subtitle">Entrainment science, brainwave bands, SCPN physics, and safety</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
+		<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+		<a href="/app/ai"><Button variant="ghost" size="sm">AI Coach</Button></a>
+		<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

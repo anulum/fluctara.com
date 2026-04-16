@@ -130,6 +130,15 @@
 <div class="discoveries-page">
 	<h2>Your Discoveries</h2>
 	<p class="subtitle">Cross-domain patterns, dose tracking, readiness, and reproducibility</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
+		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
+		<a href="/app/temporal"><Button variant="ghost" size="sm">Temporal Intelligence</Button></a>
+		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
+		<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
+		<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
+		<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
+	</div>
 
 	<!-- Controls -->
 	<Card>

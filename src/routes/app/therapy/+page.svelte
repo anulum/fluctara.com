@@ -290,7 +290,7 @@
 <svelte:head><title>Therapy — Fluctara</title></svelte:head>
 
 <TierGate required="pro">
-<div class="page">
+	<div class="page">
 	<div class="page-header">
 		<div>
 			<h2>Therapy</h2>
@@ -303,6 +303,14 @@
 				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
 			</div>
 		</div>
+	</div>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+		<a href="/app/education"><Button variant="secondary" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
+		<a href="/app/breathpacer"><Button variant="ghost" size="sm">Breath Pacer</Button></a>
+		<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+		<a href="/app/wellness"><Button variant="ghost" size="sm">Wellness AI</Button></a>
 	</div>
 
 	<!-- Tabs -->

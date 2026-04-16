@@ -165,6 +165,9 @@
 		{/each}
 		<a href="/app/voice"><Button variant="ghost" size="sm">Voice AI</Button></a>
 		<a href="/app/wellness"><Button variant="ghost" size="sm">Wellness AI</Button></a>
+		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+		<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
 	</div>
 
 	<!-- Tabs -->

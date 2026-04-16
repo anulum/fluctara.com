@@ -81,6 +81,8 @@
 				<a href="/app/vibrana"><Button variant="ghost">VIBRANA</Button></a>
 				<a href="/app/ssgf"><Button variant="ghost">SSGF</Button></a>
 				<a href="/app/immersive"><Button variant="ghost">Immersive</Button></a>
+				<a href="/app/cymatics"><Button variant="ghost">Cymatics</Button></a>
+				<a href="/app/scpn"><Button variant="ghost">SCPN</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

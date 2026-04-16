@@ -174,6 +174,11 @@
 	<div class="top-actions">
 		<a href="/app/av-studio"><Button variant="secondary">Open AV Studio</Button></a>
 		<a href="/app/cymatics"><Button variant="ghost">Open Cymatics</Button></a>
+		<a href="/app/xr"><Button variant="ghost">Open WebXR</Button></a>
+		<a href="/app/vibrana"><Button variant="ghost">Open VIBRANA</Button></a>
+		<a href="/app/crossmodal"><Button variant="ghost">Open Cross-Modal</Button></a>
+		<a href="/app/ssgf"><Button variant="ghost">Open SSGF</Button></a>
+		<a href="/app/scpn"><Button variant="ghost">Open SCPN</Button></a>
 	</div>
 
 	{#if loading}

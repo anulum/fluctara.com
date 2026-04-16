@@ -44,6 +44,15 @@
 			<p class="eyebrow">Standalone favorites tab</p>
 			<h1>Favorite protocols</h1>
 			<p class="lede">This is a persistent launcher list for the sessions and presets you keep returning to.</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/protocols"><Button variant="primary">Protocols</Button></a>
+				<a href="/app/player"><Button variant="secondary">Player</Button></a>
+				<a href="/app/presets"><Button variant="ghost">Presets</Button></a>
+				<a href="/app/protocolgen"><Button variant="ghost">Protocol Gen</Button></a>
+				<a href="/app/ai"><Button variant="ghost">AI Coach</Button></a>
+				<a href="/app/marketplace-browse"><Button variant="ghost">Marketplace</Button></a>
+				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<a href="/app/protocols"><Button variant="primary">Open protocols</Button></a>

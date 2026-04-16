@@ -54,6 +54,13 @@
 			<p class="eyebrow">Standalone chakra system</p>
 			<h1>Atlas chakra mapping</h1>
 			<p class="lede">This is the dedicated chakra surface that the standalone app treated as a top-level tab.</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/atlas"><Button variant="primary">Atlas</Button></a>
+				<a href="/app/cymatics"><Button variant="secondary">Cymatics</Button></a>
+				<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
+				<a href="/app/cgm"><Button variant="ghost">CGM</Button></a>
+				<a href="/app/calibration"><Button variant="ghost">Calibration</Button></a>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<a href="/app/atlas"><Button variant="primary">Open atlas</Button></a>
