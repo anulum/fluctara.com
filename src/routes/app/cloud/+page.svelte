@@ -32,6 +32,7 @@
 		{ href: '/app/mobile-pwa', label: 'Mobile App' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
 		{ href: '/app/privacy', label: 'Privacy' },
 		{ href: '/app/docs', label: 'Docs' }
 	] as const;

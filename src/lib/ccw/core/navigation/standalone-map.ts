@@ -42,6 +42,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'AI Optimizer', href: '/app/ai', labelHint: 'Adaptive help', description: 'Coach and optimisation surfaces', icon: '✦', group: 'Intelligence' },
 	{ label: 'Analytics', href: '/app/analytics', labelHint: 'Metrics', description: 'Session performance and trend insights', icon: '≋', group: 'Intelligence' },
 	{ label: 'Profile', href: '/app/profile', labelHint: 'Account', description: 'Profile, personalization, and privacy data', icon: '◌', group: 'Platform' },
+	{ label: 'Profile Transfer', href: '/app/profile-transfer', labelHint: 'Transfer', description: 'Selective export, validation, and import recovery', icon: '⇄', group: 'Platform' },
 	{ label: 'Settings', href: '/app/settings', labelHint: 'Settings', description: 'Language, sync, audio, and data preferences', icon: '⚙', group: 'Platform' },
 	{ label: 'Privacy', href: '/app/privacy', labelHint: 'Privacy', description: 'Consent, audit, export, and anonymisation controls', icon: '◌', group: 'Platform' },
 	{ label: 'Smart', href: '/app/smart', labelHint: 'Smart', description: 'Adaptive guidance and optimisation', icon: '✦', group: 'Intelligence' },

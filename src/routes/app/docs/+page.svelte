@@ -16,6 +16,7 @@
 
 	const docsLinks = [
 		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
+		{ href: '/app/profile-transfer', label: 'Profile Transfer', note: 'Selective export, validation, and import recovery' },
 		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
 		{ href: '/app/privacy', label: 'Privacy', note: 'Consent, audit, export, and anonymisation' },
 		{ href: '/app/voice-commands', label: 'Voice Commands', note: 'Command submission, wake detection, and intents' },
@@ -67,6 +68,7 @@
 				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
 				<a href="/app/mobile-pwa"><Button variant="ghost">Mobile App</Button></a>
 				<a href="/app/privacy"><Button variant="ghost">Privacy</Button></a>
+				<a href="/app/profile-transfer"><Button variant="ghost">Profile Transfer</Button></a>
 				<a href="/app/voice-commands"><Button variant="ghost">Voice Commands</Button></a>
 				<a href="/app/natural-language"><Button variant="ghost">Natural Language</Button></a>
 				<a href="/app/atlas"><Button variant="ghost">Body Atlas</Button></a>
@@ -143,6 +145,10 @@
 			<a href="/app/av-studio" class="docs-card">
 				<strong>AV Studio</strong>
 				<span>Multichannel audio and immersive journeys</span>
+			</a>
+			<a href="/app/profile-transfer" class="docs-card">
+				<strong>Profile Transfer</strong>
+				<span>Selective export, validation, and import recovery</span>
 			</a>
 			<a href="/app/hardware" class="docs-card">
 				<strong>Hardware</strong>

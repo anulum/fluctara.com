@@ -99,6 +99,7 @@
 		{ href: '/app/onboarding', label: 'Onboarding' },
 		{ href: '/app/analytics', label: 'Analytics' },
 		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/privacy', label: 'Privacy' },
 		{ href: '/app/alerts', label: 'Alerts' },

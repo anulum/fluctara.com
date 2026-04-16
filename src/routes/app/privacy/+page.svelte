@@ -22,6 +22,7 @@
 
 	const relatedSurfaces = [
 		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/cloud', label: 'Cloud Suite' },
 		{ href: '/app/analytics', label: 'Analytics' },

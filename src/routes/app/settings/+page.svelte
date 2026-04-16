@@ -119,6 +119,7 @@
 			<h2>Settings</h2>
 			<div class="quick-links">
 				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+				<a href="/app/profile-transfer"><Button variant="ghost" size="sm">Profile Transfer</Button></a>
 				<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
 				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
 				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
@@ -139,6 +140,7 @@
 		</div>
 		<div class="header-actions">
 			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+			<a href="/app/profile-transfer"><Button variant="secondary" size="sm">Profile Transfer</Button></a>
 			<a href="/app/analytics"><Button variant="secondary" size="sm">Analytics</Button></a>
 			<a href="/app/billing"><Button variant="secondary" size="sm">Billing</Button></a>
 			<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>

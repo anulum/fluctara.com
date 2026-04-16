@@ -29,6 +29,7 @@ const relatedSurfaces = [
 	{ href: '/app/wellness', label: 'Wellness AI' },
 	{ href: '/app/analytics', label: 'Analytics' },
 	{ href: '/app/billing', label: 'Billing' },
+	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
 	{ href: '/app/privacy', label: 'Privacy' },
 	{ href: '/app/education', label: 'Learn' },
 	{ href: '/app/discoveries', label: 'Discoveries' },
@@ -71,6 +72,7 @@ const relatedSurfaces = [
 			<a href="/app/settings"><Button variant="primary">Open settings</Button></a>
 			<a href="/app/personalization"><Button variant="secondary">Open personalization</Button></a>
 			<a href="/app/analytics"><Button variant="secondary">Open analytics</Button></a>
+			<a href="/app/profile-transfer"><Button variant="secondary">Open profile transfer</Button></a>
 			<a href="/app/privacy"><Button variant="secondary">Open privacy</Button></a>
 		</div>
 	</section>
