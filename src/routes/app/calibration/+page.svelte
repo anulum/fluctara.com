@@ -68,13 +68,19 @@
 			<div class="content">
 				<div class="icon" aria-hidden="true">&#9881;</div>
 				<h2>Baseline Calibration</h2>
-				<p class="description">
-					We'll measure your resting brain activity for {DURATION_S} seconds.
-					This establishes your personal baseline so Fluctara can accurately
-					measure your entrainment response.
-				</p>
+			<p class="description">
+				We'll measure your resting brain activity for {DURATION_S} seconds.
+				This establishes your personal baseline so Fluctara can accurately
+				measure your entrainment response.
+			</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/hardware"><Button variant="primary" size="sm">Hardware</Button></a>
+				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
+				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+			</div>
 
-				<div class="instructions">
+			<div class="instructions">
 					<h3>Before you begin</h3>
 					<ul>
 						<li>Put on your headphones</li>

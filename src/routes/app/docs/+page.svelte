@@ -38,6 +38,14 @@
 				This page wires the remaining standalone module names into the Fluctara workspace so the
 				old top-level tabs resolve to real routes rather than dead labels.
 			</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/smart"><Button variant="primary">Smart</Button></a>
+				<a href="/app/protocols"><Button variant="secondary">Protocols</Button></a>
+				<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>
+				<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
+				<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
+				<a href="/app/hardware"><Button variant="ghost">Hardware</Button></a>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<a href="/app"><Button variant="primary">Open workspace</Button></a>

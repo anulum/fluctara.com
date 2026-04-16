@@ -87,6 +87,13 @@
 			<p class="eyebrow">Standalone studies tab</p>
 			<h1>Study management</h1>
 			<p class="lede">This hub exposes the research workflow that the standalone app bundled into one tab.</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/research"><Button variant="primary">Research</Button></a>
+				<a href="/app/research-collab"><Button variant="secondary">Research Collab</Button></a>
+				<a href="/app/clinical"><Button variant="ghost">Clinical</Button></a>
+				<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
+				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<a href="/app/research"><Button variant="primary">Open research</Button></a>

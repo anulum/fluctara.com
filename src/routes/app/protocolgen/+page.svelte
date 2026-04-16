@@ -79,6 +79,13 @@
 <div class="page">
 	<h2>Protocol Generator</h2>
 	<p class="subtitle">AI-powered custom protocol generation from goals and biometric data</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/protocols"><Button variant="secondary" size="sm">Protocols</Button></a>
+		<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
+		<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
+		<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
+		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

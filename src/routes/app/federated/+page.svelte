@@ -79,6 +79,13 @@
 	<header>
 		<h2>Global Protocol Evolution</h2>
 		<p class="subtitle">Collective intelligence for the "God Protocol" via privacy-preserving Federated Learning</p>
+		<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+			<a href="/app/research-collab"><Button variant="secondary" size="sm">Research Collab</Button></a>
+			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+			<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
+			<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+		</div>
 	</header>
 
 	{#if loading}

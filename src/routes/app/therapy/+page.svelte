@@ -295,6 +295,13 @@
 		<div>
 			<h2>Therapy</h2>
 			<p class="subtitle">CBT / ACT / DBT exercise library, outcome tracking, and AI-guided sessions</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/biometrics"><Button variant="primary" size="sm">Biometrics</Button></a>
+				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+			</div>
 		</div>
 	</div>
 

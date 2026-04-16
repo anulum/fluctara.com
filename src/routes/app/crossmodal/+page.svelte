@@ -74,6 +74,13 @@
 <div class="page">
 	<h2>Cross-Modal Sync</h2>
 	<p class="subtitle">Phase-locked audio, visual, and haptic entrainment synchronisation</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/av-studio"><Button variant="secondary" size="sm">AV Studio</Button></a>
+		<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+		<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
+		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

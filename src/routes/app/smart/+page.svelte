@@ -69,6 +69,11 @@
 		<div class="hero-actions">
 			<a href="/app/ai"><Button variant="primary">Open AI coach</Button></a>
 			<a href="/app/wellness"><Button variant="secondary">Open wellness</Button></a>
+			<a href="/app/protocols"><Button variant="ghost">Protocols</Button></a>
+			<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>
+			<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
+			<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
+			<a href="/app/cgm"><Button variant="ghost">CGM</Button></a>
 		</div>
 	</section>
 
@@ -201,4 +206,3 @@
 		.row span:last-child { text-align: left; }
 	}
 </style>
-

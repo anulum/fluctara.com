@@ -66,6 +66,13 @@ import { favorites } from '$lib/stores/favorites.svelte';
 <div class="page">
 	<h2>Protocols</h2>
 	<p class="subtitle">Browse and start entrainment protocols</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/smart"><Button variant="secondary" size="sm">Smart</Button></a>
+		<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
+		<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
+		<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
+		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+	</div>
 
 	<section class="parity-block">
 		<div class="section-head">

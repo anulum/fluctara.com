@@ -250,6 +250,13 @@
 		<div>
 			<h2>Biometric Dashboard</h2>
 			<p class="subtitle">Real-time physiological monitoring and signal analysis</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			{#if devicesRuntime.wsConnected}

@@ -468,6 +468,13 @@
 				<p class="subtitle">
 					Standalone-style closed-loop monitoring with shared device telemetry, compat status, and adaptation history.
 				</p>
+				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+					<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
+					<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+					<a href="/app/breathpacer"><Button variant="ghost" size="sm">Breath Pacer</Button></a>
+					<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
+					<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+				</div>
 			</div>
 			<div class="header-actions">
 				<Badge variant={loopTone()}>{loopLabel()}</Badge>

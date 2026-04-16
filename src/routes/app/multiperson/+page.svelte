@@ -239,6 +239,13 @@
 				<p class="lead">
 					REST-driven room orchestration for the standalone multiperson contract: create rooms, add participants, switch sync mode, and observe coherence.
 				</p>
+				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+					<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+					<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+					<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+					<a href="/app/federated"><Button variant="ghost" size="sm">Federated</Button></a>
+				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>
 				{#snippet children()}Refresh service{/snippet}

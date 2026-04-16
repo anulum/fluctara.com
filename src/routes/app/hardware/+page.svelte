@@ -53,6 +53,13 @@
 			<p class="eyebrow">Standalone hardware tab</p>
 			<h1>Hardware matrix</h1>
 			<p class="lede">This hub brings the standalone device and hardware surface into Fluctara's live runtime.</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/devices"><Button variant="primary">Devices</Button></a>
+				<a href="/app/biometrics"><Button variant="secondary">Biometrics</Button></a>
+				<a href="/app/calibration"><Button variant="ghost">Calibration</Button></a>
+				<a href="/app/alerts"><Button variant="ghost">Alerts</Button></a>
+				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<Button variant="primary" onclick={() => devicesRuntime.refresh()}>Refresh</Button>
