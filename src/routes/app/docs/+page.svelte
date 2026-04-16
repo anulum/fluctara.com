@@ -17,6 +17,7 @@
 	const docsLinks = [
 		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
 		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
+		{ href: '/app/privacy', label: 'Privacy', note: 'Consent, audit, export, and anonymisation' },
 		{ href: '/app/voice-commands', label: 'Voice Commands', note: 'Command submission, wake detection, and intents' },
 		{ href: '/app/cloud', label: 'Cloud Suite', note: 'Cloud sync, studies, consent, and compliance' },
 		{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
@@ -64,6 +65,7 @@
 				<a href="/app/developer"><Button variant="ghost">Developer</Button></a>
 				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
 				<a href="/app/mobile-pwa"><Button variant="ghost">Mobile App</Button></a>
+				<a href="/app/privacy"><Button variant="ghost">Privacy</Button></a>
 				<a href="/app/voice-commands"><Button variant="ghost">Voice Commands</Button></a>
 				<a href="/app/atlas"><Button variant="ghost">Body Atlas</Button></a>
 				<a href="/app/clinical"><Button variant="ghost">Clinical</Button></a>

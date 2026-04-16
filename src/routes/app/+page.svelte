@@ -99,6 +99,7 @@
 		{ href: '/app/analytics', label: 'Analytics' },
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/privacy', label: 'Privacy' },
 		{ href: '/app/alerts', label: 'Alerts' },
 		{ href: '/app/messages', label: 'Messages' },
 		{ href: '/app/marketplace-browse', label: 'Marketplace' },

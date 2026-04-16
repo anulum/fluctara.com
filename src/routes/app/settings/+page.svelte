@@ -127,6 +127,7 @@
 				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
 				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
 				<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
+				<a href="/app/privacy"><Button variant="ghost" size="sm">Privacy</Button></a>
 				<a href="/app/onboarding"><Button variant="ghost" size="sm">Onboarding</Button></a>
 				<a href="/app/tenant"><Button variant="ghost" size="sm">Tenant Console</Button></a>
 				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
@@ -146,6 +147,7 @@
 			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
 			<a href="/app/notifications"><Button variant="secondary" size="sm">Notifications</Button></a>
 			<a href="/app/cloud"><Button variant="secondary" size="sm">Cloud Suite</Button></a>
+			<a href="/app/privacy"><Button variant="secondary" size="sm">Privacy</Button></a>
 		</div>
 	</div>
 

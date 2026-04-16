@@ -42,6 +42,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Analytics', href: '/app/analytics', labelHint: 'Metrics', description: 'Session performance and trend insights', icon: '≋', group: 'Intelligence' },
 	{ label: 'Profile', href: '/app/profile', labelHint: 'Account', description: 'Profile, personalization, and privacy data', icon: '◌', group: 'Platform' },
 	{ label: 'Settings', href: '/app/settings', labelHint: 'Settings', description: 'Language, sync, audio, and data preferences', icon: '⚙', group: 'Platform' },
+	{ label: 'Privacy', href: '/app/privacy', labelHint: 'Privacy', description: 'Consent, audit, export, and anonymisation controls', icon: '◌', group: 'Platform' },
 	{ label: 'Smart', href: '/app/smart', labelHint: 'Smart', description: 'Adaptive guidance and optimisation', icon: '✦', group: 'Intelligence' },
 	{ label: 'AV Studio', href: '/app/av-studio', labelHint: 'AV Studio', description: 'Multichannel audio and immersive journeys', icon: '♬', group: 'Sessions' },
 	{ label: 'Protocols', href: '/app/protocols', labelHint: 'Protocols', description: 'Protocol library and launch pad', icon: '♫', group: 'Sessions' },
