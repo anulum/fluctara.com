@@ -125,9 +125,12 @@
 				<div class="notif-dropdown">
 					<div class="notif-header">
 						<strong>Notifications</strong>
-						{#if unreadCount > 0}
-							<button class="mark-read" onclick={markAllRead}>Mark all read</button>
-						{/if}
+						<div class="notif-header-actions">
+							<a class="open-center" href="/app/notifications">Open center</a>
+							{#if unreadCount > 0}
+								<button class="mark-read" onclick={markAllRead}>Mark all read</button>
+							{/if}
+						</div>
 					</div>
 					<div class="notif-list">
 						{#each notifications.slice(0, 8) as notif}
@@ -231,12 +234,24 @@
 		font-size: 0.875rem;
 	}
 
+	.notif-header-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
 	.mark-read {
 		background: none;
 		border: none;
 		color: var(--accent-cyan);
 		font-size: 0.75rem;
 		cursor: pointer;
+	}
+
+	.open-center {
+		color: var(--accent-cyan);
+		font-size: 0.75rem;
+		text-decoration: none;
 	}
 
 	.notif-list {

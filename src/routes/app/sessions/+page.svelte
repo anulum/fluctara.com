@@ -125,6 +125,7 @@
 				<a href="/app/coherence"><Button variant="ghost" size="sm">Global Coherence</Button></a>
 				<a href="/app/recovery"><Button variant="ghost" size="sm">Error Recovery</Button></a>
 				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
+				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
 				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
 			</div>

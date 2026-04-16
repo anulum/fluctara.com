@@ -123,10 +123,10 @@
 			<kbd>Ctrl K</kbd>
 		</button>
 
-		<div class="status-pill" aria-label="Unread notifications">
+		<a href="/app/notifications" class="status-pill" aria-label="Open notification center">
 			<span aria-hidden="true">🔔</span>
 			<span>{unreadCount}</span>
-		</div>
+		</a>
 
 		<button
 			type="button"
@@ -291,6 +291,7 @@
 		padding: 0.55rem 0.7rem;
 		background: rgba(20, 26, 46, 0.68);
 		color: var(--text-secondary);
+		text-decoration: none;
 	}
 
 	.identity {

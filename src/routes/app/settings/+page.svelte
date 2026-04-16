@@ -125,6 +125,7 @@
 				<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
 				<a href="/app/mobile-pwa"><Button variant="ghost" size="sm">Mobile App</Button></a>
 				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
+				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
 				<a href="/app/onboarding"><Button variant="ghost" size="sm">Onboarding</Button></a>
 				<a href="/app/tenant"><Button variant="ghost" size="sm">Tenant Console</Button></a>
 				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
@@ -142,6 +143,7 @@
 			<a href="/app/mobile-pwa"><Button variant="secondary" size="sm">Mobile App</Button></a>
 			<a href="/app/messages"><Button variant="secondary" size="sm">Messages</Button></a>
 			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+			<a href="/app/notifications"><Button variant="secondary" size="sm">Notifications</Button></a>
 		</div>
 	</div>
 

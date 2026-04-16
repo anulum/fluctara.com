@@ -64,6 +64,7 @@
 				<a href="/app/biometrics"><Button variant="secondary">Biometrics</Button></a>
 				<a href="/app/devices"><Button variant="secondary">Devices</Button></a>
 				<a href="/app/hardware"><Button variant="secondary">Hardware</Button></a>
+				<a href="/app/notifications"><Button variant="secondary">Notifications</Button></a>
 				<a href="/app/cgm"><Button variant="secondary">CGM</Button></a>
 				<a href="/app/evs-dashboard"><Button variant="secondary">EVS Dashboard</Button></a>
 				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-Loop</Button></a>
@@ -73,6 +74,7 @@
 		</div>
 		<div class="hero-actions">
 			<Button variant="primary" onclick={evaluateAlerts}>Evaluate alerts</Button>
+			<a href="/app/notifications"><Button variant="secondary">Open notifications</Button></a>
 			<a href="/app/messages"><Button variant="secondary">Open messages</Button></a>
 			<a href="/app/monitor"><Button variant="secondary">Open monitor</Button></a>
 			<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>

@@ -527,6 +527,10 @@
 									{/each}
 								</div>
 							{/if}
+							<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+								<a href="/app/notifications"><Button variant="ghost" size="sm">Open notification center</Button></a>
+								<a href="/app/alerts"><Button variant="ghost" size="sm">Open alerts</Button></a>
+							</div>
 						</div>
 					</Card>
 
