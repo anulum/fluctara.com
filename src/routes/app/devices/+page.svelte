@@ -334,6 +334,13 @@
 			<div>
 				<h2>Device Hub</h2>
 				<p class="subtitle">CCW-style operator hub for adapters, bridge discovery, live streams, and calibration.</p>
+				<div class="quick-links">
+					<a href="/app/hardware"><Button variant="secondary" size="sm">Hardware</Button></a>
+					<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+					<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+					<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+					<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
+				</div>
 			</div>
 			<div class="header-actions">
 				<Badge variant={healthTone()}>{healthLabel()}</Badge>
@@ -729,6 +736,13 @@
 		margin-bottom: 1.5rem;
 	}
 
+	.quick-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+
 	.header-actions,
 	.inline-badges,
 	.field-actions {
@@ -1010,6 +1024,10 @@
 
 		.device-health,
 		.device-actions {
+			justify-content: flex-start;
+		}
+
+		.quick-links {
 			justify-content: flex-start;
 		}
 	}

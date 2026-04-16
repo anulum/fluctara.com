@@ -251,6 +251,8 @@
 			<h2>Biometric Dashboard</h2>
 			<p class="subtitle">Real-time physiological monitoring and signal analysis</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/devices"><Button variant="secondary" size="sm">Devices</Button></a>
+				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
 				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
 				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
 				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>

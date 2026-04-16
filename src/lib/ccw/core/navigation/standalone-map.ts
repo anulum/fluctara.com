@@ -31,7 +31,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },
 	{ label: 'Voice AI', href: '/app/voice', labelHint: 'Voice AI', description: 'Voice biomarkers and generative soundscapes', icon: '♪', group: 'Intelligence' },
 	{ label: 'Wellness AI', href: '/app/wellness', labelHint: 'Wellness AI', description: 'Recommendations and risk assessment', icon: '♣', group: 'Intelligence' },
-	{ label: 'Hardware', href: '/app/devices', labelHint: 'Device matrix', description: 'Hardware attachment and signal routing', icon: '⌘', group: 'Devices' },
+	{ label: 'Devices', href: '/app/devices', labelHint: 'Device matrix', description: 'Hardware attachment and signal routing', icon: '⌘', group: 'Devices' },
 	{ label: 'AI Optimizer', href: '/app/ai', labelHint: 'Adaptive help', description: 'Coach and optimisation surfaces', icon: '✦', group: 'Intelligence' },
 	{ label: 'Analytics', href: '/app/analytics', labelHint: 'Metrics', description: 'Session performance and trend insights', icon: '≋', group: 'Intelligence' },
 	{ label: 'Profile', href: '/app/profile', labelHint: 'Account', description: 'Profile, personalization, and privacy data', icon: '◌', group: 'Platform' },
