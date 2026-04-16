@@ -17,6 +17,12 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+	] as const;
+
 	let sessions = $state<Record<string, unknown>[]>([]);
 	let circadian = $state<Record<string, unknown> | null>(null);
 	let stages = $state<Record<string, unknown>[]>([]);
@@ -149,6 +155,11 @@
 		{#if activeSession}
 			<Badge variant="success">Session Active</Badge>
 		{/if}
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
 	</div>
 
 	<!-- Tabs -->

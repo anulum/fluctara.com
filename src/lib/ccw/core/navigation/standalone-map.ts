@@ -42,6 +42,12 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Research Collaboration', href: '/app/research-collab', labelHint: 'Research', description: 'Workspace provisioning and study coordination', icon: '☍', group: 'Collaboration' },
 	{ label: 'Sessions', href: '/app/sessions', labelHint: 'Sessions', description: 'Session history and launch controls', icon: '↺', group: 'Sessions' },
 	{ label: 'Export Sessions', href: '/app/export', labelHint: 'Export', description: 'Session export workflows', icon: '⇩', group: 'Clinical' },
+	{ label: 'Sleep & Dreams', href: '/app/sleep', labelHint: 'Sleep', description: 'Circadian and dream protocols', icon: '☾', group: 'Wellbeing' },
+	{ label: 'Temporal Intelligence', href: '/app/temporal', labelHint: 'Temporal', description: 'Cycle detection and forecasting', icon: '⌚', group: 'Intelligence' },
+	{ label: 'Predictive Health', href: '/app/predictive', labelHint: 'Predictive', description: 'Risk assessment and intervention planning', icon: '◈', group: 'Clinical' },
+	{ label: 'Space Weather', href: '/app/spaceweather', labelHint: 'Space Weather', description: 'Geomagnetic and HRV correlation', icon: '☄', group: 'Intelligence' },
+	{ label: 'Breath Pacer', href: '/app/breathpacer', labelHint: 'Breath', description: 'Resonance tuning and coherence', icon: '〰', group: 'Wellbeing' },
+	{ label: 'Continuous Monitor', href: '/app/monitor', labelHint: 'Monitor', description: 'Baseline-aware biometrics monitoring', icon: '◍', group: 'Biometrics' },
 	{ label: 'Cloud Clinical', href: '/app/research', labelHint: 'Study ops', description: 'Clinical and research coordination surfaces', icon: '⌬', group: 'Clinical' },
 	{ label: 'Platform+', href: '/app/enterprise', labelHint: 'Ops', description: 'Enterprise and partner operations', icon: '⚑', group: 'Platform' }
 ];

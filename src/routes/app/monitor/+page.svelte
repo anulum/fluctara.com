@@ -15,6 +15,12 @@
 	import { monitorApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	] as const;
+
 	type MonitorStatus = {
 		service: string;
 		version: string;
@@ -281,6 +287,11 @@
 			<Button variant="secondary" onclick={refreshMonitor} loading={loading || refreshing}>
 				{#snippet children()}Refresh monitor{/snippet}
 			</Button>
+		</div>
+		<div class="header-actions">
+			{#each relatedSurfaces as surface}
+				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+			{/each}
 		</div>
 
 		{#if error}

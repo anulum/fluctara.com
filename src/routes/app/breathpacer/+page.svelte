@@ -15,6 +15,12 @@
 	import { breathPacerApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+	] as const;
+
 	type BreathPattern = {
 		id: string;
 		name: string;
@@ -308,6 +314,11 @@
 			<Button variant="secondary" onclick={refreshBreathPacer} loading={loading || refreshing}>
 				{#snippet children()}Refresh breath pacer{/snippet}
 			</Button>
+		</div>
+		<div class="header-actions">
+			{#each relatedSurfaces as surface}
+				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+			{/each}
 		</div>
 
 		{#if error}

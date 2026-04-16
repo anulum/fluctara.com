@@ -17,6 +17,12 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	] as const;
+
 	let current = $state<Record<string, unknown> | null>(null);
 	let correlations = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown> | null>(null);
@@ -122,6 +128,11 @@
 			<Button variant="secondary" size="sm" onclick={loadHrvCorrelation} loading={refreshing === 'hrv'}>HRV Correlation</Button>
 			<Button variant="secondary" size="sm" onclick={refreshRecommendations} loading={refreshing === 'recs'}>Recommendations</Button>
 		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if loading}

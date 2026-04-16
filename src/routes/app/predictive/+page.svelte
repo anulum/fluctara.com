@@ -17,6 +17,12 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/reporting', label: 'Reports' },
+		{ href: '/app/export', label: 'Export' },
+	] as const;
+
 	let metrics = $state<Record<string, unknown>[]>([]);
 	let risk = $state<Record<string, unknown> | null>(null);
 	let interventions = $state<Record<string, unknown>[]>([]);
@@ -82,8 +88,17 @@
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Predictive Health</h2>
-	<p class="subtitle">Risk assessment, outcome forecasting, and intervention management</p>
+	<div class="page-header">
+		<div>
+			<h2>Predictive Health</h2>
+			<p class="subtitle">Risk assessment, outcome forecasting, and intervention management</p>
+		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
