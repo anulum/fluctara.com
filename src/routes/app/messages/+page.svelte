@@ -46,6 +46,16 @@
 	let reactionEmoji = $state('fire');
 	let searchQuery = $state('validation');
 	let notificationLevel = $state('mentions');
+	const relatedSurfaces = [
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/onboarding', label: 'Onboarding' }
+	] as const;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Realtime collaboration request failed';
@@ -355,8 +365,9 @@
 			</Button>
 		</div>
 		<div class="header-actions">
-			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
-			<a href="/app/group"><Button variant="secondary" size="sm">Group Session</Button></a>
+			{#each relatedSurfaces as surface}
+				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+			{/each}
 			<a href="/app/alerts"><Button variant="secondary" size="sm">Alerts</Button></a>
 		</div>
 

@@ -120,6 +120,10 @@
 				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
 				<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
 				<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
+				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+				<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
+				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">
@@ -128,6 +132,8 @@
 			<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
 			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
 			<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+			<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+			<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
 		</div>
 	</div>
 

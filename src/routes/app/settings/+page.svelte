@@ -126,6 +126,11 @@
 				<a href="/app/mobile-pwa"><Button variant="ghost" size="sm">Mobile App</Button></a>
 				<a href="/app/onboarding"><Button variant="ghost" size="sm">Onboarding</Button></a>
 				<a href="/app/tenant"><Button variant="ghost" size="sm">Tenant Console</Button></a>
+				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+				<a href="/app/group"><Button variant="ghost" size="sm">Group Session</Button></a>
+				<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+				<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">
@@ -134,6 +139,8 @@
 			<a href="/app/billing"><Button variant="secondary" size="sm">Billing</Button></a>
 			<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
 			<a href="/app/mobile-pwa"><Button variant="secondary" size="sm">Mobile App</Button></a>
+			<a href="/app/messages"><Button variant="secondary" size="sm">Messages</Button></a>
+			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
 		</div>
 	</div>
 

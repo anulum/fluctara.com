@@ -25,6 +25,11 @@
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/analytics', label: 'Analytics' },
 		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
 	] as const;
 
 	let availableGoals = $state<Record<string, unknown>>({});

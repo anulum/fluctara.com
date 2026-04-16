@@ -24,6 +24,11 @@
 		{ href: '/app/analytics', label: 'Analytics' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
 	] as const;
 
 	type TenantStatusEnvelope = {

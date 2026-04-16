@@ -24,6 +24,11 @@
 		{ href: '/app/tenant', label: 'Tenant Console' },
 		{ href: '/app/docs', label: 'Docs' },
 		{ href: '/app/developer', label: 'Developer' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
 	] as const;
 
 	type ManifestEnvelope = {
