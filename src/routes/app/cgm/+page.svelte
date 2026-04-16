@@ -105,15 +105,15 @@
 	}
 
 	async function loadDemoReadings() {
-		computing = 'demo';
+		computing = 'sample';
 		try {
 			const r = await cgmApi.demoReadings();
 			const d = r as unknown as Record<string, unknown>;
 			readings = (d.readings ?? []) as Record<string, unknown>[];
 			summary = null;
 			hourly = null;
-			addToast(`${readings.length} demo readings generated`, 'success');
-		} catch { addToast('Demo generation failed', 'error'); }
+			addToast(`${readings.length} sample readings loaded`, 'success');
+		} catch { addToast('Sample loading failed', 'error'); }
 		computing = '';
 	}
 
@@ -145,7 +145,7 @@
 			<Button variant="secondary" size="sm" onclick={loadHourly} loading={computing === 'hourly'}>Hourly Profile</Button>
 			<Button variant="secondary" size="sm" onclick={exportCsv} loading={computing === 'csv'}>Export CSV</Button>
 			<Button variant="secondary" size="sm" onclick={refreshAdaptation} loading={computing === 'adaptation'}>Adaptation</Button>
-			<Button variant="secondary" size="sm" onclick={loadDemoReadings} loading={computing === 'demo'}>Demo Data</Button>
+			<Button variant="secondary" size="sm" onclick={loadDemoReadings} loading={computing === 'sample'}>Load Sample</Button>
 		</div>
 	</div>
 

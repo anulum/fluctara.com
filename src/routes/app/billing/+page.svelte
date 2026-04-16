@@ -288,7 +288,7 @@
 
 	{#if billingMode === 'demo'}
 		<p class="demo-notice">
-			Running in demo mode. Upgrades are simulated without real payment processing.
+			Running in sandbox mode. Upgrades are simulated without real payment processing.
 			Set <code>STRIPE_SECRET_KEY</code> environment variable to enable live payments.
 		</p>
 	{/if}
