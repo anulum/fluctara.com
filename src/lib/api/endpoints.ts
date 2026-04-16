@@ -426,7 +426,42 @@ export const notificationsApi = {
 	markAllRead: (userId: string) =>
 		api.post<void>(`/api/v1/notifications/${userId}/read_all`),
 	dismiss: (notificationId: string) =>
-		api.post<void>(`/api/v1/notifications/${notificationId}/dismiss`)
+		api.post<void>(`/api/v1/notifications/${notificationId}/dismiss`),
+	userNotifications: (userId: string, status?: string, limit = 50) =>
+		api.get<Record<string, unknown>[]>(
+			withQuery(`/api/v3/notifications/user/${userId}`, { status, limit })
+		),
+	userStats: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/notifications/user/${userId}/stats`),
+	digest: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v3/notifications/user/${userId}/digest`),
+	preferences: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/notifications/preferences/${userId}`),
+	setPreferences: (userId: string, payload: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v3/notifications/preferences', {
+			user_id: userId,
+			...payload
+		}),
+	rules: (ownerId?: string, status?: string) =>
+		api.get<Record<string, unknown>[]>(
+			withQuery('/api/v3/notifications/rules', { owner_id: ownerId, status })
+		),
+	rule: (ruleId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}`),
+	createRule: (payload: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v3/notifications/rules', payload),
+	pauseRule: (ruleId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}/pause`),
+	resumeRule: (ruleId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}/resume`),
+	evaluateRule: (ruleId: string, metricValues: Record<string, number>) =>
+		api.post<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}/evaluate`, {
+			metric_values: metricValues
+		}),
+	escalation: () =>
+		api.get<Record<string, unknown>[]>('/api/v3/notifications/escalation'),
+	createEscalation: (name: string, steps: Record<string, unknown>[]) =>
+		api.post<Record<string, unknown>>('/api/v3/notifications/escalation', { name, steps })
 };
 
 export const therapyApi = {
