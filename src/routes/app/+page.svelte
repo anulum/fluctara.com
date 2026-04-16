@@ -81,6 +81,7 @@
 		{ href: '/app/temporal', label: 'Temporal Intelligence' },
 		{ href: '/app/coherence', label: 'Global Coherence' },
 		{ href: '/app/recovery', label: 'Error Recovery' },
+		{ href: '/app/sync', label: 'Sync Center' },
 		{ href: '/app/xr', label: 'WebXR' },
 		{ href: '/app/vibrana', label: 'VIBRANA' },
 		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },

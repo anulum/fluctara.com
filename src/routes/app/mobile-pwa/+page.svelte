@@ -29,6 +29,7 @@
 		{ href: '/app/group', label: 'Group Session' },
 		{ href: '/app/sessions', label: 'Sessions' },
 		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/sync', label: 'Sync Center' },
 	] as const;
 
 	type ManifestEnvelope = {
