@@ -67,6 +67,8 @@
 				<a href="/app/cgm"><Button variant="secondary">CGM</Button></a>
 				<a href="/app/evs-dashboard"><Button variant="secondary">EVS Dashboard</Button></a>
 				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-Loop</Button></a>
+				<a href="/app/calibration"><Button variant="secondary">Calibration</Button></a>
+				<a href="/app/biofeedback"><Button variant="secondary">Biofeedback</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">
@@ -76,6 +78,7 @@
 			<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>
 			<a href="/app/atlas"><Button variant="secondary">Open body atlas</Button></a>
 			<a href="/app/somatic"><Button variant="secondary">Open somatic</Button></a>
+			<a href="/app/closedloop-dashboard"><Button variant="secondary">Open closed-loop</Button></a>
 		</div>
 	</section>
 

@@ -129,6 +129,8 @@
 		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
 		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
 		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+		<a href="/app/scpn"><Button variant="ghost" size="sm">SCPN</Button></a>
+		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
 	</div>
 
 	{#if loading}

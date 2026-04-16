@@ -94,6 +94,9 @@
 		<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
 		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
 		<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+		<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+		<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
 	</div>
 
 	{#if loading}

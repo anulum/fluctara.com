@@ -170,6 +170,13 @@
 <div class="page">
 	<h2>SCPN Phase Explorer</h2>
 	<p class="subtitle">16-layer coupled oscillator network — real-time phase dynamics</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/ssgf"><Button variant="secondary" size="sm">SSGF</Button></a>
+		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+		<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+		<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+		<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+	</div>
 
 	{#if error}
 		<Card>

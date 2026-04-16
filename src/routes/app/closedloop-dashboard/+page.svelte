@@ -94,6 +94,7 @@
 				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
 				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
 				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">

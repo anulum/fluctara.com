@@ -342,6 +342,9 @@
 					<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
 					<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
 					<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
+					<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
+					<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
 				</div>
 			</div>
 			<div class="header-actions">

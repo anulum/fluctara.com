@@ -80,6 +80,10 @@
 				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
 				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop Dashboard</Button></a>
 				<a href="/app/devices"><Button variant="ghost" size="sm">Devices</Button></a>
+				<a href="/app/clinical"><Button variant="ghost" size="sm">Clinical</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
 			</div>
 
 			<div class="instructions">
