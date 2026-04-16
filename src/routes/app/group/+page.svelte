@@ -139,10 +139,11 @@
 <TierGate required="premium">
 <div class="group-page">
 	<h2>Group Session</h2>
-	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.25rem;">
+	<div class="quick-links">
 		<a href="/app/community"><Button variant="secondary">Open Community</Button></a>
 		<a href="/app/messages"><Button variant="ghost">Open Messages</Button></a>
 		<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
+		<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
 	</div>
 
 	{#if groupSession.status === 'idle'}
@@ -252,6 +253,7 @@
 
 	h2 { margin: 0; }
 	h3 { margin: 0 0 0.75rem; font-size: 0.9375rem; }
+	.quick-links { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 
 	.tabs {
 		display: flex;
@@ -371,5 +373,9 @@
 			flex-direction: column;
 			align-items: stretch;
 		}
+	}
+
+	@media (max-width: 768px) {
+		.quick-links { justify-content: flex-start; }
 	}
 </style>

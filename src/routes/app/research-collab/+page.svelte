@@ -338,10 +338,11 @@
 				<p class="subtitle">
 					Phase 53 collaboration workflow over the compat REST surface: workspace provisioning, DSAs, access review, study comments, site coordination, and dataset versioning.
 				</p>
-				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<div class="quick-links">
 					<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
 					<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
 					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
+					<a href="/app/community"><Button variant="ghost">Open Community</Button></a>
 				</div>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>
@@ -616,6 +617,12 @@
 		gap: 1rem;
 		margin-bottom: 1.5rem;
 	}
+	.quick-links {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-top: 0.75rem;
+	}
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin: 0; }
@@ -715,6 +722,10 @@
 		.page-header, .card-header, .section-header {
 			flex-direction: column;
 			align-items: flex-start;
+		}
+
+		.quick-links {
+			justify-content: flex-start;
 		}
 	}
 </style>

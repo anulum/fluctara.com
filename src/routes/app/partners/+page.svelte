@@ -154,10 +154,11 @@
 				<p class="lead">
 					Register partner access, inspect rate limits, and configure outbound webhooks against the compatibility-layer contract.
 				</p>
-				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<div class="quick-links">
 					<a href="/app/enterprise"><Button variant="secondary">Open Enterprise</Button></a>
 					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
 					<a href="/app/onboarding"><Button variant="ghost">Open Onboarding</Button></a>
+					<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
 				</div>
 			</div>
 		</div>
@@ -318,6 +319,13 @@
 		flex-wrap: wrap;
 	}
 
+	.quick-links {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-top: 0.75rem;
+	}
+
 	h2,
 	h3,
 	p {
@@ -391,6 +399,16 @@
 	@media (max-width: 640px) {
 		.page {
 			padding-inline: 0.75rem;
+		}
+	}
+
+	@media (max-width: 768px) {
+		.page-header {
+			flex-direction: column;
+		}
+
+		.quick-links {
+			justify-content: flex-start;
 		}
 	}
 </style>
