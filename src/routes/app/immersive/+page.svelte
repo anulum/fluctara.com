@@ -7,9 +7,10 @@
   Fluctara — Immersive Audio (journeys, noise gen, spatial, session lifecycle)
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
 	import { audioController } from '$lib/audio/controller';
+	import { multichannelAudio } from '$lib/audio/multichannel-engine';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -26,9 +27,19 @@
 	let azimuth = $state(45);
 	let elevation = $state(0);
 	let distance = $state(2.0);
+	let multichannelCarrier = $state(400);
+	let multichannelBeat = $state(10);
+	let multichannelAmplitude = $state(0.55);
+	let multichannelPreset = $state<'pure' | 'warm' | 'bright' | 'ethereal' | 'tibetan' | 'crystal' | 'om' | 'schumann'>('warm');
+	let multichannelAzimuth = $state(0);
+	let multichannelElevation = $state(0);
+	let multichannelDistance = $state(1.3);
+	let multichannelSpeed = $state(8);
+	let multichannelActive = $state(false);
 	let loading = $state(true);
 	let generating = $state(false);
 	let computing = $state(false);
+	let multichannelBusy = $state(false);
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -43,6 +54,10 @@
 			}),
 		]);
 		loading = false;
+	});
+
+	onDestroy(() => {
+		multichannelAudio.stopAll();
 	});
 
 	async function viewJourney(journeyId: string) {
@@ -80,6 +95,62 @@
 			addToast(`${selectedNoise} noise playing`, 'success');
 		} catch { addToast('Generation failed', 'error'); }
 		generating = false;
+	}
+
+	async function startMultichannel(mode: 'binaural' | 'spatial' | 'soundscape') {
+		multichannelBusy = true;
+		try {
+			await multichannelAudio.initialize();
+			multichannelAudio.stopAll();
+
+			if (mode === 'binaural') {
+				multichannelAudio.createBinauralBeat('immersive-lab', {
+					carrierHz: multichannelCarrier,
+					beatHz: multichannelBeat,
+					amplitude: multichannelAmplitude,
+					harmonicPreset: multichannelPreset
+				});
+			} else if (mode === 'spatial') {
+				multichannelAudio.createOscillator('immersive-lab:spatial', multichannelCarrier, {
+					gain: multichannelAmplitude,
+					harmonicPreset: multichannelPreset,
+					spatial: {
+						azimuth: multichannelAzimuth,
+						elevation: multichannelElevation,
+						distance: multichannelDistance,
+						rotationSpeed: multichannelSpeed,
+						rotationAxis: 'orbit'
+					}
+				});
+				multichannelAudio.startSpatialRotation('immersive-lab:spatial', {
+					azimuth: multichannelAzimuth,
+					elevation: multichannelElevation,
+					distance: multichannelDistance,
+					rotationSpeed: multichannelSpeed,
+					rotationAxis: 'orbit'
+				});
+			} else {
+				multichannelAudio.createLayeredSoundscape('immersive-lab', {
+					baseFrequency: multichannelCarrier,
+					beatFrequency: multichannelBeat,
+					amplitude: multichannelAmplitude,
+					harmonicPreset: multichannelPreset,
+					rotationSpeed: multichannelSpeed
+				});
+			}
+
+			multichannelActive = true;
+			addToast(`Multichannel ${mode} started`, 'success');
+		} catch {
+			addToast('Multichannel audio failed', 'error');
+		}
+		multichannelBusy = false;
+	}
+
+	function stopMultichannel() {
+		multichannelAudio.stopAll();
+		multichannelActive = false;
+		addToast('Multichannel audio stopped', 'info');
 	}
 
 	async function computeSpatial() {
@@ -157,6 +228,67 @@
 
 			<!-- Noise + Spatial -->
 			<section>
+				<h3>Multichannel Lab</h3>
+				<Card>
+					<div class="noise-panel">
+						<div class="form-row">
+							<span class="status-label">Status:</span>
+							<span class="mode-note">{multichannelActive ? `active · ${multichannelAudio.activeCount} sources` : 'idle'}</span>
+						</div>
+						<div class="btn-row">
+							<Button variant="primary" size="sm" onclick={() => startMultichannel('binaural')} loading={multichannelBusy}>Binaural Pair</Button>
+							<Button variant="secondary" size="sm" onclick={() => startMultichannel('spatial')} loading={multichannelBusy}>Spatial Orbit</Button>
+							<Button variant="secondary" size="sm" onclick={() => startMultichannel('soundscape')} loading={multichannelBusy}>Layered Soundscape</Button>
+						</div>
+						<div class="form-row">
+							<label for="mc-carrier">Carrier:</label>
+							<input id="mc-carrier" type="range" min="120" max="1200" step="1" bind:value={multichannelCarrier} />
+							<span class="range-val">{multichannelCarrier} Hz</span>
+						</div>
+						<div class="form-row">
+							<label for="mc-beat">Beat:</label>
+							<input id="mc-beat" type="range" min="1" max="40" step="0.1" bind:value={multichannelBeat} />
+							<span class="range-val">{multichannelBeat} Hz</span>
+						</div>
+						<div class="form-row">
+							<label for="mc-amp">Amp:</label>
+							<input id="mc-amp" type="range" min="0.1" max="1" step="0.01" bind:value={multichannelAmplitude} />
+							<span class="range-val">{multichannelAmplitude.toFixed(2)}</span>
+						</div>
+						<div class="form-row">
+							<label for="mc-preset">Preset:</label>
+							<select id="mc-preset" bind:value={multichannelPreset}>
+								{#each ['pure', 'warm', 'bright', 'ethereal', 'tibetan', 'crystal', 'om', 'schumann'] as preset}
+									<option value={preset}>{preset}</option>
+								{/each}
+							</select>
+						</div>
+						<div class="form-row">
+							<label for="mc-az">Azimuth:</label>
+							<input id="mc-az" type="range" min="-180" max="180" bind:value={multichannelAzimuth} />
+							<span class="range-val">{multichannelAzimuth}°</span>
+						</div>
+						<div class="form-row">
+							<label for="mc-el">Elevation:</label>
+							<input id="mc-el" type="range" min="-90" max="90" bind:value={multichannelElevation} />
+							<span class="range-val">{multichannelElevation}°</span>
+						</div>
+						<div class="form-row">
+							<label for="mc-dist">Radius:</label>
+							<input id="mc-dist" type="range" min="0.5" max="4" step="0.1" bind:value={multichannelDistance} />
+							<span class="range-val">{multichannelDistance.toFixed(1)}m</span>
+						</div>
+						<div class="form-row">
+							<label for="mc-speed">Speed:</label>
+							<input id="mc-speed" type="range" min="1" max="20" step="0.1" bind:value={multichannelSpeed} />
+							<span class="range-val">{multichannelSpeed.toFixed(1)}</span>
+						</div>
+						<div class="btn-row">
+							<Button variant="ghost" size="sm" onclick={stopMultichannel}>Stop All</Button>
+						</div>
+					</div>
+				</Card>
+
 				<h3>Noise Generator</h3>
 				<Card>
 					<div class="noise-panel">
@@ -235,8 +367,10 @@
 	.noise-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
 	.form-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
 	.form-row label { min-width: 50px; color: var(--text-secondary); }
+	.status-label { min-width: 50px; color: var(--text-secondary); }
 	.form-row select { flex: 1; padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.8125rem; text-transform: capitalize; }
 	.btn-row { display: flex; gap: 0.5rem; }
+	.mode-note { color: var(--text-secondary); font-size: 0.8125rem; text-transform: lowercase; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.125rem 0 0; }
 	.range-val { font-weight: 700; font-family: monospace; min-width: 40px; text-align: right; font-size: 0.8125rem; }
 	.spatial-result { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.25rem; }
