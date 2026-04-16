@@ -21,11 +21,20 @@
 	let templates = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
-	let selectedStudy = $state<Record<string, unknown> | null>(null);
-	let statistics = $state<Record<string, unknown> | null>(null);
-	let creating = $state(false);
-	let newTitle = $state('');
-	let newDescription = $state('');
+let selectedStudy = $state<Record<string, unknown> | null>(null);
+let statistics = $state<Record<string, unknown> | null>(null);
+let creating = $state(false);
+let newTitle = $state('');
+let newDescription = $state('');
+const relatedSurfaces = [
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/enterprise', label: 'Enterprise' }
+] as const;
 
 	function studyLabel(study: Record<string, unknown>) {
 		return String(study.title ?? study.name ?? study.study_id ?? study.id ?? 'study');
@@ -89,10 +98,9 @@
 			<p class="lede">This hub exposes the research workflow that the standalone app bundled into one tab.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				<a href="/app/research"><Button variant="primary">Research</Button></a>
-				<a href="/app/research-collab"><Button variant="secondary">Research Collab</Button></a>
-				<a href="/app/clinical"><Button variant="ghost">Clinical</Button></a>
-				<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
-				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
+				{#each relatedSurfaces as surface}
+					<a href={surface.href}><Button variant="ghost">{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">

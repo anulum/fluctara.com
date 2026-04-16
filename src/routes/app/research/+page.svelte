@@ -18,11 +18,21 @@
 
 	let studies = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
-	let dashboardData = $state<Record<string, unknown> | null>(null);
-	let loading = $state(true);
-	let selectedStudy = $state<Record<string, unknown> | null>(null);
-	let statistics = $state<Record<string, unknown> | null>(null);
-	let exporting = $state(false);
+let dashboardData = $state<Record<string, unknown> | null>(null);
+let loading = $state(true);
+let selectedStudy = $state<Record<string, unknown> | null>(null);
+let statistics = $state<Record<string, unknown> | null>(null);
+let exporting = $state(false);
+const relatedSurfaces = [
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/gamification', label: 'Gamification' }
+] as const;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -71,10 +81,10 @@
 	<h2>Research</h2>
 	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
 	<div class="quick-links">
-		<a href="/app/sessions"><Button variant="secondary" size="sm">Sessions</Button></a>
-		<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
-		<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
-		<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if loading}

@@ -34,6 +34,16 @@
 	let exporting = $state(false);
 	let newGoalType = $state('sessions');
 	let newGoalTarget = $state(10);
+	const relatedStations = [
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/reporting', label: 'Reporting' },
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/wellness', label: 'Wellness AI' },
+		{ href: '/app/research', label: 'Research' },
+		{ href: '/app/studies', label: 'Studies' }
+	];
 
 	onMount(async () => {
 		await loadData();
@@ -171,11 +181,11 @@
 			<p class="subtitle">Session performance and trends</p>
 			<div class="quick-links">
 				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+				{#each relatedStations as station}
+					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				{/each}
 				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
-				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
-				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
 				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
-				<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
 			</div>
 		</div>
 		<div class="time-range">
@@ -189,6 +199,8 @@
 		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
 		<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
 		<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
+		<a href="/app/ai"><Button variant="secondary" size="sm">AI Coach</Button></a>
+		<a href="/app/wellness"><Button variant="secondary" size="sm">Wellness AI</Button></a>
 	</div>
 
 	{#if loading}

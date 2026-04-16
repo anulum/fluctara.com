@@ -25,6 +25,16 @@
 	let loading = $state(true);
 	let goal = $state('relaxation');
 	let biometricState = $state('{"heart_rate":72,"hrv":58}');
+	const relatedStations = [
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/wellness', label: 'Wellness AI' },
+		{ href: '/app/reporting', label: 'Reporting' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/research', label: 'Research' }
+	];
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -65,6 +75,11 @@
 			<p class="eyebrow">Standalone smart tab</p>
 			<h1>Smart guidance</h1>
 			<p class="lede">This hub ties together intelligence, AI coach, and adaptive optimisation surfaces.</p>
+			<div class="quick-links">
+				{#each relatedStations as station}
+					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				{/each}
+			</div>
 		</div>
 		<div class="hero-actions">
 			<a href="/app/ai"><Button variant="primary">Open AI coach</Button></a>

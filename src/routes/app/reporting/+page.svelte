@@ -20,10 +20,20 @@
 	let reports = $state<Record<string, unknown>[]>([]);
 	let schedules = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
-	let generatedReport = $state<Record<string, unknown> | null>(null);
-	let loading = $state(true);
-	let generating = $state(false);
-	let selectedType = $state('');
+let generatedReport = $state<Record<string, unknown> | null>(null);
+let loading = $state(true);
+let generating = $state(false);
+let selectedType = $state('');
+const relatedSurfaces = [
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/wellness', label: 'Wellness AI' },
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/studies', label: 'Studies' }
+] as const;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -67,12 +77,12 @@
 	<p class="subtitle">Generate clinical, progress, and compliance reports</p>
 	<div class="quick-links">
 		<a href="/app/export"><Button variant="secondary">Open Export</Button></a>
-		<a href="/app/analytics"><Button variant="ghost">Open Analytics</Button></a>
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="ghost">Open {surface.label}</Button></a>
+		{/each}
 		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
 		<a href="/app/settings"><Button variant="ghost">Open Settings</Button></a>
-		<a href="/app/profile"><Button variant="ghost">Open Profile</Button></a>
 		<a href="/app/billing"><Button variant="ghost">Open Billing</Button></a>
-		<a href="/app/personalization"><Button variant="ghost">Open Personalisation</Button></a>
 	</div>
 	<div class="top-actions">
 	</div>

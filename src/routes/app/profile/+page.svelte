@@ -17,9 +17,19 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
 	let profileSections = $state<Record<string, unknown>[]>([]);
-	let adaptiveProfile = $state<Record<string, unknown> | null>(null);
-	let privacyConsent = $state<Record<string, unknown> | null>(null);
-	let loading = $state(true);
+let adaptiveProfile = $state<Record<string, unknown> | null>(null);
+let privacyConsent = $state<Record<string, unknown> | null>(null);
+let loading = $state(true);
+const relatedSurfaces = [
+	{ href: '/app/settings', label: 'Settings' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/wellness', label: 'Wellness AI' },
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/billing', label: 'Billing' }
+] as const;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -48,12 +58,9 @@
 			<h1>Profile and personalization</h1>
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
 			<div class="quick-links">
-				<a href="/app/analytics"><Button variant="secondary">Analytics</Button></a>
-				<a href="/app/settings"><Button variant="secondary">Settings</Button></a>
-				<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
-				<a href="/app/personalization"><Button variant="ghost">Personalisation</Button></a>
-				<a href="/app/billing"><Button variant="ghost">Billing</Button></a>
-				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>
+				{#each relatedSurfaces as surface}
+					<a href={surface.href}><Button variant={surface.label === 'Analytics' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
