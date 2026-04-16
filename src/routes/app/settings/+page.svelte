@@ -123,6 +123,9 @@
 				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
 				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
 				<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
+				<a href="/app/mobile-pwa"><Button variant="ghost" size="sm">Mobile App</Button></a>
+				<a href="/app/onboarding"><Button variant="ghost" size="sm">Onboarding</Button></a>
+				<a href="/app/tenant"><Button variant="ghost" size="sm">Tenant Console</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">
@@ -130,6 +133,7 @@
 			<a href="/app/analytics"><Button variant="secondary" size="sm">Analytics</Button></a>
 			<a href="/app/billing"><Button variant="secondary" size="sm">Billing</Button></a>
 			<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
+			<a href="/app/mobile-pwa"><Button variant="secondary" size="sm">Mobile App</Button></a>
 		</div>
 	</div>
 

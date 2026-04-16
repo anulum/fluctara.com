@@ -16,6 +16,9 @@
 
 	const docsLinks = [
 		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
+		{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
+		{ href: '/app/tenant', label: 'Tenant Console', note: 'White-label tenant management' },
 		{ href: '/app/favorites', label: 'Favorites', note: 'Persistent launcher bookmarks' },
 		{ href: '/app/protocols', label: 'Protocols', note: 'Protocol library and launch pad' },
 		{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
@@ -52,6 +55,7 @@
 				<a href="/app/hardware"><Button variant="ghost">Hardware</Button></a>
 				<a href="/app/developer"><Button variant="ghost">Developer</Button></a>
 				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
+				<a href="/app/mobile-pwa"><Button variant="ghost">Mobile App</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

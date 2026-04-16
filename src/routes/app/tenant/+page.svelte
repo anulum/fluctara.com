@@ -19,6 +19,9 @@
 		{ href: '/app/billing', label: 'Billing' },
 		{ href: '/app/personalization', label: 'Personalisation' },
 		{ href: '/app/onboarding', label: 'Onboarding' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/docs', label: 'Docs' },
 	] as const;
 
 	type TenantStatusEnvelope = {

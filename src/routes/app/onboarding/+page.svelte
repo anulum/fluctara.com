@@ -20,6 +20,9 @@
 		{ href: '/app/personalization', label: 'Personalisation' },
 		{ href: '/app/billing', label: 'Billing' },
 		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' },
+		{ href: '/app/tenant', label: 'Tenant Console' },
+		{ href: '/app/docs', label: 'Docs' },
 	] as const;
 
 	let availableGoals = $state<Record<string, unknown>>({});

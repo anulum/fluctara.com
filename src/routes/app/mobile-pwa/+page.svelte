@@ -18,6 +18,9 @@
 		{ href: '/app/onboarding', label: 'Onboarding' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/player', label: 'Session Runtime' },
+		{ href: '/app/tenant', label: 'Tenant Console' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/developer', label: 'Developer' },
 	] as const;
 
 	type ManifestEnvelope = {
