@@ -19,6 +19,12 @@
 		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
 		{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
 		{ href: '/app/tenant', label: 'Tenant Console', note: 'White-label tenant management' },
+		{ href: '/app/atlas', label: 'Body Atlas', note: 'Chakras, meridians, and acupoints' },
+		{ href: '/app/clinical', label: 'Clinical', note: 'Compliance, outcomes, and FHIR export' },
+		{ href: '/app/somatic', label: 'Somatic', note: 'Haptic control and body routing' },
+		{ href: '/app/alerts', label: 'Alerts', note: 'Warnings and runtime signals' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer', note: 'Resonance tuning and coherence' },
+		{ href: '/app/monitor', label: 'Continuous Monitor', note: 'Baseline-aware biometrics monitoring' },
 		{ href: '/app/favorites', label: 'Favorites', note: 'Persistent launcher bookmarks' },
 		{ href: '/app/protocols', label: 'Protocols', note: 'Protocol library and launch pad' },
 		{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
@@ -56,6 +62,9 @@
 				<a href="/app/developer"><Button variant="ghost">Developer</Button></a>
 				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
 				<a href="/app/mobile-pwa"><Button variant="ghost">Mobile App</Button></a>
+				<a href="/app/atlas"><Button variant="ghost">Body Atlas</Button></a>
+				<a href="/app/clinical"><Button variant="ghost">Clinical</Button></a>
+				<a href="/app/somatic"><Button variant="ghost">Somatic</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

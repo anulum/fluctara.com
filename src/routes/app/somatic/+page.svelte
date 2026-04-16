@@ -61,6 +61,9 @@
 			<a href="/app/atlas"><Button size="sm" variant="ghost">Body Atlas</Button></a>
 			<a href="/app/clinical"><Button size="sm" variant="ghost">Clinical</Button></a>
 			<a href="/app/vibrana"><Button size="sm" variant="ghost">VIBRANA</Button></a>
+			<a href="/app/alerts"><Button size="sm" variant="ghost">Alerts</Button></a>
+			<a href="/app/monitor"><Button size="sm" variant="ghost">Monitor</Button></a>
+			<a href="/app/breathpacer"><Button size="sm" variant="ghost">Breath Pacer</Button></a>
 		</div>
 	</header>
 

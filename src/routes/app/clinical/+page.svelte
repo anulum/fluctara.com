@@ -151,6 +151,8 @@
 				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
 				<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
 				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">

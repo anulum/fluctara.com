@@ -57,6 +57,9 @@
 		<a href="/app/xr"><Button variant="ghost" size="sm">Open WebXR</Button></a>
 		<a href="/app/somatic"><Button variant="ghost" size="sm">Open Somatic</Button></a>
 		<a href="/app/clinical"><Button variant="ghost" size="sm">Open Clinical</Button></a>
+		<a href="/app/alerts"><Button variant="ghost" size="sm">Open Alerts</Button></a>
+		<a href="/app/monitor"><Button variant="ghost" size="sm">Open Monitor</Button></a>
+		<a href="/app/breathpacer"><Button variant="ghost" size="sm">Open Breath Pacer</Button></a>
 	</div>
 
 	{#if loading}

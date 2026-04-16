@@ -19,6 +19,8 @@
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
 		{ href: '/app/monitor', label: 'Continuous Monitor' },
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/alerts', label: 'Alerts' },
 	] as const;
 
 	type BreathPattern = {

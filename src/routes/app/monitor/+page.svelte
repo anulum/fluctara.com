@@ -22,6 +22,8 @@
 		{ href: '/app/calibration', label: 'Calibration' },
 		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
 		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop Dashboard' },
+		{ href: '/app/alerts', label: 'Alerts' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
 	] as const;
 
 	type MonitorStatus = {

@@ -60,12 +60,15 @@
 			<h1>Alerts and warnings</h1>
 			<p class="lede">Space-weather signals and device runtime alerts are now surfaced together.</p>
 		</div>
-		<div class="hero-actions">
-			<Button variant="primary" onclick={evaluateAlerts}>Evaluate alerts</Button>
-			<a href="/app/messages"><Button variant="secondary">Open messages</Button></a>
-			<a href="/app/monitor"><Button variant="secondary">Open monitor</Button></a>
-			<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>
-		</div>
+	<div class="hero-actions">
+		<Button variant="primary" onclick={evaluateAlerts}>Evaluate alerts</Button>
+		<a href="/app/messages"><Button variant="secondary">Open messages</Button></a>
+		<a href="/app/monitor"><Button variant="secondary">Open monitor</Button></a>
+		<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>
+		<a href="/app/atlas"><Button variant="secondary">Open body atlas</Button></a>
+		<a href="/app/clinical"><Button variant="secondary">Open clinical</Button></a>
+		<a href="/app/somatic"><Button variant="secondary">Open somatic</Button></a>
+	</div>
 	</section>
 
 	{#if loading}
