@@ -21,6 +21,9 @@
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
 		{ href: '/app/atlas', label: 'Body Atlas' },
 		{ href: '/app/alerts', label: 'Alerts' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
 	] as const;
 
 	type BreathPattern = {

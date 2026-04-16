@@ -24,6 +24,9 @@
 		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop Dashboard' },
 		{ href: '/app/alerts', label: 'Alerts' },
 		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
 	] as const;
 
 	type MonitorStatus = {

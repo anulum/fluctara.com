@@ -23,6 +23,12 @@
 		{ href: '/app/billing', label: 'Billing' },
 		{ href: '/app/smart', label: 'Smart' },
 		{ href: '/app/analytics', label: 'Analytics' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
 	] as const;
 
 	let questionnaires = $state<Record<string, unknown>[]>([]);

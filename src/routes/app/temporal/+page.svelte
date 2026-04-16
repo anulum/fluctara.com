@@ -22,6 +22,9 @@
 		{ href: '/app/predictive', label: 'Predictive Health' },
 		{ href: '/app/spaceweather', label: 'Space Weather' },
 		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
 	] as const;
 
 	let patterns = $state<Record<string, unknown>[]>([]);

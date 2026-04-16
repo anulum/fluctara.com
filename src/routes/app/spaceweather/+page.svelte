@@ -21,6 +21,9 @@
 		{ href: '/app/monitor', label: 'Continuous Monitor' },
 		{ href: '/app/breathpacer', label: 'Breath Pacer' },
 		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/personalization', label: 'Personalisation' },
 	] as const;
 
 	let current = $state<Record<string, unknown> | null>(null);

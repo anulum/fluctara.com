@@ -21,6 +21,10 @@
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
 		{ href: '/app/reporting', label: 'Reports' },
 		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
 	] as const;
 
 	let metrics = $state<Record<string, unknown>[]>([]);

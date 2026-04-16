@@ -21,6 +21,9 @@
 		{ href: '/app/temporal', label: 'Temporal Intelligence' },
 		{ href: '/app/predictive', label: 'Predictive Health' },
 		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/personalization', label: 'Personalisation' },
 	] as const;
 
 	let sessions = $state<Record<string, unknown>[]>([]);
