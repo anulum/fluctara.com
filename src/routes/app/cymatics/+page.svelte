@@ -123,6 +123,13 @@
 <div class="page">
 	<h2>Cymatics Lab</h2>
 	<p class="subtitle">Chladni plates, Faraday waves, Lissajous figures, and spectral analysis</p>
+	<div class="launcher-strip">
+		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
+		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
+		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
+		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -215,6 +222,7 @@
 	.page { max-width: 700px; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.launcher-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 
 	.controls { margin-bottom: 1rem; }
 	.control-panel { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }

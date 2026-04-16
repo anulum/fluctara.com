@@ -397,6 +397,15 @@
 </svelte:head>
 
 <div class="player-page">
+	<div class="launcher-strip">
+		<a href="/app/protocols"><Button variant="secondary" size="sm">Protocols</Button></a>
+		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
+		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
+		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+		<a href="/app/av-studio"><Button variant="ghost" size="sm">AV Studio</Button></a>
+	</div>
+
 	{#if pbState === 'idle' && replayData}
 		<!-- Replay mode (loaded from ?replay= or sessions page) -->
 		<Card>
@@ -688,6 +697,7 @@
 
 <style>
 	.player-page { max-width: 960px; }
+	.launcher-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 
 	.center { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; padding: 4rem 0; }
 	.loading-info { text-align: center; display: flex; flex-direction: column; gap: 0.5rem; align-items: center; }

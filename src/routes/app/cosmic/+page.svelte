@@ -147,6 +147,13 @@
 			<Button variant="secondary" size="sm" onclick={startCosmicEntrainment} loading={computing === 'entrainment'}>Start Entrainment</Button>
 		</div>
 	</div>
+	<div class="launcher-strip">
+		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
+		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
+		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -317,6 +324,7 @@
 	section { margin-bottom: 2rem; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
 	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+	.launcher-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
 
 	.body-detail { padding: 1.5rem; margin-bottom: 1rem; }

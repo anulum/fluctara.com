@@ -74,6 +74,13 @@
 <div class="page">
 	<h2>Cross-Modal Sync</h2>
 	<p class="subtitle">Phase-locked audio, visual, and haptic entrainment synchronisation</p>
+	<div class="launcher-strip">
+		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
+		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
+		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
+		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
 		<a href="/app/av-studio"><Button variant="secondary" size="sm">AV Studio</Button></a>
 		<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
@@ -147,6 +154,7 @@
 	h4 { font-size: 0.875rem; font-weight: 600; margin: 0.75rem 0 0.375rem; color: var(--text-secondary); }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	section { margin-bottom: 2rem; }
+	.launcher-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 	.control-panel { padding: 1.25rem; margin-bottom: 1rem; }
 	.btn-row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
 	.state-row { display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; }

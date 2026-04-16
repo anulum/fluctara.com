@@ -66,6 +66,13 @@ import { favorites } from '$lib/stores/favorites.svelte';
 <div class="page">
 	<h2>Protocols</h2>
 	<p class="subtitle">Browse and start entrainment protocols</p>
+	<div class="launcher-strip">
+		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
+		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
+		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
+		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
 		<a href="/app/smart"><Button variant="secondary" size="sm">Smart</Button></a>
 		<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
@@ -177,6 +184,7 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	}
 	.section-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; margin-bottom: 0.75rem; }
 	.section-copy { color: var(--text-secondary); font-size: 0.875rem; max-width: 28rem; }
+	.launcher-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 	.parity-block { margin-bottom: 1.5rem; }
 	.shortcut-grid {
 		display: grid;
