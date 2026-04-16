@@ -14,6 +14,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 
 	let chakras = $state<Record<string, unknown>[]>([]);
 	let meridians = $state<Record<string, unknown>[]>([]);
@@ -49,6 +50,10 @@
 <div class="page">
 	<h2>Body Atlas</h2>
 	<p class="subtitle">Chakra system, meridians, and acupuncture points with SCPN layer mapping</p>
+	<div class="top-actions">
+		<a href="/app/chakra-system"><Button variant="primary" size="sm">Open chakra system</Button></a>
+		<a href="/app/cymatics"><Button variant="secondary" size="sm">Open cymatics</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -132,6 +137,7 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.mt { margin-top: 1.5rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }

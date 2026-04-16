@@ -28,6 +28,7 @@
 	const coreStations = [
 		{ href: '/app/player', label: 'Session Runtime', note: 'Launch live entrainment control' },
 		{ href: '/app/protocols', label: 'Protocol Library', note: 'Select and stage protocol families' },
+		{ href: '/app/favorites', label: 'Favorites', note: 'Save and relaunch your most-used protocols' },
 		{ href: '/app/devices', label: 'Device Matrix', note: 'Attach hardware and signal sources' },
 		{ href: '/app/research', label: 'Research Ops', note: 'Jump into study coordination flows' },
 		{ href: '/app/studies', label: 'Studies', note: 'Manage research studies and templates' },
@@ -40,6 +41,7 @@
 		{ href: '/app/docs', label: 'Docs' },
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/chakra-system', label: 'Chakra System' },
 		{ href: '/app/biofeedback', label: 'Biofeedback' },
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
 		{ href: '/app/alerts', label: 'Alerts' },
@@ -53,6 +55,7 @@
 		{ href: '/app/federated', label: 'Federated' },
 		{ href: '/app/fnirs', label: 'fNIRS' },
 		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/av-studio', label: 'AV Studio' },
 		{ href: '/app/presets', label: 'Presets' },
 		{ href: '/app/protocolgen', label: 'Protocol Generator' },
 		{ href: '/app/lazarus', label: 'Lazarus' },

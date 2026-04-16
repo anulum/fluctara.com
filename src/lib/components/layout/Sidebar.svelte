@@ -36,6 +36,7 @@
 				{ href: '/app/player', label: 'Player', icon: '&#9654;' },
 				{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
 				{ href: '/app/protocols', label: 'Protocols', icon: '&#9836;' },
+				{ href: '/app/favorites', label: 'Favorites', icon: '&#9733;' },
 				{ href: '/app/evs-dashboard', label: 'EVS', icon: '&#10003;' },
 				{ href: '/app/presets', label: 'Presets', icon: '&#9881;' },
 				{ href: '/app/education', label: 'Learn', icon: '&#9733;' },
@@ -80,6 +81,7 @@
 				{ href: '/app/cymatics', label: 'Cymatics', icon: '&#10026;', minTier: 'premium' },
 				{ href: '/app/crossmodal', label: 'Cross-Modal', icon: '&#9783;', minTier: 'pro' },
 				{ href: '/app/cosmic', label: 'Cosmic', icon: '&#9788;', minTier: 'pro' },
+				{ href: '/app/av-studio', label: 'AV Studio', icon: '&#127911;', minTier: 'pro' },
 				{ href: '/app/immersive', label: 'Immersive', icon: '&#9834;', minTier: 'pro' },
 				{ href: '/app/breathpacer', label: 'Breath Pacer', icon: '&#9716;', minTier: 'premium' },
 				{ href: '/app/protocolgen', label: 'Generator', icon: '&#10070;', minTier: 'pro' },
@@ -136,7 +138,8 @@
 				{ href: '/app/partners', label: 'Partners', icon: '&#9877;', minTier: 'pro' },
 				{ href: '/app/federated', label: 'Federated', icon: '&#9851;', minTier: 'pro' },
 				{ href: '/app/developer', label: 'Developer', icon: '&#9000;', minTier: 'pro' },
-				{ href: '/app/docs', label: 'Docs', icon: '&#128214;', minTier: 'pro' }
+				{ href: '/app/docs', label: 'Docs', icon: '&#128214;', minTier: 'pro' },
+				{ href: '/app/chakra-system', label: 'Chakra System', icon: '&#9840;', minTier: 'pro' }
 			]
 		},
 		{

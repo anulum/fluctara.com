@@ -21,9 +21,11 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Layers', href: '/app/scpn', labelHint: 'SCPN layers', description: 'Oscillator layers and phase mapping', icon: '▣', group: 'Sessions' },
 	{ label: 'Safety', href: '/app/education', labelHint: 'Guidance', description: 'Protocol safety guidance and response limits', icon: '⚕', group: 'Sessions' },
 	{ label: 'Light', href: '/app/cymatics', labelHint: 'AVE / visual', description: 'Light and field visualisation tools', icon: '◐', group: 'Sessions' },
+	{ label: 'Favorites', href: '/app/favorites', labelHint: 'Saved launchers', description: 'Persistent launcher list for favorite protocols', icon: '★', group: 'Sessions' },
 	{ label: 'AV Studio', href: '/app/immersive', labelHint: 'Immersive lab', description: 'Audio-visual immersive session controls', icon: '♬', group: 'Sessions' },
+	{ label: 'Chakra System', href: '/app/chakra-system', labelHint: 'Atlas chakras', description: 'Dedicated chakra, frequency, and layer mapping surface', icon: '☸', group: 'Clinical' },
 	{ label: 'Workflows', href: '/app/closedloop-dashboard', labelHint: 'Closed loop', description: 'Workflow and closed-loop orchestration', icon: '↺', group: 'Sessions' },
-	{ label: 'Favorites', href: '/app/presets', labelHint: 'Saved setups', description: 'Saved presets and favorite configurations', icon: '★', group: 'Sessions' },
+	{ label: 'Presets', href: '/app/presets', labelHint: 'Saved setups', description: 'Saved presets and favorite configurations', icon: '★', group: 'Sessions' },
 	{ label: 'Pattern Intel', href: '/app/discoveries', labelHint: 'Insights', description: 'Cross-session pattern discovery and reproducibility', icon: '✧', group: 'Intelligence' },
 	{ label: 'Astrology', href: '/app/cgp', labelHint: 'Cosmogram', description: 'Cosmogram and transit analysis surface', icon: '☍', group: 'Intelligence' },
 	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },
@@ -32,4 +34,3 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Cloud Clinical', href: '/app/research', labelHint: 'Study ops', description: 'Clinical and research coordination surfaces', icon: '⌬', group: 'Clinical' },
 	{ label: 'Platform+', href: '/app/enterprise', labelHint: 'Ops', description: 'Enterprise and partner operations', icon: '⚑', group: 'Platform' }
 ];
-

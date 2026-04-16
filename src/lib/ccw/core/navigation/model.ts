@@ -73,6 +73,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/community', label: 'Community', icon: '☄', description: 'Community and challenge surface', mode: 'collective' },
 	{ href: '/app/group', label: 'Group', icon: '☍', description: 'Shared group session layer', mode: 'collective' },
 	{ href: '/app/messages', label: 'Messages', icon: '✉', description: 'Direct and collaborative messaging', mode: 'collective' },
+	{ href: '/app/favorites', label: 'Favorites', icon: '★', description: 'Saved launchers and protocol bookmarks', mode: 'collective' },
 	{ href: '/app/multiperson', label: 'Multiperson', icon: '⇆', description: 'Multiperson session coordination', mode: 'collective', dedicated: true },
 	{ href: '/app/gamification', label: 'Progress', icon: '★', description: 'Achievements and progression loops', mode: 'collective' },
 	{ href: '/app/marketplace-browse', label: 'Marketplace', icon: '✪', description: 'Browse community and partner assets', mode: 'collective' },
@@ -80,6 +81,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 
 	{ href: '/app/xr', label: 'WebXR', icon: '◇', description: 'XR and immersive runtime', mode: 'advanced' },
 	{ href: '/app/immersive', label: 'Immersive', icon: '♬', description: 'Immersive entrainment modes', mode: 'advanced' },
+	{ href: '/app/av-studio', label: 'AV Studio', icon: '◈', description: 'Audio-visual studio surface', mode: 'advanced' },
 	{ href: '/app/spaceweather', label: 'Space Weather', icon: '☉', description: 'Space-weather overlays and signals', mode: 'advanced' },
 	{ href: '/app/scpn', label: 'SCPN', icon: '✺', description: 'SCPN exploration and control', mode: 'advanced' },
 	{ href: '/app/ssgf', label: 'SSGF', icon: '✶', description: 'SSGF specialist tools', mode: 'advanced' },
@@ -99,6 +101,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/billing', label: 'Billing', icon: '¤', description: 'Subscriptions and plan state', mode: 'platform' },
 	{ href: '/app/docs', label: 'Docs', icon: '☰', description: 'Parity map and workspace documentation', mode: 'platform' },
 	{ href: '/app/profile', label: 'Profile', icon: '◫', description: 'Account and personalization profile', mode: 'platform' },
+	{ href: '/app/chakra-system', label: 'Chakra System', icon: '☸', description: 'Atlas chakra and frequency mapping', mode: 'platform' },
 	{ href: '/app/settings', label: 'Settings', icon: '⚙', description: 'Global settings and sync controls', mode: 'platform', dedicated: true },
 	{ href: '/app/onboarding', label: 'Onboarding', icon: '✎', description: 'Initial operator setup and profile', mode: 'platform', dedicated: true },
 	{ href: '/app/atlas', label: 'Body Atlas', icon: '☋', description: 'Atlas specialist surface', mode: 'platform', dedicated: true },

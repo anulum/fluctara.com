@@ -171,6 +171,10 @@
 <div class="page">
 	<h2>Immersive Audio</h2>
 	<p class="subtitle">3D spatial soundscapes, HRTF positioning, and therapeutic journeys</p>
+	<div class="top-actions">
+		<a href="/app/av-studio"><Button variant="secondary">Open AV Studio</Button></a>
+		<a href="/app/cymatics"><Button variant="ghost">Open Cymatics</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -351,6 +355,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.active-panel { padding: 1.25rem; display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }

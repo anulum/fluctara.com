@@ -16,6 +16,7 @@
 
 	const docsLinks = [
 		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
+		{ href: '/app/favorites', label: 'Favorites', note: 'Persistent launcher bookmarks' },
 		{ href: '/app/protocols', label: 'Protocols', note: 'Protocol library and launch pad' },
 		{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
 		{ href: '/app/research', label: 'Research', note: 'Studies and templates' },
@@ -151,4 +152,3 @@
 		.hero, .section-head { flex-direction: column; align-items: flex-start; }
 	}
 </style>
-

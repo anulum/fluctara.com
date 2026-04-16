@@ -17,6 +17,7 @@ import Input from '$lib/components/ui/Input.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
 import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
+import { favorites } from '$lib/stores/favorites.svelte';
 
 	let protocols = $state<Protocol[]>([]);
 	let clinicalTypes = $state<string[]>([]);
@@ -139,6 +140,13 @@ import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
 							<div class="proto-actions">
 								<Button variant="primary" size="sm" onclick={() => startProtocol(proto.id)}>
 									Start
+								</Button>
+								<Button
+									variant="secondary"
+									size="sm"
+									onclick={() => favorites.toggle(proto.id)}
+								>
+									{favorites.isFavorite(proto.id) ? 'Unsave' : 'Save'}
 								</Button>
 							</div>
 						</div>
