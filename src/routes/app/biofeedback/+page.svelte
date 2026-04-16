@@ -337,16 +337,17 @@
 	async function injectSimulation() {
 		simulating = true;
 		try {
-			const alpha = 0.28 + Math.random() * 0.18;
-			const theta = 0.18 + Math.random() * 0.12;
-			const beta = 0.14 + Math.random() * 0.1;
-			const gamma = 0.08 + Math.random() * 0.08;
-			const delta = 0.14 + Math.random() * 0.08;
-			const coherence = 0.42 + Math.random() * 0.38;
-			const hrvRmssd = 28 + Math.random() * 32;
-			const heartRate = 58 + Math.random() * 26;
-			const hrvSdnn = hrvRmssd + 10 + Math.random() * 14;
-			const respiratoryRate = 5.6 + Math.random() * 2.6;
+			const eeg = devicesRuntime.eegBands;
+			const heartRate = devicesRuntime.heartRate ?? 72;
+			const hrvRmssd = devicesRuntime.hrvRmssd ?? 42;
+			const hrvSdnn = devicesRuntime.hrvSdnn ?? 50;
+			const coherence = coherenceValue() ?? 0.55;
+			const respiratoryRate = breathingRate();
+			const delta = eeg?.delta ?? 0.18;
+			const theta = eeg?.theta ?? 0.22;
+			const alpha = eeg?.alpha ?? 0.32;
+			const beta = eeg?.beta ?? 0.18;
+			const gamma = eeg?.gamma ?? 0.11;
 
 			devicesRuntime.ingestSnapshot({
 				heart_rate: heartRate,
@@ -367,7 +368,7 @@
 					eeg_theta: theta,
 					eeg_beta: beta,
 					eeg_gamma: gamma,
-					source_device: sourceDevice === 'simulation' ? 'simulation' : sourceDevice
+					source_device: sourceDevice
 				})
 			);
 
@@ -379,9 +380,9 @@
 					signatureHistory = value;
 				})
 			]);
-			addToast('Simulated biometric sample injected', 'success');
+			addToast('Biometric sample injected from current runtime state', 'success');
 		} catch (error) {
-			addToast(error instanceof Error ? error.message : 'Failed to inject simulated sample', 'error');
+			addToast(error instanceof Error ? error.message : 'Failed to inject biometric sample', 'error');
 		} finally {
 			simulating = false;
 		}
