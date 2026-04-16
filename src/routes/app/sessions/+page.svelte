@@ -112,6 +112,12 @@
 		<div>
 			<h2>Sessions</h2>
 			<p class="subtitle">{sessions.length} sessions · {formatDuration(totalDuration())} total{avgEvs() != null ? ` · EVS avg ${(avgEvs() as number).toFixed(1)}` : ''}</p>
+			<div class="quick-links">
+				<a href="/app/export"><Button variant="secondary" size="sm">Export</Button></a>
+				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+				<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			<Button variant="secondary" size="sm" onclick={refreshSessions} loading={refreshing}>Refresh</Button>
@@ -216,6 +222,7 @@
 	h4 { font-size: 0.8125rem; font-weight: 600; margin: 0.75rem 0 0.375rem; color: var(--text-secondary); }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.header-actions { display: flex; gap: 0.5rem; }
 
 	.session-list { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
@@ -288,5 +295,6 @@
 		.list-header, .session-row { grid-template-columns: 100px 1fr 60px 80px 24px; gap: 0.5rem; }
 		.detail-grid { grid-template-columns: repeat(2, 1fr); }
 		.page-header { flex-direction: column; gap: 0.5rem; }
+		.quick-links { justify-content: flex-start; }
 	}
 </style>

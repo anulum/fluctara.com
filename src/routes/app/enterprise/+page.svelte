@@ -55,6 +55,12 @@
 				<p class="lead">
 					Telehealth readiness, provider operations, and EHR-facing status from the enterprise compatibility layer.
 				</p>
+				<div class="quick-links">
+					<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
+					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+					<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>
 				{#snippet children()}Refresh status{/snippet}
@@ -130,6 +136,13 @@
 		flex-wrap: wrap;
 	}
 
+	.quick-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+
 	h2,
 	h3,
 	p {
@@ -198,6 +211,10 @@
 	@media (max-width: 640px) {
 		.page {
 			padding-inline: 0.75rem;
+		}
+
+		.quick-links {
+			justify-content: flex-start;
 		}
 	}
 </style>

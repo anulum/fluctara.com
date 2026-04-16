@@ -70,6 +70,12 @@
 <div class="page">
 	<h2>Research</h2>
 	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
+	<div class="quick-links">
+		<a href="/app/sessions"><Button variant="secondary" size="sm">Sessions</Button></a>
+		<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+		<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+		<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -167,6 +173,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 	section { margin-bottom: 2rem; }
 	.dash-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
 	.dash-stat { padding: 1rem; text-align: center; }
@@ -188,4 +195,8 @@
 	.stats-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	@media (max-width: 640px) {
+		.quick-links { justify-content: flex-start; }
+	}
 </style>
