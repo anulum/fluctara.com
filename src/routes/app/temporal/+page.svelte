@@ -28,12 +28,14 @@
 	let detecting = $state('');
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
-		await Promise.allSettled([
-			temporalApi.patterns(userId).then(p => {
-				patterns = (Array.isArray(p) ? p : (p as Record<string, unknown>).patterns ?? []) as Record<string, unknown>[];
-			}),
-		]);
+		const userId = auth.user?.id;
+		if (userId) {
+			await Promise.allSettled([
+				temporalApi.patterns(userId).then(p => {
+					patterns = (Array.isArray(p) ? p : (p as Record<string, unknown>).patterns ?? []) as Record<string, unknown>[];
+				})
+			]);
+		}
 		loading = false;
 	});
 

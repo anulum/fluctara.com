@@ -27,24 +27,34 @@
 	let selectedMetric = $state('evs');
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
-		await Promise.allSettled([
-			predictiveApi.metrics().then(m => {
+		const userId = auth.user?.id;
+		const requests: Promise<unknown>[] = [
+			predictiveApi.metrics().then((m) => {
 				const d = m as unknown as Record<string, unknown>;
 				metrics = (d.metrics ?? m) as Record<string, unknown>[];
 			}),
-			predictiveApi.risk(userId).then(r => { risk = r; }),
-			predictiveApi.interventions().then(i => {
+			predictiveApi.interventions().then((i) => {
 				const d = i as unknown as Record<string, unknown>;
 				interventions = (d.interventions ?? i) as Record<string, unknown>[];
-			}),
-		]);
+			})
+		];
+		if (userId) {
+			requests.push(predictiveApi.risk(userId).then((r) => {
+				risk = r;
+			}));
+		}
+		await Promise.allSettled(requests);
 		loading = false;
 	});
 
 	async function loadForecast() {
 		computing = 'forecast';
-		const userId = auth.user?.id ?? 'default';
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to load forecasts', 'info');
+			computing = '';
+			return;
+		}
 		try {
 			forecast = await predictiveApi.forecast(userId, selectedMetric);
 			addToast('Forecast loaded', 'success');
@@ -54,7 +64,12 @@
 
 	async function loadTrends() {
 		computing = 'trends';
-		const userId = auth.user?.id ?? 'default';
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to load trends', 'info');
+			computing = '';
+			return;
+		}
 		try {
 			trends = await predictiveApi.trends(userId, selectedMetric);
 			addToast('Trends loaded', 'success');
