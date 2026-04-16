@@ -14,6 +14,7 @@ let playing = false;
 let pauseOffset = 0;
 let startTime = 0;
 let volume = 0.8;
+let desiredSinkId = '';
 const WASM_MODULE_PATH = '/wasm/fluctara_wasm.js';
 const WASM_BINARY_PATH = '/wasm/fluctara_wasm_bg.wasm';
 
@@ -26,7 +27,24 @@ function ensureContext(): AudioContext {
         return ctx;
 }
 
+async function applyOutputDevice(ac: AudioContext) {
+        if (!desiredSinkId) return;
+        const sinkable = ac as AudioContext & { setSinkId?: (deviceId: string) => Promise<void> };
+        if (typeof sinkable.setSinkId !== 'function') return;
+        try {
+                await sinkable.setSinkId(desiredSinkId);
+        } catch (e) {
+                console.warn('[Fluctara] Unable to route audio to selected output device.', e);
+        }
+}
+
 export const audioController = {
+		async setOutputDevice(deviceId: string) {
+				desiredSinkId = deviceId;
+				if (!ctx || !deviceId) return;
+				await applyOutputDevice(ctx);
+		},
+
 		async initWasm() {
 				if (wasmInitPromise) return wasmInitPromise;
 				wasmInitPromise = (async () => {
@@ -44,9 +62,10 @@ export const audioController = {
                 return wasmInitPromise;
         },
 
-        async playWav(blob: Blob) {
+		async playWav(blob: Blob) {
                 const ac = ensureContext();
                 if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
 
                 const buf = await ac.decodeAudioData(await blob.arrayBuffer());
                 this._playAudioBuffer(ac, buf);
@@ -59,6 +78,7 @@ export const audioController = {
                 }
                 const ac = ensureContext();
                 if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
 
                 const numSamples = Math.floor(ac.sampleRate * duration_s);
                 
@@ -83,6 +103,7 @@ export const audioController = {
                 }
                 const ac = ensureContext();
                 if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
 
                 const numSamples = Math.floor(ac.sampleRate * duration_s);
                 const f32Array = wasmEngine.generate_isochronic(carrier_hz, pulse_hz, amplitude, duty_cycle, numSamples);

@@ -4,13 +4,22 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Settings Store Tests
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const audioControllerMock = vi.hoisted(() => ({
+	setOutputDevice: vi.fn().mockResolvedValue(undefined)
+}));
+
+vi.mock('$lib/audio/controller', () => ({
+	audioController: audioControllerMock
+}));
 
 describe('settings store', () => {
 	let settings: typeof import('../settings.svelte')['settings'];
 
 	beforeEach(async () => {
 		localStorage.clear();
+		audioControllerMock.setOutputDevice.mockClear();
 		const mod = await import('../settings.svelte');
 		settings = mod.settings;
 		settings.reset();
@@ -32,6 +41,7 @@ describe('settings store', () => {
 		settings.audioOutputId = 'device-123';
 		const stored = JSON.parse(localStorage.getItem('fluctara:settings')!);
 		expect(stored.audioOutputId).toBe('device-123');
+		expect(audioControllerMock.setOutputDevice).toHaveBeenCalledWith('device-123');
 	});
 
 	it('reset restores defaults', () => {
@@ -41,6 +51,7 @@ describe('settings store', () => {
 
 		expect(settings.apiUrl).toBe('http://localhost:8000');
 		expect(settings.audioOutputId).toBe('');
+		expect(audioControllerMock.setOutputDevice).toHaveBeenLastCalledWith('');
 	});
 
 	it('rehydrates from localStorage on init', async () => {
