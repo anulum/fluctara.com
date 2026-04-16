@@ -26,6 +26,16 @@
 	let connecting = $state('');
 	let analysing = $state('');
 	let selectedProtocol = $state('');
+	const relatedStations = [
+		{ href: '/app/biometrics', label: 'Biometrics' },
+		{ href: '/app/monitor', label: 'Monitor' },
+		{ href: '/app/lazarus', label: 'Lazarus' },
+		{ href: '/app/somatic', label: 'Somatic' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/voice', label: 'Voice AI' },
+		{ href: '/app/wellness', label: 'Wellness AI' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -112,10 +122,9 @@
 	<p class="subtitle">Functional near-infrared spectroscopy — real-time brain oxygenation</p>
 	<div class="top-actions">
 		<a href="/app/biometrics"><Button variant="secondary">Open Biometrics</Button></a>
-		<a href="/app/monitor"><Button variant="ghost">Open Monitor</Button></a>
-		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
-		<a href="/app/wellness"><Button variant="ghost">Open Wellness AI</Button></a>
-		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if loading}

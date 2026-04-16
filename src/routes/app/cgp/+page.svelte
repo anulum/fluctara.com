@@ -26,6 +26,16 @@
 	let fixedStars = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
 	let computing = $state('');
+	const relatedStations = [
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/vibrana', label: 'VIBRANA' },
+		{ href: '/app/xr', label: 'WebXR' },
+		{ href: '/app/somatic', label: 'Somatic' },
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/lazarus', label: 'Lazarus' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/cymatics', label: 'Cymatics' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -121,9 +131,10 @@
 	<div class="launcher-strip">
 		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
 		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{/each}
 		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
-		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
 	</div>
 
 	{#if loading}

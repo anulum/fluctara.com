@@ -22,6 +22,16 @@
 	let loading = $state(true);
 	let testFrequency = $state(10.0);
 	let testIntensity = $state(0.5);
+	const relatedStations = [
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/cgp', label: 'Cosmogram' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/vibrana', label: 'VIBRANA' },
+		{ href: '/app/xr', label: 'WebXR' },
+		{ href: '/app/clinical', label: 'Clinical' },
+		{ href: '/app/alerts', label: 'Alerts' }
+	] as const;
 
 	onMount(async () => {
 		try {
@@ -55,13 +65,12 @@
 	<header>
 		<h2>Full-Body Somatic Routing</h2>
 		<p class="subtitle">Direct nervous system stimulation via haptic suits and acoustic transducers</p>
-		<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+		<div class="top-actions">
 			<a href="/app/devices"><Button size="sm" variant="secondary">Devices</Button></a>
 			<a href="/app/biometrics"><Button size="sm" variant="ghost">Biometrics</Button></a>
-			<a href="/app/atlas"><Button size="sm" variant="ghost">Body Atlas</Button></a>
-			<a href="/app/clinical"><Button size="sm" variant="ghost">Clinical</Button></a>
-			<a href="/app/vibrana"><Button size="sm" variant="ghost">VIBRANA</Button></a>
-			<a href="/app/alerts"><Button size="sm" variant="ghost">Alerts</Button></a>
+			{#each relatedStations as station}
+				<a href={station.href}><Button size="sm" variant="ghost">{station.label}</Button></a>
+			{/each}
 			<a href="/app/monitor"><Button size="sm" variant="ghost">Monitor</Button></a>
 			<a href="/app/breathpacer"><Button size="sm" variant="ghost">Breath Pacer</Button></a>
 		</div>

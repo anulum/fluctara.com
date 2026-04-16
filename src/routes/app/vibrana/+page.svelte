@@ -24,6 +24,16 @@
 	let geometry = $state<any>(null);
 	let loading = $state(true);
 	let generatingAudio = $state(false);
+	const relatedStations = [
+		{ href: '/app/cgp', label: 'Cosmogram' },
+		{ href: '/app/cosmic', label: 'Cosmic' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/somatic', label: 'Somatic' },
+		{ href: '/app/xr', label: 'WebXR' },
+		{ href: '/app/player', label: 'Player' }
+	];
 
 	onMount(async () => {
 		try {
@@ -81,11 +91,12 @@
 	<header>
 		<h2>VIBRANA</h2>
 		<p class="subtitle">Sacred Geometry Resonance & Neuro-Aesthetic Navigation</p>
-		<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+		<div class="top-actions">
 			<a href="/app/xr"><Button variant="secondary" size="sm">WebXR</Button></a>
-			<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+			{#each relatedStations as station}
+				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+			{/each}
 			<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
-			<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
 			<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
 			<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
 			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>

@@ -21,6 +21,16 @@
 	let acupoints = $state<Record<string, unknown>[]>([]);
 	let selectedChakra = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	const relatedStations = [
+		{ href: '/app/cgp', label: 'Cosmogram' },
+		{ href: '/app/cosmic', label: 'Cosmic' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/lazarus', label: 'Lazarus' },
+		{ href: '/app/somatic', label: 'Somatic' },
+		{ href: '/app/vibrana', label: 'VIBRANA' },
+		{ href: '/app/xr', label: 'WebXR' }
+	] as const;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -53,9 +63,9 @@
 	<div class="top-actions">
 		<a href="/app/chakra-system"><Button variant="primary" size="sm">Open chakra system</Button></a>
 		<a href="/app/cymatics"><Button variant="secondary" size="sm">Open cymatics</Button></a>
-		<a href="/app/vibrana"><Button variant="ghost" size="sm">Open VIBRANA</Button></a>
-		<a href="/app/xr"><Button variant="ghost" size="sm">Open WebXR</Button></a>
-		<a href="/app/somatic"><Button variant="ghost" size="sm">Open Somatic</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{/each}
 		<a href="/app/clinical"><Button variant="ghost" size="sm">Open Clinical</Button></a>
 		<a href="/app/alerts"><Button variant="ghost" size="sm">Open Alerts</Button></a>
 		<a href="/app/monitor"><Button variant="ghost" size="sm">Open Monitor</Button></a>

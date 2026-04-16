@@ -23,6 +23,16 @@
 	let rooms = $state<Record<string, unknown>[]>([]);
 	let xrNodes = $state<any[]>([]);
 	let loading = $state(true);
+	const relatedStations = [
+		{ href: '/app/vibrana', label: 'VIBRANA' },
+		{ href: '/app/cgp', label: 'Cosmogram' },
+		{ href: '/app/cosmic', label: 'Cosmic' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/somatic', label: 'Somatic' },
+		{ href: '/app/multiperson', label: 'Multiperson' },
+		{ href: '/app/federated', label: 'Federated' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -61,10 +71,11 @@
 <div class="page">
 	<h2>WebXR</h2>
 	<p class="subtitle">Immersive VR entrainment environments with spatial audio</p>
-	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+	<div class="top-actions">
 		<a href="/app/vibrana"><Button variant="secondary" size="sm">VIBRANA</Button></a>
-		<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
-		<a href="/app/somatic"><Button variant="ghost" size="sm">Somatic</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{/each}
 		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
 		<a href="/app/immersive"><Button variant="ghost" size="sm">Immersive</Button></a>
 		<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>

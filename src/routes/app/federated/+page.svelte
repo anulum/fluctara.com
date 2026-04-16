@@ -21,6 +21,16 @@
 	let loading = $state(true);
 	let syncing = $state(false);
 	let result = $state<any>(null);
+	const relatedStations = [
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/protocolgen', label: 'Protocol Generator' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/studies', label: 'Studies' }
+	] as const;
 
 	onMount(async () => {
 		try {
@@ -79,12 +89,11 @@
 	<header>
 		<h2>Global Protocol Evolution</h2>
 		<p class="subtitle">Collective intelligence for the "God Protocol" via privacy-preserving Federated Learning</p>
-		<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+		<div class="top-actions">
 			<a href="/app/research-collab"><Button variant="secondary" size="sm">Research Collab</Button></a>
-			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
-			<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
-			<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
-			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+			{#each relatedStations as station}
+				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+			{/each}
 		</div>
 	</header>
 

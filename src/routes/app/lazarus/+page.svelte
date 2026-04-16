@@ -23,6 +23,16 @@
 	let activeSession = $state<any>(null);
 	let loading = $state(true);
 	let interval: ReturnType<typeof setInterval> | null = null;
+	const relatedStations = [
+		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/biometrics', label: 'Biometrics' },
+		{ href: '/app/monitor', label: 'Monitor' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/voice', label: 'Voice AI' },
+		{ href: '/app/wellness', label: 'Wellness AI' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/somatic', label: 'Somatic' }
+	];
 
 	onMount(async () => {
 		try {
@@ -84,10 +94,10 @@
 	<p class="subtitle">Multi-scale Kuramoto synchronization for deep biological entrainment</p>
 	<div class="top-actions">
 		<a href="/app/scpn"><Button variant="secondary">Open SCPN</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+		{/each}
 		<a href="/app/evs-dashboard"><Button variant="ghost">Open EVS Dashboard</Button></a>
-		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
-		<a href="/app/wellness"><Button variant="ghost">Open Wellness AI</Button></a>
-		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
 	</div>
 
 		{#if loading}
