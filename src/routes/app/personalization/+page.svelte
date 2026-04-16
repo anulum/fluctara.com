@@ -40,23 +40,30 @@
 	});
 
 	async function personalize() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to personalize your profile', 'info');
+			return;
+		}
 		personalising = true;
 		try {
-			await personalizationApi.personalize(auth.user?.id ?? 'default', { goal: 'optimize' });
-			const userId = auth.user?.id;
-			if (userId) {
-				const r = await personalizationApi.recommend(userId);
-				const d = r as unknown as Record<string, unknown>;
-				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
-			}
+			await personalizationApi.personalize(userId, { goal: 'optimize' });
+			const r = await personalizationApi.recommend(userId);
+			const d = r as unknown as Record<string, unknown>;
+			recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
 			addToast('Personalisation complete', 'success');
 		} catch { addToast('Personalisation failed', 'error'); }
 		personalising = false;
 	}
 
 	async function validate() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to validate your profile', 'info');
+			return;
+		}
 		try {
-			await personalizationApi.validate(auth.user?.id ?? 'default');
+			await personalizationApi.validate(userId);
 			addToast('Profile validated', 'info');
 		} catch { addToast('Validation failed', 'error'); }
 	}

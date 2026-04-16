@@ -97,7 +97,7 @@
 	let loading = $state(true);
 	let refreshing = $state(false);
 
-	let userId = $state(auth.user?.id ?? 'default');
+	let userId = $state(auth.user?.id ?? '');
 	let goal = $state('stress relief');
 	let selectedPatternId = $state('coherence');
 	let durationMinutes = $state('6');
@@ -147,6 +147,10 @@
 	}
 
 	async function loadResonance() {
+		if (!userId) {
+			resonance = null;
+			return;
+		}
 		resonance = (await breathPacerApi.userResonance(userId)) as ResonanceEnvelope;
 		resonanceFrequency = String(resonance.resonance_frequency_hz ?? resonanceFrequency);
 	}
@@ -181,6 +185,10 @@
 	}
 
 	async function saveResonance() {
+		if (!userId) {
+			error = 'Sign in to save resonance settings';
+			return;
+		}
 		error = '';
 		try {
 			resonance = (await breathPacerApi.setUserResonance(userId, Number(resonanceFrequency))) as ResonanceEnvelope;
@@ -191,6 +199,10 @@
 	}
 
 	async function recommendPattern() {
+		if (!userId) {
+			error = 'Sign in to get a personalized pattern';
+			return;
+		}
 		error = '';
 		try {
 			recommendation = (await breathPacerApi.recommend(goal, userId)) as RecommendationEnvelope;
@@ -201,6 +213,10 @@
 	}
 
 	async function startSession() {
+		if (!userId) {
+			error = 'Sign in to start a breath session';
+			return;
+		}
 		error = '';
 		try {
 			const config: Record<string, unknown> = {

@@ -52,7 +52,7 @@
 	}
 
 	function currentUserId(): string {
-		return auth.user?.id ?? 'default';
+		return auth.user?.id ?? '';
 	}
 
 	function channelIdOf(entity: Entity | null | undefined): string {
@@ -82,6 +82,10 @@
 	}
 
 	async function loadChannels() {
+		if (!currentUserId()) {
+			channels = [];
+			return;
+		}
 		const response = await collabMsgApi.channels(undefined, currentUserId());
 		channels = listFrom(response, 'channels');
 		if (!activeChannel && channels.length > 0) {
@@ -125,7 +129,9 @@
 		try {
 			await Promise.all([
 				loadStatus(),
-				collabMsgApi.setPresence(currentUserId(), presenceStatus, statusText),
+				currentUserId()
+					? collabMsgApi.setPresence(currentUserId(), presenceStatus, statusText)
+					: Promise.resolve(),
 				loadChannels()
 			]);
 			await refreshChannel();
@@ -148,6 +154,10 @@
 	}
 
 	async function createChannel() {
+		if (!currentUserId()) {
+			error = 'Sign in to create a channel';
+			return;
+		}
 		error = '';
 		try {
 			const members = invitees
@@ -170,6 +180,10 @@
 	}
 
 	async function openDirectMessage() {
+		if (!currentUserId()) {
+			error = 'Sign in to open direct messages';
+			return;
+		}
 		error = '';
 		try {
 			activeChannel = await collabMsgApi.dm(currentUserId(), dmPartner);
@@ -182,6 +196,10 @@
 	}
 
 	async function updatePresence() {
+		if (!currentUserId()) {
+			error = 'Sign in to update presence';
+			return;
+		}
 		error = '';
 		try {
 			await collabMsgApi.setPresence(currentUserId(), presenceStatus, statusText);
@@ -193,6 +211,7 @@
 
 	async function signalTyping() {
 		if (!activeChannel) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.setTyping(channelIdOf(activeChannel), currentUserId());
@@ -204,6 +223,7 @@
 
 	async function clearTypingIndicator() {
 		if (!activeChannel) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.clearTyping(channelIdOf(activeChannel), currentUserId());
@@ -215,6 +235,10 @@
 
 	async function sendMessage() {
 		if (!activeChannel || !messageDraft.trim()) return;
+		if (!currentUserId()) {
+			error = 'Sign in to send messages';
+			return;
+		}
 		error = '';
 		try {
 			await collabMsgApi.sendMessage(
@@ -259,6 +283,7 @@
 	async function reactToLatest() {
 		const latest = latestMessage();
 		if (!latest) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.addReaction(messageIdOf(latest), currentUserId(), reactionEmoji);
@@ -271,6 +296,7 @@
 	async function editLatest() {
 		const latest = latestMessage();
 		if (!latest || !editedDraft.trim()) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.editMessage(messageIdOf(latest), currentUserId(), editedDraft.trim());
@@ -282,6 +308,7 @@
 
 	async function saveNotificationLevel() {
 		if (!activeChannel) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.setNotificationPreference(

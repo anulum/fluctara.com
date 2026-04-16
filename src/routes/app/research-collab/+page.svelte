@@ -55,7 +55,7 @@
 	}
 
 	function currentUserId(): string {
-		return auth.user?.id ?? 'default';
+		return auth.user?.id ?? '';
 	}
 
 	function currentUserName(): string {
@@ -158,6 +158,10 @@
 	}
 
 	async function provisionWorkspace() {
+		if (!currentUserId()) {
+			error = 'Sign in to provision a workspace';
+			return;
+		}
 		error = '';
 		try {
 			const created = await researchApi.createStudy({
@@ -177,6 +181,10 @@
 
 	async function createDsa() {
 		if (!activeStudyId) return;
+		if (!currentUserId()) {
+			error = 'Sign in to create a DSA';
+			return;
+		}
 		error = '';
 		try {
 			const parties = dsaParties.split(',').map((value) => value.trim()).filter(Boolean);
@@ -208,6 +216,10 @@
 	}
 
 	async function requestAccess(dsaId: string) {
+		if (!currentUserId()) {
+			error = 'Sign in to request access';
+			return;
+		}
 		error = '';
 		try {
 			await researchCollabApi.requestAccess(dsaId, accessRequester, accessJustification);
@@ -220,6 +232,10 @@
 	}
 
 	async function approveRequest(requestId: string) {
+		if (!currentUserId()) {
+			error = 'Sign in to review requests';
+			return;
+		}
 		error = '';
 		try {
 			await researchCollabApi.reviewAccess(requestId, true, currentUserName(), 'Approved from collaboration cockpit');
@@ -232,6 +248,10 @@
 
 	async function addStudyComment() {
 		if (!activeStudyId || !commentBody.trim()) return;
+		if (!currentUserId()) {
+			error = 'Sign in to add comments';
+			return;
+		}
 		error = '';
 		try {
 			const created = await researchCollabApi.addComment(activeStudyId, currentUserName(), commentBody.trim());

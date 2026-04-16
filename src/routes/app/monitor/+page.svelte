@@ -93,7 +93,7 @@
 	let loading = $state(true);
 	let refreshing = $state(false);
 
-	let userId = $state(auth.user?.id ?? 'default');
+	let userId = $state(auth.user?.id ?? '');
 	let includeManual = $state(true);
 	let includeAppleWatch = $state(true);
 	let includeGarmin = $state(false);
@@ -142,6 +142,10 @@
 	}
 
 	async function loadBaseline() {
+		if (!userId) {
+			baseline = null;
+			return;
+		}
 		baseline = (await monitorApi.baseline(userId)) as BaselineEnvelope;
 	}
 
@@ -175,6 +179,10 @@
 	}
 
 	async function saveBaseline() {
+		if (!userId) {
+			error = 'Sign in to save a baseline';
+			return;
+		}
 		error = '';
 		try {
 			baseline = (await monitorApi.setBaseline({
@@ -196,6 +204,10 @@
 	}
 
 	async function startSession() {
+		if (!userId) {
+			error = 'Sign in to start monitoring';
+			return;
+		}
 		error = '';
 		try {
 			const result = await monitorApi.startSession({
