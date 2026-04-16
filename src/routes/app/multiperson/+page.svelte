@@ -68,7 +68,8 @@
 		{ href: '/app/export', label: 'Export' },
 		{ href: '/app/partners', label: 'Partners' },
 		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/federated', label: 'Federated' }
+		{ href: '/app/federated', label: 'Federated' },
+		{ href: '/app/coherence', label: 'Global Coherence' }
 	] as const;
 
 	let roomName = $state('Research Circle');

@@ -79,6 +79,7 @@
 			<a href="/app/atlas"><Button variant="secondary">Open body atlas</Button></a>
 			<a href="/app/somatic"><Button variant="secondary">Open somatic</Button></a>
 			<a href="/app/closedloop-dashboard"><Button variant="secondary">Open closed-loop</Button></a>
+			<a href="/app/recovery"><Button variant="secondary">Open recovery</Button></a>
 		</div>
 	</section>
 

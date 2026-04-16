@@ -79,6 +79,8 @@
 		{ href: '/app/predictive', label: 'Predictive Health' },
 		{ href: '/app/spaceweather', label: 'Space Weather' },
 		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/coherence', label: 'Global Coherence' },
+		{ href: '/app/recovery', label: 'Error Recovery' },
 		{ href: '/app/xr', label: 'WebXR' },
 		{ href: '/app/vibrana', label: 'VIBRANA' },
 		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },

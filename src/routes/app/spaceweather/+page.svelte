@@ -24,6 +24,7 @@
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
 		{ href: '/app/predictive', label: 'Predictive Health' },
 		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/coherence', label: 'Global Coherence' },
 	] as const;
 
 	let current = $state<Record<string, unknown> | null>(null);

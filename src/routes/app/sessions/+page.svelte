@@ -122,6 +122,8 @@
 				<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
 				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
 				<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+				<a href="/app/coherence"><Button variant="ghost" size="sm">Global Coherence</Button></a>
+				<a href="/app/recovery"><Button variant="ghost" size="sm">Error Recovery</Button></a>
 				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
 			</div>
