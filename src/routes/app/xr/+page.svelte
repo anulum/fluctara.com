@@ -61,6 +61,13 @@
 <div class="page">
 	<h2>WebXR</h2>
 	<p class="subtitle">Immersive VR entrainment environments with spatial audio</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/vibrana"><Button variant="secondary" size="sm">VIBRANA</Button></a>
+		<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+		<a href="/app/somatic"><Button variant="ghost" size="sm">Somatic</Button></a>
+		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
+		<a href="/app/immersive"><Button variant="ghost" size="sm">Immersive</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

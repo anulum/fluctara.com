@@ -518,6 +518,13 @@
 		<div>
 			<h2>EVS Dashboard</h2>
 			<p class="subtitle">Entrainment Verification Scoring — proof-of-entrainment spectral analysis</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
+				<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+				<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Continuous Monitor</Button></a>
+				<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
+			</div>
 		</div>
 		<div class="header-badges">
 			<Badge variant={phase === 'session' ? 'success' : phase === 'baseline' ? 'warning' : 'default'}>{phase}</Badge>

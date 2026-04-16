@@ -140,6 +140,13 @@
 				<p class="lead">
 					Issue sandbox keys, review the contract-locked API catalogue, and inspect tier limits from the developer compatibility layer.
 				</p>
+				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+					<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
+					<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+					<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+					<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
+					<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+				</div>
 			</div>
 			<Button variant="secondary" onclick={loadPortal} loading={loading}>
 				{#snippet children()}Refresh portal{/snippet}

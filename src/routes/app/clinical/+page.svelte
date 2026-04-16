@@ -142,6 +142,16 @@
 		<div>
 			<h2>Clinical</h2>
 			<p class="subtitle">Compliance tracking, outcome recording, FHIR R4 export, regulatory status</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
+				<a href="/app/fnirs"><Button variant="ghost" size="sm">fNIRS</Button></a>
+				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+				<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+				<a href="/app/developer"><Button variant="ghost" size="sm">Developer Portal</Button></a>
+				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+				<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			<Button variant="primary" size="sm" onclick={generateReport}>PDF Report</Button>

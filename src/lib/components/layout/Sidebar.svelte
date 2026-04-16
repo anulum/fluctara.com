@@ -125,6 +125,10 @@
 				{ href: '/app/ai', label: 'AI Coach', icon: '&#10070;', minTier: 'pro' },
 				{ href: '/app/voice', label: 'Voice AI', icon: '&#9835;', minTier: 'pro' },
 				{ href: '/app/xr', label: 'WebXR', icon: '&#9672;', minTier: 'pro' },
+				{ href: '/app/vibrana', label: 'VIBRANA', icon: '&#10011;', minTier: 'premium' },
+				{ href: '/app/evs-dashboard', label: 'EVS Dashboard', icon: '&#9312;', minTier: 'pro' },
+				{ href: '/app/somatic', label: 'Somatic', icon: '&#10045;', minTier: 'premium' },
+				{ href: '/app/ssgf', label: 'SSGF', icon: '&#8764;', minTier: 'pro' },
 				{ href: '/app/spaceweather', label: 'Space Weather', icon: '&#9788;', minTier: 'pro' },
 				{ href: '/app/cgp', label: 'Cosmogram', icon: '&#9790;', minTier: 'premium' }
 			]

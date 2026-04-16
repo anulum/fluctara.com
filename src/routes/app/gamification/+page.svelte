@@ -99,6 +99,13 @@
 		<div>
 			<h2>Progress &amp; Achievements</h2>
 			<p class="subtitle">XP, levels, achievements, leaderboard, and skill trees</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+				<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+				<a href="/app/clinical"><Button variant="ghost" size="sm">Clinical</Button></a>
+				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+				<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+			</div>
 		</div>
 		<Button variant="primary" size="sm" onclick={checkAchievements} loading={checking}>Check Achievements</Button>
 	</div>

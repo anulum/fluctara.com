@@ -78,10 +78,17 @@
 
 <TierGate required="premium">
 	<div class="page">
-		<header>
-			<h2>VIBRANA</h2>
-			<p class="subtitle">Sacred Geometry Resonance & Neuro-Aesthetic Navigation</p>
-		</header>
+	<header>
+		<h2>VIBRANA</h2>
+		<p class="subtitle">Sacred Geometry Resonance & Neuro-Aesthetic Navigation</p>
+		<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+			<a href="/app/xr"><Button variant="secondary" size="sm">WebXR</Button></a>
+			<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+			<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
+			<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
+			<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+		</div>
+	</header>
 
 		{#if loading}
 			<div class="center"><Spinner /></div>

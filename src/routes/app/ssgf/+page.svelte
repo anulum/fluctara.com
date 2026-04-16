@@ -85,6 +85,13 @@
 <div class="page">
 	<h2>SSGF Simulation</h2>
 	<p class="subtitle">Sacred Spectral Geometry Framework — coupled oscillator simulation and audio mapping</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/scpn"><Button variant="secondary" size="sm">SCPN</Button></a>
+		<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
+		<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+		<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+		<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

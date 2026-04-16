@@ -53,6 +53,10 @@
 	<div class="top-actions">
 		<a href="/app/chakra-system"><Button variant="primary" size="sm">Open chakra system</Button></a>
 		<a href="/app/cymatics"><Button variant="secondary" size="sm">Open cymatics</Button></a>
+		<a href="/app/vibrana"><Button variant="ghost" size="sm">Open VIBRANA</Button></a>
+		<a href="/app/xr"><Button variant="ghost" size="sm">Open WebXR</Button></a>
+		<a href="/app/somatic"><Button variant="ghost" size="sm">Open Somatic</Button></a>
+		<a href="/app/clinical"><Button variant="ghost" size="sm">Open Clinical</Button></a>
 	</div>
 
 	{#if loading}

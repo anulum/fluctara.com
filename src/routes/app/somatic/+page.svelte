@@ -55,6 +55,13 @@
 	<header>
 		<h2>Full-Body Somatic Routing</h2>
 		<p class="subtitle">Direct nervous system stimulation via haptic suits and acoustic transducers</p>
+		<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+			<a href="/app/devices"><Button size="sm" variant="secondary">Devices</Button></a>
+			<a href="/app/biometrics"><Button size="sm" variant="ghost">Biometrics</Button></a>
+			<a href="/app/atlas"><Button size="sm" variant="ghost">Body Atlas</Button></a>
+			<a href="/app/clinical"><Button size="sm" variant="ghost">Clinical</Button></a>
+			<a href="/app/vibrana"><Button size="sm" variant="ghost">VIBRANA</Button></a>
+		</div>
 	</header>
 
 	{#if loading}
