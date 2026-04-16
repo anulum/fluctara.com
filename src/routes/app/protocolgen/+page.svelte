@@ -26,6 +26,17 @@
 	let loading = $state(true);
 	let selectedGoal = $state('');
 	let generating = $state(false);
+	const relatedStations = [
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/presets', label: 'Presets' },
+		{ href: '/app/marketplace-browse', label: 'Marketplace' },
+		{ href: '/app/protocols', label: 'Protocols' },
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/studies', label: 'Studies' },
+		{ href: '/app/therapy', label: 'Therapy' },
+		{ href: '/app/biometrics', label: 'Biometrics' },
+		{ href: '/app/docs', label: 'Docs' }
+	];
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -79,12 +90,10 @@
 <div class="page">
 	<h2>Protocol Generator</h2>
 	<p class="subtitle">AI-powered custom protocol generation from goals and biometric data</p>
-	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
-		<a href="/app/protocols"><Button variant="secondary" size="sm">Protocols</Button></a>
-		<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
-		<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
-		<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
-		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+	<div class="header-actions">
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant={station.label === 'Protocols' ? 'secondary' : 'ghost'} size="sm">{station.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if loading}
@@ -192,6 +201,7 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.mt { margin-top: 1.5rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.gen-panel { padding: 1.25rem; margin-bottom: 1rem; }

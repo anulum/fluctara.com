@@ -22,6 +22,14 @@
 	let searchQuery = $state('');
 	let selectedPreset = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
+	const relatedStations = [
+		{ href: '/app/player', label: 'Player' },
+		{ href: '/app/protocols', label: 'Protocols' },
+		{ href: '/app/protocolgen', label: 'Protocol Generator' },
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/marketplace-browse', label: 'Marketplace' },
+		{ href: '/app/smart', label: 'Smart' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -66,6 +74,11 @@
 <div class="page">
 	<h2>Presets</h2>
 	<p class="subtitle">Browse and load session configurations — built-in and custom</p>
+	<div class="header-actions">
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -156,6 +169,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	section { margin-bottom: 2rem; }
 	.search-row { margin-bottom: 1.5rem; }
 	.search-form { display: flex; gap: 0.5rem; align-items: flex-end; max-width: 400px; }

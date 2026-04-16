@@ -23,6 +23,15 @@
 	let searchQuery = $state('');
 	let loading = $state(true);
 	let installing = $state('');
+	const relatedStations = [
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/protocolgen', label: 'Protocol Generator' },
+		{ href: '/app/presets', label: 'Presets' },
+		{ href: '/app/protocols', label: 'Protocols' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/smart', label: 'Smart' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -66,11 +75,13 @@
 			<h2>Marketplace</h2>
 			<p class="subtitle">Browse, search, and install community plugins and protocols</p>
 		</div>
-		<div class="header-actions">
-			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
-			<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
-			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{/each}
+		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
+		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
 	</div>
 
 	{#if loading}
@@ -149,7 +160,7 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
-	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 1rem; }
 	section { margin-bottom: 2rem; }
 	.search-row { margin-bottom: 1.5rem; }
 	.search-form { display: flex; gap: 0.5rem; align-items: flex-end; max-width: 400px; }
