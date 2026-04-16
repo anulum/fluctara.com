@@ -25,6 +25,16 @@
 	let status = $state<EnterpriseStatus | null>(null);
 	let loading = $state(true);
 	let error = $state('');
+	const relatedStations = [
+		{ href: '/app/developer', label: 'Developer' },
+		{ href: '/app/gamification', label: 'Gamification' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' },
+		{ href: '/app/onboarding', label: 'Onboarding' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Unable to load enterprise status';
@@ -57,6 +67,9 @@
 				</p>
 				<div class="quick-links">
 					<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+					{/each}
 					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
 					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
 					<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
