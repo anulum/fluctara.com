@@ -166,6 +166,7 @@
 		<div class="header-actions">
 			<Button variant="primary" size="sm" onclick={generateReport}>PDF Report</Button>
 			<Button variant="secondary" size="sm" onclick={() => exportFhir('latest')} loading={exporting}>FHIR Export</Button>
+			<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
 			{#if fhirBundle}
 				<Button variant="secondary" size="sm" onclick={downloadFhirJson}>Download JSON</Button>
 			{/if}

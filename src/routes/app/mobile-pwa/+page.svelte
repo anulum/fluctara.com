@@ -29,6 +29,7 @@
 		{ href: '/app/group', label: 'Group Session' },
 		{ href: '/app/sessions', label: 'Sessions' },
 		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/cloud', label: 'Cloud Suite' },
 		{ href: '/app/notifications', label: 'Notifications' },
 		{ href: '/app/sync', label: 'Sync Center' },
 	] as const;

@@ -83,6 +83,7 @@
 		{ href: '/app/recovery', label: 'Error Recovery' },
 		{ href: '/app/sync', label: 'Sync Center' },
 		{ href: '/app/notifications', label: 'Notification Center' },
+		{ href: '/app/cloud', label: 'Cloud & Clinical Suite' },
 		{ href: '/app/ai-gen', label: 'AI Generator' },
 		{ href: '/app/xr', label: 'WebXR' },
 		{ href: '/app/vibrana', label: 'VIBRANA' },

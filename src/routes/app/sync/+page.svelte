@@ -21,6 +21,7 @@
 	type QuickPreset = { id: string; name: string; duration: number; goal: string; description: string };
 
 	const relatedSurfaces = [
+		{ href: '/app/cloud', label: 'Cloud Suite' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/mobile-pwa', label: 'Mobile PWA' },
 		{ href: '/app/protocols', label: 'Protocols' },

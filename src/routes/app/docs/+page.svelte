@@ -17,6 +17,7 @@
 	const docsLinks = [
 		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
 		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
+		{ href: '/app/cloud', label: 'Cloud Suite', note: 'Cloud sync, studies, consent, and compliance' },
 		{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
 		{ href: '/app/tenant', label: 'Tenant Console', note: 'White-label tenant management' },
 		{ href: '/app/atlas', label: 'Body Atlas', note: 'Chakras, meridians, and acupoints' },

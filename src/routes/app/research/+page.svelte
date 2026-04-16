@@ -34,7 +34,8 @@ const relatedSurfaces = [
 	{ href: '/app/gamification', label: 'Gamification' },
 	{ href: '/app/education', label: 'Learn' },
 	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' }
+	{ href: '/app/favorites', label: 'Favorites' },
+	{ href: '/app/cloud', label: 'Cloud Suite' }
 ] as const;
 
 	onMount(async () => {
@@ -85,6 +86,7 @@ const relatedSurfaces = [
 	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
 	<div class="quick-links">
 		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
+		<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 		{/each}
