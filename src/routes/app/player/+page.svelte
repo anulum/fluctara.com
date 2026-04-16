@@ -66,7 +66,12 @@
 
 	async function startOrchestration() {
 		try {
-			await orchestratorApi.start({ session_id: sessionRuntime.protocol?.id ?? 'default' });
+			const sessionId = sessionRuntime.protocol?.id;
+			if (!sessionId) {
+				addToast('Select a protocol before starting orchestration', 'info');
+				return;
+			}
+			await orchestratorApi.start({ session_id: sessionId });
 			orchestratorStatus = await orchestratorApi.status();
 			addToast('Orchestration started', 'success');
 		} catch { addToast('Failed to start orchestration', 'error'); }

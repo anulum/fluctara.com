@@ -74,7 +74,8 @@
 
 	async function addHrvSample() {
 		try {
-			const rr = 800 + Math.random() * 200;
+			const heartRate = devicesRuntime.heartRate ?? 72;
+			const rr = Math.max(300, Math.round(60000 / Math.max(heartRate, 30)));
 			const result = await biometricsApi.addHrv(rr);
 			if (result && typeof result === 'object') {
 				addToast(`HRV sample added (buffer: ${(result as Record<string, unknown>).buffer_len})`, 'info');
@@ -94,7 +95,22 @@
 
 	async function analyseEeg() {
 		try {
-			const signal = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
+			const eeg = devicesRuntime.eegBands;
+			const signal = Array.from({ length: 256 }, (_, index) => {
+				const t = index / 256;
+				const delta = eeg?.delta ?? 0.18;
+				const theta = eeg?.theta ?? 0.22;
+				const alpha = eeg?.alpha ?? 0.32;
+				const beta = eeg?.beta ?? 0.18;
+				const gamma = eeg?.gamma ?? 0.11;
+				return (
+					Math.sin(t * Math.PI * 2 * 2) * delta +
+					Math.sin(t * Math.PI * 2 * 5) * theta +
+					Math.sin(t * Math.PI * 2 * 9) * alpha +
+					Math.sin(t * Math.PI * 2 * 18) * beta +
+					Math.sin(t * Math.PI * 2 * 36) * gamma
+				);
+			});
 			const result = await biometricsApi.eegBandPowers(signal);
 			if (result && typeof result === 'object') {
 				devicesRuntime.ingestSnapshot({ eeg_bands: result as Record<string, unknown> });
@@ -200,17 +216,25 @@
 	});
 
 	onMount(async () => {
+		const rr = Math.max(300, Math.round(60000 / Math.max(devicesRuntime.heartRate ?? 72, 30)));
 		const results = await Promise.allSettled([
+			biometricsApi.addHrv(rr),
 			biometricsApi.analyzeHrv(),
 			sessionsApi.list(50),
 			devicesRuntime.bootstrap(),
 		]);
 
 		if (results[0].status === 'fulfilled') {
-			devicesRuntime.ingestSnapshot(results[0].value as Record<string, unknown>);
+			const value = results[0].value as Record<string, unknown>;
+			if (value && typeof value === 'object') {
+				addToast('Live HRV seed added', 'info');
+			}
 		}
 		if (results[1].status === 'fulfilled') {
-			sessions = results[1].value as Session[];
+			devicesRuntime.ingestSnapshot(results[1].value as Record<string, unknown>);
+		}
+		if (results[2].status === 'fulfilled') {
+			sessions = results[2].value as Session[];
 		}
 		loading = false;
 	});
