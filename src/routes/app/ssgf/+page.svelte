@@ -91,6 +91,9 @@
 		<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
 		<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
 		<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+		<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
+		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+		<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
 	</div>
 
 	{#if loading}

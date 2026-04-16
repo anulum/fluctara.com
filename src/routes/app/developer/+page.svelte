@@ -146,6 +146,9 @@
 					<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
 					<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
 					<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+					<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+					<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+					<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadPortal} loading={loading}>

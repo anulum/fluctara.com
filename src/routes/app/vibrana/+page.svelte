@@ -87,6 +87,9 @@
 			<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
 			<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
 			<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+			<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
+			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+			<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
 		</div>
 	</header>
 

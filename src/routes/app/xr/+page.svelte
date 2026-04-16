@@ -67,6 +67,9 @@
 		<a href="/app/somatic"><Button variant="ghost" size="sm">Somatic</Button></a>
 		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
 		<a href="/app/immersive"><Button variant="ghost" size="sm">Immersive</Button></a>
+		<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
+		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+		<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
 	</div>
 
 	{#if loading}

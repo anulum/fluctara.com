@@ -21,7 +21,12 @@
 		{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
 		{ href: '/app/research', label: 'Research', note: 'Studies and templates' },
 		{ href: '/app/devices', label: 'Devices', note: 'Hardware and signal routing' },
-		{ href: '/app/biometrics', label: 'Biometrics', note: 'Live metrics and alerts' }
+		{ href: '/app/biometrics', label: 'Biometrics', note: 'Live metrics and alerts' },
+		{ href: '/app/developer', label: 'Developer', note: 'API catalogue and tier limits' },
+		{ href: '/app/gamification', label: 'Gamification', note: 'XP, achievements, and skill trees' },
+		{ href: '/app/xr', label: 'WebXR', note: 'Immersive environments and rooms' },
+		{ href: '/app/vibrana', label: 'VIBRANA', note: 'Sacred geometry resonance' },
+		{ href: '/app/ssgf', label: 'SSGF', note: 'Coupled oscillator simulation' }
 	];
 </script>
 
@@ -45,6 +50,8 @@
 				<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
 				<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
 				<a href="/app/hardware"><Button variant="ghost">Hardware</Button></a>
+				<a href="/app/developer"><Button variant="ghost">Developer</Button></a>
+				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

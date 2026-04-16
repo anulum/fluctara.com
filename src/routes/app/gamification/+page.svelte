@@ -105,6 +105,9 @@
 				<a href="/app/clinical"><Button variant="ghost" size="sm">Clinical</Button></a>
 				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
 				<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+				<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
+				<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
 			</div>
 		</div>
 		<Button variant="primary" size="sm" onclick={checkAchievements} loading={checking}>Check Achievements</Button>
