@@ -176,6 +176,11 @@
 			{/each}
 		</div>
 	</div>
+	<div class="header-actions">
+		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
+		<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -354,6 +359,7 @@
 	.center { display: flex; justify-content: center; padding: 3rem; }
 
 	.analytics-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	.time-range { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 	.range-btn {
 		padding: 0.375rem 0.75rem; font-size: 0.75rem; text-transform: capitalize;

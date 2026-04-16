@@ -51,6 +51,7 @@
 		<div class="hero-actions">
 			<a href="/app/settings"><Button variant="primary">Open settings</Button></a>
 			<a href="/app/personalization"><Button variant="secondary">Open personalization</Button></a>
+			<a href="/app/analytics"><Button variant="secondary">Open analytics</Button></a>
 		</div>
 	</section>
 
@@ -154,4 +155,3 @@
 		.row span:last-child { text-align: left; }
 	}
 </style>
-

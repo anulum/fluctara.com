@@ -114,7 +114,16 @@
 </svelte:head>
 
 <div class="page">
-	<h2>Settings</h2>
+	<div class="page-header">
+		<div>
+			<h2>Settings</h2>
+		</div>
+		<div class="header-actions">
+			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+			<a href="/app/analytics"><Button variant="secondary" size="sm">Analytics</Button></a>
+			<a href="/app/billing"><Button variant="secondary" size="sm">Billing</Button></a>
+		</div>
+	</div>
 
 	<div class="sections">
 		<Card>
@@ -219,7 +228,9 @@
 
 <style>
 	.page { max-width: 600px; }
-	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 1.5rem; }
+	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
+	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 	.sections {
 		display: flex;
