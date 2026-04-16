@@ -7,15 +7,16 @@
   Fluctara — Protocols Page
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
-	import type { Protocol } from '$lib/types/api';
-	import { entrainmentApi, protocolsApi } from '$lib/api/endpoints';
-	import Card from '$lib/components/ui/Card.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
+import { onMount } from 'svelte';
+import { goto } from '$app/navigation';
+import type { Protocol } from '$lib/types/api';
+import { entrainmentApi, protocolsApi } from '$lib/api/endpoints';
+import Card from '$lib/components/ui/Card.svelte';
+import Button from '$lib/components/ui/Button.svelte';
+import Input from '$lib/components/ui/Input.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
 
 	let protocols = $state<Protocol[]>([]);
 	let clinicalTypes = $state<string[]>([]);
@@ -64,6 +65,29 @@
 <div class="page">
 	<h2>Protocols</h2>
 	<p class="subtitle">Browse and start entrainment protocols</p>
+
+	<section class="parity-block">
+		<div class="section-head">
+			<div>
+				<p class="eyebrow">Standalone parity shortcuts</p>
+				<h3>Frequencies, modulation, layers, safety</h3>
+			</div>
+			<p class="section-copy">Standalone labels now resolve into these existing Fluctara surfaces.</p>
+		</div>
+		<div class="shortcut-grid">
+			{#each standaloneShortcuts as shortcut}
+				<a href={shortcut.href} class="shortcut-card">
+					<div class="shortcut-top">
+						<span class="shortcut-icon" aria-hidden="true">{shortcut.icon}</span>
+						<Badge>{shortcut.group}</Badge>
+					</div>
+					<strong>{shortcut.label}</strong>
+					<small>{shortcut.labelHint}</small>
+					<p>{shortcut.description}</p>
+				</a>
+			{/each}
+		</div>
+	</section>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -130,6 +154,35 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	h3 { font-size: 0.9375rem; font-weight: 600; }
+	.eyebrow {
+		font-size: 0.7rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--accent-cyan);
+	}
+	.section-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; margin-bottom: 0.75rem; }
+	.section-copy { color: var(--text-secondary); font-size: 0.875rem; max-width: 28rem; }
+	.parity-block { margin-bottom: 1.5rem; }
+	.shortcut-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+		gap: 0.75rem;
+	}
+	.shortcut-card {
+		padding: 0.95rem;
+		border-radius: var(--radius-lg);
+		border: 1px solid var(--border);
+		background: var(--bg-card);
+		color: var(--text-primary);
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		text-decoration: none;
+	}
+	.shortcut-card:hover { border-color: var(--accent-cyan); text-decoration: none; }
+	.shortcut-top { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+	.shortcut-icon { color: var(--accent-cyan); font-size: 1.1rem; }
+	.shortcut-card small { color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.06em; }
 
 	.toolbar {
 		display: flex;

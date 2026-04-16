@@ -31,6 +31,8 @@
 			title: 'Core',
 			links: [
 				{ href: '/app', label: 'Dashboard', icon: '&#9632;' },
+				{ href: '/app/docs', label: 'Docs', icon: '&#128196;' },
+				{ href: '/app/profile', label: 'Profile', icon: '&#128100;' },
 				{ href: '/app/player', label: 'Player', icon: '&#9654;' },
 				{ href: '/app/sessions', label: 'Sessions', icon: '&#9776;' },
 				{ href: '/app/protocols', label: 'Protocols', icon: '&#9836;' },
@@ -51,7 +53,8 @@
 				{ href: '/app/temporal', label: 'Temporal', icon: '&#9200;', minTier: 'premium' },
 				{ href: '/app/discoveries', label: 'Discoveries', icon: '&#10024;', minTier: 'premium' },
 				{ href: '/app/personalization', label: 'Personal', icon: '&#9823;', minTier: 'premium' },
-				{ href: '/app/wellness', label: 'Wellness AI', icon: '&#9827;', minTier: 'premium' }
+				{ href: '/app/wellness', label: 'Wellness AI', icon: '&#9827;', minTier: 'premium' },
+				{ href: '/app/smart', label: 'Smart', icon: '&#10026;', minTier: 'premium' }
 			]
 		},
 		{
@@ -62,6 +65,7 @@
 				{ href: '/app/biofeedback', label: 'Biofeedback', icon: '&#8635;', minTier: 'premium' },
 				{ href: '/app/closedloop-dashboard', label: 'Closed-Loop', icon: '&#8634;', minTier: 'premium' },
 				{ href: '/app/devices', label: 'Devices', icon: '&#9881;', minTier: 'premium' },
+				{ href: '/app/hardware', label: 'Hardware', icon: '&#8962;', minTier: 'premium' },
 				{ href: '/app/monitor', label: 'Monitor', icon: '&#9681;', minTier: 'premium' },
 				{ href: '/app/fnirs', label: 'fNIRS', icon: '&#9672;', minTier: 'pro' },
 				{ href: '/app/cgm', label: 'Glucose', icon: '&#9672;', minTier: 'pro' }
@@ -89,6 +93,7 @@
 			links: [
 				{ href: '/app/therapy', label: 'Therapy', icon: '&#9770;', minTier: 'pro' },
 				{ href: '/app/clinical', label: 'Clinical', icon: '&#9769;', minTier: 'pro' },
+				{ href: '/app/studies', label: 'Studies', icon: '&#9878;', minTier: 'pro' },
 				{ href: '/app/sleep', label: 'Sleep', icon: '&#9790;', minTier: 'pro' },
 				{ href: '/app/lazarus', label: 'Lazarus', icon: '&#10016;', minTier: 'pro' },
 				{ href: '/app/atlas', label: 'Body Atlas', icon: '&#9775;', minTier: 'premium' },
@@ -107,7 +112,8 @@
 				{ href: '/app/group', label: 'Group', icon: '&#9782;', minTier: 'premium' },
 				{ href: '/app/messages', label: 'Messages', icon: '&#9993;', minTier: 'premium' },
 				{ href: '/app/multiperson', label: 'Multiperson', icon: '&#8646;', minTier: 'premium' },
-				{ href: '/app/gamification', label: 'Progress', icon: '&#9733;', minTier: 'premium' }
+				{ href: '/app/gamification', label: 'Progress', icon: '&#9733;', minTier: 'premium' },
+				{ href: '/app/alerts', label: 'Alerts', icon: '&#9888;', minTier: 'premium' }
 			]
 		},
 		{
@@ -129,7 +135,8 @@
 				{ href: '/app/tenant', label: 'Tenant', icon: '&#9635;', minTier: 'pro' },
 				{ href: '/app/partners', label: 'Partners', icon: '&#9877;', minTier: 'pro' },
 				{ href: '/app/federated', label: 'Federated', icon: '&#9851;', minTier: 'pro' },
-				{ href: '/app/developer', label: 'Developer', icon: '&#9000;', minTier: 'pro' }
+				{ href: '/app/developer', label: 'Developer', icon: '&#9000;', minTier: 'pro' },
+				{ href: '/app/docs', label: 'Docs', icon: '&#128214;', minTier: 'pro' }
 			]
 		},
 		{

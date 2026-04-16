@@ -1,0 +1,191 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
+  © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+  © Code 2020–2026 Miroslav Šotek. All rights reserved.
+  ORCID: 0009-0009-3560-0851
+  Contact: www.anulum.li | protoscience@anulum.li
+  Fluctara — Hardware Hub
+-->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import Card from '$lib/components/ui/Card.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+
+	let loading = $state(true);
+
+	function bridgeLabel(device: (typeof devicesRuntime.bridgeDevices)[number]) {
+		const data = device as unknown as Record<string, unknown>;
+		return String(data.device_name ?? data.name ?? data.device_id ?? 'bridge device');
+	}
+
+	function bridgeType(device: (typeof devicesRuntime.bridgeDevices)[number]) {
+		const data = device as unknown as Record<string, unknown>;
+		return String(data.device_type ?? data.type ?? 'bridge device');
+	}
+
+	function alertLabel(alert: (typeof devicesRuntime.alerts)[number]) {
+		const data = alert as unknown as Record<string, unknown>;
+		return String(data.message ?? data.title ?? data.id ?? 'alert');
+	}
+
+	function alertSource(alert: (typeof devicesRuntime.alerts)[number]) {
+		const data = alert as unknown as Record<string, unknown>;
+		return String(data.source ?? data.category ?? 'runtime');
+	}
+
+	onMount(async () => {
+		await devicesRuntime.bootstrap();
+		loading = false;
+	});
+</script>
+
+<svelte:head>
+	<title>Hardware — Fluctara</title>
+</svelte:head>
+
+<div class="page">
+	<section class="hero">
+		<div>
+			<p class="eyebrow">Standalone hardware tab</p>
+			<h1>Hardware matrix</h1>
+			<p class="lede">This hub brings the standalone device and hardware surface into Fluctara's live runtime.</p>
+		</div>
+		<div class="hero-actions">
+			<Button variant="primary" onclick={() => devicesRuntime.refresh()}>Refresh</Button>
+			<Button variant="secondary" onclick={() => devicesRuntime.scanAll()}>Scan all</Button>
+		</div>
+	</section>
+
+	{#if loading}
+		<div class="center"><Spinner /></div>
+	{:else}
+		<section class="grid">
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Connected devices</p>
+					<h2>{devicesRuntime.connectedDevices.length}</h2>
+					<p>Live devices attached to the workspace runtime.</p>
+				</div>
+			</Card>
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Bridge devices</p>
+					<h2>{devicesRuntime.bridgeDevices.length}</h2>
+					<p>Bridge-managed device endpoints available for streaming.</p>
+				</div>
+			</Card>
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Alerts</p>
+					<h2>{devicesRuntime.alerts.length}</h2>
+					<p>Device runtime alerts and warnings.</p>
+				</div>
+			</Card>
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Bridge health</p>
+					<h2>{devicesRuntime.bridgeHealth.length}</h2>
+					<p>Bridge health snapshots and status checks.</p>
+				</div>
+			</Card>
+		</section>
+
+		<section class="block">
+			<h2>Device actions</h2>
+			<div class="actions">
+				<Button variant="primary" size="sm" onclick={() => devicesRuntime.connectStream()}>Connect stream</Button>
+				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.disconnectStream()}>Disconnect stream</Button>
+				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.scanBle()}>Scan BLE</Button>
+				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.startAllStreams()}>Start streams</Button>
+				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.stopAllStreams()}>Stop streams</Button>
+				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.calibrate(30)}>Quick calibrate</Button>
+			</div>
+		</section>
+
+		<section class="block">
+			<h2>Connected devices</h2>
+			{#if devicesRuntime.connectedDevices.length > 0}
+				<div class="list">
+					{#each devicesRuntime.connectedDevices as device}
+						<Card hover={true}>
+							<div class="device-card">
+								<div class="device-head">
+									<strong>{device.device_name ?? device.name ?? device.device_id}</strong>
+									<Badge variant={device.connected ? 'success' : 'default'}>{device.connected ? 'Connected' : 'Idle'}</Badge>
+								</div>
+								<p>{device.device_type ?? device.type ?? 'device'}</p>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			{:else}
+				<Card><div class="empty">No devices connected.</div></Card>
+			{/if}
+		</section>
+
+		<section class="block">
+			<h2>Bridge devices</h2>
+			<div class="list">
+				{#each devicesRuntime.bridgeDevices as device}
+					<Card hover={true}>
+						<div class="device-card">
+							<div class="device-head">
+								<strong>{bridgeLabel(device)}</strong>
+								<Badge variant={device.connected ? 'success' : 'default'}>{device.connected ? 'Streaming' : 'Offline'}</Badge>
+							</div>
+							<p>{bridgeType(device)}</p>
+						</div>
+					</Card>
+				{/each}
+			</div>
+		</section>
+
+		<section class="block">
+			<h2>Device alerts</h2>
+			{#if devicesRuntime.alerts.length > 0}
+				<div class="list">
+					{#each devicesRuntime.alerts as alert}
+						<Card hover={true}>
+							<div class="device-card">
+								<div class="device-head">
+									<strong>{alertLabel(alert)}</strong>
+									<Button variant="ghost" size="sm" onclick={() => devicesRuntime.dismissAlert(alert.id)}>Dismiss</Button>
+								</div>
+								<p>{alertSource(alert)}</p>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			{:else}
+				<Card><div class="empty">No device alerts.</div></Card>
+			{/if}
+		</section>
+	{/if}
+</div>
+
+<style>
+	.page { display: flex; flex-direction: column; gap: 1.25rem; max-width: 1020px; }
+	.hero { padding: 1.5rem; border-radius: 1.35rem; border: 1px solid rgba(0, 212, 255, 0.16); background: linear-gradient(180deg, rgba(20, 26, 46, 0.92), rgba(10, 14, 26, 0.86)); display: flex; justify-content: space-between; gap: 1rem; }
+	.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-cyan); }
+	h1 { font-size: clamp(2rem, 4vw, 2.6rem); line-height: 1.05; margin-top: 0.3rem; }
+	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
+	.lede, p { color: var(--text-muted); line-height: 1.5; }
+	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+	.panel { padding: 1rem; }
+	.block { display: flex; flex-direction: column; gap: 0.75rem; }
+	.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+	.list { display: flex; flex-direction: column; gap: 0.5rem; }
+	.device-card { padding: 1rem; }
+	.device-head { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+	.empty { padding: 2rem; text-align: center; color: var(--text-muted); }
+	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 768px) {
+		.hero, .device-head { flex-direction: column; align-items: flex-start; }
+		.hero-actions { justify-content: flex-start; }
+	}
+</style>

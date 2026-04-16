@@ -30,14 +30,19 @@
 		{ href: '/app/protocols', label: 'Protocol Library', note: 'Select and stage protocol families' },
 		{ href: '/app/devices', label: 'Device Matrix', note: 'Attach hardware and signal sources' },
 		{ href: '/app/research', label: 'Research Ops', note: 'Jump into study coordination flows' },
+		{ href: '/app/studies', label: 'Studies', note: 'Manage research studies and templates' },
 		{ href: '/app/messages', label: 'Collective Channel', note: 'Coordinate multi-user messaging' },
-		{ href: '/app/xr', label: 'Immersive Runtime', note: 'Open XR and immersive specialist tools' }
+		{ href: '/app/xr', label: 'Immersive Runtime', note: 'Open XR and immersive specialist tools' },
+		{ href: '/app/hardware', label: 'Hardware Matrix', note: 'Inspect device connections and alerts' }
 	] as const;
 
 	const specialistSurfaces = [
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/atlas', label: 'Body Atlas' },
 		{ href: '/app/biofeedback', label: 'Biofeedback' },
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+		{ href: '/app/alerts', label: 'Alerts' },
 		{ href: '/app/calibration', label: 'Calibration' },
 		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' },
 		{ href: '/app/cgm', label: 'Glucose' },
@@ -47,6 +52,7 @@
 		{ href: '/app/export', label: 'Export' },
 		{ href: '/app/federated', label: 'Federated' },
 		{ href: '/app/fnirs', label: 'fNIRS' },
+		{ href: '/app/smart', label: 'Smart' },
 		{ href: '/app/presets', label: 'Presets' },
 		{ href: '/app/protocolgen', label: 'Protocol Generator' },
 		{ href: '/app/lazarus', label: 'Lazarus' },

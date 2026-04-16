@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Standalone Module Parity Map
+
+export interface StandaloneShortcut {
+	label: string;
+	href: string;
+	labelHint: string;
+	description: string;
+	icon: string;
+	group: string;
+}
+
+export const standaloneShortcuts: StandaloneShortcut[] = [
+	{ label: 'Frequencies', href: '/app/cosmic', labelHint: 'Core wave maps', description: 'Planetary and entrainment frequency surfaces', icon: 'ƒ', group: 'Sessions' },
+	{ label: 'Modulation', href: '/app/player', labelHint: 'Live controls', description: 'Carrier, beat, and output modulation inside the runtime', icon: '≈', group: 'Sessions' },
+	{ label: 'Layers', href: '/app/scpn', labelHint: 'SCPN layers', description: 'Oscillator layers and phase mapping', icon: '▣', group: 'Sessions' },
+	{ label: 'Safety', href: '/app/education', labelHint: 'Guidance', description: 'Protocol safety guidance and response limits', icon: '⚕', group: 'Sessions' },
+	{ label: 'Light', href: '/app/cymatics', labelHint: 'AVE / visual', description: 'Light and field visualisation tools', icon: '◐', group: 'Sessions' },
+	{ label: 'AV Studio', href: '/app/immersive', labelHint: 'Immersive lab', description: 'Audio-visual immersive session controls', icon: '♬', group: 'Sessions' },
+	{ label: 'Workflows', href: '/app/closedloop-dashboard', labelHint: 'Closed loop', description: 'Workflow and closed-loop orchestration', icon: '↺', group: 'Sessions' },
+	{ label: 'Favorites', href: '/app/presets', labelHint: 'Saved setups', description: 'Saved presets and favorite configurations', icon: '★', group: 'Sessions' },
+	{ label: 'Pattern Intel', href: '/app/discoveries', labelHint: 'Insights', description: 'Cross-session pattern discovery and reproducibility', icon: '✧', group: 'Intelligence' },
+	{ label: 'Astrology', href: '/app/cgp', labelHint: 'Cosmogram', description: 'Cosmogram and transit analysis surface', icon: '☍', group: 'Intelligence' },
+	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },
+	{ label: 'Hardware', href: '/app/devices', labelHint: 'Device matrix', description: 'Hardware attachment and signal routing', icon: '⌘', group: 'Devices' },
+	{ label: 'AI Optimizer', href: '/app/ai', labelHint: 'Adaptive help', description: 'Coach and optimisation surfaces', icon: '✦', group: 'Intelligence' },
+	{ label: 'Cloud Clinical', href: '/app/research', labelHint: 'Study ops', description: 'Clinical and research coordination surfaces', icon: '⌬', group: 'Clinical' },
+	{ label: 'Platform+', href: '/app/enterprise', labelHint: 'Ops', description: 'Enterprise and partner operations', icon: '⚑', group: 'Platform' }
+];
+

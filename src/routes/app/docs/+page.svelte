@@ -1,0 +1,154 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
+  © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+  © Code 2020–2026 Miroslav Šotek. All rights reserved.
+  ORCID: 0009-0009-3560-0851
+  Contact: www.anulum.li | protoscience@anulum.li
+  Fluctara — Standalone Module Map
+-->
+<script lang="ts">
+	import Card from '$lib/components/ui/Card.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import { workspaceModes } from '$lib/ccw/core/navigation/model';
+	import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
+
+	const docsLinks = [
+		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
+		{ href: '/app/protocols', label: 'Protocols', note: 'Protocol library and launch pad' },
+		{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
+		{ href: '/app/research', label: 'Research', note: 'Studies and templates' },
+		{ href: '/app/devices', label: 'Devices', note: 'Hardware and signal routing' },
+		{ href: '/app/biometrics', label: 'Biometrics', note: 'Live metrics and alerts' }
+	];
+</script>
+
+<svelte:head>
+	<title>Docs — Fluctara</title>
+</svelte:head>
+
+<div class="page">
+	<section class="hero">
+		<div>
+			<p class="eyebrow">Standalone parity map</p>
+			<h1>Module and surface guide</h1>
+			<p class="lede">
+				This page wires the remaining standalone module names into the Fluctara workspace so the
+				old top-level tabs resolve to real routes rather than dead labels.
+			</p>
+		</div>
+		<div class="hero-actions">
+			<a href="/app"><Button variant="primary">Open workspace</Button></a>
+			<a href="/app/settings"><Button variant="secondary">Open settings</Button></a>
+		</div>
+	</section>
+
+	<section class="block">
+		<div class="section-head">
+			<div>
+				<p class="eyebrow">Workspace modes</p>
+				<h2>Current shell hierarchy</h2>
+			</div>
+			<p class="section-copy">These are the actual Fluctara shells the standalone labels now map into.</p>
+		</div>
+		<div class="mode-grid">
+			{#each workspaceModes as mode}
+				<Card hover={true}>
+					<div class="mode-card">
+						<div class="mode-head">
+							<strong>{mode.label}</strong>
+							<Badge>{mode.links.length} links</Badge>
+						</div>
+						<p>{mode.description}</p>
+					</div>
+				</Card>
+			{/each}
+		</div>
+	</section>
+
+	<section class="block">
+		<div class="section-head">
+			<div>
+				<p class="eyebrow">Standalone shortcuts</p>
+				<h2>Tabs wired into Fluctara routes</h2>
+			</div>
+			<p class="section-copy">These are the highest-value standalone labels that now point at real app surfaces.</p>
+		</div>
+		<div class="shortcut-grid">
+			{#each standaloneShortcuts as shortcut}
+				<a href={shortcut.href} class="shortcut-card">
+					<div class="shortcut-top">
+						<span class="icon" aria-hidden="true">{shortcut.icon}</span>
+						<Badge>{shortcut.group}</Badge>
+					</div>
+					<strong>{shortcut.label}</strong>
+					<small>{shortcut.labelHint}</small>
+					<p>{shortcut.description}</p>
+				</a>
+			{/each}
+		</div>
+	</section>
+
+	<section class="block">
+		<div class="section-head">
+			<div>
+				<p class="eyebrow">Docs launchers</p>
+				<h2>Direct entry points</h2>
+			</div>
+		</div>
+		<div class="docs-grid">
+			{#each docsLinks as link}
+				<a href={link.href} class="docs-card">
+					<strong>{link.label}</strong>
+					<span>{link.note}</span>
+				</a>
+			{/each}
+		</div>
+	</section>
+</div>
+
+<style>
+	.page { display: flex; flex-direction: column; gap: 1.25rem; max-width: 1100px; }
+	.hero {
+		padding: 1.5rem;
+		border: 1px solid rgba(0, 212, 255, 0.16);
+		border-radius: 1.35rem;
+		background: radial-gradient(circle at top right, rgba(0, 212, 255, 0.12), transparent 28%), linear-gradient(180deg, rgba(20, 26, 46, 0.92), rgba(10, 14, 26, 0.86));
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-cyan); }
+	h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.05; margin-top: 0.3rem; }
+	h2 { font-size: 1.1rem; }
+	.lede, .section-copy, p { color: var(--text-muted); line-height: 1.5; }
+	.hero-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 0.6rem; }
+	.block { display: flex; flex-direction: column; gap: 0.75rem; }
+	.section-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; }
+	.mode-grid, .shortcut-grid, .docs-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 0.75rem;
+	}
+	.mode-card, .shortcut-card, .docs-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+	.mode-head, .shortcut-top { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+	.shortcut-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-card); color: var(--text-primary); text-decoration: none; }
+	.shortcut-card:hover, .docs-card:hover { border-color: var(--accent-cyan); text-decoration: none; }
+	.icon { font-size: 1.2rem; color: var(--accent-cyan); }
+	.shortcut-card small { color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.06em; }
+	.docs-card {
+		padding: 0.9rem 1rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--bg-card);
+		color: var(--text-primary);
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	@media (max-width: 768px) {
+		.hero, .section-head { flex-direction: column; align-items: flex-start; }
+	}
+</style>
+
