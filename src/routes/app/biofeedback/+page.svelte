@@ -391,15 +391,18 @@
 	async function analyseCurrentTelemetry() {
 		analysing = true;
 		try {
-			const rrValue = 760 + Math.random() * 140;
-			await biometricsApi.addHrv(rrValue);
+			const liveHeartRate = devicesRuntime.heartRate ?? asNumber(currentMetrics().heart_rate);
+			if (liveHeartRate != null && liveHeartRate > 0) {
+				const rrValue = Math.max(300, Math.round(60000 / Math.max(liveHeartRate, 30)));
+				await biometricsApi.addHrv(rrValue);
+			}
+
 			const hrv = await biometricsApi.analyzeHrv();
-			const signal = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
-			const bands = await biometricsApi.eegBandPowers(signal);
+			const bands = devicesRuntime.eegBands ?? asRecord(currentSignature().eeg_bands);
 
 			devicesRuntime.ingestSnapshot({
 				...hrv,
-				eeg_bands: bands
+				...(Object.keys(bands).length > 0 ? { eeg_bands: bands } : {})
 			});
 
 			addToast('Biofeedback analysis snapshot refreshed', 'success');
