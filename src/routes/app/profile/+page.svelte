@@ -47,6 +47,11 @@
 			<p class="eyebrow">Standalone profile tab</p>
 			<h1>Profile and personalization</h1>
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
+			<div class="quick-links">
+				<a href="/app/analytics"><Button variant="secondary">Analytics</Button></a>
+				<a href="/app/settings"><Button variant="secondary">Settings</Button></a>
+				<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<a href="/app/settings"><Button variant="primary">Open settings</Button></a>
@@ -138,6 +143,7 @@
 	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
 	.lede, .muted, p { color: var(--text-muted); line-height: 1.5; }
 	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
 	.panel { padding: 1rem; }
 	dl { margin: 0.5rem 0 0; display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.75rem; font-size: 0.86rem; }
@@ -151,6 +157,7 @@
 	@media (max-width: 768px) {
 		.hero { flex-direction: column; }
 		.hero-actions { justify-content: flex-start; }
+		.quick-links { justify-content: flex-start; }
 		.row { flex-direction: column; gap: 0.25rem; }
 		.row span:last-child { text-align: left; }
 	}

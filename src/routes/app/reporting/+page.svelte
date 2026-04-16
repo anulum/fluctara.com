@@ -65,9 +65,13 @@
 <div class="page">
 	<h2>Reports</h2>
 	<p class="subtitle">Generate clinical, progress, and compliance reports</p>
-	<div class="top-actions">
+	<div class="quick-links">
 		<a href="/app/export"><Button variant="secondary">Open Export</Button></a>
 		<a href="/app/analytics"><Button variant="ghost">Open Analytics</Button></a>
+		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
+		<a href="/app/settings"><Button variant="ghost">Open Settings</Button></a>
+	</div>
+	<div class="top-actions">
 	</div>
 
 	{#if loading}
@@ -163,6 +167,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 
@@ -188,4 +193,8 @@
 	.report-val { font-weight: 600; font-family: monospace; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	@media (max-width: 768px) {
+		.quick-links { justify-content: flex-start; }
+	}
 </style>

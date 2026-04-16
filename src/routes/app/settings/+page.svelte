@@ -117,6 +117,11 @@
 	<div class="page-header">
 		<div>
 			<h2>Settings</h2>
+			<div class="quick-links">
+				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+				<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
+				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
@@ -230,6 +235,7 @@
 	.page { max-width: 600px; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 	.sections {
@@ -348,4 +354,9 @@
 	}
 
 	.remove-btn:hover { text-decoration: underline; }
+
+	@media (max-width: 768px) {
+		.page-header { flex-direction: column; }
+		.quick-links { justify-content: flex-start; }
+	}
 </style>

@@ -169,6 +169,11 @@
 		<div>
 			<h2>Analytics</h2>
 			<p class="subtitle">Session performance and trends</p>
+			<div class="quick-links">
+				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
+				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
+			</div>
 		</div>
 		<div class="time-range">
 			{#each ['week', 'month', 'quarter', 'year'] as range}
@@ -359,6 +364,7 @@
 	.center { display: flex; justify-content: center; padding: 3rem; }
 
 	.analytics-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	.time-range { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 	.range-btn {
@@ -414,5 +420,7 @@
 		.charts-grid { grid-template-columns: 1fr; }
 		.stats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 		.data-grid { grid-template-columns: 1fr; }
+		.analytics-header { flex-direction: column; }
+		.quick-links { justify-content: flex-start; }
 	}
 </style>
