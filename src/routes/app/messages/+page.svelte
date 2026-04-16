@@ -52,7 +52,7 @@
 	}
 
 	function currentUserId(): string {
-		return auth.user?.id ?? 'realtime-demo-user';
+		return auth.user?.id ?? 'default';
 	}
 
 	function channelIdOf(entity: Entity | null | undefined): string {

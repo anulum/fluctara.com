@@ -55,7 +55,7 @@
 	}
 
 	function currentUserId(): string {
-		return auth.user?.id ?? 'research-collab-demo';
+		return auth.user?.id ?? 'default';
 	}
 
 	function currentUserName(): string {

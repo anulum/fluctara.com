@@ -76,7 +76,7 @@
 	let installState = $state<'checking' | 'available' | 'installed' | 'unavailable'>('checking');
 	let installPromptEvent = $state<InstallPromptEvent | null>(null);
 
-	let deviceId = $state(`mobile-${auth.user?.id ?? 'demo'}`);
+	let deviceId = $state(`mobile-${auth.user?.id ?? 'default'}`);
 	let platform = $state('android');
 	let pushToken = $state('');
 
