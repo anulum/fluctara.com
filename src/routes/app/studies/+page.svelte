@@ -33,7 +33,10 @@ const relatedSurfaces = [
 	{ href: '/app/export', label: 'Export' },
 	{ href: '/app/community', label: 'Community' },
 	{ href: '/app/gamification', label: 'Gamification' },
-	{ href: '/app/enterprise', label: 'Enterprise' }
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
 ] as const;
 
 	function studyLabel(study: Record<string, unknown>) {

@@ -33,7 +33,10 @@
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/research', label: 'Research' }
+		{ href: '/app/research', label: 'Research' },
+		{ href: '/app/education', label: 'Learn' },
+		{ href: '/app/discoveries', label: 'Discoveries' },
+		{ href: '/app/favorites', label: 'Favorites' }
 	];
 
 	onMount(async () => {

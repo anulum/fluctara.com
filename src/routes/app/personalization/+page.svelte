@@ -29,12 +29,15 @@
 		{ href: '/app/research', label: 'Research' },
 		{ href: '/app/studies', label: 'Studies' },
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-	] as const;
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/monitor', label: 'Continuous Monitor' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' },
+] as const;
 
 	let questionnaires = $state<Record<string, unknown>[]>([]);
 	let recommendations = $state<Record<string, unknown>[]>([]);

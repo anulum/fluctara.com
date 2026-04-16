@@ -28,7 +28,10 @@ const relatedSurfaces = [
 	{ href: '/app/ai', label: 'AI Coach' },
 	{ href: '/app/wellness', label: 'Wellness AI' },
 	{ href: '/app/analytics', label: 'Analytics' },
-	{ href: '/app/billing', label: 'Billing' }
+	{ href: '/app/billing', label: 'Billing' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
 ] as const;
 
 	onMount(async () => {

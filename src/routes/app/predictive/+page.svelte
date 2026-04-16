@@ -104,6 +104,8 @@
 		{/each}
 		<a href="/app/temporal"><Button variant="ghost" size="sm">Temporal Intelligence</Button></a>
 		<a href="/app/monitor"><Button variant="ghost" size="sm">Continuous Monitor</Button></a>
+		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
 	</div>
 
 	{#if loading}

@@ -31,7 +31,10 @@ const relatedSurfaces = [
 	{ href: '/app/sessions', label: 'Sessions' },
 	{ href: '/app/community', label: 'Community' },
 	{ href: '/app/enterprise', label: 'Enterprise' },
-	{ href: '/app/gamification', label: 'Gamification' }
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
 ] as const;
 
 	onMount(async () => {

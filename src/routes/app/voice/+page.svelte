@@ -100,6 +100,9 @@
 		<a href="/app/wellness"><Button variant="secondary">Open Wellness AI</Button></a>
 		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
 		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
+		<a href="/app/education"><Button variant="ghost">Open Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost">Open Discoveries</Button></a>
+		<a href="/app/favorites"><Button variant="ghost">Open Favorites</Button></a>
 	</div>
 
 	{#if loading}
