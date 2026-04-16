@@ -597,6 +597,9 @@
 				<Card>
 					<div class="extra-panel">
 						<span class="extra-label">Voice Commands</span>
+						<div class="voice-history">
+							<a href="/app/voice-commands"><Button variant="secondary" size="sm">Open Voice Commands</Button></a>
+						</div>
 						{#if voiceHistory.length > 0}
 							<div class="voice-history">
 								{#each voiceHistory.slice(0, 3) as cmd}

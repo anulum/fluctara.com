@@ -85,6 +85,7 @@
 		{ href: '/app/notifications', label: 'Notification Center' },
 		{ href: '/app/cloud', label: 'Cloud & Clinical Suite' },
 		{ href: '/app/ai-gen', label: 'AI Generator' },
+		{ href: '/app/voice-commands', label: 'Voice Commands' },
 		{ href: '/app/xr', label: 'WebXR' },
 		{ href: '/app/vibrana', label: 'VIBRANA' },
 		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },

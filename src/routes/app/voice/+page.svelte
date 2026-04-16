@@ -98,6 +98,7 @@
 	<p class="subtitle">Voice biomarkers, generative soundscapes, and digital twin</p>
 	<div class="top-actions">
 		<a href="/app/wellness"><Button variant="secondary">Open Wellness AI</Button></a>
+		<a href="/app/voice-commands"><Button variant="secondary">Open Voice Commands</Button></a>
 		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
 		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
 		<a href="/app/education"><Button variant="ghost">Open Learn</Button></a>

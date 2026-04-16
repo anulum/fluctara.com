@@ -35,6 +35,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Astrology', href: '/app/cgp', labelHint: 'Cosmogram', description: 'Cosmogram and transit analysis surface', icon: '☍', group: 'Intelligence' },
 	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },
 	{ label: 'Voice AI', href: '/app/voice', labelHint: 'Voice AI', description: 'Voice biomarkers and generative soundscapes', icon: '♪', group: 'Intelligence' },
+	{ label: 'Voice Commands', href: '/app/voice-commands', labelHint: 'Commands', description: 'Voice command submission, wake detection, and intent browsing', icon: '🗣', group: 'Intelligence' },
 	{ label: 'Wellness AI', href: '/app/wellness', labelHint: 'Wellness AI', description: 'Recommendations and risk assessment', icon: '♣', group: 'Intelligence' },
 	{ label: 'Devices', href: '/app/devices', labelHint: 'Device matrix', description: 'Hardware attachment and signal routing', icon: '⌘', group: 'Devices' },
 	{ label: 'AI Optimizer', href: '/app/ai', labelHint: 'Adaptive help', description: 'Coach and optimisation surfaces', icon: '✦', group: 'Intelligence' },

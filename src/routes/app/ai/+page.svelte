@@ -32,6 +32,7 @@
 		{ href: '/app/protocolgen', label: 'Protocol Generator' },
 		{ href: '/app/ai-gen', label: 'AI Generator' },
 		{ href: '/app/presets', label: 'Presets' },
+		{ href: '/app/voice-commands', label: 'Voice Commands' },
 		{ href: '/app/marketplace-browse', label: 'Marketplace' },
 		{ href: '/app/smart', label: 'Smart' },
 		{ href: '/app/wellness', label: 'Wellness AI' },
