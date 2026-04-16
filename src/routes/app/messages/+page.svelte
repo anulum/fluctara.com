@@ -354,6 +354,11 @@
 				{#snippet children()}Refresh channels{/snippet}
 			</Button>
 		</div>
+		<div class="header-actions">
+			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+			<a href="/app/group"><Button variant="secondary" size="sm">Group Session</Button></a>
+			<a href="/app/alerts"><Button variant="secondary" size="sm">Alerts</Button></a>
+		</div>
 
 		{#if loading}
 			<div class="center"><Spinner /></div>
@@ -642,6 +647,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin: 0; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	.hero-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

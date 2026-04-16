@@ -62,7 +62,9 @@
 		</div>
 		<div class="hero-actions">
 			<Button variant="primary" onclick={evaluateAlerts}>Evaluate alerts</Button>
+			<a href="/app/messages"><Button variant="secondary">Open messages</Button></a>
 			<a href="/app/monitor"><Button variant="secondary">Open monitor</Button></a>
+			<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>
 		</div>
 	</section>
 

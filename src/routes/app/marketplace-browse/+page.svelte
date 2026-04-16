@@ -61,8 +61,17 @@
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Marketplace</h2>
-	<p class="subtitle">Browse, search, and install community plugins and protocols</p>
+	<div class="page-header">
+		<div>
+			<h2>Marketplace</h2>
+			<p class="subtitle">Browse, search, and install community plugins and protocols</p>
+		</div>
+		<div class="header-actions">
+			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+			<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
+			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+		</div>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -136,9 +145,11 @@
 
 <style>
 	.page { max-width: 960px; }
-	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
+	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
 	section { margin-bottom: 2rem; }
 	.search-row { margin-bottom: 1.5rem; }
 	.search-form { display: flex; gap: 0.5rem; align-items: flex-end; max-width: 400px; }
