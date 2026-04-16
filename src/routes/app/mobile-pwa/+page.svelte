@@ -76,7 +76,7 @@
 	let installState = $state<'checking' | 'available' | 'installed' | 'unavailable'>('checking');
 	let installPromptEvent = $state<InstallPromptEvent | null>(null);
 
-	let deviceId = $state(`mobile-${auth.user?.id ?? 'default'}`);
+	let deviceId = $state(auth.user?.id ? `mobile-${auth.user.id}` : 'mobile');
 	let platform = $state('android');
 	let pushToken = $state('');
 
@@ -159,6 +159,10 @@
 	}
 
 	async function registerDevice() {
+		if (!auth.user?.id) {
+			error = 'Sign in to register a mobile device';
+			return;
+		}
 		error = '';
 		try {
 			registrationResult = (await mobilePwaApi.registerDevice(

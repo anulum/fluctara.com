@@ -96,18 +96,28 @@
 	}
 
 	async function checkReproducibility() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to run reproducibility analysis', 'info');
+			return;
+		}
 		checking = 'repro';
 		try {
-			await discoveryApi.reproducibility({ user_id: auth.user?.id ?? 'default' });
+			await discoveryApi.reproducibility({ user_id: userId });
 			addToast('Reproducibility analysis complete', 'info');
 		} catch { addToast('Analysis failed', 'error'); }
 		checking = '';
 	}
 
 	async function checkPolyvagal() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to run polyvagal analysis', 'info');
+			return;
+		}
 		checking = 'polyvagal';
 		try {
-			await discoveryApi.polyvagal({ user_id: auth.user?.id ?? 'default' });
+			await discoveryApi.polyvagal({ user_id: userId });
 			addToast('Polyvagal analysis complete', 'info');
 		} catch { addToast('Analysis failed', 'error'); }
 		checking = '';

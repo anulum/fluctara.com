@@ -111,12 +111,16 @@
 	let sleepTime = $state('23:00');
 
 	async function saveCircadian() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to save circadian settings', 'info');
+			return;
+		}
 		try {
 			await sleepApi.setCircadian({
-				user_id: auth.user?.id ?? 'default',
+				user_id: userId,
 				chronotype, wake_time: wakeTime, sleep_time: sleepTime
 			});
-			const userId = auth.user?.id;
 			if (userId) circadian = await sleepApi.circadianProfile(userId);
 			addToast('Circadian profile saved', 'success');
 		} catch { addToast('Failed to save profile', 'error'); }

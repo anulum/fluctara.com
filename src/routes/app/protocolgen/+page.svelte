@@ -28,7 +28,7 @@
 	let generating = $state(false);
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
+		const userId = auth.user?.id;
 		await Promise.allSettled([
 			protocolGenApi.goals().then(g => {
 				const d = g as unknown as Record<string, unknown>;
@@ -43,10 +43,10 @@
 				const d = b as unknown as Record<string, unknown>;
 				blueprints = (d.blueprints ?? b) as Record<string, unknown>[];
 			}),
-			protocolGenApi.recommendations(userId).then(r => {
+			userId ? protocolGenApi.recommendations(userId).then(r => {
 				const d = r as unknown as Record<string, unknown>;
 				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
-			}),
+			}) : Promise.resolve(),
 		]);
 		loading = false;
 	});

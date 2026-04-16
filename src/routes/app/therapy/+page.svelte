@@ -61,7 +61,7 @@
 	// Mood canvas
 	let moodCanvas: HTMLCanvasElement;
 
-	const userId = $derived(auth.user?.id ?? 'default');
+	const userId = $derived(auth.user?.id ?? '');
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -89,12 +89,12 @@
 				else if (raw && typeof raw === 'object' && 'measures' in (raw as Record<string, unknown>))
 					assessments = (raw as Record<string, unknown>).measures as Record<string, unknown>[];
 			}),
-			therapyApi.moodHistory(userId).then(m => {
+			userId ? therapyApi.moodHistory(userId).then(m => {
 				const raw = m as unknown;
 				if (Array.isArray(raw)) moodHistory = raw;
 				else if (raw && typeof raw === 'object' && 'entries' in (raw as Record<string, unknown>))
 					moodHistory = (raw as Record<string, unknown>).entries as Record<string, unknown>[];
-			}).catch(() => {}),
+			}).catch(() => {}) : Promise.resolve(),
 		]);
 		loading = false;
 		drawMoodChart();

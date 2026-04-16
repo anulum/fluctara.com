@@ -30,12 +30,12 @@
 	const HISTORY_OPTIONS = [7, 14, 30] as const;
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
+		const userId = auth.user?.id;
 		await Promise.allSettled([
 			spaceweatherApi.current().then(c => { current = c; }),
 			spaceweatherApi.history(historyDays).then(h => { history = h; }),
-			spaceweatherApi.correlations(userId).then(c => { correlations = c; }),
-			spaceweatherApi.recommendations(userId).then(r => { recommendations = r; }),
+			userId ? spaceweatherApi.correlations(userId).then(c => { correlations = c; }) : Promise.resolve(),
+			userId ? spaceweatherApi.recommendations(userId).then(r => { recommendations = r; }) : Promise.resolve(),
 		]);
 		loading = false;
 	});
@@ -79,9 +79,13 @@
 	}
 
 	async function refreshRecommendations() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to load recommendations', 'info');
+			return;
+		}
 		refreshing = 'recs';
 		try {
-			const userId = auth.user?.id ?? 'default';
 			recommendations = await spaceweatherApi.recommendations(userId);
 			addToast('Recommendations updated', 'success');
 		} catch { addToast('Recommendations failed', 'error'); }
