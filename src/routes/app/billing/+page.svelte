@@ -16,6 +16,12 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/tenant', label: 'Tenant Console' },
+	] as const;
+
 	interface Plan {
 		id: string;
 		name: string;
@@ -192,8 +198,17 @@
 </svelte:head>
 
 <div class="page">
-	<h2>Billing & Subscription</h2>
-	<p class="subtitle">Manage your plan and payment method</p>
+	<div class="page-header">
+		<div>
+			<h2>Billing & Subscription</h2>
+			<p class="subtitle">Manage your plan and payment method</p>
+		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -307,6 +322,20 @@
 		color: var(--text-secondary);
 		font-size: 0.875rem;
 		margin-bottom: 1.5rem;
+	}
+
+	.page-header {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 1rem;
+	}
+
+	.header-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-bottom: 1.25rem;
 	}
 
 	h3 {

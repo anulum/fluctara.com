@@ -17,6 +17,12 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/billing', label: 'Billing' },
+	] as const;
+
 	let questionnaires = $state<Record<string, unknown>[]>([]);
 	let recommendations = $state<Record<string, unknown>[]>([]);
 	let contraindications = $state<Record<string, unknown>[] | null>(null);
@@ -81,6 +87,9 @@
 		<div class="header-actions">
 			<Button variant="primary" size="sm" onclick={personalize} loading={personalising}>Personalise</Button>
 			<Button variant="secondary" size="sm" onclick={validate}>Validate</Button>
+			{#each relatedSurfaces as surface}
+				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+			{/each}
 		</div>
 	</div>
 

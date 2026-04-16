@@ -48,6 +48,11 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Space Weather', href: '/app/spaceweather', labelHint: 'Space Weather', description: 'Geomagnetic and HRV correlation', icon: '☄', group: 'Intelligence' },
 	{ label: 'Breath Pacer', href: '/app/breathpacer', labelHint: 'Breath', description: 'Resonance tuning and coherence', icon: '〰', group: 'Wellbeing' },
 	{ label: 'Continuous Monitor', href: '/app/monitor', labelHint: 'Monitor', description: 'Baseline-aware biometrics monitoring', icon: '◍', group: 'Biometrics' },
+	{ label: 'Personalisation', href: '/app/personalization', labelHint: 'Profile', description: 'Adaptive profiles and protocol recommendations', icon: '◌', group: 'Intelligence' },
+	{ label: 'Billing', href: '/app/billing', labelHint: 'Plan', description: 'Subscription and plan management', icon: '¤', group: 'Platform' },
+	{ label: 'Tenant Console', href: '/app/tenant', labelHint: 'Tenant', description: 'White-label tenant management', icon: '⌂', group: 'Platform' },
+	{ label: 'Mobile App', href: '/app/mobile-pwa', labelHint: 'Mobile', description: 'Installable mobile shell and device registration', icon: '⬚', group: 'Platform' },
+	{ label: 'Onboarding', href: '/app/onboarding', labelHint: 'Onboarding', description: 'Initial setup and safety screening', icon: '→', group: 'Platform' },
 	{ label: 'Cloud Clinical', href: '/app/research', labelHint: 'Study ops', description: 'Clinical and research coordination surfaces', icon: '⌬', group: 'Clinical' },
 	{ label: 'Platform+', href: '/app/enterprise', labelHint: 'Ops', description: 'Enterprise and partner operations', icon: '⚑', group: 'Platform' }
 ];

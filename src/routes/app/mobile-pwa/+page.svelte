@@ -14,6 +14,12 @@
 	import { mobilePwaApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/onboarding', label: 'Onboarding' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/player', label: 'Session Runtime' },
+	] as const;
+
 	type ManifestEnvelope = {
 		name: string;
 		short_name: string;
@@ -234,6 +240,11 @@
 			{#snippet children()}Refresh mobile shell{/snippet}
 		</Button>
 	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if error}
 		<Card>
@@ -374,6 +385,12 @@
 
 	.page-header h2 {
 		margin: 0 0 0.35rem;
+	}
+
+	.header-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 
 	.lead {
