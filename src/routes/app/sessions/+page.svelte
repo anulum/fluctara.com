@@ -117,6 +117,9 @@
 				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
 				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
 				<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+				<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
+				<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">
@@ -124,6 +127,7 @@
 			<a href="/app/player"><Button variant="primary" size="sm">New Session</Button></a>
 			<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
 			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+			<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
 		</div>
 	</div>
 

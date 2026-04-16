@@ -60,6 +60,9 @@
 					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
 					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
 					<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+					<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+					<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
+					<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>

@@ -113,10 +113,14 @@
 		<a href="/app/research"><Button variant="ghost">Research</Button></a>
 		<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
 		<a href="/app/enterprise"><Button variant="ghost">Enterprise</Button></a>
+		<a href="/app/community"><Button variant="ghost">Community</Button></a>
+		<a href="/app/group"><Button variant="ghost">Group</Button></a>
+		<a href="/app/partners"><Button variant="ghost">Partners</Button></a>
 	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.75rem 0 1.25rem;">
 		<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
 		<a href="/app/reporting"><Button variant="ghost">Open Reports</Button></a>
+		<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
 	</div>
 
 	{#if loading}

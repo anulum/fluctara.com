@@ -159,6 +159,9 @@
 					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
 					<a href="/app/onboarding"><Button variant="ghost">Open Onboarding</Button></a>
 					<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
+					<a href="/app/community"><Button variant="ghost">Open Community</Button></a>
+					<a href="/app/group"><Button variant="ghost">Open Group</Button></a>
+					<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
 				</div>
 			</div>
 		</div>

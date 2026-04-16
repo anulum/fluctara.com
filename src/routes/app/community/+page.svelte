@@ -75,6 +75,8 @@
 		<a href="/app/messages"><Button variant="ghost">Open Messages</Button></a>
 		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
 		<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
+		<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
+		<a href="/app/enterprise"><Button variant="ghost">Open Enterprise</Button></a>
 	</div>
 
 	{#if loading}

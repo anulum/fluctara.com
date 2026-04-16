@@ -343,6 +343,8 @@
 					<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
 					<a href="/app/export"><Button variant="ghost">Open Export</Button></a>
 					<a href="/app/community"><Button variant="ghost">Open Community</Button></a>
+					<a href="/app/group"><Button variant="ghost">Open Group</Button></a>
+					<a href="/app/enterprise"><Button variant="ghost">Open Enterprise</Button></a>
 				</div>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>
