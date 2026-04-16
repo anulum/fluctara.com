@@ -80,8 +80,12 @@
 
 <TierGate required="pro">
 	<div class="page">
-		<h2>Lazarus System</h2>
-		<p class="subtitle">Multi-scale Kuramoto synchronization for deep biological entrainment</p>
+	<h2>Lazarus System</h2>
+	<p class="subtitle">Multi-scale Kuramoto synchronization for deep biological entrainment</p>
+	<div class="top-actions">
+		<a href="/app/scpn"><Button variant="secondary">Open SCPN</Button></a>
+		<a href="/app/evs-dashboard"><Button variant="ghost">Open EVS Dashboard</Button></a>
+	</div>
 
 		{#if loading}
 			<div class="center"><Spinner /></div>
@@ -143,6 +147,7 @@
 	.page { max-width: 800px; }
 	h2 { font-size: 1.5rem; font-weight: 700; margin: 0; color: var(--accent-purple); }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.panel { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
 	h3 { font-size: 0.875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }

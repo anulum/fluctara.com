@@ -29,8 +29,13 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Pattern Intel', href: '/app/discoveries', labelHint: 'Insights', description: 'Cross-session pattern discovery and reproducibility', icon: '✧', group: 'Intelligence' },
 	{ label: 'Astrology', href: '/app/cgp', labelHint: 'Cosmogram', description: 'Cosmogram and transit analysis surface', icon: '☍', group: 'Intelligence' },
 	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },
+	{ label: 'Voice AI', href: '/app/voice', labelHint: 'Voice AI', description: 'Voice biomarkers and generative soundscapes', icon: '♪', group: 'Intelligence' },
+	{ label: 'Wellness AI', href: '/app/wellness', labelHint: 'Wellness AI', description: 'Recommendations and risk assessment', icon: '♣', group: 'Intelligence' },
 	{ label: 'Hardware', href: '/app/devices', labelHint: 'Device matrix', description: 'Hardware attachment and signal routing', icon: '⌘', group: 'Devices' },
 	{ label: 'AI Optimizer', href: '/app/ai', labelHint: 'Adaptive help', description: 'Coach and optimisation surfaces', icon: '✦', group: 'Intelligence' },
+	{ label: 'Reports', href: '/app/reporting', labelHint: 'Reports', description: 'Clinical and compliance reports', icon: '☰', group: 'Clinical' },
+	{ label: 'fNIRS', href: '/app/fnirs', labelHint: 'fNIRS', description: 'Functional near-infrared imaging', icon: '◉', group: 'Clinical' },
+	{ label: 'Lazarus', href: '/app/lazarus', labelHint: 'Lazarus', description: 'Synchronization and recovery', icon: '✠', group: 'Clinical' },
 	{ label: 'Cloud Clinical', href: '/app/research', labelHint: 'Study ops', description: 'Clinical and research coordination surfaces', icon: '⌬', group: 'Clinical' },
 	{ label: 'Platform+', href: '/app/enterprise', labelHint: 'Ops', description: 'Enterprise and partner operations', icon: '⚑', group: 'Platform' }
 ];

@@ -96,6 +96,10 @@
 <div class="page">
 	<h2>Voice AI</h2>
 	<p class="subtitle">Voice biomarkers, generative soundscapes, and digital twin</p>
+	<div class="top-actions">
+		<a href="/app/wellness"><Button variant="secondary">Open Wellness AI</Button></a>
+		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -217,6 +221,7 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.mt { margin-top: 1.5rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }

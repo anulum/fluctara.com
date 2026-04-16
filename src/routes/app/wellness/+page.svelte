@@ -74,7 +74,11 @@
 <TierGate required="premium">
 	<div class="page">
 		<h2>Wellness AI</h2>
-		<p class="subtitle">Predictions, risk assessment, and personalised recommendations</p>
+	<p class="subtitle">Predictions, risk assessment, and personalised recommendations</p>
+	<div class="top-actions">
+		<a href="/app/reporting"><Button variant="secondary">Open Reports</Button></a>
+		<a href="/app/predictive"><Button variant="ghost">Open Predictive</Button></a>
+	</div>
 
 		{#if loading}
 			<div class="center"><Spinner /></div>
@@ -189,6 +193,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 
 	section { margin-bottom: 1.5rem; }
 
