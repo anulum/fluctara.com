@@ -173,6 +173,9 @@
 				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
 				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
+				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
+				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
+				<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
 			</div>
 		</div>
 		<div class="time-range">
@@ -185,6 +188,7 @@
 		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
 		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
 		<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
+		<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
 	</div>
 
 	{#if loading}

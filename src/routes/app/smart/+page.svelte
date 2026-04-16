@@ -74,6 +74,11 @@
 			<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
 			<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
 			<a href="/app/cgm"><Button variant="ghost">CGM</Button></a>
+			<a href="/app/personalization"><Button variant="ghost">Personalisation</Button></a>
+			<a href="/app/analytics"><Button variant="ghost">Analytics</Button></a>
+			<a href="/app/profile"><Button variant="ghost">Profile</Button></a>
+			<a href="/app/settings"><Button variant="ghost">Settings</Button></a>
+			<a href="/app/billing"><Button variant="ghost">Billing</Button></a>
 		</div>
 	</section>
 

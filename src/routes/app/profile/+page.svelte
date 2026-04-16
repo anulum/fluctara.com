@@ -51,6 +51,9 @@
 				<a href="/app/analytics"><Button variant="secondary">Analytics</Button></a>
 				<a href="/app/settings"><Button variant="secondary">Settings</Button></a>
 				<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
+				<a href="/app/personalization"><Button variant="ghost">Personalisation</Button></a>
+				<a href="/app/billing"><Button variant="ghost">Billing</Button></a>
+				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

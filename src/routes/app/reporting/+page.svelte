@@ -70,6 +70,9 @@
 		<a href="/app/analytics"><Button variant="ghost">Open Analytics</Button></a>
 		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
 		<a href="/app/settings"><Button variant="ghost">Open Settings</Button></a>
+		<a href="/app/profile"><Button variant="ghost">Open Profile</Button></a>
+		<a href="/app/billing"><Button variant="ghost">Open Billing</Button></a>
+		<a href="/app/personalization"><Button variant="ghost">Open Personalisation</Button></a>
 	</div>
 	<div class="top-actions">
 	</div>

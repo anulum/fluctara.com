@@ -21,6 +21,8 @@
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/analytics', label: 'Analytics' },
 	] as const;
 
 	let questionnaires = $state<Record<string, unknown>[]>([]);
