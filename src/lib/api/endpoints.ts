@@ -911,9 +911,18 @@ export const researchApi = {
 		api.get<Record<string, unknown>>(`/api/v1/research/studies/${studyId}`),
 	createStudy: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/research/studies', data),
-	exportStudy: (studyId: string, format = 'json') =>
+	exportStudy: (
+		studyId: string,
+		format = 'json',
+		options: { includeDemographics?: boolean; granularity?: string; includeRaw?: boolean } = {}
+	) =>
 		api.get<Record<string, unknown>>(
-			`/api/v1/research/studies/${studyId}/export?format=${format}`
+			withQuery(`/api/v1/research/studies/${studyId}/export`, {
+				format,
+				include_demographics: options.includeDemographics,
+				granularity: options.granularity,
+				include_raw: options.includeRaw
+			})
 		),
 	statistics: (studyId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/research/studies/${studyId}/statistics`),
