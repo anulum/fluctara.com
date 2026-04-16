@@ -17,6 +17,9 @@
 	const relatedSurfaces = [
 		{ href: '/app/onboarding', label: 'Onboarding' },
 		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/analytics', label: 'Analytics' },
 		{ href: '/app/player', label: 'Session Runtime' },
 		{ href: '/app/tenant', label: 'Tenant Console' },
 		{ href: '/app/docs', label: 'Docs' },

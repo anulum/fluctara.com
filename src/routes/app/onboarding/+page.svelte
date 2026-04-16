@@ -22,6 +22,8 @@
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/mobile-pwa', label: 'Mobile App' },
 		{ href: '/app/tenant', label: 'Tenant Console' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/analytics', label: 'Analytics' },
 		{ href: '/app/docs', label: 'Docs' },
 	] as const;
 
