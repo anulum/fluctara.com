@@ -160,6 +160,8 @@
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
+		<a href="/app/voice"><Button variant="ghost" size="sm">Voice AI</Button></a>
+		<a href="/app/wellness"><Button variant="ghost" size="sm">Wellness AI</Button></a>
 	</div>
 
 	<!-- Tabs -->
