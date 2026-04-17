@@ -1,0 +1,390 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+  © Code 2020–2026 Miroslav Šotek. All rights reserved.
+  ORCID: 0009-0009-3560-0851
+  Contact: www.anulum.li | protoscience@anulum.li
+  Fluctara — Audio Laboratory
+-->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { audioApi } from '$lib/api/endpoints';
+	import { audioController } from '$lib/audio/controller';
+	import { addToast } from '$lib/stores/toast.svelte';
+	import TierGate from '$lib/components/ui/TierGate.svelte';
+	import Card from '$lib/components/ui/Card.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+
+	type AudioMode = 'binaural' | 'chaos' | 'binaural-chaos' | 'isochronic-chaos' | 'generative';
+
+	const modeMeta: Record<AudioMode, { label: string; description: string }> = {
+		binaural: {
+			label: 'Binaural',
+			description: 'Carrier and beat frequency pair for the standard entrainment runtime.'
+		},
+		chaos: {
+			label: 'Chaos',
+			description: 'Chaotic attractor based signal generation for experimental audio studies.'
+		},
+		'binaural-chaos': {
+			label: 'Binaural Chaos',
+			description: 'Binaural carrier with chaos modulation for adaptive stimulation.'
+		},
+		'isochronic-chaos': {
+			label: 'Isochronic Chaos',
+			description: 'Pulsed entrainment with chaotic envelope shaping.'
+		},
+		generative: {
+			label: 'Generative',
+			description: 'Model-driven audio synthesis using the current carrier and beat parameters.'
+		}
+	};
+
+	let mode = $state<AudioMode>('binaural');
+	let carrierHz = $state(528);
+	let beatHz = $state(8);
+	let durationS = $state(12);
+	let amplitude = $state(0.8);
+	let sampleRate = $state(44100);
+	let bitDepth = $state<16 | 24 | 32>(16);
+	let chaosType = $state('lorenz');
+	let chaosIntensity = $state(0.65);
+	let dutyCycle = $state(0.5);
+	let modelPath = $state('');
+	let latentDim = $state(32);
+	let volume = $state(0.8);
+	let running = $state(false);
+	let loading = $state(true);
+	let lastStatus = $state<Record<string, unknown> | null>(null);
+
+	onMount(async () => {
+		audioController.setVolume(volume);
+		loading = false;
+	});
+
+	function modeLabel(current: AudioMode): string {
+		return modeMeta[current].label;
+	}
+
+	function modeDescription(current: AudioMode): string {
+		return modeMeta[current].description;
+	}
+
+	function selectMode(nextMode: AudioMode) {
+		mode = nextMode;
+		lastStatus = null;
+	}
+
+	function applyVolume() {
+		audioController.setVolume(volume);
+	}
+
+	async function stopAudio() {
+		audioController.stop();
+		addToast('Audio stopped', 'info');
+	}
+
+	async function playAudioBlob(blob: Blob, status: Record<string, unknown>) {
+		await audioController.playWav(blob);
+		lastStatus = status;
+	}
+
+	async function generateAudio() {
+		running = true;
+		try {
+			audioController.setVolume(volume);
+			if (mode === 'binaural') {
+				const blob = await audioApi.binaural({ carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS, amplitude });
+				await playAudioBlob(blob, { mode, carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS });
+			} else if (mode === 'chaos') {
+				const blob = await audioApi.chaos({
+					attractor_type: chaosType,
+					dt: 0.01,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth
+				});
+				await playAudioBlob(blob, { mode, attractor_type: chaosType, duration_s: durationS, sample_rate: sampleRate, bit_depth: bitDepth });
+			} else if (mode === 'binaural-chaos') {
+				const blob = await audioApi.binauralChaos({
+					carrier_hz: carrierHz,
+					beat_hz: beatHz,
+					duration_s: durationS,
+					amplitude,
+					chaos_type: chaosType,
+					chaos_intensity: chaosIntensity,
+					bit_depth: bitDepth
+				});
+				await playAudioBlob(blob, { mode, carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS, chaos_type: chaosType, chaos_intensity: chaosIntensity });
+			} else if (mode === 'isochronic-chaos') {
+				const blob = await audioApi.isochronicChaos({
+					carrier_hz: carrierHz,
+					pulse_hz: beatHz,
+					amplitude,
+					duty_cycle: dutyCycle,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth
+				});
+				await playAudioBlob(blob, { mode, carrier_hz: carrierHz, pulse_hz: beatHz, duration_s: durationS, duty_cycle: dutyCycle });
+			} else {
+				const blob = await audioApi.generative({
+					model_path: modelPath || undefined,
+					latent_dim: latentDim,
+					carrier_hz: carrierHz,
+					beat_hz: beatHz,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth
+				});
+				await playAudioBlob(blob, { mode, model_path: modelPath || null, latent_dim: latentDim, carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS });
+			}
+			addToast(`Generated ${modeLabel(mode)} audio`, 'success');
+		} catch {
+			addToast('Audio generation failed', 'error');
+		} finally {
+			running = false;
+		}
+	}
+
+	function stringifyStatus(): Array<{ key: string; value: string }> {
+		if (!lastStatus) return [];
+		return Object.entries(lastStatus)
+			.filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value))
+			.slice(0, 12)
+			.map(([key, value]) => ({ key, value: String(value) }));
+	}
+
+	const launcherLinks = [
+		{ href: '/app/player', label: 'Player' },
+		{ href: '/app/atlas', label: 'Atlas' },
+		{ href: '/app/av-studio', label: 'AV Studio' },
+		{ href: '/app/immersive', label: 'Immersive' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/scpn', label: 'SCPN' },
+		{ href: '/app/vibrana', label: 'VIBRANA' }
+	] as const;
+</script>
+
+<svelte:head>
+	<title>Audio Lab — Fluctara</title>
+</svelte:head>
+
+<TierGate required="pro">
+<div class="page">
+	<section class="hero">
+		<div>
+			<p class="eyebrow">Standalone audio parity</p>
+			<h1>Audio Lab</h1>
+			<p class="lede">
+				Generate binaural, chaotic, isochronic, and generative audio from the same runtime used by the
+				player, atlas, immersive, and AV Studio surfaces.
+			</p>
+			<div class="launcher-strip">
+				{#each launcherLinks as link}
+					<a href={link.href}><Button variant="ghost" size="sm">{link.label}</Button></a>
+				{/each}
+			</div>
+		</div>
+		<div class="hero-actions">
+			<Badge variant={running ? 'success' : 'default'}>{running ? 'Playing' : 'Idle'}</Badge>
+			<Button variant="secondary" onclick={stopAudio}>Stop</Button>
+			<Button variant="primary" onclick={generateAudio} loading={running}>Generate</Button>
+		</div>
+	</section>
+
+	{#if loading}
+		<div class="center"><Spinner /></div>
+	{:else}
+		<section class="mode-grid" aria-label="Audio mode selector">
+			{#each Object.keys(modeMeta) as key}
+				{@const current = key as AudioMode}
+				<button class="mode-card" class:active={mode === current} onclick={() => selectMode(current)}>
+					<strong>{modeLabel(current)}</strong>
+					<p>{modeDescription(current)}</p>
+				</button>
+			{/each}
+		</section>
+
+		<section class="controls">
+			<Card>
+				<div class="panel">
+					<div class="panel-head">
+						<div>
+							<p class="eyebrow">Core controls</p>
+							<h2>{modeLabel(mode)}</h2>
+							<p class="muted">{modeDescription(mode)}</p>
+						</div>
+						<Badge variant="info">{mode}</Badge>
+					</div>
+					<div class="control-grid">
+						<label>
+							<span>Carrier Hz</span>
+							<input type="number" bind:value={carrierHz} min="40" max="2000" step="1" />
+						</label>
+						<label>
+							<span>Beat Hz</span>
+							<input type="number" bind:value={beatHz} min="0.1" max="40" step="0.1" />
+						</label>
+						<label>
+							<span>Duration (s)</span>
+							<input type="number" bind:value={durationS} min="1" max="600" step="1" />
+						</label>
+						<label>
+							<span>Amplitude</span>
+							<input type="range" bind:value={amplitude} min="0.05" max="1" step="0.01" oninput={applyVolume} />
+						</label>
+						<label>
+							<span>Volume</span>
+							<input type="range" bind:value={volume} min="0" max="1" step="0.01" oninput={applyVolume} />
+						</label>
+						<label>
+							<span>Sample rate</span>
+							<input type="number" bind:value={sampleRate} min="22050" max="96000" step="1000" />
+						</label>
+						<label>
+							<span>Bit depth</span>
+							<select bind:value={bitDepth}>
+								<option value={16}>16 bit</option>
+								<option value={24}>24 bit</option>
+								<option value={32}>32 bit</option>
+							</select>
+						</label>
+						<label>
+							<span>Chaos type</span>
+							<input bind:value={chaosType} placeholder="lorenz" />
+						</label>
+						<label>
+							<span>Chaos intensity</span>
+							<input type="range" bind:value={chaosIntensity} min="0" max="1" step="0.01" />
+						</label>
+						<label>
+							<span>Duty cycle</span>
+							<input type="range" bind:value={dutyCycle} min="0.05" max="0.95" step="0.01" />
+						</label>
+						<label>
+							<span>Model path</span>
+							<input bind:value={modelPath} placeholder="/models/ccw-audio.onnx" />
+						</label>
+						<label>
+							<span>Latent dim</span>
+							<input type="number" bind:value={latentDim} min="4" max="128" step="1" />
+						</label>
+					</div>
+				</div>
+			</Card>
+
+			<Card>
+				<div class="panel">
+					<div class="panel-head">
+						<div>
+							<p class="eyebrow">Runtime state</p>
+							<h2>Playback Summary</h2>
+						</div>
+						<Button variant="ghost" size="sm" onclick={() => goto('/app/player')}>Open Player</Button>
+					</div>
+					{#if stringifyStatus().length > 0}
+						<div class="status-grid">
+							{#each stringifyStatus() as item}
+								<div class="status-card">
+									<span>{item.key.replace(/_/g, ' ')}</span>
+									<strong>{item.value}</strong>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<div class="empty">Generate a signal to inspect the last payload.</div>
+					{/if}
+				</div>
+			</Card>
+		</section>
+
+		<section class="footer-links">
+			<a href="/app/atlas"><Button variant="secondary" size="sm">Atlas</Button></a>
+			<a href="/app/av-studio"><Button variant="secondary" size="sm">AV Studio</Button></a>
+			<a href="/app/immersive"><Button variant="secondary" size="sm">Immersive</Button></a>
+			<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+			<a href="/app/scpn"><Button variant="ghost" size="sm">SCPN</Button></a>
+			<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+			<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
+		</section>
+	{/if}
+</div>
+</TierGate>
+
+<style>
+	.page { max-width: 1100px; display: flex; flex-direction: column; gap: 1rem; }
+	.hero {
+		padding: 1.4rem;
+		border-radius: 1.35rem;
+		border: 1px solid rgba(0, 212, 255, 0.16);
+		background: linear-gradient(180deg, rgba(20, 26, 46, 0.92), rgba(10, 14, 26, 0.86));
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-cyan); }
+	h1 { font-size: clamp(2rem, 4vw, 2.5rem); margin: 0.15rem 0 0.35rem; }
+	h2 { font-size: 1.1rem; margin: 0; }
+	.lede, .muted, p, span { color: var(--text-muted); line-height: 1.5; }
+	.launcher-strip, .hero-actions, .footer-links { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+	.hero-actions { justify-content: flex-end; }
+	.mode-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: 0.75rem;
+	}
+	.mode-card {
+		padding: 0.95rem;
+		border-radius: var(--radius-lg);
+		border: 1px solid var(--border);
+		background: var(--bg-card);
+		color: var(--text-primary);
+		text-align: left;
+		cursor: pointer;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+	.mode-card.active { border-color: var(--accent-cyan); box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.18) inset; }
+	.mode-card p { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
+	.controls { display: grid; grid-template-columns: 1.35fr 1fr; gap: 0.75rem; }
+	.panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.9rem; }
+	.panel-head { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+	.control-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: 0.75rem;
+	}
+	label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.82rem; color: var(--text-secondary); }
+	input, select {
+		background: var(--bg-card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		color: var(--text-primary);
+		padding: 0.55rem 0.65rem;
+	}
+	input[type='range'] { padding: 0; }
+	.status-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+		gap: 0.5rem;
+	}
+	.status-card {
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: rgba(255, 255, 255, 0.02);
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.status-card span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; }
+	.status-card strong { color: var(--text-primary); font-family: monospace; font-size: 0.86rem; }
+	.empty { padding: 1rem; color: var(--text-muted); }
+	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 960px) { .hero, .controls { grid-template-columns: 1fr; flex-direction: column; } }
+</style>

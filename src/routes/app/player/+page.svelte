@@ -398,6 +398,7 @@
 
 <div class="player-page">
 	<div class="launcher-strip">
+		<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
 		<a href="/app/protocols"><Button variant="secondary" size="sm">Protocols</Button></a>
 		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
 		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>

@@ -27,6 +27,7 @@
 
 	const coreStations = [
 		{ href: '/app/player', label: 'Session Runtime', note: 'Launch live entrainment control' },
+		{ href: '/app/audio', label: 'Audio Lab', note: 'Generate binaural, chaotic, and generative audio' },
 		{ href: '/app/protocols', label: 'Protocol Library', note: 'Select and stage protocol families' },
 		{ href: '/app/workflows', label: 'Workflows', note: 'Browse guided session templates and recommendations' },
 		{ href: '/app/favorites', label: 'Favorites', note: 'Save and relaunch your most-used protocols' },

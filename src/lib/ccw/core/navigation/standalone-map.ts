@@ -23,6 +23,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Light', href: '/app/cymatics', labelHint: 'AVE / visual', description: 'Light and field visualisation tools', icon: '◐', group: 'Sessions' },
 	{ label: 'Favorites', href: '/app/favorites', labelHint: 'Saved launchers', description: 'Persistent launcher list for favorite protocols', icon: '★', group: 'Sessions' },
 	{ label: 'AV Studio', href: '/app/immersive', labelHint: 'Immersive lab', description: 'Audio-visual immersive session controls', icon: '♬', group: 'Sessions' },
+	{ label: 'Audio', href: '/app/audio', labelHint: 'Audio Lab', description: 'Binaural, chaotic, and generative audio synthesis', icon: '♪', group: 'Sessions' },
 	{ label: 'Chakra System', href: '/app/chakra-system', labelHint: 'Atlas chakras', description: 'Dedicated chakra, frequency, and layer mapping surface', icon: '☸', group: 'Clinical' },
 	{ label: 'Workflows', href: '/app/workflows', labelHint: 'Workflow browser', description: 'Guided session templates, recommendations, and phase control', icon: '↺', group: 'Sessions' },
 	{ label: 'Brain Health', href: '/app/brain-health', labelHint: 'Brain Health', description: 'Longitudinal EVS trends, consistency, and fingerprint', icon: '📈', group: 'Clinical' },

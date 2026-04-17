@@ -69,6 +69,7 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	<div class="launcher-strip">
 		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
 		<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
+		<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
 		<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
 		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
 		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>

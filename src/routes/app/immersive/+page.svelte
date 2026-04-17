@@ -172,6 +172,7 @@
 	<h2>Immersive Audio</h2>
 	<p class="subtitle">3D spatial soundscapes, HRTF positioning, and therapeutic journeys</p>
 	<div class="top-actions">
+		<a href="/app/audio"><Button variant="secondary">Open Audio Lab</Button></a>
 		<a href="/app/av-studio"><Button variant="secondary">Open AV Studio</Button></a>
 		<a href="/app/cymatics"><Button variant="ghost">Open Cymatics</Button></a>
 		<a href="/app/xr"><Button variant="ghost">Open WebXR</Button></a>

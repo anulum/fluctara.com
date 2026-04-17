@@ -124,6 +124,7 @@
 	<div class="top-actions">
 		<a href="/app/chakra-system"><Button variant="primary" size="sm">Open chakra system</Button></a>
 		<a href="/app/cymatics"><Button variant="secondary" size="sm">Open cymatics</Button></a>
+		<a href="/app/audio"><Button variant="secondary" size="sm">Open Audio Lab</Button></a>
 		<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
 		<a href="/app/scpn"><Button variant="secondary" size="sm">SCPN</Button></a>
 		{#each relatedStations as station}
