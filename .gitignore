@@ -28,5 +28,12 @@ test-results/
 CLAUDE.md
 .claude/
 
+# Agent coordination (internal logs — may contain real agent identity,
+# pre-rewrite SHAs, or banned-word grep patterns; never commit)
+.coordination/
+GEMINI.md
+.gemini/
+.codex/
+
 # Local archive
 archive/
