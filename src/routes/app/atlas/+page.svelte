@@ -20,6 +20,8 @@
 	let meridians = $state<Record<string, unknown>[]>([]);
 	let acupoints = $state<Record<string, unknown>[]>([]);
 	let selectedChakra = $state<Record<string, unknown> | null>(null);
+	let selectedPoint = $state<Record<string, unknown> | null>(null);
+	let clinicalTab = $state<'overview' | 'needling' | 'scpn' | 'audio'>('overview');
 	let loading = $state(true);
 	const relatedStations = [
 		{ href: '/app/cgp', label: 'Cosmogram' },
@@ -38,6 +40,10 @@
 			atlasApi.meridians().then(m => { meridians = m; }),
 			atlasApi.acupoints().then(a => { acupoints = a; })
 		]);
+		const hash = window.location.hash.replace('#', '');
+		if (hash === 'needling' || hash === 'scpn' || hash === 'audio' || hash === 'overview') {
+			clinicalTab = hash;
+		}
 		loading = false;
 	});
 
@@ -50,8 +56,37 @@
 	async function loadMeridianPoints(abbr: string) {
 		try {
 			acupoints = await atlasApi.acupoints(abbr);
+			selectedPoint = acupoints[0] ?? null;
+			clinicalTab = 'needling';
+			window.location.hash = 'needling';
 		} catch { addToast('Failed to load points', 'error'); }
 	}
+
+	function selectPoint(point: Record<string, unknown>) {
+		selectedPoint = point;
+		clinicalTab = 'needling';
+		window.location.hash = 'needling';
+	}
+
+	function setClinicalTab(tab: 'overview' | 'needling' | 'scpn' | 'audio') {
+		clinicalTab = tab;
+		window.location.hash = tab;
+	}
+
+	function asText(record: Record<string, unknown> | null, key: string, fallback = ''): string {
+		const value = record?.[key];
+		return value == null ? fallback : String(value);
+	}
+
+	function asList(record: Record<string, unknown> | null, key: string): string[] {
+		const value = record?.[key];
+		if (Array.isArray(value)) return value.map((entry) => String(entry));
+		return [];
+	}
+
+	let selectedNeedling = $derived.by(() => (selectedPoint?.needling ?? {}) as Record<string, unknown>);
+	let selectedContraindications = $derived.by(() => (selectedPoint?.contraindications ?? {}) as Record<string, unknown>);
+	let selectedAudio = $derived.by(() => (selectedPoint?.audio_frequencies ?? selectedPoint?.audio ?? {}) as Record<string, unknown>);
 </script>
 
 <svelte:head><title>Body Atlas — Fluctara</title></svelte:head>
@@ -63,6 +98,8 @@
 	<div class="top-actions">
 		<a href="/app/chakra-system"><Button variant="primary" size="sm">Open chakra system</Button></a>
 		<a href="/app/cymatics"><Button variant="secondary" size="sm">Open cymatics</Button></a>
+		<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
+		<a href="/app/scpn"><Button variant="secondary" size="sm">SCPN</Button></a>
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 		{/each}
@@ -133,15 +170,85 @@
 					<h3 class="mt">Acupuncture Points</h3>
 					<div class="acu-list">
 						{#each acupoints as pt}
-							<div class="acu-row">
+							<button class="acu-row" onclick={() => selectPoint(pt)}>
 								<Badge>{pt.point_id}</Badge>
 								<span class="acu-name">{pt.name}</span>
 								<span class="acu-loc">{pt.location}</span>
 								<span class="acu-ind">{pt.indication}</span>
-							</div>
+							</button>
 						{/each}
 					</div>
 				{/if}
+
+				<Card>
+					<div class="detail-panel">
+						<div class="meridian-header">
+							<div>
+								<h4>Needling</h4>
+								<p class="meta">Treatment depth, angle, contraindications, and audio correlation.</p>
+							</div>
+							<div class="tab-bar">
+								<button class="tab-btn" class:active={clinicalTab === 'overview'} onclick={() => setClinicalTab('overview')}>Overview</button>
+								<button class="tab-btn" class:active={clinicalTab === 'needling'} onclick={() => setClinicalTab('needling')}>Treatment</button>
+								<button class="tab-btn" class:active={clinicalTab === 'scpn'} onclick={() => setClinicalTab('scpn')}>SCPN</button>
+								<button class="tab-btn" class:active={clinicalTab === 'audio'} onclick={() => setClinicalTab('audio')}>Audio</button>
+							</div>
+						</div>
+						{#if selectedPoint}
+							<div class="point-head">
+								<div class="point-id">{asText(selectedPoint, 'point_id', '—')}</div>
+								<div>
+									<strong>{asText(selectedPoint, 'name', 'Selected point')}</strong>
+									<p class="meta">{asText(selectedPoint, 'location', 'No location available')}</p>
+								</div>
+							</div>
+
+							{#if clinicalTab === 'overview'}
+								<div class="detail-grid">
+									<div class="detail-item"><span class="detail-label">Meridian</span><span class="detail-value">{asText(selectedPoint, 'meridian_id', '—')}</span></div>
+									<div class="detail-item"><span class="detail-label">Region</span><span class="detail-value">{asText(selectedPoint, 'body_region', '—')}</span></div>
+									<div class="detail-item"><span class="detail-label">Side</span><span class="detail-value">{asText(selectedPoint, 'side', 'bilateral')}</span></div>
+									<div class="detail-item"><span class="detail-label">Location</span><span class="detail-value">{asText(selectedPoint, 'location_text', asText(selectedPoint, 'location', '—'))}</span></div>
+								</div>
+							{:else if clinicalTab === 'needling'}
+								<div class="needling-grid">
+									<div class="detail-item"><span class="detail-label">Depth (cun)</span><span class="detail-value">{asText(selectedNeedling, 'depth_cun', '0.3-0.5')}</span></div>
+									<div class="detail-item"><span class="detail-label">Angle</span><span class="detail-value">{asText(selectedNeedling, 'angle', 'Perpendicular')}</span></div>
+									<div class="detail-item"><span class="detail-label">Pregnancy safe</span><span class="detail-value">{String(selectedContraindications.pregnancy_safe ?? true)}</span></div>
+									<div class="detail-item"><span class="detail-label">Notes</span><span class="detail-value">{asText(selectedNeedling, 'notes', 'No special notes')}</span></div>
+								</div>
+								<div class="contra-grid">
+									<div class="summary-block">
+										<strong>Absolute contraindications</strong>
+										<p>{asList(selectedContraindications, 'absolute').length > 0 ? asList(selectedContraindications, 'absolute').join(', ') : 'None recorded'}</p>
+									</div>
+									<div class="summary-block">
+										<strong>Relative contraindications</strong>
+										<p>{asList(selectedContraindications, 'relative').length > 0 ? asList(selectedContraindications, 'relative').join(', ') : 'None recorded'}</p>
+									</div>
+								</div>
+							{:else if clinicalTab === 'scpn'}
+								<div class="detail-grid">
+									<div class="detail-item"><span class="detail-label">Primary layers</span><span class="detail-value">{asList(selectedPoint, 'scpn_layers').length > 0 ? asList(selectedPoint, 'scpn_layers').join(', ') : 'N/A'}</span></div>
+									<div class="detail-item"><span class="detail-label">Meridian resonance</span><span class="detail-value">{asText(selectedPoint, 'meridian_id', 'N/A')}</span></div>
+									<div class="detail-item"><span class="detail-label">Mode</span><span class="detail-value">{asText(selectedPoint, 'mode', 'treatment')}</span></div>
+									<div class="detail-item"><span class="detail-label">Integration</span><span class="detail-value">Atlas + SCPN</span></div>
+								</div>
+							{:else}
+								<div class="detail-grid">
+									<div class="detail-item"><span class="detail-label">Frequency set</span><span class="detail-value">{asList(selectedAudio, 'frequencies').length > 0 ? asList(selectedAudio, 'frequencies').join(', ') : 'Inferred from atlas data'}</span></div>
+									<div class="detail-item"><span class="detail-label">Chakra correlation</span><span class="detail-value">{asText(selectedAudio, 'chakra', asText(selectedPoint, 'chakra', 'N/A'))}</span></div>
+									<div class="detail-item"><span class="detail-label">Audio mode</span><span class="detail-value">{asText(selectedAudio, 'mode', 'binaural')}</span></div>
+									<div class="detail-item"><span class="detail-label">Playback</span><span class="detail-value">Hand off to AV Studio / Player</span></div>
+								</div>
+							{/if}
+						{:else}
+							<div class="empty-state">
+								<p>Select an acupuncture point to inspect treatment depth, contraindications, and audio correlation.</p>
+							</div>
+						{/if}
+					</div>
+				</Card>
 			</section>
 		</div>
 	{/if}
@@ -176,9 +283,58 @@
 	dt { font-size: 0.8125rem; color: var(--text-muted); }
 	dd { font-size: 0.875rem; }
 	.acu-list { display: flex; flex-direction: column; gap: 0.375rem; }
-	.acu-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
+	.acu-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.8125rem;
+		width: 100%;
+		padding: 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: rgba(255, 255, 255, 0.02);
+		cursor: pointer;
+		color: var(--text-primary);
+		text-align: left;
+	}
+	.acu-row:hover { border-color: var(--accent-cyan); }
 	.acu-name { font-weight: 600; }
 	.acu-loc { color: var(--text-secondary); }
 	.acu-ind { color: var(--text-muted); font-size: 0.75rem; margin-left: auto; }
+	.tab-bar { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+	.tab-btn {
+		padding: 0.35rem 0.7rem;
+		border-radius: var(--radius-full);
+		border: 1px solid var(--border);
+		background: transparent;
+		color: var(--text-secondary);
+		cursor: pointer;
+		font-size: 0.75rem;
+	}
+	.tab-btn.active { border-color: var(--accent-cyan); color: var(--text-primary); }
+	.point-head { display: flex; align-items: center; gap: 0.75rem; margin: 0.75rem 0 1rem; }
+	.point-id {
+		width: 3rem;
+		height: 3rem;
+		border-radius: 0.75rem;
+		background: rgba(0, 212, 255, 0.12);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-weight: 700;
+		color: var(--accent-cyan);
+	}
+	.needling-grid, .contra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem; }
+	.summary-block {
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: rgba(255, 255, 255, 0.02);
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.summary-block p { margin: 0; color: var(--text-secondary); }
+	.empty-state { padding: 1rem; color: var(--text-muted); }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
 </style>

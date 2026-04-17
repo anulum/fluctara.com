@@ -26,6 +26,7 @@ export const standaloneShortcuts: StandaloneShortcut[] = [
 	{ label: 'Chakra System', href: '/app/chakra-system', labelHint: 'Atlas chakras', description: 'Dedicated chakra, frequency, and layer mapping surface', icon: '☸', group: 'Clinical' },
 	{ label: 'Workflows', href: '/app/workflows', labelHint: 'Workflow browser', description: 'Guided session templates, recommendations, and phase control', icon: '↺', group: 'Sessions' },
 	{ label: 'Brain Health', href: '/app/brain-health', labelHint: 'Brain Health', description: 'Longitudinal EVS trends, consistency, and fingerprint', icon: '📈', group: 'Clinical' },
+	{ label: 'Needling', href: '/app/atlas#needling', labelHint: 'Needling', description: 'Treatment depth, angle, and contraindication guidance', icon: '➳', group: 'Clinical' },
 	{ label: 'Closed-Loop Dashboard', href: '/app/closedloop-dashboard', labelHint: 'Closed loop', description: 'Biometric feedback adaptation engine', icon: '⟳', group: 'Sessions' },
 	{ label: 'Presets', href: '/app/presets', labelHint: 'Saved setups', description: 'Saved presets and favorite configurations', icon: '★', group: 'Sessions' },
 	{ label: 'Global Coherence', href: '/app/coherence', labelHint: 'Coherence', description: 'Global coherence events and multiperson sync orchestration', icon: '◌', group: 'Collaboration' },
