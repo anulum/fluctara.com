@@ -33,6 +33,7 @@
 		{ href: '/app/devices', label: 'Device Matrix', note: 'Attach hardware and signal sources' },
 		{ href: '/app/research', label: 'Research Ops', note: 'Jump into study coordination flows' },
 		{ href: '/app/studies', label: 'Studies', note: 'Manage research studies and templates' },
+		{ href: '/app/brain-health', label: 'Brain Health', note: 'Review EVS trends, consistency, and fingerprinting' },
 		{ href: '/app/messages', label: 'Collective Channel', note: 'Coordinate multi-user messaging' },
 		{ href: '/app/xr', label: 'Immersive Runtime', note: 'Open XR and immersive specialist tools' },
 		{ href: '/app/hardware', label: 'Hardware Matrix', note: 'Inspect device connections and alerts' }
@@ -99,6 +100,7 @@
 		{ href: '/app/mobile-pwa', label: 'Mobile App' },
 		{ href: '/app/onboarding', label: 'Onboarding' },
 		{ href: '/app/analytics', label: 'Analytics' },
+		{ href: '/app/brain-health', label: 'Brain Health' },
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
 		{ href: '/app/settings', label: 'Settings' },

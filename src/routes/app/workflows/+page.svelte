@@ -282,6 +282,7 @@
 			<div class="hero-links">
 				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-loop</Button></a>
 				<a href="/app/player"><Button variant="secondary">Player</Button></a>
+				<a href="/app/brain-health"><Button variant="secondary">Brain Health</Button></a>
 				<a href="/app/protocols"><Button variant="secondary">Protocols</Button></a>
 				<a href="/app/sessions"><Button variant="secondary">Sessions</Button></a>
 				<a href="/app/smart"><Button variant="secondary">Smart</Button></a>
