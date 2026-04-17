@@ -8,7 +8,9 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { audioApi } from '$lib/api/endpoints';
 	import { atlasApi } from '$lib/api/endpoints';
+	import { audioController } from '$lib/audio/controller';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -22,11 +24,14 @@
 	let selectedChakra = $state<Record<string, unknown> | null>(null);
 	let selectedPoint = $state<Record<string, unknown> | null>(null);
 	let clinicalTab = $state<'overview' | 'needling' | 'scpn' | 'audio'>('overview');
+	let loadingAudio = $state(false);
 	let loading = $state(true);
 	const relatedStations = [
 		{ href: '/app/cgp', label: 'Cosmogram' },
 		{ href: '/app/cosmic', label: 'Cosmic' },
 		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/player', label: 'Player' },
+		{ href: '/app/av-studio', label: 'AV Studio' },
 		{ href: '/app/fnirs', label: 'fNIRS' },
 		{ href: '/app/lazarus', label: 'Lazarus' },
 		{ href: '/app/somatic', label: 'Somatic' },
@@ -87,6 +92,27 @@
 	let selectedNeedling = $derived.by(() => (selectedPoint?.needling ?? {}) as Record<string, unknown>);
 	let selectedContraindications = $derived.by(() => (selectedPoint?.contraindications ?? {}) as Record<string, unknown>);
 	let selectedAudio = $derived.by(() => (selectedPoint?.audio_frequencies ?? selectedPoint?.audio ?? {}) as Record<string, unknown>);
+	let selectedCarrier = $derived.by(() => Number(selectedAudio.carrier_hz ?? selectedPoint?.carrier_hz ?? 528));
+	let selectedBeat = $derived.by(() => Number(selectedAudio.beat_hz ?? selectedPoint?.beat_hz ?? 8));
+	let selectedAudioDuration = $derived.by(() => Number(selectedAudio.duration_s ?? selectedPoint?.duration_s ?? 12));
+
+	async function playPointFrequency() {
+		const point = selectedPoint;
+		if (!point) return;
+		loadingAudio = true;
+		try {
+			const carrier = Number(point.carrier_hz ?? selectedAudio.carrier_hz ?? 528);
+			const beat = Number(point.beat_hz ?? selectedAudio.beat_hz ?? 8);
+			const duration = Number(point.duration_s ?? selectedAudio.duration_s ?? 12);
+			const blob = await audioApi.binaural({ carrier_hz: carrier, beat_hz: beat, duration_s: duration });
+			await audioController.playWav(blob);
+			addToast(`Playing ${carrier} Hz / ${beat} Hz point frequency`, 'success');
+		} catch {
+			addToast('Unable to play point frequency', 'error');
+		} finally {
+			loadingAudio = false;
+		}
+	}
 </script>
 
 <svelte:head><title>Body Atlas — Fluctara</title></svelte:head>
@@ -241,6 +267,15 @@
 									<div class="detail-item"><span class="detail-label">Audio mode</span><span class="detail-value">{asText(selectedAudio, 'mode', 'binaural')}</span></div>
 									<div class="detail-item"><span class="detail-label">Playback</span><span class="detail-value">Hand off to AV Studio / Player</span></div>
 								</div>
+								<div class="audio-panel">
+									<div class="detail-grid">
+										<div class="detail-item"><span class="detail-label">Carrier</span><span class="detail-value">{selectedCarrier.toFixed(0)} Hz</span></div>
+										<div class="detail-item"><span class="detail-label">Beat</span><span class="detail-value">{selectedBeat.toFixed(1)} Hz</span></div>
+										<div class="detail-item"><span class="detail-label">Duration</span><span class="detail-value">{selectedAudioDuration.toFixed(0)} s</span></div>
+										<div class="detail-item"><span class="detail-label">Chakra</span><span class="detail-value">{asText(selectedAudio, 'chakra_name', asText(selectedPoint, 'chakra', 'Heart'))}</span></div>
+									</div>
+									<Button variant="primary" size="sm" onclick={playPointFrequency} loading={loadingAudio}>Play Frequency</Button>
+								</div>
 							{/if}
 						{:else}
 							<div class="empty-state">
@@ -336,5 +371,15 @@
 	}
 	.summary-block p { margin: 0; color: var(--text-secondary); }
 	.empty-state { padding: 1rem; color: var(--text-muted); }
+	.audio-panel {
+		margin-top: 0.75rem;
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: rgba(255, 255, 255, 0.02);
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
 </style>
