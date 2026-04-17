@@ -26,12 +26,16 @@ export function generateSessionId(): string {
 
 function toBase64(input: string): string {
 	if (typeof btoa === 'function') return btoa(input);
-	return Buffer.from(input, 'utf-8').toString('base64');
+	const nodeBuffer = (globalThis as unknown as { Buffer?: { from(s: string, e: string): { toString(enc: string): string } } }).Buffer;
+	if (nodeBuffer) return nodeBuffer.from(input, 'utf-8').toString('base64');
+	throw new Error('base64 encoder unavailable');
 }
 
 function fromBase64(input: string): string {
 	if (typeof atob === 'function') return atob(input);
-	return Buffer.from(input, 'base64').toString('utf-8');
+	const nodeBuffer = (globalThis as unknown as { Buffer?: { from(s: string, e: string): { toString(enc: string): string } } }).Buffer;
+	if (nodeBuffer) return nodeBuffer.from(input, 'base64').toString('utf-8');
+	throw new Error('base64 decoder unavailable');
 }
 
 /**

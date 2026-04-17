@@ -54,9 +54,7 @@ interface FakeWSEventMap {
 class FakeWebSocket {
 	static lastInstance: FakeWebSocket | null = null;
 	public url: string;
-	private listeners: {
-		[K in keyof FakeWSEventMap]?: Array<(ev: FakeWSEventMap[K]) => void>;
-	} = {};
+	private listeners = new Map<string, Array<(ev: Event | MessageEvent | CloseEvent) => void>>();
 	public sent: string[] = [];
 	public closed = false;
 	public shouldThrowOnSend = false;
@@ -64,11 +62,13 @@ class FakeWebSocket {
 		this.url = url;
 		FakeWebSocket.lastInstance = this;
 	}
-	addEventListener<K extends keyof FakeWSEventMap>(
-		type: K,
-		cb: (ev: FakeWSEventMap[K]) => void
-	): void {
-		(this.listeners[type] ??= [] as Array<(ev: FakeWSEventMap[K]) => void>).push(cb);
+	addEventListener(type: string, cb: (ev: Event | MessageEvent | CloseEvent) => void): void {
+		let bucket = this.listeners.get(type);
+		if (!bucket) {
+			bucket = [];
+			this.listeners.set(type, bucket);
+		}
+		bucket.push(cb);
 	}
 	send(data: string): void {
 		if (this.shouldThrowOnSend) throw new Error('send failure');
@@ -79,9 +79,7 @@ class FakeWebSocket {
 		this.fire('close', new Event('close') as CloseEvent);
 	}
 	fire<K extends keyof FakeWSEventMap>(type: K, ev: FakeWSEventMap[K]): void {
-		for (const cb of this.listeners[type] ?? []) {
-			(cb as (ev: FakeWSEventMap[K]) => void)(ev);
-		}
+		for (const cb of this.listeners.get(type) ?? []) cb(ev);
 	}
 }
 

@@ -96,12 +96,12 @@ describe('apply — applySettings', () => {
 	it('propagates data-contrast, data-cognitive-mode, and --text-scale', () => {
 		const s: AccessibilitySettings = {
 			...DEFAULT_SETTINGS,
-			contrastLevel: 'AAA',
+			contrastLevel: 'ultra',
 			cognitiveMode: 'simplified',
 			textScale: 1.5
 		};
 		applySettings(s);
-		expect(document.documentElement.getAttribute('data-contrast')).toBe('AAA');
+		expect(document.documentElement.getAttribute('data-contrast')).toBe('ultra');
 		expect(document.documentElement.getAttribute('data-cognitive-mode')).toBe('simplified');
 		expect(document.documentElement.style.getPropertyValue('--text-scale')).toBe('1.5');
 	});

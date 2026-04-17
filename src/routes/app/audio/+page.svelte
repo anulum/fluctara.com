@@ -7,10 +7,12 @@
   Fluctara — Audio Laboratory
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { audioApi } from '$lib/api/endpoints';
 	import { audioController } from '$lib/audio/controller';
+	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
+	import { BUILT_IN_PLANS } from '$lib/ccw/runtime/audio/session-plans';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -60,10 +62,56 @@
 	let loading = $state(true);
 	let lastStatus = $state<Record<string, unknown> | null>(null);
 
+	const planIds = Object.keys(BUILT_IN_PLANS);
+	let selectedPlanId = $state(planIds[0] ?? 'alpha-focus-20');
+	let planBusy = $state(false);
+
 	onMount(async () => {
 		audioController.setVolume(volume);
 		loading = false;
 	});
+
+	onDestroy(() => {
+		sessionAudio.stop();
+	});
+
+	async function startSessionPlan() {
+		if (planBusy) return;
+		planBusy = true;
+		try {
+			const plan = await sessionAudio.startPlan(selectedPlanId);
+			addToast(`Started ${plan.name}`, 'success');
+		} catch (error) {
+			addToast(
+				`Unable to start plan: ${(error as Error).message ?? 'unknown error'}`,
+				'error'
+			);
+		} finally {
+			planBusy = false;
+		}
+	}
+
+	function pauseSessionPlan() {
+		sessionAudio.pause();
+		addToast('Session plan paused', 'info');
+	}
+
+	function resumeSessionPlan() {
+		sessionAudio.resume();
+		addToast('Session plan resumed', 'info');
+	}
+
+	function stopSessionPlan() {
+		sessionAudio.stop();
+		addToast('Session plan stopped', 'info');
+	}
+
+	function formatDurationMs(ms: number): string {
+		const total = Math.max(0, Math.floor(ms / 1000));
+		const m = Math.floor(total / 60);
+		const s = total % 60;
+		return `${m}:${String(s).padStart(2, '0')}`;
+	}
 
 	function modeLabel(current: AudioMode): string {
 		return modeMeta[current].label;
@@ -199,6 +247,73 @@
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else}
+		<Card>
+			<div class="panel">
+				<div class="panel-head">
+					<div>
+						<p class="eyebrow">Session plans</p>
+						<h2>Multi-scene sessions</h2>
+						<p class="muted">
+							Drive a timed sequence of scenes (warmup → peak → taper) via the audio runtime.
+							Transitions crossfade automatically; plan status is reactive and the current scene
+							is reported live.
+						</p>
+					</div>
+					<Badge variant={sessionAudio.playing ? 'success' : 'default'}>
+						{sessionAudio.playing
+							? `Playing — ${sessionAudio.currentScene?.label ?? 'scene'}`
+							: 'Idle'}
+					</Badge>
+				</div>
+				<div class="plan-controls">
+					<label>
+						<span>Plan</span>
+						<select bind:value={selectedPlanId} disabled={sessionAudio.playing}>
+							{#each planIds as id}
+								{@const p = BUILT_IN_PLANS[id]()}
+								<option value={id}>{p.name} — {p.description}</option>
+							{/each}
+						</select>
+					</label>
+					<div class="plan-actions">
+						{#if !sessionAudio.plan}
+							<Button variant="primary" onclick={startSessionPlan} loading={planBusy}>Start</Button>
+						{:else if sessionAudio.playing}
+							<Button variant="secondary" onclick={pauseSessionPlan}>Pause</Button>
+							<Button variant="ghost" onclick={stopSessionPlan}>Stop</Button>
+						{:else}
+							<Button variant="primary" onclick={resumeSessionPlan}>Resume</Button>
+							<Button variant="ghost" onclick={stopSessionPlan}>Stop</Button>
+						{/if}
+					</div>
+				</div>
+				{#if sessionAudio.plan && sessionAudio.position}
+					<div class="plan-status">
+						<div>
+							<span class="eyebrow">Scene</span>
+							<strong>{sessionAudio.currentScene?.label ?? '—'}</strong>
+						</div>
+						<div>
+							<span class="eyebrow">Elapsed</span>
+							<strong>{formatDurationMs(sessionAudio.position.totalElapsedMs)}</strong>
+						</div>
+						<div>
+							<span class="eyebrow">Next</span>
+							<strong>{sessionAudio.nextScene?.label ?? 'end'}</strong>
+						</div>
+						<div>
+							<span class="eyebrow">Transition</span>
+							<strong>
+								{sessionAudio.position.isInTransition
+									? `${Math.round(sessionAudio.position.transitionProgress * 100)}%`
+									: 'stable'}
+							</strong>
+						</div>
+					</div>
+				{/if}
+			</div>
+		</Card>
+
 		<section class="mode-grid" aria-label="Audio mode selector">
 			{#each Object.keys(modeMeta) as key}
 				{@const current = key as AudioMode}
@@ -386,5 +501,22 @@
 	.status-card strong { color: var(--text-primary); font-family: monospace; font-size: 0.86rem; }
 	.empty { padding: 1rem; color: var(--text-muted); }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	.plan-controls {
+		display: flex;
+		gap: 0.75rem;
+		align-items: flex-end;
+		flex-wrap: wrap;
+	}
+	.plan-controls select { min-width: 260px; }
+	.plan-actions { display: flex; gap: 0.5rem; }
+	.plan-status {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+		gap: 0.5rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--border);
+	}
+	.plan-status div { display: flex; flex-direction: column; gap: 0.2rem; }
+	.plan-status strong { color: var(--text-primary); font-family: monospace; font-size: 0.9rem; }
 	@media (max-width: 960px) { .hero, .controls { grid-template-columns: 1fr; flex-direction: column; } }
 </style>
