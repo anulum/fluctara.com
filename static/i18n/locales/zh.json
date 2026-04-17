@@ -1,0 +1,398 @@
+{
+  "meta": {
+    "language": "zh",
+    "name": "简体中文",
+    "direction": "ltr",
+    "version": "2.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "意识级音频同步",
+    "ok": "确定",
+    "cancel": "取消",
+    "save": "保存",
+    "delete": "删除",
+    "edit": "编辑",
+    "close": "关闭",
+    "back": "返回",
+    "next": "下一步",
+    "previous": "Previous",
+    "start": "Start",
+    "stop": "Stop",
+    "pause": "Pause",
+    "resume": "Resume",
+    "reset": "Reset",
+    "loading": "加载中…",
+    "error": "错误",
+    "success": "成功",
+    "warning": "Warning",
+    "info": "Info",
+    "confirm": "确认",
+    "search": "搜索",
+    "filter": "筛选",
+    "sort": "排序",
+    "refresh": "刷新",
+    "settings": "设置",
+    "help": "Help",
+    "about": "About",
+    "profile": "个人资料",
+    "language": "Language",
+    "yes": "Yes",
+    "no": "No",
+    "view": "View",
+    "download": "Download",
+    "upload": "Upload",
+    "export": "Export",
+    "import": "Import",
+    "logout": "退出登录",
+    "login": "登录",
+    "signup": "注册",
+    "more": "More",
+    "less": "Less",
+    "copy": "Copy",
+    "share": "Share",
+    "retry": "Retry"
+  },
+  "nav": {
+    "home": "Home",
+    "dashboard": "仪表盘",
+    "sessions": "会话",
+    "protocols": "协议",
+    "analytics": "分析",
+    "biometrics": "Biometrics",
+    "community": "社区",
+    "research": "研究",
+    "lazarus": "Lazarus Protocol",
+    "theories": "SCPN Atlas",
+    "body_atlas": "Body Atlas",
+    "settings": "设置",
+    "profile": "Profile",
+    "login": "Login",
+    "logout": "Logout",
+    "register": "Register"
+  },
+  "session": {
+    "start": "开始会话",
+    "stop": "停止会话",
+    "pause": "暂停",
+    "resume": "继续",
+    "duration": "时长",
+    "protocol": "协议",
+    "evs_score": "EVS 分数",
+    "evs_grade": "验证等级",
+    "baseline": "基线",
+    "calibrating": "校准中…",
+    "in_progress": "会话进行中",
+    "completed": "会话已完成",
+    "summary": "会话摘要",
+    "no_sessions": "暂无会话"
+  },
+  "evs": {
+    "grade_a": "优秀",
+    "grade_b": "良好",
+    "grade_c": "中等",
+    "grade_d": "较弱",
+    "grade_f": "最低",
+    "score_label": "EVS",
+    "verification": "同步验证分数"
+  },
+  "protocol": {
+    "frequency": "频率",
+    "duration": "时长",
+    "description": "描述",
+    "contraindications": "禁忌症",
+    "evidence_level": "证据级别",
+    "category": "类别",
+    "start_protocol": "开始此协议"
+  },
+  "scpn": {
+    "title": "SCPN — Sentient Consciousness Projection Network",
+    "subtitle": "The 16-Layer Framework of Consciousness",
+    "within": "Within (Individual)",
+    "beyond": "Beyond (Collective)",
+    "layers": {
+      "l1": {
+        "name": "Quantum Substrate",
+        "short": "Quantum",
+        "description": "Microtubule quantum coherence — foundation of consciousness",
+        "domain": "within"
+      },
+      "l2": {
+        "name": "Neural Oscillations",
+        "short": "Neural",
+        "description": "Brainwave patterns (delta, theta, alpha, beta, gamma)",
+        "domain": "within"
+      },
+      "l3": {
+        "name": "Epigenetic Write-Head",
+        "short": "Epigenetic",
+        "description": "Gene expression modulation through consciousness",
+        "domain": "within"
+      },
+      "l4": {
+        "name": "Metabolic Field",
+        "short": "Metabolic",
+        "description": "ATP and energy field distribution",
+        "domain": "within"
+      },
+      "l5": {
+        "name": "Intentional Frame",
+        "short": "Intention",
+        "description": "Goal-directed attention and intention",
+        "domain": "within"
+      },
+      "l6": {
+        "name": "Phenomenal Binding",
+        "short": "Binding",
+        "description": "Conscious binding of sensory qualia",
+        "domain": "within"
+      },
+      "l7": {
+        "name": "Phantom Pharmacology (VIBRANA)",
+        "short": "VIBRANA",
+        "description": "Morphogenetic information transfer field",
+        "domain": "within"
+      },
+      "l8": {
+        "name": "Social Resonance",
+        "short": "Social",
+        "description": "Interpersonal coherence and entrainment",
+        "domain": "beyond"
+      },
+      "l9": {
+        "name": "Archetypal Dynamics",
+        "short": "Archetypal",
+        "description": "Deep pattern structures (Jungian dynamics)",
+        "domain": "beyond"
+      },
+      "l10": {
+        "name": "Temporal Integration",
+        "short": "Temporal",
+        "description": "Past-present-future binding",
+        "domain": "beyond"
+      },
+      "l11": {
+        "name": "Noospheric Field",
+        "short": "Noospheric",
+        "description": "Planetary consciousness field",
+        "domain": "beyond"
+      },
+      "l12": {
+        "name": "Gaian Substrate",
+        "short": "Gaian",
+        "description": "Earth-system resonance (Gaia hypothesis)",
+        "domain": "beyond"
+      },
+      "l13": {
+        "name": "Source Field",
+        "short": "Source",
+        "description": "Non-local quantum correlations",
+        "domain": "beyond"
+      },
+      "l14": {
+        "name": "Transdimensional",
+        "short": "Trans-D",
+        "description": "Higher-dimensional information access",
+        "domain": "beyond"
+      },
+      "l15": {
+        "name": "Consilium",
+        "short": "Consilium",
+        "description": "Meta-cognitive wisdom layer",
+        "domain": "beyond"
+      },
+      "l16": {
+        "name": "Cybernetic Director",
+        "short": "Director",
+        "description": "Strange-loop closure — self-referential consciousness",
+        "domain": "beyond"
+      }
+    },
+    "concepts": {
+      "phi": "Integrated Information (Φ)",
+      "phi_description": "Measure of consciousness integration",
+      "theurgic_mode": "Theurgic Mode",
+      "theurgic_description": "High-coherence state when Φ > 0.95",
+      "vibrana": "VIBRANA Field",
+      "vibrana_description": "Morphogenetic information transfer with 13-fold geometry",
+      "alpha_heal": "Healing Acceleration (α_heal)",
+      "alpha_heal_description": "Factor by which healing is accelerated (up to 1.80×)",
+      "knm_coupling": "K_nm Coupling Matrix",
+      "knm_description": "Inter-layer coupling strengths",
+      "coherence": "Coherence",
+      "coherence_description": "Phase synchronisation between oscillators"
+    },
+    "equations": {
+      "upde": "Unified Phase Dynamics Equation",
+      "phi_integration": "Phi Integration Formula",
+      "vibrana_strength": "VIBRANA Field Strength",
+      "alpha_heal_formula": "Healing Acceleration Formula"
+    }
+  },
+  "lazarus": {
+    "title": "Lazarus Protocol",
+    "subtitle": "Consciousness-Mediated Healing",
+    "start_session": "Start Healing Session",
+    "end_session": "End Session",
+    "targets": {
+      "wound_healing": "Wound Healing",
+      "immune_boost": "Immune Boost",
+      "cellular_regeneration": "Cellular Regeneration",
+      "stress_reduction": "Stress Reduction",
+      "cognitive_enhancement": "Cognitive Enhancement",
+      "emotional_balance": "Emotional Balance",
+      "longevity": "Longevity",
+      "custom": "Custom"
+    },
+    "metrics": {
+      "phi": "Phi (Φ)",
+      "vibrana_strength": "VIBRANA Strength",
+      "healing_progress": "Healing Progress",
+      "alpha_heal": "Healing Factor",
+      "duration": "Duration",
+      "theurgic_time": "Theurgic Time"
+    },
+    "markers": {
+      "telomerase": "Telomerase",
+      "histone_ratio": "Histone Ratio",
+      "demethylation": "Demethylation",
+      "gene_expression": "Gene Expression"
+    }
+  },
+  "atlas": {
+    "title": "SCPN Atlas",
+    "subtitle": "Interactive Knowledge Universe",
+    "explore": "Explore",
+    "tower_view": "Tower View",
+    "graph_view": "Knowledge Graph",
+    "equations_view": "Equation Gallery",
+    "evidence_view": "Evidence Board",
+    "learning_paths": "Learning Paths",
+    "search_placeholder": "Search concepts, equations, theories…",
+    "difficulty": {
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced",
+      "expert": "Expert"
+    },
+    "relation_types": {
+      "derives_from": "Derives from",
+      "proves": "Proves",
+      "predicts": "Predicts",
+      "implements": "Implements",
+      "relates_to": "Relates to",
+      "contradicts": "Contradicts",
+      "extends": "Extends"
+    }
+  },
+  "biometrics": {
+    "title": "Biometrics",
+    "heart_rate": "心率",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "eda": "Electrodermal Activity",
+    "coherence": "Coherence Score",
+    "no_device": "未连接生物测量设备",
+    "connect_device": "连接设备",
+    "devices": {
+      "connect": "Connect Device",
+      "disconnect": "Disconnect",
+      "scanning": "Scanning…",
+      "connected": "Connected",
+      "not_connected": "Not Connected"
+    }
+  },
+  "notifications": {
+    "title": "通知",
+    "mark_read": "标记为已读",
+    "mark_all_read": "全部标记为已读",
+    "no_notifications": "暂无通知",
+    "session_complete": "会话已结束",
+    "evs_milestone": "已达到 EVS 里程碑",
+    "device_disconnect": "设备已断开"
+  },
+  "auth": {
+    "email": "邮箱",
+    "password": "密码",
+    "forgot_password": "忘记密码？",
+    "reset_password": "重置密码",
+    "create_account": "创建账户",
+    "already_have_account": "已有账户？",
+    "welcome_back": "欢迎回来"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearance": "Appearance",
+    "theme": "Theme",
+    "dark_mode": "Dark Mode",
+    "light_mode": "Light Mode",
+    "language": "Language",
+    "audio": "Audio",
+    "volume": "Volume",
+    "notifications": "Notifications",
+    "privacy": "Privacy",
+    "account": "Account",
+    "membership": "Membership",
+    "data_export": "Export Data"
+  },
+  "errors": {
+    "generic": "出了点问题，请重试。",
+    "network": "网络错误，请检查连接。",
+    "unauthorized": "请登录后继续。",
+    "not_found": "未找到。",
+    "validation": "请检查您的输入。",
+    "connection_failed": "Connection failed",
+    "session_expired": "Session expired",
+    "invalid_input": "Invalid input",
+    "server_error": "Server error"
+  },
+  "onboarding": {
+    "welcome": "欢迎使用 Fluctara",
+    "step_profile": "创建您的个人资料",
+    "step_goals": "设定您的目标",
+    "step_baseline": "基线校准",
+    "step_first_session": "您的第一次会话",
+    "skip": "暂时跳过"
+  },
+  "time": {
+    "duration": {
+      "seconds": "{{seconds}} seconds",
+      "minutes": "{{minutes}} minutes {{seconds}} seconds",
+      "hours": "{{hours}} hours {{minutes}} minutes"
+    },
+    "ago": {
+      "just_now": "just now",
+      "seconds": "{{count}} seconds ago",
+      "minutes": "{{count}} minutes ago",
+      "hours": "{{count}} hours ago",
+      "days": "{{count}} days ago"
+    }
+  },
+  "footer": {
+    "copyright": "© 1998–2026 Miroslav Šotek. All rights reserved.",
+    "orcid": "ORCID: 0009-0009-3560-0851"
+  },
+  "pwa": {
+    "install": {
+      "title": "Install Fluctara",
+      "subtitle": "Add to home screen for quick access",
+      "action": "Install"
+    },
+    "offline": {
+      "label": "You're offline",
+      "features_heading": "Available offline",
+      "features": {
+        "panels": "Previously viewed panels",
+        "audio": "Local audio generation (WASM)",
+        "sessions": "Cached session recordings",
+        "protocols": "Static protocol catalogue"
+      },
+      "retry": "Try again"
+    },
+    "update": {
+      "available": "A new version is available",
+      "action": "Update Now"
+    }
+  }
+}

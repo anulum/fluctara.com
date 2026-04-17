@@ -1,0 +1,398 @@
+{
+  "meta": {
+    "language": "pl",
+    "name": "Polski",
+    "direction": "ltr",
+    "version": "2.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Synchronizacja dźwiękowa poziomu świadomości",
+    "ok": "OK",
+    "cancel": "Anuluj",
+    "save": "Zapisz",
+    "delete": "Usuń",
+    "edit": "Edytuj",
+    "close": "Zamknij",
+    "back": "Wstecz",
+    "next": "Dalej",
+    "previous": "Previous",
+    "start": "Start",
+    "stop": "Stop",
+    "pause": "Pause",
+    "resume": "Resume",
+    "reset": "Reset",
+    "loading": "Ładowanie…",
+    "error": "Błąd",
+    "success": "Sukces",
+    "warning": "Warning",
+    "info": "Info",
+    "confirm": "Potwierdź",
+    "search": "Szukaj",
+    "filter": "Filtruj",
+    "sort": "Sortuj",
+    "refresh": "Odśwież",
+    "settings": "Ustawienia",
+    "help": "Help",
+    "about": "About",
+    "profile": "Profil",
+    "language": "Language",
+    "yes": "Yes",
+    "no": "No",
+    "view": "View",
+    "download": "Download",
+    "upload": "Upload",
+    "export": "Export",
+    "import": "Import",
+    "logout": "Wyloguj się",
+    "login": "Zaloguj się",
+    "signup": "Zarejestruj się",
+    "more": "More",
+    "less": "Less",
+    "copy": "Copy",
+    "share": "Share",
+    "retry": "Retry"
+  },
+  "nav": {
+    "home": "Home",
+    "dashboard": "Panel",
+    "sessions": "Sesje",
+    "protocols": "Protokoły",
+    "analytics": "Analityka",
+    "biometrics": "Biometrics",
+    "community": "Społeczność",
+    "research": "Badania",
+    "lazarus": "Lazarus Protocol",
+    "theories": "SCPN Atlas",
+    "body_atlas": "Body Atlas",
+    "settings": "Ustawienia",
+    "profile": "Profile",
+    "login": "Login",
+    "logout": "Logout",
+    "register": "Register"
+  },
+  "session": {
+    "start": "Rozpocznij sesję",
+    "stop": "Zatrzymaj sesję",
+    "pause": "Wstrzymaj",
+    "resume": "Wznów",
+    "duration": "Czas trwania",
+    "protocol": "Protokół",
+    "evs_score": "Wynik EVS",
+    "evs_grade": "Stopień weryfikacji",
+    "baseline": "Linia bazowa",
+    "calibrating": "Kalibracja…",
+    "in_progress": "Sesja w toku",
+    "completed": "Sesja zakończona",
+    "summary": "Podsumowanie sesji",
+    "no_sessions": "Brak sesji"
+  },
+  "evs": {
+    "grade_a": "Doskonały",
+    "grade_b": "Dobry",
+    "grade_c": "Umiarkowany",
+    "grade_d": "Słaby",
+    "grade_f": "Minimalny",
+    "score_label": "EVS",
+    "verification": "Wynik weryfikacji synchronizacji"
+  },
+  "protocol": {
+    "frequency": "Częstotliwość",
+    "duration": "Czas trwania",
+    "description": "Opis",
+    "contraindications": "Przeciwwskazania",
+    "evidence_level": "Poziom dowodów",
+    "category": "Kategoria",
+    "start_protocol": "Rozpocznij ten protokół"
+  },
+  "scpn": {
+    "title": "SCPN — Sentient Consciousness Projection Network",
+    "subtitle": "The 16-Layer Framework of Consciousness",
+    "within": "Within (Individual)",
+    "beyond": "Beyond (Collective)",
+    "layers": {
+      "l1": {
+        "name": "Quantum Substrate",
+        "short": "Quantum",
+        "description": "Microtubule quantum coherence — foundation of consciousness",
+        "domain": "within"
+      },
+      "l2": {
+        "name": "Neural Oscillations",
+        "short": "Neural",
+        "description": "Brainwave patterns (delta, theta, alpha, beta, gamma)",
+        "domain": "within"
+      },
+      "l3": {
+        "name": "Epigenetic Write-Head",
+        "short": "Epigenetic",
+        "description": "Gene expression modulation through consciousness",
+        "domain": "within"
+      },
+      "l4": {
+        "name": "Metabolic Field",
+        "short": "Metabolic",
+        "description": "ATP and energy field distribution",
+        "domain": "within"
+      },
+      "l5": {
+        "name": "Intentional Frame",
+        "short": "Intention",
+        "description": "Goal-directed attention and intention",
+        "domain": "within"
+      },
+      "l6": {
+        "name": "Phenomenal Binding",
+        "short": "Binding",
+        "description": "Conscious binding of sensory qualia",
+        "domain": "within"
+      },
+      "l7": {
+        "name": "Phantom Pharmacology (VIBRANA)",
+        "short": "VIBRANA",
+        "description": "Morphogenetic information transfer field",
+        "domain": "within"
+      },
+      "l8": {
+        "name": "Social Resonance",
+        "short": "Social",
+        "description": "Interpersonal coherence and entrainment",
+        "domain": "beyond"
+      },
+      "l9": {
+        "name": "Archetypal Dynamics",
+        "short": "Archetypal",
+        "description": "Deep pattern structures (Jungian dynamics)",
+        "domain": "beyond"
+      },
+      "l10": {
+        "name": "Temporal Integration",
+        "short": "Temporal",
+        "description": "Past-present-future binding",
+        "domain": "beyond"
+      },
+      "l11": {
+        "name": "Noospheric Field",
+        "short": "Noospheric",
+        "description": "Planetary consciousness field",
+        "domain": "beyond"
+      },
+      "l12": {
+        "name": "Gaian Substrate",
+        "short": "Gaian",
+        "description": "Earth-system resonance (Gaia hypothesis)",
+        "domain": "beyond"
+      },
+      "l13": {
+        "name": "Source Field",
+        "short": "Source",
+        "description": "Non-local quantum correlations",
+        "domain": "beyond"
+      },
+      "l14": {
+        "name": "Transdimensional",
+        "short": "Trans-D",
+        "description": "Higher-dimensional information access",
+        "domain": "beyond"
+      },
+      "l15": {
+        "name": "Consilium",
+        "short": "Consilium",
+        "description": "Meta-cognitive wisdom layer",
+        "domain": "beyond"
+      },
+      "l16": {
+        "name": "Cybernetic Director",
+        "short": "Director",
+        "description": "Strange-loop closure — self-referential consciousness",
+        "domain": "beyond"
+      }
+    },
+    "concepts": {
+      "phi": "Integrated Information (Φ)",
+      "phi_description": "Measure of consciousness integration",
+      "theurgic_mode": "Theurgic Mode",
+      "theurgic_description": "High-coherence state when Φ > 0.95",
+      "vibrana": "VIBRANA Field",
+      "vibrana_description": "Morphogenetic information transfer with 13-fold geometry",
+      "alpha_heal": "Healing Acceleration (α_heal)",
+      "alpha_heal_description": "Factor by which healing is accelerated (up to 1.80×)",
+      "knm_coupling": "K_nm Coupling Matrix",
+      "knm_description": "Inter-layer coupling strengths",
+      "coherence": "Coherence",
+      "coherence_description": "Phase synchronisation between oscillators"
+    },
+    "equations": {
+      "upde": "Unified Phase Dynamics Equation",
+      "phi_integration": "Phi Integration Formula",
+      "vibrana_strength": "VIBRANA Field Strength",
+      "alpha_heal_formula": "Healing Acceleration Formula"
+    }
+  },
+  "lazarus": {
+    "title": "Lazarus Protocol",
+    "subtitle": "Consciousness-Mediated Healing",
+    "start_session": "Start Healing Session",
+    "end_session": "End Session",
+    "targets": {
+      "wound_healing": "Wound Healing",
+      "immune_boost": "Immune Boost",
+      "cellular_regeneration": "Cellular Regeneration",
+      "stress_reduction": "Stress Reduction",
+      "cognitive_enhancement": "Cognitive Enhancement",
+      "emotional_balance": "Emotional Balance",
+      "longevity": "Longevity",
+      "custom": "Custom"
+    },
+    "metrics": {
+      "phi": "Phi (Φ)",
+      "vibrana_strength": "VIBRANA Strength",
+      "healing_progress": "Healing Progress",
+      "alpha_heal": "Healing Factor",
+      "duration": "Duration",
+      "theurgic_time": "Theurgic Time"
+    },
+    "markers": {
+      "telomerase": "Telomerase",
+      "histone_ratio": "Histone Ratio",
+      "demethylation": "Demethylation",
+      "gene_expression": "Gene Expression"
+    }
+  },
+  "atlas": {
+    "title": "SCPN Atlas",
+    "subtitle": "Interactive Knowledge Universe",
+    "explore": "Explore",
+    "tower_view": "Tower View",
+    "graph_view": "Knowledge Graph",
+    "equations_view": "Equation Gallery",
+    "evidence_view": "Evidence Board",
+    "learning_paths": "Learning Paths",
+    "search_placeholder": "Search concepts, equations, theories…",
+    "difficulty": {
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced",
+      "expert": "Expert"
+    },
+    "relation_types": {
+      "derives_from": "Derives from",
+      "proves": "Proves",
+      "predicts": "Predicts",
+      "implements": "Implements",
+      "relates_to": "Relates to",
+      "contradicts": "Contradicts",
+      "extends": "Extends"
+    }
+  },
+  "biometrics": {
+    "title": "Biometrics",
+    "heart_rate": "Tętno",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "eda": "Electrodermal Activity",
+    "coherence": "Coherence Score",
+    "no_device": "Brak podłączonego urządzenia biometrycznego",
+    "connect_device": "Podłącz urządzenie",
+    "devices": {
+      "connect": "Connect Device",
+      "disconnect": "Disconnect",
+      "scanning": "Scanning…",
+      "connected": "Connected",
+      "not_connected": "Not Connected"
+    }
+  },
+  "notifications": {
+    "title": "Powiadomienia",
+    "mark_read": "Oznacz jako przeczytane",
+    "mark_all_read": "Oznacz wszystkie jako przeczytane",
+    "no_notifications": "Brak powiadomień",
+    "session_complete": "Sesja zakończona",
+    "evs_milestone": "Osiągnięto kamień milowy EVS",
+    "device_disconnect": "Urządzenie rozłączone"
+  },
+  "auth": {
+    "email": "E-mail",
+    "password": "Hasło",
+    "forgot_password": "Zapomniałeś hasła?",
+    "reset_password": "Zresetuj hasło",
+    "create_account": "Utwórz konto",
+    "already_have_account": "Masz już konto?",
+    "welcome_back": "Witaj ponownie"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearance": "Appearance",
+    "theme": "Theme",
+    "dark_mode": "Dark Mode",
+    "light_mode": "Light Mode",
+    "language": "Language",
+    "audio": "Audio",
+    "volume": "Volume",
+    "notifications": "Notifications",
+    "privacy": "Privacy",
+    "account": "Account",
+    "membership": "Membership",
+    "data_export": "Export Data"
+  },
+  "errors": {
+    "generic": "Coś poszło nie tak. Spróbuj ponownie.",
+    "network": "Błąd sieci. Sprawdź połączenie.",
+    "unauthorized": "Zaloguj się, aby kontynuować.",
+    "not_found": "Nie znaleziono.",
+    "validation": "Sprawdź wprowadzone dane.",
+    "connection_failed": "Connection failed",
+    "session_expired": "Session expired",
+    "invalid_input": "Invalid input",
+    "server_error": "Server error"
+  },
+  "onboarding": {
+    "welcome": "Witaj w Fluctara",
+    "step_profile": "Utwórz swój profil",
+    "step_goals": "Ustaw swoje cele",
+    "step_baseline": "Kalibracja linii bazowej",
+    "step_first_session": "Twoja pierwsza sesja",
+    "skip": "Pomiń na razie"
+  },
+  "time": {
+    "duration": {
+      "seconds": "{{seconds}} seconds",
+      "minutes": "{{minutes}} minutes {{seconds}} seconds",
+      "hours": "{{hours}} hours {{minutes}} minutes"
+    },
+    "ago": {
+      "just_now": "just now",
+      "seconds": "{{count}} seconds ago",
+      "minutes": "{{count}} minutes ago",
+      "hours": "{{count}} hours ago",
+      "days": "{{count}} days ago"
+    }
+  },
+  "footer": {
+    "copyright": "© 1998–2026 Miroslav Šotek. All rights reserved.",
+    "orcid": "ORCID: 0009-0009-3560-0851"
+  },
+  "pwa": {
+    "install": {
+      "title": "Install Fluctara",
+      "subtitle": "Add to home screen for quick access",
+      "action": "Install"
+    },
+    "offline": {
+      "label": "You're offline",
+      "features_heading": "Available offline",
+      "features": {
+        "panels": "Previously viewed panels",
+        "audio": "Local audio generation (WASM)",
+        "sessions": "Cached session recordings",
+        "protocols": "Static protocol catalogue"
+      },
+      "retry": "Try again"
+    },
+    "update": {
+      "available": "A new version is available",
+      "action": "Update Now"
+    }
+  }
+}
