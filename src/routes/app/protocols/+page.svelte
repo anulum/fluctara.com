@@ -68,6 +68,7 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	<p class="subtitle">Browse and start entrainment protocols</p>
 	<div class="launcher-strip">
 		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
+		<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
 		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
 		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
 		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>

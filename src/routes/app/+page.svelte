@@ -28,6 +28,7 @@
 	const coreStations = [
 		{ href: '/app/player', label: 'Session Runtime', note: 'Launch live entrainment control' },
 		{ href: '/app/protocols', label: 'Protocol Library', note: 'Select and stage protocol families' },
+		{ href: '/app/workflows', label: 'Workflows', note: 'Browse guided session templates and recommendations' },
 		{ href: '/app/favorites', label: 'Favorites', note: 'Save and relaunch your most-used protocols' },
 		{ href: '/app/devices', label: 'Device Matrix', note: 'Attach hardware and signal sources' },
 		{ href: '/app/research', label: 'Research Ops', note: 'Jump into study coordination flows' },

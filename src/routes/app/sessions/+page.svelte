@@ -113,6 +113,7 @@
 			<h2>Sessions</h2>
 			<p class="subtitle">{sessions.length} sessions · {formatDuration(totalDuration())} total{avgEvs() != null ? ` · EVS avg ${(avgEvs() as number).toFixed(1)}` : ''}</p>
 			<div class="quick-links">
+				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
 				<a href="/app/export"><Button variant="secondary" size="sm">Export</Button></a>
 				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
 				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
@@ -134,6 +135,7 @@
 		<div class="header-actions">
 			<Button variant="secondary" size="sm" onclick={refreshSessions} loading={refreshing}>Refresh</Button>
 			<a href="/app/player"><Button variant="primary" size="sm">New Session</Button></a>
+			<a href="/app/workflows"><Button variant="ghost" size="sm">Workflows</Button></a>
 			<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
 			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
 			<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>

@@ -86,6 +86,7 @@
 			<h2>Closed-Loop Dashboard</h2>
 			<p class="subtitle">Real-time biometric feedback adaptation engine</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
 				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
 				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
 				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>

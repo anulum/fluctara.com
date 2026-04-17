@@ -1202,6 +1202,56 @@ export const closedLoopApi = {
 	history: () => api.get<Record<string, unknown>[]>('/api/v1/closedloop/history')
 };
 
+export const workflowsApi = {
+	list: (category?: string, tags?: string[], includeDetails = false) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v2/workflows', {
+				category,
+				tags: tags?.length ? tags.join(',') : undefined,
+				include_details: includeDetails
+			})
+		),
+	categories: () => api.get<Record<string, unknown>>('/api/v2/workflows/categories'),
+	guidanceLevels: () => api.get<Record<string, unknown>>('/api/v2/workflows/guidance-levels'),
+	details: (templateId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/workflows/${templateId}`),
+	recommend: (timeOfDay?: string, availableMinutes = 20, userState?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v2/workflows/recommend', {
+				time_of_day: timeOfDay,
+				available_minutes: availableMinutes,
+				user_state: userState
+			})
+		),
+	startSession: (
+		templateId: string,
+		userId: string,
+		guidanceLevel?: string,
+		customizations?: Record<string, unknown>
+	) =>
+		api.post<Record<string, unknown>>('/api/v2/workflows/session/start', {
+			template_id: templateId,
+			user_id: userId,
+			guidance_level: guidanceLevel,
+			customizations
+		}),
+	sessionState: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/workflows/session/${sessionId}`),
+	advanceSession: (sessionId: string, feedback?: string) =>
+		api.post<Record<string, unknown>>('/api/v2/workflows/session/advance', {
+			session_id: sessionId,
+			feedback
+		}),
+	pauseSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/workflows/session/${sessionId}/pause`),
+	resumeSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/workflows/session/${sessionId}/resume`),
+	endSession: (sessionId: string, reason = 'user_ended') =>
+		api.delete<Record<string, unknown>>(
+			withQuery(`/api/v2/workflows/session/${sessionId}`, { reason })
+		)
+};
+
 export const closedLoopCompatApi = {
 	start: (config: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v2/closedloop/start', config),
