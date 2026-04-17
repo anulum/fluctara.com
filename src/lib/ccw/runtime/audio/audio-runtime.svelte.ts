@@ -15,6 +15,16 @@
 import { audioController } from '$lib/audio/controller';
 import { computePhaseCorrection, type PhaseSyncResult } from './phase-sync';
 import { getBuiltInPlan } from './session-plans';
+import type { SceneBody } from './types';
+
+type SceneBodyType = SceneBody['type'];
+const ALL_SCENE_TYPES: readonly SceneBodyType[] = [
+	'binaural',
+	'isochronic',
+	'solfeggio',
+	'noise',
+	'silence'
+] as const;
 import {
 	fadeGain,
 	complementaryFadeGain
@@ -37,6 +47,13 @@ let position = $state<PlanPosition | null>(null);
 let playing = $state(false);
 let masterVolume = $state(DEFAULT_MASTER_VOLUME);
 let lastPhaseResult = $state<PhaseSyncResult | null>(null);
+let enabledSceneTypes = $state<Record<SceneBodyType, boolean>>({
+	binaural: true,
+	isochronic: true,
+	solfeggio: true,
+	noise: true,
+	silence: true
+});
 
 let startedAt = 0;
 let pausedAt = 0;
@@ -66,30 +83,44 @@ function elapsedMs(): number {
 }
 
 async function renderScene(scene: Scene): Promise<void> {
-	// The low-level controller accepts discrete tone-generation calls;
-	// session-graph layer dispatches based on scene body.
 	const body = scene.body;
+	if (!enabledSceneTypes[body.type]) {
+		// User-disabled scene type — fall through to silence while the
+		// timeline keeps walking forward. The scene still counts toward
+		// elapsed time; only the tone rendering is skipped.
+		audioController.stop();
+		return;
+	}
 	try {
-		if (body.type === 'binaural') {
-			await audioController.playWasmBinaural(
-				body.carrierHz,
-				body.beatHz,
-				body.amplitude,
-				scene.durationMs / 1000
-			);
-		} else if (body.type === 'isochronic') {
-			await audioController.playWasmIsochronic(
-				body.carrierHz,
-				body.pulseHz,
-				body.amplitude,
-				body.dutyCycle,
-				scene.durationMs / 1000
-			);
-		} else if (body.type === 'silence') {
-			audioController.stop();
+		const durationSec = scene.durationMs / 1000;
+		switch (body.type) {
+			case 'binaural':
+				await audioController.playWasmBinaural(
+					body.carrierHz,
+					body.beatHz,
+					body.amplitude,
+					durationSec
+				);
+				return;
+			case 'isochronic':
+				await audioController.playWasmIsochronic(
+					body.carrierHz,
+					body.pulseHz,
+					body.amplitude,
+					body.dutyCycle,
+					durationSec
+				);
+				return;
+			case 'solfeggio':
+				await audioController.playSolfeggio(body.frequencyHz, body.amplitude, durationSec);
+				return;
+			case 'noise':
+				await audioController.playNoise(body.color, body.amplitude, durationSec);
+				return;
+			case 'silence':
+				audioController.stop();
+				return;
 		}
-		// solfeggio + noise currently fall back to controller.stop until
-		// the low-level controller gains direct helpers for them.
 	} catch {
 		/* offline / missing WASM — facade stays in state-machine mode */
 	}
@@ -153,15 +184,11 @@ export const audio = {
 	get position(): PlanPosition | null { return position; },
 	get playing(): boolean { return playing; },
 	get masterVolume(): number { return masterVolume; },
-	get currentScene(): Scene | null {
-		return plan && position ? sceneAt(plan, position) : null;
-	},
-	get nextScene(): Scene | null {
-		return plan && position ? computeNext(plan, position) : null;
-	},
-	get lastPhaseResult(): PhaseSyncResult | null {
-		return lastPhaseResult;
-	},
+	get currentScene(): Scene | null { return plan && position ? sceneAt(plan, position) : null; },
+	get nextScene(): Scene | null { return plan && position ? computeNext(plan, position) : null; },
+	get lastPhaseResult(): PhaseSyncResult | null { return lastPhaseResult; },
+	get enabledSceneTypes(): Readonly<Record<SceneBodyType, boolean>> { return enabledSceneTypes; },
+	get sceneTypes(): ReadonlyArray<SceneBodyType> { return ALL_SCENE_TYPES; },
 
 	async startPlan(source: SessionPlan | string): Promise<SessionPlan> {
 		const next =
@@ -240,6 +267,20 @@ export const audio = {
 	clearPeerFrames(): void {
 		peerFrames.length = 0;
 		lastPhaseResult = null;
+	},
+
+	setSceneTypeEnabled(type: SceneBodyType, enabled: boolean): void {
+		enabledSceneTypes = { ...enabledSceneTypes, [type]: enabled };
+		// Re-render the currently active scene so the toggle takes effect
+		// immediately rather than waiting for the next scene boundary.
+		if (playing && plan && position) {
+			void renderScene(sceneAt(plan, position));
+		}
+	},
+
+	toggleSceneType(type: SceneBodyType): boolean {
+		this.setSceneTypeEnabled(type, !enabledSceneTypes[type]);
+		return enabledSceneTypes[type];
 	},
 
 	getLocalPhaseFrame(participantId: string): PhaseFrame | null {

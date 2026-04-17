@@ -311,6 +311,21 @@
 						</div>
 					</div>
 				{/if}
+				<div class="scene-toggles">
+					<span class="eyebrow">Scene layers (engage / disengage)</span>
+					<div class="toggle-row">
+						{#each sessionAudio.sceneTypes as sceneType}
+							<label class="toggle">
+								<input
+									type="checkbox"
+									checked={sessionAudio.enabledSceneTypes[sceneType]}
+									onchange={() => sessionAudio.toggleSceneType(sceneType)}
+								/>
+								<span>{sceneType}</span>
+							</label>
+						{/each}
+					</div>
+				</div>
 			</div>
 		</Card>
 
@@ -518,5 +533,23 @@
 	}
 	.plan-status div { display: flex; flex-direction: column; gap: 0.2rem; }
 	.plan-status strong { color: var(--text-primary); font-family: monospace; font-size: 0.9rem; }
+	.scene-toggles {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--border);
+	}
+	.toggle-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+	.toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.82rem;
+		color: var(--text-primary);
+		text-transform: capitalize;
+		cursor: pointer;
+	}
+	.toggle input[type='checkbox'] { margin: 0; }
 	@media (max-width: 960px) { .hero, .controls { grid-template-columns: 1fr; flex-direction: column; } }
 </style>

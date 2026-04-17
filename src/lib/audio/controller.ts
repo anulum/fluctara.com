@@ -5,6 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio Controller (WASM + Fetch fallback)
+
+import { fillMonoBuffer, generateNoise, generateSolfeggio, type NoiseColor } from './generators';
+
 let ctx: AudioContext | null = null;
 let source: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
@@ -93,6 +96,35 @@ export const audioController = {
                         left[i] = f32Array[i * 2];
                         right[i] = f32Array[i * 2 + 1];
                 }
+                this._playAudioBuffer(ac, buf);
+        },
+
+        async playSolfeggio(frequency_hz: number, amplitude: number, duration_s: number) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
+
+                const result = generateSolfeggio(ac.sampleRate, frequency_hz, amplitude, duration_s);
+                const buf = ac.createBuffer(1, result.samples.length, ac.sampleRate);
+                fillMonoBuffer(buf, result.samples);
+                this._playAudioBuffer(ac, buf);
+        },
+
+        async playNoise(color: NoiseColor, amplitude: number, duration_s: number) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
+
+                const result = generateNoise(ac.sampleRate, color, amplitude, duration_s);
+                const buf = ac.createBuffer(1, result.samples.length, ac.sampleRate);
+                fillMonoBuffer(buf, result.samples);
+                this._playAudioBuffer(ac, buf);
+        },
+
+        async playBuffer(buf: AudioBuffer) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
                 this._playAudioBuffer(ac, buf);
         },
 

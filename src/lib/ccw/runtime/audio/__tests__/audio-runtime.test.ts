@@ -254,3 +254,46 @@ describe('audio facade — getters default state', () => {
 		expect(audio.masterVolume).toBeCloseTo(0.8, 5);
 	});
 });
+
+describe('audio facade — scene-type engage/disengage', () => {
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+	});
+
+	it('exposes all five canonical scene types', async () => {
+		const audio = await loadFacade();
+		expect(audio.sceneTypes).toEqual(['binaural', 'isochronic', 'solfeggio', 'noise', 'silence']);
+	});
+
+	it('all scene types enabled by default', async () => {
+		const audio = await loadFacade();
+		for (const t of audio.sceneTypes) {
+			expect(audio.enabledSceneTypes[t]).toBe(true);
+		}
+	});
+
+	it('setSceneTypeEnabled flips the flag', async () => {
+		const audio = await loadFacade();
+		audio.setSceneTypeEnabled('noise', false);
+		expect(audio.enabledSceneTypes.noise).toBe(false);
+		audio.setSceneTypeEnabled('noise', true);
+		expect(audio.enabledSceneTypes.noise).toBe(true);
+	});
+
+	it('toggleSceneType flips and returns the new state', async () => {
+		const audio = await loadFacade();
+		const next = audio.toggleSceneType('solfeggio');
+		expect(next).toBe(false);
+		expect(audio.enabledSceneTypes.solfeggio).toBe(false);
+		audio.toggleSceneType('solfeggio');
+		expect(audio.enabledSceneTypes.solfeggio).toBe(true);
+	});
+
+	it('other scene-type flags are unaffected by one toggle', async () => {
+		const audio = await loadFacade();
+		audio.toggleSceneType('binaural');
+		expect(audio.enabledSceneTypes.isochronic).toBe(true);
+		expect(audio.enabledSceneTypes.solfeggio).toBe(true);
+		expect(audio.enabledSceneTypes.noise).toBe(true);
+	});
+});
