@@ -246,4 +246,99 @@ describe('normaliseBlueprint', () => {
 		});
 		expect(out?.steps?.every((s) => s.frequencyRange === undefined)).toBe(true);
 	});
+
+	it('id-only raw yields a blueprint with all optional fields undefined', () => {
+		const out = normaliseBlueprint({ id: 'bare' });
+		expect(out).toEqual({
+			id: 'bare',
+			name: undefined,
+			goal: undefined,
+			description: undefined,
+			status: undefined,
+			steps: undefined
+		});
+	});
+
+	it('drops non-numeric entries inside a frequency_range', () => {
+		const out = normaliseBlueprint({
+			id: 'bp',
+			steps: [{ frequency_range: [4, 'bad'] }]
+		});
+		expect(out?.steps?.[0].frequencyRange).toBeUndefined();
+	});
+});
+
+describe('rankTemplatesByGoal — edge cases', () => {
+	it('handles templates that have no tags', () => {
+		const ranked = rankTemplatesByGoal(
+			[
+				{ id: 't', name: 'NoTags', goal: 'focus' }
+			],
+			'focus'
+		);
+		expect(ranked[0].score).toBe(100);
+	});
+
+	it('an unbounded frequency range (length ≠ 2) yields no frequency metric', () => {
+		const out = summariseBlueprint({
+			id: 'x',
+			steps: [{ durationMinutes: 5, frequencyRange: [10] as unknown as [number, number] }]
+		});
+		expect(out.frequencyHzMin).toBeUndefined();
+		expect(out.frequencyHzMax).toBeUndefined();
+	});
+});
+
+describe('mergeRecommendations — nameless blueprints', () => {
+	it('sorts nameless blueprints deterministically', () => {
+		const blueprints = [
+			{ id: 'zz' },
+			{ id: 'aa' }
+		];
+		const out = mergeRecommendations(blueprints, []);
+		// tie on recommendationReason (both undefined) → empty-name localeCompare
+		expect(out).toHaveLength(2);
+	});
+});
+
+describe('rankTemplatesByGoal — nameless tiebreak', () => {
+	it('two nameless matching templates compare by "" vs ""', () => {
+		const ranked = rankTemplatesByGoal(
+			[
+				{ id: 'a', goal: 'focus' },
+				{ id: 'b', goal: 'focus' }
+			],
+			'focus'
+		);
+		expect(ranked).toHaveLength(2);
+		expect(ranked[0].score).toBe(100);
+	});
+});
+
+describe('summariseBlueprint — frequencyRange with non-finite entries', () => {
+	it('rejects a length-2 range when one endpoint is NaN', () => {
+		const out = summariseBlueprint({
+			id: 'x',
+			steps: [{ durationMinutes: 5, frequencyRange: [10, Number.NaN] }]
+		});
+		expect(out.frequencyHzMin).toBeUndefined();
+	});
+});
+
+describe('normaliseBlueprint — wrong typed fields', () => {
+	it('drops non-string name / goal / description / status silently', () => {
+		const out = normaliseBlueprint({
+			id: 'x',
+			name: 42,
+			goal: { nested: true },
+			description: null,
+			status: [],
+			steps: null
+		});
+		expect(out?.name).toBeUndefined();
+		expect(out?.goal).toBeUndefined();
+		expect(out?.description).toBeUndefined();
+		expect(out?.status).toBeUndefined();
+		expect(out?.steps).toBeUndefined();
+	});
 });

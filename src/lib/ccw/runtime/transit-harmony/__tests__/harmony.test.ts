@@ -186,4 +186,54 @@ describe('normaliseTransit', () => {
 		expect(out.harmony).toBe(0.7);
 		expect(out.tension).toBe(0.3);
 	});
+
+	it('drops wrong-typed id / planet2 / planet / aspect silently', () => {
+		const out = normaliseTransit({
+			id: 42,
+			planet1: 'Sun',
+			planet2: null,
+			planet: {},
+			aspect: [],
+			harmony: 'invalid',
+			tension: null
+		});
+		expect(out.id).toBeUndefined();
+		expect(out.planet2).toBeUndefined();
+		expect(out.planet).toBeUndefined();
+		expect(out.aspect).toBeUndefined();
+		expect(out.harmony).toBeUndefined();
+		expect(out.tension).toBeUndefined();
+	});
+});
+
+describe('classifyTransit — empty-aspect path', () => {
+	it('an empty-string aspect falls back to neutral', () => {
+		// classifyAspect's !aspect guard fires when the transit's
+		// `raw.aspect ?? raw.transitType ?? 'conjunction'` resolves to ''.
+		const out = buildHarmonyDigest([{ planet1: 'Sun', aspect: '' }]);
+		expect(out.total).toBe(1);
+		expect(out.neutralCount).toBe(1);
+	});
+});
+
+describe('normaliseTransit — every ternary false branch hit explicitly', () => {
+	it('wrong-typed strength returns undefined', () => {
+		const out = normaliseTransit({ planet1: 'Sun', strength: 'strong' });
+		expect(out.strength).toBeUndefined();
+	});
+
+	it('explicitly wrong-typed planet2 returns undefined', () => {
+		const out = normaliseTransit({ planet1: 'Sun', planet2: 99 });
+		expect(out.planet2).toBeUndefined();
+	});
+
+	it('transitType fallback: both keys wrong type → undefined', () => {
+		const out = normaliseTransit({ transitType: 42, transit_type: [] });
+		expect(out.transitType).toBeUndefined();
+	});
+
+	it('recommendedProtocol fallback: both keys wrong type → undefined', () => {
+		const out = normaliseTransit({ recommendedProtocol: 42, recommended_protocol: {} });
+		expect(out.recommendedProtocol).toBeUndefined();
+	});
 });
