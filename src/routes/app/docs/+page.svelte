@@ -13,6 +13,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import { workspaceModes } from '$lib/ccw/core/navigation/model';
 	import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
+	import { searchItems } from '$lib/ccw/runtime/library-filter/filter';
+	import type { LibraryItem } from '$lib/ccw/runtime/library-filter/types';
+
+	let searchQuery = $state('');
 
 	const docsLinks = [
 		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
@@ -42,6 +46,43 @@
 		{ href: '/app/vibrana', label: 'VIBRANA', note: 'Sacred geometry resonance' },
 		{ href: '/app/ssgf', label: 'SSGF', note: 'Coupled oscillator simulation' }
 	];
+
+	type UnifiedEntry = LibraryItem & { href: string; group: 'mode' | 'shortcut' | 'docs' };
+
+	const unifiedEntries: UnifiedEntry[] = [
+		...workspaceModes.map((m): UnifiedEntry => ({
+			id: `mode:${m.label}`,
+			href: m.links[0]?.href ?? '/app',
+			name: m.label,
+			description: m.description,
+			category: 'workspace mode',
+			group: 'mode' as const
+		})),
+		...standaloneShortcuts.map((s): UnifiedEntry => ({
+			id: `shortcut:${s.label}`,
+			href: s.href,
+			name: s.label,
+			description: s.description,
+			category: s.group,
+			group: 'shortcut' as const
+		})),
+		...docsLinks.map((l): UnifiedEntry => ({
+			id: `docs:${l.label}`,
+			href: l.href,
+			name: l.label,
+			description: l.note,
+			category: 'docs launcher',
+			group: 'docs' as const
+		}))
+	];
+
+	let searchResults = $derived.by(() => {
+		const q = searchQuery.trim();
+		if (q.length === 0) return [];
+		return searchItems(unifiedEntries, q)
+			.slice(0, 20)
+			.map((s) => s.item as UnifiedEntry);
+	});
 </script>
 
 <svelte:head>
@@ -80,6 +121,35 @@
 			<a href="/app"><Button variant="primary">Open workspace</Button></a>
 			<a href="/app/settings"><Button variant="secondary">Open settings</Button></a>
 		</div>
+	</section>
+
+	<section class="block">
+		<input
+			class="docs-search"
+			type="search"
+			placeholder="Search workspace modes, shortcuts, and docs launchers…"
+			bind:value={searchQuery}
+		/>
+		{#if searchQuery.trim().length > 0}
+			<div class="section-head">
+				<h2>Search results ({searchResults.length})</h2>
+			</div>
+			{#if searchResults.length === 0}
+				<Card><div class="empty">No matches for "{searchQuery}".</div></Card>
+			{:else}
+				<div class="docs-grid">
+					{#each searchResults as entry}
+						<a href={entry.href} class="docs-card">
+							<div class="result-head">
+								<strong>{entry.name}</strong>
+								<Badge>{entry.group}</Badge>
+							</div>
+							{#if entry.description}<span>{entry.description}</span>{/if}
+						</a>
+					{/each}
+				</div>
+			{/if}
+		{/if}
 	</section>
 
 	<section class="block">
@@ -197,6 +267,18 @@
 		flex-direction: column;
 		gap: 0.25rem;
 	}
+	.docs-search {
+		width: 100%;
+		padding: 0.5rem 0.85rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--bg-card);
+		color: var(--text-primary);
+		font-size: 0.9rem;
+	}
+	.docs-search:focus { outline: 2px solid var(--accent-cyan); outline-offset: 1px; }
+	.result-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+	.empty { padding: 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	@media (max-width: 768px) {
 		.hero, .section-head { flex-direction: column; align-items: flex-start; }
 	}
