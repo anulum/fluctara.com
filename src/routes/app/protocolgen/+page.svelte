@@ -16,6 +16,15 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		mergeRecommendations,
+		normaliseBlueprint,
+		rankTemplatesByGoal
+	} from '$lib/ccw/runtime/protocol-planner/planner';
+	import type {
+		ProtocolRecommendation,
+		ProtocolTemplate
+	} from '$lib/ccw/runtime/protocol-planner/types';
 
 	let goals = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
@@ -83,6 +92,59 @@
 			addToast('Blueprint loaded', 'success');
 		} catch { addToast('Blueprint unavailable', 'error'); }
 	}
+
+	function toTemplate(raw: Record<string, unknown>): ProtocolTemplate | null {
+		const id = typeof raw.id === 'string'
+			? raw.id
+			: typeof raw.template_id === 'string'
+				? raw.template_id
+				: null;
+		if (!id) return null;
+		return {
+			id,
+			name: typeof raw.name === 'string' ? raw.name : undefined,
+			goal: typeof raw.goal === 'string' ? raw.goal : undefined,
+			description: typeof raw.description === 'string' ? raw.description : undefined,
+			tags: Array.isArray(raw.tags) ? (raw.tags.filter((t) => typeof t === 'string') as string[]) : undefined
+		};
+	}
+
+	function toRecommendation(raw: Record<string, unknown>): ProtocolRecommendation | null {
+		const id = typeof raw.id === 'string'
+			? raw.id
+			: typeof raw.recommendation_id === 'string'
+				? raw.recommendation_id
+				: typeof raw.protocol_id === 'string'
+					? raw.protocol_id
+					: null;
+		if (!id) return null;
+		const target = typeof raw.blueprint_id === 'string'
+			? raw.blueprint_id
+			: typeof raw.targetBlueprintId === 'string'
+				? raw.targetBlueprintId
+				: undefined;
+		return {
+			id,
+			name: typeof raw.name === 'string' ? raw.name : undefined,
+			reason: typeof raw.reason === 'string' ? raw.reason : typeof raw.description === 'string' ? raw.description : undefined,
+			targetBlueprintId: target
+		};
+	}
+
+	let rankedTemplates = $derived.by(() => {
+		const clean = templates.map(toTemplate).filter((t): t is ProtocolTemplate => t !== null);
+		return rankTemplatesByGoal(clean, selectedGoal);
+	});
+
+	let annotatedBlueprints = $derived.by(() => {
+		const bp = blueprints
+			.map((b) => normaliseBlueprint(b))
+			.filter((b): b is NonNullable<ReturnType<typeof normaliseBlueprint>> => b !== null);
+		const recs = recommendations
+			.map(toRecommendation)
+			.filter((r): r is ProtocolRecommendation => r !== null);
+		return mergeRecommendations(bp, recs);
+	});
 </script>
 
 <svelte:head><title>Protocol Generator — Fluctara</title></svelte:head>
@@ -147,16 +209,42 @@
 		{/if}
 
 		<div class="grid-2">
-			<!-- Blueprints -->
+			<!-- Annotated blueprints -->
 			<section>
-				<h3>Blueprints ({blueprints.length})</h3>
-				{#if blueprints.length > 0}
-					{#each blueprints as bp}
+				<h3>Blueprints ({annotatedBlueprints.length})</h3>
+				{#if annotatedBlueprints.length > 0}
+					{#each annotatedBlueprints as bp}
 						<Card hover>
-							<button class="bp-card" onclick={() => viewBlueprint(String(bp.blueprint_id ?? bp.id))}>
-								<strong>{bp.name ?? bp.blueprint_id ?? '—'}</strong>
+							<button class="bp-card" onclick={() => viewBlueprint(bp.id)}>
+								<div class="bp-head">
+									<strong>{bp.name ?? bp.id}</strong>
+									<Badge variant={bp.status === 'ready' ? 'success' : 'info'}>{bp.status ?? 'draft'}</Badge>
+								</div>
 								<p class="meta">{bp.goal ?? bp.description ?? ''}</p>
-								<Badge variant={bp.status === 'ready' ? 'success' : 'info'}>{String(bp.status ?? 'draft')}</Badge>
+								{#if bp.summary}
+									<div class="bp-stats">
+										<span>{bp.summary.stepCount} step{bp.summary.stepCount === 1 ? '' : 's'}</span>
+										{#if bp.summary.totalMinutes > 0}
+											<span>· {bp.summary.totalMinutes.toFixed(0)} min</span>
+										{/if}
+										{#if bp.summary.frequencyHzMin !== undefined && bp.summary.frequencyHzMax !== undefined}
+											{#if bp.summary.frequencyHzMin === bp.summary.frequencyHzMax}
+												<span>· {bp.summary.frequencyHzMin.toFixed(1)} Hz</span>
+											{:else}
+												<span>· {bp.summary.frequencyHzMin.toFixed(1)}–{bp.summary.frequencyHzMax.toFixed(1)} Hz</span>
+											{/if}
+										{/if}
+										{#if bp.summary.warnings.length > 0}
+											<span class="warn-chip">⚠ {bp.summary.warnings.length} warning{bp.summary.warnings.length === 1 ? '' : 's'}</span>
+										{/if}
+									</div>
+								{/if}
+								{#if bp.recommendationReason}
+									<div class="rec-flag">
+										<Badge variant="success">recommended</Badge>
+										<span class="rec-reason">{bp.recommendationReason}</span>
+									</div>
+								{/if}
 							</button>
 						</Card>
 					{/each}
@@ -165,30 +253,30 @@
 				{/if}
 			</section>
 
-			<!-- Templates + Recommendations -->
+			<!-- Ranked templates -->
 			<section>
-				{#if recommendations.length > 0}
-					<h3>Recommendations</h3>
-					{#each recommendations.slice(0, 5) as rec}
+				<h3>Template match for "{selectedGoal || 'no goal'}"</h3>
+				{#if rankedTemplates.length > 0}
+					{#each rankedTemplates as ranking}
 						<Card>
-							<div class="rec-card">
-								<strong>{rec.protocol_id ?? rec.name ?? 'Recommendation'}</strong>
-								<p class="meta">{rec.reason ?? rec.description ?? ''}</p>
+							<div class="rank-card">
+								<div class="rank-head">
+									<strong>{ranking.template.name ?? ranking.template.id}</strong>
+									<span class="rank-score">{ranking.score.toFixed(0)}%</span>
+								</div>
+								<p class="meta">{ranking.template.description ?? ranking.template.goal ?? ''}</p>
+								{#if ranking.matchedTokens.length > 0}
+									<div class="token-row">
+										{#each ranking.matchedTokens as token}
+											<span class="token-chip">{token}</span>
+										{/each}
+									</div>
+								{/if}
 							</div>
 						</Card>
 					{/each}
-				{/if}
-
-				{#if templates.length > 0}
-					<h3 class="mt">Templates</h3>
-					{#each templates as tpl}
-						<Card>
-							<div class="rec-card">
-								<strong>{tpl.name ?? tpl.template_id ?? '—'}</strong>
-								<p class="meta">{tpl.description ?? ''}</p>
-							</div>
-						</Card>
-					{/each}
+				{:else}
+					<p class="empty">No templates.</p>
 				{/if}
 			</section>
 		</div>
@@ -210,8 +298,16 @@
 	.gen-row label { font-size: 0.8125rem; color: var(--text-secondary); }
 	.gen-row select { flex: 1; padding: 0.375rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; text-transform: capitalize; }
 	.bp-card { padding: 0.75rem; width: 100%; text-align: left; background: none; border: none; cursor: pointer; font: inherit; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.375rem; }
-	.rec-card { padding: 0.75rem; }
-	.rec-card strong { font-size: 0.875rem; text-transform: capitalize; }
+	.bp-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+	.bp-stats { display: flex; gap: 0.3rem; flex-wrap: wrap; font-size: 0.72rem; color: var(--text-muted); font-family: monospace; }
+	.warn-chip { color: #fcd34d; }
+	.rec-flag { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+	.rec-reason { font-size: 0.76rem; color: var(--text-secondary); font-style: italic; }
+	.rank-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.3rem; }
+	.rank-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+	.rank-score { font-family: monospace; font-weight: 700; color: var(--accent-cyan); font-size: 0.8rem; }
+	.token-row { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-top: 0.25rem; }
+	.token-chip { font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 999px; background: rgba(6, 182, 212, 0.15); color: #67e8f9; font-family: monospace; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0.125rem 0 0; }
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; padding: 0.125rem 0; }
 	.kv-key { color: var(--text-muted); }
