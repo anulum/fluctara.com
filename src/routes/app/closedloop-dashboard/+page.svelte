@@ -15,6 +15,11 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		simulateRules,
+		validateRules
+	} from '$lib/ccw/runtime/closed-loop/controller';
+	import type { LintSeverity } from '$lib/ccw/runtime/closed-loop/types';
 
 	let status = $state<Record<string, unknown> | null>(null);
 	let startResult = $state<Record<string, unknown> | null>(null);
@@ -75,6 +80,33 @@
 		if (!status) return false;
 		return status.active === true || status.state === 'running';
 	});
+
+	const SIMULATION_DEFAULTS: Record<string, number> = {
+		hrv_rmssd: 35,
+		eeg_alpha: 0.55,
+		eeg_theta: 0.3,
+		coherence: 0.65,
+		stress: 0.4,
+		heart_rate: 72
+	};
+
+	let simulationSnapshot = $state<Record<string, number>>({ ...SIMULATION_DEFAULTS });
+
+	let lints = $derived(
+		validateRules(rules, ['hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress', 'heart_rate'])
+	);
+	let simulation = $derived(simulateRules(rules, simulationSnapshot));
+
+	const LINT_VARIANT: Record<LintSeverity, 'info' | 'warning' | 'danger'> = {
+		info: 'info',
+		warn: 'warning',
+		error: 'danger'
+	};
+
+	function updateSnapshot(metric: string, value: string) {
+		const parsed = Number(value);
+		if (Number.isFinite(parsed)) simulationSnapshot[metric] = parsed;
+	}
 </script>
 
 <svelte:head><title>Closed-Loop Dashboard — Fluctara</title></svelte:head>
@@ -141,6 +173,64 @@
 			</Card>
 		</section>
 
+		<!-- Rule linter -->
+		{#if lints.length > 0}
+			<section>
+				<h3>Rule Linter</h3>
+				<Card>
+					<ul class="lint-list">
+						{#each lints as l}
+							<li>
+								<Badge variant={LINT_VARIANT[l.severity]}>{l.severity}</Badge>
+								<span class="lint-msg">{l.message}</span>
+							</li>
+						{/each}
+					</ul>
+				</Card>
+			</section>
+		{/if}
+
+		<!-- Simulation -->
+		<section>
+			<h3>Simulation</h3>
+			<Card>
+				<div class="sim-panel">
+					<div class="sim-inputs">
+						{#each Object.keys(SIMULATION_DEFAULTS) as metric}
+							<label class="sim-field">
+								<span>{metric.replace(/_/g, ' ')}</span>
+								<input
+									type="number"
+									step="0.01"
+									value={simulationSnapshot[metric]}
+									oninput={(e) => updateSnapshot(metric, (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</label>
+						{/each}
+					</div>
+					<div class="sim-results">
+						<p class="sim-label">Resolved actions</p>
+						{#if Object.keys(simulation.resolvedActions).length === 0}
+							<p class="empty">No rules fire for the current snapshot.</p>
+						{:else}
+							<ul class="sim-result-list">
+								{#each Object.entries(simulation.resolvedActions) as [metric, action]}
+									<li>
+										<strong class="sim-metric">{metric.replace(/_/g, ' ')}</strong>
+										<span class="sim-arrow">→</span>
+										<Badge variant="info">{action}</Badge>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if simulation.uncovered.length > 0}
+							<p class="sim-uncovered">Uncovered metrics: {simulation.uncovered.join(', ').replace(/_/g, ' ')}</p>
+						{/if}
+					</div>
+				</div>
+			</Card>
+		</section>
+
 		<!-- Status -->
 		{#if status}
 			<section>
@@ -200,6 +290,23 @@
 	}
 	.remove-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.125rem; padding: 0 0.25rem; }
 	.remove-btn:hover { color: var(--accent-red); }
+
+	.lint-list { list-style: none; padding: 0.75rem 1rem; margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+	.lint-list li { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8125rem; }
+	.lint-msg { color: var(--text-secondary); }
+
+	.sim-panel { padding: 1rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+	.sim-inputs { display: flex; flex-direction: column; gap: 0.4rem; }
+	.sim-field { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; text-transform: capitalize; color: var(--text-secondary); align-items: center; }
+	.sim-field input { width: 90px; padding: 0.25rem 0.45rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-family: monospace; font-size: 0.8rem; }
+	.sim-results { display: flex; flex-direction: column; gap: 0.5rem; }
+	.sim-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0; }
+	.sim-result-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+	.sim-result-list li { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
+	.sim-metric { text-transform: capitalize; flex: 1; }
+	.sim-arrow { color: var(--text-muted); font-family: monospace; }
+	.sim-uncovered { font-size: 0.72rem; color: var(--text-muted); font-style: italic; margin: 0.4rem 0 0 0; text-transform: capitalize; }
+	.empty { color: var(--text-muted); font-size: 0.8125rem; padding: 0.5rem 0; }
 
 	.status-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
