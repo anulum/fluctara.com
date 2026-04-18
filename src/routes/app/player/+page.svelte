@@ -13,6 +13,7 @@
 	import type { Protocol } from '$lib/types/api';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { audioController } from '$lib/audio/controller';
+	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { RecordingSample, SessionRecording } from '$lib/types/api';
@@ -638,6 +639,28 @@
 				<span>·</span>
 				<span>Binaural beat</span>
 			</div>
+
+			<!-- Scene-layer engage / disengage -->
+			<Card>
+				<div class="scene-toggles">
+					<div class="scene-toggles-head">
+						<span class="scene-toggles-label">Scene layers</span>
+						<span class="scene-toggles-hint">engage / disengage per layer</span>
+					</div>
+					<div class="scene-toggle-row">
+						{#each sessionAudio.sceneTypes as sceneType}
+							<label class="scene-toggle">
+								<input
+									type="checkbox"
+									checked={sessionAudio.enabledSceneTypes[sceneType]}
+									onchange={() => sessionAudio.toggleSceneType(sceneType)}
+								/>
+								<span>{sceneType}</span>
+							</label>
+						{/each}
+					</div>
+				</div>
+			</Card>
 		</div>
 
 	{:else if pbState === 'stopped'}
@@ -774,6 +797,13 @@
 	.extra-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
 	.extra-header { display: flex; justify-content: space-between; align-items: center; }
 	.extra-label { font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+	.scene-toggles { padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.45rem; }
+	.scene-toggles-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+	.scene-toggles-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
+	.scene-toggles-hint { font-size: 0.65rem; color: var(--text-muted); font-style: italic; }
+	.scene-toggle-row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+	.scene-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; cursor: pointer; text-transform: capitalize; color: var(--text-primary); }
+	.scene-toggle input[type="checkbox"] { accent-color: var(--accent-cyan); }
 	.toggle-row { display: flex; align-items: center; gap: 0.375rem; cursor: pointer; }
 	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
 	.toggle-text { font-size: 0.75rem; color: var(--text-secondary); }

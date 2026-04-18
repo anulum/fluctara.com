@@ -1,0 +1,41 @@
+{
+  "generated_at": "2026-04-18T22:15:00Z",
+  "host": "local (AMD Ryzen, Node 22, Linux 6.17, Vitest 4.1.2 v8)",
+  "sample_rate_hz": 44100,
+  "amplitude": 0.6,
+  "suites": [
+    {
+      "name": "audio / solfeggio generator",
+      "benchmarks": [
+        { "name": "generateSolfeggio 528 Hz, 1 s block", "hz": 649.79, "mean_ms": 1.5390, "p99_ms": 8.1839, "rme_pct": 13.22, "samples": 328 },
+        { "name": "generateSolfeggio 528 Hz, 10 s block", "hz": 75.03, "mean_ms": 13.3276, "p99_ms": 25.4959, "rme_pct": 7.70, "samples": 38 }
+      ]
+    },
+    {
+      "name": "audio / noise generator — white",
+      "benchmarks": [
+        { "name": "generateNoise white, 1 s block", "hz": 577.22, "mean_ms": 1.7324, "p99_ms": 11.0575, "rme_pct": 13.07, "samples": 289 }
+      ]
+    },
+    {
+      "name": "audio / noise generator — pink (Paul Kellett 5-pole)",
+      "benchmarks": [
+        { "name": "generateNoise pink, 1 s block", "hz": 488.46, "mean_ms": 2.0472, "p99_ms": 8.1926, "rme_pct": 10.36, "samples": 247 },
+        { "name": "generateNoise pink, 10 s block", "hz": 54.10, "mean_ms": 18.4852, "p99_ms": 49.7300, "rme_pct": 14.55, "samples": 28 }
+      ]
+    },
+    {
+      "name": "audio / noise generator — brown",
+      "benchmarks": [
+        { "name": "generateNoise brown, 1 s block", "hz": 846.86, "mean_ms": 1.1808, "p99_ms": 3.8582, "rme_pct": 5.51, "samples": 424 }
+      ]
+    }
+  ],
+  "observations": [
+    "At 44.1 kHz, the pure-TS sample generators produce 1 second of audio in 1.18-2.05 ms mean wall time — roughly 500-850x faster than real-time.",
+    "10-second blocks scale linearly (~9x the 1-second cost), confirming no hidden per-call allocation overhead beyond the backing Float32Array.",
+    "Paul Kellett's 5-pole pink filter costs ~2 ms/s — about 18% slower than white noise, 73% slower than brown's first-order integrator.",
+    "The WASM generator path is expected to beat these numbers but needs a browser + WASM-init harness to measure end-to-end (node + vitest cannot load the .wasm binary from a static asset path without that shim). The pure-TS numbers here are the baseline the WASM route has to beat after FFI overhead, not the ceiling.",
+    "For the typical session-render call (≤ 1 s per scene body), TS generation is already an order of magnitude below the audio subsystem's natural buffering jitter — the bottleneck is Web Audio buffer scheduling, not sample synthesis."
+  ]
+}
