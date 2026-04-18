@@ -104,8 +104,23 @@ export const audioController = {
                 if (ac.state === 'suspended') await ac.resume();
                 await applyOutputDevice(ac);
 
+                // Prefer the Rust/WASM path when the engine is initialised; fall
+                // back to the pure-TS generator so tests + WASM-less environments
+                // keep working without branching at the call site.
+                await this.initWasm().catch(() => {});
+                const numSamples = Math.floor(ac.sampleRate * duration_s);
+                const buf = ac.createBuffer(1, numSamples, ac.sampleRate);
+                if (wasmEngine && typeof wasmEngine.generate_solfeggio === 'function') {
+                        try {
+                                const f32 = wasmEngine.generate_solfeggio(frequency_hz, amplitude, numSamples);
+                                buf.getChannelData(0).set(f32);
+                                this._playAudioBuffer(ac, buf);
+                                return;
+                        } catch (e) {
+                                console.warn('[Fluctara] WASM solfeggio failed, falling back to TS.', e);
+                        }
+                }
                 const result = generateSolfeggio(ac.sampleRate, frequency_hz, amplitude, duration_s);
-                const buf = ac.createBuffer(1, result.samples.length, ac.sampleRate);
                 fillMonoBuffer(buf, result.samples);
                 this._playAudioBuffer(ac, buf);
         },
@@ -115,8 +130,20 @@ export const audioController = {
                 if (ac.state === 'suspended') await ac.resume();
                 await applyOutputDevice(ac);
 
+                await this.initWasm().catch(() => {});
+                const numSamples = Math.floor(ac.sampleRate * duration_s);
+                const buf = ac.createBuffer(1, numSamples, ac.sampleRate);
+                if (wasmEngine && typeof wasmEngine.generate_noise === 'function') {
+                        try {
+                                const f32 = wasmEngine.generate_noise(color, amplitude, numSamples);
+                                buf.getChannelData(0).set(f32);
+                                this._playAudioBuffer(ac, buf);
+                                return;
+                        } catch (e) {
+                                console.warn('[Fluctara] WASM noise failed, falling back to TS.', e);
+                        }
+                }
                 const result = generateNoise(ac.sampleRate, color, amplitude, duration_s);
-                const buf = ac.createBuffer(1, result.samples.length, ac.sampleRate);
                 fillMonoBuffer(buf, result.samples);
                 this._playAudioBuffer(ac, buf);
         },
