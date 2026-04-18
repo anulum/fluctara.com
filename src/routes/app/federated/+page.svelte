@@ -16,11 +16,22 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		convergenceMetric,
+		fedAvg,
+		privacyBudget
+	} from '$lib/ccw/runtime/fed-learning/consensus';
+	import type {
+		ClientUpdate,
+		ConsensusWeights
+	} from '$lib/ccw/runtime/fed-learning/types';
 
 	let status = $state<any>(null);
 	let loading = $state(true);
 	let syncing = $state(false);
 	let result = $state<any>(null);
+	let pendingUpdates = $state<ClientUpdate[]>([]);
+	let previousPreview = $state<ConsensusWeights | null>(null);
 	const relatedStations = [
 		{ href: '/app/research-collab', label: 'Research Collab' },
 		{ href: '/app/community', label: 'Community' },
@@ -72,6 +83,13 @@
 				return;
 			}
 
+			pendingUpdates = updates.map((u) => ({
+				protocol_id: u.protocol_id,
+				parameters: u.parameters,
+				weight: u.evs_score
+			}));
+			previousPreview = localPreview;
+
 			result = await federatedApi.aggregate(updates, 1.0);
 			addToast(`Aggregated ${updates.length} live sessions`, 'success');
 		} catch {
@@ -80,6 +98,12 @@
 			syncing = false;
 		}
 	}
+
+	let localPreview = $derived.by(() => (pendingUpdates.length > 0 ? fedAvg(pendingUpdates) : null));
+	let dpBudget = $derived(privacyBudget(1.0, 1.0, 1));
+	let convergence = $derived.by(() =>
+		localPreview && previousPreview ? convergenceMetric(previousPreview, localPreview) : null
+	);
 </script>
 
 <svelte:head><title>Global Evolution — Fluctara</title></svelte:head>
@@ -129,6 +153,38 @@
 			</div>
 
 			<div class="details-panel">
+				{#if localPreview}
+					<Card>
+						<div class="panel">
+							<h3>Local Preview (before submission)</h3>
+							<div class="preview-box">
+								<div class="preview-meta">
+									<span>Participants: <strong>{localPreview.participants}</strong></span>
+									<span>Total weight: <strong>{localPreview.totalWeight.toFixed(2)}</strong></span>
+								</div>
+								<div class="param-list">
+									{#each Object.entries(localPreview.parameters) as [key, val]}
+										<div class="param-row">
+											<span class="p-key">{key}</span>
+											<span class="p-val">{val.toFixed(4)}</span>
+										</div>
+									{/each}
+								</div>
+							</div>
+							<div class="dp-box">
+								<span class="dp-label">Laplacian noise preview</span>
+								<span class="dp-val">b = {dpBudget.noiseScale.toFixed(3)} · ε = {dpBudget.epsilon.toFixed(2)}</span>
+							</div>
+							{#if convergence}
+								<div class="conv-box">
+									<span class="conv-label">Convergence since last round</span>
+									<span class="conv-val">L2 = {convergence.l2Distance.toFixed(4)} · max Δ = {convergence.maxDelta.toFixed(4)}</span>
+								</div>
+							{/if}
+						</div>
+					</Card>
+				{/if}
+
 				<Card>
 					<div class="panel">
 						<h3>Global Protocol State</h3>
@@ -183,6 +239,13 @@
 	.p-key { color: var(--text-secondary); }
 	.p-val { font-family: monospace; font-weight: 600; color: var(--accent-purple); }
 
+	.preview-box { background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
+	.preview-meta { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-secondary); }
+	.preview-meta strong { color: var(--accent-purple); font-family: monospace; }
+	.dp-box, .conv-box { display: flex; justify-content: space-between; font-size: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); }
+	.dp-label, .conv-label { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.65rem; }
+	.dp-val, .conv-val { font-family: monospace; color: var(--accent-cyan); }
+	.details-panel { display: flex; flex-direction: column; gap: 1rem; }
 	.dp-notice { font-size: 0.6875rem; color: var(--text-muted); font-style: italic; margin: 0; }
 	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 2rem 0; }
 	.center { display: flex; justify-content: center; padding: 4rem; }
