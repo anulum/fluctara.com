@@ -15,6 +15,11 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		computeCompleteness,
+		recommendedActions,
+		summariseConsent
+	} from '$lib/ccw/runtime/profile-completeness/score';
 
 	let profileSections = $state<Record<string, unknown>[]>([]);
 let adaptiveProfile = $state<Record<string, unknown> | null>(null);
@@ -50,6 +55,16 @@ const relatedSurfaces = [
 		]);
 		loading = false;
 	});
+
+	let completenessInput = $derived.by(() => {
+		const merged: Record<string, unknown> = { ...(adaptiveProfile ?? {}) };
+		if (auth.user?.email) merged.email = auth.user.email;
+		if (auth.user?.display_name) merged.display_name = auth.user.display_name;
+		return merged;
+	});
+	let scorecard = $derived(computeCompleteness(completenessInput));
+	let consentSummary = $derived(summariseConsent(privacyConsent));
+	let actions = $derived(recommendedActions(scorecard, consentSummary));
 </script>
 
 <svelte:head>
@@ -115,6 +130,67 @@ const relatedSurfaces = [
 		</section>
 
 		<section class="block">
+			<h2>Profile completeness</h2>
+			<Card>
+				<div class="completeness">
+					<div class="completeness-head">
+						<strong>{scorecard.completenessPct.toFixed(0)}%</strong>
+						<span class="completeness-meta">{scorecard.filledFields} / {scorecard.totalFields} fields filled</span>
+					</div>
+					<div class="completeness-bar">
+						<div class="completeness-fill" style:width="{scorecard.completenessPct}%"></div>
+					</div>
+					{#if scorecard.missingRequired.length > 0}
+						<p class="completeness-note">Missing required: {scorecard.missingRequired.join(', ').replace(/_/g, ' ')}</p>
+					{:else}
+						<p class="completeness-note ok">Every required field is complete.</p>
+					{/if}
+				</div>
+			</Card>
+		</section>
+
+		<section class="block">
+			<h2>Consent overview</h2>
+			<Card>
+				<div class="consent-panel">
+					<div class="consent-head">
+						<Badge variant="success">{consentSummary.granted} granted</Badge>
+						<Badge variant="warning">{consentSummary.pending} pending</Badge>
+						<Badge variant="danger">{consentSummary.denied} denied</Badge>
+					</div>
+					{#if consentSummary.entries.length > 0}
+						<ul class="consent-list">
+							{#each consentSummary.entries as entry}
+								<li>
+									<strong>{entry.category.replace(/_/g, ' ')}</strong>
+									<Badge variant={entry.state === 'granted' ? 'success' : entry.state === 'denied' ? 'danger' : 'warning'}>{entry.state}</Badge>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="muted">No consent records yet.</p>
+					{/if}
+					{#if consentSummary.missingCritical.length > 0}
+						<p class="consent-warn">Missing critical: {consentSummary.missingCritical.join(', ').replace(/_/g, ' ')}</p>
+					{/if}
+				</div>
+			</Card>
+		</section>
+
+		{#if actions.length > 0}
+			<section class="block">
+				<h2>Recommended actions</h2>
+				<Card>
+					<ol class="action-list">
+						{#each actions as action}
+							<li>{action}</li>
+						{/each}
+					</ol>
+				</Card>
+			</section>
+		{/if}
+
+		<section class="block">
 			<h2>Profile payload</h2>
 			<Card>
 				<div class="payload">
@@ -167,6 +243,20 @@ const relatedSurfaces = [
 	dt { color: var(--text-muted); }
 	dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
+	.completeness { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.completeness-head { display: flex; align-items: baseline; gap: 0.8rem; }
+	.completeness-head strong { font-size: 2rem; font-family: monospace; color: var(--accent-cyan); }
+	.completeness-meta { font-size: 0.78rem; color: var(--text-muted); }
+	.completeness-bar { height: 8px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+	.completeness-fill { height: 100%; background: var(--accent-green); transition: width 0.3s ease-out; }
+	.completeness-note { font-size: 0.8rem; color: var(--text-secondary); margin: 0.25rem 0 0 0; }
+	.completeness-note.ok { color: #86efac; }
+	.consent-panel { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; }
+	.consent-head { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+	.consent-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+	.consent-list li { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.82rem; text-transform: capitalize; }
+	.consent-warn { font-size: 0.75rem; color: #fcd34d; margin: 0.25rem 0 0 0; text-transform: capitalize; }
+	.action-list { margin: 0; padding: 1rem 1.25rem 1rem 2.4rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.82rem; color: var(--text-secondary); }
 	.payload { padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
 	.row { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.82rem; }
 	.row span:last-child { color: var(--text-secondary); text-align: right; overflow-wrap: anywhere; }
