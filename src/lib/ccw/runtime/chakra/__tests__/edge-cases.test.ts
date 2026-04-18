@@ -97,3 +97,40 @@ describe('chakra facade — getters after transitions', () => {
 		expect(chakra.elapsedSec).toBe(0);
 	});
 });
+
+describe('chakra facade — duration-complete auto-stop', () => {
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+	});
+
+	afterEach(async () => {
+		const chakra = await loadFacade();
+		chakra.stop();
+	});
+
+	it(
+		'auto-stops once elapsedSec reaches durationSec via tick',
+		async () => {
+			const chakra = await loadFacade();
+			// 30-s floor on duration is enforced by the facade; the tick loop
+			// runs every 250 ms. We rely on the real-time progression:
+			// advance real time past 30 s would be too slow for a unit test,
+			// so instead we patch `performance.now()` to race through the
+			// elapsed time while the tick callback runs on its usual cadence.
+			const perfNow = performance.now.bind(performance);
+			const base = perfNow();
+			// Simulate the start call at t=0 and let tick see t+31 s.
+			chakra.start('muladhara', 30);
+			performance.now = () => base + 31_000;
+			try {
+				// Wait a few ticks so the internal setInterval has a chance
+				// to sample the patched clock.
+				await new Promise((r) => setTimeout(r, 600));
+				expect(chakra.playing).toBe(false);
+			} finally {
+				performance.now = perfNow;
+			}
+		},
+		20_000
+	);
+});

@@ -121,3 +121,45 @@ describe('breath facade — input clamps', () => {
 		breath.stop();
 	});
 });
+
+describe('breath facade — degenerate pattern guard', () => {
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+	});
+
+	afterEach(async () => {
+		const breath = await loadFacade();
+		breath.stop();
+	});
+
+	it('startByPatternId uses option defaults when omitted', async () => {
+		const breath = await loadFacade();
+		breath.startByPatternId('coherence');
+		expect(breath.sessionDurationSec).toBe(360);
+		expect(breath.audioCuesEnabled).toBe(true);
+		expect(breath.hapticCuesEnabled).toBe(false);
+		breath.stop();
+	});
+
+	it('tick short-circuits when breathPositionAt returns null (zero-duration pattern)', async () => {
+		const breath = await loadFacade();
+		breath.start({
+			pattern: {
+				id: 'null-pattern',
+				name: 'null',
+				description: '',
+				inhale: 0,
+				holdIn: 0,
+				exhale: 0,
+				holdOut: 0,
+				benefits: [],
+				targetUse: []
+			},
+			durationSec: 30,
+			audioCuesEnabled: false,
+			hapticCuesEnabled: false
+		});
+		await new Promise((r) => setTimeout(r, 120));
+		expect(breath.position).toBeNull();
+	});
+});

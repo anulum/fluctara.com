@@ -172,3 +172,59 @@ describe('crossmodal facade — pulse subscription', () => {
 		expect(listener).not.toHaveBeenCalled();
 	});
 });
+
+describe('crossmodal facade — setMasterFrequency', () => {
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+	});
+
+	afterEach(async () => {
+		const crossmodal = await loadFacade();
+		crossmodal.stop();
+	});
+
+	it('updates the master frequency when running', async () => {
+		const crossmodal = await loadFacade();
+		crossmodal.start(10);
+		crossmodal.setMasterFrequency(20);
+		expect(crossmodal.master?.frequencyHz).toBeCloseTo(20, 5);
+	});
+
+	it('clamps zero / negative frequency to 0.01', async () => {
+		const crossmodal = await loadFacade();
+		crossmodal.start(10);
+		crossmodal.setMasterFrequency(0);
+		expect(crossmodal.master?.frequencyHz).toBeCloseTo(0.01, 5);
+		crossmodal.setMasterFrequency(-5);
+		expect(crossmodal.master?.frequencyHz).toBeCloseTo(0.01, 5);
+	});
+
+	it('is a no-op when the master clock is not running', async () => {
+		const crossmodal = await loadFacade();
+		expect(() => crossmodal.setMasterFrequency(15)).not.toThrow();
+		expect(crossmodal.master).toBeNull();
+	});
+});
+
+describe('crossmodal facade — getters', () => {
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+	});
+
+	afterEach(async () => {
+		const crossmodal = await loadFacade();
+		crossmodal.stop();
+	});
+
+	it('masterPhase is readable before and after start', async () => {
+		const crossmodal = await loadFacade();
+		expect(crossmodal.masterPhase).toBe(0);
+		crossmodal.start(10);
+		expect(typeof crossmodal.masterPhase).toBe('number');
+	});
+
+	it('reports is an empty array before start', async () => {
+		const crossmodal = await loadFacade();
+		expect(crossmodal.reports).toEqual([]);
+	});
+});

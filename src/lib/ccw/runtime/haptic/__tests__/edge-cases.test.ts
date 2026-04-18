@@ -143,4 +143,56 @@ describe('haptic-runtime — auto-stop timeout', () => {
 		expect(ok).toBe(false);
 		expect(haptic.playing).toBe(false);
 	});
+
+	it('stop calls vibrate(0) when supported=true (line 108 branch)', async () => {
+		const { haptic } = await import('../haptic-runtime.svelte');
+		haptic.start({
+			kind: 'sine',
+			frequencyHz: 10,
+			intensity: 0.5,
+			durationSec: 5
+		});
+		vibrate.mockClear();
+		haptic.stop();
+		expect(vibrate).toHaveBeenCalledWith(0);
+	});
+});
+
+describe('haptic-runtime — globalThis.navigator undefined guards', () => {
+	let originalDescriptor: PropertyDescriptor | undefined;
+
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+		originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+		// Make the runtime's `typeof navigator === 'undefined'` guard fire.
+		Object.defineProperty(globalThis, 'navigator', {
+			value: undefined,
+			configurable: true,
+			writable: true
+		});
+	});
+
+	afterEach(() => {
+		if (originalDescriptor) {
+			Object.defineProperty(globalThis, 'navigator', originalDescriptor);
+		}
+	});
+
+	it('detectSupport returns false when navigator is undefined', async () => {
+		const { haptic } = await import('../haptic-runtime.svelte');
+		expect(haptic.supported).toBe(false);
+	});
+
+	it('start still records the pattern even without navigator', async () => {
+		const { haptic } = await import('../haptic-runtime.svelte');
+		const ok = haptic.start({
+			kind: 'sine',
+			frequencyHz: 10,
+			intensity: 0.5,
+			durationSec: 0.2
+		});
+		expect(ok).toBe(false);
+		expect(haptic.active?.kind).toBe('sine');
+		expect(haptic.lastSequence.length).toBeGreaterThan(0);
+	});
 });
