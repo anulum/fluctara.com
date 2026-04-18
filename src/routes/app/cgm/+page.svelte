@@ -10,6 +10,9 @@
 	import { onMount } from 'svelte';
 	import { cgmApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { hourlyProfile, summarise, toCsv } from '$lib/ccw/runtime/glucose/stats';
+	import { STANDARD_RANGE_MG_DL } from '$lib/ccw/runtime/glucose/types';
+	import type { GlucoseReading } from '$lib/ccw/runtime/glucose/types';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -129,6 +132,40 @@
 		if (adaptation.trend === 'falling') return '\u2198';
 		return '\u2192';
 	});
+
+	function normaliseReadings(raw: Record<string, unknown>[]): GlucoseReading[] {
+		return raw
+			.map((r) => ({
+				value_mg_dl: Number(r.value_mg_dl ?? r.mg_dl ?? 0),
+				timestamp: String(r.timestamp ?? ''),
+				device: typeof r.device === 'string' ? r.device : undefined
+			}))
+			.filter((r) => Number.isFinite(r.value_mg_dl) && r.timestamp.length > 0);
+	}
+
+	const normalisedReadings = $derived(normaliseReadings(readings));
+	const localSummary = $derived(summarise(normalisedReadings, STANDARD_RANGE_MG_DL));
+	const localHourly = $derived(hourlyProfile(normalisedReadings));
+
+	function exportCsvLocal() {
+		if (normalisedReadings.length === 0) {
+			addToast('No readings to export', 'info');
+			return;
+		}
+		const csv = toCsv(normalisedReadings);
+		const blob = new Blob([csv], { type: 'text/csv' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = 'cgm_export_local.csv';
+		a.click();
+		URL.revokeObjectURL(url);
+		addToast('CSV exported locally', 'success');
+	}
+
+	function formatNum(value: number, digits = 1): string {
+		return Number.isFinite(value) ? value.toFixed(digits) : '—';
+	}
 </script>
 
 <svelte:head><title>Glucose Monitor — Fluctara</title></svelte:head>
@@ -198,8 +235,84 @@
 
 		<!-- Readings count -->
 		<div class="readings-info">
-			<Badge variant={readings.length > 0 ? 'info' : 'warning'}>{readings.length} readings loaded</Badge>
+			<Badge variant={readings.length > 0 ? 'info' : 'warning'}>
+				{readings.length} readings loaded
+			</Badge>
+			<Button variant="ghost" size="sm" onclick={exportCsvLocal}>
+				{#snippet children()}Export CSV (local){/snippet}
+			</Button>
 		</div>
+
+		<!-- Local statistics (no server round-trip) -->
+		{#if localSummary.samples > 0}
+			<Card>
+				<div class="adapt-panel">
+					<h3>Local statistics — {localSummary.samples} samples</h3>
+					<div class="adapt-grid">
+						<div class="adapt-item">
+							<span class="adapt-label">Mean</span>
+							<span class="adapt-value">{formatNum(localSummary.mean)} mg/dL</span>
+						</div>
+						<div class="adapt-item">
+							<span class="adapt-label">SD</span>
+							<span class="adapt-value">{formatNum(localSummary.stdDev)} mg/dL</span>
+						</div>
+						<div class="adapt-item">
+							<span class="adapt-label">Variability CV</span>
+							<span class="adapt-value">{formatNum(localSummary.variabilityPct)} %</span>
+						</div>
+						<div class="adapt-item">
+							<span class="adapt-label">Range</span>
+							<span class="adapt-value">
+								{formatNum(localSummary.min)} – {formatNum(localSummary.max)} mg/dL
+							</span>
+						</div>
+						<div class="adapt-item">
+							<span class="adapt-label">Estimated A1c</span>
+							<span class="adapt-value">{formatNum(localSummary.estimatedA1cPct, 2)} %</span>
+						</div>
+						<div class="adapt-item">
+							<span class="adapt-label">Time in range</span>
+							<span class="adapt-value">
+								{formatNum(localSummary.timeInRange.inRangePct)} %
+							</span>
+						</div>
+					</div>
+					<div class="tir-bar" aria-label="Time-in-range breakdown">
+						<div class="tir-below" style:width="{localSummary.timeInRange.belowPct}%"></div>
+						<div class="tir-range" style:width="{localSummary.timeInRange.inRangePct}%"></div>
+						<div class="tir-above" style:width="{localSummary.timeInRange.abovePct}%"></div>
+					</div>
+					<p class="adapt-rec small">
+						below {STANDARD_RANGE_MG_DL.low}
+						· in {STANDARD_RANGE_MG_DL.low}-{STANDARD_RANGE_MG_DL.high}
+						· above {STANDARD_RANGE_MG_DL.high} mg/dL
+					</p>
+				</div>
+			</Card>
+
+			{#if localHourly.length > 0}
+				<Card>
+					<div class="adapt-panel">
+						<h3>Hourly profile (local)</h3>
+						<div class="hourly-grid">
+							{#each localHourly as bin}
+								<div class="hourly-bin">
+									<span class="hour-label">
+										{String(bin.hour).padStart(2, '0')}:00
+									</span>
+									<span class="hour-mean">{formatNum(bin.mean)}</span>
+									<span class="hour-range">
+										{formatNum(bin.min, 0)}-{formatNum(bin.max, 0)}
+									</span>
+									<span class="hour-samples">n={bin.samples}</span>
+								</div>
+							{/each}
+						</div>
+					</div>
+				</Card>
+			{/if}
+		{/if}
 
 		<!-- Summary -->
 		{#if summary}
@@ -336,6 +449,43 @@
 
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	.hourly-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+		gap: 0.5rem;
+		margin-top: 0.5rem;
+	}
+	.hourly-bin {
+		padding: 0.5rem 0.6rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.2rem;
+		font-size: 0.8rem;
+	}
+	.hour-label {
+		font-family: monospace;
+		color: var(--text-muted);
+	}
+	.hour-mean {
+		font-family: monospace;
+		font-weight: 600;
+		text-align: right;
+	}
+	.hour-range,
+	.hour-samples {
+		grid-column: 1 / span 2;
+		font-size: 0.7rem;
+		color: var(--text-muted);
+	}
+	.readings-info {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
 	@media (max-width: 768px) {
 		.summary-grid { grid-template-columns: repeat(2, 1fr); }
 		.adapt-grid { grid-template-columns: repeat(2, 1fr); }
