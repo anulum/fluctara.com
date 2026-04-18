@@ -12,6 +12,7 @@
 // stalls, and deferred session starts. Periodic phase frames from peers
 // let us compute a target elapsed-time the local client should match.
 
+import { median } from '$lib/audio/compute-backend';
 import type { PhaseFrame, PlanPosition } from './types';
 import { MAX_PHASE_CORRECTION_MS, PHASE_DRIFT_TOLERANCE_MS } from './types';
 
@@ -21,13 +22,6 @@ export interface PhaseSyncResult {
 	driftMs: number;
 	withinTolerance: boolean;
 	correctionMs: number;
-}
-
-function median(nums: number[]): number {
-	if (nums.length === 0) return 0;
-	const sorted = [...nums].sort((a, b) => a - b);
-	const mid = sorted.length >>> 1;
-	return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 /**

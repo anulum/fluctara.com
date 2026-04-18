@@ -4,13 +4,20 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Scene Crossfade Curves (pure)
+// Fluctara — Scene Crossfade Curves
 //
-// Produce a gain ratio in [0, 1] for a fade-in at progress `p` (0 = start,
-// 1 = complete). Callers apply `1 - ratio` to the outgoing scene to get
-// a constant-power-ish crossfade when the outgoing + incoming curves
-// are complementary.
+// Thin adapter layer that routes every fade sample through the
+// compute-backend selector in `$lib/audio/compute-backend`. The
+// selector dispatches to the Rust/WASM implementation when it is
+// configured, or the byte-equivalent pure-TS fallback otherwise.
+// Named exports below preserve the pre-wrap public surface.
 
+import {
+	fadeHold,
+	fadeLinear,
+	fadeLogarithmic,
+	fadeRaisedCosine
+} from '$lib/audio/compute-backend';
 import type { CrossfadeCurve } from './types';
 
 function clamp01(x: number): number {
@@ -22,7 +29,7 @@ function clamp01(x: number): number {
 
 /** Linear ramp: `gain = p`. */
 export function linearFade(p: number): number {
-	return clamp01(p);
+	return fadeLinear(p);
 }
 
 /**
@@ -31,12 +38,7 @@ export function linearFade(p: number): number {
  * -40 dB (i.e. below p≈0.01 the gain clips to 0). For p=1 returns 1.
  */
 export function logarithmicFade(p: number): number {
-	const c = clamp01(p);
-	if (c === 0) return 0;
-	const db = 20 * Math.log10(c);
-	const FLOOR_DB = -40;
-	if (db <= FLOOR_DB) return 0;
-	return (db - FLOOR_DB) / -FLOOR_DB;
+	return fadeLogarithmic(p);
 }
 
 /**
@@ -45,13 +47,12 @@ export function logarithmicFade(p: number): number {
  * outgoing channel to preserve summed power through the crossfade.
  */
 export function raisedCosineFade(p: number): number {
-	const c = clamp01(p);
-	return Math.sin((Math.PI * c) / 2);
+	return fadeRaisedCosine(p);
 }
 
 /** "Hold" — step from 0 to 1 at p=1. Used when you want no fade. */
 export function holdFade(p: number): number {
-	return p >= 1 ? 1 : 0;
+	return fadeHold(p);
 }
 
 export function fadeGain(curve: CrossfadeCurve, progress: number): number {
