@@ -661,6 +661,39 @@
 					</div>
 				</div>
 			</Card>
+
+			<!-- Live scene state from the session-audio runtime -->
+			{#if sessionAudio.plan && sessionAudio.position}
+				<Card>
+					<div class="scene-state">
+						<div class="scene-state-head">
+							<span class="scene-toggles-label">Active plan</span>
+							<Badge variant={sessionAudio.playing ? 'success' : 'default'}>
+								{sessionAudio.playing ? 'playing' : 'paused'}
+							</Badge>
+						</div>
+						<strong class="scene-state-name">{sessionAudio.plan.name}</strong>
+						<div class="scene-state-grid">
+							<div>
+								<span class="scene-toggles-hint">Scene</span>
+								<strong>{sessionAudio.currentScene?.label ?? '—'}</strong>
+							</div>
+							<div>
+								<span class="scene-toggles-hint">Next</span>
+								<strong>{sessionAudio.nextScene?.label ?? 'end'}</strong>
+							</div>
+							<div>
+								<span class="scene-toggles-hint">Transition</span>
+								<strong>
+									{sessionAudio.position.isInTransition
+										? `${Math.round(sessionAudio.position.transitionProgress * 100)}%`
+										: 'stable'}
+								</strong>
+							</div>
+						</div>
+					</div>
+				</Card>
+			{/if}
 		</div>
 
 	{:else if pbState === 'stopped'}
@@ -804,6 +837,11 @@
 	.scene-toggle-row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
 	.scene-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; cursor: pointer; text-transform: capitalize; color: var(--text-primary); }
 	.scene-toggle input[type="checkbox"] { accent-color: var(--accent-cyan); }
+	.scene-state { padding: 0.8rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.scene-state-head { display: flex; justify-content: space-between; align-items: center; }
+	.scene-state-name { font-size: 0.95rem; color: var(--text-primary); }
+	.scene-state-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; font-size: 0.8rem; }
+	.scene-state-grid > div { display: flex; flex-direction: column; gap: 0.1rem; }
 	.toggle-row { display: flex; align-items: center; gap: 0.375rem; cursor: pointer; }
 	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
 	.toggle-text { font-size: 0.75rem; color: var(--text-secondary); }
