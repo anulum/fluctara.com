@@ -94,10 +94,26 @@ BANNED_SUBJECT_RE = re.compile(
     r"\b(" + "|".join(re.escape(w) for w in BANNED_SUBJECT_WORDS) + r")\b"
 )
 
-# Forward-only compliance — commits authored before this SHA are out of
-# scope for the auditor. Populate with the commit just before the first
-# compliant commit on each branch. Empty for a new branch.
-HISTORICAL_EXEMPT_SHAS: frozenset[str] = frozenset()
+# Forward-only compliance — commits authored before the 2026-04-17
+# agent-name-hygiene broadcast cannot be rewritten without destroying
+# downstream refs. Twelve Codex-authored commits on
+# codex/fluctara-com-parity-apr15 predate the policy and stay exempt.
+HISTORICAL_EXEMPT_SHAS: frozenset[str] = frozenset(
+    {
+        "1cdef5f",
+        "ad8fc0c",
+        "d4e0844",
+        "b4c251a",
+        "91b16d6",
+        "9595c34",
+        "c83c89a",
+        "e4a4026",
+        "57e5836",
+        "5c68c1c",
+        "ff81d85",
+        "0d9d7a3",
+    }
+)
 
 
 def _message_violations(msg: str) -> list[str]:
