@@ -22,6 +22,10 @@
 		resonanceFrequencyHz
 	} from '$lib/ccw/runtime/breath/patterns';
 	import type { BreathPattern } from '$lib/ccw/runtime/breath/types';
+	import {
+		breathToAudio,
+		cycleMeanAmplitude
+	} from '$lib/ccw/runtime/breath-audio-link/link';
 
 	const relatedSurfaces = [
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
@@ -253,6 +257,18 @@
 		breath.setHapticCuesEnabled(hapticCuesEnabled);
 	}
 
+	let audioLinkEnabled = $state(false);
+
+	let audioModulation = $derived.by(() => {
+		if (!audioLinkEnabled) return null;
+		const pos = breath.position;
+		const pat = breath.pattern;
+		if (!pos || !pat) return null;
+		return breathToAudio(pos, pat);
+	});
+
+	let patternMeanBoost = $derived(cycleMeanAmplitude(selectedPattern()));
+
 	function formatClock(sec: number): string {
 		const total = Math.max(0, Math.floor(sec));
 		const m = Math.floor(total / 60);
@@ -355,7 +371,49 @@
 							<input type="checkbox" checked={hapticCuesEnabled} onchange={toggleHapticCues} />
 							<span>Haptic cues</span>
 						</label>
+						<label class="toggle">
+							<input type="checkbox" bind:checked={audioLinkEnabled} />
+							<span>Audio-link (breath → volume envelope)</span>
+						</label>
 					</div>
+
+					{#if audioLinkEnabled}
+						<div class="audio-link-panel">
+							<div class="al-head">
+								<span class="al-label">Audio coupling preview</span>
+								<span class="al-mean">mean boost × {patternMeanBoost.toFixed(2)}</span>
+							</div>
+							{#if audioModulation}
+								<div class="al-grid">
+									<div>
+										<span class="al-key">Phase</span>
+										<strong>{audioModulation.phase.replace('_', ' ')}</strong>
+									</div>
+									<div>
+										<span class="al-key">Amplitude</span>
+										<strong>× {audioModulation.amplitudeScale.toFixed(2)}</strong>
+									</div>
+									<div>
+										<span class="al-key">Beat hint</span>
+										<strong>
+											{audioModulation.beatHintHz !== undefined
+												? `${audioModulation.beatHintHz.toFixed(2)} Hz`
+												: '—'}
+										</strong>
+									</div>
+									<div>
+										<span class="al-key">Depth</span>
+										<strong>{audioModulation.recommendedDepth}</strong>
+									</div>
+								</div>
+								<div class="al-bar">
+									<div class="al-bar-fill" style:width="{(audioModulation.amplitudeScale * 100).toFixed(1)}%"></div>
+								</div>
+							{:else}
+								<p class="al-empty">Start the pacer to see the live coupling envelope.</p>
+							{/if}
+						</div>
+					{/if}
 					<div class="action-row">
 						{#if !breath.playing}
 							<Button variant="primary" onclick={startLocalSession}>
@@ -522,6 +580,16 @@
 	.pacer-controls { display: flex; flex-direction: column; gap: 0.8rem; }
 	.cue-toggles { display: flex; gap: 1rem; flex-wrap: wrap; }
 	.toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; cursor: pointer; }
+	.audio-link-panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem 1rem; display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.8rem; }
+	.al-head { display: flex; justify-content: space-between; align-items: baseline; }
+	.al-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+	.al-mean { font-family: monospace; font-size: 0.78rem; color: var(--text-secondary); }
+	.al-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; font-size: 0.8rem; }
+	.al-grid > div { display: flex; flex-direction: column; gap: 0.15rem; }
+	.al-key { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+	.al-bar { height: 8px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+	.al-bar-fill { height: 100%; background: var(--accent-cyan); transition: width 0.18s linear; }
+	.al-empty { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
 	.action-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 	.pattern-summary {
 		display: grid;
