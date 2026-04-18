@@ -10,6 +10,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { summariseBridgeHealth } from '$lib/ccw/runtime/bridge-health/health';
+	import type {
+		BridgeDeviceRecord,
+		BridgeStatus
+	} from '$lib/ccw/runtime/bridge-health/types';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
@@ -41,6 +46,38 @@
 		await devicesRuntime.bootstrap();
 		loading = false;
 	});
+
+	function toBridgeRecord(d: (typeof devicesRuntime.bridgeDevices)[number]): BridgeDeviceRecord {
+		const data = d as unknown as Record<string, unknown>;
+		return {
+			device_id: typeof data.device_id === 'string'
+				? data.device_id
+				: typeof data.id === 'string'
+					? data.id
+					: 'bridge',
+			type: typeof data.type === 'string' ? data.type : undefined,
+			connected: data.connected === true,
+			battery_pct: typeof data.battery_pct === 'number' ? data.battery_pct : null,
+			rssi: typeof data.rssi === 'number' ? data.rssi : null,
+			last_seen:
+				typeof data.last_seen === 'number'
+					? data.last_seen
+					: typeof data.connected_at === 'number'
+						? data.connected_at
+						: null
+		};
+	}
+
+	const STATUS_VARIANT: Record<BridgeStatus, 'success' | 'info' | 'warning' | 'danger' | 'default'> = {
+		healthy: 'success',
+		degraded: 'info',
+		critical: 'warning',
+		offline: 'default'
+	};
+
+	let bridgeDigest = $derived.by(() =>
+		summariseBridgeHealth(devicesRuntime.bridgeDevices.map(toBridgeRecord))
+	);
 </script>
 
 <svelte:head>
@@ -100,11 +137,53 @@
 			<Card>
 				<div class="panel">
 					<p class="eyebrow">Bridge health</p>
-					<h2>{devicesRuntime.bridgeHealth.length}</h2>
-					<p>Bridge health snapshots and status checks.</p>
+					<h2>{bridgeDigest.avgScore.toFixed(0)} / 100</h2>
+					<p>{bridgeDigest.healthy} healthy · {bridgeDigest.degraded} degraded · {bridgeDigest.critical} critical · {bridgeDigest.offline} offline</p>
 				</div>
 			</Card>
 		</section>
+
+		{#if bridgeDigest.total > 0}
+			<section class="block">
+				<h2>Health digest</h2>
+				<div class="digest-row">
+					{#if bridgeDigest.worst}
+						<Card>
+							<div class="digest-card">
+								<p class="eyebrow">Worst bridge</p>
+								<strong>{bridgeDigest.worst.device_id}</strong>
+								<div class="digest-meta">
+									<Badge variant={STATUS_VARIANT[bridgeDigest.worst.status]}>{bridgeDigest.worst.status}</Badge>
+									<span>score {bridgeDigest.worst.score.toFixed(0)}</span>
+									{#if bridgeDigest.worst.ageMinutes !== undefined}
+										<span>age {bridgeDigest.worst.ageMinutes.toFixed(0)} min</span>
+									{/if}
+								</div>
+								{#if bridgeDigest.worst.warnings.length > 0}
+									<ul class="warn-list">
+										{#each bridgeDigest.worst.warnings as warning}
+											<li>{warning}</li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
+						</Card>
+					{/if}
+					{#each bridgeDigest.byType as group}
+						<Card>
+							<div class="digest-card">
+								<p class="eyebrow">{group.type}</p>
+								<strong>{group.total} bridge{group.total === 1 ? '' : 's'}</strong>
+								<div class="digest-meta">
+									<span>{group.connected} connected</span>
+									<span>avg {group.avgScore.toFixed(0)}</span>
+								</div>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		<section class="block">
 			<h2>Device actions</h2>
@@ -189,6 +268,11 @@
 	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
 	.panel { padding: 1rem; }
+	.digest-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+	.digest-card { padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+	.digest-card strong { text-transform: capitalize; font-size: 0.95rem; }
+	.digest-meta { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.75rem; color: var(--text-muted); font-family: monospace; align-items: center; }
+	.warn-list { list-style: disc; padding-left: 1.2rem; margin: 0.35rem 0 0 0; font-size: 0.75rem; color: var(--text-secondary); line-height: 1.4; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 	.list { display: flex; flex-direction: column; gap: 0.5rem; }
