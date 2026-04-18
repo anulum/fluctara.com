@@ -10,6 +10,12 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { sleepApi } from '$lib/api/endpoints';
+	import {
+		regularityScore,
+		sleepDebt,
+		stageDistribution
+	} from '$lib/ccw/runtime/sleep-stats/stats';
+	import type { SleepSession } from '$lib/ccw/runtime/sleep-stats/types';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -34,7 +40,7 @@
 	let loading = $state(true);
 	let activeSession = $state<string | null>(null);
 	let activeDream = $state<string | null>(null);
-	let activeTab = $state<'entrainment' | 'polyphasic' | 'dreams' | 'circadian'>('entrainment');
+	let activeTab = $state<'entrainment' | 'polyphasic' | 'dreams' | 'stats' | 'circadian'>('entrainment');
 
 	// Polyphasic schedule data
 	const POLYPHASIC_SCHEDULES = [
@@ -144,6 +150,55 @@
 	}
 
 	let selectedScheduleData = $derived(() => POLYPHASIC_SCHEDULES.find(s => s.id === selectedSchedule) ?? POLYPHASIC_SCHEDULES[0]);
+
+	function normaliseSleepSessions(rows: ReadonlyArray<Record<string, unknown>>): SleepSession[] {
+		const out: SleepSession[] = [];
+		for (const row of rows) {
+			const started = (row.started_at ?? row.start_time ?? row.created_at) as string | undefined;
+			let ended = (row.ended_at ?? row.end_time ?? row.stopped_at) as string | undefined;
+			if (!ended && started && typeof row.duration_s === 'number') {
+				const endMs = Date.parse(started) + row.duration_s * 1000;
+				if (Number.isFinite(endMs)) ended = new Date(endMs).toISOString();
+			}
+			if (!started || !ended) continue;
+			const stagesRaw = (row.stage_minutes ?? row.stages ?? null) as
+				| Record<string, unknown>
+				| null;
+			let stageMinutes: SleepSession['stageMinutes'];
+			if (stagesRaw && typeof stagesRaw === 'object') {
+				const accepted: SleepSession['stageMinutes'] = {};
+				for (const [key, val] of Object.entries(stagesRaw)) {
+					const lower = key.toLowerCase();
+					if (lower === 'wake' || lower === 'n1' || lower === 'n2' || lower === 'n3' || lower === 'rem') {
+						if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+							accepted[lower] = val;
+						}
+					}
+				}
+				if (Object.keys(accepted).length > 0) stageMinutes = accepted;
+			}
+			out.push({
+				id: typeof row.id === 'string' ? row.id : undefined,
+				startedAt: started,
+				endedAt: ended,
+				stageMinutes
+			});
+		}
+		return out;
+	}
+
+	let normalisedSessions = $derived(normaliseSleepSessions(sessions));
+	let localDebt = $derived(sleepDebt(normalisedSessions));
+	let localRegularity = $derived(regularityScore(normalisedSessions));
+	let localStages = $derived(stageDistribution(normalisedSessions));
+
+	const STAGE_COLOUR: Record<'wake' | 'n1' | 'n2' | 'n3' | 'rem', string> = {
+		wake: '#f59e0b',
+		n1: '#06b6d4',
+		n2: '#8b5cf6',
+		n3: '#6366f1',
+		rem: '#22c55e'
+	};
 </script>
 
 <svelte:head><title>Sleep — Fluctara</title></svelte:head>
@@ -175,6 +230,7 @@
 		<button class="tab" class:active={activeTab === 'entrainment'} onclick={() => activeTab = 'entrainment'}>Entrainment</button>
 		<button class="tab" class:active={activeTab === 'polyphasic'} onclick={() => activeTab = 'polyphasic'}>Polyphasic</button>
 		<button class="tab" class:active={activeTab === 'dreams'} onclick={() => activeTab = 'dreams'}>Dream Protocols</button>
+		<button class="tab" class:active={activeTab === 'stats'} onclick={() => activeTab = 'stats'}>Stats</button>
 		<button class="tab" class:active={activeTab === 'circadian'} onclick={() => activeTab = 'circadian'}>Circadian</button>
 	</div>
 
@@ -352,6 +408,94 @@
 			</section>
 		{/if}
 
+	{:else if activeTab === 'stats'}
+		<!-- ── Local Sleep Statistics ─────────────────────── -->
+		<div class="grid-2">
+			<Card>
+				<div class="stat-panel">
+					<div class="stat-panel-head">
+						<h3>Sleep Debt</h3>
+						<Badge variant={localDebt.debtHours > 2 ? 'warning' : localDebt.debtHours > 0 ? 'info' : 'success'}>
+							{localDebt.nightsCounted} night{localDebt.nightsCounted === 1 ? '' : 's'}
+						</Badge>
+					</div>
+					{#if localDebt.nightsCounted === 0}
+						<p class="empty">No complete sessions yet. Run an entrainment session to accumulate data.</p>
+					{:else}
+						<div class="kv-row"><span class="kv-key">Logged</span><span class="kv-val">{localDebt.totalHoursLogged.toFixed(1)} h</span></div>
+						<div class="kv-row"><span class="kv-key">Target</span><span class="kv-val">{localDebt.totalHoursTarget.toFixed(1)} h</span></div>
+						{#if localDebt.debtHours > 0}
+							<div class="kv-row"><span class="kv-key">Debt</span><span class="kv-val" style:color="#f59e0b">−{localDebt.debtHours.toFixed(1)} h</span></div>
+						{:else if localDebt.surplusHours > 0}
+							<div class="kv-row"><span class="kv-key">Surplus</span><span class="kv-val" style:color="#22c55e">+{localDebt.surplusHours.toFixed(1)} h</span></div>
+						{:else}
+							<div class="kv-row"><span class="kv-key">Balance</span><span class="kv-val" style:color="#22c55e">on target</span></div>
+						{/if}
+					{/if}
+				</div>
+			</Card>
+
+			<Card>
+				<div class="stat-panel">
+					<div class="stat-panel-head">
+						<h3>Regularity</h3>
+						<Badge variant={localRegularity.score >= 80 ? 'success' : localRegularity.score >= 60 ? 'info' : 'warning'}>
+							{localRegularity.samples} sample{localRegularity.samples === 1 ? '' : 's'}
+						</Badge>
+					</div>
+					{#if localRegularity.samples === 0}
+						<p class="empty">Need at least one session to compute bedtime / waketime regularity.</p>
+					{:else}
+						<div class="score-row">
+							<span class="score-num">{localRegularity.score.toFixed(0)}</span>
+							<span class="score-unit">/ 100</span>
+						</div>
+						<div class="kv-row"><span class="kv-key">Bedtime σ</span><span class="kv-val">{localRegularity.bedtimeStdHours.toFixed(2)} h</span></div>
+						<div class="kv-row"><span class="kv-key">Wake σ</span><span class="kv-val">{localRegularity.waketimeStdHours.toFixed(2)} h</span></div>
+					{/if}
+				</div>
+			</Card>
+		</div>
+
+		<section>
+			<div class="section-head">
+				<h3>Stage Distribution</h3>
+				{#if localStages.totalMinutes > 0}
+					<Badge variant={localStages.withinRecommendedRange ? 'success' : 'warning'}>
+						{localStages.withinRecommendedRange ? 'Within NSF band' : 'Outside NSF band'}
+					</Badge>
+				{/if}
+			</div>
+			<Card>
+				<div class="stage-dist">
+					{#if localStages.totalMinutes === 0}
+						<p class="empty">No per-stage data in the session log. Wearable / polysomnography integration populates this view.</p>
+					{:else}
+						<div class="kv-row">
+							<span class="kv-key">Tracked total</span>
+							<span class="kv-val">{(localStages.totalMinutes / 60).toFixed(1)} h</span>
+						</div>
+						<div class="stage-bars">
+							{#each (['wake', 'n1', 'n2', 'n3', 'rem'] as const) as stageId}
+								{@const fraction = localStages.fractions[stageId]}
+								{@const pct = fraction * 100}
+								<div class="stage-bar-row">
+									<span class="stage-bar-label">{stageId.toUpperCase()}</span>
+									<div class="stage-bar-track">
+										<div class="stage-bar-fill"
+											style:width="{Math.min(100, Math.max(0, pct)).toFixed(1)}%"
+											style:background={STAGE_COLOUR[stageId]}></div>
+									</div>
+									<span class="stage-bar-pct">{pct.toFixed(1)}%</span>
+								</div>
+							{/each}
+						</div>
+						<p class="band-note">Reference bands per National Sleep Foundation 2015 consensus.</p>
+					{/if}
+				</div>
+			</Card>
+		</section>
+
 	{:else if activeTab === 'circadian'}
 		<!-- ── Circadian Profile ─────────────────────────── -->
 		<div class="grid-2">
@@ -511,6 +655,24 @@
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.kv-key { color: var(--text-muted); }
 	.kv-val { font-weight: 600; font-family: monospace; }
+
+	/* Local stats */
+	.stat-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
+	.stat-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+	.stat-panel-head h3 { margin: 0; }
+	.score-row { display: flex; align-items: baseline; gap: 0.375rem; margin-bottom: 0.25rem; }
+	.score-num { font-size: 2rem; font-weight: 700; font-family: monospace; color: var(--accent-cyan); }
+	.score-unit { font-size: 0.8125rem; color: var(--text-muted); font-family: monospace; }
+	.section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+	.section-head h3 { margin: 0; }
+	.stage-dist { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.stage-bars { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.5rem; }
+	.stage-bar-row { display: grid; grid-template-columns: 3rem 1fr 3rem; gap: 0.5rem; align-items: center; font-size: 0.75rem; }
+	.stage-bar-label { font-family: monospace; font-weight: 600; color: var(--text-secondary); }
+	.stage-bar-track { height: 10px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+	.stage-bar-fill { height: 100%; transition: width var(--transition-fast); }
+	.stage-bar-pct { font-family: monospace; text-align: right; color: var(--text-primary); }
+	.band-note { font-size: 0.6875rem; color: var(--text-muted); margin: 0.25rem 0 0 0; }
 
 	.empty { color: var(--text-muted); font-size: 0.8125rem; text-align: center; padding: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
