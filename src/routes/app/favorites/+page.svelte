@@ -16,9 +16,17 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { categoryCounts, filterItems } from '$lib/ccw/runtime/library-filter/filter';
+	import type {
+		LibraryItem,
+		SortField
+	} from '$lib/ccw/runtime/library-filter/types';
 
 	let protocols = $state<Protocol[]>([]);
 	let loading = $state(true);
+	let searchQuery = $state('');
+	let selectedCategory = $state<string | null>(null);
+	let sortField = $state<SortField>('name');
 
 	onMount(async () => {
 		await entrainmentApi.protocols().then((data) => { protocols = data; }).catch(() => {});
@@ -32,6 +40,26 @@
 	function protocolName(protocol: Protocol) {
 		return String(protocol.name ?? 'Protocol');
 	}
+
+	function toLibraryItem(protocol: Protocol): LibraryItem {
+		return {
+			id: protocolId(protocol),
+			name: typeof protocol.name === 'string' ? protocol.name : undefined,
+			category: typeof protocol.category === 'string' ? protocol.category : undefined,
+			durationSeconds: typeof protocol.duration_s === 'number' ? protocol.duration_s : undefined
+		};
+	}
+
+	let libraryItems = $derived(protocols.map(toLibraryItem));
+	let library = $derived(
+		filterItems(libraryItems, {
+			query: searchQuery.trim() || undefined,
+			categories: selectedCategory ? [selectedCategory] : undefined,
+			sortBy: sortField,
+			sortDirection: 'asc'
+		})
+	);
+	let counts = $derived(categoryCounts(libraryItems));
 </script>
 
 <svelte:head>
@@ -112,24 +140,58 @@
 		</section>
 
 		<section class="block">
-			<h2>Protocol library</h2>
+			<div class="section-head">
+				<h2>Protocol library ({library.length} of {libraryItems.length})</h2>
+			</div>
+			<Card>
+				<div class="library-controls">
+					<input
+						class="search-input"
+						type="search"
+						placeholder="Search name, description, category, tags…"
+						bind:value={searchQuery}
+					/>
+					<div class="controls-row">
+						<label>
+							Sort by
+							<select bind:value={sortField}>
+								<option value="name">name</option>
+								<option value="category">category</option>
+								<option value="duration">duration</option>
+							</select>
+						</label>
+						<div class="cat-chips">
+							<button class="cat-chip" class:active={selectedCategory === null} onclick={() => selectedCategory = null}>all</button>
+							{#each counts.slice(0, 8) as c}
+								<button class="cat-chip" class:active={selectedCategory === c.category} onclick={() => selectedCategory = c.category}>
+									{c.category} ({c.count})
+								</button>
+							{/each}
+						</div>
+					</div>
+				</div>
+			</Card>
 			<div class="list">
-				{#each protocols.slice(0, 12) as protocol}
+				{#each library.slice(0, 30) as item}
 					<Card hover={true}>
 						<div class="library-row">
 							<div>
-								<strong>{protocolName(protocol)}</strong>
-							<p>{protocol.category ?? ''}</p>
+								<strong>{item.name ?? item.id}</strong>
+								<p>{item.description ?? item.category ?? ''}</p>
 							</div>
 							<div class="library-actions">
-								<Badge>{String(protocol.duration_s ?? 0)}s</Badge>
-								<Button variant="ghost" size="sm" onclick={() => favorites.toggle(protocolId(protocol))}>
-									{favorites.isFavorite(protocolId(protocol)) ? 'Unsave' : 'Save'}
+								{#if item.category}<Badge>{item.category}</Badge>{/if}
+								<Badge>{item.durationSeconds ?? 0}s</Badge>
+								<Button variant="ghost" size="sm" onclick={() => favorites.toggle(item.id)}>
+									{favorites.isFavorite(item.id) ? 'Unsave' : 'Save'}
 								</Button>
 							</div>
 						</div>
 					</Card>
 				{/each}
+				{#if library.length === 0}
+					<Card><div class="empty">No matches for the current filter.</div></Card>
+				{/if}
 			</div>
 		</section>
 	{/if}
@@ -147,6 +209,14 @@
 	.panel { padding: 1rem; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	.section-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+	.library-controls { padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+	.search-input { padding: 0.4rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.85rem; }
+	.controls-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+	.controls-row label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--text-muted); }
+	.controls-row select { padding: 0.25rem 0.45rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-size: 0.8rem; }
+	.cat-chips { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+	.cat-chip { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.72rem; font-family: monospace; color: var(--text-secondary); cursor: pointer; text-transform: capitalize; }
+	.cat-chip.active { border-color: var(--accent-cyan); color: var(--accent-cyan); }
 	.list { display: flex; flex-direction: column; gap: 0.5rem; }
 	.fav-card, .library-row { padding: 1rem; }
 	.fav-head, .library-row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
