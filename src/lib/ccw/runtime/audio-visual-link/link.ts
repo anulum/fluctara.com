@@ -83,7 +83,10 @@ function spectralCentroidHz(frame: AudioFrame): number {
 
 function dominantChakraOf(frame: AudioFrame): { id: ChakraId; activation: Record<ChakraId, number> } {
 	const activation = {} as Record<ChakraId, number>;
-	const BAND_HALF_WIDTH_HZ = 40; // ±40 Hz around the chakra centre
+	// ±10 Hz around each centre — narrower than the minimum centre
+	// spacing (root 194, sacral 210 → 16 Hz apart) so closely-spaced
+	// chakras do not both light up on a single peak.
+	const BAND_HALF_WIDTH_HZ = 10;
 	let best: ChakraId = CHAKRA_ORDER[0];
 	let bestVal = -Infinity;
 	for (const id of CHAKRA_ORDER) {

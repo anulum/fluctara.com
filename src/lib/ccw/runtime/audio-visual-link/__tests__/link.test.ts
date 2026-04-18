@@ -187,11 +187,14 @@ describe('frameToModulation — brightness + scale', () => {
 describe('frameToModulation — robustness', () => {
 	it('non-finite magnitudes are skipped', () => {
 		const mags = zeros(FFT);
-		mags[10] = Number.NaN;
-		mags[20] = Number.POSITIVE_INFINITY;
-		mags[30] = 0.5;
+		// Bin 5 ≈ 108 Hz (bass band), bin 10 ≈ 215 Hz (bass band).
+		mags[5] = Number.NaN;
+		mags[10] = Number.POSITIVE_INFINITY;
+		// Bin 8 ≈ 172 Hz — also inside the bass band.
+		mags[8] = 0.5;
 		const out = frameToModulation({ magnitudes: mags, sampleRate: SR, fftSize: FFT });
-		// only the finite mags[30] = 0.5 should contribute
+		// only the finite mags[8] = 0.5 should contribute → mean across
+		// the bass window is 0.5 / 1 = 0.5
 		expect(out.bandEnergy.bass).toBeCloseTo(0.5, 5);
 	});
 
