@@ -109,3 +109,61 @@ describe('kuramoto facade — tick progression', () => {
 		20_000
 	);
 });
+
+describe('kuramoto facade — getter branches', () => {
+	beforeEach(async () => {
+		(await import('vitest')).vi.resetModules();
+	});
+
+	afterEach(async () => {
+		const k = await loadFacade();
+		k.stop();
+	});
+
+	it('idle getters return zero defaults', async () => {
+		const k = await loadFacade();
+		expect(k.orderParameter).toBe(0);
+		expect(k.meanPhaseRad).toBe(0);
+		expect(k.stepCount).toBe(0);
+		expect(k.elapsedSec).toBe(0);
+		expect(k.oscillatorCount).toBe(0);
+	});
+
+	it('active getters return current state values', async () => {
+		const k = await loadFacade();
+		k.start('focus', 5n);
+		expect(k.orderParameter).toBeGreaterThanOrEqual(0);
+		expect(k.orderParameter).toBeLessThanOrEqual(1);
+		expect(k.meanPhaseRad).toBeGreaterThanOrEqual(-Math.PI);
+		expect(k.meanPhaseRad).toBeLessThanOrEqual(Math.PI);
+		expect(k.stepCount).toBe(0);
+		expect(k.elapsedSec).toBe(0);
+		expect(k.oscillatorCount).toBe(32);
+	});
+
+	it('adjustCoupling is a no-op when no session is active', async () => {
+		const k = await loadFacade();
+		expect(() => k.adjustCoupling(1)).not.toThrow();
+		expect(k.active).toBeNull();
+	});
+
+	it('tick guard short-circuits after stop', async () => {
+		const k = await loadFacade();
+		k.start('focus', 7n);
+		k.stop();
+		await new Promise((r) => setTimeout(r, 80));
+		// stop cleared state + active; further ticks would throw on state
+		// access, but the guard prevents any mutation.
+		expect(k.state).toBeNull();
+		expect(k.active).toBeNull();
+	});
+
+	it('stopTimer branch is exercised by back-to-back start + stop', async () => {
+		const k = await loadFacade();
+		k.start('focus', 1n);
+		k.stop();
+		k.start('meditation', 2n);
+		expect(k.active?.id).toBe('meditation');
+		k.stop();
+	});
+});

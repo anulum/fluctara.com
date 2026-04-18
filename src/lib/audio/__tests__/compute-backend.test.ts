@@ -13,6 +13,8 @@ import {
 	fadeLogarithmic,
 	fadeRaisedCosine,
 	getComputeBackend,
+	kuramotoMeanPhase,
+	kuramotoOrderParameter,
 	median,
 	phaseDelta,
 	phaseWrap,
@@ -73,41 +75,67 @@ describe('TS fallback — phase helpers', () => {
 		expect(median([1, 2, 3, 4])).toBe(2.5);
 		expect(median([])).toBe(0);
 	});
+
+	it('kuramotoOrderParameter = 1 for aligned population', () => {
+		const phases = new Float64Array(10).fill(0.5);
+		expect(kuramotoOrderParameter(phases)).toBeCloseTo(1, 6);
+	});
+
+	it('kuramotoOrderParameter = 0 for evenly-spread population', () => {
+		const n = 64;
+		const phases = new Float64Array(n);
+		for (let i = 0; i < n; i++) phases[i] = (2 * Math.PI * i) / n;
+		expect(kuramotoOrderParameter(phases)).toBeLessThan(1e-10);
+	});
+
+	it('kuramotoOrderParameter empty returns 0', () => {
+		expect(kuramotoOrderParameter(new Float64Array(0))).toBe(0);
+	});
+
+	it('kuramotoMeanPhase reports the common phase when aligned', () => {
+		expect(kuramotoMeanPhase(new Float64Array(5).fill(1.2))).toBeCloseTo(1.2, 5);
+	});
+
+	it('kuramotoMeanPhase empty returns 0', () => {
+		expect(kuramotoMeanPhase(new Float64Array(0))).toBe(0);
+	});
 });
+
+function makeWasmStubs() {
+	return {
+		fade_linear: vi.fn().mockReturnValue(0),
+		fade_raised_cosine: vi.fn().mockReturnValue(0),
+		fade_logarithmic: vi.fn().mockReturnValue(0),
+		fade_hold: vi.fn().mockReturnValue(0),
+		phase_wrap: vi.fn().mockReturnValue(0),
+		phase_delta: vi.fn().mockReturnValue(0),
+		median_f64: vi.fn().mockReturnValue(0),
+		kuramoto_order_parameter: vi.fn().mockReturnValue(0),
+		kuramoto_mean_phase: vi.fn().mockReturnValue(0)
+	};
+}
 
 describe('WASM routing — setComputeBackend forwards to injected helpers', () => {
 	it('fade_linear call routes through WASM when backend = wasm', () => {
-		const fade_linear = vi.fn().mockReturnValue(0.42);
-		const fade_raised_cosine = vi.fn().mockReturnValue(0);
-		const fade_logarithmic = vi.fn().mockReturnValue(0);
-		const fade_hold = vi.fn().mockReturnValue(0);
-		const phase_wrap = vi.fn().mockReturnValue(0);
-		const phase_delta = vi.fn().mockReturnValue(0);
-		const median_f64 = vi.fn().mockReturnValue(0);
-		setComputeBackend('wasm', {
-			fade_linear,
-			fade_raised_cosine,
-			fade_logarithmic,
-			fade_hold,
-			phase_wrap,
-			phase_delta,
-			median_f64
-		});
+		const stubs = makeWasmStubs();
+		stubs.fade_linear.mockReturnValue(0.42);
+		setComputeBackend('wasm', stubs);
 		expect(getComputeBackend()).toBe('wasm');
 		expect(fadeLinear(0.5)).toBe(0.42);
-		expect(fade_linear).toHaveBeenCalledWith(0.5);
+		expect(stubs.fade_linear).toHaveBeenCalledWith(0.5);
 	});
 
 	it('each helper dispatches to its WASM counterpart', () => {
-		const wasm = {
-			fade_linear: vi.fn((x: number) => x * 2),
-			fade_raised_cosine: vi.fn(() => 0.5),
-			fade_logarithmic: vi.fn(() => 0.25),
-			fade_hold: vi.fn(() => 1),
-			phase_wrap: vi.fn(() => 1.5),
-			phase_delta: vi.fn(() => -0.3),
-			median_f64: vi.fn(() => 7)
-		};
+		const wasm = makeWasmStubs();
+		wasm.fade_linear.mockImplementation((x: number) => x * 2);
+		wasm.fade_raised_cosine.mockReturnValue(0.5);
+		wasm.fade_logarithmic.mockReturnValue(0.25);
+		wasm.fade_hold.mockReturnValue(1);
+		wasm.phase_wrap.mockReturnValue(1.5);
+		wasm.phase_delta.mockReturnValue(-0.3);
+		wasm.median_f64.mockReturnValue(7);
+		wasm.kuramoto_order_parameter.mockReturnValue(0.8);
+		wasm.kuramoto_mean_phase.mockReturnValue(1.1);
 		setComputeBackend('wasm', wasm);
 		expect(fadeLinear(0.1)).toBe(0.2);
 		expect(fadeRaisedCosine(0.1)).toBe(0.5);
@@ -116,19 +144,16 @@ describe('WASM routing — setComputeBackend forwards to injected helpers', () =
 		expect(phaseWrap(0.1)).toBe(1.5);
 		expect(phaseDelta(0.1, 0.2)).toBe(-0.3);
 		expect(median([1, 2, 3])).toBe(7);
+		expect(kuramotoOrderParameter(new Float64Array([0, 1, 2]))).toBe(0.8);
+		expect(kuramotoMeanPhase(new Float64Array([0, 1, 2]))).toBe(1.1);
 		expect(wasm.median_f64).toHaveBeenCalled();
+		expect(wasm.kuramoto_order_parameter).toHaveBeenCalled();
+		expect(wasm.kuramoto_mean_phase).toHaveBeenCalled();
 	});
 
 	it('setting backend back to "ts" routes to the pure-TS path', () => {
-		const wasm = {
-			fade_linear: vi.fn(() => 999),
-			fade_raised_cosine: vi.fn(() => 999),
-			fade_logarithmic: vi.fn(() => 999),
-			fade_hold: vi.fn(() => 999),
-			phase_wrap: vi.fn(() => 999),
-			phase_delta: vi.fn(() => 999),
-			median_f64: vi.fn(() => 999)
-		};
+		const wasm = makeWasmStubs();
+		wasm.fade_linear.mockReturnValue(999);
 		setComputeBackend('wasm', wasm);
 		expect(fadeLinear(0.5)).toBe(999);
 		setComputeBackend('ts');

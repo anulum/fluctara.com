@@ -38,6 +38,8 @@ interface WasmHelpers {
 	phase_wrap(rad: number): number;
 	phase_delta(a: number, b: number): number;
 	median_f64(values: Float64Array): number;
+	kuramoto_order_parameter(phases: Float64Array): number;
+	kuramoto_mean_phase(phases: Float64Array): number;
 }
 
 let backend: ComputeBackend = 'ts';
@@ -128,4 +130,40 @@ export function phaseDelta(a: number, b: number): number {
 export function median(values: ReadonlyArray<number>): number {
 	if (backend === 'wasm' && wasm) return wasm.median_f64(Float64Array.from(values));
 	return tsMedian(values);
+}
+
+// ---- Kuramoto helpers (shared by the kuramoto runtime) ----
+
+function tsOrderParameter(phases: Float64Array | ReadonlyArray<number>): number {
+	const n = phases.length;
+	if (n === 0) return 0;
+	let sumRe = 0;
+	let sumIm = 0;
+	for (let i = 0; i < n; i++) {
+		sumRe += Math.cos(phases[i]);
+		sumIm += Math.sin(phases[i]);
+	}
+	return Math.sqrt(sumRe * sumRe + sumIm * sumIm) / n;
+}
+
+function tsMeanPhase(phases: Float64Array | ReadonlyArray<number>): number {
+	const n = phases.length;
+	if (n === 0) return 0;
+	let sumRe = 0;
+	let sumIm = 0;
+	for (let i = 0; i < n; i++) {
+		sumRe += Math.cos(phases[i]);
+		sumIm += Math.sin(phases[i]);
+	}
+	return Math.atan2(sumIm, sumRe);
+}
+
+export function kuramotoOrderParameter(phases: Float64Array): number {
+	if (backend === 'wasm' && wasm) return wasm.kuramoto_order_parameter(phases);
+	return tsOrderParameter(phases);
+}
+
+export function kuramotoMeanPhase(phases: Float64Array): number {
+	if (backend === 'wasm' && wasm) return wasm.kuramoto_mean_phase(phases);
+	return tsMeanPhase(phases);
 }

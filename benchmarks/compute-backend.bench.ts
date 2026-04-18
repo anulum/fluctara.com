@@ -21,6 +21,8 @@ import {
 	fadeLinear,
 	fadeLogarithmic,
 	fadeRaisedCosine,
+	kuramotoMeanPhase,
+	kuramotoOrderParameter,
 	median,
 	phaseDelta,
 	phaseWrap
@@ -29,6 +31,9 @@ import {
 const fadeInputs = Array.from({ length: 1024 }, (_, i) => i / 1023);
 const phaseInputs = Array.from({ length: 1024 }, (_, i) => (i - 512) * 0.013);
 const medianSample = Array.from({ length: 50 }, (_, i) => Math.sin(i));
+const kuramotoPopulation = new Float64Array(
+	Array.from({ length: 32 }, (_, i) => (i * Math.PI) / 16)
+);
 
 describe('compute-backend / fade curves', () => {
 	let k = 0;
@@ -60,5 +65,14 @@ describe('compute-backend / phase helpers', () => {
 describe('compute-backend / median', () => {
 	bench('median(50 samples)', () => {
 		median(medianSample);
+	});
+});
+
+describe('compute-backend / kuramoto', () => {
+	bench('kuramotoOrderParameter(32 oscillators)', () => {
+		kuramotoOrderParameter(kuramotoPopulation);
+	});
+	bench('kuramotoMeanPhase(32 oscillators)', () => {
+		kuramotoMeanPhase(kuramotoPopulation);
 	});
 });

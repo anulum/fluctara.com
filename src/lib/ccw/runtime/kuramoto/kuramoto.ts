@@ -11,6 +11,7 @@
 // a xorshift64 seed so runs are reproducible; swap for a time-seed
 // when the caller wants a fresh walk.
 
+import { kuramotoMeanPhase, kuramotoOrderParameter } from '$lib/audio/compute-backend';
 import { TWO_PI } from '../crossmodal/types';
 import type { KuramotoConfig, KuramotoState } from './types';
 
@@ -64,31 +65,19 @@ export function initKuramoto(config: KuramotoConfig, seed: bigint = 1n): Kuramot
 
 /**
  * Complex-sum magnitude over unit-phase exponentials.
- * `R = |1/N Σ exp(iθ)|`.
+ * `R = |1/N Σ exp(iθ)|`. Routes through the shared compute-backend
+ * selector so the Rust/WASM path is picked when configured.
  */
 export function orderParameter(phases: Float64Array): number {
-	const n = phases.length;
-	if (n === 0) return 0;
-	let sumRe = 0;
-	let sumIm = 0;
-	for (let i = 0; i < n; i++) {
-		sumRe += Math.cos(phases[i]);
-		sumIm += Math.sin(phases[i]);
-	}
-	return Math.sqrt(sumRe * sumRe + sumIm * sumIm) / n;
+	return kuramotoOrderParameter(phases);
 }
 
-/** Mean phase (argument of the complex order parameter). */
+/**
+ * Mean phase — argument of the complex order vector. Routes through
+ * the shared compute-backend selector.
+ */
 export function meanPhase(phases: Float64Array): number {
-	const n = phases.length;
-	if (n === 0) return 0;
-	let sumRe = 0;
-	let sumIm = 0;
-	for (let i = 0; i < n; i++) {
-		sumRe += Math.cos(phases[i]);
-		sumIm += Math.sin(phases[i]);
-	}
-	return Math.atan2(sumIm, sumRe);
+	return kuramotoMeanPhase(phases);
 }
 
 function wrap(rad: number): number {
