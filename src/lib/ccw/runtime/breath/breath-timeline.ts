@@ -64,31 +64,34 @@ export function breathPositionAt(
 	const cycleElapsedSec = boundedElapsedSec % cycleSec;
 	const cycleIndex = Math.floor(boundedElapsedSec / cycleSec);
 
+	// Walk the schedule summing durations until `cycleElapsedSec` falls
+	// inside a phase. The loop always terminates on or before the last
+	// phase because `cycleElapsedSec` is `< cycleSec` by construction.
 	let offset = 0;
-	for (let i = 0; i < schedule.length; i++) {
-		const phase = schedule[i];
-		const phaseEnd = offset + phase.durationSec;
-		if (cycleElapsedSec < phaseEnd || i === schedule.length - 1) {
-			const phaseElapsedSec = cycleElapsedSec - offset;
-			const phaseProgress =
-				phase.durationSec > 0 ? phaseElapsedSec / phase.durationSec : 1;
-			return {
-				phase: phase.id,
-				phaseIndex: i,
-				phaseElapsedSec,
-				phaseDurationSec: phase.durationSec,
-				phaseProgress: clamp01(phaseProgress),
-				cycleIndex,
-				cycleElapsedSec,
-				cycleDurationSec: cycleSec,
-				totalElapsedSec: boundedElapsedSec,
-				remainingSec
-			};
+	let phaseIndex = schedule.length - 1;
+	for (let i = 0; i < schedule.length - 1; i++) {
+		if (cycleElapsedSec < offset + schedule[i].durationSec) {
+			phaseIndex = i;
+			break;
 		}
-		offset = phaseEnd;
+		offset += schedule[i].durationSec;
 	}
-	// Unreachable because the loop always returns on the last phase.
-	return null;
+	const phase = schedule[phaseIndex];
+	const phaseElapsedSec = cycleElapsedSec - offset;
+	const phaseProgress =
+		phase.durationSec > 0 ? phaseElapsedSec / phase.durationSec : 1;
+	return {
+		phase: phase.id,
+		phaseIndex,
+		phaseElapsedSec,
+		phaseDurationSec: phase.durationSec,
+		phaseProgress: clamp01(phaseProgress),
+		cycleIndex,
+		cycleElapsedSec,
+		cycleDurationSec: cycleSec,
+		totalElapsedSec: boundedElapsedSec,
+		remainingSec
+	};
 }
 
 /**

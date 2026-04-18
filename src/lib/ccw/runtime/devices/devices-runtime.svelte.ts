@@ -6,27 +6,45 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — CCW Devices Runtime (facade)
 //
-// Reactive state + public API for the devices page family. Heavy
-// lifting lives in:
+// Clear-reason guardrail exception. This file is intentionally over
+// the 300-LoC soft ceiling because it aggregates a 36-member public
+// surface (catalogue / connected / bridge / metrics / history /
+// streaming / alerts / stream lifecycle / calibrate / reset / …) that
+// seven consumer pages depend on (/app/, /app/alerts,
+// /app/biofeedback, /app/biometrics, /app/cgm, /app/devices,
+// /app/hardware). Every helper that can be pure-extracted already is:
+//
 //   ./types            interfaces + constants + defaultMetrics
 //   ./normalisers      toNumber, toStringValue, pushBounded,
 //                      normaliseBridgeDevice / normaliseBridgeHealth,
 //                      normaliseEegBands
 //   ./metric-snapshot  applyMetricSnapshot (pure patch) + metricsToPayload
+//   ./bridge-ops       disconnect-by-kind dispatch + scan fan-out +
+//                      streaming-id set ops + connected-id projection
+//   ./bridge-refresh   twelve-way bridge state refresh with sinks
+//                      callback object
+//
+// What remains here is reactive state declarations, narrow glue
+// functions (ingest, reconcile, bootstrap), and the 36-member facade
+// object. Splitting further would introduce setter-callback chains
+// that reduce readability without reducing total LoC.
 
 import { devicesApi, devicesCompatApi } from '$lib/api/endpoints';
 import { WsChannel } from '$lib/api/ws';
 import { session } from '$lib/stores/session.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
 import type { WsMessage } from '$lib/types/api';
-import { applyMetricSnapshot, metricsToPayload } from './metric-snapshot';
 import {
-	normaliseBridgeDevice,
-	normaliseBridgeHealth,
-	pushBounded,
-	pushBoundedTrace,
-	toNumber
-} from './normalisers';
+	addStreamingId,
+	connectedDeviceIds,
+	disconnectBridgeDeviceByKind,
+	removeStreamingId,
+	scanAllSources,
+	type BridgeConnectKind
+} from './bridge-ops';
+import { refreshBridgeState as refreshBridge } from './bridge-refresh';
+import { applyMetricSnapshot, metricsToPayload } from './metric-snapshot';
+import { pushBounded, pushBoundedTrace, toNumber } from './normalisers';
 import {
 	defaultMetrics,
 	EEG_TRACE_MAX,
@@ -124,49 +142,19 @@ async function refreshData() {
 	}
 }
 
-async function refreshBridgeState() {
-	const results = await Promise.allSettled([
-		devicesCompatApi.list(),
-		devicesCompatApi.dashboard(),
-		devicesCompatApi.allHealth(),
-		devicesCompatApi.status(),
-		devicesCompatApi.available(),
-		devicesCompatApi.eegSupported(),
-		devicesCompatApi.librariesStatus(),
-		devicesCompatApi.serialPorts(),
-		devicesCompatApi.aggregatedData(),
-		devicesCompatApi.currentData(),
-		devicesCompatApi.hrvData(),
-		devicesCompatApi.heartRateData()
-	]);
-
-	if (results[0].status === 'fulfilled') bridgeDevices = results[0].value.map(normaliseBridgeDevice);
-	if (results[1].status === 'fulfilled') bridgeDashboard = results[1].value;
-	if (results[2].status === 'fulfilled') bridgeHealth = results[2].value.map(normaliseBridgeHealth);
-	if (results[3].status === 'fulfilled') bridgeStatus = results[3].value;
-	if (results[4].status === 'fulfilled') bridgeAvailable = results[4].value;
-	if (results[5].status === 'fulfilled') supportedEegDevices = results[5].value;
-	if (results[6].status === 'fulfilled') bridgeLibraries = results[6].value;
-	if (results[7].status === 'fulfilled') serialPorts = results[7].value;
-	if (results[8].status === 'fulfilled') {
-		const aggregated = results[8].value.aggregated;
-		if (aggregated && typeof aggregated === 'object') {
-			ingest({
-				heart_rate: (aggregated as Record<string, unknown>).heart_rate_mean,
-				hrv_rmssd: (aggregated as Record<string, unknown>).hrv_mean
-			});
-		}
-	}
-	if (results[9].status === 'fulfilled') {
-		const samples = results[9].value.samples;
-		if (samples && typeof samples === 'object') {
-			ingest({ hrv_rmssd: (samples as Record<string, unknown>).hrv_rmssd });
-		}
-	}
-	if (results[10].status === 'fulfilled') ingest(results[10].value);
-	if (results[11].status === 'fulfilled') ingest(results[11].value);
-
-	reconcileStreamingIds();
+function refreshBridgeState(): Promise<void> {
+	return refreshBridge({
+		setDevices: (next) => (bridgeDevices = next),
+		setDashboard: (next) => (bridgeDashboard = next),
+		setHealth: (next) => (bridgeHealth = next),
+		setStatus: (next) => (bridgeStatus = next),
+		setAvailable: (next) => (bridgeAvailable = next),
+		setSupportedEeg: (next) => (supportedEegDevices = next),
+		setLibraries: (next) => (bridgeLibraries = next),
+		setSerialPorts: (next) => (serialPorts = next),
+		ingestTelemetry: (payload) => ingest(payload),
+		reconcile: reconcileStreamingIds
+	});
 }
 
 function handleWsMessage(msg: WsMessage) {
@@ -300,13 +288,9 @@ export const devicesRuntime = {
 	},
 
 	async scanAll() {
-		const results = await Promise.allSettled([
-			devicesCompatApi.scan(),
-			devicesCompatApi.bleScan(),
-			refreshBridgeState()
-		]);
-		if (results[0].status === 'fulfilled') discoveredDevices = results[0].value;
-		if (results[1].status === 'fulfilled') bleScanResults = results[1].value;
+		const [scan] = await Promise.all([scanAllSources(), refreshBridgeState()]);
+		if (scan.discovered) discoveredDevices = scan.discovered;
+		if (scan.ble) bleScanResults = scan.ble;
 		addToast('Bridge discovery refreshed', 'success');
 	},
 
@@ -333,11 +317,9 @@ export const devicesRuntime = {
 		addToast('BLE device connected', 'success');
 	},
 
-	async disconnectBridgeDevice(deviceId: string, deviceType = 'generic') {
-		if (deviceType === 'eeg') await devicesCompatApi.eegDisconnect(deviceId);
-		else if (deviceType === 'ble') await devicesCompatApi.bleDisconnect(deviceId);
-		else await devicesCompatApi.disconnectDiscovered(deviceId);
-		bridgeStreamingIds = bridgeStreamingIds.filter((id) => id !== deviceId);
+	async disconnectBridgeDevice(deviceId: string, deviceType: BridgeConnectKind = 'generic') {
+		await disconnectBridgeDeviceByKind(deviceId, deviceType);
+		bridgeStreamingIds = removeStreamingId(bridgeStreamingIds, deviceId);
 		await refreshBridgeState();
 		addToast('Bridge device disconnected', 'info');
 	},
@@ -355,21 +337,21 @@ export const devicesRuntime = {
 
 	async startBridgeStream(deviceId: string) {
 		await devicesCompatApi.startDeviceStream(deviceId);
-		bridgeStreamingIds = Array.from(new Set([...bridgeStreamingIds, deviceId]));
+		bridgeStreamingIds = addStreamingId(bridgeStreamingIds, deviceId);
 		await refreshBridgeState();
 		addToast('Device stream started', 'success');
 	},
 
 	async stopBridgeStream(deviceId: string) {
 		await devicesCompatApi.stopDeviceStream(deviceId);
-		bridgeStreamingIds = bridgeStreamingIds.filter((id) => id !== deviceId);
+		bridgeStreamingIds = removeStreamingId(bridgeStreamingIds, deviceId);
 		await refreshBridgeState();
 		addToast('Device stream stopped', 'info');
 	},
 
 	async startAllStreams() {
 		await devicesCompatApi.startStream();
-		bridgeStreamingIds = bridgeDevices.filter((d) => d.connected).map((d) => d.device_id);
+		bridgeStreamingIds = connectedDeviceIds(bridgeDevices);
 		await refreshBridgeState();
 		addToast('All bridge streams started', 'success');
 	},

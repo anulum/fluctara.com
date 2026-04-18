@@ -297,7 +297,9 @@
 		}
 
 		if (row.connected) {
-			await devicesRuntime.disconnectBridgeDevice(row.id, row.type);
+			const kind =
+				row.type === 'eeg' ? 'eeg' : row.type === 'ble' ? 'ble' : 'generic';
+			await devicesRuntime.disconnectBridgeDevice(row.id, kind);
 			return;
 		}
 

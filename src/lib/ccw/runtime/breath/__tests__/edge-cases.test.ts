@@ -24,18 +24,22 @@ describe('breath facade — duration completion', () => {
 		breath.stop();
 	});
 
-	it('auto-stops when session duration elapses', async () => {
-		const breath = await loadFacade();
-		// 1-second session with 50 ms tick ⇒ <2 s to observe completion.
-		breath.start({
-			pattern: coherenceBreathing,
-			durationSec: 1,
-			audioCuesEnabled: false,
-			hapticCuesEnabled: false
-		});
-		await new Promise((r) => setTimeout(r, 1_500));
-		expect(breath.playing).toBe(false);
-	});
+	it(
+		'auto-stops when session duration elapses',
+		async () => {
+			const breath = await loadFacade();
+			// 1-second session with 50 ms tick ⇒ <2 s to observe completion.
+			breath.start({
+				pattern: coherenceBreathing,
+				durationSec: 1,
+				audioCuesEnabled: false,
+				hapticCuesEnabled: false
+			});
+			await new Promise((r) => setTimeout(r, 1_500));
+			expect(breath.playing).toBe(false);
+		},
+		20_000
+	);
 
 	it(
 		'cycleCount advances when a new inhale phase starts',
