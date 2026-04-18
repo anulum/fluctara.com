@@ -9,6 +9,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { evsApi } from '$lib/api/endpoints';
+	import {
+		analyseBaseline,
+		normaliseBandPower
+	} from '$lib/ccw/runtime/baseline-profile/profile';
+	import { BAND_ORDER } from '$lib/ccw/runtime/baseline-profile/types';
+	import Badge from '$lib/components/ui/Badge.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
@@ -56,6 +62,19 @@
 		error = '';
 		progress = 0;
 	}
+
+	const BAND_COLOUR: Record<string, string> = {
+		delta: '#6366f1',
+		theta: '#06b6d4',
+		alpha: '#22c55e',
+		beta: '#f59e0b',
+		gamma: '#ef4444'
+	};
+
+	let analysis = $derived.by(() => {
+		if (!baseline) return null;
+		return analyseBaseline(normaliseBandPower(baseline));
+	});
 </script>
 
 <svelte:head>
@@ -151,6 +170,56 @@
 								<span class="band-value">{typeof power === 'number' ? power.toFixed(2) : power}</span>
 							</div>
 						{/each}
+					</div>
+				{/if}
+
+				{#if analysis && analysis.totalPower > 0}
+					<div class="profile-panel" aria-label="Baseline profile">
+						<div class="profile-head">
+							<span class="profile-label">Profile</span>
+							{#if analysis.dominantBand}
+								<Badge variant="info">dominant: {analysis.dominantBand}</Badge>
+							{/if}
+						</div>
+
+						<div class="profile-bars">
+							{#each BAND_ORDER as band}
+								{@const frac = analysis.relative[band]}
+								{@const pct = frac * 100}
+								<div class="band-row">
+									<span class="band-row-label">{band}</span>
+									<div class="band-track">
+										<div class="band-fill"
+											style:width="{Math.min(100, Math.max(0, pct)).toFixed(1)}%"
+											style:background={BAND_COLOUR[band]}></div>
+									</div>
+									<span class="band-row-pct">{pct.toFixed(0)}%</span>
+								</div>
+							{/each}
+						</div>
+
+						<div class="profile-ratios">
+							{#if analysis.alphaThetaRatio !== undefined}
+								<span class="profile-ratio">α/θ {analysis.alphaThetaRatio.toFixed(2)}</span>
+							{/if}
+							{#if analysis.betaAlphaRatio !== undefined}
+								<span class="profile-ratio">β/α {analysis.betaAlphaRatio.toFixed(2)}</span>
+							{/if}
+							<span class="profile-ratio">entropy {analysis.spectralEntropy.toFixed(2)}</span>
+						</div>
+
+						{#if analysis.flags.length > 0}
+							<ul class="profile-flags">
+								{#each analysis.flags as flag}
+									<li class="profile-flag {flag.severity}">
+										<Badge variant={flag.severity === 'warn' ? 'warning' : 'info'}>{flag.severity}</Badge>
+										<span>{flag.message}</span>
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="profile-ok">All bands within resting range.</p>
+						{/if}
 					</div>
 				{/if}
 
@@ -368,6 +437,96 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		color: var(--accent-cyan);
+	}
+
+	/* Profile panel */
+	.profile-panel {
+		background: var(--bg-input);
+		border-radius: var(--radius-md);
+		padding: 0.9rem 1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		width: 100%;
+		text-align: left;
+	}
+	.profile-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+	.profile-label {
+		font-size: 0.7rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--text-muted);
+	}
+	.profile-bars {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.band-row {
+		display: grid;
+		grid-template-columns: 3rem 1fr 2.5rem;
+		gap: 0.5rem;
+		align-items: center;
+		font-size: 0.75rem;
+	}
+	.band-row-label {
+		text-transform: capitalize;
+		color: var(--text-secondary);
+	}
+	.band-track {
+		height: 8px;
+		background: var(--bg-primary);
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		overflow: hidden;
+	}
+	.band-fill {
+		height: 100%;
+		transition: width 0.25s ease-out;
+	}
+	.band-row-pct {
+		font-family: monospace;
+		text-align: right;
+		color: var(--text-primary);
+	}
+	.profile-ratios {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.profile-ratio {
+		font-family: monospace;
+		font-size: 0.72rem;
+		padding: 0.15rem 0.5rem;
+		background: var(--bg-primary);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--text-secondary);
+	}
+	.profile-flags {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.profile-flag {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
+		font-size: 0.78rem;
+		color: var(--text-secondary);
+		line-height: 1.35;
+	}
+	.profile-ok {
+		font-size: 0.78rem;
+		color: #86efac;
+		margin: 0;
 	}
 
 	@media (max-width: 480px) {
