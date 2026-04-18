@@ -11,6 +11,7 @@
 	import { goto } from '$app/navigation';
 	import { cgpApi, cosmicApi, entrainmentApi } from '$lib/api/endpoints';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
+	import { buildHarmonyDigest, normaliseTransit } from '$lib/ccw/runtime/transit-harmony/harmony';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -111,6 +112,10 @@
 		if (!score || typeof score.harmony !== 'number' || typeof score.total !== 'number') return 0;
 		return score.total > 0 ? Math.round((score.harmony as number / (score.total as number)) * 100) : 0;
 	});
+
+	let harmonyDigest = $derived.by(() =>
+		buildHarmonyDigest(transits.map((t) => normaliseTransit(t)))
+	);
 </script>
 
 <svelte:head><title>Cosmogram — Fluctara</title></svelte:head>
@@ -193,6 +198,58 @@
 			</section>
 		{/if}
 
+		<!-- Local harmony digest -->
+		{#if harmonyDigest.total > 0}
+			<section>
+				<h3>Harmony Digest</h3>
+				<Card>
+					<div class="digest-panel">
+						<div class="digest-row">
+							<span class="digest-label">Classified</span>
+							<div class="sev-row">
+								<span class="sev-chip sev-harm">{harmonyDigest.harmoniousCount} harmonious</span>
+								<span class="sev-chip sev-tense">{harmonyDigest.tenseCount} tense</span>
+								<span class="sev-chip sev-neutral">{harmonyDigest.neutralCount} neutral</span>
+							</div>
+						</div>
+						<div class="digest-row">
+							<span class="digest-label">Weighted score</span>
+							<span class="digest-val">{harmonyDigest.harmonyScore.toFixed(0)} / 100</span>
+						</div>
+						<div class="digest-row">
+							<span class="digest-label">Suggested band</span>
+							<span class="digest-val">{harmonyDigest.suggestedBand.label} ({harmonyDigest.suggestedBand.lowHz}–{harmonyDigest.suggestedBand.highHz} Hz)</span>
+						</div>
+						{#if harmonyDigest.strongest}
+							<div class="digest-row">
+								<span class="digest-label">Strongest</span>
+								<span class="digest-val">
+									{harmonyDigest.strongest.planet1}
+									{#if harmonyDigest.strongest.planet2}
+										{harmonyDigest.strongest.aspect} {harmonyDigest.strongest.planet2}
+									{:else}
+										{harmonyDigest.strongest.aspect}
+									{/if}
+								</span>
+							</div>
+						{/if}
+						{#if harmonyDigest.byPlanet.length > 0}
+							<div class="planet-chips">
+								{#each harmonyDigest.byPlanet.slice(0, 6) as p}
+									<span class="planet-chip">
+										<strong>{p.planet}</strong>
+										<span class="planet-meta">{p.occurrences}×</span>
+										{#if p.harmoniousCount > 0}<span class="planet-harm">+{p.harmoniousCount}</span>{/if}
+										{#if p.tenseCount > 0}<span class="planet-tense">−{p.tenseCount}</span>{/if}
+									</span>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				</Card>
+			</section>
+		{/if}
+
 		<!-- Transits -->
 		<section>
 			<h3>Active Transits ({transits.length})</h3>
@@ -219,6 +276,33 @@
 				<Card><div class="empty">No active transits.</div></Card>
 			{/if}
 		</section>
+
+		<!-- Fixed stars -->
+		{#if fixedStars.length > 0}
+			<section>
+				<h3>Fixed Stars ({fixedStars.length})</h3>
+				<div class="star-grid">
+					{#each fixedStars.slice(0, 12) as star}
+						<Card>
+							<div class="star-card">
+								<strong>{star.name ?? '—'}</strong>
+								{#if star.constellation}
+									<span class="constellation">{star.constellation}</span>
+								{/if}
+								<div class="star-meta">
+									{#if typeof star.magnitude === 'number'}
+										<span>mag {(star.magnitude as number).toFixed(1)}</span>
+									{/if}
+									{#if typeof star.frequency_hz === 'number'}
+										<span>{(star.frequency_hz as number).toFixed(1)} Hz</span>
+									{/if}
+								</div>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		<!-- Planetary frequencies -->
 		{#if Object.keys(frequencies).length > 0}
@@ -261,6 +345,23 @@
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.kv-key { color: var(--text-muted); }
 	.kv-val { font-weight: 600; font-family: monospace; }
+
+	/* Harmony digest */
+	.digest-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.55rem; }
+	.digest-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; font-size: 0.82rem; }
+	.digest-label { color: var(--text-muted); text-transform: uppercase; font-size: 0.66rem; letter-spacing: 0.06em; }
+	.digest-val { font-family: monospace; font-weight: 600; color: var(--text-primary); }
+	.sev-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+	.sev-chip { font-size: 0.72rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px; font-family: monospace; }
+	.sev-chip.sev-harm { background: rgba(34, 197, 94, 0.15); color: #86efac; }
+	.sev-chip.sev-tense { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+	.sev-chip.sev-neutral { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
+	.planet-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem; }
+	.planet-chip { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; padding: 0.18rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); font-family: monospace; }
+	.planet-chip strong { color: var(--text-primary); text-transform: capitalize; }
+	.planet-meta { color: var(--text-muted); }
+	.planet-harm { color: #86efac; }
+	.planet-tense { color: #fca5a5; }
 
 	.transit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
 	.transit-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
