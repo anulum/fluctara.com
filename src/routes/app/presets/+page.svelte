@@ -4,68 +4,108 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Presets (browse, search, select, load into player)
+  Fluctara — Presets (local-first with server augmentation)
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { presetsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { presets } from '$lib/ccw/runtime/presets/preset-runtime.svelte';
+	import type { PresetKind, SessionPreset } from '$lib/ccw/runtime/presets/types';
 
-	let userPresets = $state<Record<string, unknown>[]>([]);
-	let builtinPresets = $state<Record<string, unknown>[]>([]);
-	let searchResults = $state<Record<string, unknown>[] | null>(null);
+	let serverPresets = $state<Record<string, unknown>[]>([]);
 	let searchQuery = $state('');
-	let selectedPreset = $state<Record<string, unknown> | null>(null);
-	let loading = $state(true);
+
+	let newName = $state('');
+	let newDescription = $state('');
+	let newKind = $state<PresetKind>('binaural');
+	let newCarrierHz = $state(200);
+	let newBeatHz = $state(10);
+	let newAmplitude = $state(0.7);
+	let newDurationSec = $state(600);
+	let newNoiseColor = $state<'white' | 'pink' | 'brown'>('pink');
+	let newTags = $state('');
+
 	const relatedStations = [
 		{ href: '/app/player', label: 'Player' },
+		{ href: '/app/audio', label: 'Audio Lab' },
 		{ href: '/app/protocols', label: 'Protocols' },
 		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/marketplace-browse', label: 'Marketplace' },
-		{ href: '/app/smart', label: 'Smart' }
+		{ href: '/app/ai', label: 'AI Coach' }
 	];
 
 	onMount(async () => {
-		await Promise.allSettled([
-			presetsApi.list().then(p => {
-				const d = p as unknown as Record<string, unknown>;
-				userPresets = (d.presets ?? p) as Record<string, unknown>[];
-			}),
-			presetsApi.builtin().then(b => {
-				const d = b as unknown as Record<string, unknown>;
-				builtinPresets = Object.values(d.presets ?? d ?? {}) as Record<string, unknown>[];
-			}),
-		]);
-		loading = false;
+		try {
+			const remote = (await presetsApi.list()) as unknown as {
+				presets?: Record<string, unknown>[];
+			};
+			serverPresets = remote.presets ?? [];
+		} catch {
+			serverPresets = [];
+		}
 	});
 
-	async function searchPresets() {
-		if (!searchQuery.trim()) { searchResults = null; return; }
-		try {
-			const r = await presetsApi.search(searchQuery.trim());
-			const d = r as unknown as Record<string, unknown>;
-			searchResults = (d.presets ?? d.results ?? r) as Record<string, unknown>[];
-		} catch { addToast('Search failed', 'error'); }
+	onDestroy(() => {
+		presets.stop();
+	});
+
+	function filtered(): ReadonlyArray<SessionPreset> {
+		return presets.search(searchQuery);
 	}
 
-	async function selectPreset(presetId: string) {
+	function playPreset(preset: SessionPreset) {
 		try {
-			selectedPreset = await presetsApi.get(presetId);
-		} catch { addToast('Failed to load preset', 'error'); }
-	}
-
-	function closePreset() { selectedPreset = null; }
-
-	function loadInPlayer() {
-		if (selectedPreset) {
-			addToast(`Preset loaded — go to Player to start`, 'success');
+			presets.play(preset.id);
+			addToast(`Playing ${preset.name}`, 'success');
+		} catch (error) {
+			addToast((error as Error).message, 'error');
 		}
+	}
+
+	function stopPreset() {
+		presets.stop();
+	}
+
+	function savePreset() {
+		if (!newName.trim()) {
+			addToast('Name required', 'error');
+			return;
+		}
+		const tags = newTags
+			.split(/[,\s]+/)
+			.map((t) => t.trim())
+			.filter(Boolean);
+		const saved = presets.save({
+			name: newName.trim(),
+			description: newDescription.trim(),
+			kind: newKind,
+			carrierHz: newCarrierHz,
+			beatHz: newBeatHz,
+			amplitude: newAmplitude,
+			durationSec: newDurationSec,
+			noiseColor: newNoiseColor,
+			tags
+		});
+		addToast(`Saved ${saved.name}`, 'success');
+		newName = '';
+		newDescription = '';
+		newTags = '';
+	}
+
+	function removePreset(preset: SessionPreset) {
+		if (preset.source !== 'user') return;
+		presets.remove(preset.id);
+		addToast(`Removed ${preset.name}`, 'info');
+	}
+
+	function formatDuration(sec: number): string {
+		const m = Math.floor(sec / 60);
+		const s = Math.floor(sec % 60);
+		return `${m}:${String(s).padStart(2, '0')}`;
 	}
 </script>
 
@@ -73,115 +113,223 @@
 
 <div class="page">
 	<h2>Presets</h2>
-	<p class="subtitle">Browse and load session configurations — built-in and custom</p>
+	<p class="subtitle">
+		Local preset library with server augmentation. Built-ins + your saved presets play locally
+		via the audio runtime — server presets render as reference cards.
+	</p>
 	<div class="header-actions">
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 		{/each}
 	</div>
 
-	{#if loading}
-		<div class="center"><Spinner /></div>
-	{:else}
-		<!-- Search -->
-		<div class="search-row">
-			<form class="search-form" onsubmit={(e) => { e.preventDefault(); searchPresets(); }}>
-				<Input label="" placeholder="Search presets…" bind:value={searchQuery} />
-				<Button variant="primary" size="sm">Search</Button>
-			</form>
+	{#if presets.active}
+		<Card>
+			<div class="active-panel">
+				<div>
+					<p class="eyebrow">Playing</p>
+					<h3>{presets.active.name}</h3>
+					<p class="muted">
+						{presets.active.kind} · {presets.active.carrierHz} Hz ·
+						{formatDuration(presets.active.durationSec)}
+					</p>
+				</div>
+				<Button variant="danger" size="sm" onclick={stopPreset}>
+					{#snippet children()}Stop{/snippet}
+				</Button>
+			</div>
+		</Card>
+	{/if}
+
+	<Card>
+		<div class="search-panel">
+			<Input label="Search" bind:value={searchQuery} placeholder="alpha, sleep, 528…" />
+			<p class="muted">
+				{filtered().length} preset{filtered().length === 1 ? '' : 's'} match
+				{searchQuery ? ` "${searchQuery}"` : ''} ({presets.user.length} user,
+				{presets.builtins.length} built-in)
+			</p>
 		</div>
+	</Card>
 
-		<!-- Selected preset detail -->
-		{#if selectedPreset}
-			<Card>
-				<div class="preset-detail">
-					<div class="detail-header">
-						<h3>{selectedPreset.name ?? selectedPreset.preset_id ?? 'Preset'}</h3>
-						<button class="close-btn" onclick={closePreset}>×</button>
-					</div>
-					{#each Object.entries(selectedPreset).filter(([k]) => k !== 'preset_id' && k !== 'id').slice(0, 10) as [key, val]}
-						<div class="kv-row">
-							<span class="kv-key">{key.replace(/_/g, ' ')}</span>
-							<span class="kv-val">{typeof val === 'number' ? val.toFixed(2) : typeof val === 'object' ? JSON.stringify(val).slice(0, 60) : String(val)}</span>
+	<section class="block">
+		<h3>Library</h3>
+		<div class="preset-list">
+			{#each filtered() as preset}
+				<Card hover={true}>
+					<div class="preset-card">
+						<div class="preset-head">
+							<div>
+								<strong>{preset.name}</strong>
+								<p class="muted">{preset.description}</p>
+							</div>
+							<Badge variant={preset.source === 'user' ? 'info' : 'default'}>
+								{preset.source}
+							</Badge>
 						</div>
-					{/each}
-					<Button variant="primary" size="sm" onclick={loadInPlayer}>Load in Player</Button>
-				</div>
-			</Card>
-		{/if}
-
-		<!-- Search results -->
-		{#if searchResults}
-			<section>
-				<h3>Results ({searchResults.length})</h3>
-				<div class="preset-grid">
-					{#each searchResults as preset}
-						<Card hover>
-							<button class="preset-card" onclick={() => selectPreset(String(preset.preset_id ?? preset.id ?? preset.name))}>
-								<strong>{preset.name ?? preset.preset_id ?? '—'}</strong>
-								<p class="meta">{preset.category ?? preset.description ?? ''}</p>
-							</button>
-						</Card>
-					{/each}
-				</div>
-			</section>
-		{:else}
-			<!-- Built-in presets -->
-			{#if builtinPresets.length > 0}
-				<section>
-					<h3>Built-in ({builtinPresets.length})</h3>
-					<div class="preset-grid">
-						{#each builtinPresets as preset}
-							<Card hover>
-								<button class="preset-card" onclick={() => selectPreset(String(preset.preset_id ?? preset.id ?? preset.name))}>
-									<strong>{preset.name ?? preset.preset_id ?? '—'}</strong>
-									<p class="meta">{preset.category ?? ''}</p>
-									<Badge>Built-in</Badge>
-								</button>
-							</Card>
-						{/each}
+						<div class="preset-meta">
+							<span>{preset.kind}</span>
+							{#if preset.kind !== 'noise'}
+								<span>{preset.carrierHz} Hz</span>
+							{/if}
+							{#if preset.kind === 'binaural' || preset.kind === 'isochronic'}
+								<span>beat {preset.beatHz} Hz</span>
+							{/if}
+							{#if preset.kind === 'noise'}
+								<span>{preset.noiseColor}</span>
+							{/if}
+							<span>{formatDuration(preset.durationSec)}</span>
+							<span>amp {(preset.amplitude * 100).toFixed(0)}%</span>
+						</div>
+						{#if preset.tags.length > 0}
+							<div class="tag-row">
+								{#each preset.tags as tag}
+									<span class="tag-chip">#{tag}</span>
+								{/each}
+							</div>
+						{/if}
+						<div class="preset-actions">
+							<Button variant="primary" size="sm" onclick={() => playPreset(preset)}>
+								{#snippet children()}Play{/snippet}
+							</Button>
+							{#if preset.source === 'user'}
+								<Button variant="ghost" size="sm" onclick={() => removePreset(preset)}>
+									{#snippet children()}Delete{/snippet}
+								</Button>
+							{/if}
+						</div>
 					</div>
-				</section>
+				</Card>
+			{/each}
+			{#if filtered().length === 0}
+				<p class="empty">No presets match your search.</p>
 			{/if}
+		</div>
+	</section>
 
-			<!-- User presets -->
-			{#if userPresets.length > 0}
-				<section>
-					<h3>My Presets ({userPresets.length})</h3>
-					<div class="preset-grid">
-						{#each userPresets as preset}
-							<Card hover>
-								<button class="preset-card" onclick={() => selectPreset(String(preset.preset_id ?? preset.id ?? preset.name))}>
-									<strong>{preset.name ?? preset.preset_id ?? '—'}</strong>
-									<p class="meta">{preset.category ?? ''}</p>
-								</button>
-							</Card>
-						{/each}
-					</div>
-				</section>
-			{/if}
-		{/if}
+	<section class="block">
+		<h3>Save a custom preset</h3>
+		<Card>
+			<div class="new-preset">
+				<div class="field-row">
+					<Input label="Name" bind:value={newName} placeholder="My custom focus" />
+					<label class="field">
+						<span class="label">Kind</span>
+						<select bind:value={newKind}>
+							{#each presets.kinds() as kind}
+								<option value={kind}>{kind}</option>
+							{/each}
+						</select>
+					</label>
+				</div>
+				<Input
+					label="Description"
+					bind:value={newDescription}
+					placeholder="Optional description"
+				/>
+				<div class="field-row">
+					<Input label="Carrier Hz" bind:value={newCarrierHz} type="number" />
+					<Input label="Beat Hz" bind:value={newBeatHz} type="number" />
+					<Input
+						label="Duration (s)"
+						bind:value={newDurationSec}
+						type="number"
+					/>
+				</div>
+				<div class="field-row">
+					<Input
+						label="Amplitude"
+						bind:value={newAmplitude}
+						type="number"
+					/>
+					<label class="field">
+						<span class="label">Noise colour</span>
+						<select bind:value={newNoiseColor}>
+							<option value="white">white</option>
+							<option value="pink">pink</option>
+							<option value="brown">brown</option>
+						</select>
+					</label>
+				</div>
+				<Input label="Tags (comma-separated)" bind:value={newTags} placeholder="focus, alpha" />
+				<Button variant="primary" onclick={savePreset}>
+					{#snippet children()}Save preset{/snippet}
+				</Button>
+			</div>
+		</Card>
+	</section>
+
+	{#if serverPresets.length > 0}
+		<section class="block">
+			<h3>Server presets ({serverPresets.length})</h3>
+			<div class="preset-list">
+				{#each serverPresets as preset}
+					<Card>
+						<div class="preset-card">
+							<strong>{String(preset.name ?? preset.id ?? '—')}</strong>
+							<p class="muted">{String(preset.description ?? '')}</p>
+						</div>
+					</Card>
+				{/each}
+			</div>
+		</section>
 	{/if}
 </div>
 
 <style>
-	.page { max-width: 960px; }
-	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
-	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
-	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
-	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-	section { margin-bottom: 2rem; }
-	.search-row { margin-bottom: 1.5rem; }
-	.search-form { display: flex; gap: 0.5rem; align-items: flex-end; max-width: 400px; }
-	.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; }
-	.preset-card { padding: 0.75rem; width: 100%; text-align: left; background: none; border: none; cursor: pointer; font: inherit; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.375rem; }
-	.preset-detail { padding: 1.5rem; margin-bottom: 1rem; }
-	.detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
-	.detail-header h3 { margin: 0; }
-	.close-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem; }
-	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; padding: 0.125rem 0; }
-	.kv-key { color: var(--text-muted); }
-	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; max-width: 60%; text-align: right; }
-	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; text-transform: capitalize; }
-	.center { display: flex; justify-content: center; padding: 3rem; }
+	.page { display: flex; flex-direction: column; gap: 1.25rem; max-width: 1000px; }
+	h2 { font-size: 1.5rem; font-weight: 700; color: var(--accent-cyan); margin: 0; }
+	h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.5rem; }
+	.subtitle { color: var(--text-secondary); font-size: 0.875rem; max-width: 72ch; }
+	.header-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+	.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-cyan); }
+	.muted { margin: 0; color: var(--text-secondary); font-size: 0.875rem; }
+	.active-panel {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+		padding: 1rem 1.25rem;
+	}
+	.search-panel { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.preset-list { display: flex; flex-direction: column; gap: 0.6rem; }
+	.preset-card {
+		padding: 0.85rem 1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.preset-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+	.preset-head strong { font-size: 0.95rem; }
+	.preset-meta {
+		display: flex;
+		gap: 1rem;
+		font-size: 0.8rem;
+		color: var(--text-secondary);
+		font-family: monospace;
+		flex-wrap: wrap;
+	}
+	.tag-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+	.tag-chip {
+		padding: 0.15rem 0.45rem;
+		background: var(--bg-card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		font-size: 0.7rem;
+		color: var(--text-muted);
+	}
+	.preset-actions { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
+	.empty { color: var(--text-muted); font-size: 0.875rem; padding: 1rem; text-align: center; }
+	.new-preset { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
+	.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; }
+	.field { display: flex; flex-direction: column; gap: 0.35rem; }
+	.label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+	.field select {
+		padding: 0.65rem 0.8rem;
+		background: var(--bg-secondary);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		color: inherit;
+	}
+	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 </style>
