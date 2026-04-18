@@ -11,8 +11,15 @@
 	import { onMount } from 'svelte';
 	import { spaceweatherApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import {
+		normaliseAlertRecord,
+		summariseAlerts,
+		triageAlerts
+	} from '$lib/ccw/runtime/alert-triage/triage';
+	import type { AlertRecord, AlertSeverity } from '$lib/ccw/runtime/alert-triage/types';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 
@@ -20,15 +27,41 @@
 	let current = $state<Record<string, unknown> | null>(null);
 	let evaluated = $state<Record<string, unknown> | null>(null);
 	let correlation = $state<Record<string, unknown> | null>(null);
+	let windowMinutes = $state(60);
 
-	function alertLabel(alert: (typeof devicesRuntime.alerts)[number]) {
-		const data = alert as unknown as Record<string, unknown>;
-		return String(data.message ?? data.title ?? data.id ?? 'alert');
+	function harvestAlertRecords(
+		deviceAlerts: ReadonlyArray<(typeof devicesRuntime.alerts)[number]>,
+		evaluatedPayload: Record<string, unknown> | null
+	): AlertRecord[] {
+		const out: AlertRecord[] = [];
+		for (const d of deviceAlerts) {
+			const normalised = normaliseAlertRecord(d as unknown as Record<string, unknown>);
+			if (normalised) out.push(normalised);
+		}
+		if (evaluatedPayload) {
+			const candidates = evaluatedPayload.alerts ?? evaluatedPayload.items ?? null;
+			if (Array.isArray(candidates)) {
+				for (const raw of candidates) {
+					if (raw && typeof raw === 'object') {
+						const normalised = normaliseAlertRecord(raw as Record<string, unknown>);
+						if (normalised) out.push(normalised);
+					}
+				}
+			}
+		}
+		return out;
 	}
 
-	function alertSource(alert: (typeof devicesRuntime.alerts)[number]) {
-		const data = alert as unknown as Record<string, unknown>;
-		return String(data.source ?? data.category ?? 'device runtime');
+	function severityVariant(severity: AlertSeverity): 'danger' | 'warning' | 'info' {
+		return severity === 'critical' ? 'danger' : severity === 'warn' ? 'warning' : 'info';
+	}
+
+	function formatAgeMinutes(minutes: number | undefined): string {
+		if (minutes === undefined) return '—';
+		if (minutes < 1) return '< 1 min';
+		if (minutes < 60) return `${minutes.toFixed(0)} min`;
+		if (minutes < 1440) return `${(minutes / 60).toFixed(1)} h`;
+		return `${(minutes / 1440).toFixed(1)} d`;
 	}
 
 	onMount(async () => {
@@ -47,6 +80,10 @@
 			addToast('Alert evaluation failed', 'error');
 		}
 	}
+
+	let rawAlerts = $derived(harvestAlertRecords(devicesRuntime.alerts, evaluated));
+	let triaged = $derived(triageAlerts(rawAlerts));
+	let digest = $derived(summariseAlerts(rawAlerts, windowMinutes));
 </script>
 
 <svelte:head>
@@ -91,11 +128,91 @@
 		<section class="grid">
 			<Card>
 				<div class="panel">
-					<p class="eyebrow">Device alerts</p>
-					<h2>{devicesRuntime.alerts.length}</h2>
-					<p>Live alerts coming from the shared device runtime.</p>
+					<p class="eyebrow">Total alerts</p>
+					<h2>{digest.total}</h2>
+					<p>{digest.unacknowledged} unacknowledged.</p>
 				</div>
 			</Card>
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Severity</p>
+					<div class="sev-row">
+						<span class="sev-chip sev-critical">{digest.bySeverity.critical} critical</span>
+						<span class="sev-chip sev-warn">{digest.bySeverity.warn} warn</span>
+						<span class="sev-chip sev-info">{digest.bySeverity.info} info</span>
+					</div>
+				</div>
+			</Card>
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Rate (last {windowMinutes} min)</p>
+					<h2>{digest.ratePerHour.toFixed(1)} / h</h2>
+					<p>{digest.criticalInWindow} critical in window.</p>
+					<div class="window-switch">
+						{#each [15, 60, 240, 1440] as mins}
+							<button class="wsw" class:active={windowMinutes === mins}
+								onclick={() => windowMinutes = mins}>
+								{mins < 60 ? `${mins}m` : mins < 1440 ? `${mins / 60}h` : '24h'}
+							</button>
+						{/each}
+					</div>
+				</div>
+			</Card>
+			<Card>
+				<div class="panel">
+					<p class="eyebrow">Top sources</p>
+					{#if digest.bySource.length === 0}
+						<p class="muted">No sources yet.</p>
+					{:else}
+						<ul class="source-list">
+							{#each digest.bySource.slice(0, 4) as src}
+								<li>
+									<span class="src-name">{src.source}</span>
+									<span class="src-count">
+										{src.count}
+										{#if src.criticalCount > 0}
+											<span class="src-crit">· {src.criticalCount} critical</span>
+										{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			</Card>
+		</section>
+
+		<section class="block">
+			<h2>Triage — priority-ranked</h2>
+			{#if triaged.length === 0}
+				<Card><div class="empty">No alerts to triage.</div></Card>
+			{:else}
+				<div class="list">
+					{#each triaged.slice(0, 20) as alert}
+						<Card>
+							<div class="triage-card">
+								<div class="triage-head">
+									<Badge variant={severityVariant(alert.severity)}>{alert.severity}</Badge>
+									<strong class="triage-msg">{alert.message}</strong>
+									<span class="triage-score">{alert.priorityScore.toFixed(0)}</span>
+								</div>
+								<div class="triage-meta">
+									<span>source: {alert.source}</span>
+									<span>age: {formatAgeMinutes(alert.ageMinutes)}</span>
+									{#if alert.acknowledged}
+										<Badge variant="default">dismissed</Badge>
+									{:else}
+										<Button variant="ghost" size="sm" onclick={() => devicesRuntime.dismissAlert(alert.id)}>Dismiss</Button>
+									{/if}
+								</div>
+							</div>
+						</Card>
+					{/each}
+				</div>
+			{/if}
+		</section>
+
+		<section class="grid2">
 			<Card>
 				<div class="panel">
 					<p class="eyebrow">Space weather</p>
@@ -110,34 +227,6 @@
 					<p>{correlation ? 'Alert correlation data is available.' : 'No correlation payload returned.'}</p>
 				</div>
 			</Card>
-			<Card>
-				<div class="panel">
-					<p class="eyebrow">Evaluated alerts</p>
-					<h2>{evaluated ? 'Ready' : 'Idle'}</h2>
-					<p>{evaluated ? 'Alert evaluation has been refreshed.' : 'Use the action above to evaluate alerts.'}</p>
-				</div>
-			</Card>
-		</section>
-
-		<section class="block">
-			<h2>Device runtime alerts</h2>
-			{#if devicesRuntime.alerts.length > 0}
-				<div class="list">
-					{#each devicesRuntime.alerts as alert}
-						<Card hover={true}>
-							<div class="alert-card">
-								<div class="alert-head">
-									<strong>{alertLabel(alert)}</strong>
-									<Button variant="ghost" size="sm" onclick={() => devicesRuntime.dismissAlert(alert.id)}>Dismiss</Button>
-								</div>
-								<p>{alertSource(alert)}</p>
-							</div>
-						</Card>
-					{/each}
-				</div>
-			{:else}
-				<Card><div class="empty">No device alerts right now.</div></Card>
-			{/if}
 		</section>
 
 		<section class="block">
@@ -157,24 +246,6 @@
 				</div>
 			</Card>
 		</section>
-
-		<section class="block">
-			<h2>Evaluated alerts</h2>
-			<Card>
-				<div class="payload">
-					{#if evaluated}
-						{#each Object.entries(evaluated).slice(0, 12) as [key, value]}
-							<div class="row">
-								<span>{key.replace(/_/g, ' ')}</span>
-								<span>{typeof value === 'object' ? JSON.stringify(value).slice(0, 90) : String(value)}</span>
-							</div>
-						{/each}
-					{:else}
-						<p class="muted">No evaluated alerts yet.</p>
-					{/if}
-				</div>
-			</Card>
-		</section>
 	{/if}
 </div>
 
@@ -186,8 +257,27 @@
 	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
 	.lede, .muted, p { color: var(--text-muted); line-height: 1.5; }
 	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
-	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+	.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
 	.panel { padding: 1rem; }
+	.sev-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+	.sev-chip { font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; font-family: monospace; }
+	.sev-chip.sev-critical { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+	.sev-chip.sev-warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
+	.sev-chip.sev-info { background: rgba(6, 182, 212, 0.15); color: #67e8f9; }
+	.window-switch { display: flex; gap: 0.25rem; margin-top: 0.5rem; }
+	.wsw { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: var(--radius-md); padding: 0.15rem 0.5rem; font-size: 0.72rem; cursor: pointer; font-family: monospace; }
+	.wsw.active { color: var(--accent-cyan); border-color: var(--accent-cyan); }
+	.source-list { list-style: none; padding: 0; margin: 0.4rem 0 0 0; display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.82rem; }
+	.source-list li { display: flex; justify-content: space-between; gap: 0.5rem; }
+	.src-name { color: var(--text-primary); }
+	.src-count { font-family: monospace; color: var(--text-secondary); }
+	.src-crit { color: #fca5a5; margin-left: 0.35rem; }
+	.triage-card { padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
+	.triage-head { display: flex; align-items: center; gap: 0.6rem; }
+	.triage-msg { flex: 1; font-size: 0.9rem; }
+	.triage-score { font-family: monospace; font-weight: 700; color: var(--accent-cyan); min-width: 2rem; text-align: right; }
+	.triage-meta { display: flex; align-items: center; gap: 0.75rem; font-size: 0.76rem; color: var(--text-muted); flex-wrap: wrap; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	.list { display: flex; flex-direction: column; gap: 0.5rem; }
 	.alert-card { padding: 1rem; }
