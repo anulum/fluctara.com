@@ -19,11 +19,49 @@
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { HrvAudioSmoother } from '$lib/ccw/runtime/hrv-audio-link/link';
+	import type { HrvAudioModulation } from '$lib/ccw/runtime/hrv-audio-link/types';
 
 	// State
 	let loading = $state(true);
 	let sessions = $state<Session[]>([]);
 	let activeTab = $state<'realtime' | 'trends' | 'devices'>('realtime');
+
+	// HRV ↔ Audio coupling (preview only — does not yet drive setVolume)
+	let hrvAudioLinkEnabled = $state(false);
+	const hrvAudioSmoother = new HrvAudioSmoother();
+	let hrvAudioMod = $state<HrvAudioModulation | null>(null);
+	let lastIngestedCoherence = $state<number | null>(null);
+
+	$effect(() => {
+		if (!hrvAudioLinkEnabled) {
+			hrvAudioMod = null;
+			return;
+		}
+		const coh = devicesRuntime.hrvCoherence;
+		if (coh == null) return;
+		if (coh === lastIngestedCoherence) return;
+		lastIngestedCoherence = coh;
+		// Backend emits coherence on a 0–1 scale; the hrv-audio-link module works on
+		// the HeartMath 0–10 scale, so scale up at the boundary.
+		hrvAudioMod = hrvAudioSmoother.update({ coherence: coh * 10 });
+	});
+
+	function toggleHrvAudioLink() {
+		hrvAudioLinkEnabled = !hrvAudioLinkEnabled;
+		if (!hrvAudioLinkEnabled) {
+			hrvAudioSmoother.reset();
+			hrvAudioMod = null;
+			lastIngestedCoherence = null;
+		}
+	}
+
+	function zoneBadgeVariant(zone: string): 'default' | 'info' | 'success' | 'warning' {
+		if (zone === 'very_high') return 'success';
+		if (zone === 'high') return 'info';
+		if (zone === 'medium') return 'warning';
+		return 'default';
+	}
 
 	// EEG spectral history for waveform trace
 	const EEG_TRACE_MAX = 40;
@@ -343,6 +381,49 @@
 			</Card>
 		</div>
 
+		<!-- HRV ↔ Audio Coupling (preview) -->
+		<Card>
+			<div class="panel-inner">
+				<div class="panel-header">
+					<h3>HRV ↔ Audio coupling</h3>
+					<label class="toggle">
+						<input type="checkbox" checked={hrvAudioLinkEnabled} onchange={toggleHrvAudioLink} />
+						<span>Enable preview</span>
+					</label>
+				</div>
+				{#if !hrvAudioLinkEnabled}
+					<p class="empty-state">Preview is off. Turn on to map live HeartMath-style coherence into an audio envelope.</p>
+				{:else if hrvAudioMod == null}
+					<p class="empty-state">Waiting for coherence samples — run an HRV analysis or connect a HeartMath device.</p>
+				{:else}
+					<div class="al-grid">
+						<div>
+							<span class="al-key">Zone</span>
+							<Badge variant={zoneBadgeVariant(hrvAudioMod.zone)}>{hrvAudioMod.zone.replace('_', ' ')}</Badge>
+						</div>
+						<div>
+							<span class="al-key">Amplitude</span>
+							<strong>× {hrvAudioMod.amplitudeScale.toFixed(2)}</strong>
+						</div>
+						<div>
+							<span class="al-key">Layer richness</span>
+							<strong>{(hrvAudioMod.layerRichness * 100).toFixed(0)}%</strong>
+						</div>
+						<div>
+							<span class="al-key">Deepen</span>
+							<strong>{hrvAudioMod.recommendDeepen ? 'recommended' : '—'}</strong>
+						</div>
+					</div>
+					<div class="al-bar" aria-label="Layer richness bar">
+						<div class="al-bar-fill" style:width="{(hrvAudioMod.layerRichness * 100).toFixed(1)}%"></div>
+					</div>
+					<p class="al-foot">
+						Coherence {lastIngestedCoherence?.toFixed(2) ?? '—'} · smoothed EMA drives amplitude × layer richness. Preview only — audio output volume is not yet driven from this panel.
+					</p>
+				{/if}
+			</div>
+		</Card>
+
 		<!-- Alerts -->
 		{#if devicesRuntime.alerts.length > 0}
 			<Card>
@@ -484,6 +565,14 @@
 
 	.empty-state { color: var(--text-muted); font-size: 0.875rem; padding: 1.5rem 0; text-align: center; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	.toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; cursor: pointer; }
+	.al-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; font-size: 0.85rem; margin-bottom: 0.5rem; }
+	.al-grid > div { display: flex; flex-direction: column; gap: 0.2rem; }
+	.al-key { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+	.al-bar { height: 8px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+	.al-bar-fill { height: 100%; background: var(--accent-cyan); transition: width 0.2s linear; }
+	.al-foot { font-size: 0.75rem; color: var(--text-muted); margin: 0.5rem 0 0; }
 
 	@media (max-width: 768px) {
 		.panels { grid-template-columns: 1fr; }

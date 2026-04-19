@@ -248,8 +248,20 @@ export const audioController = {
                 return data;
         },
 
+        getAnalyserFrame(): { magnitudes: Float32Array; sampleRate: number; fftSize: number } | null {
+                if (!analyserNode || !ctx) return null;
+                const bins = analyserNode.frequencyBinCount;
+                const raw = new Uint8Array(bins);
+                analyserNode.getByteFrequencyData(raw);
+                const magnitudes = new Float32Array(bins);
+                for (let i = 0; i < bins; i++) magnitudes[i] = raw[i] / 255;
+                return { magnitudes, sampleRate: ctx.sampleRate, fftSize: analyserNode.fftSize };
+        },
+
         get isPlaying() { return playing; },
         get volume() { return volume; },
+        get sampleRate(): number | null { return ctx?.sampleRate ?? null; },
+        get fftSize(): number | null { return analyserNode?.fftSize ?? null; },
         get currentTime() {
                 if (!playing || !ctx) return pauseOffset;
                 return ctx.currentTime - startTime;
