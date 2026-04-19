@@ -7,7 +7,7 @@
   Fluctara — Cymatics (CCW-parity: pattern controls, m/n sliders, live canvas preview)
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { cymaticsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -15,6 +15,9 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { audioController } from '$lib/audio/controller';
+	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
+	import type { VisualModulation } from '$lib/ccw/runtime/audio-visual-link/types';
 
 	let types = $state<string[]>([]);
 	let selectedType = $state('chladni');
@@ -30,11 +33,42 @@
 	let oscilloscopeData = $state<Record<string, unknown> | null>(null);
 	let canvas: HTMLCanvasElement;
 
+	// Audio → visual coupling: analyser frame drives hue, scale, brightness.
+	let audioLinkEnabled = $state(false);
+	const avSmoother = new AudioVisualSmoother();
+	let visualMod = $state<VisualModulation | null>(null);
+	let rafHandle = 0;
+
+	function tickAudioVisual() {
+		if (!audioLinkEnabled) return;
+		const frame = audioController.getAnalyserFrame();
+		if (frame) {
+			visualMod = avSmoother.update(frame);
+		}
+		rafHandle = requestAnimationFrame(tickAudioVisual);
+	}
+
+	function toggleAudioVisualLink() {
+		audioLinkEnabled = !audioLinkEnabled;
+		if (audioLinkEnabled) {
+			rafHandle = requestAnimationFrame(tickAudioVisual);
+		} else {
+			if (rafHandle) cancelAnimationFrame(rafHandle);
+			rafHandle = 0;
+			avSmoother.reset();
+			visualMod = null;
+		}
+	}
+
 	onMount(async () => {
 		try {
 			types = await cymaticsApi.types();
 		} catch {}
 		loading = false;
+	});
+
+	onDestroy(() => {
+		if (rafHandle) cancelAnimationFrame(rafHandle);
 	});
 
 	async function generatePattern() {
@@ -181,7 +215,40 @@
 		<div class="preview">
 			<Card>
 				<div class="canvas-wrap">
-					<canvas bind:this={canvas} class="pattern-canvas"></canvas>
+					<div class="canvas-header">
+						<label class="toggle">
+							<input type="checkbox" checked={audioLinkEnabled} onchange={toggleAudioVisualLink} />
+							<span>Audio → visual link</span>
+						</label>
+						{#if audioLinkEnabled && visualMod}
+							<div class="av-meta">
+								<Badge variant="info">{visualMod.dominantChakra}</Badge>
+								<span class="av-key">hue {visualMod.hueDeg.toFixed(0)}°</span>
+								<span class="av-key">×{visualMod.scale.toFixed(2)}</span>
+								<span class="av-key">br {(visualMod.brightness * 100).toFixed(0)}%</span>
+							</div>
+						{/if}
+					</div>
+					<canvas
+						bind:this={canvas}
+						class="pattern-canvas"
+						style:transform={audioLinkEnabled && visualMod ? `scale(${visualMod.scale.toFixed(3)})` : 'none'}
+						style:filter={audioLinkEnabled && visualMod
+							? `hue-rotate(${visualMod.hueDeg.toFixed(0)}deg) brightness(${(0.6 + 0.8 * visualMod.brightness).toFixed(2)})`
+							: 'none'}
+					></canvas>
+					{#if audioLinkEnabled && visualMod}
+						<div class="av-bands">
+							{#each Object.entries(visualMod.bandEnergy) as [band, value]}
+								<div class="av-band">
+									<span class="av-band-label">{band}</span>
+									<div class="av-band-bar">
+										<div class="av-band-fill" style:width="{(value * 100).toFixed(1)}%"></div>
+									</div>
+								</div>
+							{/each}
+						</div>
+					{/if}
 					{#if spectrumData}
 						<div class="data-panel">
 							<h4>Spectrum</h4>
@@ -243,7 +310,21 @@
 		width: 256px; height: 256px; border: 1px solid var(--border);
 		border-radius: var(--radius-md); background: var(--bg-card);
 		image-rendering: pixelated;
+		transition: transform 0.1s linear, filter 0.1s linear;
+		transform-origin: center center;
 	}
+	.canvas-header {
+		display: flex; justify-content: space-between; align-items: center;
+		width: 256px; margin-bottom: 0.5rem; gap: 0.5rem;
+	}
+	.toggle { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; cursor: pointer; color: var(--text-secondary); }
+	.av-meta { display: flex; align-items: center; gap: 0.35rem; font-size: 0.7rem; color: var(--text-muted); font-family: monospace; }
+	.av-key { white-space: nowrap; }
+	.av-bands { width: 256px; margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.2rem; }
+	.av-band { display: grid; grid-template-columns: 70px 1fr; gap: 0.4rem; align-items: center; }
+	.av-band-label { font-size: 0.7rem; color: var(--text-muted); text-transform: capitalize; font-family: monospace; }
+	.av-band-bar { height: 5px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+	.av-band-fill { height: 100%; background: var(--accent-cyan); transition: width 0.1s linear; }
 	h4 { font-size: 0.875rem; font-weight: 600; margin: 0.75rem 0 0.375rem; color: var(--text-secondary); }
 	.data-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
