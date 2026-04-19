@@ -1460,7 +1460,63 @@ export const spaceweatherApi = {
 export const cgpApi = {
 	score: () => api.get<Record<string, unknown>>('/api/v1/cgp/score'),
 	temporal: () => api.get<Record<string, unknown>>('/api/v1/cgp/temporal'),
-	transits: () => api.get<Record<string, unknown>[]>('/api/v1/cgp/transits')
+	transits: () => api.get<Record<string, unknown>[]>('/api/v1/cgp/transits'),
+	realtimeStatus: () =>
+		api.get<Record<string, unknown>>('/api/v1/cgp/realtime/status'),
+	realtimePositions: () =>
+		api.get<Record<string, unknown>>('/api/v1/cgp/realtime/positions'),
+	realtimeLunar: () =>
+		api.get<Record<string, unknown>>('/api/v1/cgp/realtime/lunar'),
+	realtimeAspects: (includeMinor = true) =>
+		api.get<Record<string, unknown>>(
+			`/api/v1/cgp/realtime/aspects?include_minor=${includeMinor}`
+		),
+	realtimeComplete: () =>
+		api.get<Record<string, unknown>>('/api/v1/cgp/realtime/complete')
+};
+
+export const cosmicCompatApi = {
+	stats: () => api.get<Record<string, unknown>>('/api/v1/cosmic/stats'),
+	catalogue: () => api.get<Record<string, unknown>>('/api/v1/cosmic/catalogue'),
+	bodies: () => api.get<Record<string, unknown>[]>('/api/v1/cosmic/bodies'),
+	galacticCenter: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/galactic/center'),
+	galacticFeatures: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/galactic/features'),
+	galacticPosition: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/galactic/position'),
+	galaxies: () => api.get<Record<string, unknown>>('/api/v1/cosmic/galaxies'),
+	andromeda: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/galaxies/andromeda'),
+	clusters: () => api.get<Record<string, unknown>>('/api/v1/cosmic/clusters'),
+	pleiades: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/clusters/pleiades'),
+	hyades: () => api.get<Record<string, unknown>>('/api/v1/cosmic/clusters/hyades'),
+	superclusters: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/superclusters'),
+	greatAttractor: () =>
+		api.get<Record<string, unknown>>(
+			'/api/v1/cosmic/superclusters/great-attractor'
+		),
+	stars: () => api.get<Record<string, unknown>>('/api/v1/cosmic/stars'),
+	royalStars: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/stars/royal'),
+	star: (name: string) =>
+		api.get<Record<string, unknown>>(
+			`/api/v1/cosmic/stars/${encodeURIComponent(name)}`
+		),
+	pulsars: () => api.get<Record<string, unknown>>('/api/v1/cosmic/pulsars'),
+	pulsarFrequencies: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/pulsars/frequencies'),
+	alignments: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/alignments'),
+	cosmicFrequencies: () =>
+		api.get<Record<string, unknown>>('/api/v1/cosmic/frequencies'),
+	frequenciesFor: (bodyName: string) =>
+		api.get<Record<string, unknown>>(
+			`/api/v1/cosmic/frequencies/${encodeURIComponent(bodyName)}`
+		),
+	zodiac: () => api.get<Record<string, unknown>>('/api/v1/cosmic/zodiac')
 };
 
 export const cgmApi = {
