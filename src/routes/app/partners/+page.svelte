@@ -68,6 +68,15 @@
 	let webhookResult = $state<WebhookResponse | null>(null);
 	let webhookHistory = $state<Record<string, unknown>[]>([]);
 	let rotatedKey = $state('');
+	const relatedStations = [
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/onboarding', label: 'Onboarding' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Partner hub request failed';
@@ -154,6 +163,12 @@
 				<p class="lead">
 					Register partner access, inspect rate limits, and configure outbound webhooks against the compatibility-layer contract.
 				</p>
+				<div class="quick-links">
+					<a href="/app/enterprise"><Button variant="secondary">Open Enterprise</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+					{/each}
+				</div>
 			</div>
 		</div>
 
@@ -313,6 +328,13 @@
 		flex-wrap: wrap;
 	}
 
+	.quick-links {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-top: 0.75rem;
+	}
+
 	h2,
 	h3,
 	p {
@@ -386,6 +408,16 @@
 	@media (max-width: 640px) {
 		.page {
 			padding-inline: 0.75rem;
+		}
+	}
+
+	@media (max-width: 768px) {
+		.page-header {
+			flex-direction: column;
+		}
+
+		.quick-links {
+			justify-content: flex-start;
 		}
 	}
 </style>

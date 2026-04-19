@@ -25,6 +25,16 @@
 	let status = $state<EnterpriseStatus | null>(null);
 	let loading = $state(true);
 	let error = $state('');
+	const relatedStations = [
+		{ href: '/app/developer', label: 'Developer' },
+		{ href: '/app/gamification', label: 'Gamification' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' },
+		{ href: '/app/onboarding', label: 'Onboarding' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Unable to load enterprise status';
@@ -55,6 +65,18 @@
 				<p class="lead">
 					Telehealth readiness, provider operations, and EHR-facing status from the enterprise compatibility layer.
 				</p>
+				<div class="quick-links">
+					<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+					{/each}
+					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+					<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+					<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+					<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
+					<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>
 				{#snippet children()}Refresh status{/snippet}
@@ -130,6 +152,13 @@
 		flex-wrap: wrap;
 	}
 
+	.quick-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+
 	h2,
 	h3,
 	p {
@@ -198,6 +227,10 @@
 	@media (max-width: 640px) {
 		.page {
 			padding-inline: 0.75rem;
+		}
+
+		.quick-links {
+			justify-content: flex-start;
 		}
 	}
 </style>

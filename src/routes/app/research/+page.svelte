@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { browser } from '$app/environment';
 	import { researchApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -18,11 +19,54 @@
 
 	let studies = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
-	let dashboardData = $state<Record<string, unknown> | null>(null);
-	let loading = $state(true);
-	let selectedStudy = $state<Record<string, unknown> | null>(null);
-	let statistics = $state<Record<string, unknown> | null>(null);
-	let exporting = $state(false);
+let dashboardData = $state<Record<string, unknown> | null>(null);
+let loading = $state(true);
+let selectedStudy = $state<Record<string, unknown> | null>(null);
+let statistics = $state<Record<string, unknown> | null>(null);
+let exporting = $state(false);
+let exportFormat = $state<'json' | 'csv'>('json');
+let exportGranularity = $state<'raw' | '1s' | '10s' | '1m' | 'session'>('10s');
+let exportIncludeRaw = $state(false);
+let exportIncludeDemographics = $state(false);
+let exportManifest = $state<Record<string, unknown> | null>(null);
+const relatedSurfaces = [
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' },
+	{ href: '/app/cloud', label: 'Cloud Suite' }
+] as const;
+
+const exportFormats: Array<{ id: 'json' | 'csv'; label: string; note: string }> = [
+	{ id: 'json', label: 'JSON', note: 'Structured manifest and summary payload' },
+	{ id: 'csv', label: 'CSV', note: 'Tabular export payload' }
+];
+
+const exportGranularities: Array<{ id: 'raw' | '1s' | '10s' | '1m' | 'session'; label: string }> = [
+	{ id: 'raw', label: 'Raw' },
+	{ id: '1s', label: '1 second' },
+	{ id: '10s', label: '10 seconds' },
+	{ id: '1m', label: '1 minute' },
+	{ id: 'session', label: 'Session summary' }
+];
+
+function download(filename: string, content: string, mime = 'application/json') {
+	if (!browser) return;
+	const blob = new Blob([content], { type: mime });
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement('a');
+	anchor.href = url;
+	anchor.download = filename;
+	anchor.click();
+	URL.revokeObjectURL(url);
+}
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -48,7 +92,16 @@
 	async function exportStudy(studyId: string) {
 		exporting = true;
 		try {
-			await researchApi.exportStudy(studyId);
+			const payload = await researchApi.exportStudy(studyId, exportFormat, {
+				includeDemographics: exportIncludeDemographics,
+				granularity: exportGranularity,
+				includeRaw: exportIncludeRaw
+			});
+			exportManifest = payload;
+			download(
+				`fluctara-study-${studyId}-${exportFormat}.json`,
+				JSON.stringify(payload, null, 2)
+			);
 			addToast('Study data exported', 'success');
 		} catch { addToast('Export failed', 'error'); }
 		exporting = false;
@@ -70,6 +123,14 @@
 <div class="page">
 	<h2>Research</h2>
 	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
+	<div class="quick-links">
+		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
+		<a href="/app/export"><Button variant="ghost" size="sm">Session Export</Button></a>
+		<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -103,6 +164,44 @@
 					<div class="detail-actions">
 						<Button variant="primary" size="sm" onclick={() => exportStudy(String(selectedStudy!.study_id ?? selectedStudy!.id))} loading={exporting}>Export</Button>
 						<Button variant="secondary" size="sm" onclick={() => viewStatistics(String(selectedStudy!.study_id ?? selectedStudy!.id))}>Statistics</Button>
+					</div>
+					<div class="export-controls">
+						<div class="export-row">
+							<span class="kv-key">Format</span>
+							<div class="pill-group">
+								{#each exportFormats as option}
+									<button
+										class:active={exportFormat === option.id}
+										class="pill"
+										type="button"
+										onclick={() => (exportFormat = option.id)}
+									>{option.label}</button>
+								{/each}
+							</div>
+						</div>
+						<div class="export-row">
+							<span class="kv-key">Granularity</span>
+							<div class="pill-group">
+								{#each exportGranularities as option}
+									<button
+										class:active={exportGranularity === option.id}
+										class="pill"
+										type="button"
+										onclick={() => (exportGranularity = option.id)}
+									>{option.label}</button>
+								{/each}
+							</div>
+						</div>
+						<div class="export-row">
+							<span class="kv-key">Include raw</span>
+							<button class="pill" type="button" class:active={exportIncludeRaw} onclick={() => (exportIncludeRaw = !exportIncludeRaw)}>
+								{exportIncludeRaw ? 'Yes' : 'No'}
+							</button>
+							<span class="kv-key">Include demographics</span>
+							<button class="pill" type="button" class:active={exportIncludeDemographics} onclick={() => (exportIncludeDemographics = !exportIncludeDemographics)}>
+								{exportIncludeDemographics ? 'Yes' : 'No'}
+							</button>
+						</div>
 					</div>
 				</div>
 			</Card>
@@ -158,6 +257,22 @@
 				</div>
 			</section>
 		{/if}
+
+		{#if exportManifest}
+			<section>
+				<h3>Export manifest</h3>
+				<Card>
+					<div class="stats-panel">
+						{#each Object.entries(exportManifest).slice(0, 12) as [key, val]}
+							<div class="kv-row">
+								<span class="kv-key">{key.replace(/_/g, ' ')}</span>
+								<span class="kv-val">{typeof val === 'object' ? JSON.stringify(val).slice(0, 80) : String(val)}</span>
+							</div>
+						{/each}
+					</div>
+				</Card>
+			</section>
+		{/if}
 	{/if}
 </div>
 </TierGate>
@@ -167,6 +282,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 	section { margin-bottom: 2rem; }
 	.dash-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
 	.dash-stat { padding: 1rem; text-align: center; }
@@ -182,10 +298,30 @@
 	.kv-key { color: var(--text-muted); }
 	.kv-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; max-width: 60%; text-align: right; }
 	.detail-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+	.export-controls { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+	.export-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+	.pill-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+	.pill {
+		padding: 0.35rem 0.7rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: transparent;
+		color: var(--text-secondary);
+		cursor: pointer;
+	}
+	.pill.active {
+		border-color: var(--accent-cyan);
+		color: var(--accent-cyan);
+		background: rgba(0, 212, 255, 0.08);
+	}
 	.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
 	.tpl-card { padding: 0.75rem; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
 	.stats-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	@media (max-width: 640px) {
+		.quick-links { justify-content: flex-start; }
+	}
 </style>

@@ -112,10 +112,39 @@
 		<div>
 			<h2>Sessions</h2>
 			<p class="subtitle">{sessions.length} sessions · {formatDuration(totalDuration())} total{avgEvs() != null ? ` · EVS avg ${(avgEvs() as number).toFixed(1)}` : ''}</p>
+			<div class="quick-links">
+				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
+				<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
+				<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
+				<a href="/app/export"><Button variant="secondary" size="sm">Export</Button></a>
+				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+				<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
+				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+				<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
+				<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
+				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+				<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+				<a href="/app/coherence"><Button variant="ghost" size="sm">Global Coherence</Button></a>
+				<a href="/app/recovery"><Button variant="ghost" size="sm">Error Recovery</Button></a>
+				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
+				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
+				<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
+				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
+				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			<Button variant="secondary" size="sm" onclick={refreshSessions} loading={refreshing}>Refresh</Button>
 			<a href="/app/player"><Button variant="primary" size="sm">New Session</Button></a>
+			<a href="/app/workflows"><Button variant="ghost" size="sm">Workflows</Button></a>
+			<a href="/app/audio"><Button variant="ghost" size="sm">Audio Lab</Button></a>
+			<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
+			<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+			<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+			<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+			<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
 		</div>
 	</div>
 
@@ -214,6 +243,7 @@
 	h4 { font-size: 0.8125rem; font-weight: 600; margin: 0.75rem 0 0.375rem; color: var(--text-secondary); }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.header-actions { display: flex; gap: 0.5rem; }
 
 	.session-list { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
@@ -286,5 +316,6 @@
 		.list-header, .session-row { grid-template-columns: 100px 1fr 60px 80px 24px; gap: 0.5rem; }
 		.detail-grid { grid-template-columns: repeat(2, 1fr); }
 		.page-header { flex-direction: column; gap: 0.5rem; }
+		.quick-links { justify-content: flex-start; }
 	}
 </style>

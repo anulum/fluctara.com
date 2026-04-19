@@ -13,6 +13,7 @@
 	import type { Protocol } from '$lib/types/api';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { audioController } from '$lib/audio/controller';
+	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import type { RecordingSample, SessionRecording } from '$lib/types/api';
@@ -66,7 +67,12 @@
 
 	async function startOrchestration() {
 		try {
-			await orchestratorApi.start({ session_id: sessionRuntime.protocol?.id ?? 'default' });
+			const sessionId = sessionRuntime.protocol?.id;
+			if (!sessionId) {
+				addToast('Select a protocol before starting orchestration', 'info');
+				return;
+			}
+			await orchestratorApi.start({ session_id: sessionId });
 			orchestratorStatus = await orchestratorApi.status();
 			addToast('Orchestration started', 'success');
 		} catch { addToast('Failed to start orchestration', 'error'); }
@@ -392,6 +398,16 @@
 </svelte:head>
 
 <div class="player-page">
+	<div class="launcher-strip">
+		<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
+		<a href="/app/protocols"><Button variant="secondary" size="sm">Protocols</Button></a>
+		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
+		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
+		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+		<a href="/app/av-studio"><Button variant="ghost" size="sm">AV Studio</Button></a>
+	</div>
+
 	{#if pbState === 'idle' && replayData}
 		<!-- Replay mode (loaded from ?replay= or sessions page) -->
 		<Card>
@@ -583,6 +599,9 @@
 				<Card>
 					<div class="extra-panel">
 						<span class="extra-label">Voice Commands</span>
+						<div class="voice-history">
+							<a href="/app/voice-commands"><Button variant="secondary" size="sm">Open Voice Commands</Button></a>
+						</div>
 						{#if voiceHistory.length > 0}
 							<div class="voice-history">
 								{#each voiceHistory.slice(0, 3) as cmd}
@@ -620,6 +639,61 @@
 				<span>·</span>
 				<span>Binaural beat</span>
 			</div>
+
+			<!-- Scene-layer engage / disengage -->
+			<Card>
+				<div class="scene-toggles">
+					<div class="scene-toggles-head">
+						<span class="scene-toggles-label">Scene layers</span>
+						<span class="scene-toggles-hint">engage / disengage per layer</span>
+					</div>
+					<div class="scene-toggle-row">
+						{#each sessionAudio.sceneTypes as sceneType}
+							<label class="scene-toggle">
+								<input
+									type="checkbox"
+									checked={sessionAudio.enabledSceneTypes[sceneType]}
+									onchange={() => sessionAudio.toggleSceneType(sceneType)}
+								/>
+								<span>{sceneType}</span>
+							</label>
+						{/each}
+					</div>
+				</div>
+			</Card>
+
+			<!-- Live scene state from the session-audio runtime -->
+			{#if sessionAudio.plan && sessionAudio.position}
+				<Card>
+					<div class="scene-state">
+						<div class="scene-state-head">
+							<span class="scene-toggles-label">Active plan</span>
+							<Badge variant={sessionAudio.playing ? 'success' : 'default'}>
+								{sessionAudio.playing ? 'playing' : 'paused'}
+							</Badge>
+						</div>
+						<strong class="scene-state-name">{sessionAudio.plan.name}</strong>
+						<div class="scene-state-grid">
+							<div>
+								<span class="scene-toggles-hint">Scene</span>
+								<strong>{sessionAudio.currentScene?.label ?? '—'}</strong>
+							</div>
+							<div>
+								<span class="scene-toggles-hint">Next</span>
+								<strong>{sessionAudio.nextScene?.label ?? 'end'}</strong>
+							</div>
+							<div>
+								<span class="scene-toggles-hint">Transition</span>
+								<strong>
+									{sessionAudio.position.isInTransition
+										? `${Math.round(sessionAudio.position.transitionProgress * 100)}%`
+										: 'stable'}
+								</strong>
+							</div>
+						</div>
+					</div>
+				</Card>
+			{/if}
 		</div>
 
 	{:else if pbState === 'stopped'}
@@ -683,6 +757,7 @@
 
 <style>
 	.player-page { max-width: 960px; }
+	.launcher-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 
 	.center { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; padding: 4rem 0; }
 	.loading-info { text-align: center; display: flex; flex-direction: column; gap: 0.5rem; align-items: center; }
@@ -755,6 +830,18 @@
 	.extra-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
 	.extra-header { display: flex; justify-content: space-between; align-items: center; }
 	.extra-label { font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+	.scene-toggles { padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.45rem; }
+	.scene-toggles-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+	.scene-toggles-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
+	.scene-toggles-hint { font-size: 0.65rem; color: var(--text-muted); font-style: italic; }
+	.scene-toggle-row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+	.scene-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; cursor: pointer; text-transform: capitalize; color: var(--text-primary); }
+	.scene-toggle input[type="checkbox"] { accent-color: var(--accent-cyan); }
+	.scene-state { padding: 0.8rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.scene-state-head { display: flex; justify-content: space-between; align-items: center; }
+	.scene-state-name { font-size: 0.95rem; color: var(--text-primary); }
+	.scene-state-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; font-size: 0.8rem; }
+	.scene-state-grid > div { display: flex; flex-direction: column; gap: 0.1rem; }
 	.toggle-row { display: flex; align-items: center; gap: 0.375rem; cursor: pointer; }
 	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
 	.toggle-text { font-size: 0.75rem; color: var(--text-secondary); }

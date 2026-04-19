@@ -4,6 +4,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Settings Store
+// Audio cascade wiring
+import { audioController } from '$lib/audio/controller';
+
 const STORAGE_KEY = 'fluctara:settings';
 const DEFAULT_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
@@ -31,14 +34,25 @@ const initial = load();
 let apiUrl = $state(initial.apiUrl);
 let audioOutputId = $state(initial.audioOutputId);
 
+void audioController.setOutputDevice(initial.audioOutputId);
+
+function snapshot(): SettingsState {
+	return { apiUrl, audioOutputId };
+}
+
 export const settings = {
 	get apiUrl() { return apiUrl; },
-	set apiUrl(v: string) { apiUrl = v; save({ apiUrl, audioOutputId }); },
+	set apiUrl(v: string) { apiUrl = v; save(snapshot()); },
 	get audioOutputId() { return audioOutputId; },
-	set audioOutputId(v: string) { audioOutputId = v; save({ apiUrl, audioOutputId }); },
+	set audioOutputId(v: string) {
+		audioOutputId = v;
+		save(snapshot());
+		void audioController.setOutputDevice(v);
+	},
 	reset() {
 		apiUrl = DEFAULT_API_URL;
 		audioOutputId = '';
-		save({ apiUrl, audioOutputId });
+		save(snapshot());
+		void audioController.setOutputDevice('');
 	}
 };

@@ -16,6 +16,32 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		rankRecommendations,
+		summariseContraindications
+	} from '$lib/ccw/runtime/personalization/personalize';
+
+	const relatedSurfaces = [
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/wellness', label: 'Wellness AI' },
+		{ href: '/app/analytics', label: 'Analytics' },
+		{ href: '/app/reporting', label: 'Reporting' },
+		{ href: '/app/research', label: 'Research' },
+		{ href: '/app/studies', label: 'Studies' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/monitor', label: 'Continuous Monitor' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' },
+] as const;
 
 	let questionnaires = $state<Record<string, unknown>[]>([]);
 	let recommendations = $state<Record<string, unknown>[]>([]);
@@ -40,26 +66,43 @@
 	});
 
 	async function personalize() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to personalize your profile', 'info');
+			return;
+		}
 		personalising = true;
 		try {
-			await personalizationApi.personalize(auth.user?.id ?? 'default', { goal: 'optimize' });
-			const userId = auth.user?.id;
-			if (userId) {
-				const r = await personalizationApi.recommend(userId);
-				const d = r as unknown as Record<string, unknown>;
-				recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
-			}
+			await personalizationApi.personalize(userId, { goal: 'optimize' });
+			const r = await personalizationApi.recommend(userId);
+			const d = r as unknown as Record<string, unknown>;
+			recommendations = (d.recommendations ?? r) as Record<string, unknown>[];
 			addToast('Personalisation complete', 'success');
 		} catch { addToast('Personalisation failed', 'error'); }
 		personalising = false;
 	}
 
 	async function validate() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to validate your profile', 'info');
+			return;
+		}
 		try {
-			await personalizationApi.validate(auth.user?.id ?? 'default');
+			await personalizationApi.validate(userId);
 			addToast('Profile validated', 'info');
 		} catch { addToast('Validation failed', 'error'); }
 	}
+
+	let contraindicationSummary = $derived(
+		summariseContraindications(contraindications as unknown as Record<string, unknown> | null)
+	);
+	let rankedRecommendations = $derived(rankRecommendations(recommendations));
+	const VERDICT_VARIANT: Record<'safe' | 'caution' | 'blocked', 'success' | 'warning' | 'danger'> = {
+		safe: 'success',
+		caution: 'warning',
+		blocked: 'danger'
+	};
 </script>
 
 <svelte:head><title>Personalisation — Fluctara</title></svelte:head>
@@ -74,6 +117,9 @@
 		<div class="header-actions">
 			<Button variant="primary" size="sm" onclick={personalize} loading={personalising}>Personalise</Button>
 			<Button variant="secondary" size="sm" onclick={validate}>Validate</Button>
+			{#each relatedSurfaces as surface}
+				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+			{/each}
 		</div>
 	</div>
 
@@ -102,14 +148,17 @@
 			<!-- Recommendations -->
 			<section>
 				<h3>Recommendations</h3>
-				{#if recommendations.length > 0}
-					{#each recommendations.slice(0, 6) as rec}
+				{#if rankedRecommendations.length > 0}
+					{#each rankedRecommendations.slice(0, 6) as rec}
 						<Card>
 							<div class="rec-card">
-								<strong>{rec.protocol_id ?? rec.name ?? 'Recommendation'}</strong>
-								<p class="meta">{rec.reason ?? rec.description ?? ''}</p>
-								{#if rec.confidence}
-									<span class="confidence">{Math.round(Number(rec.confidence) * 100)}%</span>
+								<div class="rec-head">
+									<strong>{rec.name ?? rec.id}</strong>
+									<span class="confidence">{rec.confidencePct.toFixed(0)}%</span>
+								</div>
+								<p class="meta">{rec.reason ?? ''}</p>
+								{#if rec.category}
+									<Badge>{rec.category}</Badge>
 								{/if}
 							</div>
 						</Card>
@@ -123,14 +172,31 @@
 		<!-- Contraindications -->
 		{#if contraindications}
 			<section>
-				<h3>Contraindications</h3>
+				<div class="section-head">
+					<h3>Safety verdict</h3>
+					<Badge variant={VERDICT_VARIANT[contraindicationSummary.verdict]}>{contraindicationSummary.verdict}</Badge>
+				</div>
 				<Card>
 					<div class="contra-panel">
-						{#each Object.entries(contraindications).filter(([k]) => k !== 'user_id').slice(0, 10) as [key, val]}
+						<div class="contra-summary">
+							<span>{contraindicationSummary.flaggedCount} of {contraindicationSummary.total} flagged</span>
+							{#if contraindicationSummary.criticalFlags.length > 0}
+								<span class="contra-crit">{contraindicationSummary.criticalFlags.length} critical</span>
+							{/if}
+							{#if contraindicationSummary.cautionFlags.length > 0}
+								<span class="contra-warn">{contraindicationSummary.cautionFlags.length} caution</span>
+							{/if}
+						</div>
+						{#each contraindicationSummary.flags as flag}
 							<div class="contra-row">
-								<span>{key.replace(/_/g, ' ')}</span>
-								<Badge variant={val ? 'warning' : 'success'}>{val ? 'Flagged' : 'Clear'}</Badge>
+								<span>{flag.key.replace(/_/g, ' ')}</span>
+								<Badge variant={flag.flagged ? (flag.severity === 'critical' ? 'danger' : 'warning') : 'success'}>
+									{flag.flagged ? flag.severity : 'clear'}
+								</Badge>
 							</div>
+							{#if flag.advice}
+								<p class="contra-advice">{flag.advice}</p>
+							{/if}
 						{/each}
 					</div>
 				</Card>
@@ -152,7 +218,14 @@
 	.q-card, .rec-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.q-card strong, .rec-card strong { font-size: 0.875rem; text-transform: capitalize; }
 	.confidence { font-size: 0.75rem; color: var(--accent-cyan); font-weight: 600; }
+	.rec-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+	.section-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+	.section-head h3 { margin: 0; }
 	.contra-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+	.contra-summary { display: flex; gap: 0.75rem; font-size: 0.78rem; color: var(--text-muted); font-family: monospace; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+	.contra-crit { color: #fca5a5; }
+	.contra-warn { color: #fcd34d; }
+	.contra-advice { font-size: 0.76rem; color: var(--text-secondary); margin: 0.15rem 0 0.35rem 0; font-style: italic; line-height: 1.4; }
 	.contra-row { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; font-size: 0.875rem; }
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
 	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 1rem; }

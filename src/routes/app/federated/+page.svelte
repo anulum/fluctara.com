@@ -9,18 +9,39 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { federatedApi } from '$lib/api/endpoints';
+	import { federatedApi, sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		convergenceMetric,
+		fedAvg,
+		privacyBudget
+	} from '$lib/ccw/runtime/fed-learning/consensus';
+	import type {
+		ClientUpdate,
+		ConsensusWeights
+	} from '$lib/ccw/runtime/fed-learning/types';
 
 	let status = $state<any>(null);
 	let loading = $state(true);
 	let syncing = $state(false);
 	let result = $state<any>(null);
+	let pendingUpdates = $state<ClientUpdate[]>([]);
+	let previousPreview = $state<ConsensusWeights | null>(null);
+	const relatedStations = [
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/protocolgen', label: 'Protocol Generator' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/studies', label: 'Studies' }
+	] as const;
 
 	onMount(async () => {
 		try {
@@ -32,23 +53,57 @@
 		}
 	});
 
-	async function runMockSync() {
+	async function runConsensusSync() {
 		syncing = true;
 		try {
-			// Mock local updates from successful sessions
-			const mockUpdates = [
-				{ protocol_id: 'focus_gamma', parameters: { 'beta_carrier': 40.2, 'gamma_mod': 0.85 }, evs_score: 0.92 },
-				{ protocol_id: 'focus_gamma', parameters: { 'beta_carrier': 39.8, 'gamma_mod': 0.78 }, evs_score: 0.88 },
-				{ protocol_id: 'focus_gamma', parameters: { 'beta_carrier': 40.0, 'gamma_mod': 0.82 }, evs_score: 0.95 }
-			];
-			result = await federatedApi.aggregate(mockUpdates, 1.0);
-			addToast('Global Protocol Consensus Updated', 'success');
+			const sessions = await sessionsApi.list(12);
+			const updates = sessions
+				.filter((session) => session.evs_avg != null || session.evs_peak != null)
+				.slice(0, 3)
+				.map((session, index) => {
+					const evsAvg = Number(session.evs_avg ?? session.evs_peak ?? 0);
+					const evsScore = evsAvg > 1 ? evsAvg / 100 : evsAvg;
+					const state = session.state as Record<string, unknown>;
+					return {
+						protocol_id: String(session.protocol_id ?? session.id ?? `session-${index + 1}`),
+						parameters: {
+							duration_s: Number(session.duration_s ?? 0),
+							evs_avg: evsAvg,
+							evs_peak: Number(session.evs_peak ?? evsAvg),
+							normalized_evs: evsScore,
+							sample_count: Number(state?.sample_count ?? 0),
+							time_verified_pct: Number(state?.time_verified_pct ?? 0)
+						},
+						evs_score: evsScore
+					};
+				});
+
+			if (updates.length === 0) {
+				addToast('No scored sessions available to aggregate', 'info');
+				return;
+			}
+
+			pendingUpdates = updates.map((u) => ({
+				protocol_id: u.protocol_id,
+				parameters: u.parameters,
+				weight: u.evs_score
+			}));
+			previousPreview = localPreview;
+
+			result = await federatedApi.aggregate(updates, 1.0);
+			addToast(`Aggregated ${updates.length} live sessions`, 'success');
 		} catch {
 			addToast('Synchronization failed', 'error');
 		} finally {
 			syncing = false;
 		}
 	}
+
+	let localPreview = $derived.by(() => (pendingUpdates.length > 0 ? fedAvg(pendingUpdates) : null));
+	let dpBudget = $derived(privacyBudget(1.0, 1.0, 1));
+	let convergence = $derived.by(() =>
+		localPreview && previousPreview ? convergenceMetric(previousPreview, localPreview) : null
+	);
 </script>
 
 <svelte:head><title>Global Evolution — Fluctara</title></svelte:head>
@@ -58,6 +113,12 @@
 	<header>
 		<h2>Global Protocol Evolution</h2>
 		<p class="subtitle">Collective intelligence for the "God Protocol" via privacy-preserving Federated Learning</p>
+		<div class="top-actions">
+			<a href="/app/research-collab"><Button variant="secondary" size="sm">Research Collab</Button></a>
+			{#each relatedStations as station}
+				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+			{/each}
+		</div>
 	</header>
 
 	{#if loading}
@@ -84,14 +145,46 @@
 								</div>
 							</div>
 						{/if}
-						<Button variant="primary" onclick={runMockSync} disabled={syncing}>
-							{#if syncing}<Spinner size={16} />{:else}Sync with Master Cluster{/if}
+						<Button variant="primary" onclick={runConsensusSync} disabled={syncing}>
+							{#if syncing}<Spinner size={16} />{:else}Aggregate Live Sessions{/if}
 						</Button>
 					</div>
 				</Card>
 			</div>
 
 			<div class="details-panel">
+				{#if localPreview}
+					<Card>
+						<div class="panel">
+							<h3>Local Preview (before submission)</h3>
+							<div class="preview-box">
+								<div class="preview-meta">
+									<span>Participants: <strong>{localPreview.participants}</strong></span>
+									<span>Total weight: <strong>{localPreview.totalWeight.toFixed(2)}</strong></span>
+								</div>
+								<div class="param-list">
+									{#each Object.entries(localPreview.parameters) as [key, val]}
+										<div class="param-row">
+											<span class="p-key">{key}</span>
+											<span class="p-val">{val.toFixed(4)}</span>
+										</div>
+									{/each}
+								</div>
+							</div>
+							<div class="dp-box">
+								<span class="dp-label">Laplacian noise preview</span>
+								<span class="dp-val">b = {dpBudget.noiseScale.toFixed(3)} · ε = {dpBudget.epsilon.toFixed(2)}</span>
+							</div>
+							{#if convergence}
+								<div class="conv-box">
+									<span class="conv-label">Convergence since last round</span>
+									<span class="conv-val">L2 = {convergence.l2Distance.toFixed(4)} · max Δ = {convergence.maxDelta.toFixed(4)}</span>
+								</div>
+							{/if}
+						</div>
+					</Card>
+				{/if}
+
 				<Card>
 					<div class="panel">
 						<h3>Global Protocol State</h3>
@@ -146,6 +239,13 @@
 	.p-key { color: var(--text-secondary); }
 	.p-val { font-family: monospace; font-weight: 600; color: var(--accent-purple); }
 
+	.preview-box { background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
+	.preview-meta { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-secondary); }
+	.preview-meta strong { color: var(--accent-purple); font-family: monospace; }
+	.dp-box, .conv-box { display: flex; justify-content: space-between; font-size: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); }
+	.dp-label, .conv-label { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.65rem; }
+	.dp-val, .conv-val { font-family: monospace; color: var(--accent-cyan); }
+	.details-panel { display: flex; flex-direction: column; gap: 1rem; }
 	.dp-notice { font-size: 0.6875rem; color: var(--text-muted); font-style: italic; margin: 0; }
 	.empty { color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 2rem 0; }
 	.center { display: flex; justify-content: center; padding: 4rem; }

@@ -16,6 +16,22 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' },
+		{ href: '/app/tenant', label: 'Tenant Console' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/analytics', label: 'Analytics' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+	] as const;
+
 	let availableGoals = $state<Record<string, unknown>>({});
 	let availableContra = $state<string[]>([]);
 	let levels = $state<string[]>([]);
@@ -72,6 +88,11 @@
 
 <div class="onboarding">
 	<h2>Get Started with Fluctara</h2>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+	</div>
 
 	<!-- Progress -->
 	<div class="progress" role="progressbar" aria-valuenow={onboarding.step} aria-valuemin={0} aria-valuemax={3}>
@@ -257,6 +278,14 @@
 		font-weight: 600;
 		text-align: center;
 		margin-bottom: 1.5rem;
+	}
+
+	.header-actions {
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-bottom: 1.25rem;
 	}
 
 	.progress {

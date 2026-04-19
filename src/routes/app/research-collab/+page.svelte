@@ -49,13 +49,22 @@
 	let sitePi = $state(auth.user?.display_name ?? 'Research Lead');
 	let targetEnrollment = $state('24');
 	let versionTag = $state('v1.0.0');
+	const relatedStations = [
+		{ href: '/app/research', label: 'Research' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/enterprise', label: 'Enterprise' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Research collaboration request failed';
 	}
 
 	function currentUserId(): string {
-		return auth.user?.id ?? 'research-collab-demo';
+		return auth.user?.id ?? '';
 	}
 
 	function currentUserName(): string {
@@ -158,6 +167,10 @@
 	}
 
 	async function provisionWorkspace() {
+		if (!currentUserId()) {
+			error = 'Sign in to provision a workspace';
+			return;
+		}
 		error = '';
 		try {
 			const created = await researchApi.createStudy({
@@ -177,6 +190,10 @@
 
 	async function createDsa() {
 		if (!activeStudyId) return;
+		if (!currentUserId()) {
+			error = 'Sign in to create a DSA';
+			return;
+		}
 		error = '';
 		try {
 			const parties = dsaParties.split(',').map((value) => value.trim()).filter(Boolean);
@@ -208,6 +225,10 @@
 	}
 
 	async function requestAccess(dsaId: string) {
+		if (!currentUserId()) {
+			error = 'Sign in to request access';
+			return;
+		}
 		error = '';
 		try {
 			await researchCollabApi.requestAccess(dsaId, accessRequester, accessJustification);
@@ -220,6 +241,10 @@
 	}
 
 	async function approveRequest(requestId: string) {
+		if (!currentUserId()) {
+			error = 'Sign in to review requests';
+			return;
+		}
 		error = '';
 		try {
 			await researchCollabApi.reviewAccess(requestId, true, currentUserName(), 'Approved from collaboration cockpit');
@@ -232,6 +257,10 @@
 
 	async function addStudyComment() {
 		if (!activeStudyId || !commentBody.trim()) return;
+		if (!currentUserId()) {
+			error = 'Sign in to add comments';
+			return;
+		}
 		error = '';
 		try {
 			const created = await researchCollabApi.addComment(activeStudyId, currentUserName(), commentBody.trim());
@@ -318,6 +347,12 @@
 				<p class="subtitle">
 					Phase 53 collaboration workflow over the compat REST surface: workspace provisioning, DSAs, access review, study comments, site coordination, and dataset versioning.
 				</p>
+				<div class="quick-links">
+					<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+					{/each}
+				</div>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>
 				{#snippet children()}Refresh workspace{/snippet}
@@ -591,6 +626,12 @@
 		gap: 1rem;
 		margin-bottom: 1.5rem;
 	}
+	.quick-links {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-top: 0.75rem;
+	}
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin: 0; }
@@ -690,6 +731,10 @@
 		.page-header, .card-header, .section-header {
 			flex-direction: column;
 			align-items: flex-start;
+		}
+
+		.quick-links {
+			justify-content: flex-start;
 		}
 	}
 </style>

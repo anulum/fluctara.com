@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { voiceaiApi, advancedAiApi } from '$lib/api/endpoints';
+	import { audioController } from '$lib/audio/controller';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -25,6 +26,22 @@
 	let analysisResult = $state<Record<string, unknown> | null>(null);
 	let analysing = $state(false);
 	let generatingSoundscape = $state(false);
+
+	function soundscapeStyleFor(type: string): 'ambient' | 'nature' | 'cosmic' | 'minimal' | 'drone' | 'generative' {
+		if (['rain', 'ocean', 'forest', 'wind'].includes(type)) return 'nature';
+		if (type === 'fireplace') return 'ambient';
+		if (type === 'singing_bowls') return 'minimal';
+		if (type === 'drone') return 'drone';
+		return 'generative';
+	}
+
+	function soundscapeMoodFor(type: string): 'calm' | 'focus' | 'energize' | 'meditative' | 'dreamy' {
+		if (['rain', 'ocean', 'forest'].includes(type)) return 'calm';
+		if (type === 'wind') return 'dreamy';
+		if (type === 'fireplace' || type === 'singing_bowls') return 'meditative';
+		if (type === 'drone') return 'focus';
+		return 'calm';
+	}
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -52,8 +69,14 @@
 	async function generateSoundscape(type: string) {
 		generatingSoundscape = true;
 		try {
-			await voiceaiApi.generateSoundscape({ soundscape_type: type, intensity: 0.6, duration_minutes: 15 });
-			addToast(`${type} soundscape generated`, 'success');
+			const blob = await voiceaiApi.generateSoundscapeWav({
+				duration_minutes: 15,
+				style: soundscapeStyleFor(type),
+				mood: soundscapeMoodFor(type),
+				evolution_rate: 0.5
+			});
+			await audioController.playWav(blob);
+			addToast(`${type} soundscape playing`, 'success');
 		} catch { addToast('Soundscape generation failed', 'error'); }
 		generatingSoundscape = false;
 	}
@@ -73,6 +96,16 @@
 <div class="page">
 	<h2>Voice AI</h2>
 	<p class="subtitle">Voice biomarkers, generative soundscapes, and digital twin</p>
+	<div class="top-actions">
+		<a href="/app/wellness"><Button variant="secondary">Open Wellness AI</Button></a>
+		<a href="/app/voice-commands"><Button variant="secondary">Open Voice Commands</Button></a>
+		<a href="/app/natural-language"><Button variant="secondary">Open Natural Language</Button></a>
+		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
+		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
+		<a href="/app/education"><Button variant="ghost">Open Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost">Open Discoveries</Button></a>
+		<a href="/app/favorites"><Button variant="ghost">Open Favorites</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -194,6 +227,7 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.mt { margin-top: 1.5rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }

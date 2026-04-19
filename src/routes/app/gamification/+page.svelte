@@ -27,6 +27,16 @@
 	let loading = $state(true);
 	let checking = $state(false);
 	let leaderboardType = $state<'global' | 'friends'>('global');
+	const relatedStations = [
+		{ href: '/app/developer', label: 'Developer' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/sessions', label: 'Sessions' }
+	];
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -99,6 +109,15 @@
 		<div>
 			<h2>Progress &amp; Achievements</h2>
 			<p class="subtitle">XP, levels, achievements, leaderboard, and skill trees</p>
+			<div class="quick-links">
+				<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+				{#each relatedStations as station}
+					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				{/each}
+				<a href="/app/clinical"><Button variant="ghost" size="sm">Clinical</Button></a>
+				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+			</div>
 		</div>
 		<Button variant="primary" size="sm" onclick={checkAchievements} loading={checking}>Check Achievements</Button>
 	</div>
@@ -215,6 +234,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
 	section { margin-bottom: 2rem; }
 	.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 2rem; }
 	.stat { padding: 1rem; text-align: center; }

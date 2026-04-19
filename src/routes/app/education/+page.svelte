@@ -36,14 +36,23 @@
 	let filterCategory = $state('all');
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
-		await Promise.allSettled([
-			api.get<Lesson[]>('/api/v1/education/lessons').then(l => { lessons = l; }),
-			api.get<typeof progress>(`/api/v1/education/progress/${userId}`).then(p => { progress = p; }),
-			api.get<Lesson | { message: string }>(`/api/v1/education/next/${userId}`).then(n => {
-				if ('lesson_id' in n) nextLesson = n as Lesson;
-			}),
-		]);
+		const userId = auth.user?.id;
+		const requests: Promise<unknown>[] = [
+			api.get<Lesson[]>('/api/v1/education/lessons').then((l) => {
+				lessons = l;
+			})
+		];
+		if (userId) {
+			requests.push(
+				api.get<typeof progress>(`/api/v1/education/progress/${userId}`).then((p) => {
+					progress = p;
+				}),
+				api.get<Lesson | { message: string }>(`/api/v1/education/next/${userId}`).then((n) => {
+					if ('lesson_id' in n) nextLesson = n as Lesson;
+				})
+			);
+		}
+		await Promise.allSettled(requests);
 		loading = false;
 	});
 
@@ -73,7 +82,11 @@
 	}
 
 	async function completeLesson(lessonId: string) {
-		const userId = auth.user?.id ?? 'default';
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to track lesson progress', 'info');
+			return;
+		}
 		completing = true;
 		try {
 			await api.post(`/api/v1/education/lessons/${lessonId}/complete?user_id=${encodeURIComponent(userId)}`);
@@ -92,6 +105,14 @@
 <div class="page">
 	<h2>Learn</h2>
 	<p class="subtitle">Entrainment science, brainwave bands, SCPN physics, and safety</p>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
+		<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+		<a href="/app/ai"><Button variant="ghost" size="sm">AI Coach</Button></a>
+		<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

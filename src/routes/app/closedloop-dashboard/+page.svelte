@@ -15,6 +15,17 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		simulateRules,
+		validateRules
+	} from '$lib/ccw/runtime/closed-loop/controller';
+	import type { LintSeverity } from '$lib/ccw/runtime/closed-loop/types';
+	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
+	import type {
+		AudioActionAdapter,
+		AudioActionRecord
+	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
+	import { audioController } from '$lib/audio/controller';
 
 	let status = $state<Record<string, unknown> | null>(null);
 	let startResult = $state<Record<string, unknown> | null>(null);
@@ -75,6 +86,71 @@
 		if (!status) return false;
 		return status.active === true || status.state === 'running';
 	});
+
+	const SIMULATION_DEFAULTS: Record<string, number> = {
+		hrv_rmssd: 35,
+		eeg_alpha: 0.55,
+		eeg_theta: 0.3,
+		coherence: 0.65,
+		stress: 0.4,
+		heart_rate: 72
+	};
+
+	let simulationSnapshot = $state<Record<string, number>>({ ...SIMULATION_DEFAULTS });
+
+	let lints = $derived(
+		validateRules(rules, ['hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress', 'heart_rate'])
+	);
+	let simulation = $derived(simulateRules(rules, simulationSnapshot));
+
+	const LINT_VARIANT: Record<LintSeverity, 'info' | 'warning' | 'danger'> = {
+		info: 'info',
+		warn: 'warning',
+		error: 'danger'
+	};
+
+	function updateSnapshot(metric: string, value: string) {
+		const parsed = Number(value);
+		if (Number.isFinite(parsed)) simulationSnapshot[metric] = parsed;
+	}
+
+	// Audio bridge
+	let audioBridgeEnabled = $state(false);
+	let audioLog = $state<AudioActionRecord[]>([]);
+	let requestedScene = $state<string | null>(null);
+
+	const audioAdapter: AudioActionAdapter = {
+		getVolume: () => audioController.volume,
+		setVolume: (v) => audioController.setVolume(v),
+		pause: () => audioController.pause(),
+		requestScene: (label) => {
+			requestedScene = label;
+		}
+	};
+
+	function applyAudioBridge() {
+		const result = applyClosedLoopActions(
+			simulation.resolvedActions,
+			audioAdapter,
+			{ deepenStep: 0.08, reduceStep: 0.1 }
+		);
+		audioLog = [...result.applied, ...result.skipped, ...audioLog].slice(0, 12);
+	}
+
+	function clearAudioLog() {
+		audioLog = [];
+		requestedScene = null;
+	}
+
+	function recordVariant(
+		sideEffect: AudioActionRecord['sideEffect']
+	): 'success' | 'warning' | 'danger' | 'info' | 'default' {
+		if (sideEffect === 'volume_up') return 'success';
+		if (sideEffect === 'volume_down') return 'warning';
+		if (sideEffect === 'pause') return 'danger';
+		if (sideEffect === 'scene_hint' || sideEffect === 'resume') return 'info';
+		return 'default';
+	}
 </script>
 
 <svelte:head><title>Closed-Loop Dashboard — Fluctara</title></svelte:head>
@@ -85,6 +161,19 @@
 		<div>
 			<h2>Closed-Loop Dashboard</h2>
 			<p class="subtitle">Real-time biometric feedback adaptation engine</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
+				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
+				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
+				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
+				<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			{#if isActive()}
@@ -127,6 +216,108 @@
 				</div>
 			</Card>
 		</section>
+
+		<!-- Rule linter -->
+		{#if lints.length > 0}
+			<section>
+				<h3>Rule Linter</h3>
+				<Card>
+					<ul class="lint-list">
+						{#each lints as l}
+							<li>
+								<Badge variant={LINT_VARIANT[l.severity]}>{l.severity}</Badge>
+								<span class="lint-msg">{l.message}</span>
+							</li>
+						{/each}
+					</ul>
+				</Card>
+			</section>
+		{/if}
+
+		<!-- Simulation -->
+		<section>
+			<h3>Simulation</h3>
+			<Card>
+				<div class="sim-panel">
+					<div class="sim-inputs">
+						{#each Object.keys(SIMULATION_DEFAULTS) as metric}
+							<label class="sim-field">
+								<span>{metric.replace(/_/g, ' ')}</span>
+								<input
+									type="number"
+									step="0.01"
+									value={simulationSnapshot[metric]}
+									oninput={(e) => updateSnapshot(metric, (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</label>
+						{/each}
+					</div>
+				<div class="sim-results">
+					<p class="sim-label">Resolved actions</p>
+					{#if Object.keys(simulation.resolvedActions).length === 0}
+						<p class="empty">No rules fire for the current snapshot.</p>
+					{:else}
+						<ul class="sim-result-list">
+							{#each Object.entries(simulation.resolvedActions) as [metric, action]}
+								<li>
+									<strong class="sim-metric">{metric.replace(/_/g, ' ')}</strong>
+									<span class="sim-arrow">→</span>
+									<Badge variant="info">{action}</Badge>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if simulation.uncovered.length > 0}
+						<p class="sim-uncovered">Uncovered metrics: {simulation.uncovered.join(', ').replace(/_/g, ' ')}</p>
+					{/if}
+					<div class="audio-bridge-row">
+						<label class="toggle">
+							<input type="checkbox" bind:checked={audioBridgeEnabled} />
+							<span>Audio bridge armed</span>
+						</label>
+						<Button
+							variant="primary"
+							size="sm"
+							onclick={applyAudioBridge}
+							disabled={!audioBridgeEnabled || Object.keys(simulation.resolvedActions).length === 0}
+						>Apply to audio</Button>
+						{#if audioLog.length > 0}
+							<Button variant="ghost" size="sm" onclick={clearAudioLog}>Clear log</Button>
+						{/if}
+					</div>
+				</div>
+			</div>
+		</Card>
+	</section>
+
+	<!-- Audio bridge log -->
+	{#if audioBridgeEnabled}
+		<section>
+			<h3>Audio bridge log</h3>
+			<Card>
+				<div class="bridge-panel">
+					{#if audioLog.length === 0}
+						<p class="empty">No actions applied yet. Hit "Apply to audio" to route the resolved actions into the audio runtime.</p>
+					{:else}
+						<ul class="bridge-log">
+							{#each audioLog as record}
+								<li>
+									<Badge variant={recordVariant(record.sideEffect)}>{record.sideEffect.replace('_', ' ')}</Badge>
+									<span class="bridge-metric">{record.metric.replace(/_/g, ' ')}</span>
+									<span class="sim-arrow">→</span>
+									<span class="bridge-action">{record.action.replace(/_/g, ' ')}</span>
+									<span class="bridge-vol">vol {record.volumeBefore.toFixed(2)} → {record.volumeAfter.toFixed(2)}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if requestedScene}
+						<p class="bridge-scene">Last scene hint: <code>{requestedScene}</code></p>
+					{/if}
+				</div>
+			</Card>
+		</section>
+	{/if}
 
 		<!-- Status -->
 		{#if status}
@@ -187,6 +378,23 @@
 	}
 	.remove-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.125rem; padding: 0 0.25rem; }
 	.remove-btn:hover { color: var(--accent-red); }
+
+	.lint-list { list-style: none; padding: 0.75rem 1rem; margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+	.lint-list li { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8125rem; }
+	.lint-msg { color: var(--text-secondary); }
+
+	.sim-panel { padding: 1rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+	.sim-inputs { display: flex; flex-direction: column; gap: 0.4rem; }
+	.sim-field { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; text-transform: capitalize; color: var(--text-secondary); align-items: center; }
+	.sim-field input { width: 90px; padding: 0.25rem 0.45rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-family: monospace; font-size: 0.8rem; }
+	.sim-results { display: flex; flex-direction: column; gap: 0.5rem; }
+	.sim-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0; }
+	.sim-result-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+	.sim-result-list li { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
+	.sim-metric { text-transform: capitalize; flex: 1; }
+	.sim-arrow { color: var(--text-muted); font-family: monospace; }
+	.sim-uncovered { font-size: 0.72rem; color: var(--text-muted); font-style: italic; margin: 0.4rem 0 0 0; text-transform: capitalize; }
+	.empty { color: var(--text-muted); font-size: 0.8125rem; padding: 0.5rem 0; }
 
 	.status-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.375rem; }
 	.kv-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }

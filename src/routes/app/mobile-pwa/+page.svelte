@@ -14,6 +14,26 @@
 	import { mobilePwaApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/onboarding', label: 'Onboarding' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/analytics', label: 'Analytics' },
+		{ href: '/app/player', label: 'Session Runtime' },
+		{ href: '/app/tenant', label: 'Tenant Console' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/developer', label: 'Developer' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/cloud', label: 'Cloud Suite' },
+		{ href: '/app/notifications', label: 'Notifications' },
+		{ href: '/app/sync', label: 'Sync Center' },
+	] as const;
+
 	type ManifestEnvelope = {
 		name: string;
 		short_name: string;
@@ -76,7 +96,7 @@
 	let installState = $state<'checking' | 'available' | 'installed' | 'unavailable'>('checking');
 	let installPromptEvent = $state<InstallPromptEvent | null>(null);
 
-	let deviceId = $state(`mobile-${auth.user?.id ?? 'demo'}`);
+	let deviceId = $state(auth.user?.id ? `mobile-${auth.user.id}` : 'mobile');
 	let platform = $state('android');
 	let pushToken = $state('');
 
@@ -159,6 +179,10 @@
 	}
 
 	async function registerDevice() {
+		if (!auth.user?.id) {
+			error = 'Sign in to register a mobile device';
+			return;
+		}
 		error = '';
 		try {
 			registrationResult = (await mobilePwaApi.registerDevice(
@@ -229,6 +253,11 @@
 		<Button variant="secondary" onclick={refreshMobileShell} loading={loading || refreshing}>
 			{#snippet children()}Refresh mobile shell{/snippet}
 		</Button>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if error}
@@ -370,6 +399,12 @@
 
 	.page-header h2 {
 		margin: 0 0 0.35rem;
+	}
+
+	.header-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 
 	.lead {

@@ -28,6 +28,25 @@
 	let loading = $state(true);
 
 	let coachSessionId = $state<string | null>(null);
+	const relatedStations = [
+		{ href: '/app/protocolgen', label: 'Protocol Generator' },
+		{ href: '/app/ai-gen', label: 'AI Generator' },
+		{ href: '/app/natural-language', label: 'Natural Language' },
+		{ href: '/app/presets', label: 'Presets' },
+		{ href: '/app/voice-commands', label: 'Voice Commands' },
+		{ href: '/app/marketplace-browse', label: 'Marketplace' },
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/wellness', label: 'Wellness AI' },
+		{ href: '/app/studies', label: 'Studies' },
+		{ href: '/app/therapy', label: 'Therapy' },
+		{ href: '/app/biometrics', label: 'Biometrics' },
+		{ href: '/app/reporting', label: 'Reporting' },
+		{ href: '/app/research', label: 'Research' },
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/settings', label: 'Settings' }
+	];
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -77,6 +96,11 @@
 <div class="page">
 	<h2>AI Coach</h2>
 	<p class="subtitle">Personalised coaching, pattern learning, and protocol generation</p>
+	<div class="header-actions">
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -160,6 +184,7 @@
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.mt { margin-top: 1.5rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.header-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.chat { padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }

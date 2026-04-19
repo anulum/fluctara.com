@@ -17,6 +17,16 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/coherence', label: 'Global Coherence' },
+	] as const;
+
 	let current = $state<Record<string, unknown> | null>(null);
 	let correlations = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown> | null>(null);
@@ -30,12 +40,12 @@
 	const HISTORY_OPTIONS = [7, 14, 30] as const;
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
+		const userId = auth.user?.id;
 		await Promise.allSettled([
 			spaceweatherApi.current().then(c => { current = c; }),
 			spaceweatherApi.history(historyDays).then(h => { history = h; }),
-			spaceweatherApi.correlations(userId).then(c => { correlations = c; }),
-			spaceweatherApi.recommendations(userId).then(r => { recommendations = r; }),
+			userId ? spaceweatherApi.correlations(userId).then(c => { correlations = c; }) : Promise.resolve(),
+			userId ? spaceweatherApi.recommendations(userId).then(r => { recommendations = r; }) : Promise.resolve(),
 		]);
 		loading = false;
 	});
@@ -79,9 +89,13 @@
 	}
 
 	async function refreshRecommendations() {
+		const userId = auth.user?.id;
+		if (!userId) {
+			addToast('Sign in to load recommendations', 'info');
+			return;
+		}
 		refreshing = 'recs';
 		try {
-			const userId = auth.user?.id ?? 'default';
 			recommendations = await spaceweatherApi.recommendations(userId);
 			addToast('Recommendations updated', 'success');
 		} catch { addToast('Recommendations failed', 'error'); }
@@ -118,6 +132,15 @@
 			<Button variant="secondary" size="sm" onclick={loadHrvCorrelation} loading={refreshing === 'hrv'}>HRV Correlation</Button>
 			<Button variant="secondary" size="sm" onclick={refreshRecommendations} loading={refreshing === 'recs'}>Recommendations</Button>
 		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+		<a href="/app/temporal"><Button variant="ghost" size="sm">Temporal Intelligence</Button></a>
+		<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
+		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
 	</div>
 
 	{#if loading}

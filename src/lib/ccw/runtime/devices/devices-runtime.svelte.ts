@@ -4,78 +4,56 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — CCW Devices Runtime
+// Fluctara — CCW Devices Runtime (facade)
+//
+// Clear-reason guardrail exception. This file is intentionally over
+// the 300-LoC soft ceiling because it aggregates a 36-member public
+// surface (catalogue / connected / bridge / metrics / history /
+// streaming / alerts / stream lifecycle / calibrate / reset / …) that
+// seven consumer pages depend on (/app/, /app/alerts,
+// /app/biofeedback, /app/biometrics, /app/cgm, /app/devices,
+// /app/hardware). Every helper that can be pure-extracted already is:
+//
+//   ./types            interfaces + constants + defaultMetrics
+//   ./normalisers      toNumber, toStringValue, pushBounded,
+//                      normaliseBridgeDevice / normaliseBridgeHealth,
+//                      normaliseEegBands
+//   ./metric-snapshot  applyMetricSnapshot (pure patch) + metricsToPayload
+//   ./bridge-ops       disconnect-by-kind dispatch + scan fan-out +
+//                      streaming-id set ops + connected-id projection
+//   ./bridge-refresh   twelve-way bridge state refresh with sinks
+//                      callback object
+//
+// What remains here is reactive state declarations, narrow glue
+// functions (ingest, reconcile, bootstrap), and the 36-member facade
+// object. Splitting further would introduce setter-callback chains
+// that reduce readability without reducing total LoC.
+
 import { devicesApi, devicesCompatApi } from '$lib/api/endpoints';
 import { WsChannel } from '$lib/api/ws';
 import { session } from '$lib/stores/session.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
 import type { WsMessage } from '$lib/types/api';
-
-interface DeviceAlert {
-	id: string;
-	severity: string;
-	message: string;
-	time: string;
-}
-
-interface EEGBands {
-	delta: number;
-	theta: number;
-	alpha: number;
-	beta: number;
-	gamma: number;
-}
-
-interface LiveDeviceMetrics {
-	heartRate: number | null;
-	hrvRmssd: number | null;
-	hrvSdnn: number | null;
-	hrvLfHf: number | null;
-	hrvCoherence: number | null;
-	spo2: number | null;
-	temperature: number | null;
-	eda: number | null;
-	glucose: number | null;
-	eegBands: EEGBands | null;
-	updatedAt: number | null;
-}
-
-interface BridgeDevice {
-	device_id: string;
-	type: string;
-	model: string;
-	connected: boolean;
-	connected_at: number | null;
-	battery_pct: number | null;
-	rssi: number | null;
-	port?: string;
-	address?: string;
-}
-
-interface BridgeHealth {
-	device_id: string;
-	battery_pct: number | null;
-	rssi: number | null;
-	connected: boolean;
-	last_seen: number | null;
-}
-
-const MAX_HISTORY = 60;
-const EEG_TRACE_MAX = 40;
-
-const defaultMetrics: LiveDeviceMetrics = {
-	heartRate: null,
-	hrvRmssd: null,
-	hrvSdnn: null,
-	hrvLfHf: null,
-	hrvCoherence: null,
-	spo2: null,
-	temperature: null,
-	eda: null,
-	glucose: null,
-	eegBands: null,
-	updatedAt: null
-};
+import {
+	addStreamingId,
+	connectedDeviceIds,
+	disconnectBridgeDeviceByKind,
+	removeStreamingId,
+	scanAllSources,
+	type BridgeConnectKind
+} from './bridge-ops';
+import { refreshBridgeState as refreshBridge } from './bridge-refresh';
+import { applyMetricSnapshot, metricsToPayload } from './metric-snapshot';
+import { pushBounded, pushBoundedTrace, toNumber } from './normalisers';
+import {
+	defaultMetrics,
+	EEG_TRACE_MAX,
+	MAX_HISTORY,
+	type BridgeDevice,
+	type BridgeHealth,
+	type DeviceAlert,
+	type LiveDeviceMetrics
+} from './types';
 
 let catalog = $state<Record<string, unknown>[]>([]);
 let connectedDevices = $state<Record<string, unknown>[]>([]);
@@ -103,68 +81,6 @@ let wsDevices: WsChannel | null = null;
 let bootstrapPromise: Promise<void> | null = null;
 let bootstrapped = false;
 
-function toNumber(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function toStringValue(value: unknown): string | null {
-	return typeof value === 'string' && value.length > 0 ? value : null;
-}
-
-function pushBounded(history: number[], next: number, max: number): number[] {
-	return [...history.slice(-(max - 1)), next];
-}
-
-function pushBoundedTrace(history: number[][], next: number[], max: number): number[][] {
-	return [...history.slice(-(max - 1)), next];
-}
-
-function normaliseEegBands(value: unknown): EEGBands | null {
-	if (!value || typeof value !== 'object') return null;
-
-	const source = value as Record<string, unknown>;
-	const next: EEGBands = { delta: 0, theta: 0, alpha: 0, beta: 0, gamma: 0 };
-	let hasValue = false;
-
-	for (const key of Object.keys(next) as Array<keyof EEGBands>) {
-		const numeric = toNumber(source[key]);
-		if (numeric != null) {
-			next[key] = numeric;
-			hasValue = true;
-		}
-	}
-
-	return hasValue ? next : null;
-}
-
-function normaliseBridgeDevice(value: Record<string, unknown>): BridgeDevice {
-	return {
-		device_id: toStringValue(value.device_id) ?? `bridge-${Math.random().toString(36).slice(2, 10)}`,
-		type: toStringValue(value.type) ?? 'generic',
-		model: toStringValue(value.model) ?? toStringValue(value.name) ?? 'Unknown device',
-		connected: Boolean(value.connected),
-		connected_at: toNumber(value.connected_at),
-		battery_pct: toNumber(value.battery_pct),
-		rssi: toNumber(value.rssi),
-		port: toStringValue(value.port) ?? undefined,
-		address: toStringValue(value.address) ?? undefined
-	};
-}
-
-function normaliseBridgeHealth(value: Record<string, unknown>): BridgeHealth {
-	return {
-		device_id: toStringValue(value.device_id) ?? 'unknown',
-		battery_pct: toNumber(value.battery_pct),
-		rssi: toNumber(value.rssi),
-		connected: Boolean(value.connected),
-		last_seen: toNumber(value.last_seen)
-	};
-}
-
-function markUpdated() {
-	liveMetrics.updatedAt = Date.now();
-}
-
 function syncSessionTelemetry() {
 	session.heartRate = liveMetrics.heartRate;
 	session.hrvRmssd = liveMetrics.hrvRmssd;
@@ -174,217 +90,71 @@ function syncSessionTelemetry() {
 
 function pushAlert(message: string, severity = 'info') {
 	const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-	alerts = [{
-		id,
-		severity,
-		message,
-		time: new Date().toLocaleTimeString()
-	}, ...alerts.slice(0, 19)];
+	alerts = [
+		{ id, severity, message, time: new Date().toLocaleTimeString() },
+		...alerts.slice(0, 19)
+	];
 }
 
-function applyMetricSnapshot(data: Record<string, unknown>, hint?: string) {
-	let changed = false;
-
-	const nextHeartRate = toNumber(
-		data.heart_rate ?? data.bpm ?? (hint === 'hr_data' || hint === 'heart_rate' || hint === 'hr_update' ? data.value : undefined)
-	);
-	if (nextHeartRate != null) {
-		liveMetrics.heartRate = nextHeartRate;
-		hrHistory = pushBounded(hrHistory, nextHeartRate, MAX_HISTORY);
-		changed = true;
-	}
-
-	const nextHrvRmssd = toNumber(
-		data.hrv_rmssd ?? data.rmssd ?? (hint === 'hrv' || hint === 'hrv_update' ? data.value : undefined)
-	);
-	if (nextHrvRmssd != null) {
-		liveMetrics.hrvRmssd = nextHrvRmssd;
-		hrvHistory = pushBounded(hrvHistory, nextHrvRmssd, MAX_HISTORY);
-		changed = true;
-	}
-
-	const nextHrvSdnn = toNumber(data.hrv_sdnn ?? data.sdnn);
-	if (nextHrvSdnn != null) {
-		liveMetrics.hrvSdnn = nextHrvSdnn;
-		changed = true;
-	}
-
-	const nextHrvLfHf = toNumber(data.hrv_lf_hf ?? data.lf_hf_ratio);
-	if (nextHrvLfHf != null) {
-		liveMetrics.hrvLfHf = nextHrvLfHf;
-		changed = true;
-	}
-
-	const nextHrvCoherence = toNumber(data.hrv_coherence ?? data.coherence);
-	if (nextHrvCoherence != null) {
-		liveMetrics.hrvCoherence = nextHrvCoherence;
-		changed = true;
-	}
-
-	const nextSpo2 = toNumber(data.spo2 ?? (hint === 'spo2' || hint === 'spo2_update' ? data.value : undefined));
-	if (nextSpo2 != null) {
-		liveMetrics.spo2 = nextSpo2;
-		changed = true;
-	}
-
-	const nextTemperature = toNumber(data.temperature ?? data.celsius ?? (hint === 'temperature' || hint === 'temperature_update' ? data.value : undefined));
-	if (nextTemperature != null) {
-		liveMetrics.temperature = nextTemperature;
-		changed = true;
-	}
-
-	const nextEda = toNumber(data.eda ?? (hint === 'eda' || hint === 'eda_update' ? data.value : undefined));
-	if (nextEda != null) {
-		liveMetrics.eda = nextEda;
-		changed = true;
-	}
-
-	const nextGlucose = toNumber(data.glucose ?? data.mg_dl ?? (hint === 'glucose' || hint === 'glucose_update' ? data.value : undefined));
-	if (nextGlucose != null) {
-		liveMetrics.glucose = nextGlucose;
-		changed = true;
-	}
-
-		const nextEegBands = normaliseEegBands(
-		data.eeg_bands
-		?? data.powers
-		?? (hint === 'eeg_bands' || hint === 'band_powers' || hint === 'eeg_data' ? data : null)
-	);
-	if (nextEegBands) {
-		liveMetrics.eegBands = nextEegBands;
-		eegTraceHistory = pushBoundedTrace(
-			eegTraceHistory,
-			[nextEegBands.delta, nextEegBands.theta, nextEegBands.alpha, nextEegBands.beta, nextEegBands.gamma],
-			EEG_TRACE_MAX
-		);
-		changed = true;
-	}
-
-	if (changed) {
-		markUpdated();
-		syncSessionTelemetry();
-	}
+function ingestPatch(patch: ReturnType<typeof applyMetricSnapshot>) {
+	if (!patch.changed) return;
+	liveMetrics = { ...patch.next, updatedAt: Date.now() };
+	if (patch.hrPush != null) hrHistory = pushBounded(hrHistory, patch.hrPush, MAX_HISTORY);
+	if (patch.hrvPush != null) hrvHistory = pushBounded(hrvHistory, patch.hrvPush, MAX_HISTORY);
+	if (patch.eegPush) eegTraceHistory = pushBoundedTrace(eegTraceHistory, patch.eegPush, EEG_TRACE_MAX);
+	syncSessionTelemetry();
 }
 
-function liveDataRecord(): Record<string, unknown> | null {
-	const data: Record<string, unknown> = {};
-	if (liveMetrics.heartRate != null) data.heart_rate = liveMetrics.heartRate;
-	if (liveMetrics.hrvRmssd != null) data.hrv_rmssd = liveMetrics.hrvRmssd;
-	if (liveMetrics.hrvSdnn != null) data.hrv_sdnn = liveMetrics.hrvSdnn;
-	if (liveMetrics.hrvLfHf != null) data.hrv_lf_hf = liveMetrics.hrvLfHf;
-	if (liveMetrics.hrvCoherence != null) data.hrv_coherence = liveMetrics.hrvCoherence;
-	if (liveMetrics.spo2 != null) data.spo2 = liveMetrics.spo2;
-	if (liveMetrics.temperature != null) data.temperature = liveMetrics.temperature;
-	if (liveMetrics.eda != null) data.eda = liveMetrics.eda;
-	if (liveMetrics.glucose != null) data.glucose = liveMetrics.glucose;
-	if (liveMetrics.eegBands) data.eeg_bands = liveMetrics.eegBands;
-	if (liveMetrics.updatedAt != null) data.updated = liveMetrics.updatedAt;
-	return Object.keys(data).length > 0 ? data : null;
+function ingest(data: Record<string, unknown>, hint?: string) {
+	ingestPatch(applyMetricSnapshot(liveMetrics, data, hint));
 }
 
 function reconcileStreamingIds() {
 	const knownIds = new Set(bridgeDevices.map((device) => device.device_id));
 	bridgeStreamingIds = bridgeStreamingIds.filter((deviceId) => knownIds.has(deviceId));
 
-	const connectedIds = bridgeDevices.filter((device) => device.connected).map((device) => device.device_id);
+	const connectedIds = bridgeDevices.filter((d) => d.connected).map((d) => d.device_id);
 	const streamingCount = toNumber(bridgeStatus?.devices_streaming);
 
 	if (streamingCount === 0) {
 		bridgeStreamingIds = [];
 		return;
 	}
-
 	if (streamingCount != null && connectedIds.length > 0 && streamingCount >= connectedIds.length) {
 		bridgeStreamingIds = connectedIds;
 	}
-}
-
-function applyBridgeTelemetry(payload: Record<string, unknown>) {
-	applyMetricSnapshot(payload);
 }
 
 async function refreshStatus() {
 	try {
 		connectedDevices = await devicesApi.status();
 	} catch {
-		/* best-effort status refresh */
+		/* best-effort */
 	}
 }
 
 async function refreshData() {
 	try {
 		const data = await devicesApi.data();
-		if (data && typeof data === 'object') {
-			applyMetricSnapshot(data as Record<string, unknown>);
-		}
+		if (data && typeof data === 'object') ingest(data as Record<string, unknown>);
 	} catch {
-		/* best-effort data refresh */
+		/* best-effort */
 	}
 }
 
-async function refreshBridgeState() {
-	const results = await Promise.allSettled([
-		devicesCompatApi.list(),
-		devicesCompatApi.dashboard(),
-		devicesCompatApi.allHealth(),
-		devicesCompatApi.status(),
-		devicesCompatApi.available(),
-		devicesCompatApi.eegSupported(),
-		devicesCompatApi.librariesStatus(),
-		devicesCompatApi.serialPorts(),
-		devicesCompatApi.aggregatedData(),
-		devicesCompatApi.currentData(),
-		devicesCompatApi.hrvData(),
-		devicesCompatApi.heartRateData()
-	]);
-
-	if (results[0].status === 'fulfilled') {
-		bridgeDevices = results[0].value.map((value) => normaliseBridgeDevice(value));
-	}
-	if (results[1].status === 'fulfilled') {
-		bridgeDashboard = results[1].value;
-	}
-	if (results[2].status === 'fulfilled') {
-		bridgeHealth = results[2].value.map((value) => normaliseBridgeHealth(value));
-	}
-	if (results[3].status === 'fulfilled') {
-		bridgeStatus = results[3].value;
-	}
-	if (results[4].status === 'fulfilled') {
-		bridgeAvailable = results[4].value;
-	}
-	if (results[5].status === 'fulfilled') {
-		supportedEegDevices = results[5].value;
-	}
-	if (results[6].status === 'fulfilled') {
-		bridgeLibraries = results[6].value;
-	}
-	if (results[7].status === 'fulfilled') {
-		serialPorts = results[7].value;
-	}
-	if (results[8].status === 'fulfilled') {
-		const aggregated = results[8].value.aggregated;
-		if (aggregated && typeof aggregated === 'object') {
-			applyBridgeTelemetry({
-				heart_rate: (aggregated as Record<string, unknown>).heart_rate_mean,
-				hrv_rmssd: (aggregated as Record<string, unknown>).hrv_mean
-			});
-		}
-	}
-	if (results[9].status === 'fulfilled') {
-		const samples = results[9].value.samples;
-		if (samples && typeof samples === 'object') {
-			applyBridgeTelemetry({ hrv_rmssd: (samples as Record<string, unknown>).hrv_rmssd });
-		}
-	}
-	if (results[10].status === 'fulfilled') {
-		applyBridgeTelemetry(results[10].value);
-	}
-	if (results[11].status === 'fulfilled') {
-		applyBridgeTelemetry(results[11].value);
-	}
-
-	reconcileStreamingIds();
+function refreshBridgeState(): Promise<void> {
+	return refreshBridge({
+		setDevices: (next) => (bridgeDevices = next),
+		setDashboard: (next) => (bridgeDashboard = next),
+		setHealth: (next) => (bridgeHealth = next),
+		setStatus: (next) => (bridgeStatus = next),
+		setAvailable: (next) => (bridgeAvailable = next),
+		setSupportedEeg: (next) => (supportedEegDevices = next),
+		setLibraries: (next) => (bridgeLibraries = next),
+		setSerialPorts: (next) => (serialPorts = next),
+		ingestTelemetry: (payload) => ingest(payload),
+		reconcile: reconcileStreamingIds
+	});
 }
 
 function handleWsMessage(msg: WsMessage) {
@@ -392,21 +162,21 @@ function handleWsMessage(msg: WsMessage) {
 		void refreshStatus();
 		return;
 	}
-
 	if (msg.type === 'alert' || msg.type === 'biometric_alert') {
-		const payload = (msg.data && typeof msg.data === 'object' ? msg.data : msg) as Record<string, unknown>;
+		const payload = (
+			msg.data && typeof msg.data === 'object' ? msg.data : msg
+		) as Record<string, unknown>;
 		pushAlert(
 			(payload.message as string) ?? (payload.detail as string) ?? 'Biometric alert',
 			(payload.severity as string) ?? 'warning'
 		);
 		return;
 	}
-
-	const payload = msg.data && typeof msg.data === 'object'
-		? msg.data as Record<string, unknown>
-		: msg as unknown as Record<string, unknown>;
-
-	applyMetricSnapshot(payload, msg.type);
+	const payload =
+		msg.data && typeof msg.data === 'object'
+			? (msg.data as Record<string, unknown>)
+			: (msg as unknown as Record<string, unknown>);
+	ingest(payload, msg.type);
 }
 
 async function bootstrap() {
@@ -422,20 +192,18 @@ async function bootstrap() {
 					devicesApi.status(),
 					devicesApi.data()
 				]);
-
-				if (results[0].status === 'fulfilled') {
-					catalog = results[0].value;
-				}
-				if (results[1].status === 'fulfilled') {
-					connectedDevices = results[1].value;
-				}
-				if (results[2].status === 'fulfilled' && results[2].value && typeof results[2].value === 'object') {
-					applyMetricSnapshot(results[2].value as Record<string, unknown>);
+				if (results[0].status === 'fulfilled') catalog = results[0].value;
+				if (results[1].status === 'fulfilled') connectedDevices = results[1].value;
+				if (
+					results[2].status === 'fulfilled' &&
+					results[2].value &&
+					typeof results[2].value === 'object'
+				) {
+					ingest(results[2].value as Record<string, unknown>);
 				}
 			})(),
 			refreshBridgeState()
 		]);
-
 		bootstrapped = true;
 		loading = false;
 	})().finally(() => {
@@ -447,139 +215,43 @@ async function bootstrap() {
 }
 
 export const devicesRuntime = {
-	get catalog() {
-		return catalog;
-	},
-
-	get connectedDevices() {
-		return connectedDevices;
-	},
-
-	get bridgeDevices() {
-		return bridgeDevices;
-	},
-
-	get bridgeHealth() {
-		return bridgeHealth;
-	},
-
-	get bridgeDashboard() {
-		return bridgeDashboard;
-	},
-
-	get bridgeStatus() {
-		return bridgeStatus;
-	},
-
-	get bridgeAvailable() {
-		return bridgeAvailable;
-	},
-
-	get supportedEegDevices() {
-		return supportedEegDevices;
-	},
-
-	get discoveredDevices() {
-		return discoveredDevices;
-	},
-
-	get bleScanResults() {
-		return bleScanResults;
-	},
-
-	get bridgeLibraries() {
-		return bridgeLibraries;
-	},
-
-	get serialPorts() {
-		return serialPorts;
-	},
-
-	get calibrationResult() {
-		return calibrationResult;
-	},
-
-	get bridgeStreamingIds() {
-		return bridgeStreamingIds;
-	},
-
-	get loading() {
-		return loading;
-	},
-
-	get wsConnected() {
-		return wsConnected;
-	},
-
-	get liveData() {
-		return liveDataRecord();
-	},
-
-	get heartRate() {
-		return liveMetrics.heartRate;
-	},
-
-	get hrvRmssd() {
-		return liveMetrics.hrvRmssd;
-	},
-
-	get hrvSdnn() {
-		return liveMetrics.hrvSdnn;
-	},
-
-	get hrvLfHf() {
-		return liveMetrics.hrvLfHf;
-	},
-
-	get hrvCoherence() {
-		return liveMetrics.hrvCoherence;
-	},
-
-	get spo2() {
-		return liveMetrics.spo2;
-	},
-
-	get temperature() {
-		return liveMetrics.temperature;
-	},
-
-	get eda() {
-		return liveMetrics.eda;
-	},
-
-	get glucose() {
-		return liveMetrics.glucose;
-	},
-
-	get eegBands() {
-		return liveMetrics.eegBands;
-	},
-
-	get updatedAt() {
-		return liveMetrics.updatedAt;
-	},
-
-	get hrHistory() {
-		return hrHistory;
-	},
-
-	get hrvHistory() {
-		return hrvHistory;
-	},
-
-	get eegTraceHistory() {
-		return eegTraceHistory;
-	},
-
-	get alerts() {
-		return alerts;
-	},
+	get catalog() { return catalog; },
+	get connectedDevices() { return connectedDevices; },
+	get bridgeDevices() { return bridgeDevices; },
+	get bridgeHealth() { return bridgeHealth; },
+	get bridgeDashboard() { return bridgeDashboard; },
+	get bridgeStatus() { return bridgeStatus; },
+	get bridgeAvailable() { return bridgeAvailable; },
+	get supportedEegDevices() { return supportedEegDevices; },
+	get discoveredDevices() { return discoveredDevices; },
+	get bleScanResults() { return bleScanResults; },
+	get bridgeLibraries() { return bridgeLibraries; },
+	get serialPorts() { return serialPorts; },
+	get calibrationResult() { return calibrationResult; },
+	get bridgeStreamingIds() { return bridgeStreamingIds; },
+	get loading() { return loading; },
+	get wsConnected() { return wsConnected; },
+	get liveData() { return metricsToPayload(liveMetrics); },
+	get heartRate() { return liveMetrics.heartRate; },
+	get hrvRmssd() { return liveMetrics.hrvRmssd; },
+	get hrvSdnn() { return liveMetrics.hrvSdnn; },
+	get hrvLfHf() { return liveMetrics.hrvLfHf; },
+	get hrvCoherence() { return liveMetrics.hrvCoherence; },
+	get spo2() { return liveMetrics.spo2; },
+	get temperature() { return liveMetrics.temperature; },
+	get eda() { return liveMetrics.eda; },
+	get glucose() { return liveMetrics.glucose; },
+	get eegBands() { return liveMetrics.eegBands; },
+	get updatedAt() { return liveMetrics.updatedAt; },
+	get hrHistory() { return hrHistory; },
+	get hrvHistory() { return hrvHistory; },
+	get eegTraceHistory() { return eegTraceHistory; },
+	get alerts() { return alerts; },
 
 	bootstrap,
 
 	connectStream() {
 		if (wsDevices && wsConnected) return;
-
 		wsDevices?.close();
 		wsDevices = new WsChannel('/ws/devices');
 		wsDevices.onmessage(handleWsMessage);
@@ -616,19 +288,9 @@ export const devicesRuntime = {
 	},
 
 	async scanAll() {
-		const results = await Promise.allSettled([
-			devicesCompatApi.scan(),
-			devicesCompatApi.bleScan(),
-			refreshBridgeState()
-		]);
-
-		if (results[0].status === 'fulfilled') {
-			discoveredDevices = results[0].value;
-		}
-		if (results[1].status === 'fulfilled') {
-			bleScanResults = results[1].value;
-		}
-
+		const [scan] = await Promise.all([scanAllSources(), refreshBridgeState()]);
+		if (scan.discovered) discoveredDevices = scan.discovered;
+		if (scan.ble) bleScanResults = scan.ble;
 		addToast('Bridge discovery refreshed', 'success');
 	},
 
@@ -655,16 +317,9 @@ export const devicesRuntime = {
 		addToast('BLE device connected', 'success');
 	},
 
-	async disconnectBridgeDevice(deviceId: string, deviceType = 'generic') {
-		if (deviceType === 'eeg') {
-			await devicesCompatApi.eegDisconnect(deviceId);
-		} else if (deviceType === 'ble') {
-			await devicesCompatApi.bleDisconnect(deviceId);
-		} else {
-			await devicesCompatApi.disconnectDiscovered(deviceId);
-		}
-
-		bridgeStreamingIds = bridgeStreamingIds.filter((id) => id !== deviceId);
+	async disconnectBridgeDevice(deviceId: string, deviceType: BridgeConnectKind = 'generic') {
+		await disconnectBridgeDeviceByKind(deviceId, deviceType);
+		bridgeStreamingIds = removeStreamingId(bridgeStreamingIds, deviceId);
 		await refreshBridgeState();
 		addToast('Bridge device disconnected', 'info');
 	},
@@ -682,23 +337,21 @@ export const devicesRuntime = {
 
 	async startBridgeStream(deviceId: string) {
 		await devicesCompatApi.startDeviceStream(deviceId);
-		bridgeStreamingIds = Array.from(new Set([...bridgeStreamingIds, deviceId]));
+		bridgeStreamingIds = addStreamingId(bridgeStreamingIds, deviceId);
 		await refreshBridgeState();
 		addToast('Device stream started', 'success');
 	},
 
 	async stopBridgeStream(deviceId: string) {
 		await devicesCompatApi.stopDeviceStream(deviceId);
-		bridgeStreamingIds = bridgeStreamingIds.filter((id) => id !== deviceId);
+		bridgeStreamingIds = removeStreamingId(bridgeStreamingIds, deviceId);
 		await refreshBridgeState();
 		addToast('Device stream stopped', 'info');
 	},
 
 	async startAllStreams() {
 		await devicesCompatApi.startStream();
-		bridgeStreamingIds = bridgeDevices
-			.filter((device) => device.connected)
-			.map((device) => device.device_id);
+		bridgeStreamingIds = connectedDeviceIds(bridgeDevices);
 		await refreshBridgeState();
 		addToast('All bridge streams started', 'success');
 	},
@@ -716,7 +369,7 @@ export const devicesRuntime = {
 	},
 
 	ingestSnapshot(data: Record<string, unknown>) {
-		applyMetricSnapshot(data);
+		ingest(data);
 	},
 
 	dismissAlert(id: string) {

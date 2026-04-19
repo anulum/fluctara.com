@@ -26,6 +26,16 @@
 	let connecting = $state('');
 	let analysing = $state('');
 	let selectedProtocol = $state('');
+	const relatedStations = [
+		{ href: '/app/biometrics', label: 'Biometrics' },
+		{ href: '/app/monitor', label: 'Monitor' },
+		{ href: '/app/lazarus', label: 'Lazarus' },
+		{ href: '/app/somatic', label: 'Somatic' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/crossmodal', label: 'Cross-Modal' },
+		{ href: '/app/voice', label: 'Voice AI' },
+		{ href: '/app/wellness', label: 'Wellness AI' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -110,6 +120,12 @@
 <div class="page">
 	<h2>fNIRS Brain Imaging</h2>
 	<p class="subtitle">Functional near-infrared spectroscopy — real-time brain oxygenation</p>
+	<div class="top-actions">
+		<a href="/app/biometrics"><Button variant="secondary">Open Biometrics</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -244,6 +260,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
 	.dev-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -267,5 +284,8 @@
 	.heatmap-bar.warm { background: var(--accent-yellow, #f59e0b); }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
-	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+	@media (max-width: 768px) {
+		.grid-2 { grid-template-columns: 1fr; }
+		.top-actions { justify-content: flex-start; }
+	}
 </style>

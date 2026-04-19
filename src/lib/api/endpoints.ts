@@ -341,6 +341,11 @@ export const intelligenceApi = {
 		api.post<void>(`/api/v1/intelligence/monitor/stop/${sessionId}`)
 };
 
+export const naturalLanguageApi = {
+	process: (text: string) =>
+		api.post<Record<string, unknown>>('/api/v2/nlp/process', { text })
+};
+
 export const discoveryApi = {
 	insights: (userId: string) =>
 		api.get<Record<string, unknown>[]>(`/api/v1/discovery/insights/${userId}`),
@@ -421,7 +426,42 @@ export const notificationsApi = {
 	markAllRead: (userId: string) =>
 		api.post<void>(`/api/v1/notifications/${userId}/read_all`),
 	dismiss: (notificationId: string) =>
-		api.post<void>(`/api/v1/notifications/${notificationId}/dismiss`)
+		api.post<void>(`/api/v1/notifications/${notificationId}/dismiss`),
+	userNotifications: (userId: string, status?: string, limit = 50) =>
+		api.get<Record<string, unknown>[]>(
+			withQuery(`/api/v3/notifications/user/${userId}`, { status, limit })
+		),
+	userStats: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/notifications/user/${userId}/stats`),
+	digest: (userId: string) =>
+		api.get<Record<string, unknown>[]>(`/api/v3/notifications/user/${userId}/digest`),
+	preferences: (userId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/notifications/preferences/${userId}`),
+	setPreferences: (userId: string, payload: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v3/notifications/preferences', {
+			user_id: userId,
+			...payload
+		}),
+	rules: (ownerId?: string, status?: string) =>
+		api.get<Record<string, unknown>[]>(
+			withQuery('/api/v3/notifications/rules', { owner_id: ownerId, status })
+		),
+	rule: (ruleId: string) =>
+		api.get<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}`),
+	createRule: (payload: Record<string, unknown>) =>
+		api.post<Record<string, unknown>>('/api/v3/notifications/rules', payload),
+	pauseRule: (ruleId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}/pause`),
+	resumeRule: (ruleId: string) =>
+		api.post<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}/resume`),
+	evaluateRule: (ruleId: string, metricValues: Record<string, number>) =>
+		api.post<Record<string, unknown>>(`/api/v3/notifications/rules/${ruleId}/evaluate`, {
+			metric_values: metricValues
+		}),
+	escalation: () =>
+		api.get<Record<string, unknown>[]>('/api/v3/notifications/escalation'),
+	createEscalation: (name: string, steps: Record<string, unknown>[]) =>
+		api.post<Record<string, unknown>>('/api/v3/notifications/escalation', { name, steps })
 };
 
 export const therapyApi = {
@@ -906,9 +946,18 @@ export const researchApi = {
 		api.get<Record<string, unknown>>(`/api/v1/research/studies/${studyId}`),
 	createStudy: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/research/studies', data),
-	exportStudy: (studyId: string, format = 'json') =>
+	exportStudy: (
+		studyId: string,
+		format = 'json',
+		options: { includeDemographics?: boolean; granularity?: string; includeRaw?: boolean } = {}
+	) =>
 		api.get<Record<string, unknown>>(
-			`/api/v1/research/studies/${studyId}/export?format=${format}`
+			withQuery(`/api/v1/research/studies/${studyId}/export`, {
+				format,
+				include_demographics: options.includeDemographics,
+				granularity: options.granularity,
+				include_raw: options.includeRaw
+			})
 		),
 	statistics: (studyId: string) =>
 		api.get<Record<string, unknown>>(`/api/v1/research/studies/${studyId}/statistics`),
@@ -1153,6 +1202,56 @@ export const closedLoopApi = {
 	history: () => api.get<Record<string, unknown>[]>('/api/v1/closedloop/history')
 };
 
+export const workflowsApi = {
+	list: (category?: string, tags?: string[], includeDetails = false) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v2/workflows', {
+				category,
+				tags: tags?.length ? tags.join(',') : undefined,
+				include_details: includeDetails
+			})
+		),
+	categories: () => api.get<Record<string, unknown>>('/api/v2/workflows/categories'),
+	guidanceLevels: () => api.get<Record<string, unknown>>('/api/v2/workflows/guidance-levels'),
+	details: (templateId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/workflows/${templateId}`),
+	recommend: (timeOfDay?: string, availableMinutes = 20, userState?: string) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v2/workflows/recommend', {
+				time_of_day: timeOfDay,
+				available_minutes: availableMinutes,
+				user_state: userState
+			})
+		),
+	startSession: (
+		templateId: string,
+		userId: string,
+		guidanceLevel?: string,
+		customizations?: Record<string, unknown>
+	) =>
+		api.post<Record<string, unknown>>('/api/v2/workflows/session/start', {
+			template_id: templateId,
+			user_id: userId,
+			guidance_level: guidanceLevel,
+			customizations
+		}),
+	sessionState: (sessionId: string) =>
+		api.get<Record<string, unknown>>(`/api/v2/workflows/session/${sessionId}`),
+	advanceSession: (sessionId: string, feedback?: string) =>
+		api.post<Record<string, unknown>>('/api/v2/workflows/session/advance', {
+			session_id: sessionId,
+			feedback
+		}),
+	pauseSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/workflows/session/${sessionId}/pause`),
+	resumeSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v2/workflows/session/${sessionId}/resume`),
+	endSession: (sessionId: string, reason = 'user_ended') =>
+		api.delete<Record<string, unknown>>(
+			withQuery(`/api/v2/workflows/session/${sessionId}`, { reason })
+		)
+};
+
 export const closedLoopCompatApi = {
 	start: (config: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v2/closedloop/start', config),
@@ -1234,6 +1333,8 @@ export const immersiveApi = {
 	noiseTypes: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/noise/types'),
 	noiseGenerate: (params: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/immersive/noise/generate', params),
+	coloredNoiseWav: (params: Record<string, unknown>) =>
+		fetchBlob('/api/v3/immersive/colored-noise', params),
 	sessions: () => api.get<Record<string, unknown>[]>('/api/v1/immersive/sessions'),
 	start: (config: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/immersive/sessions/start', config),
@@ -1502,6 +1603,8 @@ export const voiceaiApi = {
 			.then((r) => r.history),
 	generateSoundscape: (config: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/voiceai/soundscape/generate', config),
+	generateSoundscapeWav: (config: Record<string, unknown>) =>
+		fetchBlob('/api/v3/ai-voice/generative-soundscape', config),
 	soundscapeTypes: () =>
 		api.get<{ types: Record<string, unknown>[] }>('/api/v1/voiceai/soundscape/types')
 			.then((r) => r.types),

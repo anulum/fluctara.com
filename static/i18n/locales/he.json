@@ -1,0 +1,398 @@
+{
+  "meta": {
+    "language": "he",
+    "name": "עברית",
+    "direction": "rtl",
+    "version": "2.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "סנכרון שמע ברמת תודעה",
+    "ok": "אישור",
+    "cancel": "ביטול",
+    "save": "שמירה",
+    "delete": "מחיקה",
+    "edit": "עריכה",
+    "close": "סגירה",
+    "back": "חזרה",
+    "next": "הבא",
+    "previous": "Previous",
+    "start": "Start",
+    "stop": "Stop",
+    "pause": "Pause",
+    "resume": "Resume",
+    "reset": "Reset",
+    "loading": "טוען…",
+    "error": "שגיאה",
+    "success": "הצלחה",
+    "warning": "Warning",
+    "info": "Info",
+    "confirm": "אישור",
+    "search": "חיפוש",
+    "filter": "סינון",
+    "sort": "מיון",
+    "refresh": "רענון",
+    "settings": "הגדרות",
+    "help": "Help",
+    "about": "About",
+    "profile": "פרופיל",
+    "language": "Language",
+    "yes": "Yes",
+    "no": "No",
+    "view": "View",
+    "download": "Download",
+    "upload": "Upload",
+    "export": "Export",
+    "import": "Import",
+    "logout": "התנתקות",
+    "login": "התחברות",
+    "signup": "הרשמה",
+    "more": "More",
+    "less": "Less",
+    "copy": "Copy",
+    "share": "Share",
+    "retry": "Retry"
+  },
+  "nav": {
+    "home": "Home",
+    "dashboard": "לוח בקרה",
+    "sessions": "הפעלות",
+    "protocols": "פרוטוקולים",
+    "analytics": "ניתוח",
+    "biometrics": "Biometrics",
+    "community": "קהילה",
+    "research": "מחקר",
+    "lazarus": "Lazarus Protocol",
+    "theories": "SCPN Atlas",
+    "body_atlas": "Body Atlas",
+    "settings": "הגדרות",
+    "profile": "Profile",
+    "login": "Login",
+    "logout": "Logout",
+    "register": "Register"
+  },
+  "session": {
+    "start": "התחלת הפעלה",
+    "stop": "עצירת הפעלה",
+    "pause": "השהיה",
+    "resume": "המשך",
+    "duration": "משך",
+    "protocol": "פרוטוקול",
+    "evs_score": "ציון EVS",
+    "evs_grade": "דרגת אימות",
+    "baseline": "קו בסיס",
+    "calibrating": "מכייל…",
+    "in_progress": "הפעלה בתהליך",
+    "completed": "הפעלה הושלמה",
+    "summary": "סיכום הפעלה",
+    "no_sessions": "אין הפעלות עדיין"
+  },
+  "evs": {
+    "grade_a": "מצוין",
+    "grade_b": "טוב",
+    "grade_c": "בינוני",
+    "grade_d": "חלש",
+    "grade_f": "מינימלי",
+    "score_label": "EVS",
+    "verification": "ציון אימות סנכרון"
+  },
+  "protocol": {
+    "frequency": "תדר",
+    "duration": "משך",
+    "description": "תיאור",
+    "contraindications": "התוויות נגד",
+    "evidence_level": "רמת עדות",
+    "category": "קטגוריה",
+    "start_protocol": "התחל פרוטוקול זה"
+  },
+  "scpn": {
+    "title": "SCPN — Sentient Consciousness Projection Network",
+    "subtitle": "The 16-Layer Framework of Consciousness",
+    "within": "Within (Individual)",
+    "beyond": "Beyond (Collective)",
+    "layers": {
+      "l1": {
+        "name": "Quantum Substrate",
+        "short": "Quantum",
+        "description": "Microtubule quantum coherence — foundation of consciousness",
+        "domain": "within"
+      },
+      "l2": {
+        "name": "Neural Oscillations",
+        "short": "Neural",
+        "description": "Brainwave patterns (delta, theta, alpha, beta, gamma)",
+        "domain": "within"
+      },
+      "l3": {
+        "name": "Epigenetic Write-Head",
+        "short": "Epigenetic",
+        "description": "Gene expression modulation through consciousness",
+        "domain": "within"
+      },
+      "l4": {
+        "name": "Metabolic Field",
+        "short": "Metabolic",
+        "description": "ATP and energy field distribution",
+        "domain": "within"
+      },
+      "l5": {
+        "name": "Intentional Frame",
+        "short": "Intention",
+        "description": "Goal-directed attention and intention",
+        "domain": "within"
+      },
+      "l6": {
+        "name": "Phenomenal Binding",
+        "short": "Binding",
+        "description": "Conscious binding of sensory qualia",
+        "domain": "within"
+      },
+      "l7": {
+        "name": "Phantom Pharmacology (VIBRANA)",
+        "short": "VIBRANA",
+        "description": "Morphogenetic information transfer field",
+        "domain": "within"
+      },
+      "l8": {
+        "name": "Social Resonance",
+        "short": "Social",
+        "description": "Interpersonal coherence and entrainment",
+        "domain": "beyond"
+      },
+      "l9": {
+        "name": "Archetypal Dynamics",
+        "short": "Archetypal",
+        "description": "Deep pattern structures (Jungian dynamics)",
+        "domain": "beyond"
+      },
+      "l10": {
+        "name": "Temporal Integration",
+        "short": "Temporal",
+        "description": "Past-present-future binding",
+        "domain": "beyond"
+      },
+      "l11": {
+        "name": "Noospheric Field",
+        "short": "Noospheric",
+        "description": "Planetary consciousness field",
+        "domain": "beyond"
+      },
+      "l12": {
+        "name": "Gaian Substrate",
+        "short": "Gaian",
+        "description": "Earth-system resonance (Gaia hypothesis)",
+        "domain": "beyond"
+      },
+      "l13": {
+        "name": "Source Field",
+        "short": "Source",
+        "description": "Non-local quantum correlations",
+        "domain": "beyond"
+      },
+      "l14": {
+        "name": "Transdimensional",
+        "short": "Trans-D",
+        "description": "Higher-dimensional information access",
+        "domain": "beyond"
+      },
+      "l15": {
+        "name": "Consilium",
+        "short": "Consilium",
+        "description": "Meta-cognitive wisdom layer",
+        "domain": "beyond"
+      },
+      "l16": {
+        "name": "Cybernetic Director",
+        "short": "Director",
+        "description": "Strange-loop closure — self-referential consciousness",
+        "domain": "beyond"
+      }
+    },
+    "concepts": {
+      "phi": "Integrated Information (Φ)",
+      "phi_description": "Measure of consciousness integration",
+      "theurgic_mode": "Theurgic Mode",
+      "theurgic_description": "High-coherence state when Φ > 0.95",
+      "vibrana": "VIBRANA Field",
+      "vibrana_description": "Morphogenetic information transfer with 13-fold geometry",
+      "alpha_heal": "Healing Acceleration (α_heal)",
+      "alpha_heal_description": "Factor by which healing is accelerated (up to 1.80×)",
+      "knm_coupling": "K_nm Coupling Matrix",
+      "knm_description": "Inter-layer coupling strengths",
+      "coherence": "Coherence",
+      "coherence_description": "Phase synchronisation between oscillators"
+    },
+    "equations": {
+      "upde": "Unified Phase Dynamics Equation",
+      "phi_integration": "Phi Integration Formula",
+      "vibrana_strength": "VIBRANA Field Strength",
+      "alpha_heal_formula": "Healing Acceleration Formula"
+    }
+  },
+  "lazarus": {
+    "title": "Lazarus Protocol",
+    "subtitle": "Consciousness-Mediated Healing",
+    "start_session": "Start Healing Session",
+    "end_session": "End Session",
+    "targets": {
+      "wound_healing": "Wound Healing",
+      "immune_boost": "Immune Boost",
+      "cellular_regeneration": "Cellular Regeneration",
+      "stress_reduction": "Stress Reduction",
+      "cognitive_enhancement": "Cognitive Enhancement",
+      "emotional_balance": "Emotional Balance",
+      "longevity": "Longevity",
+      "custom": "Custom"
+    },
+    "metrics": {
+      "phi": "Phi (Φ)",
+      "vibrana_strength": "VIBRANA Strength",
+      "healing_progress": "Healing Progress",
+      "alpha_heal": "Healing Factor",
+      "duration": "Duration",
+      "theurgic_time": "Theurgic Time"
+    },
+    "markers": {
+      "telomerase": "Telomerase",
+      "histone_ratio": "Histone Ratio",
+      "demethylation": "Demethylation",
+      "gene_expression": "Gene Expression"
+    }
+  },
+  "atlas": {
+    "title": "SCPN Atlas",
+    "subtitle": "Interactive Knowledge Universe",
+    "explore": "Explore",
+    "tower_view": "Tower View",
+    "graph_view": "Knowledge Graph",
+    "equations_view": "Equation Gallery",
+    "evidence_view": "Evidence Board",
+    "learning_paths": "Learning Paths",
+    "search_placeholder": "Search concepts, equations, theories…",
+    "difficulty": {
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced",
+      "expert": "Expert"
+    },
+    "relation_types": {
+      "derives_from": "Derives from",
+      "proves": "Proves",
+      "predicts": "Predicts",
+      "implements": "Implements",
+      "relates_to": "Relates to",
+      "contradicts": "Contradicts",
+      "extends": "Extends"
+    }
+  },
+  "biometrics": {
+    "title": "Biometrics",
+    "heart_rate": "דופק",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "eda": "Electrodermal Activity",
+    "coherence": "Coherence Score",
+    "no_device": "לא מחובר מכשיר ביומטרי",
+    "connect_device": "חבר מכשיר",
+    "devices": {
+      "connect": "Connect Device",
+      "disconnect": "Disconnect",
+      "scanning": "Scanning…",
+      "connected": "Connected",
+      "not_connected": "Not Connected"
+    }
+  },
+  "notifications": {
+    "title": "התראות",
+    "mark_read": "סמן כנקרא",
+    "mark_all_read": "סמן הכל כנקרא",
+    "no_notifications": "אין התראות",
+    "session_complete": "ההפעלה הסתיימה",
+    "evs_milestone": "אבן דרך EVS הושגה",
+    "device_disconnect": "המכשיר נותק"
+  },
+  "auth": {
+    "email": "דואר אלקטרוני",
+    "password": "סיסמה",
+    "forgot_password": "שכחת סיסמה?",
+    "reset_password": "איפוס סיסמה",
+    "create_account": "יצירת חשבון",
+    "already_have_account": "כבר יש לך חשבון?",
+    "welcome_back": "ברוך שובך"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearance": "Appearance",
+    "theme": "Theme",
+    "dark_mode": "Dark Mode",
+    "light_mode": "Light Mode",
+    "language": "Language",
+    "audio": "Audio",
+    "volume": "Volume",
+    "notifications": "Notifications",
+    "privacy": "Privacy",
+    "account": "Account",
+    "membership": "Membership",
+    "data_export": "Export Data"
+  },
+  "errors": {
+    "generic": "משהו השתבש. נסה שוב.",
+    "network": "שגיאת רשת. בדוק את החיבור.",
+    "unauthorized": "יש להתחבר כדי להמשיך.",
+    "not_found": "לא נמצא.",
+    "validation": "בדוק את הנתונים שהזנת.",
+    "connection_failed": "Connection failed",
+    "session_expired": "Session expired",
+    "invalid_input": "Invalid input",
+    "server_error": "Server error"
+  },
+  "onboarding": {
+    "welcome": "ברוכים הבאים ל-Fluctara",
+    "step_profile": "צור את הפרופיל שלך",
+    "step_goals": "הגדר את המטרות שלך",
+    "step_baseline": "כיול קו בסיס",
+    "step_first_session": "ההפעלה הראשונה שלך",
+    "skip": "דלג לעת עתה"
+  },
+  "time": {
+    "duration": {
+      "seconds": "{{seconds}} seconds",
+      "minutes": "{{minutes}} minutes {{seconds}} seconds",
+      "hours": "{{hours}} hours {{minutes}} minutes"
+    },
+    "ago": {
+      "just_now": "just now",
+      "seconds": "{{count}} seconds ago",
+      "minutes": "{{count}} minutes ago",
+      "hours": "{{count}} hours ago",
+      "days": "{{count}} days ago"
+    }
+  },
+  "footer": {
+    "copyright": "© 1998–2026 Miroslav Šotek. All rights reserved.",
+    "orcid": "ORCID: 0009-0009-3560-0851"
+  },
+  "pwa": {
+    "install": {
+      "title": "Install Fluctara",
+      "subtitle": "Add to home screen for quick access",
+      "action": "Install"
+    },
+    "offline": {
+      "label": "You're offline",
+      "features_heading": "Available offline",
+      "features": {
+        "panels": "Previously viewed panels",
+        "audio": "Local audio generation (WASM)",
+        "sessions": "Cached session recordings",
+        "protocols": "Static protocol catalogue"
+      },
+      "retry": "Try again"
+    },
+    "update": {
+      "available": "A new version is available",
+      "action": "Update Now"
+    }
+  }
+}

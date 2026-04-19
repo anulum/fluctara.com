@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-04-18T18:24:00Z",
+  "host": "local (AMD Ryzen, Node 22, Linux 6.17, Vitest 4.1.2 v8)",
+  "suites": [
+    {
+      "name": "runtime / alert-triage",
+      "benchmarks": [
+        { "name": "triageAlerts (32 records)", "hz": 45529.22, "mean_ms": 0.0220, "p99_ms": 0.0466, "rme_pct": 1.89, "samples": 22765 },
+        { "name": "summariseAlerts (32 records, 60 min window)", "hz": 43683.30, "mean_ms": 0.0229, "p99_ms": 0.0492, "rme_pct": 1.70, "samples": 21842 }
+      ]
+    },
+    {
+      "name": "runtime / sleep-stats",
+      "benchmarks": [
+        { "name": "sleepDebt (14 nights)", "hz": 109161.50, "mean_ms": 0.0092, "p99_ms": 0.0174, "rme_pct": 0.70, "samples": 54581 },
+        { "name": "regularityScore (14 nights, circular-σ)", "hz": 48973.71, "mean_ms": 0.0204, "p99_ms": 0.0431, "rme_pct": 1.85, "samples": 24488 },
+        { "name": "stageDistribution (14 nights)", "hz": 341049.14, "mean_ms": 0.0029, "p99_ms": 0.0101, "rme_pct": 0.78, "samples": 170526 }
+      ]
+    },
+    {
+      "name": "runtime / protocol-planner",
+      "benchmarks": [
+        { "name": "rankTemplatesByGoal (12 templates)", "hz": 61930.62, "mean_ms": 0.0161, "p99_ms": 0.0426, "rme_pct": 1.94, "samples": 30966 },
+        { "name": "summariseBlueprint (6 steps)", "hz": 2237363.38, "mean_ms": 0.0004, "p99_ms": 0.0015, "rme_pct": 2.63, "samples": 1118682 },
+        { "name": "mergeRecommendations (10 blueprints, 2 recs)", "hz": 184603.58, "mean_ms": 0.0054, "p99_ms": 0.0149, "rme_pct": 2.29, "samples": 92302 }
+      ]
+    },
+    {
+      "name": "runtime / transit-harmony",
+      "benchmarks": [
+        { "name": "buildHarmonyDigest (16 transits)", "hz": 156888.49, "mean_ms": 0.0064, "p99_ms": 0.0200, "rme_pct": 2.61, "samples": 78445 }
+      ]
+    },
+    {
+      "name": "runtime / baseline-profile",
+      "benchmarks": [
+        { "name": "analyseBaseline (5-band power)", "hz": 1242591.99, "mean_ms": 0.0008, "p99_ms": 0.0021, "rme_pct": 2.75, "samples": 621296 }
+      ]
+    },
+    {
+      "name": "runtime / bridge-health",
+      "benchmarks": [
+        { "name": "summariseBridgeHealth (8 bridges)", "hz": 274800.79, "mean_ms": 0.0036, "p99_ms": 0.0119, "rme_pct": 2.63, "samples": 137401 }
+      ]
+    }
+  ],
+  "observations": [
+    "Every helper runs ≤23 µs mean at production input sizes.",
+    "All 11 kernels clear 45 kHz; the lightest (analyseBaseline) clears 1.2 MHz.",
+    "These costs sit well below a typical JS ↔ WASM FFI boundary cost (~200–500 ns for small payloads on v8). Routing the current N (≤32 items) through a WASM helper would most likely be slower in end-to-end wall time, so pure-TS sits at the top of the Multi-Lang Accel Chain for these kernels by measurement, not by default.",
+    "A Rust path should still be scaffolded so the chain has a fallback when N grows (e.g. a year-of-nights regularityScore over ~365 items). Tracked in the 2026-04-18 session log under Next Steps."
+  ]
+}

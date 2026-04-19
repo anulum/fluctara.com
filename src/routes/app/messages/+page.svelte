@@ -46,13 +46,23 @@
 	let reactionEmoji = $state('fire');
 	let searchQuery = $state('validation');
 	let notificationLevel = $state('mentions');
+	const relatedSurfaces = [
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/group', label: 'Group Session' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/onboarding', label: 'Onboarding' }
+	] as const;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Realtime collaboration request failed';
 	}
 
 	function currentUserId(): string {
-		return auth.user?.id ?? 'realtime-demo-user';
+		return auth.user?.id ?? '';
 	}
 
 	function channelIdOf(entity: Entity | null | undefined): string {
@@ -82,6 +92,10 @@
 	}
 
 	async function loadChannels() {
+		if (!currentUserId()) {
+			channels = [];
+			return;
+		}
 		const response = await collabMsgApi.channels(undefined, currentUserId());
 		channels = listFrom(response, 'channels');
 		if (!activeChannel && channels.length > 0) {
@@ -125,7 +139,9 @@
 		try {
 			await Promise.all([
 				loadStatus(),
-				collabMsgApi.setPresence(currentUserId(), presenceStatus, statusText),
+				currentUserId()
+					? collabMsgApi.setPresence(currentUserId(), presenceStatus, statusText)
+					: Promise.resolve(),
 				loadChannels()
 			]);
 			await refreshChannel();
@@ -148,6 +164,10 @@
 	}
 
 	async function createChannel() {
+		if (!currentUserId()) {
+			error = 'Sign in to create a channel';
+			return;
+		}
 		error = '';
 		try {
 			const members = invitees
@@ -170,6 +190,10 @@
 	}
 
 	async function openDirectMessage() {
+		if (!currentUserId()) {
+			error = 'Sign in to open direct messages';
+			return;
+		}
 		error = '';
 		try {
 			activeChannel = await collabMsgApi.dm(currentUserId(), dmPartner);
@@ -182,6 +206,10 @@
 	}
 
 	async function updatePresence() {
+		if (!currentUserId()) {
+			error = 'Sign in to update presence';
+			return;
+		}
 		error = '';
 		try {
 			await collabMsgApi.setPresence(currentUserId(), presenceStatus, statusText);
@@ -193,6 +221,7 @@
 
 	async function signalTyping() {
 		if (!activeChannel) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.setTyping(channelIdOf(activeChannel), currentUserId());
@@ -204,6 +233,7 @@
 
 	async function clearTypingIndicator() {
 		if (!activeChannel) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.clearTyping(channelIdOf(activeChannel), currentUserId());
@@ -215,6 +245,10 @@
 
 	async function sendMessage() {
 		if (!activeChannel || !messageDraft.trim()) return;
+		if (!currentUserId()) {
+			error = 'Sign in to send messages';
+			return;
+		}
 		error = '';
 		try {
 			await collabMsgApi.sendMessage(
@@ -259,6 +293,7 @@
 	async function reactToLatest() {
 		const latest = latestMessage();
 		if (!latest) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.addReaction(messageIdOf(latest), currentUserId(), reactionEmoji);
@@ -271,6 +306,7 @@
 	async function editLatest() {
 		const latest = latestMessage();
 		if (!latest || !editedDraft.trim()) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.editMessage(messageIdOf(latest), currentUserId(), editedDraft.trim());
@@ -282,6 +318,7 @@
 
 	async function saveNotificationLevel() {
 		if (!activeChannel) return;
+		if (!currentUserId()) return;
 		error = '';
 		try {
 			await collabMsgApi.setNotificationPreference(
@@ -326,6 +363,12 @@
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>
 				{#snippet children()}Refresh channels{/snippet}
 			</Button>
+		</div>
+		<div class="header-actions">
+			{#each relatedSurfaces as surface}
+				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+			{/each}
+			<a href="/app/alerts"><Button variant="secondary" size="sm">Alerts</Button></a>
 		</div>
 
 		{#if loading}
@@ -484,6 +527,10 @@
 									{/each}
 								</div>
 							{/if}
+							<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+								<a href="/app/notifications"><Button variant="ghost" size="sm">Open notification center</Button></a>
+								<a href="/app/alerts"><Button variant="ghost" size="sm">Open alerts</Button></a>
+							</div>
 						</div>
 					</Card>
 
@@ -615,6 +662,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin: 0; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	.hero-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

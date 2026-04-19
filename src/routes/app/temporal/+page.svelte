@@ -18,6 +18,15 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	] as const;
+
 	let patterns = $state<Record<string, unknown>[]>([]);
 	let trend = $state<Record<string, unknown> | null>(null);
 	let cycles = $state<Record<string, unknown>[] | null>(null);
@@ -28,12 +37,14 @@
 	let detecting = $state('');
 
 	onMount(async () => {
-		const userId = auth.user?.id ?? 'default';
-		await Promise.allSettled([
-			temporalApi.patterns(userId).then(p => {
-				patterns = (Array.isArray(p) ? p : (p as Record<string, unknown>).patterns ?? []) as Record<string, unknown>[];
-			}),
-		]);
+		const userId = auth.user?.id;
+		if (userId) {
+			await Promise.allSettled([
+				temporalApi.patterns(userId).then(p => {
+					patterns = (Array.isArray(p) ? p : (p as Record<string, unknown>).patterns ?? []) as Record<string, unknown>[];
+				})
+			]);
+		}
 		loading = false;
 	});
 
@@ -86,8 +97,19 @@
 
 <TierGate required="premium">
 <div class="page">
-	<h2>Temporal Intelligence</h2>
-	<p class="subtitle">Signal analysis, cycle detection, trend forecasting, and cross-correlation</p>
+	<div class="page-header">
+		<div>
+			<h2>Temporal Intelligence</h2>
+			<p class="subtitle">Signal analysis, cycle detection, trend forecasting, and cross-correlation</p>
+		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
+		<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

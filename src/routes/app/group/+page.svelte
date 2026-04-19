@@ -26,6 +26,15 @@
 	let chatText = $state('');
 	let ws: WsChannel | null = $state(null);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
+	const relatedStations = [
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/enterprise', label: 'Enterprise' }
+	];
 
 	function userId(): string {
 		return auth.user?.id ?? 'anonymous';
@@ -139,6 +148,12 @@
 <TierGate required="premium">
 <div class="group-page">
 	<h2>Group Session</h2>
+	<div class="quick-links">
+		<a href="/app/community"><Button variant="secondary">Open Community</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if groupSession.status === 'idle'}
 		<div class="tabs" role="tablist" aria-label="Group session mode">
@@ -247,6 +262,7 @@
 
 	h2 { margin: 0; }
 	h3 { margin: 0 0 0.75rem; font-size: 0.9375rem; }
+	.quick-links { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 
 	.tabs {
 		display: flex;
@@ -366,5 +382,9 @@
 			flex-direction: column;
 			align-items: stretch;
 		}
+	}
+
+	@media (max-width: 768px) {
+		.quick-links { justify-content: flex-start; }
 	}
 </style>

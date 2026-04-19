@@ -142,10 +142,31 @@
 		<div>
 			<h2>Clinical</h2>
 			<p class="subtitle">Compliance tracking, outcome recording, FHIR R4 export, regulatory status</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/devices"><Button variant="secondary" size="sm">Devices</Button></a>
+				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
+				<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
+				<a href="/app/fnirs"><Button variant="ghost" size="sm">fNIRS</Button></a>
+				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
+				<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+				<a href="/app/developer"><Button variant="ghost" size="sm">Developer Portal</Button></a>
+				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+				<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
+				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			<Button variant="primary" size="sm" onclick={generateReport}>PDF Report</Button>
 			<Button variant="secondary" size="sm" onclick={() => exportFhir('latest')} loading={exporting}>FHIR Export</Button>
+			<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
 			{#if fhirBundle}
 				<Button variant="secondary" size="sm" onclick={downloadFhirJson}>Download JSON</Button>
 			{/if}

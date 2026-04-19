@@ -19,11 +19,49 @@
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { HrvAudioSmoother } from '$lib/ccw/runtime/hrv-audio-link/link';
+	import type { HrvAudioModulation } from '$lib/ccw/runtime/hrv-audio-link/types';
 
 	// State
 	let loading = $state(true);
 	let sessions = $state<Session[]>([]);
 	let activeTab = $state<'realtime' | 'trends' | 'devices'>('realtime');
+
+	// HRV ↔ Audio coupling (preview only — does not yet drive setVolume)
+	let hrvAudioLinkEnabled = $state(false);
+	const hrvAudioSmoother = new HrvAudioSmoother();
+	let hrvAudioMod = $state<HrvAudioModulation | null>(null);
+	let lastIngestedCoherence = $state<number | null>(null);
+
+	$effect(() => {
+		if (!hrvAudioLinkEnabled) {
+			hrvAudioMod = null;
+			return;
+		}
+		const coh = devicesRuntime.hrvCoherence;
+		if (coh == null) return;
+		if (coh === lastIngestedCoherence) return;
+		lastIngestedCoherence = coh;
+		// Backend emits coherence on a 0–1 scale; the hrv-audio-link module works on
+		// the HeartMath 0–10 scale, so scale up at the boundary.
+		hrvAudioMod = hrvAudioSmoother.update({ coherence: coh * 10 });
+	});
+
+	function toggleHrvAudioLink() {
+		hrvAudioLinkEnabled = !hrvAudioLinkEnabled;
+		if (!hrvAudioLinkEnabled) {
+			hrvAudioSmoother.reset();
+			hrvAudioMod = null;
+			lastIngestedCoherence = null;
+		}
+	}
+
+	function zoneBadgeVariant(zone: string): 'default' | 'info' | 'success' | 'warning' {
+		if (zone === 'very_high') return 'success';
+		if (zone === 'high') return 'info';
+		if (zone === 'medium') return 'warning';
+		return 'default';
+	}
 
 	// EEG spectral history for waveform trace
 	const EEG_TRACE_MAX = 40;
@@ -74,7 +112,8 @@
 
 	async function addHrvSample() {
 		try {
-			const rr = 800 + Math.random() * 200;
+			const heartRate = devicesRuntime.heartRate ?? 72;
+			const rr = Math.max(300, Math.round(60000 / Math.max(heartRate, 30)));
 			const result = await biometricsApi.addHrv(rr);
 			if (result && typeof result === 'object') {
 				addToast(`HRV sample added (buffer: ${(result as Record<string, unknown>).buffer_len})`, 'info');
@@ -94,7 +133,22 @@
 
 	async function analyseEeg() {
 		try {
-			const signal = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
+			const eeg = devicesRuntime.eegBands;
+			const signal = Array.from({ length: 256 }, (_, index) => {
+				const t = index / 256;
+				const delta = eeg?.delta ?? 0.18;
+				const theta = eeg?.theta ?? 0.22;
+				const alpha = eeg?.alpha ?? 0.32;
+				const beta = eeg?.beta ?? 0.18;
+				const gamma = eeg?.gamma ?? 0.11;
+				return (
+					Math.sin(t * Math.PI * 2 * 2) * delta +
+					Math.sin(t * Math.PI * 2 * 5) * theta +
+					Math.sin(t * Math.PI * 2 * 9) * alpha +
+					Math.sin(t * Math.PI * 2 * 18) * beta +
+					Math.sin(t * Math.PI * 2 * 36) * gamma
+				);
+			});
 			const result = await biometricsApi.eegBandPowers(signal);
 			if (result && typeof result === 'object') {
 				devicesRuntime.ingestSnapshot({ eeg_bands: result as Record<string, unknown> });
@@ -200,17 +254,25 @@
 	});
 
 	onMount(async () => {
+		const rr = Math.max(300, Math.round(60000 / Math.max(devicesRuntime.heartRate ?? 72, 30)));
 		const results = await Promise.allSettled([
+			biometricsApi.addHrv(rr),
 			biometricsApi.analyzeHrv(),
 			sessionsApi.list(50),
 			devicesRuntime.bootstrap(),
 		]);
 
 		if (results[0].status === 'fulfilled') {
-			devicesRuntime.ingestSnapshot(results[0].value as Record<string, unknown>);
+			const value = results[0].value as Record<string, unknown>;
+			if (value && typeof value === 'object') {
+				addToast('Live HRV seed added', 'info');
+			}
 		}
 		if (results[1].status === 'fulfilled') {
-			sessions = results[1].value as Session[];
+			devicesRuntime.ingestSnapshot(results[1].value as Record<string, unknown>);
+		}
+		if (results[2].status === 'fulfilled') {
+			sessions = results[2].value as Session[];
 		}
 		loading = false;
 	});
@@ -226,6 +288,18 @@
 		<div>
 			<h2>Biometric Dashboard</h2>
 			<p class="subtitle">Real-time physiological monitoring and signal analysis</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
+				<a href="/app/devices"><Button variant="secondary" size="sm">Devices</Button></a>
+				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
+				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+			</div>
 		</div>
 		<div class="header-actions">
 			{#if devicesRuntime.wsConnected}
@@ -306,6 +380,49 @@
 				</div>
 			</Card>
 		</div>
+
+		<!-- HRV ↔ Audio Coupling (preview) -->
+		<Card>
+			<div class="panel-inner">
+				<div class="panel-header">
+					<h3>HRV ↔ Audio coupling</h3>
+					<label class="toggle">
+						<input type="checkbox" checked={hrvAudioLinkEnabled} onchange={toggleHrvAudioLink} />
+						<span>Enable preview</span>
+					</label>
+				</div>
+				{#if !hrvAudioLinkEnabled}
+					<p class="empty-state">Preview is off. Turn on to map live HeartMath-style coherence into an audio envelope.</p>
+				{:else if hrvAudioMod == null}
+					<p class="empty-state">Waiting for coherence samples — run an HRV analysis or connect a HeartMath device.</p>
+				{:else}
+					<div class="al-grid">
+						<div>
+							<span class="al-key">Zone</span>
+							<Badge variant={zoneBadgeVariant(hrvAudioMod.zone)}>{hrvAudioMod.zone.replace('_', ' ')}</Badge>
+						</div>
+						<div>
+							<span class="al-key">Amplitude</span>
+							<strong>× {hrvAudioMod.amplitudeScale.toFixed(2)}</strong>
+						</div>
+						<div>
+							<span class="al-key">Layer richness</span>
+							<strong>{(hrvAudioMod.layerRichness * 100).toFixed(0)}%</strong>
+						</div>
+						<div>
+							<span class="al-key">Deepen</span>
+							<strong>{hrvAudioMod.recommendDeepen ? 'recommended' : '—'}</strong>
+						</div>
+					</div>
+					<div class="al-bar" aria-label="Layer richness bar">
+						<div class="al-bar-fill" style:width="{(hrvAudioMod.layerRichness * 100).toFixed(1)}%"></div>
+					</div>
+					<p class="al-foot">
+						Coherence {lastIngestedCoherence?.toFixed(2) ?? '—'} · smoothed EMA drives amplitude × layer richness. Preview only — audio output volume is not yet driven from this panel.
+					</p>
+				{/if}
+			</div>
+		</Card>
 
 		<!-- Alerts -->
 		{#if devicesRuntime.alerts.length > 0}
@@ -448,6 +565,14 @@
 
 	.empty-state { color: var(--text-muted); font-size: 0.875rem; padding: 1.5rem 0; text-align: center; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+
+	.toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; cursor: pointer; }
+	.al-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; font-size: 0.85rem; margin-bottom: 0.5rem; }
+	.al-grid > div { display: flex; flex-direction: column; gap: 0.2rem; }
+	.al-key { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+	.al-bar { height: 8px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+	.al-bar-fill { height: 100%; background: var(--accent-cyan); transition: width 0.2s linear; }
+	.al-foot { font-size: 0.75rem; color: var(--text-muted); margin: 0.5rem 0 0; }
 
 	@media (max-width: 768px) {
 		.panels { grid-template-columns: 1fr; }

@@ -73,6 +73,16 @@
 	let error = $state('');
 	let newKeyName = $state(auth.user?.display_name ? `${auth.user.display_name} SDK Key` : 'Platform SDK Key');
 	let newKeyTier = $state('starter');
+	const relatedStations = [
+		{ href: '/app/docs', label: 'Docs' },
+		{ href: '/app/gamification', label: 'Gamification' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/billing', label: 'Billing' },
+		{ href: '/app/settings', label: 'Settings' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/mobile-pwa', label: 'Mobile App' },
+		{ href: '/app/onboarding', label: 'Onboarding' }
+	];
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Developer portal request failed';
@@ -140,6 +150,15 @@
 				<p class="lead">
 					Issue sandbox keys, review the contract-locked API catalogue, and inspect tier limits from the developer compatibility layer.
 				</p>
+				<div class="quick-links">
+					<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+					{/each}
+					<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
+					<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+					<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
+				</div>
 			</div>
 			<Button variant="secondary" onclick={loadPortal} loading={loading}>
 				{#snippet children()}Refresh portal{/snippet}
@@ -300,6 +319,13 @@
 		justify-content: space-between;
 		gap: 1rem;
 		flex-wrap: wrap;
+	}
+
+	.quick-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
 	}
 
 	h2,

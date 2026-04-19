@@ -5,6 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio Controller (WASM + Fetch fallback)
+
+import { fillMonoBuffer, generateNoise, generateSolfeggio, type NoiseColor } from './generators';
+
 let ctx: AudioContext | null = null;
 let source: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
@@ -14,6 +17,7 @@ let playing = false;
 let pauseOffset = 0;
 let startTime = 0;
 let volume = 0.8;
+let desiredSinkId = '';
 const WASM_MODULE_PATH = '/wasm/fluctara_wasm.js';
 const WASM_BINARY_PATH = '/wasm/fluctara_wasm_bg.wasm';
 
@@ -26,7 +30,24 @@ function ensureContext(): AudioContext {
         return ctx;
 }
 
+async function applyOutputDevice(ac: AudioContext) {
+        if (!desiredSinkId) return;
+        const sinkable = ac as AudioContext & { setSinkId?: (deviceId: string) => Promise<void> };
+        if (typeof sinkable.setSinkId !== 'function') return;
+        try {
+                await sinkable.setSinkId(desiredSinkId);
+        } catch (e) {
+                console.warn('[Fluctara] Unable to route audio to selected output device.', e);
+        }
+}
+
 export const audioController = {
+		async setOutputDevice(deviceId: string) {
+				desiredSinkId = deviceId;
+				if (!ctx || !deviceId) return;
+				await applyOutputDevice(ctx);
+		},
+
 		async initWasm() {
 				if (wasmInitPromise) return wasmInitPromise;
 				wasmInitPromise = (async () => {
@@ -44,9 +65,10 @@ export const audioController = {
                 return wasmInitPromise;
         },
 
-        async playWav(blob: Blob) {
+		async playWav(blob: Blob) {
                 const ac = ensureContext();
                 if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
 
                 const buf = await ac.decodeAudioData(await blob.arrayBuffer());
                 this._playAudioBuffer(ac, buf);
@@ -59,6 +81,7 @@ export const audioController = {
                 }
                 const ac = ensureContext();
                 if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
 
                 const numSamples = Math.floor(ac.sampleRate * duration_s);
                 
@@ -76,6 +99,62 @@ export const audioController = {
                 this._playAudioBuffer(ac, buf);
         },
 
+        async playSolfeggio(frequency_hz: number, amplitude: number, duration_s: number) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
+
+                // Prefer the Rust/WASM path when the engine is initialised; fall
+                // back to the pure-TS generator so tests + WASM-less environments
+                // keep working without branching at the call site.
+                await this.initWasm().catch(() => {});
+                const numSamples = Math.floor(ac.sampleRate * duration_s);
+                const buf = ac.createBuffer(1, numSamples, ac.sampleRate);
+                if (wasmEngine && typeof wasmEngine.generate_solfeggio === 'function') {
+                        try {
+                                const f32 = wasmEngine.generate_solfeggio(frequency_hz, amplitude, numSamples);
+                                buf.getChannelData(0).set(f32);
+                                this._playAudioBuffer(ac, buf);
+                                return;
+                        } catch (e) {
+                                console.warn('[Fluctara] WASM solfeggio failed, falling back to TS.', e);
+                        }
+                }
+                const result = generateSolfeggio(ac.sampleRate, frequency_hz, amplitude, duration_s);
+                fillMonoBuffer(buf, result.samples);
+                this._playAudioBuffer(ac, buf);
+        },
+
+        async playNoise(color: NoiseColor, amplitude: number, duration_s: number) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
+
+                await this.initWasm().catch(() => {});
+                const numSamples = Math.floor(ac.sampleRate * duration_s);
+                const buf = ac.createBuffer(1, numSamples, ac.sampleRate);
+                if (wasmEngine && typeof wasmEngine.generate_noise === 'function') {
+                        try {
+                                const f32 = wasmEngine.generate_noise(color, amplitude, numSamples);
+                                buf.getChannelData(0).set(f32);
+                                this._playAudioBuffer(ac, buf);
+                                return;
+                        } catch (e) {
+                                console.warn('[Fluctara] WASM noise failed, falling back to TS.', e);
+                        }
+                }
+                const result = generateNoise(ac.sampleRate, color, amplitude, duration_s);
+                fillMonoBuffer(buf, result.samples);
+                this._playAudioBuffer(ac, buf);
+        },
+
+        async playBuffer(buf: AudioBuffer) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
+                this._playAudioBuffer(ac, buf);
+        },
+
         async playWasmIsochronic(carrier_hz: number, pulse_hz: number, amplitude: number, duty_cycle: number, duration_s: number) {
                 await this.initWasm();
                 if (!wasmEngine) {
@@ -83,6 +162,7 @@ export const audioController = {
                 }
                 const ac = ensureContext();
                 if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
 
                 const numSamples = Math.floor(ac.sampleRate * duration_s);
                 const f32Array = wasmEngine.generate_isochronic(carrier_hz, pulse_hz, amplitude, duty_cycle, numSamples);
@@ -95,8 +175,8 @@ export const audioController = {
         },
 
         _playAudioBuffer(ac: AudioContext, buf: AudioBuffer) {
-                currentBuffer = buf;
                 this.stop();
+                currentBuffer = buf;
 
                 gainNode = ac.createGain();
                 gainNode.gain.value = volume;
@@ -168,8 +248,20 @@ export const audioController = {
                 return data;
         },
 
+        getAnalyserFrame(): { magnitudes: Float32Array; sampleRate: number; fftSize: number } | null {
+                if (!analyserNode || !ctx) return null;
+                const bins = analyserNode.frequencyBinCount;
+                const raw = new Uint8Array(bins);
+                analyserNode.getByteFrequencyData(raw);
+                const magnitudes = new Float32Array(bins);
+                for (let i = 0; i < bins; i++) magnitudes[i] = raw[i] / 255;
+                return { magnitudes, sampleRate: ctx.sampleRate, fftSize: analyserNode.fftSize };
+        },
+
         get isPlaying() { return playing; },
         get volume() { return volume; },
+        get sampleRate(): number | null { return ctx?.sampleRate ?? null; },
+        get fftSize(): number | null { return analyserNode?.fftSize ?? null; },
         get currentTime() {
                 if (!playing || !ctx) return pauseOffset;
                 return ctx.currentTime - startTime;

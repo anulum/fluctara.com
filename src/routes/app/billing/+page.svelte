@@ -16,6 +16,20 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/settings', label: 'Settings' },
+	{ href: '/app/tenant', label: 'Tenant Console' },
+	{ href: '/app/mobile-pwa', label: 'Mobile App' },
+	{ href: '/app/onboarding', label: 'Onboarding' },
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' },
+] as const;
+
 	interface Plan {
 		id: string;
 		name: string;
@@ -74,7 +88,7 @@
 	let currentTier = $state('FREE');
 	let subscription = $state<Record<string, unknown> | null>(null);
 	let invoices = $state<Record<string, unknown>[]>([]);
-	let billingMode = $state<string>('demo');
+	let billingMode = $state<string>('unknown');
 	let canceling = $state(false);
 
 	onMount(async () => {
@@ -192,8 +206,17 @@
 </svelte:head>
 
 <div class="page">
-	<h2>Billing & Subscription</h2>
-	<p class="subtitle">Manage your plan and payment method</p>
+	<div class="page-header">
+		<div>
+			<h2>Billing & Subscription</h2>
+			<p class="subtitle">Manage your plan and payment method</p>
+		</div>
+	</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -288,7 +311,7 @@
 
 	{#if billingMode === 'demo'}
 		<p class="demo-notice">
-			Running in demo mode. Upgrades are simulated without real payment processing.
+			Running in sandbox mode. Upgrades are simulated without real payment processing.
 			Set <code>STRIPE_SECRET_KEY</code> environment variable to enable live payments.
 		</p>
 	{/if}
@@ -307,6 +330,20 @@
 		color: var(--text-secondary);
 		font-size: 0.875rem;
 		margin-bottom: 1.5rem;
+	}
+
+	.page-header {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 1rem;
+	}
+
+	.header-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-bottom: 1.25rem;
 	}
 
 	h3 {

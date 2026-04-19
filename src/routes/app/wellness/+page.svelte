@@ -24,6 +24,16 @@
 	let risks = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown>[] | null>(null);
 	let loading = $state(true);
+	const relatedStations = [
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/reporting', label: 'Reporting' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/monitor', label: 'Continuous Monitor' }
+	];
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -73,8 +83,19 @@
 
 <TierGate required="premium">
 	<div class="page">
-		<h2>Wellness AI</h2>
-		<p class="subtitle">Predictions, risk assessment, and personalised recommendations</p>
+	<h2>Wellness AI</h2>
+	<p class="subtitle">Predictions, risk assessment, and personalised recommendations</p>
+	<div class="top-actions">
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant={station.label === 'Reporting' ? 'secondary' : 'ghost'}>Open {station.label}</Button></a>
+		{/each}
+		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
+		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
+		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
+		<a href="/app/education"><Button variant="ghost">Open Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost">Open Discoveries</Button></a>
+		<a href="/app/favorites"><Button variant="ghost">Open Favorites</Button></a>
+	</div>
 
 		{#if loading}
 			<div class="center"><Spinner /></div>
@@ -189,6 +210,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.top-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 
 	section { margin-bottom: 1.5rem; }
 

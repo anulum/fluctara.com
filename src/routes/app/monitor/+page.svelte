@@ -15,6 +15,22 @@
 	import { monitorApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 
+	const relatedSurfaces = [
+		{ href: '/app/breathpacer', label: 'Breath Pacer' },
+		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
+		{ href: '/app/sleep', label: 'Sleep & Dreams' },
+		{ href: '/app/calibration', label: 'Calibration' },
+		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop Dashboard' },
+		{ href: '/app/alerts', label: 'Alerts' },
+		{ href: '/app/atlas', label: 'Body Atlas' },
+		{ href: '/app/predictive', label: 'Predictive Health' },
+		{ href: '/app/spaceweather', label: 'Space Weather' },
+		{ href: '/app/temporal', label: 'Temporal Intelligence' },
+		{ href: '/app/coherence', label: 'Global Coherence' },
+		{ href: '/app/recovery', label: 'Error Recovery' },
+	] as const;
+
 	type MonitorStatus = {
 		service: string;
 		version: string;
@@ -93,7 +109,7 @@
 	let loading = $state(true);
 	let refreshing = $state(false);
 
-	let userId = $state(auth.user?.id ?? 'monitor-demo');
+	let userId = $state(auth.user?.id ?? '');
 	let includeManual = $state(true);
 	let includeAppleWatch = $state(true);
 	let includeGarmin = $state(false);
@@ -142,6 +158,10 @@
 	}
 
 	async function loadBaseline() {
+		if (!userId) {
+			baseline = null;
+			return;
+		}
 		baseline = (await monitorApi.baseline(userId)) as BaselineEnvelope;
 	}
 
@@ -175,6 +195,10 @@
 	}
 
 	async function saveBaseline() {
+		if (!userId) {
+			error = 'Sign in to save a baseline';
+			return;
+		}
 		error = '';
 		try {
 			baseline = (await monitorApi.setBaseline({
@@ -196,6 +220,10 @@
 	}
 
 	async function startSession() {
+		if (!userId) {
+			error = 'Sign in to start monitoring';
+			return;
+		}
 		error = '';
 		try {
 			const result = await monitorApi.startSession({
@@ -270,6 +298,14 @@
 				{#snippet children()}Refresh monitor{/snippet}
 			</Button>
 		</div>
+	<div class="header-actions">
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+		{/each}
+		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+		<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
+	</div>
 
 		{#if error}
 			<Card>
@@ -304,7 +340,7 @@
 					event.preventDefault();
 					void saveBaseline();
 				}}>
-					<Input label="User ID" bind:value={userId} placeholder="monitor-demo" />
+					<Input label="User ID" bind:value={userId} placeholder="default" />
 					<Input label="Baseline HRV SDNN" bind:value={baselineHrv} type="number" />
 					<Input label="Baseline heart rate" bind:value={baselineHeartRate} type="number" />
 					<Input label="Baseline stress" bind:value={baselineStress} type="number" />

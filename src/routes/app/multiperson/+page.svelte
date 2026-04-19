@@ -60,6 +60,17 @@
 	let selectedParticipantId = $state('');
 	let error = $state('');
 	let loading = $state(true);
+	const relatedStations = [
+		{ href: '/app/community', label: 'Community' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/partners', label: 'Partners' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/federated', label: 'Federated' },
+		{ href: '/app/coherence', label: 'Global Coherence' }
+	] as const;
 
 	let roomName = $state('Research Circle');
 	let hostName = $state(auth.user?.display_name ?? 'Session Host');
@@ -239,6 +250,12 @@
 				<p class="lead">
 					REST-driven room orchestration for the standalone multiperson contract: create rooms, add participants, switch sync mode, and observe coherence.
 				</p>
+				<div class="quick-links">
+					<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+					{#each relatedStations as station}
+						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+					{/each}
+				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>
 				{#snippet children()}Refresh service{/snippet}

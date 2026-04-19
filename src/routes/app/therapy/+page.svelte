@@ -61,7 +61,7 @@
 	// Mood canvas
 	let moodCanvas: HTMLCanvasElement;
 
-	const userId = $derived(auth.user?.id ?? 'default');
+	const userId = $derived(auth.user?.id ?? '');
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -89,12 +89,12 @@
 				else if (raw && typeof raw === 'object' && 'measures' in (raw as Record<string, unknown>))
 					assessments = (raw as Record<string, unknown>).measures as Record<string, unknown>[];
 			}),
-			therapyApi.moodHistory(userId).then(m => {
+			userId ? therapyApi.moodHistory(userId).then(m => {
 				const raw = m as unknown;
 				if (Array.isArray(raw)) moodHistory = raw;
 				else if (raw && typeof raw === 'object' && 'entries' in (raw as Record<string, unknown>))
 					moodHistory = (raw as Record<string, unknown>).entries as Record<string, unknown>[];
-			}).catch(() => {}),
+			}).catch(() => {}) : Promise.resolve(),
 		]);
 		loading = false;
 		drawMoodChart();
@@ -290,12 +290,27 @@
 <svelte:head><title>Therapy — Fluctara</title></svelte:head>
 
 <TierGate required="pro">
-<div class="page">
+	<div class="page">
 	<div class="page-header">
 		<div>
 			<h2>Therapy</h2>
 			<p class="subtitle">CBT / ACT / DBT exercise library, outcome tracking, and AI-guided sessions</p>
+			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				<a href="/app/biometrics"><Button variant="primary" size="sm">Biometrics</Button></a>
+				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
+				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+				<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep</Button></a>
+				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+			</div>
 		</div>
+	</div>
+	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+		<a href="/app/education"><Button variant="secondary" size="sm">Learn</Button></a>
+		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
+		<a href="/app/breathpacer"><Button variant="ghost" size="sm">Breath Pacer</Button></a>
+		<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+		<a href="/app/wellness"><Button variant="ghost" size="sm">Wellness AI</Button></a>
 	</div>
 
 	<!-- Tabs -->

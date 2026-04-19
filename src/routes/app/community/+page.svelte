@@ -29,6 +29,15 @@
 	let kbSearchResults = $state<Record<string, unknown>[] | null>(null);
 	let kbSearching = $state(false);
 	let selectedEntry = $state<Record<string, unknown> | null>(null);
+	const relatedStations = [
+		{ href: '/app/group', label: 'Group' },
+		{ href: '/app/messages', label: 'Messages' },
+		{ href: '/app/sessions', label: 'Sessions' },
+		{ href: '/app/research-collab', label: 'Research Collab' },
+		{ href: '/app/export', label: 'Export' },
+		{ href: '/app/enterprise', label: 'Enterprise' },
+		{ href: '/app/partners', label: 'Partners' }
+	];
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -70,6 +79,12 @@
 <div class="page">
 	<h2>Community</h2>
 	<p class="subtitle">Protocol marketplace, group sessions, challenges, and expert network</p>
+	<div class="quick-links">
+		<a href="/app/group"><Button variant="secondary">Open Group</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
+		{/each}
+	</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
@@ -201,6 +216,7 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 	section { margin-bottom: 2rem; }
 	.session-grid, .protocol-grid, .challenge-grid, .expert-grid {
 		display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.75rem;
@@ -212,6 +228,9 @@
 	.meta { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.875rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
+	@media (max-width: 768px) {
+		.quick-links { justify-content: flex-start; }
+	}
 
 	.kb-search { margin-bottom: 1rem; }
 	.kb-search-form { display: flex; gap: 0.5rem; align-items: flex-end; max-width: 400px; }

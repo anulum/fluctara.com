@@ -114,7 +114,44 @@
 </svelte:head>
 
 <div class="page">
-	<h2>Settings</h2>
+	<div class="page-header">
+		<div>
+			<h2>Settings</h2>
+			<div class="quick-links">
+				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+				<a href="/app/profile-transfer"><Button variant="ghost" size="sm">Profile Transfer</Button></a>
+				<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
+				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
+				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
+				<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
+				<a href="/app/mobile-pwa"><Button variant="ghost" size="sm">Mobile App</Button></a>
+				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
+				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
+				<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
+				<a href="/app/privacy"><Button variant="ghost" size="sm">Privacy</Button></a>
+				<a href="/app/onboarding"><Button variant="ghost" size="sm">Onboarding</Button></a>
+				<a href="/app/tenant"><Button variant="ghost" size="sm">Tenant Console</Button></a>
+				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
+				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+				<a href="/app/group"><Button variant="ghost" size="sm">Group Session</Button></a>
+				<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
+				<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+			</div>
+		</div>
+		<div class="header-actions">
+			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+			<a href="/app/profile-transfer"><Button variant="secondary" size="sm">Profile Transfer</Button></a>
+			<a href="/app/analytics"><Button variant="secondary" size="sm">Analytics</Button></a>
+			<a href="/app/billing"><Button variant="secondary" size="sm">Billing</Button></a>
+			<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
+			<a href="/app/mobile-pwa"><Button variant="secondary" size="sm">Mobile App</Button></a>
+			<a href="/app/messages"><Button variant="secondary" size="sm">Messages</Button></a>
+			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
+			<a href="/app/notifications"><Button variant="secondary" size="sm">Notifications</Button></a>
+			<a href="/app/cloud"><Button variant="secondary" size="sm">Cloud Suite</Button></a>
+			<a href="/app/privacy"><Button variant="secondary" size="sm">Privacy</Button></a>
+		</div>
+	</div>
 
 	<div class="sections">
 		<Card>
@@ -219,7 +256,10 @@
 
 <style>
 	.page { max-width: 600px; }
-	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 1.5rem; }
+	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
+	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
+	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 	.sections {
 		display: flex;
@@ -337,4 +377,9 @@
 	}
 
 	.remove-btn:hover { text-decoration: underline; }
+
+	@media (max-width: 768px) {
+		.page-header { flex-direction: column; }
+		.quick-links { justify-content: flex-start; }
+	}
 </style>

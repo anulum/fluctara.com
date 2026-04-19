@@ -40,7 +40,7 @@
 	let signatureHistory = $state<Record<string, unknown>[]>([]);
 	let lastSample = $state<Record<string, unknown> | null>(null);
 
-	let sourceDevice = $state('simulation');
+	let sourceDevice = $state('runtime_stream');
 	let aggressiveness = $state('0.6');
 	let initialFrequency = $state('10.0');
 	let initialAmplitude = $state('0.7');
@@ -337,16 +337,17 @@
 	async function injectSimulation() {
 		simulating = true;
 		try {
-			const alpha = 0.28 + Math.random() * 0.18;
-			const theta = 0.18 + Math.random() * 0.12;
-			const beta = 0.14 + Math.random() * 0.1;
-			const gamma = 0.08 + Math.random() * 0.08;
-			const delta = 0.14 + Math.random() * 0.08;
-			const coherence = 0.42 + Math.random() * 0.38;
-			const hrvRmssd = 28 + Math.random() * 32;
-			const heartRate = 58 + Math.random() * 26;
-			const hrvSdnn = hrvRmssd + 10 + Math.random() * 14;
-			const respiratoryRate = 5.6 + Math.random() * 2.6;
+			const eeg = devicesRuntime.eegBands;
+			const heartRate = devicesRuntime.heartRate ?? 72;
+			const hrvRmssd = devicesRuntime.hrvRmssd ?? 42;
+			const hrvSdnn = devicesRuntime.hrvSdnn ?? 50;
+			const coherence = coherenceValue() ?? 0.55;
+			const respiratoryRate = breathingRate();
+			const delta = eeg?.delta ?? 0.18;
+			const theta = eeg?.theta ?? 0.22;
+			const alpha = eeg?.alpha ?? 0.32;
+			const beta = eeg?.beta ?? 0.18;
+			const gamma = eeg?.gamma ?? 0.11;
 
 			devicesRuntime.ingestSnapshot({
 				heart_rate: heartRate,
@@ -367,7 +368,7 @@
 					eeg_theta: theta,
 					eeg_beta: beta,
 					eeg_gamma: gamma,
-					source_device: sourceDevice === 'simulation' ? 'simulation' : sourceDevice
+					source_device: sourceDevice
 				})
 			);
 
@@ -379,9 +380,9 @@
 					signatureHistory = value;
 				})
 			]);
-			addToast('Simulated biometric sample injected', 'success');
+			addToast('Biometric sample injected from current runtime state', 'success');
 		} catch (error) {
-			addToast(error instanceof Error ? error.message : 'Failed to inject simulated sample', 'error');
+			addToast(error instanceof Error ? error.message : 'Failed to inject biometric sample', 'error');
 		} finally {
 			simulating = false;
 		}
@@ -390,15 +391,18 @@
 	async function analyseCurrentTelemetry() {
 		analysing = true;
 		try {
-			const rrValue = 760 + Math.random() * 140;
-			await biometricsApi.addHrv(rrValue);
+			const liveHeartRate = devicesRuntime.heartRate ?? asNumber(currentMetrics().heart_rate);
+			if (liveHeartRate != null && liveHeartRate > 0) {
+				const rrValue = Math.max(300, Math.round(60000 / Math.max(liveHeartRate, 30)));
+				await biometricsApi.addHrv(rrValue);
+			}
+
 			const hrv = await biometricsApi.analyzeHrv();
-			const signal = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
-			const bands = await biometricsApi.eegBandPowers(signal);
+			const bands = devicesRuntime.eegBands ?? asRecord(currentSignature().eeg_bands);
 
 			devicesRuntime.ingestSnapshot({
 				...hrv,
-				eeg_bands: bands
+				...(Object.keys(bands).length > 0 ? { eeg_bands: bands } : {})
 			});
 
 			addToast('Biofeedback analysis snapshot refreshed', 'success');
@@ -426,6 +430,15 @@
 		void (async () => {
 			await Promise.allSettled([devicesRuntime.bootstrap(), loadLoopState()]);
 			if (cancelled) return;
+			if (sourceDevice === 'runtime_stream') {
+				const firstConnected = devicesRuntime.connectedDevices[0] as Record<string, unknown> | undefined;
+				const connectedType = typeof firstConnected?.device_type === 'string'
+					? String(firstConnected.device_type)
+					: typeof firstConnected?.type === 'string'
+						? String(firstConnected.type)
+						: '';
+				sourceDevice = connectedType || 'runtime_stream';
+			}
 			if (!streamWasConnected) {
 				devicesRuntime.connectStream();
 				attachedStream = true;
@@ -455,6 +468,17 @@
 				<p class="subtitle">
 					Standalone-style closed-loop monitoring with shared device telemetry, compat status, and adaptation history.
 				</p>
+				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+					<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
+					<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
+					<a href="/app/breathpacer"><Button variant="ghost" size="sm">Breath Pacer</Button></a>
+					<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
+					<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
+					<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+					<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
+					<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
+					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+				</div>
 			</div>
 			<div class="header-actions">
 				<Badge variant={loopTone()}>{loopLabel()}</Badge>
