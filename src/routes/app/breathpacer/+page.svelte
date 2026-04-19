@@ -26,6 +26,7 @@
 		breathToAudio,
 		cycleMeanAmplitude
 	} from '$lib/ccw/runtime/breath-audio-link/link';
+	import { audioController } from '$lib/audio/controller';
 
 	const relatedSurfaces = [
 		{ href: '/app/sleep', label: 'Sleep & Dreams' },
@@ -258,6 +259,9 @@
 	}
 
 	let audioLinkEnabled = $state(false);
+	let audioDriveEnabled = $state(false);
+	let masterVolume = $state(0.8);
+	let lastDrivenVolume = $state<number | null>(null);
 
 	let audioModulation = $derived.by(() => {
 		if (!audioLinkEnabled) return null;
@@ -266,6 +270,31 @@
 		if (!pos || !pat) return null;
 		return breathToAudio(pos, pat);
 	});
+
+	$effect(() => {
+		if (!audioDriveEnabled) {
+			if (lastDrivenVolume !== null) {
+				audioController.setVolume(masterVolume);
+				lastDrivenVolume = null;
+			}
+			return;
+		}
+		const mod = audioModulation;
+		if (!mod) return;
+		const next = Math.max(0, Math.min(1, masterVolume * mod.amplitudeScale));
+		if (lastDrivenVolume === null || Math.abs(next - lastDrivenVolume) > 0.005) {
+			audioController.setVolume(next);
+			lastDrivenVolume = next;
+		}
+	});
+
+	function toggleAudioDrive() {
+		audioDriveEnabled = !audioDriveEnabled;
+		if (!audioDriveEnabled) {
+			audioController.setVolume(masterVolume);
+			lastDrivenVolume = null;
+		}
+	}
 
 	let patternMeanBoost = $derived(cycleMeanAmplitude(selectedPattern()));
 
@@ -375,6 +404,15 @@
 							<input type="checkbox" bind:checked={audioLinkEnabled} />
 							<span>Audio-link (breath → volume envelope)</span>
 						</label>
+						<label class="toggle">
+							<input
+								type="checkbox"
+								checked={audioDriveEnabled}
+								onchange={toggleAudioDrive}
+								disabled={!audioLinkEnabled}
+							/>
+							<span>Drive audio volume</span>
+						</label>
 					</div>
 
 					{#if audioLinkEnabled}
@@ -383,6 +421,23 @@
 								<span class="al-label">Audio coupling preview</span>
 								<span class="al-mean">mean boost × {patternMeanBoost.toFixed(2)}</span>
 							</div>
+							<label class="al-master">
+								<span class="al-key">Master volume</span>
+								<input
+									type="range"
+									min="0"
+									max="1"
+									step="0.01"
+									bind:value={masterVolume}
+								/>
+								<span class="al-master-val">{(masterVolume * 100).toFixed(0)}%</span>
+							</label>
+							{#if audioDriveEnabled && audioModulation}
+								<p class="al-drive">
+									Driving output at {((masterVolume * audioModulation.amplitudeScale) * 100).toFixed(0)}%
+									= master × amplitude.
+								</p>
+							{/if}
 							{#if audioModulation}
 								<div class="al-grid">
 									<div>
@@ -590,6 +645,10 @@
 	.al-bar { height: 8px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
 	.al-bar-fill { height: 100%; background: var(--accent-cyan); transition: width 0.18s linear; }
 	.al-empty { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
+	.al-master { display: grid; grid-template-columns: 110px 1fr 40px; gap: 0.5rem; align-items: center; font-size: 0.78rem; }
+	.al-master input[type="range"] { accent-color: var(--accent-cyan); }
+	.al-master-val { font-family: monospace; font-size: 0.72rem; color: var(--text-muted); text-align: right; }
+	.al-drive { font-size: 0.72rem; color: var(--accent-cyan); margin: 0; font-style: italic; }
 	.action-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 	.pattern-summary {
 		display: grid;
