@@ -39,8 +39,8 @@ export interface VisualModulation {
 }
 
 export interface AudioFrame {
-	/** Linear-magnitude frequency bins, [0, 1]. Typically from `AnalyserNode.getByteFrequencyData / 255`. */
-	magnitudes: ReadonlyArray<number>;
+	/** Linear-magnitude frequency bins, [0, 1]. Typically from `AnalyserNode.getByteFrequencyData / 255`. Accepts ArrayLike so plain arrays + Float32Array / Uint8Array all work. */
+	magnitudes: ArrayLike<number>;
 	/** Sample rate of the backing AudioContext, Hz. */
 	sampleRate: number;
 	/** FFT size the analyser was configured with (for the bin → Hz mapping). */

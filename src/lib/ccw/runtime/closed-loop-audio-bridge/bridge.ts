@@ -91,7 +91,7 @@ function record(
  * happened without inspecting the adapter.
  */
 export function applyClosedLoopActions(
-	resolvedActions: Record<RuleMetric, RuleAction>,
+	resolvedActions: Record<string, RuleAction>,
 	audio: AudioActionAdapter,
 	options: AudioBridgeOptions = {}
 ): AudioBridgeResult {
