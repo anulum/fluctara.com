@@ -11,11 +11,15 @@ import { audioApi, evsApi, sessionsApi } from '$lib/api/endpoints';
 import { session } from '$lib/stores/session.svelte';
 import { settings } from '$lib/stores/settings.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
+import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 import type { AudioParams, EVSSessionSummary, Protocol, WsMessage } from '$lib/types/api';
 
 let wsEntrainment: WsChannel | null = null;
 let wsEvs: WsChannel | null = null;
+let wsClosedLoop: WsChannel | null = null;
 let tickInterval: ReturnType<typeof setInterval> | null = null;
+let biometricFeedInterval: ReturnType<typeof setInterval> | null = null;
+let lastSentCoherence: number | null = null;
 let audioBlob: Blob | null = null;
 let sessionId: string | null = null;
 let currentAudioParams: AudioParams | null = null;
@@ -217,9 +221,18 @@ export async function startSession(protocol: Protocol) {
 		wsEvs.onmessage(onEvsMsg);
 		wsEvs.connect();
 
+		wsClosedLoop = new WsChannel('/ws/closedloop');
+		wsClosedLoop.onmessage(onClosedLoopMsg);
+		wsClosedLoop.connect();
+
 		// 3. Wait for WS, then start entrainment engine
 		await waitForConnection(wsEntrainment, 10000);
 		wsEntrainment.send({ action: 'start', protocol_id: protocol.id });
+
+		// Closed-loop arms biometric-driven frequency adaptation
+		waitForConnection(wsClosedLoop, 5000)
+			.then(() => wsClosedLoop?.send({ action: 'start' }))
+			.catch(() => undefined);
 
 		// 4. Play the first chunk and let the runtime keep rolling fresh chunks.
 		await playAudioChunk(initialChunk);
@@ -227,6 +240,7 @@ export async function startSession(protocol: Protocol) {
 
 		// 5. Tick the transport and keep the audio stream aligned with live phase updates.
 		startTicking();
+		startBiometricFeed();
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : 'Unknown error';
 		cleanup();
@@ -301,10 +315,13 @@ export async function stopSession() {
 
 function cleanup() {
 	stopTicking();
+	stopBiometricFeed();
 	wsEntrainment?.close();
 	wsEvs?.close();
+	wsClosedLoop?.close();
 	wsEntrainment = null;
 	wsEvs = null;
+	wsClosedLoop = null;
 	audioBlob = null;
 	sessionId = null;
 	currentAudioParams = null;
@@ -313,6 +330,59 @@ function cleanup() {
 	nextSnapshotAt = 2;
 	audioRetryAfterElapsed = 0;
 	audioRefreshPromise = null;
+	lastSentCoherence = null;
+}
+
+function startBiometricFeed() {
+	stopBiometricFeed();
+	biometricFeedInterval = setInterval(() => {
+		if (!wsClosedLoop?.connected || session.playbackState !== 'playing') return;
+		const sample: Record<string, number> = {};
+		const coh = devicesRuntime.hrvCoherence;
+		if (coh != null) {
+			// Only resend when coherence changes materially — avoids hammering
+			// the coordinator with duplicate samples 2× / s.
+			if (lastSentCoherence === null || Math.abs(coh - lastSentCoherence) > 0.02) {
+				sample.hrv_coherence = coh;
+				lastSentCoherence = coh;
+			}
+		}
+		const rmssd = devicesRuntime.hrvRmssd;
+		if (rmssd != null) sample.hr_rr_ms = rmssd;
+		if (Object.keys(sample).length === 0) return;
+		wsClosedLoop.send({ action: 'ingest', data: sample });
+	}, 500);
+}
+
+function stopBiometricFeed() {
+	if (biometricFeedInterval) {
+		clearInterval(biometricFeedInterval);
+		biometricFeedInterval = null;
+	}
+}
+
+function onClosedLoopMsg(msg: WsMessage) {
+	const m = msg as Record<string, unknown>;
+	if (msg.type === 'frequency_update') {
+		const newHz = Number(m.target_hz);
+		if (!Number.isFinite(newHz) || newHz <= 0) return;
+		session.phase = {
+			...(session.phase ?? {
+				phase_name: 'biometric',
+				carrier_hz: DEFAULT_CARRIER_HZ,
+				intensity: DEFAULT_AMPLITUDE,
+				progress: 0,
+				state: 'running',
+				protocol_id: session.protocol?.id ?? '',
+				elapsed_s: session.elapsed,
+				phase_remaining_s: 0
+			}),
+			target_hz: newHz
+		};
+		if (session.playbackState === 'playing') {
+			scheduleAudioMaintenance();
+		}
+	}
 }
 
 function onEntrainmentMsg(msg: WsMessage) {
