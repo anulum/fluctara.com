@@ -195,7 +195,7 @@ export async function startSession(protocol: Protocol) {
 		const [created, initialChunk] = await Promise.all([
 			sessionsApi.create(protocol.id),
 			fetchAudioChunk(initialAudioParams),
-			evsApi.sessionStart().catch(() => undefined)
+			evsApi.sessionStart(initialAudioParams.beat_hz).catch(() => undefined)
 		]);
 
 		sessionId = created.id;

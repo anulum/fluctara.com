@@ -80,7 +80,7 @@ export const evsApi = {
 	baselineFinalize: () => api.post<Record<string, number>>('/api/v1/evs/baseline/finalize'),
 	snapshot: () => api.get<EVSSnapshot>('/api/v1/evs/snapshot'),
 	history: (n: number) => api.get<EVSSnapshot[]>(`/api/v1/evs/history?n=${n}`),
-	sessionStart: () => api.post<void>('/api/v1/evs/session/start'),
+	sessionStart: (hz: number) => api.post<void>('/api/v1/evs/session/start', { hz }),
 	sessionStop: () => api.post<EVSSessionSummary>('/api/v1/evs/session/stop')
 };
 
@@ -1188,7 +1188,7 @@ export const evsStandaloneApi = {
 	sample: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/evs/sample', data),
 	samples: () => api.get<Record<string, unknown>[]>('/api/v1/evs/samples'),
-	sessionStart: () => api.post<void>('/api/v1/evs/session/start'),
+	sessionStart: (hz: number) => api.post<void>('/api/v1/evs/session/start', { hz }),
 	sessionStop: () =>
 		api.post<Record<string, unknown>>('/api/v1/evs/session/stop'),
 	reset: () => api.post<void>('/api/v1/evs/reset')

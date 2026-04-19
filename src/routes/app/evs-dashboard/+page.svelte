@@ -20,6 +20,7 @@
 	let baseline = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let phase = $state<'idle' | 'baseline' | 'session'>('idle');
+	let targetHz = $state(10);
 
 	// Spectral visualisation canvases
 	let bandCanvas: HTMLCanvasElement;
@@ -64,10 +65,15 @@
 
 	async function startSession() {
 		try {
-			await evsStandaloneApi.sessionStart();
+			const hz = Number(targetHz);
+			if (!Number.isFinite(hz) || hz <= 0) {
+				addToast('Target Hz must be > 0', 'error');
+				return;
+			}
+			await evsStandaloneApi.sessionStart(hz);
 			phase = 'session';
 			startPolling();
-			addToast('EVS session started', 'success');
+			addToast(`EVS session started (${hz.toFixed(1)} Hz)`, 'success');
 		} catch { addToast('Failed to start session', 'error'); }
 	}
 
@@ -548,6 +554,16 @@
 				<div class="btn-row">
 					{#if phase === 'idle'}
 						<Button variant="primary" size="sm" onclick={startBaseline}>Start Baseline</Button>
+						<label class="target-hz-field">
+							<span>Target Hz</span>
+							<input
+								type="number"
+								min="0.1"
+								max="100"
+								step="0.1"
+								bind:value={targetHz}
+							/>
+						</label>
 						<Button variant="secondary" size="sm" onclick={startSession}>Start Session</Button>
 					{:else if phase === 'baseline'}
 						<Button variant="primary" size="sm" onclick={finalizeBaseline}>Finalise Baseline</Button>
@@ -710,7 +726,9 @@
 	section { margin-bottom: 1.5rem; }
 
 	.control-panel { padding: 0.75rem 1rem; margin-bottom: 1rem; }
-	.btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+	.btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+	.target-hz-field { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; color: var(--text-secondary); }
+	.target-hz-field input { width: 70px; padding: 0.25rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-family: monospace; }
 
 	/* Score Hero */
 	.score-hero { margin-bottom: 1.5rem; }

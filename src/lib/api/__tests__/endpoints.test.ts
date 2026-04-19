@@ -293,9 +293,9 @@ describe('endpoints', () => {
 		expect(api.get).toHaveBeenCalledWith('/api/v1/evs/history?n=50');
 	});
 
-	it('evsApi.sessionStart calls POST', async () => {
-		await evsApi.sessionStart();
-		expect(api.post).toHaveBeenCalledWith('/api/v1/evs/session/start');
+	it('evsApi.sessionStart posts the target hz', async () => {
+		await evsApi.sessionStart(10);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/evs/session/start', { hz: 10 });
 	});
 
 	it('evsApi.sessionStop calls POST', async () => {

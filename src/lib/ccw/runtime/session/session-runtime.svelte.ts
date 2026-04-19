@@ -257,11 +257,12 @@ export const sessionRuntime = {
 
 	async startGenerative(protocol: Protocol) {
 		sessionRuntime.prime(protocol);
-		await evsApi.sessionStart().catch(() => undefined);
+		const beatHz = beatHzFor(protocol);
+		await evsApi.sessionStart(beatHz).catch(() => undefined);
 		try {
 			const blob = await audioApi.generative({
 				carrier_hz: 400,
-				beat_hz: beatHzFor(protocol),
+				beat_hz: beatHz,
 				duration_s: GENERATIVE_AUDIO_DURATION_S
 			});
 			await audioController.playWav(blob);
