@@ -91,11 +91,17 @@ export interface NodeMappingResponse { nodes: SomaticNode[]; }
 export interface LocalUpdate { protocol_id: string; parameters: Record<string, number>; evs_score: number; }
 export interface FederatedResponse { protocol_id: string; parameters: Record<string, number>; avg_evs: number; }
 
+export type SampleRate = 44100 | 48000 | 88200 | 96000 | 176400 | 192000;
+export type BitDepth = 16 | 24 | 32;
+
 export interface AudioParams {
 	carrier_hz: number;
 	beat_hz: number;
 	duration_s: number;
 	amplitude?: number;
+	phase_offset?: number;
+	sample_rate?: SampleRate;
+	bit_depth?: BitDepth;
 }
 
 export interface SCPNState {

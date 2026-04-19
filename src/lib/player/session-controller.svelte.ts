@@ -9,6 +9,7 @@ import { audioController } from '$lib/audio/controller';
 import { WsChannel } from '$lib/api/ws';
 import { audioApi, evsApi, sessionsApi } from '$lib/api/endpoints';
 import { session } from '$lib/stores/session.svelte';
+import { settings } from '$lib/stores/settings.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
 import type { AudioParams, EVSSessionSummary, Protocol, WsMessage } from '$lib/types/api';
 
@@ -24,10 +25,11 @@ let nextSnapshotAt = 2;
 let audioRefreshPromise: Promise<void> | null = null;
 let audioRetryAfterElapsed = 0;
 
-const AUDIO_CHUNK_S = 10;
-const AUDIO_PREFETCH_LEAD_S = 2;
-const AUDIO_SWAP_LEAD_S = 0.5;
-const AUDIO_MIN_STABLE_S = 3;
+const AUDIO_CHUNK_S = 30;
+const AUDIO_PREFETCH_LEAD_S = 4;
+const AUDIO_SWAP_LEAD_S = 0.8;
+const AUDIO_CROSSFADE_S = 0.6;
+const AUDIO_MIN_STABLE_S = 5;
 const AUDIO_REFRESH_RETRY_S = 2;
 const DEFAULT_CARRIER_HZ = 400;
 const DEFAULT_AMPLITUDE = 0.8;
@@ -86,7 +88,9 @@ function desiredAudioParams(protocol: Protocol): AudioParams {
 			? session.phase.target_hz
 			: beatHzFor(protocol),
 		duration_s: AUDIO_CHUNK_S,
-		amplitude: clamp(session.phase?.intensity ?? DEFAULT_AMPLITUDE, 0.05, 1)
+		amplitude: clamp(session.phase?.intensity ?? DEFAULT_AMPLITUDE, 0.05, 1),
+		sample_rate: settings.audioSampleRate,
+		bit_depth: settings.audioBitDepth
 	};
 }
 
@@ -112,7 +116,11 @@ async function playAudioChunk(chunk: { blob: Blob; params: AudioParams }) {
 	currentAudioParams = chunk.params;
 	audioChunkStartedAt = session.elapsed;
 	queuedAudioChunk = null;
-	await audioController.playWav(chunk.blob);
+	if (audioController.isPlaying) {
+		await audioController.crossfadeTo(chunk.blob, AUDIO_CROSSFADE_S);
+	} else {
+		await audioController.playWav(chunk.blob);
+	}
 }
 
 async function maintainAudioStream(forceImmediate = false) {
