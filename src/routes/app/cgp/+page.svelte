@@ -18,6 +18,8 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte';
+	import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
 	import type { Protocol } from '$lib/types/api';
 
 	let score = $state<Record<string, unknown> | null>(null);
@@ -180,6 +182,12 @@
 				<span class="harmony-label">{harmonyPct()}% harmony · {100 - harmonyPct()}% tension</span>
 			</div>
 		{/if}
+
+		<!-- Realtime ephemeris (positions + lunar + aspects) -->
+		<RealtimeEphemerisPanel />
+
+		<!-- Multi-view cosmic geometry (Overview / Galactic / Galaxies / Clusters / Stars / Pulsars / Frequencies) -->
+		<CosmicGeometryPanel />
 
 		<!-- Temporal -->
 		{#if temporal}
