@@ -11,6 +11,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import ApiUrlField from '$lib/components/settings/ApiUrlField.svelte';
 	import AudioOutputPicker from '$lib/components/settings/AudioOutputPicker.svelte';
+	import AudioQualityPicker from '$lib/components/settings/AudioQualityPicker.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
@@ -245,6 +246,8 @@
 		<Card>
 			<h3>Audio</h3>
 			<AudioOutputPicker />
+			<div class="audio-divider"></div>
+			<AudioQualityPicker />
 		</Card>
 
 		<Card>
@@ -256,6 +259,7 @@
 
 <style>
 	.page { max-width: 600px; }
+	.audio-divider { height: 1px; background: var(--border); margin: 0.85rem 0; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }

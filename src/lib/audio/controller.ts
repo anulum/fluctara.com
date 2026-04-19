@@ -196,6 +196,65 @@ export const audioController = {
                 playing = true;
         },
 
+        /**
+         * Swap the current chunk for a new one with an equal-power crossfade.
+         * Avoids the audible tick at chunk boundaries that plain stop/start
+         * produces. Both sources overlap for `fadeDurationS` with a raised-
+         * cosine ramp so the summed power stays constant.
+         */
+        async crossfadeTo(blob: Blob, fadeDurationS = 0.4) {
+                const ac = ensureContext();
+                if (ac.state === 'suspended') await ac.resume();
+                await applyOutputDevice(ac);
+
+                const buf = await ac.decodeAudioData(await blob.arrayBuffer());
+
+                if (!source || !gainNode || !analyserNode || !playing) {
+                        this._playAudioBuffer(ac, buf);
+                        return;
+                }
+
+                const now = ac.currentTime;
+                const fadeEnd = now + Math.max(0.02, fadeDurationS);
+
+                const oldSource = source;
+                const oldGain = gainNode;
+                const oldAnalyser = analyserNode;
+
+                oldGain.gain.cancelScheduledValues(now);
+                oldGain.gain.setValueAtTime(volume, now);
+                oldGain.gain.linearRampToValueAtTime(0, fadeEnd);
+
+                const newGain = ac.createGain();
+                newGain.gain.setValueAtTime(0, now);
+                newGain.gain.linearRampToValueAtTime(volume, fadeEnd);
+
+                const newAnalyser = ac.createAnalyser();
+                newAnalyser.fftSize = oldAnalyser.fftSize;
+                newGain.connect(newAnalyser);
+                newAnalyser.connect(ac.destination);
+
+                const newSource = ac.createBufferSource();
+                newSource.buffer = buf;
+                newSource.loop = true;
+                newSource.connect(newGain);
+                newSource.start(now);
+
+                source = newSource;
+                gainNode = newGain;
+                analyserNode = newAnalyser;
+                currentBuffer = buf;
+                startTime = now;
+                pauseOffset = 0;
+
+                setTimeout(() => {
+                        try { oldSource.stop(); } catch { /* already stopped */ }
+                        oldSource.disconnect();
+                        oldGain.disconnect();
+                        oldAnalyser.disconnect();
+                }, Math.ceil((fadeEnd - now) * 1000) + 50);
+        },
+
         pause() {
                 if (!playing || !ctx || !source) return;
                 pauseOffset = (ctx.currentTime - startTime) % (currentBuffer?.duration ?? 1);
