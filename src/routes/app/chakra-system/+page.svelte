@@ -16,11 +16,77 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { chakra } from '$lib/ccw/runtime/chakra/chakra-runtime.svelte';
 	import { CHAKRAS, type ChakraEntry } from '$lib/ccw/runtime/chakra/catalogue';
+	import { audioController } from '$lib/audio/controller';
+	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
+	import type {
+		ChakraId,
+		VisualModulation
+	} from '$lib/ccw/runtime/audio-visual-link/types';
 
 	let serverChakras = $state<Record<string, unknown>[]>([]);
 	let previewData = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let durationMinutes = $state(3);
+
+	// Audio → chakra coupling
+	let audioLinkEnabled = $state(false);
+	const avSmoother = new AudioVisualSmoother();
+	let visualMod = $state<VisualModulation | null>(null);
+	let rafHandle = 0;
+
+	// Map catalogue ids to the audio-visual-link ChakraId set.
+	const CATALOGUE_TO_AV: Record<string, ChakraId> = {
+		muladhara: 'root',
+		svadhisthana: 'sacral',
+		manipura: 'solar',
+		anahata: 'heart',
+		vishuddha: 'throat',
+		ajna: 'thirdEye',
+		sahasrara: 'crown',
+		root: 'root',
+		sacral: 'sacral',
+		solar: 'solar',
+		heart: 'heart',
+		throat: 'throat',
+		thirdEye: 'thirdEye',
+		third_eye: 'thirdEye',
+		crown: 'crown'
+	};
+
+	function avIdFor(entryId: string): ChakraId | null {
+		return CATALOGUE_TO_AV[entryId] ?? null;
+	}
+
+	function activationFor(entryId: string): number {
+		if (!visualMod) return 0;
+		const avId = avIdFor(entryId);
+		return avId ? visualMod.chakraActivation[avId] : 0;
+	}
+
+	function isDominant(entryId: string): boolean {
+		if (!visualMod) return false;
+		const avId = avIdFor(entryId);
+		return avId === visualMod.dominantChakra;
+	}
+
+	function tickAudioVisual() {
+		if (!audioLinkEnabled) return;
+		const frame = audioController.getAnalyserFrame();
+		if (frame) visualMod = avSmoother.update(frame);
+		rafHandle = requestAnimationFrame(tickAudioVisual);
+	}
+
+	function toggleAudioVisualLink() {
+		audioLinkEnabled = !audioLinkEnabled;
+		if (audioLinkEnabled) {
+			rafHandle = requestAnimationFrame(tickAudioVisual);
+		} else {
+			if (rafHandle) cancelAnimationFrame(rafHandle);
+			rafHandle = 0;
+			avSmoother.reset();
+			visualMod = null;
+		}
+	}
 
 	const localById: Map<string, ChakraEntry> = new Map(CHAKRAS.map((c) => [c.id, c]));
 
@@ -35,6 +101,7 @@
 
 	onDestroy(() => {
 		chakra.stop();
+		if (rafHandle) cancelAnimationFrame(rafHandle);
 	});
 
 	function mergedList(): ChakraEntry[] {
@@ -113,6 +180,10 @@
 				/>
 				<span>min</span>
 			</label>
+			<label class="duration-field">
+				<input type="checkbox" checked={audioLinkEnabled} onchange={toggleAudioVisualLink} />
+				<span>Audio reactive</span>
+			</label>
 			{#if chakra.playing}
 				<Button variant="danger" onclick={() => chakra.stop()}>Stop meditation</Button>
 			{/if}
@@ -181,14 +252,34 @@
 			<div class="list">
 				{#each mergedList() as entry}
 					<Card hover={true}>
-						<div class="chakra-card" style:border-left="4px solid {entry.color}">
+						<div
+							class="chakra-card"
+							class:av-dominant={audioLinkEnabled && isDominant(entry.id)}
+							style:border-left="4px solid {entry.color}"
+							style:--av-activation={audioLinkEnabled ? activationFor(entry.id) : 0}
+							style:--chakra-colour={entry.color}
+						>
 							<div class="chakra-head">
 								<div>
 									<strong>{entry.english}</strong>
 									<p>{entry.sanskrit} · {entry.location}</p>
 								</div>
-								<Badge>{entry.frequencyHz} Hz</Badge>
+								<div class="chakra-head-right">
+									<Badge>{entry.frequencyHz} Hz</Badge>
+									{#if audioLinkEnabled && visualMod}
+										<span class="av-act">act {(activationFor(entry.id) * 100).toFixed(0)}%</span>
+									{/if}
+								</div>
 							</div>
+							{#if audioLinkEnabled && visualMod}
+								<div class="av-activation-bar" aria-label="Audio activation">
+									<div
+										class="av-activation-fill"
+										style:width="{(activationFor(entry.id) * 100).toFixed(1)}%"
+										style:background={entry.color}
+									></div>
+								</div>
+							{/if}
 							<p class="meta">{entry.description}</p>
 							<div class="meta-row">
 								<span>{entry.element}</span>
@@ -328,7 +419,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.45rem;
+		transition: box-shadow 0.2s linear, background 0.2s linear;
 	}
+	.chakra-card.av-dominant {
+		box-shadow: 0 0 calc(12px + 20px * var(--av-activation, 0)) color-mix(in srgb, var(--chakra-colour) 80%, transparent);
+	}
+	.chakra-head-right { display: flex; align-items: center; gap: 0.5rem; }
+	.av-act { font-size: 0.72rem; font-family: monospace; color: var(--text-muted); }
+	.av-activation-bar { height: 4px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+	.av-activation-fill { height: 100%; transition: width 0.1s linear; opacity: calc(0.5 + 0.5 * var(--av-activation, 0)); }
 	.chakra-head {
 		display: flex;
 		justify-content: space-between;
