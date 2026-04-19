@@ -20,6 +20,12 @@
 		validateRules
 	} from '$lib/ccw/runtime/closed-loop/controller';
 	import type { LintSeverity } from '$lib/ccw/runtime/closed-loop/types';
+	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
+	import type {
+		AudioActionAdapter,
+		AudioActionRecord
+	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
+	import { audioController } from '$lib/audio/controller';
 
 	let status = $state<Record<string, unknown> | null>(null);
 	let startResult = $state<Record<string, unknown> | null>(null);
@@ -106,6 +112,44 @@
 	function updateSnapshot(metric: string, value: string) {
 		const parsed = Number(value);
 		if (Number.isFinite(parsed)) simulationSnapshot[metric] = parsed;
+	}
+
+	// Audio bridge
+	let audioBridgeEnabled = $state(false);
+	let audioLog = $state<AudioActionRecord[]>([]);
+	let requestedScene = $state<string | null>(null);
+
+	const audioAdapter: AudioActionAdapter = {
+		getVolume: () => audioController.volume,
+		setVolume: (v) => audioController.setVolume(v),
+		pause: () => audioController.pause(),
+		requestScene: (label) => {
+			requestedScene = label;
+		}
+	};
+
+	function applyAudioBridge() {
+		const result = applyClosedLoopActions(
+			simulation.resolvedActions,
+			audioAdapter,
+			{ deepenStep: 0.08, reduceStep: 0.1 }
+		);
+		audioLog = [...result.applied, ...result.skipped, ...audioLog].slice(0, 12);
+	}
+
+	function clearAudioLog() {
+		audioLog = [];
+		requestedScene = null;
+	}
+
+	function recordVariant(
+		sideEffect: AudioActionRecord['sideEffect']
+	): 'success' | 'warning' | 'danger' | 'info' | 'default' {
+		if (sideEffect === 'volume_up') return 'success';
+		if (sideEffect === 'volume_down') return 'warning';
+		if (sideEffect === 'pause') return 'danger';
+		if (sideEffect === 'scene_hint' || sideEffect === 'resume') return 'info';
+		return 'default';
 	}
 </script>
 
@@ -208,28 +252,72 @@
 							</label>
 						{/each}
 					</div>
-					<div class="sim-results">
-						<p class="sim-label">Resolved actions</p>
-						{#if Object.keys(simulation.resolvedActions).length === 0}
-							<p class="empty">No rules fire for the current snapshot.</p>
-						{:else}
-							<ul class="sim-result-list">
-								{#each Object.entries(simulation.resolvedActions) as [metric, action]}
-									<li>
-										<strong class="sim-metric">{metric.replace(/_/g, ' ')}</strong>
-										<span class="sim-arrow">→</span>
-										<Badge variant="info">{action}</Badge>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if simulation.uncovered.length > 0}
-							<p class="sim-uncovered">Uncovered metrics: {simulation.uncovered.join(', ').replace(/_/g, ' ')}</p>
+				<div class="sim-results">
+					<p class="sim-label">Resolved actions</p>
+					{#if Object.keys(simulation.resolvedActions).length === 0}
+						<p class="empty">No rules fire for the current snapshot.</p>
+					{:else}
+						<ul class="sim-result-list">
+							{#each Object.entries(simulation.resolvedActions) as [metric, action]}
+								<li>
+									<strong class="sim-metric">{metric.replace(/_/g, ' ')}</strong>
+									<span class="sim-arrow">→</span>
+									<Badge variant="info">{action}</Badge>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if simulation.uncovered.length > 0}
+						<p class="sim-uncovered">Uncovered metrics: {simulation.uncovered.join(', ').replace(/_/g, ' ')}</p>
+					{/if}
+					<div class="audio-bridge-row">
+						<label class="toggle">
+							<input type="checkbox" bind:checked={audioBridgeEnabled} />
+							<span>Audio bridge armed</span>
+						</label>
+						<Button
+							variant="primary"
+							size="sm"
+							onclick={applyAudioBridge}
+							disabled={!audioBridgeEnabled || Object.keys(simulation.resolvedActions).length === 0}
+						>Apply to audio</Button>
+						{#if audioLog.length > 0}
+							<Button variant="ghost" size="sm" onclick={clearAudioLog}>Clear log</Button>
 						{/if}
 					</div>
 				</div>
+			</div>
+		</Card>
+	</section>
+
+	<!-- Audio bridge log -->
+	{#if audioBridgeEnabled}
+		<section>
+			<h3>Audio bridge log</h3>
+			<Card>
+				<div class="bridge-panel">
+					{#if audioLog.length === 0}
+						<p class="empty">No actions applied yet. Hit "Apply to audio" to route the resolved actions into the audio runtime.</p>
+					{:else}
+						<ul class="bridge-log">
+							{#each audioLog as record}
+								<li>
+									<Badge variant={recordVariant(record.sideEffect)}>{record.sideEffect.replace('_', ' ')}</Badge>
+									<span class="bridge-metric">{record.metric.replace(/_/g, ' ')}</span>
+									<span class="sim-arrow">→</span>
+									<span class="bridge-action">{record.action.replace(/_/g, ' ')}</span>
+									<span class="bridge-vol">vol {record.volumeBefore.toFixed(2)} → {record.volumeAfter.toFixed(2)}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if requestedScene}
+						<p class="bridge-scene">Last scene hint: <code>{requestedScene}</code></p>
+					{/if}
+				</div>
 			</Card>
 		</section>
+	{/if}
 
 		<!-- Status -->
 		{#if status}
