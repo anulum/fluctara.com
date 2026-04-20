@@ -30,8 +30,8 @@
 	let loadingStart = $state(0);
 	let loadingElapsed = $state(0);
 	let loadingTimer: ReturnType<typeof setInterval> | null = null;
-	let scopeCanvas: HTMLCanvasElement;
-	let spectrumCanvas: HTMLCanvasElement;
+	let scopeCanvas = $state<HTMLCanvasElement | null>(null);
+	let spectrumCanvas = $state<HTMLCanvasElement | null>(null);
 	let animFrame: number | null = null;
 	let vol = $state(0.8);
 	let soundscapeMode = $state('synthetic');
@@ -50,7 +50,7 @@
 	let replayLoading = $state(false);
 
 	// Biometric overlay canvas
-	let bioCanvas: HTMLCanvasElement;
+	let bioCanvas = $state<HTMLCanvasElement | null>(null);
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -772,13 +772,6 @@
 	.elapsed-label { font-size: 0.75rem; font-family: monospace; color: var(--text-muted); margin: 0; }
 
 	.active { display: flex; flex-direction: column; gap: 1rem; }
-	.controls-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
-	.control-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.slider-row { display: flex; align-items: center; gap: 0.75rem; }
-	.slider-row input { flex: 1; accent-color: var(--accent-cyan); }
-	.mode-select { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); border-radius: var(--radius-sm); padding: 0.25rem; font-size: 0.8125rem; }
-
-
 	.session-header { display: flex; justify-content: space-between; align-items: flex-start; }
 	.session-header h2 { margin: 0; font-size: 1.25rem; }
 	.session-meta { font-size: 0.8125rem; color: var(--text-muted); text-transform: capitalize; }
@@ -828,7 +821,6 @@
 
 	.player-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 	.extra-panel { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
-	.extra-header { display: flex; justify-content: space-between; align-items: center; }
 	.extra-label { font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 	.scene-toggles { padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.45rem; }
 	.scene-toggles-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
@@ -842,9 +834,6 @@
 	.scene-state-name { font-size: 0.95rem; color: var(--text-primary); }
 	.scene-state-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; font-size: 0.8rem; }
 	.scene-state-grid > div { display: flex; flex-direction: column; gap: 0.1rem; }
-	.toggle-row { display: flex; align-items: center; gap: 0.375rem; cursor: pointer; }
-	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
-	.toggle-text { font-size: 0.75rem; color: var(--text-secondary); }
 	.voice-history { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 	.voice-cmd {
 		font-size: 0.6875rem; padding: 0.125rem 0.375rem;
@@ -852,14 +841,6 @@
 		border-radius: var(--radius-sm); color: var(--text-secondary);
 	}
 	.orch-active { display: flex; align-items: center; gap: 0.5rem; }
-	.chain-list { display: flex; gap: 0.375rem; flex-wrap: wrap; }
-	.chain-btn {
-		font-size: 0.75rem; padding: 0.25rem 0.5rem;
-		background: var(--bg-primary); border: 1px solid var(--border);
-		border-radius: var(--radius-md); color: var(--text-primary);
-		cursor: pointer; transition: border-color var(--transition-fast);
-	}
-	.chain-btn:hover { border-color: var(--accent-cyan); }
 	.muted { font-size: 0.75rem; color: var(--text-muted); }
 
 	/* Biometric overlay */

@@ -280,15 +280,13 @@
 	.triage-meta { display: flex; align-items: center; gap: 0.75rem; font-size: 0.76rem; color: var(--text-muted); flex-wrap: wrap; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	.list { display: flex; flex-direction: column; gap: 0.5rem; }
-	.alert-card { padding: 1rem; }
-	.alert-head { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
 	.payload { padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
 	.row { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.82rem; }
 	.row span:last-child { color: var(--text-secondary); text-align: right; overflow-wrap: anywhere; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) {
-		.hero, .alert-head, .row { flex-direction: column; align-items: flex-start; }
+		.hero, .row { flex-direction: column; align-items: flex-start; }
 		.hero-actions { justify-content: flex-start; }
 		.row span:last-child { text-align: left; }
 	}

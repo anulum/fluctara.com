@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -424,15 +425,6 @@
 	.stat-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.stat-row .val { font-weight: 600; font-family: monospace; }
 	.export-actions { display: flex; gap: 0.5rem; }
-	.cleanup-form { display: flex; flex-direction: column; gap: 0.5rem; }
-	.cleanup-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
-	.cleanup-label select {
-		padding: 0.25rem 0.5rem; border-radius: var(--radius-md);
-		border: 1px solid var(--border); background: var(--bg-primary);
-		color: var(--text-primary); font-size: 0.8125rem;
-	}
-	.cleanup-info { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.cleanup-actions { display: flex; gap: 0.5rem; }
 
 	@media (max-width: 768px) {
 		.charts-grid { grid-template-columns: 1fr; }

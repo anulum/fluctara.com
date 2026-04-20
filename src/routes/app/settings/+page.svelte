@@ -310,24 +310,6 @@
 		gap: 0.75rem;
 	}
 
-	.privacy-toggles {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		margin-bottom: 1rem;
-	}
-
-	.toggle-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		font-size: 0.875rem;
-		text-transform: capitalize;
-		cursor: pointer;
-	}
-
-	.toggle-row input[type="checkbox"] { accent-color: var(--accent-cyan); }
-
 	.privacy-actions {
 		display: flex;
 		gap: 0.5rem;
@@ -340,13 +322,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-	}
-
-	.sync-status {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.875rem;
 	}
 
 	.sync-actions { display: flex; gap: 0.5rem; }

@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -25,7 +26,7 @@
 	let searchQuery = $state('');
 	let searchResult = $state<string | null>(null);
 	let syncing = $state(false);
-	let canvas: HTMLCanvasElement;
+	let canvas = $state<HTMLCanvasElement | null>(null);
 	let interval: ReturnType<typeof setInterval> | null = null;
 
 	async function initialize() {
@@ -293,19 +294,6 @@
 		grid-template-columns: auto 1fr;
 		gap: 0.375rem 1rem;
 	}
-
-	        .search-box { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
-        .search-box input {
-                flex: 1; background: var(--bg-card); border: 1px solid var(--border);
-                border-radius: var(--radius-sm); padding: 0.25rem 0.5rem; color: var(--text-primary);
-                font-size: 0.8125rem;
-        }
-        .search-result {
-                font-size: 0.75rem; padding: 0.5rem; background: var(--bg-primary);
-                border-left: 2px solid var(--accent-cyan); margin-bottom: 0.75rem;
-                color: var(--text-secondary); line-height: 1.4;
-        }
-        .sync-row { border-top: 1px solid var(--border); padding-top: 0.75rem; }
         dt { font-size: 0.8125rem; color: var(--text-muted); }
 	dd { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 	dd.accent { color: var(--accent-cyan); font-weight: 600; }

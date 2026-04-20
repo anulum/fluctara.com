@@ -198,7 +198,7 @@
 <style>
 	.page { max-width: 1100px; }
 	header { margin-bottom: 1.5rem; }
-	h2 { font-size: 1.5rem; font-weight: 700; margin: 0; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+	h2 { font-size: 1.5rem; font-weight: 700; margin: 0; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 
 	.layout { display: grid; grid-template-columns: 320px 1fr; gap: 1.5rem; }

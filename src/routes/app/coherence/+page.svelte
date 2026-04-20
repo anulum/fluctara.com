@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -496,6 +497,5 @@
 	@media (max-width: 768px) {
 		.hero, .section-head, .event-top, .participant-row { flex-direction: column; align-items: flex-start; }
 		.hero-actions { justify-content: flex-start; }
-		.row span:last-child { text-align: left; }
 	}
 </style>

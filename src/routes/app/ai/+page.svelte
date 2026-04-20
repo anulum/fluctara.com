@@ -203,14 +203,5 @@
 	.gen-card p { font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.75rem; }
 	.empty { color: var(--text-muted); font-size: 0.8125rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
-	.insights-list { padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
-	.insight-row { display: flex; flex-direction: column; gap: 0.125rem; }
-	.insight-title { font-size: 0.875rem; font-weight: 600; }
-	.insight-text { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.plan-form { display: flex; gap: 0.5rem; align-items: flex-end; }
-	.plan-result { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
-	.plan-row { display: flex; justify-content: space-between; font-size: 0.875rem; text-transform: capitalize; }
-	.plan-key { color: var(--text-secondary); }
-	.plan-val { font-weight: 600; font-family: monospace; font-size: 0.8125rem; max-width: 60%; text-align: right; overflow: hidden; text-overflow: ellipsis; }
 	@media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
 </style>
