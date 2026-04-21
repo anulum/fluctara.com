@@ -1,0 +1,345 @@
+# Frontend Parity Master Plan
+
+**Project:** `fluctara.com`
+**Date:** 2026-04-21
+**Status:** Canonical frontend parity tracker
+
+This document is the follow-up tracker to the backend parity plan. It is
+meant to be the single place future agents use to understand what is already
+present in `main`, what is only partially wired, what is still missing, and
+what must be cleaned up only after parity is complete.
+
+## Order Of Work
+
+1. Frontend parity
+2. Backend/frontend cross-wiring
+3. Naming and architecture cleanup
+
+Do not start cleanup before the parity surface is fully present. The goal is
+to preserve the CCW material first, then simplify the house.
+
+## Current Baseline
+
+- `src/routes/app` currently contains `83` route surfaces.
+- `docs/PAGES.md` only describes `52` pages and is therefore stale.
+- The legacy CCW Standalone tree contains a large UI and runtime surface under
+  `ccw_application/`, especially `static/js/` and the route-supporting Python
+  modules.
+
+## Status Legend
+
+- `DONE` means the surface exists on `main` and has an obvious runtime or UI
+  implementation path.
+- `IN_PROGRESS` means the surface exists but needs deeper wiring, clearer
+  ownership, or API/runtime cross-links.
+- `TODO` means the surface is missing, only lives in legacy CCW Standalone, or
+  is documented too vaguely to trust without a fresh audit.
+- `BLOCKED` means a real dependency is missing and the work should still be
+  tracked explicitly.
+
+## Already Strong On Main
+
+These are the front-end surfaces that already have concrete implementation
+paths and should usually be treated as cross-wiring or polishing work rather
+than fresh feature creation:
+
+- `/app/player`
+- `/app/audio`
+- `/app/av-studio`
+- `/app/immersive`
+- `/app/breathpacer`
+- `/app/biometrics`
+- `/app/biofeedback`
+- `/app/closedloop-dashboard`
+- `/app/cgp`
+- `/app/cosmic`
+- `/app/temporal`
+- `/app/vibrana`
+- `/app/xr`
+- `/app/cymatics`
+- `/app/ssgf`
+- `/app/scpn`
+- `/app/analytics`
+- `/app/protocols`
+- `/app/discoveries`
+- `/app/export`
+- `/app/sessions`
+- `/app/onboarding`
+- `/app/calibration`
+- `/app/devices`
+- `/app/cgm`
+- `/app/clinical`
+- `/app/community`
+- `/app/group`
+- `/app/presets`
+- `/app/protocolgen`
+- `/app/personalization`
+- `/app/settings`
+- `/app/billing`
+- `/app/therapy`
+- `/app/wellness`
+- `/app/spaceweather`
+- `/app/lazarus`
+- `/app/reporting`
+- `/app/research`
+- `/app/sleep`
+- `/app/fnirs`
+- `/app/gamification`
+- `/app/federated`
+- `/app/voice`
+- `/app/atlas`
+- `/app/crossmodal`
+- `/app/education`
+
+These still need review for cross-wiring completeness, but they are not empty
+shells.
+
+## Undocumented App Surfaces
+
+These routes exist in code but are not covered by the current `PAGES.md`
+reference. They are the first documentation and audit batch:
+
+- `/app/ai-gen`
+- `/app/alerts`
+- `/app/brain-health`
+- `/app/cloud`
+- `/app/developer`
+- `/app/enterprise`
+- `/app/favorites`
+- `/app/hardware`
+- `/app/messages`
+- `/app/mobile-pwa`
+- `/app/monitor`
+- `/app/natural-language`
+- `/app/notifications`
+- `/app/partners`
+- `/app/privacy`
+- `/app/profile`
+- `/app/profile-transfer`
+- `/app/recovery`
+- `/app/research-collab`
+- `/app/smart`
+- `/app/studies`
+- `/app/sync`
+- `/app/tenant`
+- `/app/voice-commands`
+- `/app/workflows`
+
+These need a route-by-route decision: keep, deepen, merge, or retire.
+
+## Legacy CCW Standalone Integration Map
+
+The CCW Standalone tree is large, so the useful way to track it is by feature
+family rather than by artifact or generated file.
+
+### Audio, Session, And Closed-Loop
+
+Legacy anchors:
+
+- `ccw_application/static/js/audio-synthesis.js`
+- `ccw_application/static/js/audio-session-bridge.js`
+- `ccw_application/static/js/audio-narration.js`
+- `ccw_application/static/js/closed-loop-client.js`
+- `ccw_application/static/js/closed-loop-visualization.js`
+- `ccw_application/biometric_audio_loop.py`
+- `ccw_application/biometric_closed_loop.py`
+- `ccw_application/closed_loop_orchestrator.py`
+- `ccw_application/session_workflows.py`
+
+Modern targets:
+
+- `/app/player`
+- `/app/audio`
+- `/app/biofeedback`
+- `/app/closedloop-dashboard`
+- `/app/breathpacer`
+- `/app/immersive`
+
+Next step:
+
+- Audit whether each page has the corresponding runtime controller, not just
+  the visible shell.
+
+### Biometrics And Devices
+
+Legacy anchors:
+
+- `ccw_application/static/js/biometric-integration.js`
+- `ccw_application/static/js/device-manager-panel.js`
+- `ccw_application/static/js/unified-device-dashboard.js`
+- `ccw_application/ble_device_manager.py`
+- `ccw_application/unified_device_manager.py`
+- `ccw_application/unified_device_layer.py`
+- `ccw_application/unified_biometric_pipeline.py`
+- `ccw_application/hrv_integration.py`
+- `ccw_application/apple_watch_hrv.py`
+- `ccw_application/huawei_health.py`
+- `ccw_application/garmin_connect.py`
+- `ccw_application/samsung_health_integration.py`
+- `ccw_application/dexcom_share.py`
+
+Modern targets:
+
+- `/app/biometrics`
+- `/app/devices`
+- `/app/hardware`
+- `/app/monitor`
+- `/app/cgm`
+- `/app/fnirs`
+- `/app/sleep`
+
+Next step:
+
+- Verify every hardware or data-source screen has a live API or store
+  connection and not a hard-coded demo path.
+
+### AI, Coaching, And Insight
+
+Legacy anchors:
+
+- `ccw_application/static/js/ai-coach.js`
+- `ccw_application/static/js/ai-brain-coach-panel.js`
+- `ccw_application/ai_coach_api.py`
+- `ccw_application/ai_brain_coach_engine.py`
+- `ccw_application/advanced_ai_engine.py`
+- `ccw_application/ai_therapeutic_engine.py`
+- `ccw_application/ai_session_predictor.py`
+- `ccw_application/rag_knowledge_api.py`
+- `ccw_application/predictive_correlation_engine.py`
+- `ccw_application/progress_analytics.py`
+- `ccw_application/population_analytics.py`
+
+Modern targets:
+
+- `/app/ai`
+- `/app/ai-gen`
+- `/app/brain-health`
+- `/app/natural-language`
+- `/app/predictive`
+- `/app/discoveries`
+- `/app/wellness`
+
+Next step:
+
+- Distinguish "coach", "generator", "insight", and "knowledge browser"
+  surfaces so the routes are not all forced into one oversized page.
+
+### CGP, Temporal, Cosmic, And Spatial Systems
+
+Legacy anchors:
+
+- `ccw_application/cgp_*`
+- `ccw_application/static/js/babylon-temporal-dashboard.js`
+- `ccw_application/static/js/phase42-webxr-panel.js`
+- `ccw_application/static/js/webxr-integration.js`
+- `ccw_application/static/js/webxr-mode-dashboard.js`
+- `ccw_application/static/js/theta-gamma-coupling-viz.js`
+- `ccw_application/static/js/vibrana-geometry.js`
+- `ccw_application/static/js/vibrana-controller.js`
+- `ccw_application/space_weather_api.py`
+- `ccw_application/space_weather_hrv_correlation.py`
+- `ccw_application/temporal_pattern_intelligence.py`
+- `ccw_application/babylon_temporal_system.py`
+
+Modern targets:
+
+- `/app/cgp`
+- `/app/cosmic`
+- `/app/temporal`
+- `/app/vibrana`
+- `/app/xr`
+- `/app/spaceweather`
+- `/app/ssgf`
+- `/app/scpn`
+
+Next step:
+
+- Keep the geometry and temporal viewers distinct from the policy and
+  calibration screens so the UI stays navigable.
+
+### Social, Collaboration, And Sync
+
+Legacy anchors:
+
+- `ccw_application/static/js/multiperson-session-ui.js`
+- `ccw_application/static/multiperson-session.html`
+- `ccw_application/static/js/cloud-sync-panel.js`
+- `ccw_application/static/js/offline-sync.js`
+- `ccw_application/static/js/session-recorder.js`
+- `ccw_application/profile_export_import.py`
+- `ccw_application/session_context_manager.py`
+- `ccw_application/session_analytics.py`
+- `ccw_application/session_predictor.py`
+- `ccw_application/membership_engine.py`
+
+Modern targets:
+
+- `/app/community`
+- `/app/group`
+- `/app/multiperson`
+- `/app/messages`
+- `/app/sync`
+- `/app/cloud`
+- `/app/profile`
+- `/app/profile-transfer`
+- `/app/recovery`
+- `/app/research-collab`
+- `/app/studies`
+- `/app/favorites`
+
+Next step:
+
+- Decide which surfaces are truly social collaboration and which are just
+  account or session-management views.
+
+### Reports, Protocols, And Productivity
+
+Legacy anchors:
+
+- `ccw_application/adaptive_protocol_engine.py`
+- `ccw_application/ai_protocol_optimizer.py`
+- `ccw_application/protocol_templates.py`
+- `ccw_application/static/js/protocol-templates-ui.js`
+- `ccw_application/static/js/multi-protocol-panel.js`
+- `ccw_application/static/js/analytics-dashboard.js`
+- `ccw_application/static/js/phase46-analytics-panel.js`
+- `ccw_application/phase46_analytics_insights.py`
+- `ccw_application/profile_export_import.py`
+- `ccw_application/static/js/research-protocol.js`
+
+Modern targets:
+
+- `/app/protocols`
+- `/app/protocolgen`
+- `/app/presets`
+- `/app/analytics`
+- `/app/export`
+- `/app/reporting`
+- `/app/research`
+- `/app/gamification`
+- `/app/education`
+- `/app/workflows`
+
+Next step:
+
+- Audit whether report/export screens are real data surfaces or just wrappers
+  around download helpers.
+
+## First Follow-Up Batches
+
+If work starts from this tracker, the safest order is:
+
+1. Update `docs/PAGES.md` so it points to this tracker instead of pretending
+   it is complete.
+2. Audit the undocumented route surfaces one by one.
+3. Deepen the already-present but thin screens.
+4. Wire cross-surface flows so backend, runtime, and UI share the same state.
+5. Only after that, normalize route names and retire compatibility aliases.
+
+## Notes For Future Agents
+
+- Treat this document as the source of truth for frontend parity planning.
+- Do not let the presence of a route file be mistaken for parity completion.
+- Do not remove legacy CCW Standalone references until the modern route is
+  confirmed and wired.
+- Keep new work on `main`.
