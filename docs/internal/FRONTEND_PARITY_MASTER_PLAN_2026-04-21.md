@@ -426,6 +426,19 @@ Initial audit note:
 - `alerts`, `hardware`, and `mobile-pwa` are especially compatibility-heavy
   and should be treated as integration hubs rather than isolated pages.
 
+Second audit note:
+
+- `recovery`, `research-collab`, `smart`, `studies`, `tenant`,
+  `voice-commands`, and `workflows` are also active wired surfaces.
+- `recovery` is the cross-system failure and fallback control room.
+- `research-collab` is a substantive collaboration workspace, not a stub.
+- `smart` is a live optimisation hub that already talks to intelligence and
+  advanced AI endpoints.
+- `studies` is a live study-management surface backed by research data.
+- `tenant` is a live multi-tenant operations console.
+- `voice-commands` is a real command orchestration page.
+- `workflows` is a fully-fledged session orchestration page, not a placeholder.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
