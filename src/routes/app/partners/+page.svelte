@@ -161,7 +161,7 @@
 			<div>
 				<h2>Partners Hub</h2>
 				<p class="lead">
-					Register partner access, inspect rate limits, and configure outbound webhooks against the compatibility-layer contract.
+					Register partner access, inspect rate limits, and configure outbound webhooks against the partner service layer.
 				</p>
 				<div class="quick-links">
 					<a href="/app/enterprise"><Button variant="secondary">Open Enterprise</Button></a>

@@ -115,7 +115,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone voice command parity</p>
+			<p class="eyebrow">Command orchestration</p>
 			<h1>Voice Command Center</h1>
 			<p class="lede">Submit commands, inspect intents, request suggestions, and test wake-word detection in one place.</p>
 			<div class="hero-links">

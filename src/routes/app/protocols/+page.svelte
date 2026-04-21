@@ -87,10 +87,10 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	<section class="parity-block">
 		<div class="section-head">
 			<div>
-				<p class="eyebrow">Standalone parity shortcuts</p>
+				<p class="eyebrow">Protocol shortcuts</p>
 				<h3>Frequencies, modulation, layers, safety</h3>
 			</div>
-			<p class="section-copy">Standalone labels now resolve into these existing Fluctara surfaces.</p>
+			<p class="section-copy">Shortcut labels resolve into the current Fluctara surfaces.</p>
 		</div>
 		<div class="shortcut-grid">
 			{#each standaloneShortcuts as shortcut}

@@ -63,7 +63,7 @@
 			<div>
 				<h2>Enterprise Hub</h2>
 				<p class="lead">
-					Telehealth readiness, provider operations, and EHR-facing status from the enterprise compatibility layer.
+					Telehealth readiness, provider operations, and EHR-facing status from the enterprise service layer.
 				</p>
 				<div class="quick-links">
 					<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
@@ -114,7 +114,7 @@
 					{status?.status ?? 'loading'}
 				</p>
 				<p class="muted">
-					The backend currently exposes the phase 25 status route only. Full enterprise lifecycle endpoints remain a later parity slice.
+					The backend currently exposes the phase 25 status route only. Full enterprise lifecycle endpoints remain a later implementation slice.
 				</p>
 			</Card>
 
