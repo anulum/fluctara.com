@@ -51,7 +51,7 @@ describe('generateJoinCode + parseJoinCode', () => {
 		expect(parseJoinCode('fl-ABC123')).toBe(parseJoinCode('FL-ABC123'));
 	});
 
-	it('accepts legacy CCW- prefix too', () => {
+	it('accepts legacy prefix too', () => {
 		const legacy = parseJoinCode('CCW-TESTCODE');
 		expect(legacy).toBeTruthy();
 		expect(legacy).not.toContain('CCW-');

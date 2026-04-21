@@ -42,7 +42,7 @@ function fromBase64(input: string): string {
  * Produce a short human-friendly code from a session ID. Round-trips via
  * `parseJoinCode` — the code is a URL-safe base64 of the session ID with
  * a `FL-` prefix so Fluctara codes can be distinguished from legacy
- * `CCW-…` codes if both are in circulation during the cutover.
+ * join codes if both are in circulation during the cutover.
  */
 export function generateJoinCode(sessionId: string): string {
 	const safe = toBase64(sessionId).replace(/[+/=]/g, '');
