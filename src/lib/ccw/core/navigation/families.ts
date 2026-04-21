@@ -260,6 +260,14 @@ export const profileFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/favorites', label: 'Favorites' }
 ];
 
+export const profileActionFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/settings', label: 'Open settings' },
+	{ href: '/app/personalization', label: 'Open personalization' },
+	{ href: '/app/analytics', label: 'Open analytics' },
+	{ href: '/app/profile-transfer', label: 'Open profile transfer' },
+	{ href: '/app/privacy', label: 'Open privacy' }
+];
+
 export const personalisationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/settings', label: 'Settings' },

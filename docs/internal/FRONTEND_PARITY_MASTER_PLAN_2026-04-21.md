@@ -654,6 +654,15 @@ Twentieth audit note:
 - The remaining work there is page-specific polish and any last local-list
   cleanup in adjacent collaboration surfaces.
 
+### Twenty-second audit note:
+
+- The profile hub now uses a shared action family for its top-level account
+  jump buttons.
+- `settings`, `personalization`, `analytics`, `profile-transfer`, and
+  `privacy` no longer need page-local link markup in the profile header.
+- The remaining work there is page-specific polish and any last adjacent
+  account-surface consolidation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

@@ -15,7 +15,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { profileFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		profileActionFamilyLinks,
+		profileFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 	import {
 		computeCompleteness,
 		recommendedActions,
@@ -70,11 +73,9 @@
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/settings"><Button variant="primary">Open settings</Button></a>
-			<a href="/app/personalization"><Button variant="secondary">Open personalization</Button></a>
-			<a href="/app/analytics"><Button variant="secondary">Open analytics</Button></a>
-			<a href="/app/profile-transfer"><Button variant="secondary">Open profile transfer</Button></a>
-			<a href="/app/privacy"><Button variant="secondary">Open privacy</Button></a>
+			{#each profileActionFamilyLinks as surface}
+				<a href={surface.href}><Button variant={surface.href === '/app/settings' ? 'primary' : 'secondary'}>{surface.label}</Button></a>
+			{/each}
 		</div>
 	</section>
 

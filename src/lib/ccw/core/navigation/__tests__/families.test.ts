@@ -20,6 +20,7 @@ import {
 	notificationFamilyLinks,
 	operationalFamilyLinks,
 	profileFamilyLinks,
+	profileActionFamilyLinks,
 	personalisationFamilyLinks,
 	engagementFamilyLinks,
 	sessionOrchestrationFamilyLinks,
@@ -243,6 +244,15 @@ describe('family navigation links', () => {
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
 				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' })
+			])
+		);
+		expect(profileActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/settings', label: 'Open settings' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Open personalization' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Open analytics' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Open profile transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Open privacy' })
 			])
 		);
 		expect(profileTransferFamilyLinks).toEqual(
