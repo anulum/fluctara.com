@@ -482,6 +482,17 @@ Cleanup order after parity:
 - keep the user-facing names as simple as possible without losing the
   underlying feature coverage
 
+Cross-wiring note:
+
+- The AI / language / smart / protocol-generation family is already wired
+  through shared APIs and runtime helpers. The remaining work there is to
+  reduce vocabulary overlap and make the navigation story consistent across
+  `/app/ai`, `/app/ai-gen`, `/app/natural-language`, `/app/smart`,
+  `/app/protocolgen`, `/app/personalization`, and `/app/wellness`.
+- The collaboration / sync / messaging family is similarly wired and should
+  be cleaned up as a coherent product area rather than a set of isolated
+  tabs.
+
 ## Notes For Future Agents
 
 - Treat this document as the source of truth for frontend parity planning.
