@@ -22,6 +22,7 @@ import {
 	sessionOrchestrationFamilyLinks,
 	vibranaFamilyLinks,
 	docsHubLinks,
+	audioLabFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks
@@ -239,6 +240,20 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
 				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
 				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
+			])
+		);
+	});
+
+	it('keeps audio lab surfaces grouped', () => {
+		expect(audioLabFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Atlas' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/immersive', label: 'Immersive' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
 			])
 		);
 	});

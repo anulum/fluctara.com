@@ -590,6 +590,14 @@ Sixteenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Seventeenth audit note:
+
+- `audio` is already a wired audio-lab surface.
+- That page now shares a centralized manifest so the player, atlas, AV
+  studio, immersive, Cross-Modal, SCPN, and VIBRANA launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -710,6 +718,9 @@ Cross-wiring note:
   `/app/favorites`, `/app/protocols`, `/app/player`, `/app/research`,
   `/app/devices`, `/app/biometrics`, `/app/developer`, `/app/gamification`,
   `/app/xr`, `/app/vibrana`, and `/app/ssgf`.
+- The audio family now shares a centralized manifest across `/app/player`,
+  `/app/atlas`, `/app/av-studio`, `/app/immersive`, `/app/crossmodal`,
+  `/app/scpn`, and `/app/vibrana`.
 
 Wire-format note:
 

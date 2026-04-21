@@ -19,6 +19,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { audioLabFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type AudioMode = 'binaural' | 'chaos' | 'binaural-chaos' | 'isochronic-chaos' | 'generative';
 
@@ -206,15 +207,7 @@
 			.map(([key, value]) => ({ key, value: String(value) }));
 	}
 
-	const launcherLinks = [
-		{ href: '/app/player', label: 'Player' },
-		{ href: '/app/atlas', label: 'Atlas' },
-		{ href: '/app/av-studio', label: 'AV Studio' },
-		{ href: '/app/immersive', label: 'Immersive' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/scpn', label: 'SCPN' },
-		{ href: '/app/vibrana', label: 'VIBRANA' }
-	] as const;
+	const launcherLinks = audioLabFamilyLinks;
 </script>
 
 <svelte:head>

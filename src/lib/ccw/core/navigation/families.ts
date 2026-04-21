@@ -290,6 +290,16 @@ export const docsHubLinks: readonly DocsHubLink[] = [
 	{ href: '/app/ssgf', label: 'SSGF', note: 'Coupled oscillator simulation' }
 ];
 
+export const audioLabFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/player', label: 'Player' },
+	{ href: '/app/atlas', label: 'Atlas' },
+	{ href: '/app/av-studio', label: 'AV Studio' },
+	{ href: '/app/immersive', label: 'Immersive' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal' },
+	{ href: '/app/scpn', label: 'SCPN' },
+	{ href: '/app/vibrana', label: 'VIBRANA' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
