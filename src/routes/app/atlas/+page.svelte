@@ -17,6 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let chakras = $state<Record<string, unknown>[]>([]);
 	let meridians = $state<Record<string, unknown>[]>([]);
@@ -26,18 +27,7 @@
 	let clinicalTab = $state<'overview' | 'needling' | 'scpn' | 'audio'>('overview');
 	let loadingAudio = $state(false);
 	let loading = $state(true);
-	const relatedStations = [
-		{ href: '/app/cgp', label: 'Cosmogram' },
-		{ href: '/app/cosmic', label: 'Cosmic' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/player', label: 'Player' },
-		{ href: '/app/av-studio', label: 'AV Studio' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/lazarus', label: 'Lazarus' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/vibrana', label: 'VIBRANA' },
-		{ href: '/app/xr', label: 'WebXR' }
-	] as const;
+	const relatedStations = bodyMapFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([

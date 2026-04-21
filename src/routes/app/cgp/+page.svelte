@@ -20,6 +20,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte';
 	import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
+	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import type { Protocol } from '$lib/types/api';
 
 	let score = $state<Record<string, unknown> | null>(null);
@@ -29,16 +30,7 @@
 	let fixedStars = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
 	let computing = $state('');
-	const relatedStations = [
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/vibrana', label: 'VIBRANA' },
-		{ href: '/app/xr', label: 'WebXR' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/lazarus', label: 'Lazarus' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/cymatics', label: 'Cymatics' }
-	];
+	const relatedStations = bodyMapFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([

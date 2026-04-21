@@ -505,6 +505,16 @@ Seventh audit note:
 - The remaining work in those families is shared navigation refinement and
   deeper runtime cross-wiring, not route creation.
 
+Eighth audit note:
+
+- `atlas`, `cgp`, `biometrics`, `biofeedback`, `fnirs`, `somatic`,
+  `vibrana`, `crossmodal`, `lazarus`, `clinical`, `brain-health`, and
+  `chakra-system` are already wired body-mapping and physiology surfaces.
+- Those pages now share a centralized manifest so the body-centric launchers
+  stay aligned across the atlas, imaging, haptic, and spectroscopy views.
+- The remaining work there is finer-grained page-specific polish, not route
+  creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -579,6 +589,11 @@ Cross-wiring note:
   `/app/protocolgen`, `/app/protocols`, `/app/presets`, `/app/ai`,
   `/app/ai-gen`, `/app/smart`, `/app/studies`, `/app/therapy`,
   `/app/biometrics`, `/app/marketplace-browse`, and `/app/docs`.
+- The body-mapping family now shares a centralized manifest across
+  `/app/atlas`, `/app/cgp`, `/app/biometrics`, `/app/biofeedback`,
+  `/app/fnirs`, `/app/somatic`, `/app/vibrana`, `/app/crossmodal`,
+  `/app/lazarus`, `/app/clinical`, `/app/brain-health`, and
+  `/app/chakra-system`.
 
 Wire-format note:
 

@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	collaborationFamilyLinks,
+	bodyMapFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
 	protocolPlanningFamilyLinks,
@@ -100,6 +101,18 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
 				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
 				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' })
+			])
+		);
+	});
+
+	it('keeps body mapping surfaces grouped', () => {
+		expect(bodyMapFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
 			])
 		);
 	});

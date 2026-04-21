@@ -99,6 +99,21 @@ export const protocolPlanningFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const bodyMapFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/cgp', label: 'Cosmogram' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/biofeedback', label: 'Biofeedback' },
+	{ href: '/app/fnirs', label: 'fNIRS' },
+	{ href: '/app/somatic', label: 'Somatic' },
+	{ href: '/app/vibrana', label: 'VIBRANA' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal' },
+	{ href: '/app/lazarus', label: 'Lazarus' },
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/brain-health', label: 'Brain Health' },
+	{ href: '/app/chakra-system', label: 'Chakra System' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },
