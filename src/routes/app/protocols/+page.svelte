@@ -16,7 +16,7 @@ import Button from '$lib/components/ui/Button.svelte';
 import Input from '$lib/components/ui/Input.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
-import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
+import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 import { favorites } from '$lib/stores/favorites.svelte';
 
 	let protocols = $state<Protocol[]>([]);
@@ -93,7 +93,7 @@ import { favorites } from '$lib/stores/favorites.svelte';
 			<p class="section-copy">Shortcut labels resolve into the current Fluctara surfaces.</p>
 		</div>
 		<div class="shortcut-grid">
-			{#each standaloneShortcuts as shortcut}
+			{#each productShortcuts as shortcut}
 				<a href={shortcut.href} class="shortcut-card">
 					<div class="shortcut-top">
 						<span class="shortcut-icon" aria-hidden="true">{shortcut.icon}</span>

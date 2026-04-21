@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { evsStandaloneApi } from '$lib/api/endpoints';
+	import { evsDashboardApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -32,10 +32,10 @@
 
 	onMount(async () => {
 		await Promise.allSettled([
-			evsStandaloneApi.history(30).then(h => {
+			evsDashboardApi.history(30).then(h => {
 				history = (Array.isArray(h) ? h : (h as Record<string, unknown>).history ?? []) as Record<string, unknown>[];
 			}),
-			evsStandaloneApi.snapshot().then(s => { snapshot = s; }),
+			evsDashboardApi.snapshot().then(s => { snapshot = s; }),
 		]);
 		loading = false;
 		drawAll();
@@ -50,7 +50,7 @@
 
 	async function startBaseline() {
 		try {
-			await evsStandaloneApi.baselineStart();
+			await evsDashboardApi.baselineStart();
 			phase = 'baseline';
 			addToast('Baseline started — collecting samples', 'success');
 		} catch { addToast('Failed to start baseline', 'error'); }
@@ -58,7 +58,7 @@
 
 	async function finalizeBaseline() {
 		try {
-			baseline = await evsStandaloneApi.baselineFinalize();
+			baseline = await evsDashboardApi.baselineFinalize();
 			phase = 'idle';
 			addToast('Baseline finalized', 'success');
 		} catch { addToast('Finalize failed', 'error'); }
@@ -71,7 +71,7 @@
 				addToast('Target Hz must be > 0', 'error');
 				return;
 			}
-			await evsStandaloneApi.sessionStart(hz);
+			await evsDashboardApi.sessionStart(hz);
 			phase = 'session';
 			startPolling();
 			addToast(`EVS session started (${hz.toFixed(1)} Hz)`, 'success');
@@ -81,9 +81,9 @@
 	async function stopSession() {
 		try {
 			stopPolling();
-			await evsStandaloneApi.sessionStop();
+			await evsDashboardApi.sessionStop();
 			phase = 'idle';
-			const raw = await evsStandaloneApi.history(30) as unknown;
+			const raw = await evsDashboardApi.history(30) as unknown;
 			if (Array.isArray(raw)) { history = raw as Record<string, unknown>[]; }
 			else { const d = raw as Record<string, unknown>; history = (d.history ?? []) as Record<string, unknown>[]; }
 			drawAll();
@@ -93,7 +93,7 @@
 
 	async function refreshSnapshot() {
 		try {
-			snapshot = await evsStandaloneApi.snapshot();
+			snapshot = await evsDashboardApi.snapshot();
 			drawAll();
 		} catch { addToast('Snapshot unavailable', 'info'); }
 	}
@@ -101,7 +101,7 @@
 	async function resetEvs() {
 		try {
 			stopPolling();
-			await evsStandaloneApi.reset();
+			await evsDashboardApi.reset();
 			snapshot = null;
 			baseline = null;
 			history = [];
@@ -117,8 +117,8 @@
 		stopPolling();
 		pollTimer = setInterval(async () => {
 			try {
-				snapshot = await evsStandaloneApi.snapshot();
-				const raw = await evsStandaloneApi.history(60) as unknown;
+				snapshot = await evsDashboardApi.snapshot();
+				const raw = await evsDashboardApi.history(60) as unknown;
 				if (Array.isArray(raw)) { history = raw as Record<string, unknown>[]; }
 				else { const d = raw as Record<string, unknown>; history = (d.history ?? []) as Record<string, unknown>[]; }
 				drawAll();

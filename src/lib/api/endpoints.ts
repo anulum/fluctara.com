@@ -1176,7 +1176,7 @@ export const ssgfApi = {
 	reset: () => api.post<void>('/api/v1/ssgf/reset')
 };
 
-export const evsStandaloneApi = {
+export const evsDashboardApi = {
 	baselineStart: () => api.post<void>('/api/v1/evs/baseline/start'),
 	baselineSample: (data: Record<string, unknown>) =>
 		api.post<Record<string, unknown>>('/api/v1/evs/baseline/sample', data),

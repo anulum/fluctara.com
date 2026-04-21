@@ -12,7 +12,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { workspaceModes } from '$lib/ccw/core/navigation/model';
-	import { standaloneShortcuts } from '$lib/ccw/core/navigation/standalone-map';
+	import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 	import { searchItems } from '$lib/ccw/runtime/library-filter/filter';
 	import type { LibraryItem } from '$lib/ccw/runtime/library-filter/types';
 
@@ -58,7 +58,7 @@
 			category: 'workspace mode',
 			group: 'mode' as const
 		})),
-		...standaloneShortcuts.map((s): UnifiedEntry => ({
+		...productShortcuts.map((s): UnifiedEntry => ({
 			id: `shortcut:${s.label}`,
 			href: s.href,
 			name: s.label,
@@ -181,10 +181,10 @@
 				<p class="eyebrow">Shortcuts</p>
 				<h2>Tabs wired into Fluctara routes</h2>
 			</div>
-			<p class="section-copy">These are the highest-value standalone labels that now point at real app surfaces.</p>
+			<p class="section-copy">These are the highest-value shortcut labels that now point at real app surfaces.</p>
 		</div>
 		<div class="shortcut-grid">
-			{#each standaloneShortcuts as shortcut}
+			{#each productShortcuts as shortcut}
 				<a href={shortcut.href} class="shortcut-card">
 					<div class="shortcut-top">
 						<span class="icon" aria-hidden="true">{shortcut.icon}</span>
