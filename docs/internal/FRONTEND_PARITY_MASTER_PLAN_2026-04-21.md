@@ -415,6 +415,17 @@ whether to deepen, merge, or retire:
 - `/app/voice-commands`
 - `/app/workflows`
 
+Initial audit note:
+
+- `ai-gen`, `alerts`, `developer`, `enterprise`, `favorites`, `hardware`,
+  `mobile-pwa`, `natural-language`, `partners`, and `privacy` are active,
+  wired product surfaces.
+- `recovery`, `research-collab`, `smart`, `studies`, `tenant`, and
+  `workflows` are also active surfaces, but they still need naming and
+  ownership cleanup after parity.
+- `alerts`, `hardware`, and `mobile-pwa` are especially compatibility-heavy
+  and should be treated as integration hubs rather than isolated pages.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
