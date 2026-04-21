@@ -449,6 +449,13 @@ Fourth audit note:
   before its shared research family list. Those surfaces already appear in the
   shared family context, so the extra buttons were visual noise rather than
   parity debt.
+- `sessions` no longer repeats `Workflows`, `Audio Lab`, `Brain Health`,
+  `Export`, `Community`, `Research Collab`, `Messages`, or `Group` in the
+  header actions. Those surfaces already appear in the shared session hub
+  family, so the extra buttons were visual noise rather than parity debt.
+- `gamification` no longer repeats `Community` before its shared engagement
+  family list. That surface already appears in the shared family context, so
+  the extra button was visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 

@@ -122,14 +122,6 @@
 		<div class="header-actions">
 			<Button variant="secondary" size="sm" onclick={refreshSessions} loading={refreshing}>Refresh</Button>
 			<a href="/app/player"><Button variant="primary" size="sm">New Session</Button></a>
-			<a href="/app/workflows"><Button variant="ghost" size="sm">Workflows</Button></a>
-			<a href="/app/audio"><Button variant="ghost" size="sm">Audio Lab</Button></a>
-			<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
-			<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
-			<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
-			<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
-			<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
-			<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
 		</div>
 	</div>
 

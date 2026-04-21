@@ -102,7 +102,6 @@
 			<h2>Progress &amp; Achievements</h2>
 			<p class="subtitle">XP, levels, achievements, leaderboard, and skill trees</p>
 			<div class="quick-links">
-				<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
 				{#each relatedStations as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
