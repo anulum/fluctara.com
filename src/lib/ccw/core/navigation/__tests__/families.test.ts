@@ -9,6 +9,8 @@ import {
 	collaborationFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
+	protocolPlanningFamilyLinks,
+	researchFamilyLinks,
 	notificationFamilyLinks,
 	operationalFamilyLinks,
 	profileFamilyLinks,
@@ -79,6 +81,25 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
 				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
 				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' })
+			])
+		);
+	});
+
+	it('keeps research and protocol planning surfaces grouped', () => {
+		expect(researchFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/export', label: 'Export' })
+			])
+		);
+		expect(protocolPlanningFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
+				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' })
 			])
 		);
 	});

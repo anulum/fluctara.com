@@ -16,28 +16,18 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { researchFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let studies = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
-let selectedStudy = $state<Record<string, unknown> | null>(null);
-let statistics = $state<Record<string, unknown> | null>(null);
-let creating = $state(false);
-let newTitle = $state('');
-let newDescription = $state('');
-const relatedSurfaces = [
-	{ href: '/app/research', label: 'Research' },
-	{ href: '/app/research-collab', label: 'Research Collab' },
-	{ href: '/app/reporting', label: 'Reporting' },
-	{ href: '/app/export', label: 'Export' },
-	{ href: '/app/community', label: 'Community' },
-	{ href: '/app/gamification', label: 'Gamification' },
-	{ href: '/app/enterprise', label: 'Enterprise' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' }
-] as const;
+	let selectedStudy = $state<Record<string, unknown> | null>(null);
+	let statistics = $state<Record<string, unknown> | null>(null);
+	let creating = $state(false);
+	let newTitle = $state('');
+	let newDescription = $state('');
+	const relatedSurfaces = researchFamilyLinks;
 
 	function studyLabel(study: Record<string, unknown>) {
 		return String(study.title ?? study.name ?? study.study_id ?? study.id ?? 'study');

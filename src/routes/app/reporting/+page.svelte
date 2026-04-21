@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { researchFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import {
 		classifySchedule,
 		normaliseReport,
@@ -31,16 +32,15 @@
 	let loading = $state(true);
 	let generating = $state(false);
 	let selectedType = $state('');
-const relatedSurfaces = [
-	{ href: '/app/analytics', label: 'Analytics' },
-	{ href: '/app/profile', label: 'Profile' },
-	{ href: '/app/personalization', label: 'Personalisation' },
-	{ href: '/app/smart', label: 'Smart' },
-	{ href: '/app/ai', label: 'AI Coach' },
-	{ href: '/app/wellness', label: 'Wellness AI' },
-	{ href: '/app/research', label: 'Research' },
-	{ href: '/app/studies', label: 'Studies' }
-] as const;
+	const relatedSurfaces = [
+		{ href: '/app/analytics', label: 'Analytics' },
+		{ href: '/app/profile', label: 'Profile' },
+		{ href: '/app/personalization', label: 'Personalisation' },
+		{ href: '/app/smart', label: 'Smart' },
+		{ href: '/app/ai', label: 'AI Coach' },
+		{ href: '/app/wellness', label: 'Wellness AI' },
+		...researchFamilyLinks
+	] as const;
 
 	onMount(async () => {
 		await Promise.allSettled([

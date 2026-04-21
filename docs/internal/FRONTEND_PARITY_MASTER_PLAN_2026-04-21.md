@@ -493,6 +493,18 @@ Sixth audit note:
 - The remaining work there is deeper cross-wiring and vocabulary cleanup, not
   route creation.
 
+Seventh audit note:
+
+- `research`, `studies`, `research-collab`, `reporting`, `export`, `sessions`,
+  `community`, `enterprise`, `gamification`, `education`, `discoveries`,
+  `favorites`, and `cloud` are already wired collaboration and research
+  surfaces.
+- `protocolgen`, `protocols`, `presets`, `ai`, `ai-gen`, `smart`, `studies`,
+  `therapy`, `biometrics`, `marketplace-browse`, and `docs` are already wired
+  protocol planning surfaces.
+- The remaining work in those families is shared navigation refinement and
+  deeper runtime cross-wiring, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -558,6 +570,15 @@ Cross-wiring note:
   `/app/voice`, `/app/voice-commands`, `/app/wellness`, `/app/predictive`,
   and `/app/temporal`. The remaining work is refinement of the supporting
   links and deeper runtime cross-wiring, not route creation.
+- The research / reporting / studies family now shares a centralized manifest
+  across `/app/research`, `/app/studies`, `/app/research-collab`,
+  `/app/reporting`, `/app/export`, `/app/sessions`, `/app/community`,
+  `/app/enterprise`, `/app/gamification`, `/app/education`,
+  `/app/discoveries`, `/app/favorites`, and `/app/cloud`.
+- The protocol planning family now shares a centralized manifest across
+  `/app/protocolgen`, `/app/protocols`, `/app/presets`, `/app/ai`,
+  `/app/ai-gen`, `/app/smart`, `/app/studies`, `/app/therapy`,
+  `/app/biometrics`, `/app/marketplace-browse`, and `/app/docs`.
 
 Wire-format note:
 

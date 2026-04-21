@@ -69,6 +69,36 @@ export const voiceForecastFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/export', label: 'Export' }
 ];
 
+export const researchFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' },
+	{ href: '/app/cloud', label: 'Cloud Suite' }
+];
+
+export const protocolPlanningFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/protocolgen', label: 'Protocol Generator' },
+	{ href: '/app/protocols', label: 'Protocols' },
+	{ href: '/app/presets', label: 'Presets' },
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/ai-gen', label: 'AI Generator' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/marketplace-browse', label: 'Marketplace' },
+	{ href: '/app/docs', label: 'Docs' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },
