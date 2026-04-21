@@ -430,6 +430,9 @@ Fourth audit note:
 - `smart` no longer carries a hardcoded Billing shortcut. Billing is already
   exposed through the shared launcher families, so the page-local link was
   redundant rather than a missing surface.
+- `docs` no longer carries a hardcoded Settings shortcut in the hero actions.
+  Settings is already exposed through the shared docs hub launcher family, so
+  the page-local link was redundant rather than a missing surface.
 
 ### P1: Route Surface Audit
 

@@ -93,7 +93,6 @@
 		</div>
 		<div class="hero-actions">
 			<a href="/app"><Button variant="primary">Open workspace</Button></a>
-			<a href="/app/settings"><Button variant="secondary">Open settings</Button></a>
 		</div>
 	</section>
 
