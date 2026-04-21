@@ -84,7 +84,6 @@ import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/famili
 			<a href="/app/analytics"><Button variant="ghost">Analytics</Button></a>
 			<a href="/app/profile"><Button variant="ghost">Profile</Button></a>
 			<a href="/app/settings"><Button variant="ghost">Settings</Button></a>
-			<a href="/app/billing"><Button variant="ghost">Billing</Button></a>
 		</div>
 	</section>
 
