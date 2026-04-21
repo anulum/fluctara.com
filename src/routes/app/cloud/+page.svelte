@@ -563,7 +563,6 @@
 						<p class="muted">{mobileHealth ? String(mobileHealth.status ?? 'ready') : 'No health payload loaded yet.'}</p>
 						<div class="actions">
 							<Button variant="primary" onclick={() => addToast('Use the browser install prompt', 'info')}>Install app</Button>
-							<a href="/app/mobile-pwa"><Button variant="ghost">Open Mobile App</Button></a>
 						</div>
 					</div>
 				</Card>

@@ -251,6 +251,12 @@ export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/settings', label: 'Settings' }
 ];
 
+export const notificationActionFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/messages', label: 'Message prefs' },
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/sync', label: 'Sync' }
+];
+
 export const syncFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/cloud', label: 'Cloud Suite' },
 	{ href: '/app/settings', label: 'Settings' },

@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest';
 	platformFamilyLinks,
 	researchFamilyLinks,
 	notificationFamilyLinks,
+	notificationActionFamilyLinks,
 	operationalFamilyLinks,
 	recoveryFamilyLinks,
 	profileFamilyLinks,
@@ -105,6 +106,13 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
 				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
 				expect.objectContaining({ href: '/app/settings', label: 'Settings' })
+			])
+		);
+		expect(notificationActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/messages', label: 'Message prefs' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync' })
 			])
 		);
 	});

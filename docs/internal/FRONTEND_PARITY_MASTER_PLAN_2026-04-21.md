@@ -682,6 +682,14 @@ Twentieth audit note:
 - The remaining work there is page-specific recovery logic and any adjacent
   operational polishing.
 
+### Twenty-fifth audit note:
+
+- `cloud` no longer carries a redundant page-local mobile-app shortcut.
+- The cloud page now relies on the shared `cloud` family for that navigation
+  path, so the launcher set stays consolidated.
+- The remaining work there is page-specific cloud-suite polish and any
+  account/sync refinement.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
