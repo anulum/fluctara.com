@@ -101,6 +101,14 @@ export const protocolPlanningFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const protocolActionFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/protocolgen', label: 'Protocol Generator' },
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/biometrics', label: 'Biometrics' }
+];
+
 export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/atlas', label: 'Body Atlas' },
 	{ href: '/app/cgp', label: 'Cosmogram' },
@@ -114,6 +122,26 @@ export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/clinical', label: 'Clinical' },
 	{ href: '/app/brain-health', label: 'Brain Health' },
 	{ href: '/app/chakra-system', label: 'Chakra System' }
+];
+
+export const cosmicGeometryFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/player', label: 'Player' },
+	{ href: '/app/protocols', label: 'Protocols' },
+	{ href: '/app/cosmic', label: 'Cosmic' },
+	{ href: '/app/cgp', label: 'Cosmogram' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal' },
+	{ href: '/app/cymatics', label: 'Cymatics' },
+	{ href: '/app/av-studio', label: 'AV Studio' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/vibrana', label: 'VIBRANA' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/biofeedback', label: 'Biofeedback' },
+	{ href: '/app/fnirs', label: 'fNIRS' },
+	{ href: '/app/somatic', label: 'Somatic' },
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/brain-health', label: 'Brain Health' },
+	{ href: '/app/chakra-system', label: 'Chakra System' },
+	{ href: '/app/lazarus', label: 'Lazarus' }
 ];
 
 export const platformFamilyLinks: readonly FamilyLink[] = [

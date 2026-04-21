@@ -17,6 +17,7 @@ import Input from '$lib/components/ui/Input.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
 import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
+import { cosmicGeometryFamilyLinks, protocolActionFamilyLinks } from '$lib/ccw/core/navigation/families';
 import { favorites } from '$lib/stores/favorites.svelte';
 
 	let protocols = $state<Protocol[]>([]);
@@ -67,21 +68,18 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	<h2>Protocols</h2>
 	<p class="subtitle">Browse and start entrainment protocols</p>
 	<div class="launcher-strip">
-		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
-		<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
-		<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
-		<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
-		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
-		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
-		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+		{#each cosmicGeometryFamilyLinks as station, index}
+			<a href={station.href}>
+				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+			</a>
+		{/each}
 	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
-		<a href="/app/smart"><Button variant="secondary" size="sm">Smart</Button></a>
-		<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
-		<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
-		<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
-		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+		{#each protocolActionFamilyLinks as station, index}
+			<a href={station.href}>
+				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+			</a>
+		{/each}
 	</div>
 
 	<section class="parity-block">

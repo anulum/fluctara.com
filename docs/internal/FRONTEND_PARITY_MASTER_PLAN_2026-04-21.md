@@ -405,6 +405,16 @@ Third audit note:
   coupled body-mapping family with live audio/device/runtime integration.
 - The remaining work on this family is naming and navigation consolidation,
   not route creation.
+- The cosmic / geometry / protocol surfaces now share a centralized manifest
+  across `/app/protocols`, `/app/cosmic`, `/app/cgp`, `/app/crossmodal`,
+  `/app/cymatics`, `/app/av-studio`, `/app/xr`, `/app/vibrana`,
+  `/app/atlas`, `/app/biofeedback`, `/app/fnirs`, `/app/somatic`,
+  `/app/clinical`, `/app/brain-health`, and `/app/chakra-system`.
+- The protocols launcher also uses a dedicated action strip across
+  `/app/smart`, `/app/protocolgen`, `/app/studies`, `/app/therapy`, and
+  `/app/biometrics`.
+- The remaining work on these launchers is page-specific polish and deeper
+  runtime refinement, not route creation.
 
 ### P1: Route Surface Audit
 

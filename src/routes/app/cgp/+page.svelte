@@ -15,13 +15,13 @@
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte';
-	import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
-	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
-	import type { Protocol } from '$lib/types/api';
+import Button from '$lib/components/ui/Button.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte';
+import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
+import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
+import type { Protocol } from '$lib/types/api';
 
 	let score = $state<Record<string, unknown> | null>(null);
 	let transits = $state<Record<string, unknown>[]>([]);
@@ -30,7 +30,6 @@
 	let fixedStars = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
 	let computing = $state('');
-	const relatedStations = bodyMapFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -128,12 +127,11 @@
 		</div>
 	</div>
 	<div class="launcher-strip">
-		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
-		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
-		{#each relatedStations as station}
-			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+		{#each cosmicGeometryFamilyLinks as station, index}
+			<a href={station.href}>
+				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+			</a>
 		{/each}
-		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
 	</div>
 
 	{#if loading}

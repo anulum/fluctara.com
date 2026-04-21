@@ -12,6 +12,7 @@ import {
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
 	protocolPlanningFamilyLinks,
+	protocolActionFamilyLinks,
 	platformFamilyLinks,
 	researchFamilyLinks,
 	notificationFamilyLinks,
@@ -28,7 +29,8 @@ import {
 	sessionHubFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
-	syncFamilyLinks
+	syncFamilyLinks,
+	cosmicGeometryFamilyLinks
 } from '../families';
 
 describe('family navigation links', () => {
@@ -116,6 +118,18 @@ describe('family navigation links', () => {
 		);
 	});
 
+	it('keeps protocol action shortcuts grouped', () => {
+		expect(protocolActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' })
+			])
+		);
+	});
+
 	it('keeps body mapping surfaces grouped', () => {
 		expect(bodyMapFamilyLinks).toEqual(
 			expect.arrayContaining([
@@ -124,6 +138,30 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
 				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
 				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
+			])
+		);
+	});
+
+	it('keeps cosmic geometry surfaces grouped', () => {
+		expect(cosmicGeometryFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/cosmic', label: 'Cosmic' }),
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/chakra-system', label: 'Chakra System' }),
+				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' })
 			])
 		);
 	});

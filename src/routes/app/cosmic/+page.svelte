@@ -15,10 +15,11 @@
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import type { Protocol } from '$lib/types/api';
+import Button from '$lib/components/ui/Button.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import type { Protocol } from '$lib/types/api';
+import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let positions = $state<Record<string, unknown> | null>(null);
 	let bodies = $state<Record<string, unknown>>({});
@@ -148,11 +149,11 @@
 		</div>
 	</div>
 	<div class="launcher-strip">
-		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
-		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
-		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
-		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
+		{#each cosmicGeometryFamilyLinks as station, index}
+			<a href={station.href}>
+				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+			</a>
+		{/each}
 	</div>
 
 	{#if loading}
