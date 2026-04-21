@@ -442,6 +442,13 @@ Fourth audit note:
 - `marketplace-browse` no longer repeats `Settings` and `Profile` in its header
   actions. Those surfaces already exist in the shared platform family, so the
   duplicates were visual noise rather than parity debt.
+- `favorites` no longer repeats `Protocols` and `Player` in its hero actions.
+  Those launchers already appear in the shared favorites family context, so the
+  extra buttons were visual noise rather than parity debt.
+- `research` no longer repeats `Studies`, `Session Export`, and `Cloud Suite`
+  before its shared research family list. Those surfaces already appear in the
+  shared family context, so the extra buttons were visual noise rather than
+  parity debt.
 
 ### P1: Route Surface Audit
 

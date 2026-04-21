@@ -83,8 +83,6 @@
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/protocols"><Button variant="primary">Open protocols</Button></a>
-			<a href="/app/player"><Button variant="secondary">Open player</Button></a>
 		</div>
 	</section>
 

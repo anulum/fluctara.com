@@ -112,9 +112,6 @@ function download(filename: string, content: string, mime = 'application/json') 
 	<h2>Research</h2>
 	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
 	<div class="quick-links">
-		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
-		<a href="/app/export"><Button variant="ghost" size="sm">Session Export</Button></a>
-		<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 		{/each}
