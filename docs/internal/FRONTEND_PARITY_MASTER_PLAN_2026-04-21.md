@@ -525,6 +525,9 @@ Cleanup order after parity:
 - remove duplicate compatibility language from page titles and route names
 - keep the user-facing names as simple as possible without losing the
   underlying feature coverage
+- keep wire-format compatibility markers such as `CCW-` join codes and
+  `CCW_PROFILE_V1*` profile-transfer headers until a separate migration plan
+  explicitly replaces them
 
 Cross-wiring note:
 
@@ -541,6 +544,13 @@ Cross-wiring note:
   `/app/cloud`, `/app/profile`, `/app/profile-transfer`, and `/app/privacy`.
   The remaining work is consolidation of naming and the navigation model, not
   route creation.
+
+Wire-format note:
+
+- The remaining `CCW-` join-code marker and `CCW_PROFILE_V1*` profile-transfer
+  prefixes are intentionally retained as compatibility history.
+- They are not parity gaps.
+- Only a dedicated protocol migration should replace them.
 
 ## Notes For Future Agents
 
