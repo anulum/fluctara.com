@@ -25,6 +25,7 @@ import {
 	audioLabFamilyLinks,
 	monitoringFamilyLinks,
 	healthInsightFamilyLinks,
+	sessionHubFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks
@@ -291,6 +292,33 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
 				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
 				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' })
+			])
+		);
+	});
+
+	it('keeps session hub surfaces grouped', () => {
+		expect(sessionHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/workflows', label: 'Workflows' }),
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/export', label: 'Export' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' })
 			])
 		);
 	});

@@ -234,6 +234,29 @@ export const sessionOrchestrationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const sessionHubFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/workflows', label: 'Workflows' },
+	{ href: '/app/audio', label: 'Audio Lab' },
+	{ href: '/app/brain-health', label: 'Brain Health' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/group', label: 'Group' },
+	{ href: '/app/partners', label: 'Partners' },
+	{ href: '/app/messages', label: 'Messages' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/coherence', label: 'Global Coherence' },
+	{ href: '/app/recovery', label: 'Error Recovery' },
+	{ href: '/app/sync', label: 'Sync Center' },
+	{ href: '/app/notifications', label: 'Notifications' },
+	{ href: '/app/cloud', label: 'Cloud Suite' },
+	{ href: '/app/settings', label: 'Settings' },
+	{ href: '/app/profile', label: 'Profile' }
+];
+
 export const engagementFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/developer', label: 'Developer' },
 	{ href: '/app/enterprise', label: 'Enterprise' },

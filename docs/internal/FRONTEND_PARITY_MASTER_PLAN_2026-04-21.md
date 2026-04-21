@@ -729,6 +729,12 @@ Cross-wiring note:
   `/app/brain-health`, `/app/therapy`, `/app/analytics`, `/app/smart`,
   `/app/wellness`, `/app/sleep`, `/app/breathpacer`, `/app/sessions`,
   `/app/evs-dashboard`, and `/app/predictive`.
+- The session hub now shares a centralized manifest across `/app/sessions`,
+  `/app/workflows`, `/app/audio`, `/app/brain-health`, `/app/export`,
+  `/app/research`, `/app/reporting`, `/app/enterprise`, `/app/community`,
+  `/app/group`, `/app/partners`, `/app/messages`, `/app/research-collab`,
+  `/app/coherence`, `/app/recovery`, `/app/sync`, `/app/notifications`,
+  `/app/cloud`, `/app/settings`, and `/app/profile`.
 
 Wire-format note:
 

@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sessionHubFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let sessions = $state<Session[]>([]);
 	let loading = $state(true);
@@ -113,25 +114,9 @@
 			<h2>Sessions</h2>
 			<p class="subtitle">{sessions.length} sessions · {formatDuration(totalDuration())} total{avgEvs() != null ? ` · EVS avg ${(avgEvs() as number).toFixed(1)}` : ''}</p>
 			<div class="quick-links">
-				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
-				<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
-				<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
-				<a href="/app/export"><Button variant="secondary" size="sm">Export</Button></a>
-				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
-				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
-				<a href="/app/enterprise"><Button variant="ghost" size="sm">Enterprise</Button></a>
-				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
-				<a href="/app/group"><Button variant="ghost" size="sm">Group</Button></a>
-				<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
-				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
-				<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
-				<a href="/app/coherence"><Button variant="ghost" size="sm">Global Coherence</Button></a>
-				<a href="/app/recovery"><Button variant="ghost" size="sm">Error Recovery</Button></a>
-				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
-				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
-				<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
-				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
-				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
+				{#each sessionHubFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/sessions' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="header-actions">
