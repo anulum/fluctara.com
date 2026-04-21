@@ -182,7 +182,6 @@
 				<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
 				<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
 				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
-				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
 			</div>
 		</div>
 		<div class="time-range">

@@ -424,6 +424,9 @@ Fourth audit note:
 - `reporting` no longer carries a hardcoded Billing shortcut. That surface is
   also covered by the shared launcher families, so the one-off link was
   redundant rather than parity debt.
+- `analytics` no longer carries a hardcoded Billing shortcut. Billing is
+  already exposed through the shared launcher families, so the page-local link
+  was redundant rather than a missing surface.
 
 ### P1: Route Surface Audit
 
