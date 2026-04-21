@@ -453,6 +453,35 @@ need a careful mapping to `fluctara.com` before parity is considered stable:
 - voice control
 - collaboration / notification / sync infrastructure
 
+Collapse map:
+
+- AI coach / AI generator -> `/app/ai`, `/app/ai-gen`, `/app/smart`,
+  `/app/natural-language`, `/app/protocolgen`, `/app/personalization`,
+  `/app/wellness`
+- body atlas / somatic maps -> `/app/atlas`, `/app/chakra-system`,
+  `/app/biofeedback`, `/app/biometrics`, `/app/crossmodal`, `/app/cymatics`,
+  `/app/somatic`
+- multiperson session collaboration -> `/app/multiperson`, `/app/community`,
+  `/app/group`, `/app/messages`, `/app/notifications`
+- learning / education / research collaboration -> `/app/education`,
+  `/app/studies`, `/app/research`, `/app/research-collab`, `/app/discoveries`,
+  `/app/docs`
+- alerts and recovery flows -> `/app/alerts`, `/app/recovery`, `/app/monitor`,
+  `/app/spaceweather`, `/app/closedloop-dashboard`
+- workflow automation and presets -> `/app/workflows`, `/app/presets`,
+  `/app/protocols`, `/app/favorites`
+- voice control -> `/app/voice-commands`, `/app/voice`
+- collaboration / notification / sync infrastructure -> `/app/sync`,
+  `/app/cloud`, `/app/profile`, `/app/profile-transfer`, `/app/privacy`,
+  `/app/mobile-pwa`, `/app/tenant`, `/app/partners`, `/app/enterprise`
+
+Cleanup order after parity:
+
+- merge overlapping info surfaces
+- remove duplicate compatibility language from page titles and route names
+- keep the user-facing names as simple as possible without losing the
+  underlying feature coverage
+
 ## Notes For Future Agents
 
 - Treat this document as the source of truth for frontend parity planning.
