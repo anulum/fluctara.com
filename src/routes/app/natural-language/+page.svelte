@@ -11,12 +11,12 @@
 	import { onMount } from 'svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import { addToast } from '$lib/stores/toast.svelte';
-	import { knowledgeApi, intelligenceApi, naturalLanguageApi } from '$lib/api/endpoints';
-	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import { addToast } from '$lib/stores/toast.svelte';
+import { knowledgeApi, intelligenceApi, naturalLanguageApi } from '$lib/api/endpoints';
+import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -116,13 +116,9 @@
 			<h1>Natural Language Hub</h1>
 			<p class="lede">Translate plain language into session control, fetch knowledge, and score outcome effectiveness in one workspace.</p>
 			<div class="hero-links">
-				{#each intelligenceFamilyLinks as surface}
+				{#each intelligenceWorkflowFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 				{/each}
-				<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
-				<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
-				<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
-				<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

@@ -11,6 +11,7 @@ import {
 	experienceFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
+	intelligenceWorkflowFamilyLinks,
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
 	platformFamilyLinks,
@@ -95,6 +96,31 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
 				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
 				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' })
+			])
+		);
+	});
+
+	it('keeps intelligence workflow surfaces grouped', () => {
+		expect(intelligenceWorkflowFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/presets', label: 'Presets' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
 			])
 		);
 	});

@@ -13,10 +13,10 @@
 	import { intelligenceApi, advancedAiApi } from '$lib/api/endpoints';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { addToast } from '$lib/stores/toast.svelte';
-	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import { addToast } from '$lib/stores/toast.svelte';
+import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let recommendations = $state<Record<string, unknown>[]>([]);
 	let patterns = $state<Record<string, unknown> | null>(null);
@@ -66,18 +66,9 @@
 			<h1>Smart guidance</h1>
 			<p class="lede">This hub ties together intelligence, AI coach, and adaptive optimisation surfaces.</p>
 			<div class="quick-links">
-				{#each intelligenceFamilyLinks as station}
+				{#each intelligenceWorkflowFamilyLinks as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
-				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
-				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
-				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
-				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
-				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
-				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
-				<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
-				<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
-				<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

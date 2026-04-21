@@ -608,6 +608,18 @@ Seventeenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Eighteenth audit note:
+
+- `ai`, `ai-gen`, `natural-language`, `smart`, `protocolgen`, `protocols`,
+  `presets`, `therapy`, `biometrics`, `reporting`, `research`, `studies`,
+  `personalization`, `wellness`, `player`, `discoveries`, `favorites`, and
+  `docs` are already wired intelligence and workflow surfaces.
+- Those pages now share a centralized manifest so the AI, language, smart,
+  protocol, and workflow launchers stay aligned across the shared product
+  envelope.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

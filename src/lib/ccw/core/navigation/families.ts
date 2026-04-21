@@ -53,6 +53,27 @@ export const intelligenceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/wellness', label: 'Wellness AI' }
 ];
 
+export const intelligenceWorkflowFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/ai-gen', label: 'AI Generator' },
+	{ href: '/app/natural-language', label: 'Natural Language' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/protocolgen', label: 'Protocol Generator' },
+	{ href: '/app/protocols', label: 'Protocols' },
+	{ href: '/app/presets', label: 'Presets' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/wellness', label: 'Wellness AI' },
+	{ href: '/app/player', label: 'Player' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' },
+	{ href: '/app/docs', label: 'Docs' }
+];
+
 export const voiceForecastFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/voice', label: 'Voice AI' },
 	{ href: '/app/voice-commands', label: 'Voice Commands' },

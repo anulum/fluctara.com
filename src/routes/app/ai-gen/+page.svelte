@@ -13,11 +13,11 @@
 	import { advancedAiApi, protocolGenApi } from '$lib/api/endpoints';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
+import Button from '$lib/components/ui/Button.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -177,18 +177,9 @@
 					current biometric context.
 				</p>
 				<div class="hero-links">
-					{#each intelligenceFamilyLinks as station}
+					{#each intelligenceWorkflowFamilyLinks as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
-					<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
-					<a href="/app/presets"><Button variant="ghost" size="sm">Presets</Button></a>
-					<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
-					<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
-					<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
-					<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
-					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
-					<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
-					<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
 				</div>
 			</div>
 			<div class="hero-actions">
