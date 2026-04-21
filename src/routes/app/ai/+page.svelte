@@ -92,8 +92,6 @@
 		<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
 		<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
 		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
-		<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
-		<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 	</div>
 
 	{#if loading}
