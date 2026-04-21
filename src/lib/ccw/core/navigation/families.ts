@@ -220,6 +220,13 @@ export const platformFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' }
 ];
 
+export const developerFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/vibrana', label: 'VIBRANA' },
+	{ href: '/app/ssgf', label: 'SSGF' }
+];
+
 export const experienceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/audio', label: 'Audio Lab' },
 	{ href: '/app/av-studio', label: 'AV Studio' },

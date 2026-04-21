@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
 	platformFamilyLinks,
+	developerFamilyLinks,
 	researchFamilyLinks,
 	notificationFamilyLinks,
 	notificationActionFamilyLinks,
@@ -258,6 +259,17 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
 				expect.objectContaining({ href: '/app/community', label: 'Community' }),
 				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' })
+			])
+		);
+	});
+
+	it('keeps developer surfaces grouped', () => {
+		expect(developerFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/ssgf', label: 'SSGF' })
 			])
 		);
 	});

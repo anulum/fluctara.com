@@ -12,7 +12,10 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { enterpriseApi } from '$lib/api/endpoints';
-	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		platformFamilyLinks,
+		researchFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type EnterpriseStatus = {
 		phase: number;
@@ -58,16 +61,12 @@
 					Telehealth readiness, provider operations, and EHR-facing status from the enterprise service layer.
 				</p>
 				<div class="quick-links">
-					<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
-					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
-					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
-					<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
-					<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
-					<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
-					<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+					{#each researchFamilyLinks as surface}
+						<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>

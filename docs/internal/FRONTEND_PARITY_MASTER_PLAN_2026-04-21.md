@@ -699,6 +699,18 @@ Twentieth audit note:
 - The remaining work there is page-specific notification policy polish and
   delivery-rule refinement.
 
+### Twenty-seventh audit note:
+
+- `developer`, `enterprise`, and `partners` now rely on shared launcher
+  families for their page-local shortcut strips.
+- `developer` uses a dedicated developer family for `Clinical`, `WebXR`,
+  `VIBRANA`, and `SSGF`.
+- `enterprise` now pulls its research and reporting launchers from the shared
+  research family, while `partners` no longer carries a redundant
+  `Open Enterprise` shortcut.
+- The remaining work there is page-specific business and partner polish, not
+  route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

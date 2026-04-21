@@ -157,7 +157,6 @@
 					Register partner access, inspect rate limits, and configure outbound webhooks against the partner service layer.
 				</p>
 				<div class="quick-links">
-					<a href="/app/enterprise"><Button variant="secondary">Open Enterprise</Button></a>
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 					{/each}

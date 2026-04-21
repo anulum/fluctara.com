@@ -14,7 +14,10 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { developerApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
-	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		developerFamilyLinks,
+		platformFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type DeveloperCatalogue = {
 		total_endpoints: number;
@@ -143,13 +146,12 @@
 					Issue sandbox keys, review the contract-locked API catalogue, and inspect tier limits from the developer service layer.
 				</p>
 				<div class="quick-links">
-					<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
-					<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
-					<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
-					<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
+					{#each developerFamilyLinks as surface}
+						<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadPortal} loading={loading}>
