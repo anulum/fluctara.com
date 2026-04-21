@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 	researchFamilyLinks,
 	notificationFamilyLinks,
 	operationalFamilyLinks,
+	recoveryFamilyLinks,
 	profileFamilyLinks,
 	profileActionFamilyLinks,
 	personalisationFamilyLinks,
@@ -115,6 +116,17 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
 				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
 				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' })
+			])
+		);
+	});
+
+	it('keeps recovery shortcuts grouped', () => {
+		expect(recoveryFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
 			])
 		);
 	});

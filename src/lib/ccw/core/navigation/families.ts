@@ -69,6 +69,13 @@ export const operationalFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/devices', label: 'Devices' }
 ];
 
+export const recoveryFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/coherence', label: 'Global Coherence' },
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/docs', label: 'Docs' }
+];
+
 export const intelligenceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/ai', label: 'AI Coach' },
 	{ href: '/app/ai-gen', label: 'AI Generator' },

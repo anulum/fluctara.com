@@ -673,6 +673,15 @@ Twentieth audit note:
 - The remaining work there is any last page-specific polish in adjacent
   collaboration and session-management views.
 
+### Twenty-fourth audit note:
+
+- `recovery` now uses a dedicated recovery shortcut family for `coherence`,
+  `clinical`, `sessions`, and `docs`.
+- The recovery page no longer carries those launchers as hardcoded buttons in
+  the page body.
+- The remaining work there is page-specific recovery logic and any adjacent
+  operational polishing.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
