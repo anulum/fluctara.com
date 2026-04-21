@@ -378,6 +378,20 @@ Initial audit note:
 - The remaining work on this batch is depth and integration consistency, not
   route creation.
 
+Second audit note:
+
+- `cgp`, `temporal`, `vibrana`, `xr`, `scpn`, and `spaceweather` also have
+  real backend/runtime linkage and should be handled as deepen-and-integrate
+  surfaces.
+- `cgp` already links `cgpApi`, `cosmicApi`, `entrainmentApi`, and runtime
+  harmony helpers.
+- `temporal` already links to `temporalApi` plus direct API endpoints for
+  ingest/trend/cycles/correlate.
+- `vibrana` already links to `vibranaApi` and the audio controller.
+- `xr` already links to `webxrApi` and session/room creation.
+- `scpn` already links to `scpnApi` plus knowledge search and sync.
+- `spaceweather` already links to `spaceweatherApi` and live recommendations.
+
 ### P1: Route Surface Audit
 
 These routes are present but still need a route-by-route decision about
