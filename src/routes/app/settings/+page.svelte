@@ -170,7 +170,6 @@
 			<dl>
 				<dt>Current</dt><dd>{tier.current.charAt(0).toUpperCase() + tier.current.slice(1)}</dd>
 			</dl>
-			<a href="/app/billing" class="upgrade-link">Manage subscription</a>
 		</Card>
 
 		<Card>
@@ -277,13 +276,6 @@
 		font-size: 0.875rem;
 		width: 100%;
 		max-width: 280px;
-	}
-
-	.upgrade-link {
-		display: inline-block;
-		margin-top: 0.5rem;
-		font-size: 0.8125rem;
-		color: var(--accent-cyan);
 	}
 
 	.form-group {

@@ -416,6 +416,12 @@ Third audit note:
 - The remaining work on these launchers is page-specific polish and deeper
   runtime refinement, not route creation.
 
+Fourth audit note:
+
+- `settings` no longer carries a hardcoded "Manage subscription" link in the
+  tier card. Billing is already exposed through the shared settings/platform
+  launcher families, so that CTA was redundant rather than a missing surface.
+
 ### P1: Route Surface Audit
 
 These routes are present but still need a route-by-route decision about
