@@ -268,7 +268,7 @@
 				}
 			} else {
 				const portable = trimmed.startsWith('CCW_PROFILE_V1:') || trimmed.startsWith('CCW_PROFILE_V1_ENC:');
-				if (!portable) errors.push('Portable imports must use the CCW_PROFILE_V1 header');
+				if (!portable) errors.push('Portable imports must use the profile transfer header');
 				if (importFormat === 'encrypted' && !importPassword.trim()) {
 					errors.push('Encrypted imports require a password');
 				}

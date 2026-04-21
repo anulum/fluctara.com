@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Realtime Collaboration Types
 //
-// Wire-level contract for the multi-user session layer. The legacy CCW
+// Wire-level contract for the multi-user session layer. The legacy
 // `realtime-collaboration.js` state is the parity baseline; all field names
 // kept 1:1 so the existing server contract (and any already-deployed
 // BroadcastChannel consumers) continues to work.

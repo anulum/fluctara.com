@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Shared Coherence Field Computation
 //
-// Mirrors the legacy CCW `calculateSharedField` exactly so group-resonance
+// Mirrors the legacy `calculateSharedField` exactly so group-resonance
 // values stay comparable across the cutover. Pure function — no I/O, no
 // reactive state. Callers invoke it whenever a coherence frame lands.
 

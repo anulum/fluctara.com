@@ -110,7 +110,7 @@ const relatedSurfaces = [
 				<div class="panel">
 					<p class="eyebrow">Profile sections</p>
 					<h2>{profileSections.length}</h2>
-					<p>Backend profile sections returned by the CCW profile API.</p>
+					<p>Backend profile sections returned by the profile API.</p>
 				</div>
 			</Card>
 			<Card>

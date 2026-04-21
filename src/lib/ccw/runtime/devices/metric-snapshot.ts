@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — CCW Devices Metric Snapshot (pure)
+// Fluctara — Devices Metric Snapshot (pure)
 //
 // Reduce a raw biometric payload (from the devices WebSocket or
 // aggregated REST endpoints) into a patch describing which fields

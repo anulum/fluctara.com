@@ -5,7 +5,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — CCW Auth Entrypoint
+  Fluctara — Auth Entrypoint
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -25,12 +25,12 @@
 	const modeMeta = {
 		login: {
 			kicker: 'Operator return',
-			title: 'Access the CCW workspace',
+			title: 'Access the workspace',
 			copy: 'Resume active sessions, device monitoring, and specialist surfaces from a single operator-grade entrypoint.'
 		},
 		register: {
 			kicker: 'Operator onboarding',
-			title: 'Create your CCW access profile',
+			title: 'Create your access profile',
 			copy: 'Open a new operator account and step directly into the workspace, onboarding, and dedicated specialist routes.'
 		}
 	} as const;
@@ -38,7 +38,7 @@
 	const features = [
 		{
 			title: 'Operator workspace',
-			copy: 'Direct access to the rebuilt CCW shell instead of the old dashboard-first entry path.'
+			copy: 'Direct access to the rebuilt workspace shell instead of the old dashboard-first entry path.'
 		},
 		{
 			title: 'Specialist surfaces',
@@ -66,13 +66,13 @@
 <div class="auth-entrypoint" data-test="auth-entrypoint">
 	<section class="brand-panel" aria-labelledby="auth-brand-title">
 		<div class="brand-card">
-			<div class="brand-mark">CCW</div>
+			<div class="brand-mark">FL</div>
 			<p class="eyebrow">{modeMeta[mode].kicker}</p>
 			<h1 id="auth-brand-title">{modeMeta[mode].title}</h1>
 			<p class="lede">{modeMeta[mode].copy}</p>
 		</div>
 
-		<div class="feature-list" aria-label="CCW access capabilities">
+		<div class="feature-list" aria-label="workspace access capabilities">
 			{#each features as feature}
 				<article class="feature-card">
 					<strong>{feature.title}</strong>

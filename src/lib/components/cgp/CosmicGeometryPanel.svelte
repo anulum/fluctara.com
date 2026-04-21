@@ -5,7 +5,7 @@
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
   Fluctara — Cosmic Geometry Panel
-  Ported from CCW_STANDALONE/ccw_application/static/js/cosmic-geometry-panel.js
+  Ported from the legacy standalone cosmic-geometry-panel.js
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -321,7 +321,7 @@
 							<p><strong>Type:</strong> Supermassive Black Hole</p>
 							<p><strong>Ecliptic Position:</strong> {txt(ecliptic(galacticCenter).zodiac_sign)} {num(ecliptic(galacticCenter).degree_in_sign, 1)}°</p>
 							<p><strong>Distance:</strong> {intFmt(galacticCenter.distance_ly)} ly</p>
-							<p><strong>CCW Frequency:</strong> {num(galacticCenter.frequency_mapping, 3)} Hz</p>
+							<p><strong>Frequency:</strong> {num(galacticCenter.frequency_mapping, 3)} Hz</p>
 							{#if typeof galacticCenter.description === 'string'}
 								<p class="muted">{galacticCenter.description}</p>
 							{/if}
@@ -480,11 +480,11 @@
 					{/each}
 				</div>
 			{/if}
-			<p class="muted cg-note">Pulsar frequencies mapped to brainwave bands for CCW entrainment protocols.</p>
+			<p class="muted cg-note">Pulsar frequencies mapped to brainwave bands for entrainment protocols.</p>
 		</div>
 	{:else if currentView === 'frequencies'}
 		<div class="cg-view">
-			<h4 class="view-heading">CCW Frequency Mappings</h4>
+			<h4 class="view-heading">Frequency Mappings</h4>
 			{#if freqBands.length === 0}
 				<p class="muted">No frequency data available.</p>
 			{:else}

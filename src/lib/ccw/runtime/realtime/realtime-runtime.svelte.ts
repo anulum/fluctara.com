@@ -7,7 +7,7 @@
 // Fluctara — Realtime Collaboration Runtime (facade)
 //
 // Multi-user session state machine + presence + chat fan-out. Mirrors the
-// legacy CCW `CollaborationManager` surface so existing UI bindings map
+// legacy collaboration manager surface so existing UI bindings map
 // one-to-one. All heavy lifting lives in the submodules:
 //   ./types           wire contract + default settings
 //   ./id              participant / session / join-code helpers

@@ -335,7 +335,7 @@
 		<div class="header-row">
 			<div>
 				<h2>Device Hub</h2>
-				<p class="subtitle">CCW-style operator hub for adapters, bridge discovery, live streams, and calibration.</p>
+				<p class="subtitle">Operator hub for adapters, bridge discovery, live streams, and calibration.</p>
 				<div class="quick-links">
 					<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
 					<a href="/app/hardware"><Button variant="secondary" size="sm">Hardware</Button></a>
@@ -372,7 +372,7 @@
 					<div class="summary-card">
 						<span class="summary-label">Bridge Connected</span>
 						<strong class="summary-value">{bridgeConnectedCount()}</strong>
-						<span class="summary-note">CCW Phase 13/16 device bridge</span>
+						<span class="summary-note">Phase 13/16 device bridge</span>
 					</div>
 				</Card>
 				<Card padding="1rem">
@@ -600,7 +600,7 @@
 				<Card padding="1rem">
 					<div class="panel-header">
 						<h3>Runtime Adapter Catalog</h3>
-						<span class="panel-note">Thin adapter path kept alive while the CCW-first takeover continues.</span>
+						<span class="panel-note">Thin adapter path kept alive while the workspace transition continues.</span>
 					</div>
 					<div class="catalog-grid">
 						{#each devicesRuntime.catalog as value}

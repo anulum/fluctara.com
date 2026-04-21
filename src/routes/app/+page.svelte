@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — CCW Operator Workspace
+  Fluctara — Operator Workspace
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -145,14 +145,14 @@
 </script>
 
 <svelte:head>
-	<title>CCW Workspace — Fluctara</title>
+	<title>Workspace — Fluctara</title>
 </svelte:head>
 
 <div class="workspace-page" data-test="ccw-workspace-home">
 	<section class="hero">
 		<div class="hero-copy">
-			<p class="eyebrow">CCW Operator Surface</p>
-			<h1>CCW Operator Workspace</h1>
+			<p class="eyebrow">Operator Surface</p>
+			<h1>Operator Workspace</h1>
 			<p class="lede">
 				Run the entrainment core, open dedicated specialist pages, and coordinate device,
 				collaboration, research, and immersive runtimes from a single workspace.
@@ -224,7 +224,7 @@
 			<div class="section-head">
 				<div>
 					<p class="eyebrow">Dedicated pages</p>
-					<h2>CCW Specialist Surfaces</h2>
+					<h2>Specialist Surfaces</h2>
 				</div>
 				<p class="section-copy">These remain first-class surfaces instead of being collapsed into generic dashboard panels.</p>
 			</div>

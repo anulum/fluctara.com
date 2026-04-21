@@ -5,7 +5,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — CCW Workspace Command Deck
+  Fluctara — Workspace Command Deck
 -->
 <script lang="ts">
 	import { browser } from '$app/environment';
@@ -57,7 +57,7 @@
 	<div class="deck" role="dialog" aria-modal="true" aria-label="Command deck">
 		<div class="deck-head">
 			<div>
-				<p class="eyebrow">CCW navigation</p>
+				<p class="eyebrow">Workspace navigation</p>
 				<h2>Command Deck</h2>
 			</div>
 			<button type="button" class="close" onclick={closeDeck} aria-label="Close command deck">✕</button>
