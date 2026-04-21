@@ -17,6 +17,7 @@ import {
 	notificationFamilyLinks,
 	operationalFamilyLinks,
 	profileFamilyLinks,
+	personalisationFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks
@@ -157,6 +158,23 @@ describe('family navigation links', () => {
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
 				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' })
+			])
+		);
+	});
+
+	it('keeps personalisation surfaces grouped', () => {
+		expect(personalisationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' })
 			])
 		);
 	});

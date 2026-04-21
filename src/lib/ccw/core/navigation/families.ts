@@ -193,6 +193,28 @@ export const profileFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/favorites', label: 'Favorites' }
 ];
 
+export const personalisationFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/settings', label: 'Settings' },
+	{ href: '/app/billing', label: 'Billing' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/wellness', label: 'Wellness AI' },
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/monitor', label: 'Continuous Monitor' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },

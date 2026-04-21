@@ -535,6 +535,15 @@ Tenth audit note:
 - The remaining work there is isolated page-specific polish, not route
   creation.
 
+Eleventh audit note:
+
+- `personalization` and `reporting` are already wired account and insight
+  surfaces.
+- Those pages now share a centralized manifest so profile, settings,
+  wellness, research, study, and reporting launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -624,6 +633,12 @@ Cross-wiring note:
   `/app/temporal`, `/app/predictive`, `/app/monitor`, `/app/spaceweather`,
   `/app/multiperson`, `/app/recovery`, `/app/sessions`, `/app/community`,
   `/app/messages`, `/app/ssgf`, and `/app/scpn`.
+- The account/personalisation family now shares a centralized manifest across
+  `/app/profile`, `/app/settings`, `/app/billing`, `/app/smart`, `/app/ai`,
+  `/app/wellness`, `/app/analytics`, `/app/reporting`, `/app/research`,
+  `/app/studies`, `/app/sleep`, `/app/temporal`, `/app/predictive`,
+  `/app/spaceweather`, `/app/breathpacer`, `/app/monitor`, `/app/education`,
+  `/app/discoveries`, and `/app/favorites`.
 
 Wire-format note:
 
