@@ -492,6 +492,11 @@ Cross-wiring note:
 - The collaboration / sync / messaging family is similarly wired and should
   be cleaned up as a coherent product area rather than a set of isolated
   tabs.
+- The collaboration family already has real API/store wiring across
+  `/app/multiperson`, `/app/messages`, `/app/notifications`, `/app/sync`,
+  `/app/cloud`, `/app/profile`, `/app/profile-transfer`, and `/app/privacy`.
+  The remaining work is consolidation of naming and the navigation model, not
+  route creation.
 
 ## Notes For Future Agents
 
