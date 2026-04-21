@@ -474,6 +474,15 @@ Fourth audit note:
 - The remaining work there is naming, ownership, and navigation
   consolidation, not route creation.
 
+Fifth audit note:
+
+- `voice` and `voice-commands` are already wired command and voice-analysis
+  surfaces.
+- `voice` is the biomarker / twin / soundscape hub.
+- `voice-commands` is the command orchestration hub.
+- The remaining work there is naming and navigation consolidation, not route
+  creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
