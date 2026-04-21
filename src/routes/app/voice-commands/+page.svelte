@@ -20,12 +20,7 @@
 
 	type Entity = Record<string, unknown>;
 
-	const relatedSurfaces = [
-		...voiceForecastFamilyLinks,
-		{ href: '/app/player', label: 'Session Runtime' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
+	const relatedSurfaces = voiceForecastFamilyLinks;
 
 	let loading = $state(true);
 	let commandText = $state('start focus session');

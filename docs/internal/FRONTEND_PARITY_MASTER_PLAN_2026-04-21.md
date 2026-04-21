@@ -553,6 +553,15 @@ Twelfth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Thirteenth audit note:
+
+- `voice` and `voice-commands` are already wired command and voice-analysis
+  surfaces.
+- Those pages now share a centralized manifest so the command, wake-word, and
+  voice-analysis launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -653,6 +662,10 @@ Cross-wiring note:
   `/app/federated`, `/app/lazarus`, `/app/sessions`, `/app/community`,
   `/app/research-collab`, `/app/protocols`, `/app/protocolgen`,
   `/app/enterprise`, `/app/export`, and `/app/docs`.
+- The voice family now shares a centralized manifest across `/app/voice`,
+  `/app/voice-commands`, `/app/wellness`, `/app/predictive`, `/app/temporal`,
+  `/app/reporting`, `/app/sleep`, `/app/breathpacer`, `/app/monitor`, and
+  `/app/spaceweather`.
 
 Wire-format note:
 
