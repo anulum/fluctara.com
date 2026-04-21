@@ -191,8 +191,6 @@
 		</div>
 	</div>
 	<div class="header-actions">
-		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
 		<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
 		<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
 		<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>

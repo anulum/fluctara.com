@@ -433,6 +433,9 @@ Fourth audit note:
 - `docs` no longer carries a hardcoded Settings shortcut in the hero actions.
   Settings is already exposed through the shared docs hub launcher family, so
   the page-local link was redundant rather than a missing surface.
+- `analytics` no longer repeats `Profile` and `Settings` in its lower action
+  strip. Those actions already exist in the upper strip, so the duplicates were
+  visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
