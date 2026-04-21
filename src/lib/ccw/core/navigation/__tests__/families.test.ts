@@ -20,6 +20,7 @@ import {
 	personalisationFamilyLinks,
 	engagementFamilyLinks,
 	sessionOrchestrationFamilyLinks,
+	vibranaFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks
@@ -207,6 +208,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/community', label: 'Community' }),
 				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' })
+			])
+		);
+	});
+
+	it('keeps vibrana surfaces grouped', () => {
+		expect(vibranaFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/cosmic', label: 'Cosmic' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/player', label: 'Player' })
 			])
 		);
 	});

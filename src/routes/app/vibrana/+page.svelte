@@ -16,6 +16,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { vibranaFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let modes = $state<string[]>([]);
 	let patterns = $state<string[]>([]);
@@ -24,16 +25,7 @@
 	let geometry = $state<any>(null);
 	let loading = $state(true);
 	let generatingAudio = $state(false);
-	const relatedStations = [
-		{ href: '/app/cgp', label: 'Cosmogram' },
-		{ href: '/app/cosmic', label: 'Cosmic' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/xr', label: 'WebXR' },
-		{ href: '/app/player', label: 'Player' }
-	];
+	const relatedStations = vibranaFamilyLinks;
 
 	onMount(async () => {
 		try {

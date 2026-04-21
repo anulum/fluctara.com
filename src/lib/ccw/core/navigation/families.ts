@@ -243,6 +243,22 @@ export const engagementFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/sessions', label: 'Sessions' }
 ];
 
+export const vibranaFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/cgp', label: 'Cosmogram' },
+	{ href: '/app/cosmic', label: 'Cosmic' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal' },
+	{ href: '/app/fnirs', label: 'fNIRS' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/somatic', label: 'Somatic' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/player', label: 'Player' },
+	{ href: '/app/ssgf', label: 'SSGF' },
+	{ href: '/app/cymatics', label: 'Cymatics' },
+	{ href: '/app/developer', label: 'Developer' },
+	{ href: '/app/docs', label: 'Docs' },
+	{ href: '/app/gamification', label: 'Gamification' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },

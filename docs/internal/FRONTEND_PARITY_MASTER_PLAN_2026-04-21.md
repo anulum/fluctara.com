@@ -570,6 +570,15 @@ Fourteenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Fifteenth audit note:
+
+- `vibrana` is already a wired sacred-geometry and resonance surface.
+- That page now shares a centralized manifest so the cosmogram, cosmic,
+  cross-modal, body atlas, somatic, XR, player, SSGF, cymatics, developer,
+  docs, and gamification launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -678,6 +687,10 @@ Cross-wiring note:
   `/app/developer`, `/app/enterprise`, `/app/docs`, `/app/settings`,
   `/app/profile`, `/app/community`, `/app/research-collab`, and
   `/app/sessions`.
+- The vibrana family now shares a centralized manifest across `/app/cgp`,
+  `/app/cosmic`, `/app/crossmodal`, `/app/fnirs`, `/app/atlas`,
+  `/app/somatic`, `/app/xr`, `/app/player`, `/app/ssgf`, `/app/cymatics`,
+  `/app/developer`, `/app/docs`, and `/app/gamification`.
 
 Wire-format note:
 
