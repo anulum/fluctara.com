@@ -133,6 +133,28 @@ export const platformFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' }
 ];
 
+export const experienceFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/audio', label: 'Audio Lab' },
+	{ href: '/app/av-studio', label: 'AV Studio' },
+	{ href: '/app/cymatics', label: 'Cymatics' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/immersive', label: 'Immersive Audio' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	{ href: '/app/coherence', label: 'Global Coherence' },
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/monitor', label: 'Continuous Monitor' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/multiperson', label: 'Multiperson Session' },
+	{ href: '/app/recovery', label: 'Error Recovery' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/messages', label: 'Messages' },
+	{ href: '/app/ssgf', label: 'SSGF' },
+	{ href: '/app/scpn', label: 'SCPN' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },

@@ -22,15 +22,9 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	const relatedSurfaces = [
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-	] as const;
+	const relatedSurfaces = experienceFamilyLinks;
 
 	let sessions = $state<Record<string, unknown>[]>([]);
 	let circadian = $state<Record<string, unknown> | null>(null);

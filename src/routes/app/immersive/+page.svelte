@@ -17,6 +17,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let journeys = $state<Record<string, unknown>[]>([]);
 	let noiseTypes = $state<Record<string, unknown>[]>([]);
@@ -40,6 +41,7 @@
 	let generating = $state(false);
 	let computing = $state(false);
 	let multichannelBusy = $state(false);
+	const relatedStations = experienceFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -172,14 +174,9 @@
 	<h2>Immersive Audio</h2>
 	<p class="subtitle">3D spatial soundscapes, HRTF positioning, and therapeutic journeys</p>
 	<div class="top-actions">
-		<a href="/app/audio"><Button variant="secondary">Open Audio Lab</Button></a>
-		<a href="/app/av-studio"><Button variant="secondary">Open AV Studio</Button></a>
-		<a href="/app/cymatics"><Button variant="ghost">Open Cymatics</Button></a>
-		<a href="/app/xr"><Button variant="ghost">Open WebXR</Button></a>
-		<a href="/app/vibrana"><Button variant="ghost">Open VIBRANA</Button></a>
-		<a href="/app/crossmodal"><Button variant="ghost">Open Cross-Modal</Button></a>
-		<a href="/app/ssgf"><Button variant="ghost">Open SSGF</Button></a>
-		<a href="/app/scpn"><Button variant="ghost">Open SCPN</Button></a>
+		{#each relatedStations as station}
+			<a href={station.href}><Button variant="ghost" size="sm">Open {station.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if loading}

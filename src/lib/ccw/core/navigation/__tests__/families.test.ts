@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	collaborationFamilyLinks,
 	bodyMapFamilyLinks,
+	experienceFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
 	protocolPlanningFamilyLinks,
@@ -126,6 +127,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
 				expect.objectContaining({ href: '/app/community', label: 'Community' }),
 				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' })
+			])
+		);
+	});
+
+	it('keeps immersive experience surfaces grouped', () => {
+		expect(experienceFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/immersive', label: 'Immersive Audio' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' })
 			])
 		);
 	});

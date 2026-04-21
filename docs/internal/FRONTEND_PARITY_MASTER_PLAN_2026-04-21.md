@@ -526,6 +526,15 @@ Ninth audit note:
 - The remaining work there is page-specific polish and navigation symmetry,
   not route creation.
 
+Tenth audit note:
+
+- `xr`, `immersive`, `breathpacer`, `sleep`, and `coherence` are already
+  wired experience and ritual surfaces.
+- Those pages now share a centralized manifest so the immersive, breath,
+  sleep, and coherence launchers stay aligned.
+- The remaining work there is isolated page-specific polish, not route
+  creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -609,6 +618,12 @@ Cross-wiring note:
   `/app/billing`, `/app/enterprise`, `/app/partners`, `/app/community`,
   `/app/marketplace-browse`, `/app/developer`, `/app/tenant`, and
   `/app/mobile-pwa`.
+- The experience/ritual family now shares a centralized manifest across
+  `/app/audio`, `/app/av-studio`, `/app/cymatics`, `/app/xr`,
+  `/app/immersive`, `/app/breathpacer`, `/app/sleep`, `/app/coherence`,
+  `/app/temporal`, `/app/predictive`, `/app/monitor`, `/app/spaceweather`,
+  `/app/multiperson`, `/app/recovery`, `/app/sessions`, `/app/community`,
+  `/app/messages`, `/app/ssgf`, and `/app/scpn`.
 
 Wire-format note:
 

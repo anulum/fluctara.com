@@ -16,6 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let environments = $state<Record<string, unknown>[]>([]);
 	let visualisations = $state<Record<string, unknown>[]>([]);
@@ -23,16 +24,7 @@
 	let rooms = $state<Record<string, unknown>[]>([]);
 	let xrNodes = $state<any[]>([]);
 	let loading = $state(true);
-	const relatedStations = [
-		{ href: '/app/vibrana', label: 'VIBRANA' },
-		{ href: '/app/cgp', label: 'Cosmogram' },
-		{ href: '/app/cosmic', label: 'Cosmic' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/multiperson', label: 'Multiperson' },
-		{ href: '/app/federated', label: 'Federated' }
-	];
+	const relatedStations = experienceFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
