@@ -690,6 +690,15 @@ Twentieth audit note:
 - The remaining work there is page-specific cloud-suite polish and any
   account/sync refinement.
 
+### Twenty-sixth audit note:
+
+- `notifications` now uses a dedicated notification action family for the
+  `Message prefs`, `Alerts`, and `Sync` shortcuts in the metrics area.
+- The notifications page no longer carries those three links as hardcoded
+  action buttons.
+- The remaining work there is page-specific notification policy polish and
+  delivery-rule refinement.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

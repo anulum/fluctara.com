@@ -16,7 +16,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { notificationFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		notificationActionFamilyLinks,
+		notificationFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -998,9 +1001,9 @@
 			<div class="panel-head">
 				<h2>Inbox</h2>
 				<div class="inline-actions">
-					<a href="/app/messages"><Button variant="ghost" size="sm">Message prefs</Button></a>
-					<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
-					<a href="/app/sync"><Button variant="ghost" size="sm">Sync</Button></a>
+					{#each notificationActionFamilyLinks as surface}
+						<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 			{#if serverNotifications.length > 0}
