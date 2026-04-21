@@ -336,6 +336,74 @@ If work starts from this tracker, the safest order is:
 4. Wire cross-surface flows so backend, runtime, and UI share the same state.
 5. Only after that, normalize route names and retire compatibility aliases.
 
+## Priority Todo Queue
+
+This is the practical execution order. Future work should mark these items
+`DONE`, `IN_PROGRESS`, or `BLOCKED` here as implementation progresses.
+
+### P0: Cross-Wiring And Deepening
+
+These routes already exist and should be brought to a coherent backend/runtime
+state before more net-new shells are added:
+
+- `/app/player`
+- `/app/audio`
+- `/app/biofeedback`
+- `/app/closedloop-dashboard`
+- `/app/biometrics`
+- `/app/devices`
+- `/app/cgp`
+- `/app/temporal`
+- `/app/vibrana`
+- `/app/xr`
+- `/app/scpn`
+- `/app/spaceweather`
+- `/app/monitor`
+- `/app/cloud`
+- `/app/profile`
+- `/app/profile-transfer`
+- `/app/sync`
+- `/app/messages`
+- `/app/notifications`
+- `/app/brain-health`
+
+### P1: Route Surface Audit
+
+These routes are present but still need a route-by-route decision about
+whether to deepen, merge, or retire:
+
+- `/app/ai-gen`
+- `/app/alerts`
+- `/app/developer`
+- `/app/enterprise`
+- `/app/favorites`
+- `/app/hardware`
+- `/app/mobile-pwa`
+- `/app/natural-language`
+- `/app/partners`
+- `/app/privacy`
+- `/app/recovery`
+- `/app/research-collab`
+- `/app/smart`
+- `/app/studies`
+- `/app/tenant`
+- `/app/voice-commands`
+- `/app/workflows`
+
+### P2: Legacy-Only Feature Families
+
+These still come primarily from the CCW Standalone feature vocabulary and
+need a careful mapping to `fluctara.com` before parity is considered stable:
+
+- AI coach / AI generator
+- body atlas / somatic maps
+- multiperson session collaboration
+- learning / education / research collaboration
+- alerts and recovery flows
+- workflow automation and presets
+- voice control
+- collaboration / notification / sync infrastructure
+
 ## Notes For Future Agents
 
 - Treat this document as the source of truth for frontend parity planning.
