@@ -18,6 +18,7 @@ import {
 	operationalFamilyLinks,
 	profileFamilyLinks,
 	personalisationFamilyLinks,
+	sessionOrchestrationFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks
@@ -175,6 +176,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
 				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
 				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' })
+			])
+		);
+	});
+
+	it('keeps session orchestration surfaces grouped', () => {
+		expect(sessionOrchestrationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/presets', label: 'Presets' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group Session' }),
+				expect.objectContaining({ href: '/app/federated', label: 'Federated' }),
+				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' })
 			])
 		);
 	});

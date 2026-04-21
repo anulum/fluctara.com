@@ -18,6 +18,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
+	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import type { WsMessage } from '$lib/types/api';
 
 	type Tab = 'create' | 'join';
@@ -26,15 +27,7 @@
 	let chatText = $state('');
 	let ws: WsChannel | null = $state(null);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
-	const relatedStations = [
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/partners', label: 'Partners' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/enterprise', label: 'Enterprise' }
-	];
+	const relatedStations = sessionOrchestrationFamilyLinks;
 
 	function userId(): string {
 		return auth.user?.id ?? 'anonymous';

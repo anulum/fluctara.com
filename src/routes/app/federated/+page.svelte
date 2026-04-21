@@ -16,6 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import {
 		convergenceMetric,
 		fedAvg,
@@ -32,16 +33,7 @@
 	let result = $state<any>(null);
 	let pendingUpdates = $state<ClientUpdate[]>([]);
 	let previousPreview = $state<ConsensusWeights | null>(null);
-	const relatedStations = [
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/studies', label: 'Studies' }
-	] as const;
+	const relatedStations = sessionOrchestrationFamilyLinks;
 
 	onMount(async () => {
 		try {

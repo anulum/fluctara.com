@@ -17,6 +17,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { kuramoto } from '$lib/ccw/runtime/kuramoto/kuramoto-runtime.svelte';
 	import type { TargetId } from '$lib/ccw/runtime/kuramoto/types';
 
@@ -26,16 +27,7 @@
 	let loading = $state(true);
 	let serverPollHandle: ReturnType<typeof setInterval> | null = null;
 
-	const relatedStations = [
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/monitor', label: 'Monitor' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/voice', label: 'Voice AI' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/somatic', label: 'Somatic' }
-	];
+	const relatedStations = sessionOrchestrationFamilyLinks;
 
 	onMount(async () => {
 		try {

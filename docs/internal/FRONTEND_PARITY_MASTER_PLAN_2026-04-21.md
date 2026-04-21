@@ -544,6 +544,15 @@ Eleventh audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Twelfth audit note:
+
+- `onboarding`, `presets`, `group`, `federated`, and `lazarus` are already
+  wired session-orchestration surfaces.
+- Those pages now share a centralized manifest so onboarding, preset,
+  collaboration, federated, and synchronisation launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -639,6 +648,11 @@ Cross-wiring note:
   `/app/studies`, `/app/sleep`, `/app/temporal`, `/app/predictive`,
   `/app/spaceweather`, `/app/breathpacer`, `/app/monitor`, `/app/education`,
   `/app/discoveries`, and `/app/favorites`.
+- The session-orchestration family now shares a centralized manifest across
+  `/app/player`, `/app/presets`, `/app/onboarding`, `/app/group`,
+  `/app/federated`, `/app/lazarus`, `/app/sessions`, `/app/community`,
+  `/app/research-collab`, `/app/protocols`, `/app/protocolgen`,
+  `/app/enterprise`, `/app/export`, and `/app/docs`.
 
 Wire-format note:
 
