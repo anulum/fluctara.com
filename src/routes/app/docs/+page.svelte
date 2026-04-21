@@ -11,6 +11,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import { docsHubLinks } from '$lib/ccw/core/navigation/families';
 	import { workspaceModes } from '$lib/ccw/core/navigation/model';
 	import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 	import { searchItems } from '$lib/ccw/runtime/library-filter/filter';
@@ -18,34 +19,7 @@
 
 	let searchQuery = $state('');
 
-	const docsLinks = [
-		{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
-		{ href: '/app/profile-transfer', label: 'Profile Transfer', note: 'Selective export, validation, and import recovery' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
-		{ href: '/app/privacy', label: 'Privacy', note: 'Consent, audit, export, and anonymisation' },
-		{ href: '/app/voice-commands', label: 'Voice Commands', note: 'Command submission, wake detection, and intents' },
-		{ href: '/app/natural-language', label: 'Natural Language', note: 'NLP control, knowledge lookup, and effectiveness' },
-		{ href: '/app/cloud', label: 'Cloud Suite', note: 'Cloud sync, studies, consent, and compliance' },
-		{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
-		{ href: '/app/tenant', label: 'Tenant Console', note: 'White-label tenant management' },
-		{ href: '/app/atlas', label: 'Body Atlas', note: 'Chakras, meridians, and acupoints' },
-		{ href: '/app/clinical', label: 'Clinical', note: 'Compliance, outcomes, and FHIR export' },
-		{ href: '/app/somatic', label: 'Somatic', note: 'Haptic control and body routing' },
-		{ href: '/app/alerts', label: 'Alerts', note: 'Warnings and runtime signals' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer', note: 'Resonance tuning and coherence' },
-		{ href: '/app/monitor', label: 'Continuous Monitor', note: 'Baseline-aware biometrics monitoring' },
-		{ href: '/app/favorites', label: 'Favorites', note: 'Persistent launcher bookmarks' },
-		{ href: '/app/protocols', label: 'Protocols', note: 'Protocol library and launch pad' },
-		{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
-		{ href: '/app/research', label: 'Research', note: 'Studies and templates' },
-		{ href: '/app/devices', label: 'Devices', note: 'Hardware and signal routing' },
-		{ href: '/app/biometrics', label: 'Biometrics', note: 'Live metrics and alerts' },
-		{ href: '/app/developer', label: 'Developer', note: 'API catalogue and tier limits' },
-		{ href: '/app/gamification', label: 'Gamification', note: 'XP, achievements, and skill trees' },
-		{ href: '/app/xr', label: 'WebXR', note: 'Immersive environments and rooms' },
-		{ href: '/app/vibrana', label: 'VIBRANA', note: 'Sacred geometry resonance' },
-		{ href: '/app/ssgf', label: 'SSGF', note: 'Coupled oscillator simulation' }
-	];
+	const docsLinks = docsHubLinks;
 
 	type UnifiedEntry = LibraryItem & { href: string; group: 'mode' | 'shortcut' | 'docs' };
 

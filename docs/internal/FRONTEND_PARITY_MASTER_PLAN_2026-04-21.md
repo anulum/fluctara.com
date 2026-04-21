@@ -579,6 +579,17 @@ Fifteenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Sixteenth audit note:
+
+- `docs` is already a wired module-map and launcher surface.
+- That page now shares a centralized manifest so the settings, profile
+  transfer, mobile app, privacy, voice commands, natural language, cloud,
+  onboarding, tenant, body atlas, clinical, somatic, alerts, breath pacer,
+  monitor, favourites, protocols, player, research, devices, biometrics,
+  developer, gamification, XR, VIBRANA, and SSGF launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -691,6 +702,14 @@ Cross-wiring note:
   `/app/cosmic`, `/app/crossmodal`, `/app/fnirs`, `/app/atlas`,
   `/app/somatic`, `/app/xr`, `/app/player`, `/app/ssgf`, `/app/cymatics`,
   `/app/developer`, `/app/docs`, and `/app/gamification`.
+- The docs family now shares a centralized manifest across `/app/settings`,
+  `/app/profile-transfer`, `/app/mobile-pwa`, `/app/privacy`,
+  `/app/voice-commands`, `/app/natural-language`, `/app/cloud`,
+  `/app/onboarding`, `/app/tenant`, `/app/atlas`, `/app/clinical`,
+  `/app/somatic`, `/app/alerts`, `/app/breathpacer`, `/app/monitor`,
+  `/app/favorites`, `/app/protocols`, `/app/player`, `/app/research`,
+  `/app/devices`, `/app/biometrics`, `/app/developer`, `/app/gamification`,
+  `/app/xr`, `/app/vibrana`, and `/app/ssgf`.
 
 Wire-format note:
 

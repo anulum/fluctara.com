@@ -10,6 +10,8 @@ import type { WorkspaceLink } from './model';
 
 export type FamilyLink = Pick<WorkspaceLink, 'href' | 'label'>;
 
+export type DocsHubLink = FamilyLink & { note: string };
+
 export const collaborationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/community', label: 'Community' },
 	{ href: '/app/messages', label: 'Messages' },
@@ -257,6 +259,35 @@ export const vibranaFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/developer', label: 'Developer' },
 	{ href: '/app/docs', label: 'Docs' },
 	{ href: '/app/gamification', label: 'Gamification' }
+];
+
+export const docsHubLinks: readonly DocsHubLink[] = [
+	{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
+	{ href: '/app/profile-transfer', label: 'Profile Transfer', note: 'Selective export, validation, and import recovery' },
+	{ href: '/app/mobile-pwa', label: 'Mobile App', note: 'Installable shell and device registration' },
+	{ href: '/app/privacy', label: 'Privacy', note: 'Consent, audit, export, and anonymisation' },
+	{ href: '/app/voice-commands', label: 'Voice Commands', note: 'Command submission, wake detection, and intents' },
+	{ href: '/app/natural-language', label: 'Natural Language', note: 'NLP control, knowledge lookup, and effectiveness' },
+	{ href: '/app/cloud', label: 'Cloud Suite', note: 'Cloud sync, studies, consent, and compliance' },
+	{ href: '/app/onboarding', label: 'Onboarding', note: 'Initial setup and safety screening' },
+	{ href: '/app/tenant', label: 'Tenant Console', note: 'White-label tenant management' },
+	{ href: '/app/atlas', label: 'Body Atlas', note: 'Chakras, meridians, and acupoints' },
+	{ href: '/app/clinical', label: 'Clinical', note: 'Compliance, outcomes, and FHIR export' },
+	{ href: '/app/somatic', label: 'Somatic', note: 'Haptic control and body routing' },
+	{ href: '/app/alerts', label: 'Alerts', note: 'Warnings and runtime signals' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer', note: 'Resonance tuning and coherence' },
+	{ href: '/app/monitor', label: 'Continuous Monitor', note: 'Baseline-aware biometrics monitoring' },
+	{ href: '/app/favorites', label: 'Favorites', note: 'Persistent launcher bookmarks' },
+	{ href: '/app/protocols', label: 'Protocols', note: 'Protocol library and launch pad' },
+	{ href: '/app/player', label: 'Player', note: 'Runtime session controls' },
+	{ href: '/app/research', label: 'Research', note: 'Studies and templates' },
+	{ href: '/app/devices', label: 'Devices', note: 'Hardware and signal routing' },
+	{ href: '/app/biometrics', label: 'Biometrics', note: 'Live metrics and alerts' },
+	{ href: '/app/developer', label: 'Developer', note: 'API catalogue and tier limits' },
+	{ href: '/app/gamification', label: 'Gamification', note: 'XP, achievements, and skill trees' },
+	{ href: '/app/xr', label: 'WebXR', note: 'Immersive environments and rooms' },
+	{ href: '/app/vibrana', label: 'VIBRANA', note: 'Sacred geometry resonance' },
+	{ href: '/app/ssgf', label: 'SSGF', note: 'Coupled oscillator simulation' }
 ];
 
 export const privacyFamilyLinks: readonly FamilyLink[] = [

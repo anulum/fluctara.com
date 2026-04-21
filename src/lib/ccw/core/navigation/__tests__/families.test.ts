@@ -21,6 +21,7 @@ import {
 	engagementFamilyLinks,
 	sessionOrchestrationFamilyLinks,
 	vibranaFamilyLinks,
+	docsHubLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks
@@ -223,6 +224,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' }),
 				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
 				expect.objectContaining({ href: '/app/player', label: 'Player' })
+			])
+		);
+	});
+
+	it('keeps docs hub surfaces grouped', () => {
+		expect(docsHubLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
 			])
 		);
 	});
