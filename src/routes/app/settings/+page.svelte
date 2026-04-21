@@ -23,6 +23,7 @@
 	import { tier } from '$lib/stores/tier.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { profileApi, privacyApi, syncApi, authApi } from '$lib/api/endpoints';
+	import { settingsFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let displayName = $state('');
 	let profileLoading = $state(false);
@@ -119,38 +120,19 @@
 		<div>
 			<h2>Settings</h2>
 			<div class="quick-links">
-				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-				<a href="/app/profile-transfer"><Button variant="ghost" size="sm">Profile Transfer</Button></a>
-				<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
-				<a href="/app/reporting"><Button variant="ghost" size="sm">Reports</Button></a>
-				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
-				<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
-				<a href="/app/mobile-pwa"><Button variant="ghost" size="sm">Mobile App</Button></a>
-				<a href="/app/sync"><Button variant="ghost" size="sm">Sync Center</Button></a>
-				<a href="/app/notifications"><Button variant="ghost" size="sm">Notification Center</Button></a>
-				<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
-				<a href="/app/privacy"><Button variant="ghost" size="sm">Privacy</Button></a>
-				<a href="/app/onboarding"><Button variant="ghost" size="sm">Onboarding</Button></a>
-				<a href="/app/tenant"><Button variant="ghost" size="sm">Tenant Console</Button></a>
-				<a href="/app/messages"><Button variant="ghost" size="sm">Messages</Button></a>
-				<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
-				<a href="/app/group"><Button variant="ghost" size="sm">Group Session</Button></a>
-				<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
-				<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
+				{#each settingsFamilyLinks as station, index}
+					<a href={station.href}>
+						<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+					</a>
+				{/each}
 			</div>
 		</div>
 		<div class="header-actions">
-			<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-			<a href="/app/profile-transfer"><Button variant="secondary" size="sm">Profile Transfer</Button></a>
-			<a href="/app/analytics"><Button variant="secondary" size="sm">Analytics</Button></a>
-			<a href="/app/billing"><Button variant="secondary" size="sm">Billing</Button></a>
-			<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
-			<a href="/app/mobile-pwa"><Button variant="secondary" size="sm">Mobile App</Button></a>
-			<a href="/app/messages"><Button variant="secondary" size="sm">Messages</Button></a>
-			<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
-			<a href="/app/notifications"><Button variant="secondary" size="sm">Notifications</Button></a>
-			<a href="/app/cloud"><Button variant="secondary" size="sm">Cloud Suite</Button></a>
-			<a href="/app/privacy"><Button variant="secondary" size="sm">Privacy</Button></a>
+			{#each settingsFamilyLinks as station, index}
+				<a href={station.href}>
+					<Button variant={index < 3 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+				</a>
+			{/each}
 		</div>
 	</div>
 

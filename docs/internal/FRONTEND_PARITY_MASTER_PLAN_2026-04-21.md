@@ -620,6 +620,16 @@ Eighteenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Nineteenth audit note:
+
+- `settings` is already a wired account and configuration surface.
+- That page now shares a centralized manifest so profile, profile transfer,
+  analytics, reporting, personalisation, smart, mobile app, sync, notifications,
+  cloud, privacy, onboarding, tenant, messages, community, group, sessions,
+  export, and billing launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

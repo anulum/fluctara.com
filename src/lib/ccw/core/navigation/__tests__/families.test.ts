@@ -29,6 +29,7 @@ import {
 	healthInsightFamilyLinks,
 	sessionHubFamilyLinks,
 	profileTransferFamilyLinks,
+	settingsFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks,
 	cosmicGeometryFamilyLinks
@@ -230,6 +231,31 @@ describe('family navigation links', () => {
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
 				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' })
+			])
+		);
+	});
+
+	it('keeps settings surfaces grouped', () => {
+		expect(settingsFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reports' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notification Center' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' }),
+				expect.objectContaining({ href: '/app/tenant', label: 'Tenant Console' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group Session' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/export', label: 'Export' }),
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' })
 			])
 		);
 	});

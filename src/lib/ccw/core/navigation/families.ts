@@ -419,6 +419,28 @@ export const profileTransferFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const settingsFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/reporting', label: 'Reports' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/mobile-pwa', label: 'Mobile App' },
+	{ href: '/app/sync', label: 'Sync Center' },
+	{ href: '/app/notifications', label: 'Notification Center' },
+	{ href: '/app/cloud', label: 'Cloud Suite' },
+	{ href: '/app/privacy', label: 'Privacy' },
+	{ href: '/app/onboarding', label: 'Onboarding' },
+	{ href: '/app/tenant', label: 'Tenant Console' },
+	{ href: '/app/messages', label: 'Messages' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/group', label: 'Group Session' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/billing', label: 'Billing' }
+];
+
 export const cloudFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/sync', label: 'Sync Center' },
 	{ href: '/app/studies', label: 'Studies' },
