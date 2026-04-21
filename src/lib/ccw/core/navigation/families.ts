@@ -25,6 +25,22 @@ export const collaborationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/onboarding', label: 'Onboarding' }
 ];
 
+export const collaborationMessagingFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/messages', label: 'Messages' },
+	{ href: '/app/notifications', label: 'Notifications' },
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/group', label: 'Group Session' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/sync', label: 'Sync Center' },
+	{ href: '/app/cloud', label: 'Cloud Suite' },
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/privacy', label: 'Privacy' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/partners', label: 'Partners' }
+];
+
 export const operationalFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/alerts', label: 'Alerts' },
 	{ href: '/app/monitor', label: 'Continuous Monitor' },

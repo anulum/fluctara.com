@@ -642,6 +642,18 @@ Twentieth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+### Twenty-first audit note:
+
+- `messages`, `notifications`, `alerts`, `sync`, `cloud`, `profile`,
+  `privacy`, `enterprise`, `partners`, `community`, `group`,
+  `research-collab`, and `sessions` now share a single collaboration and
+  messaging manifest.
+- The messages page no longer carries an ad hoc alert shortcut; its header and
+  related shortcuts now flow through the shared manifest, while the
+  notification preference controls remain in the page body.
+- The remaining work there is page-specific polish and any last local-list
+  cleanup in adjacent collaboration surfaces.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

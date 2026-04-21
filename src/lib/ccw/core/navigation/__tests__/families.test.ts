@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	collaborationFamilyLinks,
+	collaborationMessagingFamilyLinks,
 	bodyMapFamilyLinks,
 	experienceFamilyLinks,
 	cloudFamilyLinks,
@@ -43,6 +44,22 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
 				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
 				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
+			])
+		);
+	});
+
+	it('keeps collaboration messaging surfaces grouped', () => {
+		expect(collaborationMessagingFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' })
 			])
 		);
 	});

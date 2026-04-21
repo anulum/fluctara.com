@@ -17,7 +17,10 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { collaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		collaborationMessagingFamilyLinks,
+		notificationFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -355,10 +358,9 @@
 			</Button>
 		</div>
 		<div class="header-actions">
-			{#each collaborationFamilyLinks as surface}
+			{#each collaborationMessagingFamilyLinks as surface}
 				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 			{/each}
-			<a href="/app/alerts"><Button variant="secondary" size="sm">Alerts</Button></a>
 		</div>
 
 		{#if loading}
@@ -517,6 +519,13 @@
 									{/each}
 								</div>
 							{/if}
+							<div class="action-row">
+								{#each notificationFamilyLinks as surface}
+									<a href={surface.href}>
+										<Button variant="secondary" size="sm">{surface.label}</Button>
+									</a>
+								{/each}
+							</div>
 							<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 								<a href="/app/notifications"><Button variant="ghost" size="sm">Open notification center</Button></a>
 								<a href="/app/alerts"><Button variant="ghost" size="sm">Open alerts</Button></a>
