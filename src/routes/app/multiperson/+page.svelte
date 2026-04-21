@@ -14,7 +14,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { multipersonApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
-	import { collaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { socialCollaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type MultipersonStatus = {
 		status: string;
@@ -241,10 +241,9 @@
 				</p>
 				<div class="quick-links">
 					<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
-					{#each collaborationFamilyLinks as station}
+					{#each socialCollaborationFamilyLinks as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
-					<a href="/app/coherence"><Button variant="ghost" size="sm">Global Coherence</Button></a>
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>

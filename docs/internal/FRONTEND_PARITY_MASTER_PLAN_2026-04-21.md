@@ -663,6 +663,16 @@ Twentieth audit note:
 - The remaining work there is page-specific polish and any last adjacent
   account-surface consolidation.
 
+### Twenty-third audit note:
+
+- `community`, `group`, `multiperson`, `messages`, `sessions`, `sync`,
+  `cloud`, `profile`, `privacy`, and `research-collab` now share a common
+  social collaboration manifest.
+- `community` and `multiperson` no longer carry separate one-off launcher
+  strips; their navigation flows through the shared family.
+- The remaining work there is any last page-specific polish in adjacent
+  collaboration and session-management views.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

@@ -5,10 +5,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Family Navigation Tests
 import { describe, expect, it } from 'vitest';
-import {
-	collaborationFamilyLinks,
-	collaborationMessagingFamilyLinks,
-	bodyMapFamilyLinks,
+	import {
+		collaborationFamilyLinks,
+		collaborationMessagingFamilyLinks,
+		socialCollaborationFamilyLinks,
+		bodyMapFamilyLinks,
 	experienceFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
@@ -45,6 +46,23 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
 				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
 				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
+			])
+		);
+	});
+
+	it('keeps social collaboration surfaces grouped', () => {
+		expect(socialCollaborationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group Session' }),
+				expect.objectContaining({ href: '/app/multiperson', label: 'Multiperson Session' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' })
 			])
 		);
 	});

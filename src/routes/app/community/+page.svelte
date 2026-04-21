@@ -17,7 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { socialCollaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let protocols = $state<Record<string, unknown>[]>([]);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
@@ -30,7 +30,7 @@
 	let kbSearchResults = $state<Record<string, unknown>[] | null>(null);
 	let kbSearching = $state(false);
 	let selectedEntry = $state<Record<string, unknown> | null>(null);
-	const relatedStations = platformFamilyLinks;
+	const relatedStations = socialCollaborationFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
