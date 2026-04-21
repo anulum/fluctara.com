@@ -453,6 +453,16 @@ Second audit note:
 - `voice-commands` is a real command orchestration page.
 - `workflows` is a fully-fledged session orchestration page, not a placeholder.
 
+Third audit note:
+
+- `community`, `group`, `enterprise`, `partners`, and `federated` are also
+  already wired product surfaces.
+- They sit in the same collaboration / business / sync envelope as
+  `multiperson`, `messages`, `notifications`, `cloud`, `profile`, and
+  `privacy`.
+- The remaining work there is vocabulary and navigation consolidation, not
+  route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
