@@ -18,6 +18,7 @@ import {
 	operationalFamilyLinks,
 	profileFamilyLinks,
 	personalisationFamilyLinks,
+	engagementFamilyLinks,
 	sessionOrchestrationFamilyLinks,
 	profileTransferFamilyLinks,
 	voiceForecastFamilyLinks,
@@ -191,6 +192,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' }),
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
 				expect.objectContaining({ href: '/app/community', label: 'Community' })
+			])
+		);
+	});
+
+	it('keeps engagement surfaces grouped', () => {
+		expect(engagementFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/developer', label: 'Developer' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' })
 			])
 		);
 	});

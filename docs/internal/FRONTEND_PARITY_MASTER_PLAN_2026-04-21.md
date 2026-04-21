@@ -562,6 +562,14 @@ Thirteenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Fourteenth audit note:
+
+- `gamification` is already a wired engagement and progress surface.
+- That page now shares a centralized manifest so the developer, enterprise,
+  settings, profile, community, research, and session launchers stay aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -666,6 +674,10 @@ Cross-wiring note:
   `/app/voice-commands`, `/app/wellness`, `/app/predictive`, `/app/temporal`,
   `/app/reporting`, `/app/sleep`, `/app/breathpacer`, `/app/monitor`, and
   `/app/spaceweather`.
+- The engagement family now shares a centralized manifest across
+  `/app/developer`, `/app/enterprise`, `/app/docs`, `/app/settings`,
+  `/app/profile`, `/app/community`, `/app/research-collab`, and
+  `/app/sessions`.
 
 Wire-format note:
 

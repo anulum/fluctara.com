@@ -232,6 +232,17 @@ export const sessionOrchestrationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const engagementFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/developer', label: 'Developer' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/docs', label: 'Docs' },
+	{ href: '/app/settings', label: 'Settings' },
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/sessions', label: 'Sessions' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
