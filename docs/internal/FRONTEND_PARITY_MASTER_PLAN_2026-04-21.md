@@ -630,6 +630,18 @@ Nineteenth audit note:
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 
+Twentieth audit note:
+
+- `alerts`, `monitor`, and `spaceweather` are already wired response-control
+  surfaces.
+- Those pages now share a centralized manifest so alerts, notifications,
+  messages, monitor, recovery, space weather, clinical, CGM, closed-loop,
+  breath pacer, sleep, temporal, coherence, predictive, body atlas,
+  personalisation, learning, discoveries, and favourites launchers stay
+  aligned.
+- The remaining work there is page-specific polish and deeper runtime
+  refinement, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and

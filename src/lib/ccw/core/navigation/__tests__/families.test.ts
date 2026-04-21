@@ -30,6 +30,7 @@ import {
 	sessionHubFamilyLinks,
 	profileTransferFamilyLinks,
 	settingsFamilyLinks,
+	responseControlFamilyLinks,
 	voiceForecastFamilyLinks,
 	syncFamilyLinks,
 	cosmicGeometryFamilyLinks
@@ -256,6 +257,32 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
 				expect.objectContaining({ href: '/app/export', label: 'Export' }),
 				expect.objectContaining({ href: '/app/billing', label: 'Billing' })
+			])
+		);
+	});
+
+	it('keeps response control surfaces grouped', () => {
+		expect(responseControlFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
 			])
 		);
 	});

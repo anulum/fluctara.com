@@ -22,7 +22,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
-	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { responseControlFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let loading = $state(true);
 	let current = $state<Record<string, unknown> | null>(null);
@@ -98,23 +98,13 @@
 			<h1>Alerts and warnings</h1>
 			<p class="lede">Space-weather signals and device runtime alerts are now surfaced together.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				{#each operationalFamilyLinks as surface}
+				{#each responseControlFamilyLinks as surface}
 					<a href={surface.href}><Button variant="secondary">{surface.label}</Button></a>
 				{/each}
-				<a href="/app/clinical"><Button variant="secondary">Clinical</Button></a>
-				<a href="/app/cgm"><Button variant="secondary">CGM</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">
 			<Button variant="primary" onclick={evaluateAlerts}>Evaluate alerts</Button>
-			<a href="/app/notifications"><Button variant="secondary">Open notifications</Button></a>
-			<a href="/app/messages"><Button variant="secondary">Open messages</Button></a>
-			<a href="/app/monitor"><Button variant="secondary">Open monitor</Button></a>
-			<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>
-			<a href="/app/atlas"><Button variant="secondary">Open body atlas</Button></a>
-			<a href="/app/somatic"><Button variant="secondary">Open somatic</Button></a>
-			<a href="/app/closedloop-dashboard"><Button variant="secondary">Open closed-loop</Button></a>
-			<a href="/app/recovery"><Button variant="secondary">Open recovery</Button></a>
 		</div>
 	</section>
 

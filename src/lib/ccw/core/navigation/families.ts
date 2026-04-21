@@ -441,6 +441,28 @@ export const settingsFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/billing', label: 'Billing' }
 ];
 
+export const responseControlFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/notifications', label: 'Notifications' },
+	{ href: '/app/messages', label: 'Messages' },
+	{ href: '/app/monitor', label: 'Monitor' },
+	{ href: '/app/recovery', label: 'Error Recovery' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/cgm', label: 'CGM' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/coherence', label: 'Global Coherence' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
+];
+
 export const cloudFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/sync', label: 'Sync Center' },
 	{ href: '/app/studies', label: 'Studies' },
