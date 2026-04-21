@@ -125,7 +125,6 @@
 		{/each}
 		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
 		<a href="/app/settings"><Button variant="ghost">Open Settings</Button></a>
-		<a href="/app/billing"><Button variant="ghost">Open Billing</Button></a>
 	</div>
 	<div class="top-actions">
 	</div>

@@ -421,6 +421,9 @@ Fourth audit note:
 - `settings` no longer carries a hardcoded "Manage subscription" link in the
   tier card. Billing is already exposed through the shared settings/platform
   launcher families, so that CTA was redundant rather than a missing surface.
+- `reporting` no longer carries a hardcoded Billing shortcut. That surface is
+  also covered by the shared launcher families, so the one-off link was
+  redundant rather than parity debt.
 
 ### P1: Route Surface Audit
 
