@@ -103,8 +103,6 @@
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 		{/each}
-		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
-		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
 	</div>
 
 	{#if loading}

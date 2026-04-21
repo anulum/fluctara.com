@@ -439,6 +439,9 @@ Fourth audit note:
 - `ai` no longer repeats `Profile` and `Settings` in its header actions. Those
   surfaces already exist in the shared launcher families, so the duplicates
   were visual noise rather than parity debt.
+- `marketplace-browse` no longer repeats `Settings` and `Profile` in its header
+  actions. Those surfaces already exist in the shared platform family, so the
+  duplicates were visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
