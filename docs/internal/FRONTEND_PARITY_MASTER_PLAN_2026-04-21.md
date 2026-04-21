@@ -725,6 +725,10 @@ Cross-wiring note:
   `/app/clinical`, `/app/devices`, `/app/hardware`, `/app/biometrics`,
   `/app/cgm`, `/app/calibration`, `/app/monitor`, `/app/alerts`,
   `/app/evs-dashboard`, `/app/closedloop-dashboard`, and `/app/biofeedback`.
+- The health insight family now shares a centralized manifest across
+  `/app/brain-health`, `/app/therapy`, `/app/analytics`, `/app/smart`,
+  `/app/wellness`, `/app/sleep`, `/app/breathpacer`, `/app/sessions`,
+  `/app/evs-dashboard`, and `/app/predictive`.
 
 Wire-format note:
 

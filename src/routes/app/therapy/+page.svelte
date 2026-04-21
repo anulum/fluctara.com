@@ -18,6 +18,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { healthInsightFamilyLinks, monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	// Core state
 	let frameworks = $state<Record<string, unknown>[]>([]);
@@ -297,21 +298,22 @@
 			<h2>Therapy</h2>
 			<p class="subtitle">CBT / ACT / DBT exercise library, outcome tracking, and AI-guided sessions</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/biometrics"><Button variant="primary" size="sm">Biometrics</Button></a>
-				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-				<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep</Button></a>
-				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				{#each monitoringFamilyLinks as surface}
+					{#if surface.href === '/app/biometrics' || surface.href === '/app/biofeedback' || surface.href === '/app/monitor' || surface.href === '/app/cgm'}
+						<a href={surface.href}><Button variant={surface.href === '/app/biometrics' ? 'primary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					{/if}
+				{/each}
 			</div>
 		</div>
 	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+		{#each healthInsightFamilyLinks as surface}
+			{#if surface.href === '/app/therapy' || surface.href === '/app/sleep' || surface.href === '/app/breathpacer' || surface.href === '/app/wellness'}
+				<a href={surface.href}><Button variant={surface.href === '/app/therapy' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+			{/if}
+		{/each}
 		<a href="/app/education"><Button variant="secondary" size="sm">Learn</Button></a>
 		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
-		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
-		<a href="/app/breathpacer"><Button variant="ghost" size="sm">Breath Pacer</Button></a>
-		<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-		<a href="/app/wellness"><Button variant="ghost" size="sm">Wellness AI</Button></a>
 	</div>
 
 	<!-- Tabs -->

@@ -314,6 +314,19 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
 ];
 
+export const healthInsightFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/brain-health', label: 'Brain Health' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/wellness', label: 'Wellness AI' },
+	{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+	{ href: '/app/predictive', label: 'Predictive Health' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
