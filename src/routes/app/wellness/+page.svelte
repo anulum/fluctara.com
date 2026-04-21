@@ -12,6 +12,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { wellnessApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -24,16 +25,7 @@
 	let risks = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown>[] | null>(null);
 	let loading = $state(true);
-	const relatedStations = [
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/monitor', label: 'Continuous Monitor' }
-	];
+	const relatedStations = voiceForecastFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;

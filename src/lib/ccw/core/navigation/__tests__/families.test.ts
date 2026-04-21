@@ -8,10 +8,12 @@ import { describe, expect, it } from 'vitest';
 import {
 	collaborationFamilyLinks,
 	cloudFamilyLinks,
+	intelligenceFamilyLinks,
 	notificationFamilyLinks,
 	operationalFamilyLinks,
 	profileFamilyLinks,
 	profileTransferFamilyLinks,
+	voiceForecastFamilyLinks,
 	syncFamilyLinks
 } from '../families';
 
@@ -58,6 +60,25 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
 				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
 				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' })
+			])
+		);
+	});
+
+	it('keeps the voice and forecasting surfaces grouped', () => {
+		expect(voiceForecastFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' })
+			])
+		);
+		expect(intelligenceFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' })
 			])
 		);
 	});

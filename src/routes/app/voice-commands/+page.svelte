@@ -14,16 +14,15 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { voiceCommandApi } from '$lib/api/endpoints';
 
 	type Entity = Record<string, unknown>;
 
 	const relatedSurfaces = [
-		{ href: '/app/voice', label: 'Voice AI' },
+		...voiceForecastFamilyLinks,
 		{ href: '/app/player', label: 'Session Runtime' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/smart', label: 'Smart' },
 		{ href: '/app/protocols', label: 'Protocols' },
 		{ href: '/app/docs', label: 'Docs' }
 	] as const;

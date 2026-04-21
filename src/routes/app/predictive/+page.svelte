@@ -11,6 +11,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { predictiveApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -19,15 +20,7 @@
 	import { forecasting } from '$lib/ccw/runtime/forecasting/forecasting-runtime.svelte';
 	import type { ForecastResult } from '$lib/ccw/runtime/forecasting/types';
 
-	const relatedSurfaces = [
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/reporting', label: 'Reports' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' }
-	] as const;
+	const relatedSurfaces = voiceForecastFamilyLinks;
 
 	let serverMetrics = $state<Record<string, unknown>[]>([]);
 	let serverRisk = $state<Record<string, unknown> | null>(null);

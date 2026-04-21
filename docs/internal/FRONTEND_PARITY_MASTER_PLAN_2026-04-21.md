@@ -483,6 +483,16 @@ Fifth audit note:
 - The remaining work there is naming and navigation consolidation, not route
   creation.
 
+Sixth audit note:
+
+- `wellness`, `predictive`, `temporal`, `monitor`, `sleep`, `breathpacer`,
+  `reporting`, and `spaceweather` are already wired forecasting and
+  regulation surfaces.
+- They now share a common navigation manifest with the voice and command
+  family so the cross-links stay aligned across the four related pages.
+- The remaining work there is deeper cross-wiring and vocabulary cleanup, not
+  route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -544,6 +554,10 @@ Cross-wiring note:
   `/app/cloud`, `/app/profile`, `/app/profile-transfer`, and `/app/privacy`.
   The remaining work is consolidation of naming and the navigation model, not
   route creation.
+- The voice / forecasting family now shares a centralized manifest across
+  `/app/voice`, `/app/voice-commands`, `/app/wellness`, `/app/predictive`,
+  and `/app/temporal`. The remaining work is refinement of the supporting
+  links and deeper runtime cross-wiring, not route creation.
 
 Wire-format note:
 
