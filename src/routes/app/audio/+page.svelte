@@ -225,7 +225,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone audio parity</p>
+			<p class="eyebrow">Audio lab</p>
 			<h1>Audio Lab</h1>
 			<p class="lede">
 				Generate binaural, chaotic, isochronic, and generative audio from the same runtime used by the

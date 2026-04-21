@@ -276,7 +276,7 @@
 <div class="page">
 	<div class="hero">
 		<div>
-			<p class="eyebrow">Standalone workflow browser parity</p>
+			<p class="eyebrow">Workflows</p>
 			<h1>Workflows</h1>
 			<p class="lede">Guided multi-phase session templates, recommendations, and workflow session control.</p>
 			<div class="hero-links">

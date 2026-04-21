@@ -641,7 +641,7 @@
 <div class="page" data-test="notification-center">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone notification-system parity</p>
+			<p class="eyebrow">Notifications</p>
 			<h1>Notification Center</h1>
 			<p class="lede">
 				Track unread delivery, test templates, and manage the local reminder and delivery surface.

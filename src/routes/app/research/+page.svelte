@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Research Page (CCW-parity: study management, export, statistics)
+  Fluctara — Research Page (study management, export, statistics)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -19,16 +19,16 @@
 
 	let studies = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
-let dashboardData = $state<Record<string, unknown> | null>(null);
-let loading = $state(true);
-let selectedStudy = $state<Record<string, unknown> | null>(null);
-let statistics = $state<Record<string, unknown> | null>(null);
-let exporting = $state(false);
-let exportFormat = $state<'json' | 'csv'>('json');
-let exportGranularity = $state<'raw' | '1s' | '10s' | '1m' | 'session'>('10s');
-let exportIncludeRaw = $state(false);
-let exportIncludeDemographics = $state(false);
-let exportManifest = $state<Record<string, unknown> | null>(null);
+	let dashboardData = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
+	let selectedStudy = $state<Record<string, unknown> | null>(null);
+	let statistics = $state<Record<string, unknown> | null>(null);
+	let exporting = $state(false);
+	let exportFormat = $state<'json' | 'csv'>('json');
+	let exportGranularity = $state<'raw' | '1s' | '10s' | '1m' | 'session'>('10s');
+	let exportIncludeRaw = $state(false);
+	let exportIncludeDemographics = $state(false);
+	let exportManifest = $state<Record<string, unknown> | null>(null);
 const relatedSurfaces = [
 	{ href: '/app/studies', label: 'Studies' },
 	{ href: '/app/research-collab', label: 'Research Collab' },

@@ -207,7 +207,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone cloud and offline sync</p>
+			<p class="eyebrow">Sync</p>
 			<h1>Sync Center</h1>
 			<p class="lede">Cloud backups, offline queueing, protocol sharing, and mobile/PWA readiness in one surface.</p>
 			<div class="quick-links">

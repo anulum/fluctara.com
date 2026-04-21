@@ -122,7 +122,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone natural language parity</p>
+			<p class="eyebrow">Natural language</p>
 			<h1>Natural Language Hub</h1>
 			<p class="lede">Translate plain language into session control, fetch knowledge, and score outcome effectiveness in one workspace.</p>
 			<div class="hero-links">

@@ -87,7 +87,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone hardware tab</p>
+			<p class="eyebrow">Hardware</p>
 			<h1>Hardware matrix</h1>
 			<p class="lede">This hub brings the standalone device and hardware surface into Fluctara's live runtime.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">

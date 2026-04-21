@@ -5,7 +5,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Standalone Module Map
+  Fluctara — Module Map
 -->
 <script lang="ts">
 	import Card from '$lib/components/ui/Card.svelte';
@@ -92,7 +92,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone parity map</p>
+			<p class="eyebrow">Module map</p>
 			<h1>Module and surface guide</h1>
 			<p class="lede">
 				This page wires the remaining standalone module names into the Fluctara workspace so the
@@ -178,7 +178,7 @@
 	<section class="block">
 		<div class="section-head">
 			<div>
-				<p class="eyebrow">Standalone shortcuts</p>
+				<p class="eyebrow">Shortcuts</p>
 				<h2>Tabs wired into Fluctara routes</h2>
 			</div>
 			<p class="section-copy">These are the highest-value standalone labels that now point at real app surfaces.</p>

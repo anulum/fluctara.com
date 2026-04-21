@@ -76,7 +76,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone smart tab</p>
+			<p class="eyebrow">Smart</p>
 			<h1>Smart guidance</h1>
 			<p class="lede">This hub ties together intelligence, AI coach, and adaptive optimisation surfaces.</p>
 			<div class="quick-links">

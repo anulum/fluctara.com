@@ -298,7 +298,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone global coherence</p>
+			<p class="eyebrow">Global coherence</p>
 			<h1>Global Coherence</h1>
 			<p class="lede">Scheduled coherence events, multiperson room orchestration, and live room coherence now live inside Fluctara.</p>
 			<div class="quick-links">

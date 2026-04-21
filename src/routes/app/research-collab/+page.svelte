@@ -608,7 +608,7 @@
 								</div>
 							{/each}
 						{:else}
-							<p class="empty compact">The current compatibility backend returns an empty activity feed by design.</p>
+							<p class="empty compact">The current backend returns an empty activity feed by design.</p>
 						{/if}
 					</div>
 				</Card>

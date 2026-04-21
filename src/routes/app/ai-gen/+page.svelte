@@ -184,7 +184,7 @@
 	<div class="page">
 		<section class="hero">
 			<div>
-				<p class="eyebrow">Standalone ai-gen parity</p>
+				<p class="eyebrow">AI generator</p>
 				<h1>AI Generator Studio</h1>
 				<p class="lede">
 					Generate protocols, inspect blueprints and templates, and compare AI recommendations against the

@@ -74,7 +74,7 @@ const relatedSurfaces = [
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone profile tab</p>
+			<p class="eyebrow">Profile</p>
 			<h1>Profile and personalization</h1>
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
 			<div class="quick-links">

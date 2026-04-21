@@ -271,7 +271,7 @@
 			<div>
 				<h2>Tenant Console</h2>
 				<p class="lead">
-					Create white-label tenants, brand them, add members, and export tenant state through the multi-tenant compatibility API.
+					Create white-label tenants, brand them, add members, and export tenant state through the multi-tenant service API.
 				</p>
 			</div>
 			<Button variant="secondary" onclick={loadSummary} loading={loading}>

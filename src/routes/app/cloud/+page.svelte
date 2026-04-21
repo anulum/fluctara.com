@@ -403,7 +403,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone cloud-sync-panel parity</p>
+			<p class="eyebrow">Cloud sync</p>
 			<h1>Cloud & Clinical Suite</h1>
 			<p class="lede">Cloud backups, protocol sharing, mobile readiness, research studies, consent, and compliance in one surface.</p>
 			<div class="hero-links">

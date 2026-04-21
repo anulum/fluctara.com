@@ -357,7 +357,7 @@
 			<div>
 				<h2>Realtime Collaboration</h2>
 				<p class="subtitle">
-					Phase 57 messaging compatibility layer: channels, direct messages, presence, typing, pins, search, reactions, and notification preferences over REST.
+					Phase 57 messaging service surface: channels, direct messages, presence, typing, pins, search, reactions, and notification preferences over REST.
 				</p>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>

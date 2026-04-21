@@ -193,7 +193,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone privacy parity</p>
+			<p class="eyebrow">Privacy</p>
 			<h1>Privacy Hub</h1>
 			<p class="lede">Consent, export, audit, and anonymisation controls for the current user and study contexts.</p>
 			<div class="hero-links">

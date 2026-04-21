@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Reports Page (CCW-parity: type picker, generate, schedules, submissions)
+  Fluctara — Reports Page (type picker, generate, schedules, submissions)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -27,10 +27,10 @@
 	let reports = $state<Record<string, unknown>[]>([]);
 	let schedules = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
-let generatedReport = $state<Record<string, unknown> | null>(null);
-let loading = $state(true);
-let generating = $state(false);
-let selectedType = $state('');
+	let generatedReport = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
+	let generating = $state(false);
+	let selectedType = $state('');
 const relatedSurfaces = [
 	{ href: '/app/analytics', label: 'Analytics' },
 	{ href: '/app/profile', label: 'Profile' },

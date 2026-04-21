@@ -383,7 +383,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone profile transfer</p>
+			<p class="eyebrow">Profile transfer</p>
 			<h1>Export, validate, and import profiles</h1>
 			<p class="lede">
 				The standalone profile export/import workflow is now exposed as a dedicated Fluctara surface with

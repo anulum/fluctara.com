@@ -322,7 +322,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone Brain Health parity</p>
+			<p class="eyebrow">Brain health</p>
 			<h1>Brain Health</h1>
 			<p class="lede">
 				Longitudinal EVS trends, session consistency, fingerprinting, and closed-loop visibility from the

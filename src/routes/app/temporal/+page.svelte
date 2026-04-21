@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Temporal Intelligence (CCW-parity: signal ingest, cycle detection, trend, correlate)
+  Fluctara — Temporal Intelligence (signal ingest, cycle detection, trend, correlate)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';

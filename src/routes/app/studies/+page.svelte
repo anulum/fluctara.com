@@ -96,7 +96,7 @@ const relatedSurfaces = [
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone studies tab</p>
+			<p class="eyebrow">Studies</p>
 			<h1>Study management</h1>
 			<p class="lede">This hub exposes the research workflow that the standalone app bundled into one tab.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">

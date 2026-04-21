@@ -5,7 +5,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Cymatics (CCW-parity: pattern controls, m/n sliders, live canvas preview)
+  Fluctara — Cymatics (pattern controls, m/n sliders, live canvas preview)
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';

@@ -466,7 +466,7 @@
 			<div>
 				<h2>Biofeedback Dashboard</h2>
 				<p class="subtitle">
-					Standalone-style closed-loop monitoring with shared device telemetry, compat status, and adaptation history.
+					Closed-loop monitoring with shared device telemetry, status, and adaptation history.
 				</p>
 				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 					<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>

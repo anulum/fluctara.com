@@ -93,7 +93,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone alerts tab</p>
+			<p class="eyebrow">Alerts hub</p>
 			<h1>Alerts and warnings</h1>
 			<p class="lede">Space-weather signals and device runtime alerts are now surfaced together.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">

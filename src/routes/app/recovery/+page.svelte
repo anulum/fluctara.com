@@ -273,7 +273,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone error recovery</p>
+			<p class="eyebrow">Recovery</p>
 			<h1>Error Recovery</h1>
 			<p class="lede">Circuit breakers, health polling, graceful degradation, and runtime history now live as a first-class Fluctara surface.</p>
 			<div class="quick-links">

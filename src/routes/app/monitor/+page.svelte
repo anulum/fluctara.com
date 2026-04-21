@@ -291,7 +291,7 @@
 			<div>
 				<h2>Continuous Monitor</h2>
 				<p class="lead">
-					Standalone-compatible biometrics monitoring: baseline-aware alerting, trend analysis, and multi-source sessions over the `/api/v2/monitor/*` contract.
+					Biometrics monitoring: baseline-aware alerting, trend analysis, and multi-source sessions over the `/api/v2/monitor/*` contract.
 				</p>
 			</div>
 			<Button variant="secondary" onclick={refreshMonitor} loading={loading || refreshing}>

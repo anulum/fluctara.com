@@ -148,7 +148,7 @@
 			<div>
 				<h2>Developer Portal</h2>
 				<p class="lead">
-					Issue sandbox keys, review the contract-locked API catalogue, and inspect tier limits from the developer compatibility layer.
+					Issue sandbox keys, review the contract-locked API catalogue, and inspect tier limits from the developer service layer.
 				</p>
 				<div class="quick-links">
 					<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
