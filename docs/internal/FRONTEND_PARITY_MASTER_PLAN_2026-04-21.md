@@ -367,6 +367,17 @@ state before more net-new shells are added:
 - `/app/notifications`
 - `/app/brain-health`
 
+Initial audit note:
+
+- `player`, `audio`, `biofeedback`, `closedloop-dashboard`, `biometrics`,
+  `devices`, `sync`, `profile`, `profile-transfer` already have real API and
+  runtime connections in the page code.
+- `messages`, `notifications`, `cloud`, `monitor`, and `brain-health` also
+  have concrete endpoint/store usage and should be treated as wired surfaces,
+  not blank placeholders.
+- The remaining work on this batch is depth and integration consistency, not
+  route creation.
+
 ### P1: Route Surface Audit
 
 These routes are present but still need a route-by-route decision about
