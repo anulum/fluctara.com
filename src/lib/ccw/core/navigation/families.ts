@@ -114,6 +114,25 @@ export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/chakra-system', label: 'Chakra System' }
 ];
 
+export const platformFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/billing', label: 'Billing' },
+	{ href: '/app/enterprise', label: 'Enterprise' },
+	{ href: '/app/partners', label: 'Partners' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/marketplace-browse', label: 'Marketplace' },
+	{ href: '/app/developer', label: 'Developer Portal' },
+	{ href: '/app/tenant', label: 'Tenant Console' },
+	{ href: '/app/mobile-pwa', label: 'Mobile App' },
+	{ href: '/app/onboarding', label: 'Onboarding' },
+	{ href: '/app/settings', label: 'Settings' },
+	{ href: '/app/profile', label: 'Profile' },
+	{ href: '/app/research-collab', label: 'Research Collab' },
+	{ href: '/app/export', label: 'Export' },
+	{ href: '/app/sessions', label: 'Sessions' },
+	{ href: '/app/group', label: 'Group' },
+	{ href: '/app/messages', label: 'Messages' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },

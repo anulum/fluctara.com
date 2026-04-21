@@ -18,6 +18,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { categoryCounts, filterItems } from '$lib/ccw/runtime/library-filter/filter';
 	import type { LibraryItem, SortField } from '$lib/ccw/runtime/library-filter/types';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let featured = $state<Record<string, unknown>[]>([]);
 	let trending = $state<Record<string, unknown>[]>([]);
@@ -25,15 +26,7 @@
 	let searchQuery = $state('');
 	let loading = $state(true);
 	let installing = $state('');
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/presets', label: 'Presets' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/smart', label: 'Smart' }
-	];
+	const relatedStations = platformFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([

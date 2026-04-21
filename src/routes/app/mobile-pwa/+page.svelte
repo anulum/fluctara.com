@@ -13,26 +13,9 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { mobilePwaApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	const relatedSurfaces = [
-		{ href: '/app/onboarding', label: 'Onboarding' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/analytics', label: 'Analytics' },
-		{ href: '/app/player', label: 'Session Runtime' },
-		{ href: '/app/tenant', label: 'Tenant Console' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/developer', label: 'Developer' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group Session' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/cloud', label: 'Cloud Suite' },
-		{ href: '/app/notifications', label: 'Notifications' },
-		{ href: '/app/sync', label: 'Sync Center' },
-	] as const;
+	const relatedSurfaces = platformFamilyLinks;
 
 	type ManifestEnvelope = {
 		name: string;

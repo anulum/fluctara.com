@@ -15,20 +15,9 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	const relatedSurfaces = [
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/settings', label: 'Settings' },
-	{ href: '/app/tenant', label: 'Tenant Console' },
-	{ href: '/app/mobile-pwa', label: 'Mobile App' },
-	{ href: '/app/onboarding', label: 'Onboarding' },
-	{ href: '/app/profile', label: 'Profile' },
-	{ href: '/app/analytics', label: 'Analytics' },
-	{ href: '/app/smart', label: 'Smart' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' },
-] as const;
+	const relatedSurfaces = platformFamilyLinks;
 
 	interface Plan {
 		id: string;

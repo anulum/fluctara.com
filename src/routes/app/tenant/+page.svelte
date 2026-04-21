@@ -14,22 +14,9 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { tenantApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	const relatedSurfaces = [
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/onboarding', label: 'Onboarding' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/analytics', label: 'Analytics' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group Session' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-	] as const;
+	const relatedSurfaces = platformFamilyLinks;
 
 	type TenantStatusEnvelope = {
 		status: string;

@@ -12,6 +12,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { enterpriseApi } from '$lib/api/endpoints';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type EnterpriseStatus = {
 		phase: number;
@@ -25,16 +26,7 @@
 	let status = $state<EnterpriseStatus | null>(null);
 	let loading = $state(true);
 	let error = $state('');
-	const relatedStations = [
-		{ href: '/app/developer', label: 'Developer' },
-		{ href: '/app/gamification', label: 'Gamification' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App' },
-		{ href: '/app/onboarding', label: 'Onboarding' }
-	];
+	const relatedStations = platformFamilyLinks;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Unable to load enterprise status';

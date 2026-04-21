@@ -515,6 +515,17 @@ Eighth audit note:
 - The remaining work there is finer-grained page-specific polish, not route
   creation.
 
+Ninth audit note:
+
+- `billing`, `enterprise`, `partners`, `community`, `marketplace-browse`,
+  `developer`, `tenant`, and `mobile-pwa` are already wired platform and
+  business surfaces.
+- Those pages now share a centralized manifest so the enterprise, partner,
+  marketplace, and device-management launchers all point to the same product
+  envelope.
+- The remaining work there is page-specific polish and navigation symmetry,
+  not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
@@ -594,6 +605,10 @@ Cross-wiring note:
   `/app/fnirs`, `/app/somatic`, `/app/vibrana`, `/app/crossmodal`,
   `/app/lazarus`, `/app/clinical`, `/app/brain-health`, and
   `/app/chakra-system`.
+- The platform/business family now shares a centralized manifest across
+  `/app/billing`, `/app/enterprise`, `/app/partners`, `/app/community`,
+  `/app/marketplace-browse`, `/app/developer`, `/app/tenant`, and
+  `/app/mobile-pwa`.
 
 Wire-format note:
 

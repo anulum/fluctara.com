@@ -11,6 +11,7 @@ import {
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
 	protocolPlanningFamilyLinks,
+	platformFamilyLinks,
 	researchFamilyLinks,
 	notificationFamilyLinks,
 	operationalFamilyLinks,
@@ -113,6 +114,18 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
 				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
 				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
+			])
+		);
+	});
+
+	it('keeps platform surfaces grouped', () => {
+		expect(platformFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' })
 			])
 		);
 	});

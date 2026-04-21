@@ -17,6 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let protocols = $state<Record<string, unknown>[]>([]);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
@@ -29,15 +30,7 @@
 	let kbSearchResults = $state<Record<string, unknown>[] | null>(null);
 	let kbSearching = $state(false);
 	let selectedEntry = $state<Record<string, unknown> | null>(null);
-	const relatedStations = [
-		{ href: '/app/group', label: 'Group' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/partners', label: 'Partners' }
-	];
+	const relatedStations = platformFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([

@@ -13,6 +13,7 @@
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { partnersApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type PartnerDetails = {
 		partner_id: string;
@@ -68,15 +69,7 @@
 	let webhookResult = $state<WebhookResponse | null>(null);
 	let webhookHistory = $state<Record<string, unknown>[]>([]);
 	let rotatedKey = $state('');
-	const relatedStations = [
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/onboarding', label: 'Onboarding' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App' }
-	];
+	const relatedStations = platformFamilyLinks;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Partner hub request failed';
