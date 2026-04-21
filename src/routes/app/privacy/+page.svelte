@@ -17,19 +17,9 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
+	import { privacyFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
-
-	const relatedSurfaces = [
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/cloud', label: 'Cloud Suite' },
-		{ href: '/app/analytics', label: 'Analytics' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/clinical', label: 'Clinical' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	let loading = $state(true);
 	let privacyConsent = $state<Entity | null>(null);
@@ -197,7 +187,7 @@
 			<h1>Privacy Hub</h1>
 			<p class="lede">Consent, export, audit, and anonymisation controls for the current user and study contexts.</p>
 			<div class="hero-links">
-				{#each relatedSurfaces as surface}
+				{#each privacyFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>

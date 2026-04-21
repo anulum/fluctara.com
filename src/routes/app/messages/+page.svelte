@@ -17,6 +17,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { collaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -46,17 +47,6 @@
 	let reactionEmoji = $state('fire');
 	let searchQuery = $state('validation');
 	let notificationLevel = $state('mentions');
-	const relatedSurfaces = [
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group Session' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/partners', label: 'Partners' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/onboarding', label: 'Onboarding' }
-	] as const;
-
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Realtime collaboration request failed';
 	}
@@ -365,7 +355,7 @@
 			</Button>
 		</div>
 		<div class="header-actions">
-			{#each relatedSurfaces as surface}
+			{#each collaborationFamilyLinks as surface}
 				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 			{/each}
 			<a href="/app/alerts"><Button variant="secondary" size="sm">Alerts</Button></a>

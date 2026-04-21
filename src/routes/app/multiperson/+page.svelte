@@ -14,6 +14,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { multipersonApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { collaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type MultipersonStatus = {
 		status: string;
@@ -60,18 +61,6 @@
 	let selectedParticipantId = $state('');
 	let error = $state('');
 	let loading = $state(true);
-	const relatedStations = [
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/partners', label: 'Partners' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/federated', label: 'Federated' },
-		{ href: '/app/coherence', label: 'Global Coherence' }
-	] as const;
-
 	let roomName = $state('Research Circle');
 	let hostName = $state(auth.user?.display_name ?? 'Session Host');
 	let guestName = $state('Guest Two');
@@ -252,9 +241,10 @@
 				</p>
 				<div class="quick-links">
 					<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
-					{#each relatedStations as station}
+					{#each collaborationFamilyLinks as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
+					<a href="/app/coherence"><Button variant="ghost" size="sm">Global Coherence</Button></a>
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>

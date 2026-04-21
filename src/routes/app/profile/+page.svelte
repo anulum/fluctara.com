@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { profileFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import {
 		computeCompleteness,
 		recommendedActions,
@@ -22,24 +23,9 @@
 	} from '$lib/ccw/runtime/profile-completeness/score';
 
 	let profileSections = $state<Record<string, unknown>[]>([]);
-let adaptiveProfile = $state<Record<string, unknown> | null>(null);
-let privacyConsent = $state<Record<string, unknown> | null>(null);
-let loading = $state(true);
-const relatedSurfaces = [
-	{ href: '/app/settings', label: 'Settings' },
-	{ href: '/app/reporting', label: 'Reporting' },
-	{ href: '/app/personalization', label: 'Personalisation' },
-	{ href: '/app/smart', label: 'Smart' },
-	{ href: '/app/ai', label: 'AI Coach' },
-	{ href: '/app/wellness', label: 'Wellness AI' },
-	{ href: '/app/analytics', label: 'Analytics' },
-	{ href: '/app/billing', label: 'Billing' },
-	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
-	{ href: '/app/privacy', label: 'Privacy' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' }
-] as const;
+	let adaptiveProfile = $state<Record<string, unknown> | null>(null);
+	let privacyConsent = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -78,7 +64,7 @@ const relatedSurfaces = [
 			<h1>Profile and personalization</h1>
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
+				{#each profileFamilyLinks as surface}
 					<a href={surface.href}><Button variant={surface.label === 'Analytics' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
 				{/each}
 			</div>

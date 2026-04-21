@@ -16,6 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { notificationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -647,12 +648,9 @@
 				Track unread delivery, test templates, and manage the local reminder and delivery surface.
 			</p>
 			<div class="hero-links">
-				<a href="/app/messages"><Button variant="secondary">Messages</Button></a>
-				<a href="/app/alerts"><Button variant="secondary">Alerts</Button></a>
-				<a href="/app/cloud"><Button variant="secondary">Cloud</Button></a>
-				<a href="/app/privacy"><Button variant="secondary">Privacy</Button></a>
-				<a href="/app/sync"><Button variant="secondary">Sync Center</Button></a>
-				<a href="/app/settings"><Button variant="secondary">Settings</Button></a>
+				{#each notificationFamilyLinks as surface}
+					<a href={surface.href}><Button variant="secondary">{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">

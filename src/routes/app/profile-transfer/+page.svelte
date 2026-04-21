@@ -20,6 +20,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { profileTransferFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type SectionEntry = Record<string, unknown>;
 	type TransferFormat = 'json' | 'portable' | 'encrypted';
@@ -42,15 +43,6 @@
 		{ id: 'contraindications', name: 'Contraindications', description: 'Health constraints and medications' },
 		{ id: 'session_history', name: 'Session History', description: 'Session totals and timestamps' }
 	];
-
-	const relatedSurfaces = [
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/privacy', label: 'Privacy' },
-		{ href: '/app/cloud', label: 'Cloud Suite' },
-		{ href: '/app/sync', label: 'Sync Center' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	const transferFormats: { id: TransferFormat; name: string; description: string }[] = [
 		{ id: 'json', name: 'JSON', description: 'Plain JSON export and import' },
@@ -390,7 +382,7 @@
 				selective section control, validation, transfer modes, and direct package import.
 			</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
+				{#each profileTransferFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost">{surface.label}</Button></a>
 				{/each}
 			</div>
