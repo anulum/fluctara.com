@@ -9,6 +9,7 @@ import {
 	collaborationFamilyLinks,
 	cloudFamilyLinks,
 	notificationFamilyLinks,
+	operationalFamilyLinks,
 	profileFamilyLinks,
 	profileTransferFamilyLinks,
 	syncFamilyLinks
@@ -46,6 +47,17 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
 				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
 				expect.objectContaining({ href: '/app/settings', label: 'Settings' })
+			])
+		);
+	});
+
+	it('keeps operational control surfaces grouped', () => {
+		expect(operationalFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' })
 			])
 		);
 	});

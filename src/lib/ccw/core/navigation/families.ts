@@ -23,6 +23,21 @@ export const collaborationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/onboarding', label: 'Onboarding' }
 ];
 
+export const operationalFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/monitor', label: 'Continuous Monitor' },
+	{ href: '/app/recovery', label: 'Error Recovery' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/notifications', label: 'Notifications' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' },
+	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/biofeedback', label: 'Biofeedback' },
+	{ href: '/app/calibration', label: 'Calibration' },
+	{ href: '/app/hardware', label: 'Hardware' },
+	{ href: '/app/devices', label: 'Devices' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },

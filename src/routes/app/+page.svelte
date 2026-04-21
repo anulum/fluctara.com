@@ -14,6 +14,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
+	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import RecentSessions from '$lib/components/dashboard/RecentSessions.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
@@ -210,6 +211,21 @@
 						<strong>{station.label}</strong>
 						<span>{station.note}</span>
 					</a>
+				{/each}
+			</div>
+		</section>
+
+		<section class="section-block">
+			<div class="section-head">
+				<div>
+					<p class="eyebrow">Operational control</p>
+					<h2>Alert and resilience surfaces</h2>
+				</div>
+				<p class="section-copy">These routes are the live operational envelope for monitor, alerts, recovery, and environmental tracking.</p>
+			</div>
+			<div class="surface-grid">
+				{#each operationalFamilyLinks as surface}
+					<a href={surface.href} class="surface-card">{surface.label}</a>
 				{/each}
 			</div>
 		</section>

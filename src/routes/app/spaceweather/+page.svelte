@@ -16,16 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-
-	const relatedSurfaces = [
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/coherence', label: 'Global Coherence' },
-	] as const;
+	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let current = $state<Record<string, unknown> | null>(null);
 	let correlations = $state<Record<string, unknown> | null>(null);
@@ -134,9 +125,15 @@
 		</div>
 	</div>
 	<div class="header-actions">
-		{#each relatedSurfaces as surface}
+		{#each operationalFamilyLinks as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
+		<a href="/app/breathpacer"><Button variant="secondary" size="sm">Breath Pacer</Button></a>
+		<a href="/app/temporal"><Button variant="secondary" size="sm">Temporal Intelligence</Button></a>
+		<a href="/app/sleep"><Button variant="secondary" size="sm">Sleep & Dreams</Button></a>
+		<a href="/app/predictive"><Button variant="secondary" size="sm">Predictive Health</Button></a>
+		<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
+		<a href="/app/coherence"><Button variant="secondary" size="sm">Global Coherence</Button></a>
 		<a href="/app/temporal"><Button variant="ghost" size="sm">Temporal Intelligence</Button></a>
 		<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
 		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>

@@ -14,22 +14,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { monitorApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
-
-	const relatedSurfaces = [
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/calibration', label: 'Calibration' },
-		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
-		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop Dashboard' },
-		{ href: '/app/alerts', label: 'Alerts' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/coherence', label: 'Global Coherence' },
-		{ href: '/app/recovery', label: 'Error Recovery' },
-	] as const;
+	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type MonitorStatus = {
 		service: string;
@@ -299,9 +284,15 @@
 			</Button>
 		</div>
 	<div class="header-actions">
-		{#each relatedSurfaces as surface}
+		{#each operationalFamilyLinks as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
+		<a href="/app/breathpacer"><Button variant="secondary" size="sm">Breath Pacer</Button></a>
+		<a href="/app/sleep"><Button variant="secondary" size="sm">Sleep & Dreams</Button></a>
+		<a href="/app/temporal"><Button variant="secondary" size="sm">Temporal Intelligence</Button></a>
+		<a href="/app/coherence"><Button variant="secondary" size="sm">Global Coherence</Button></a>
+		<a href="/app/predictive"><Button variant="secondary" size="sm">Predictive Health</Button></a>
+		<a href="/app/atlas"><Button variant="secondary" size="sm">Body Atlas</Button></a>
 		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
 		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
 		<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>

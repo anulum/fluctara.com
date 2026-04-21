@@ -16,21 +16,10 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 	type ErrorEntry = { id: string; component: string; severity: string; message: string; timestamp: string };
-
-	const relatedSurfaces = [
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/coherence', label: 'Global Coherence' },
-		{ href: '/app/alerts', label: 'Alerts' },
-		{ href: '/app/devices', label: 'Devices' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/clinical', label: 'Clinical' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	const componentTypes = [
 		{ id: 'audio_engine', name: 'Audio Engine', icon: '◉' },
@@ -277,9 +266,13 @@
 			<h1>Error Recovery</h1>
 			<p class="lede">Circuit breakers, health polling, graceful degradation, and runtime history now live as a first-class Fluctara surface.</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
+				{#each operationalFamilyLinks as surface}
 					<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 				{/each}
+				<a href="/app/coherence"><Button variant="secondary" size="sm">Global Coherence</Button></a>
+				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
+				<a href="/app/sessions"><Button variant="secondary" size="sm">Sessions</Button></a>
+				<a href="/app/docs"><Button variant="secondary" size="sm">Docs</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

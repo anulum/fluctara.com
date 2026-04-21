@@ -22,6 +22,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let loading = $state(true);
 	let current = $state<Record<string, unknown> | null>(null);
@@ -97,16 +98,11 @@
 			<h1>Alerts and warnings</h1>
 			<p class="lede">Space-weather signals and device runtime alerts are now surfaced together.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				{#each operationalFamilyLinks as surface}
+					<a href={surface.href}><Button variant="secondary">{surface.label}</Button></a>
+				{/each}
 				<a href="/app/clinical"><Button variant="secondary">Clinical</Button></a>
-				<a href="/app/biometrics"><Button variant="secondary">Biometrics</Button></a>
-				<a href="/app/devices"><Button variant="secondary">Devices</Button></a>
-				<a href="/app/hardware"><Button variant="secondary">Hardware</Button></a>
-				<a href="/app/notifications"><Button variant="secondary">Notifications</Button></a>
 				<a href="/app/cgm"><Button variant="secondary">CGM</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="secondary">EVS Dashboard</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-Loop</Button></a>
-				<a href="/app/calibration"><Button variant="secondary">Calibration</Button></a>
-				<a href="/app/biofeedback"><Button variant="secondary">Biofeedback</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">
