@@ -721,6 +721,10 @@ Cross-wiring note:
 - The audio family now shares a centralized manifest across `/app/player`,
   `/app/atlas`, `/app/av-studio`, `/app/immersive`, `/app/crossmodal`,
   `/app/scpn`, and `/app/vibrana`.
+- The monitoring family now shares a centralized manifest across
+  `/app/clinical`, `/app/devices`, `/app/hardware`, `/app/biometrics`,
+  `/app/cgm`, `/app/calibration`, `/app/monitor`, `/app/alerts`,
+  `/app/evs-dashboard`, `/app/closedloop-dashboard`, and `/app/biofeedback`.
 
 Wire-format note:
 

@@ -300,6 +300,20 @@ export const audioLabFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/vibrana', label: 'VIBRANA' }
 ];
 
+export const monitoringFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/devices', label: 'Devices' },
+	{ href: '/app/hardware', label: 'Hardware' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/cgm', label: 'CGM' },
+	{ href: '/app/calibration', label: 'Calibration' },
+	{ href: '/app/monitor', label: 'Monitor' },
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' },
+	{ href: '/app/biofeedback', label: 'Biofeedback' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },

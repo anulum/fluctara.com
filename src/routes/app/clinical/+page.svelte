@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let compliance = $state<Record<string, unknown> | null>(null);
 	let complianceGap = $state<Record<string, unknown> | null>(null);
@@ -143,12 +144,9 @@
 			<h2>Clinical</h2>
 			<p class="subtitle">Compliance tracking, outcome recording, FHIR R4 export, regulatory status</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/devices"><Button variant="secondary" size="sm">Devices</Button></a>
-				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
-				<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
-				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
-				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+				{#each monitoringFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/clinical' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{/each}
 				<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
 				<a href="/app/fnirs"><Button variant="ghost" size="sm">fNIRS</Button></a>
 				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>

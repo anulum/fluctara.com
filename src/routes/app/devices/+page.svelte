@@ -17,6 +17,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type DeviceRow = {
 		id: string;
@@ -337,16 +338,10 @@
 				<h2>Device Hub</h2>
 				<p class="subtitle">Operator hub for adapters, bridge discovery, live streams, and calibration.</p>
 				<div class="quick-links">
-					<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
-					<a href="/app/hardware"><Button variant="secondary" size="sm">Hardware</Button></a>
-					<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
-					<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
-					<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-					<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
+					{#each monitoringFamilyLinks as surface}
+						<a href={surface.href}><Button variant={surface.href === '/app/devices' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					{/each}
 					<a href="/app/smart"><Button variant="ghost" size="sm">Smart</Button></a>
-					<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
-					<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
 				</div>
 			</div>
 			<div class="header-actions">

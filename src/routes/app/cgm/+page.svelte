@@ -20,6 +20,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let readings = $state<Record<string, unknown>[]>([]);
 	let summary = $state<Record<string, unknown> | null>(null);
@@ -178,18 +179,12 @@
 			<h2>Glucose Monitor</h2>
 			<p class="subtitle">Continuous glucose monitoring — metabolic state affects entrainment timing</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
-				<a href="/app/biometrics"><Button variant="primary" size="sm">Biometrics</Button></a>
-				<a href="/app/devices"><Button variant="ghost" size="sm">Devices</Button></a>
-				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
+				{#each monitoringFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/cgm' ? 'primary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{/each}
 				<a href="/app/wellness"><Button variant="secondary" size="sm">Wellness AI</Button></a>
 				<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
 				<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
-				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
-				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">

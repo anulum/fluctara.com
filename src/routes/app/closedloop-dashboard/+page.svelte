@@ -26,6 +26,7 @@
 		AudioActionRecord
 	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
 	import { audioController } from '$lib/audio/controller';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let status = $state<Record<string, unknown> | null>(null);
 	let startResult = $state<Record<string, unknown> | null>(null);
@@ -162,16 +163,10 @@
 			<h2>Closed-Loop Dashboard</h2>
 			<p class="subtitle">Real-time biometric feedback adaptation engine</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+				{#each monitoringFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/closedloop-dashboard' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{/each}
 				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
-				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
-				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
-				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
-				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
-				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
 				<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
 			</div>
 		</div>

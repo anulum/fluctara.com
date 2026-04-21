@@ -22,6 +22,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { HrvAudioSmoother } from '$lib/ccw/runtime/hrv-audio-link/link';
 	import type { HrvAudioModulation } from '$lib/ccw/runtime/hrv-audio-link/types';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	// State
 	let loading = $state(true);
@@ -290,16 +291,9 @@
 			<h2>Biometric Dashboard</h2>
 			<p class="subtitle">Real-time physiological monitoring and signal analysis</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
-				<a href="/app/devices"><Button variant="secondary" size="sm">Devices</Button></a>
-				<a href="/app/hardware"><Button variant="ghost" size="sm">Hardware</Button></a>
-				<a href="/app/biofeedback"><Button variant="secondary" size="sm">Biofeedback</Button></a>
-				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
-				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+				{#each monitoringFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/biometrics' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="header-actions">
