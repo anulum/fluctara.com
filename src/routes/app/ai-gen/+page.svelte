@@ -17,6 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -36,21 +37,6 @@
 	let generationResult = $state<Entity | null>(null);
 	let selectedBlueprint = $state<Entity | null>(null);
 	let statusMessage = $state('Ready');
-
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/presets', label: 'Presets' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/studies', label: 'Studies' },
-		{ href: '/app/therapy', label: 'Therapy' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'AI generator request failed';
@@ -191,9 +177,18 @@
 					current biometric context.
 				</p>
 				<div class="hero-links">
-					{#each relatedStations as station}
+					{#each intelligenceFamilyLinks as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
+					<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
+					<a href="/app/presets"><Button variant="ghost" size="sm">Presets</Button></a>
+					<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+					<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
+					<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
+					<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+					<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+					<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
 				</div>
 			</div>
 			<div class="hero-actions">

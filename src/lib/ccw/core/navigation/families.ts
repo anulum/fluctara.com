@@ -38,6 +38,19 @@ export const operationalFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/devices', label: 'Devices' }
 ];
 
+export const intelligenceFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/ai-gen', label: 'AI Generator' },
+	{ href: '/app/natural-language', label: 'Natural Language' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/voice-commands', label: 'Voice Commands' },
+	{ href: '/app/voice', label: 'Voice AI' },
+	{ href: '/app/wellness', label: 'Wellness AI' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },

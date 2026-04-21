@@ -16,6 +16,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let recommendations = $state<Record<string, unknown>[]>([]);
 	let patterns = $state<Record<string, unknown> | null>(null);
@@ -25,21 +26,6 @@
 	let loading = $state(true);
 	let goal = $state('relaxation');
 	let biometricState = $state('{"heart_rate":72,"hrv":58}');
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/education', label: 'Learn' },
-		{ href: '/app/discoveries', label: 'Discoveries' },
-		{ href: '/app/favorites', label: 'Favorites' }
-	];
-
 	onMount(async () => {
 		const userId = auth.user?.id;
 		await Promise.allSettled([
@@ -80,9 +66,18 @@
 			<h1>Smart guidance</h1>
 			<p class="lede">This hub ties together intelligence, AI coach, and adaptive optimisation surfaces.</p>
 			<div class="quick-links">
-				{#each relatedStations as station}
+				{#each intelligenceFamilyLinks as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
+				<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
+				<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+				<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
+				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
+				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
+				<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+				<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
+				<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+				<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

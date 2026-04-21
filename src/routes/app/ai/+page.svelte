@@ -18,6 +18,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let styles = $state<string[]>([]);
 	let patterns = $state<Record<string, unknown> | null>(null);
@@ -28,25 +29,6 @@
 	let loading = $state(true);
 
 	let coachSessionId = $state<string | null>(null);
-	const relatedStations = [
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/natural-language', label: 'Natural Language' },
-		{ href: '/app/presets', label: 'Presets' },
-		{ href: '/app/voice-commands', label: 'Voice Commands' },
-		{ href: '/app/marketplace-browse', label: 'Marketplace' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/studies', label: 'Studies' },
-		{ href: '/app/therapy', label: 'Therapy' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/settings', label: 'Settings' }
-	];
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -97,9 +79,21 @@
 	<h2>AI Coach</h2>
 	<p class="subtitle">Personalised coaching, pattern learning, and protocol generation</p>
 	<div class="header-actions">
-		{#each relatedStations as station}
+		{#each intelligenceFamilyLinks as station}
 			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 		{/each}
+		<a href="/app/protocolgen"><Button variant="ghost" size="sm">Protocol Generator</Button></a>
+		<a href="/app/presets"><Button variant="ghost" size="sm">Presets</Button></a>
+		<a href="/app/marketplace-browse"><Button variant="ghost" size="sm">Marketplace</Button></a>
+		<a href="/app/studies"><Button variant="ghost" size="sm">Studies</Button></a>
+		<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
+		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
+		<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
+		<a href="/app/research"><Button variant="ghost" size="sm">Research</Button></a>
+		<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
+		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+		<a href="/app/profile"><Button variant="ghost" size="sm">Profile</Button></a>
+		<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 	</div>
 
 	{#if loading}

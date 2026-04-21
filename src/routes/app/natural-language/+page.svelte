@@ -16,19 +16,9 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { knowledgeApi, intelligenceApi, naturalLanguageApi } from '$lib/api/endpoints';
+	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
-
-	const relatedSurfaces = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/voice-commands', label: 'Voice Commands' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/player', label: 'Player' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/discoveries', label: 'Discoveries' }
-	] as const;
 
 	const prompts = [
 		'Help me focus',
@@ -126,9 +116,13 @@
 			<h1>Natural Language Hub</h1>
 			<p class="lede">Translate plain language into session control, fetch knowledge, and score outcome effectiveness in one workspace.</p>
 			<div class="hero-links">
-				{#each relatedSurfaces as surface}
+				{#each intelligenceFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 				{/each}
+				<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
+				<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
+				<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+				<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
 			</div>
 		</div>
 		<div class="hero-actions">

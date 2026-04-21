@@ -23,6 +23,7 @@
 	import LineChart from '$lib/components/charts/LineChart.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import StatCard from '$lib/components/dashboard/StatCard.svelte';
+	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let sessions = $state<Session[]>([]);
 	let metrics = $state<Record<string, unknown> | null>(null);
@@ -35,17 +36,6 @@
 	let exporting = $state(false);
 	let newGoalType = $state('sessions');
 	let newGoalTarget = $state(10);
-	const relatedStations = [
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/brain-health', label: 'Brain Health' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/studies', label: 'Studies' }
-	];
 
 	onMount(async () => {
 		await loadData();
@@ -182,10 +172,15 @@
 			<h2>Analytics</h2>
 			<p class="subtitle">Session performance and trends</p>
 			<div class="quick-links">
-				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-				{#each relatedStations as station}
+				{#each intelligenceFamilyLinks as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
+				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
+				<a href="/app/reporting"><Button variant="secondary" size="sm">Reporting</Button></a>
+				<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
+				<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
+				<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
+				<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
 				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
 			</div>
