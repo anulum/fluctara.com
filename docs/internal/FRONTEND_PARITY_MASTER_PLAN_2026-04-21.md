@@ -463,6 +463,17 @@ Third audit note:
 - The remaining work there is vocabulary and navigation consolidation, not
   route creation.
 
+Fourth audit note:
+
+- `protocols`, `protocolgen`, `presets`, `export`, `reporting`, `research`,
+  `studies`, and `workflows` are already wired product surfaces.
+- `protocols` is a launcher and catalog surface, not a missing feature.
+- `reporting` and `export` are live data surfaces backed by digest and
+  export APIs.
+- `research` and `studies` are real study-management and analysis surfaces.
+- The remaining work there is naming, ownership, and navigation
+  consolidation, not route creation.
+
 ### P2: Legacy-Only Feature Families
 
 These still come primarily from the CCW Standalone feature vocabulary and
