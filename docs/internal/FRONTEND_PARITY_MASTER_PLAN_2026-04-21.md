@@ -358,6 +358,11 @@ state before more net-new shells are added:
 - `/app/xr`
 - `/app/scpn`
 - `/app/spaceweather`
+- `/app/alerts`
+- `/app/recovery`
+- `/app/atlas`
+- `/app/chakra-system`
+- `/app/somatic`
 - `/app/monitor`
 - `/app/cloud`
 - `/app/profile`
@@ -391,6 +396,15 @@ Second audit note:
 - `xr` already links to `webxrApi` and session/room creation.
 - `scpn` already links to `scpnApi` plus knowledge search and sync.
 - `spaceweather` already links to `spaceweatherApi` and live recommendations.
+
+Third audit note:
+
+- `alerts`, `recovery`, `monitor`, and `spaceweather` are cross-system
+  control surfaces with live runtime/API connections.
+- `atlas`, `chakra-system`, `biofeedback`, `biometrics`, and `somatic` are a
+  coupled body-mapping family with live audio/device/runtime integration.
+- The remaining work on this family is naming and navigation consolidation,
+  not route creation.
 
 ### P1: Route Surface Audit
 
