@@ -470,6 +470,9 @@ Fourth audit note:
   action panels. Those surfaces already appear in the shared intelligence
   workflow family, so the extra buttons were visual noise rather than parity
   debt.
+- `evs-dashboard` no longer carries a hand-maintained shortcut strip. Its
+  navigation now comes from the shared monitoring family, so the page-local
+  button list was redundant rather than parity debt.
 
 ### P1: Route Surface Audit
 
