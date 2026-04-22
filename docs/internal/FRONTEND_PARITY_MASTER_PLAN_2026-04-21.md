@@ -473,6 +473,9 @@ Fourth audit note:
 - `evs-dashboard` no longer carries a hand-maintained shortcut strip. Its
   navigation now comes from the shared monitoring family, so the page-local
   button list was redundant rather than parity debt.
+- `analytics` no longer repeats `Reporting`, `Brain Health`, and
+  `Personalisation` in its lower action strip. Those surfaces already appear in
+  the upper strip, so the duplicates were visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
