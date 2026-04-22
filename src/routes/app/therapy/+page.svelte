@@ -77,10 +77,8 @@
 	onMount(async () => {
 		await Promise.allSettled([
 			devicesRuntime.bootstrap().then(() => {
-				if (!devicesRuntime.wsConnected) {
-					devicesRuntime.connectStream();
-					attachedStream = true;
-				}
+				devicesRuntime.connectStream();
+				attachedStream = true;
 			}),
 			therapyApi.frameworks().then(f => {
 				const raw = f as unknown;

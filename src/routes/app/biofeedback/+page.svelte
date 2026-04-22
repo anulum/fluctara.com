@@ -354,11 +354,13 @@
 	}
 
 	function connectStream() {
+		if (attachedStream) return;
 		devicesRuntime.connectStream();
 		attachedStream = true;
 	}
 
 	function disconnectStream() {
+		if (!attachedStream) return;
 		devicesRuntime.disconnectStream();
 		attachedStream = false;
 	}
@@ -515,7 +517,6 @@
 
 	onMount(() => {
 		let cancelled = false;
-		const streamWasConnected = devicesRuntime.wsConnected;
 
 		void (async () => {
 			await Promise.allSettled([devicesRuntime.bootstrap(), loadLoopState()]);
@@ -529,10 +530,8 @@
 						: '';
 				sourceDevice = connectedType || 'runtime_stream';
 			}
-			if (!streamWasConnected) {
-				devicesRuntime.connectStream();
-				attachedStream = true;
-			}
+			devicesRuntime.connectStream();
+			attachedStream = true;
 			loading = false;
 		})();
 
