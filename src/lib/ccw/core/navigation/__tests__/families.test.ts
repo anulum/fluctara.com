@@ -37,6 +37,7 @@ import {
 	docsHubLinks,
 	audioLabFamilyLinks,
 	monitoringFamilyLinks,
+	cgmFamilyLinks,
 	brainHealthFamilyLinks,
 	clinicalFamilyLinks,
 	healthInsightFamilyLinks,
@@ -136,6 +137,27 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
 				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
 				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' })
+			])
+		);
+	});
+
+	it('keeps CGM surfaces grouped', () => {
+		expect(cgmFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' })
 			])
 		);
 	});

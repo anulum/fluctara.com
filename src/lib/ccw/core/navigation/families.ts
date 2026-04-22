@@ -507,6 +507,13 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
 ];
 
+export const cgmFamilyLinks: readonly FamilyLink[] = [
+	...monitoringFamilyLinks,
+	{ href: '/app/wellness', label: 'Wellness AI' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/therapy', label: 'Therapy' }
+];
+
 export const clinicalFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks,
 	{ href: '/app/reporting', label: 'Reporting' },
