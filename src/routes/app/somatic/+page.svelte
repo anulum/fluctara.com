@@ -94,12 +94,9 @@
 			</p>
 			<div class="top-actions">
 				<a href="/app/devices"><Button size="sm" variant="secondary">Devices</Button></a>
-				<a href="/app/biometrics"><Button size="sm" variant="ghost">Biometrics</Button></a>
 				{#each relatedStations as station}
 					<a href={station.href}><Button size="sm" variant="ghost">{station.label}</Button></a>
 				{/each}
-				<a href="/app/monitor"><Button size="sm" variant="ghost">Monitor</Button></a>
-				<a href="/app/breathpacer"><Button size="sm" variant="ghost">Breath Pacer</Button></a>
 			</div>
 		</header>
 

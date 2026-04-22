@@ -934,6 +934,10 @@ Cross-wiring note:
   `/app/fnirs`, `/app/somatic`, `/app/vibrana`, `/app/crossmodal`,
   `/app/lazarus`, `/app/clinical`, `/app/brain-health`, and
   `/app/chakra-system`.
+- `somatic` no longer repeats `Biometrics`, `Monitor`, or `Breath Pacer` in
+  its top actions. Those surfaces already appear in the shared body-map or
+  experience family rows, so the extra buttons were visual noise rather than
+  parity debt.
 - The platform/business family now shares a centralized manifest across
   `/app/billing`, `/app/enterprise`, `/app/partners`, `/app/community`,
   `/app/marketplace-browse`, `/app/developer`, `/app/tenant`, and
