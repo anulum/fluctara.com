@@ -101,8 +101,6 @@
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
-		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
-		<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
 	</div>
 
 	{#if loading}

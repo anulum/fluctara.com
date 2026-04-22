@@ -487,6 +487,10 @@ Fourth audit note:
   `EVS Dashboard`, and `Closed-Loop`. Those surfaces are already part of the
   shared biofeedback family, so the separate row was visual noise rather than
   parity debt.
+- `temporal` no longer repeats `Sleep & Dreams` and `Space Weather` in its
+  header actions. Those surfaces already appear in the shared voice and
+  forecasting family, so the extra buttons were visual noise rather than
+  parity debt.
 - `studies` no longer carries a separate hero action strip for `Open research`
   and `Open reports`. Those surfaces already appear in the shared research
   family context, so the extra buttons were visual noise rather than parity
