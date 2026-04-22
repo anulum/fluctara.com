@@ -41,6 +41,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - CI trigger expanded to `codex/**`, `wiring/**`, `fix/**`, `feat/**` pushes
 - Commit trailer auditor at `tools/check_commit_trailers.py` with historical exemption frozenset
 - Preflight harness at `tools/preflight.sh`
+- Todo: if any internal docs or coordination logs ever enter git history again,
+  scrub them before publication; `docs/internal/` and `.coordination/` are
+  meant to stay local-only.
 
 ## [0.1.0] — 2026-04-04
 
