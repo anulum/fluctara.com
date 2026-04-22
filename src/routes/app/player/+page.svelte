@@ -12,6 +12,7 @@
 	import { page } from '$app/stores';
 	import type { Protocol } from '$lib/types/api';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { audioController } from '$lib/audio/controller';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
@@ -25,6 +26,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
+	import { selectLivePlayerTelemetry } from '$lib/ccw/runtime/player/live-telemetry';
 
 	let pbState = $derived(sessionRuntime.playbackState);
 	let loadingStart = $state(0);
@@ -51,8 +53,14 @@
 
 	// Biometric overlay canvas
 	let bioCanvas = $state<HTMLCanvasElement | null>(null);
+	let liveDevicesAttached = $state(false);
 
 	onMount(async () => {
+		await devicesRuntime.bootstrap();
+		if (!devicesRuntime.wsConnected) {
+			devicesRuntime.connectStream();
+			liveDevicesAttached = true;
+		}
 		await Promise.allSettled([
 			voiceCommandApi.history().then(h => { voiceHistory = h; }),
 			orchestratorApi.status().then(s => { orchestratorStatus = s; })
@@ -126,6 +134,21 @@
 			audioController.setVolume(vol);
 		}
 	}
+
+	let livePlayerTelemetry = $derived.by(() =>
+		selectLivePlayerTelemetry(
+			{
+				heartRate: devicesRuntime.heartRate,
+				hrvRmssd: devicesRuntime.hrvRmssd,
+				hrvCoherence: devicesRuntime.hrvCoherence
+			},
+			{
+				heartRate: sessionRuntime.heartRate,
+				hrvRmssd: sessionRuntime.hrvRmssd,
+				hrvCoherence: sessionRuntime.hrvCoherence
+			}
+		)
+	);
 
 	function startVisualisation() {
 		if (animFrame) return;
@@ -393,6 +416,10 @@
 
 	onDestroy(() => {
 		stopVisualisation();
+		if (liveDevicesAttached) {
+			devicesRuntime.disconnectStream();
+			liveDevicesAttached = false;
+		}
 	});
 </script>
 
@@ -568,15 +595,15 @@
 				<Card>
 					<div class="metric">
 						<span class="metric-label">HRV RMSSD</span>
-						<span class="metric-value">{sessionRuntime.hrvRmssd != null ? sessionRuntime.hrvRmssd.toFixed(1) : '—'}</span>
+						<span class="metric-value">{livePlayerTelemetry.hrvRmssd != null ? livePlayerTelemetry.hrvRmssd.toFixed(1) : '—'}</span>
 						<span class="metric-sub">ms</span>
 					</div>
 				</Card>
 				<Card>
 					<div class="metric">
 						<span class="metric-label">Coherence</span>
-						<span class="metric-value" class:green={sessionRuntime.hrvCoherence != null && sessionRuntime.hrvCoherence > 0.6}>
-							{sessionRuntime.hrvCoherence != null ? sessionRuntime.hrvCoherence.toFixed(3) : '—'}
+						<span class="metric-value" class:green={livePlayerTelemetry.hrvCoherence != null && livePlayerTelemetry.hrvCoherence > 0.6}>
+							{livePlayerTelemetry.hrvCoherence != null ? livePlayerTelemetry.hrvCoherence.toFixed(3) : '—'}
 						</span>
 						<span class="metric-sub">HRV-EEG</span>
 					</div>
@@ -584,7 +611,7 @@
 				<Card>
 					<div class="metric">
 						<span class="metric-label">Heart Rate</span>
-						<span class="metric-value">{sessionRuntime.heartRate != null ? sessionRuntime.heartRate.toFixed(0) : '—'}</span>
+						<span class="metric-value">{livePlayerTelemetry.heartRate != null ? livePlayerTelemetry.heartRate.toFixed(0) : '—'}</span>
 						<span class="metric-sub">bpm</span>
 					</div>
 				</Card>
