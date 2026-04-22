@@ -965,6 +965,9 @@ Cross-wiring note:
   plus `/app/reporting`, `/app/fnirs`, `/app/atlas`, `/app/gamification`,
   `/app/developer`, `/app/xr`, and `/app/vibrana`, so the header strip no
   longer hand-repeats those shortcuts.
+- The reporting page now omits the redundant `Open Export` CTA because export
+  already lives in the shared personalisation family, so the quick-links row is
+  just the shared launcher list.
 - The session hub now shares a centralized manifest across `/app/sessions`,
   `/app/workflows`, `/app/audio`, `/app/brain-health`, `/app/export`,
   `/app/research`, `/app/reporting`, `/app/enterprise`, `/app/community`,

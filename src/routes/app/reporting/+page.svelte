@@ -119,12 +119,9 @@
 	<h2>Reports</h2>
 	<p class="subtitle">Generate clinical, progress, and compliance reports</p>
 	<div class="quick-links">
-		<a href="/app/export"><Button variant="secondary">Open Export</Button></a>
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="ghost">Open {surface.label}</Button></a>
 		{/each}
-	</div>
-	<div class="top-actions">
 	</div>
 
 	{#if loading}
