@@ -57,10 +57,8 @@
 
 	onMount(async () => {
 		await devicesRuntime.bootstrap();
-		if (!devicesRuntime.wsConnected) {
-			devicesRuntime.connectStream();
-			liveDevicesAttached = true;
-		}
+		devicesRuntime.connectStream();
+		liveDevicesAttached = true;
 		await Promise.allSettled([
 			voiceCommandApi.history().then(h => { voiceHistory = h; }),
 			orchestratorApi.status().then(s => { orchestratorStatus = s; })
@@ -511,6 +509,9 @@
 			</div>
 
 			<TransportBar onpause={() => sessionRuntime.pause()} onresume={() => sessionRuntime.resume()} onstop={() => sessionRuntime.stop()} />
+			<div class="action-row">
+				<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
+			</div>
 
 			<!-- Volume -->
 			<div class="volume-row">

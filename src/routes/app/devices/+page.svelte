@@ -57,10 +57,8 @@
 	onMount(() => {
 		void (async () => {
 			await devicesRuntime.bootstrap();
-			if (!devicesRuntime.wsConnected) {
-				devicesRuntime.connectStream();
-				attachedStream = true;
-			}
+			devicesRuntime.connectStream();
+			attachedStream = true;
 		})();
 
 		return () => {

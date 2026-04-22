@@ -29,6 +29,7 @@
 	let loading = $state(true);
 	let sessions = $state<Session[]>([]);
 	let activeTab = $state<'realtime' | 'trends' | 'devices'>('realtime');
+	let attachedStream = $state(false);
 
 	// HRV ↔ Audio coupling (writes to the shared audio runtime while enabled)
 	let hrvAudioLinkEnabled = $state(false);
@@ -132,11 +133,15 @@
 	}
 
 	function connectWs() {
+		if (attachedStream) return;
 		devicesRuntime.connectStream();
+		attachedStream = true;
 	}
 
 	function disconnectWs() {
+		if (!attachedStream) return;
 		devicesRuntime.disconnectStream();
+		attachedStream = false;
 	}
 
 	async function addHrvSample() {
@@ -290,6 +295,8 @@
 			sessionsApi.list(50),
 			devicesRuntime.bootstrap(),
 		]);
+		devicesRuntime.connectStream();
+		attachedStream = true;
 
 		if (results[0].status === 'fulfilled') {
 			const value = results[0].value as Record<string, unknown>;
@@ -304,6 +311,13 @@
 			sessions = results[2].value as Session[];
 		}
 		loading = false;
+	});
+
+	onDestroy(() => {
+		if (attachedStream) {
+			devicesRuntime.disconnectStream();
+			attachedStream = false;
+		}
 	});
 </script>
 

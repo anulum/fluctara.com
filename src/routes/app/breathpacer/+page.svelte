@@ -342,10 +342,8 @@
 	onMount(() => {
 		void devicesRuntime.bootstrap().then(() => {
 			syncFromDevices();
-			if (!devicesRuntime.wsConnected) {
-				devicesRuntime.connectStream();
-				attachedStream = true;
-			}
+			devicesRuntime.connectStream();
+			attachedStream = true;
 		});
 		void loadPage();
 		return () => {

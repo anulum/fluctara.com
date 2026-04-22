@@ -39,6 +39,7 @@
 	let starting = $state(false);
 	let stopping = $state(false);
 	let liveSourceEnabled = $state(true);
+	let attachedStream = $state(false);
 
 	// Configurable adaptation rules
 	let rules = $state([
@@ -49,11 +50,22 @@
 
 	const SIMULATION_METRICS = ['heart_rate', 'hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress'] as const;
 
-	onMount(async () => {
-		await Promise.allSettled([
-			closedLoopApi.status().then(r => { status = r; }).catch(() => {}),
-		]);
-		loading = false;
+	onMount(() => {
+		void (async () => {
+			await Promise.allSettled([
+				closedLoopApi.status().then(r => { status = r; }).catch(() => {}),
+			]);
+			devicesRuntime.connectStream();
+			attachedStream = true;
+			loading = false;
+		})();
+
+		return () => {
+			if (attachedStream) {
+				devicesRuntime.disconnectStream();
+				attachedStream = false;
+			}
+		};
 	});
 
 	async function startLoop() {
@@ -241,6 +253,7 @@
 				<Badge variant="warning">Idle</Badge>
 				<Button variant="primary" size="sm" onclick={startLoop} loading={starting}>Start</Button>
 			{/if}
+			<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
 			<Button variant="secondary" size="sm" onclick={refreshStatus}>Refresh</Button>
 		</div>
 	</div>
