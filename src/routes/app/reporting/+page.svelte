@@ -123,8 +123,6 @@
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="ghost">Open {surface.label}</Button></a>
 		{/each}
-		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
-		<a href="/app/settings"><Button variant="ghost">Open Settings</Button></a>
 	</div>
 	<div class="top-actions">
 	</div>

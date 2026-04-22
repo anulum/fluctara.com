@@ -484,6 +484,9 @@ Fourth audit note:
   `Open profile`, `Open privacy`, and `Open cloud suite`. Those surfaces
   already appear in the shared profile-transfer family context, so the extra
   buttons were visual noise rather than parity debt.
+- `reporting` no longer repeats `Open Sessions` and `Open Settings` in its
+  quick-links strip. Those surfaces already appear in the shared family
+  context, so the extra buttons were visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
