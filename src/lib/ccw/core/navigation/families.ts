@@ -76,6 +76,11 @@ export const recoveryFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const recoveryOperationsFamilyLinks: readonly FamilyLink[] = [
+	...operationalFamilyLinks,
+	...recoveryFamilyLinks
+];
+
 export const intelligenceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/ai', label: 'AI Coach' },
 	{ href: '/app/ai-gen', label: 'AI Generator' },

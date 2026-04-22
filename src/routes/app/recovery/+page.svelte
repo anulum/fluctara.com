@@ -17,8 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
-		operationalFamilyLinks,
-		recoveryFamilyLinks
+		recoveryOperationsFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
@@ -269,11 +268,8 @@
 			<h1>Error Recovery</h1>
 			<p class="lede">Circuit breakers, health polling, graceful degradation, and runtime history now live as a first-class Fluctara surface.</p>
 			<div class="quick-links">
-				{#each operationalFamilyLinks as surface}
-					<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
-				{/each}
-				{#each recoveryFamilyLinks as surface}
-					<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+				{#each recoveryOperationsFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/recovery' ? 'primary' : 'secondary'} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

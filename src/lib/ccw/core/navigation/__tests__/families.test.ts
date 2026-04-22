@@ -25,6 +25,7 @@ import { describe, expect, it } from 'vitest';
 	notificationActionFamilyLinks,
 	operationalFamilyLinks,
 	recoveryFamilyLinks,
+	recoveryOperationsFamilyLinks,
 	profileFamilyLinks,
 	profileActionFamilyLinks,
 	personalisationFamilyLinks,
@@ -182,6 +183,26 @@ describe('family navigation links', () => {
 	it('keeps recovery shortcuts grouped', () => {
 		expect(recoveryFamilyLinks).toEqual(
 			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps recovery operations surfaces grouped', () => {
+		expect(recoveryOperationsFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
 				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
 				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),

@@ -816,6 +816,8 @@ Twentieth audit note:
   the duplicate header strip has been removed.
 - `brain-health` now uses a shared brain-health family for both the health and
   monitoring launcher sets instead of stitching them together inline.
+- `recovery` now uses a shared recovery-operations family instead of rendering
+  the operational and recovery launcher sets as separate strips.
 - The remaining work there is page-specific business and partner polish, not
   route creation.
 
