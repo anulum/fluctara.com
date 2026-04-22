@@ -508,6 +508,10 @@ Fourth audit note:
 - `analytics` no longer repeats `Profile` and `Settings` in its upper
   quick-links row. Those surfaces already appear in the shared platform family,
   so the extra buttons were visual noise rather than parity debt.
+- `discoveries` now uses the shared research family list instead of manually
+  repeating `Research` and `Studies` buttons. Those surfaces already appear in
+  the shared family context, so the manual row was visual noise rather than
+  parity debt.
 
 ### P1: Route Surface Audit
 
