@@ -946,6 +946,10 @@ Cross-wiring note:
   `/app/temporal`, `/app/predictive`, `/app/monitor`, `/app/spaceweather`,
   `/app/multiperson`, `/app/recovery`, `/app/sessions`, `/app/community`,
   `/app/messages`, `/app/ssgf`, and `/app/scpn`.
+- `predictive` no longer repeats `Temporal Intelligence` and `Continuous
+  Monitor` in its header actions. Those surfaces already appear in the shared
+  analytics/operational family rows, so the extra buttons were visual noise
+  rather than parity debt.
 - The messages page no longer repeats the `Open alerts` shortcut because the
   alerts surface already appears in the shared notification family row.
 - The account/personalisation family now shares a centralized manifest across
