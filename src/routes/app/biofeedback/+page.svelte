@@ -19,6 +19,7 @@
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
 	import LineChart from '$lib/components/charts/LineChart.svelte';
+	import { biofeedbackFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type DataPoint = {
 		label: string;
@@ -469,15 +470,11 @@
 					Closed-loop monitoring with shared device telemetry, status, and adaptation history.
 				</p>
 				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-					<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
-					<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-					<a href="/app/breathpacer"><Button variant="ghost" size="sm">Breath Pacer</Button></a>
-					<a href="/app/therapy"><Button variant="ghost" size="sm">Therapy</Button></a>
-					<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-					<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
-					<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-					<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+					{#each biofeedbackFamilyLinks as surface}
+						<a href={surface.href}>
+							<Button variant={surface.href === '/app/biometrics' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button>
+						</a>
+					{/each}
 				</div>
 			</div>
 			<div class="header-actions">

@@ -514,6 +514,17 @@ export const cgmFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/therapy', label: 'Therapy' }
 ];
 
+export const biofeedbackFamilyLinks: readonly FamilyLink[] = [
+	...monitoringFamilyLinks,
+	{ href: '/app/breathpacer', label: 'Breath Pacer' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal' },
+	{ href: '/app/cgm', label: 'CGM' },
+	{ href: '/app/calibration', label: 'Calibration' },
+	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }
+];
+
 export const clinicalFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks,
 	{ href: '/app/reporting', label: 'Reporting' },

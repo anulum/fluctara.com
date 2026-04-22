@@ -482,6 +482,11 @@ Fourth audit note:
 - `cgm` no longer carries a page-local row for `Wellness AI`, `Predictive
   Health`, and `Therapy`. Those surfaces are already part of the shared CGM
   family, so the separate row was visual noise rather than parity debt.
+- `biofeedback` no longer carries a page-local row for `Biometrics`,
+  `Monitor`, `Breath Pacer`, `Therapy`, `Cross-Modal`, `CGM`, `Calibration`,
+  `EVS Dashboard`, and `Closed-Loop`. Those surfaces are already part of the
+  shared biofeedback family, so the separate row was visual noise rather than
+  parity debt.
 - `studies` no longer carries a separate hero action strip for `Open research`
   and `Open reports`. Those surfaces already appear in the shared research
   family context, so the extra buttons were visual noise rather than parity
