@@ -526,9 +526,6 @@
 									</a>
 								{/each}
 							</div>
-							<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-								<a href="/app/alerts"><Button variant="ghost" size="sm">Open alerts</Button></a>
-							</div>
 						</div>
 					</Card>
 

@@ -903,6 +903,8 @@ Cross-wiring note:
   `/app/temporal`, `/app/predictive`, `/app/monitor`, `/app/spaceweather`,
   `/app/multiperson`, `/app/recovery`, `/app/sessions`, `/app/community`,
   `/app/messages`, `/app/ssgf`, and `/app/scpn`.
+- The messages page no longer repeats the `Open alerts` shortcut because the
+  alerts surface already appears in the shared notification family row.
 - The account/personalisation family now shares a centralized manifest across
   `/app/profile`, `/app/settings`, `/app/billing`, `/app/smart`, `/app/ai`,
   `/app/wellness`, `/app/analytics`, `/app/reporting`, `/app/research`,
