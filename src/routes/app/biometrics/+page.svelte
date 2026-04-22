@@ -8,10 +8,11 @@
   Fluctara — Biometric Dashboard (real-time WS, metrics, charts, alerts)
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import type { Session } from '$lib/types/api';
 	import { biometricsApi, sessionsApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -20,7 +21,7 @@
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { HrvAudioSmoother } from '$lib/ccw/runtime/hrv-audio-link/link';
+	import { HrvAudioSmoother, previewVolumeFromModulation } from '$lib/ccw/runtime/hrv-audio-link/link';
 	import type { HrvAudioModulation } from '$lib/ccw/runtime/hrv-audio-link/types';
 	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
@@ -29,11 +30,13 @@
 	let sessions = $state<Session[]>([]);
 	let activeTab = $state<'realtime' | 'trends' | 'devices'>('realtime');
 
-	// HRV ↔ Audio coupling (preview only — does not yet drive setVolume)
+	// HRV ↔ Audio coupling (writes to the shared audio runtime while enabled)
 	let hrvAudioLinkEnabled = $state(false);
 	const hrvAudioSmoother = new HrvAudioSmoother();
 	let hrvAudioMod = $state<HrvAudioModulation | null>(null);
 	let lastIngestedCoherence = $state<number | null>(null);
+	let hrvAudioBaselineVolume = $state<number | null>(null);
+	let hrvAudioAppliedVolume = $state<number | null>(null);
 
 	$effect(() => {
 		if (!hrvAudioLinkEnabled) {
@@ -49,14 +52,38 @@
 		hrvAudioMod = hrvAudioSmoother.update({ coherence: coh * 10 });
 	});
 
+	$effect(() => {
+		if (!hrvAudioLinkEnabled || hrvAudioMod == null || hrvAudioBaselineVolume == null) {
+			return;
+		}
+		const targetVolume = previewVolumeFromModulation(hrvAudioBaselineVolume, hrvAudioMod);
+		sessionAudio.setVolume(targetVolume);
+		hrvAudioAppliedVolume = targetVolume;
+	});
+
 	function toggleHrvAudioLink() {
 		hrvAudioLinkEnabled = !hrvAudioLinkEnabled;
+		if (hrvAudioLinkEnabled) {
+			hrvAudioBaselineVolume = sessionAudio.masterVolume;
+			return;
+		}
+		if (hrvAudioBaselineVolume != null) {
+			sessionAudio.setVolume(hrvAudioBaselineVolume);
+		}
+		hrvAudioAppliedVolume = null;
+		hrvAudioBaselineVolume = null;
 		if (!hrvAudioLinkEnabled) {
 			hrvAudioSmoother.reset();
 			hrvAudioMod = null;
 			lastIngestedCoherence = null;
 		}
 	}
+
+	onDestroy(() => {
+		if (hrvAudioBaselineVolume != null) {
+			sessionAudio.setVolume(hrvAudioBaselineVolume);
+		}
+	});
 
 	function zoneBadgeVariant(zone: string): 'default' | 'info' | 'success' | 'warning' {
 		if (zone === 'very_high') return 'success';
@@ -376,14 +403,14 @@
 			</Card>
 		</div>
 
-		<!-- HRV ↔ Audio Coupling (preview) -->
+		<!-- HRV ↔ Audio Coupling (live preview) -->
 		<Card>
 			<div class="panel-inner">
 				<div class="panel-header">
 					<h3>HRV ↔ Audio coupling</h3>
 					<label class="toggle">
 						<input type="checkbox" checked={hrvAudioLinkEnabled} onchange={toggleHrvAudioLink} />
-						<span>Enable preview</span>
+						<span>Enable coupling</span>
 					</label>
 				</div>
 				{#if !hrvAudioLinkEnabled}
@@ -408,12 +435,16 @@
 							<span class="al-key">Deepen</span>
 							<strong>{hrvAudioMod.recommendDeepen ? 'recommended' : '—'}</strong>
 						</div>
+						<div>
+							<span class="al-key">Applied volume</span>
+							<strong>{hrvAudioAppliedVolume != null ? hrvAudioAppliedVolume.toFixed(2) : '—'}</strong>
+						</div>
 					</div>
 					<div class="al-bar" aria-label="Layer richness bar">
 						<div class="al-bar-fill" style:width="{(hrvAudioMod.layerRichness * 100).toFixed(1)}%"></div>
 					</div>
 					<p class="al-foot">
-						Coherence {lastIngestedCoherence?.toFixed(2) ?? '—'} · smoothed EMA drives amplitude × layer richness. Preview only — audio output volume is not yet driven from this panel.
+						Coherence {lastIngestedCoherence?.toFixed(2) ?? '—'} · smoothed EMA now writes into the shared audio runtime while enabled.
 					</p>
 				{/if}
 			</div>

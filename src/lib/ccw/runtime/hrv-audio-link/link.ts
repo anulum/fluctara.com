@@ -68,6 +68,18 @@ export function coherenceToModulation(
 }
 
 /**
+ * Convert a baseline master volume and modulation snapshot into the
+ * actual preview volume that should be written to the shared audio
+ * runtime.
+ */
+export function previewVolumeFromModulation(
+	baselineVolume: number,
+	modulation: HrvAudioModulation
+): number {
+	return clamp(baselineVolume * modulation.amplitudeScale, 0, 1);
+}
+
+/**
  * Stateful smoother. Holds an EMA of the coherence score so a
  * single noisy reading does not swing the audio envelope. Use one
  * smoother per subject; reset via `reset()` between sessions.

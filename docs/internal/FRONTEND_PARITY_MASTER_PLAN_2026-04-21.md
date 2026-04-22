@@ -9,6 +9,9 @@ meant to be the single place future agents use to understand what is already
 present in `main`, what is only partially wired, what is still missing, and
 what must be cleaned up only after parity is complete.
 
+Related deployment reference:
+- [`docs/internal/FLUCTARA_DEPLOYMENT_MAP.md`](./FLUCTARA_DEPLOYMENT_MAP.md)
+
 ## Order Of Work
 
 1. Frontend parity
@@ -380,6 +383,9 @@ Initial audit note:
 - `messages`, `notifications`, `cloud`, `monitor`, and `brain-health` also
   have concrete endpoint/store usage and should be treated as wired surfaces,
   not blank placeholders.
+- `biometrics` now applies its HRV→audio modulation into the shared audio
+  runtime while the coupling toggle is enabled; the panel is now a live
+  crosswire rather than a preview-only mock.
 - The remaining work on this batch is depth and integration consistency, not
   route creation.
 

@@ -10,7 +10,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	HrvAudioSmoother,
 	coherenceToModulation,
-	playSeries
+	playSeries,
+	previewVolumeFromModulation
 } from '../link';
 
 describe('coherenceToModulation — zone classification', () => {
@@ -173,5 +174,27 @@ describe('playSeries', () => {
 		const out = playSeries([]);
 		expect(out.layerRichness).toBe(0);
 		expect(out.zone).toBe('low');
+	});
+});
+
+describe('previewVolumeFromModulation', () => {
+	it('scales the baseline volume by the modulation amplitude', () => {
+		const out = previewVolumeFromModulation(0.8, {
+			amplitudeScale: 1.1,
+			layerRichness: 0.4,
+			zone: 'high',
+			recommendDeepen: false
+		});
+		expect(out).toBeCloseTo(0.88, 5);
+	});
+
+	it('clamps to the master range', () => {
+		const out = previewVolumeFromModulation(0.95, {
+			amplitudeScale: 1.2,
+			layerRichness: 1,
+			zone: 'very_high',
+			recommendDeepen: true
+		});
+		expect(out).toBe(1);
 	});
 });
