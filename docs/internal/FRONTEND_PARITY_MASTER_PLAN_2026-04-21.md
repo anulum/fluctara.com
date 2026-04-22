@@ -733,6 +733,10 @@ Seventeenth audit note:
 - `audio` is already a wired audio-lab surface.
 - That page now shares a centralized manifest so the player, atlas, AV
   studio, immersive, Cross-Modal, SCPN, and VIBRANA launchers stay aligned.
+- `audio` no longer repeats `Open Player` in the playback summary because the
+  player link already lives in the shared audio family.
+- `player` no longer repeats `Open Voice Commands` in the voice panel because
+  that destination already lives in the shared voice-support family.
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 

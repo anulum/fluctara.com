@@ -407,7 +407,6 @@
 							<p class="eyebrow">Runtime state</p>
 							<h2>Playback Summary</h2>
 						</div>
-						<Button variant="ghost" size="sm" onclick={() => goto('/app/player')}>Open Player</Button>
 					</div>
 					{#if stringifyStatus().length > 0}
 						<div class="status-grid">
