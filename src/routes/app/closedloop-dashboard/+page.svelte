@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { closedLoopApi } from '$lib/api/endpoints';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -19,6 +20,7 @@
 		simulateRules,
 		validateRules
 	} from '$lib/ccw/runtime/closed-loop/controller';
+	import { clampMetricSnapshot } from '$lib/ccw/runtime/closed-loop-audio-bridge/live';
 	import type { LintSeverity } from '$lib/ccw/runtime/closed-loop/types';
 	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
 	import type {
@@ -115,6 +117,25 @@
 		if (Number.isFinite(parsed)) simulationSnapshot[metric] = parsed;
 	}
 
+	function snapshotFromDevices(): Record<string, number> {
+		const eeg = devicesRuntime.eegBands;
+		return clampMetricSnapshot(
+			{
+				heart_rate: devicesRuntime.heartRate,
+				hrv_rmssd: devicesRuntime.hrvRmssd,
+				eeg_alpha: eeg?.alpha,
+				eeg_theta: eeg?.theta,
+				coherence: devicesRuntime.hrvCoherence,
+				stress: simulationSnapshot.stress
+			},
+			SIMULATION_DEFAULTS
+		);
+	}
+
+	function syncSnapshotFromDevices() {
+		simulationSnapshot = snapshotFromDevices();
+	}
+
 	// Audio bridge
 	let audioBridgeEnabled = $state(false);
 	let audioBridgeBaselineVolume = $state<number | null>(null);
@@ -184,6 +205,9 @@
 	});
 
 	onMount(() => {
+		void devicesRuntime.bootstrap().then(() => {
+			syncSnapshotFromDevices();
+		});
 		return () => {
 			restoreAudioBridgeBaseline();
 		};
@@ -302,6 +326,7 @@
 						<p class="sim-uncovered">Uncovered metrics: {simulation.uncovered.join(', ').replace(/_/g, ' ')}</p>
 					{/if}
 					<div class="audio-bridge-row">
+						<Button variant="ghost" size="sm" onclick={syncSnapshotFromDevices}>Sync from devices</Button>
 						<label class="toggle">
 							<input
 								type="checkbox"

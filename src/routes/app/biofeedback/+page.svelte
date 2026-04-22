@@ -13,6 +13,10 @@
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { simulateRules } from '$lib/ccw/runtime/closed-loop/controller';
 	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
+	import {
+		clampMetricSnapshot,
+		normalizeClosedLoopRules
+	} from '$lib/ccw/runtime/closed-loop-audio-bridge/live';
 	import type {
 		AudioActionAdapter,
 		AudioActionRecord
@@ -256,38 +260,14 @@
 		return sample;
 	}
 
-	function toRuleComparator(value: unknown): AdaptationRule['comparator'] | undefined {
-		return value === '>=' || value === '<=' || value === '==' ? value : undefined;
-	}
-
 	function buildAudioBridgeSnapshot(): Record<string, number> {
-		const sample = buildSample();
-		return {
-			heart_rate: asNumber(sample.heart_rate) ?? 72,
-			hrv_rmssd: asNumber(sample.hrv_rmssd) ?? 42,
-			eeg_alpha: asNumber(sample.eeg_alpha) ?? 0.32,
-			eeg_theta: asNumber(sample.eeg_theta) ?? 0.22,
-			coherence: asNumber(sample.coherence) ?? 0.55,
-			stress: asNumber(sample.stress) ?? 0.5
-		};
-	}
-
-	function normalizedLoopRules(): AdaptationRule[] {
-		return loopRules.flatMap((rule) => {
-			const item = asRecord(rule);
-			const metric = asString(item.metric, asString(item.trigger_metric, ''));
-			const action = asString(item.action, '');
-			const threshold = asNumber(item.threshold);
-			if (!metric || !action || threshold == null) return [];
-			const comparator = toRuleComparator(item.comparator);
-			return [
-				{
-					metric,
-					action: action as AdaptationRule['action'],
-					threshold,
-					...(comparator ? { comparator } : {})
-				}
-			];
+		return clampMetricSnapshot(buildSample(), {
+			heart_rate: 72,
+			hrv_rmssd: 42,
+			eeg_alpha: 0.32,
+			eeg_theta: 0.22,
+			coherence: 0.55,
+			stress: 0.5
 		});
 	}
 
@@ -330,7 +310,7 @@
 		if (audioBridgeBaselineVolume == null) {
 			audioBridgeBaselineVolume = audioController.volume;
 		}
-		const simulation = simulateRules(normalizedLoopRules(), buildAudioBridgeSnapshot());
+		const simulation = simulateRules(normalizeClosedLoopRules(loopRules), buildAudioBridgeSnapshot());
 		const result = applyClosedLoopActions(
 			simulation.resolvedActions,
 			audioAdapter,
