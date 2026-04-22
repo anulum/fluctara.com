@@ -14,7 +14,7 @@
 	import { simulateRules } from '$lib/ccw/runtime/closed-loop/controller';
 	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
 	import {
-		clampMetricSnapshot,
+		buildClosedLoopTelemetrySnapshot,
 		normalizeClosedLoopRules
 	} from '$lib/ccw/runtime/closed-loop-audio-bridge/live';
 	import type {
@@ -242,16 +242,15 @@
 	function buildSample(overrides: Record<string, unknown> = {}) {
 		const eeg = devicesRuntime.eegBands;
 		const sample = {
-			heart_rate: devicesRuntime.heartRate ?? 72,
-			hrv_rmssd: devicesRuntime.hrvRmssd ?? 42,
-			hrv_sdnn: devicesRuntime.hrvSdnn ?? 50,
-			coherence: coherenceValue() ?? 0.55,
-			stress: asNumber(currentSignature().stress_level) ?? asNumber(currentMetrics().stress_level) ?? 0.5,
-			respiratory_rate: breathingRate(),
-			eeg_alpha: eeg?.alpha ?? 0.32,
-			eeg_theta: eeg?.theta ?? 0.22,
-			eeg_beta: eeg?.beta ?? 0.18,
-			eeg_gamma: eeg?.gamma ?? 0.11,
+			...buildClosedLoopTelemetrySnapshot({
+				heartRate: devicesRuntime.heartRate,
+				hrvRmssd: devicesRuntime.hrvRmssd,
+				hrvSdnn: devicesRuntime.hrvSdnn,
+				hrvCoherence: coherenceValue() ?? 0.55,
+				stress: asNumber(currentSignature().stress_level) ?? asNumber(currentMetrics().stress_level) ?? 0.5,
+				respiratoryRate: breathingRate(),
+				eegBands: eeg
+			}),
 			source_device: sourceDevice,
 			quality_score: 0.92,
 			...overrides
@@ -261,13 +260,14 @@
 	}
 
 	function buildAudioBridgeSnapshot(): Record<string, number> {
-		return clampMetricSnapshot(buildSample(), {
-			heart_rate: 72,
-			hrv_rmssd: 42,
-			eeg_alpha: 0.32,
-			eeg_theta: 0.22,
-			coherence: 0.55,
-			stress: 0.5
+		return buildClosedLoopTelemetrySnapshot({
+			heartRate: devicesRuntime.heartRate,
+			hrvRmssd: devicesRuntime.hrvRmssd,
+			hrvSdnn: devicesRuntime.hrvSdnn,
+			hrvCoherence: coherenceValue() ?? 0.55,
+			stress: asNumber(currentSignature().stress_level) ?? asNumber(currentMetrics().stress_level) ?? 0.5,
+			respiratoryRate: breathingRate(),
+			eegBands: devicesRuntime.eegBands
 		});
 	}
 

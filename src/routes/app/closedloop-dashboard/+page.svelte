@@ -20,7 +20,10 @@
 		simulateRules,
 		validateRules
 	} from '$lib/ccw/runtime/closed-loop/controller';
-	import { clampMetricSnapshot } from '$lib/ccw/runtime/closed-loop-audio-bridge/live';
+	import {
+		LIVE_CLOSED_LOOP_DEFAULTS,
+		buildClosedLoopTelemetrySnapshot
+	} from '$lib/ccw/runtime/closed-loop-audio-bridge/live';
 	import type { LintSeverity } from '$lib/ccw/runtime/closed-loop/types';
 	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
 	import type {
@@ -35,6 +38,7 @@
 	let loading = $state(true);
 	let starting = $state(false);
 	let stopping = $state(false);
+	let liveSourceEnabled = $state(true);
 
 	// Configurable adaptation rules
 	let rules = $state([
@@ -42,6 +46,8 @@
 		{ metric: 'eeg_alpha', threshold: 0.5, action: 'maintain' },
 		{ metric: 'coherence', threshold: 0.6, action: 'deepen' },
 	]);
+
+	const SIMULATION_METRICS = ['heart_rate', 'hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress'] as const;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -90,16 +96,7 @@
 		return status.active === true || status.state === 'running';
 	});
 
-	const SIMULATION_DEFAULTS: Record<string, number> = {
-		hrv_rmssd: 35,
-		eeg_alpha: 0.55,
-		eeg_theta: 0.3,
-		coherence: 0.65,
-		stress: 0.4,
-		heart_rate: 72
-	};
-
-	let simulationSnapshot = $state<Record<string, number>>({ ...SIMULATION_DEFAULTS });
+	let simulationSnapshot = $state<Record<string, number>>({ ...LIVE_CLOSED_LOOP_DEFAULTS });
 
 	let lints = $derived(
 		validateRules(rules, ['hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress', 'heart_rate'])
@@ -118,18 +115,14 @@
 	}
 
 	function snapshotFromDevices(): Record<string, number> {
-		const eeg = devicesRuntime.eegBands;
-		return clampMetricSnapshot(
-			{
-				heart_rate: devicesRuntime.heartRate,
-				hrv_rmssd: devicesRuntime.hrvRmssd,
-				eeg_alpha: eeg?.alpha,
-				eeg_theta: eeg?.theta,
-				coherence: devicesRuntime.hrvCoherence,
-				stress: simulationSnapshot.stress
-			},
-			SIMULATION_DEFAULTS
-		);
+		return buildClosedLoopTelemetrySnapshot({
+			heartRate: devicesRuntime.heartRate,
+			hrvRmssd: devicesRuntime.hrvRmssd,
+			hrvSdnn: devicesRuntime.hrvSdnn,
+			hrvCoherence: devicesRuntime.hrvCoherence,
+			stress: simulationSnapshot.stress,
+			eegBands: devicesRuntime.eegBands
+		});
 	}
 
 	function syncSnapshotFromDevices() {
@@ -202,6 +195,16 @@
 		if (!audioBridgeEnabled) return;
 		simulation.resolvedActions;
 		applyAudioBridge();
+	});
+
+	$effect(() => {
+		if (!liveSourceEnabled) return;
+		devicesRuntime.heartRate;
+		devicesRuntime.hrvRmssd;
+		devicesRuntime.hrvSdnn;
+		devicesRuntime.hrvCoherence;
+		devicesRuntime.eegBands;
+		simulationSnapshot = snapshotFromDevices();
 	});
 
 	onMount(() => {
@@ -295,7 +298,7 @@
 			<Card>
 				<div class="sim-panel">
 					<div class="sim-inputs">
-						{#each Object.keys(SIMULATION_DEFAULTS) as metric}
+						{#each SIMULATION_METRICS as metric}
 							<label class="sim-field">
 								<span>{metric.replace(/_/g, ' ')}</span>
 								<input
@@ -327,6 +330,19 @@
 					{/if}
 					<div class="audio-bridge-row">
 						<Button variant="ghost" size="sm" onclick={syncSnapshotFromDevices}>Sync from devices</Button>
+						<label style="display:flex; align-items:center; gap:0.4rem; font-size:0.8rem;">
+							<input
+								type="checkbox"
+								checked={liveSourceEnabled}
+								onchange={(event) => {
+									liveSourceEnabled = (event.currentTarget as HTMLInputElement).checked;
+									if (liveSourceEnabled) {
+										syncSnapshotFromDevices();
+									}
+								}}
+							/>
+							<span>Live from devices</span>
+						</label>
 						<label class="toggle">
 							<input
 								type="checkbox"

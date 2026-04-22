@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	buildClosedLoopTelemetrySnapshot,
 	clampMetricSnapshot,
+	LIVE_CLOSED_LOOP_DEFAULTS,
 	normalizeClosedLoopRules
 } from '../live';
 
@@ -41,5 +43,43 @@ describe('clampMetricSnapshot', () => {
 			eeg_alpha: 0.42,
 			coherence: 0.55
 		});
+	});
+});
+
+describe('buildClosedLoopTelemetrySnapshot', () => {
+	it('builds a device-backed closed-loop snapshot with defaults', () => {
+		const out = buildClosedLoopTelemetrySnapshot({
+			heartRate: 67,
+			hrvRmssd: 44,
+			hrvSdnn: 51,
+			hrvCoherence: 0.72,
+			stress: 0.38,
+			respiratoryRate: 7,
+			eegBands: {
+				alpha: 0.41,
+				theta: 0.24,
+				beta: 0.19,
+				gamma: 0.12
+			}
+		});
+
+		expect(out).toEqual({
+			heart_rate: 67,
+			hrv_rmssd: 44,
+			hrv_sdnn: 51,
+			coherence: 0.72,
+			stress: 0.38,
+			respiratory_rate: 7,
+			eeg_alpha: 0.41,
+			eeg_theta: 0.24,
+			eeg_beta: 0.19,
+			eeg_gamma: 0.12
+		});
+	});
+
+	it('uses shared defaults for missing metrics', () => {
+		const out = buildClosedLoopTelemetrySnapshot({});
+
+		expect(out).toEqual(LIVE_CLOSED_LOOP_DEFAULTS);
 	});
 });
