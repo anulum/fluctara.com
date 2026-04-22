@@ -1018,6 +1018,9 @@ Cross-wiring note:
   `/app/group`, `/app/partners`, `/app/messages`, `/app/research-collab`,
   `/app/coherence`, `/app/recovery`, `/app/sync`, `/app/notifications`,
   `/app/cloud`, `/app/settings`, and `/app/profile`.
+- The workspace home no longer repeats `Enter Session Runtime` or `Open
+  Protocol Library` in the hero because those destinations already appear in
+  the core station grid below.
 
 Wire-format note:
 

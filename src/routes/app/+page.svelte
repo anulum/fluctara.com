@@ -158,8 +158,6 @@
 			{#if devicesRuntime.connectedDevices.length > 0}
 				<Badge variant="success">{devicesRuntime.connectedDevices.length} device{devicesRuntime.connectedDevices.length > 1 ? 's' : ''}</Badge>
 			{/if}
-			<a href="/app/player"><Button variant="primary">Enter Session Runtime</Button></a>
-			<a href="/app/protocols"><Button variant="secondary">Open Protocol Library</Button></a>
 		</div>
 	</section>
 
