@@ -52,10 +52,22 @@
 
 	let selectedPort = $state('');
 	let calibrationSeconds = $state('60');
+	let attachedStream = $state(false);
 
-	onMount(async () => {
-		await devicesRuntime.bootstrap();
-		devicesRuntime.connectStream();
+	onMount(() => {
+		void (async () => {
+			await devicesRuntime.bootstrap();
+			if (!devicesRuntime.wsConnected) {
+				devicesRuntime.connectStream();
+				attachedStream = true;
+			}
+		})();
+
+		return () => {
+			if (attachedStream) {
+				devicesRuntime.disconnectStream();
+			}
+		};
 	});
 
 	$effect(() => {
