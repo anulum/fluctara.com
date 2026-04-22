@@ -814,6 +814,8 @@ Twentieth audit note:
   `Open Enterprise` shortcut.
 - `settings` now renders its launcher family only once at the top of the page;
   the duplicate header strip has been removed.
+- `brain-health` now uses a shared brain-health family for both the health and
+  monitoring launcher sets instead of stitching them together inline.
 - The remaining work there is page-specific business and partner polish, not
   route creation.
 

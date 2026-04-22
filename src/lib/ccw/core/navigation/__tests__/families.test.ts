@@ -34,6 +34,7 @@ import { describe, expect, it } from 'vitest';
 	docsHubLinks,
 	audioLabFamilyLinks,
 	monitoringFamilyLinks,
+	brainHealthFamilyLinks,
 	clinicalFamilyLinks,
 	healthInsightFamilyLinks,
 	sessionHubFamilyLinks,
@@ -147,6 +148,33 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' }),
 				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
 				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
+			])
+		);
+	});
+
+	it('keeps brain health surfaces grouped', () => {
+		expect(brainHealthFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
 			])
 		);
 	});

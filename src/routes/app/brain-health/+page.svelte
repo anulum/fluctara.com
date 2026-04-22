@@ -18,7 +18,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
-	import { healthInsightFamilyLinks, monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { brainHealthFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -330,15 +330,10 @@
 				same data surfaces the workspace already tracks.
 			</p>
 			<div class="hero-links">
-				{#each healthInsightFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/brain-health' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+				{#each brainHealthFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/brain-health' || surface.href === '/app/closedloop-dashboard' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
 				{/each}
-				{#each monitoringFamilyLinks as surface}
-					{#if surface.href === '/app/closedloop-dashboard'}
-						<a href={surface.href}><Button variant="secondary">{surface.label}</Button></a>
-					{/if}
-				{/each}
-				</div>
+			</div>
 		</div>
 		<div class="hero-actions">
 			<Badge variant={fingerprintUnlocked ? 'success' : 'warning'}>

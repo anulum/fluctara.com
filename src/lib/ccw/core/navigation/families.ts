@@ -512,6 +512,11 @@ export const healthInsightFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/predictive', label: 'Predictive Health' }
 ];
 
+export const brainHealthFamilyLinks: readonly FamilyLink[] = [
+	...healthInsightFamilyLinks,
+	...monitoringFamilyLinks
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
