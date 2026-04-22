@@ -495,6 +495,9 @@ Fourth audit note:
   wellness` in its hero actions. Those surfaces already appear in the shared
   intelligence workflow family, so the extra buttons were visual noise rather
   than parity debt.
+- `fnirs` no longer repeats `Open Biometrics` in its top actions. That
+  surface already appears in the shared body-map family, so the extra button
+  was visual noise rather than parity debt.
 - `studies` no longer carries a separate hero action strip for `Open research`
   and `Open reports`. Those surfaces already appear in the shared research
   family context, so the extra buttons were visual noise rather than parity

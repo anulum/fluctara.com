@@ -113,7 +113,6 @@
 	<h2>fNIRS Brain Imaging</h2>
 	<p class="subtitle">Functional near-infrared spectroscopy — real-time brain oxygenation</p>
 	<div class="top-actions">
-		<a href="/app/biometrics"><Button variant="secondary">Open Biometrics</Button></a>
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 		{/each}
