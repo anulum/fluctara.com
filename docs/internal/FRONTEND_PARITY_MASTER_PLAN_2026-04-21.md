@@ -466,6 +466,10 @@ Fourth audit note:
   `Gamification`, and `Docs` in its hero strip. Those surfaces already appear
   in the shared family context, so the extra buttons were visual noise rather
   than parity debt.
+- `ai-gen` no longer repeats `Open Protocol Generator` and `Open Smart` in its
+  action panels. Those surfaces already appear in the shared intelligence
+  workflow family, so the extra buttons were visual noise rather than parity
+  debt.
 
 ### P1: Route Surface Audit
 

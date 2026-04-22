@@ -217,7 +217,6 @@ import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/famili
 						</label>
 						<div class="panel-actions">
 							<Button variant="primary" onclick={generateProtocol} loading={generating}>Generate</Button>
-							<a href="/app/protocolgen"><Button variant="ghost">Open Protocol Generator</Button></a>
 						</div>
 						{#if generationResult}
 							<div class="result">
@@ -246,7 +245,6 @@ import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/famili
 						</label>
 						<div class="panel-actions">
 							<Button variant="secondary" onclick={refreshRecommendations} loading={recommending}>Re-run recommendations</Button>
-							<a href="/app/smart"><Button variant="ghost">Open Smart</Button></a>
 						</div>
 					</div>
 				</Card>
