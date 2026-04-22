@@ -16,8 +16,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
-		profileActionFamilyLinks,
-		profileFamilyLinks
+		profileHubFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 	import {
 		computeCompleteness,
@@ -67,15 +66,10 @@
 			<h1>Profile and personalization</h1>
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
 			<div class="quick-links">
-				{#each profileFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.label === 'Analytics' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+				{#each profileHubFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/settings' ? 'primary' : surface.href === '/app/profile' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
 				{/each}
 			</div>
-		</div>
-		<div class="hero-actions">
-			{#each profileActionFamilyLinks as surface}
-				<a href={surface.href}><Button variant={surface.href === '/app/settings' ? 'primary' : 'secondary'}>{surface.label}</Button></a>
-			{/each}
 		</div>
 	</section>
 
@@ -222,7 +216,6 @@
 	h1 { font-size: clamp(2rem, 4vw, 2.6rem); line-height: 1.05; margin-top: 0.3rem; }
 	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
 	.lede, .muted, p { color: var(--text-muted); line-height: 1.5; }
-	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
 	.panel { padding: 1rem; }
@@ -250,7 +243,6 @@
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) {
 		.hero { flex-direction: column; }
-		.hero-actions { justify-content: flex-start; }
 		.quick-links { justify-content: flex-start; }
 		.row { flex-direction: column; gap: 0.25rem; }
 		.row span:last-child { text-align: left; }

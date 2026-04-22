@@ -818,6 +818,8 @@ Twentieth audit note:
   monitoring launcher sets instead of stitching them together inline.
 - `recovery` now uses a shared recovery-operations family instead of rendering
   the operational and recovery launcher sets as separate strips.
+- `profile` now uses a shared profile hub family instead of rendering the
+  profile and action strips separately.
 - The remaining work there is page-specific business and partner polish, not
   route creation.
 

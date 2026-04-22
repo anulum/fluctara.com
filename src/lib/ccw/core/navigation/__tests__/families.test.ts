@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 	recoveryOperationsFamilyLinks,
 	profileFamilyLinks,
 	profileActionFamilyLinks,
+	profileHubFamilyLinks,
 	personalisationFamilyLinks,
 	engagementFamilyLinks,
 	sessionOrchestrationFamilyLinks,
@@ -446,6 +447,32 @@ describe('family navigation links', () => {
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
 				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' })
+			])
+		);
+	});
+
+	it('keeps profile hub surfaces grouped', () => {
+		expect(profileHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Open settings' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Open personalization' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Open analytics' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Open profile transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Open privacy' })
 			])
 		);
 	});

@@ -351,6 +351,11 @@ export const profileActionFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/privacy', label: 'Open privacy' }
 ];
 
+export const profileHubFamilyLinks: readonly FamilyLink[] = [
+	...profileFamilyLinks,
+	...profileActionFamilyLinks
+];
+
 export const personalisationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/settings', label: 'Settings' },
