@@ -15,6 +15,7 @@
 	import { breathPacerApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { breath } from '$lib/ccw/runtime/breath/breath-runtime.svelte';
 	import {
 		BUILT_IN_BREATH_PATTERNS,
@@ -22,6 +23,7 @@
 		getBuiltInPattern,
 		resonanceFrequencyHz
 	} from '$lib/ccw/runtime/breath/patterns';
+	import { buildLiveBreathTelemetry } from '$lib/ccw/runtime/breath/live-telemetry';
 	import type { BreathPattern } from '$lib/ccw/runtime/breath/types';
 	import {
 		breathToAudio,
@@ -76,6 +78,8 @@
 	let rrIntervals = $state('860, 845, 830, 818, 804, 790, 776, 764, 750, 738');
 	let hrvHeartRate = $state('66');
 	let serverSessionId = $state('');
+	let liveTelemetryEnabled = $state(true);
+	let attachedStream = $state(false);
 
 	const patternList = Object.values(BUILT_IN_BREATH_PATTERNS);
 
@@ -101,6 +105,17 @@
 
 	function selectedPattern(): BreathPattern {
 		return getBuiltInPattern(selectedPatternId) ?? patternList[0];
+	}
+
+	function syncFromDevices() {
+		if (!liveTelemetryEnabled) return;
+		const live = buildLiveBreathTelemetry({
+			heartRate: devicesRuntime.heartRate,
+			hrvRmssd: devicesRuntime.hrvRmssd,
+			hrvSdnn: devicesRuntime.hrvSdnn
+		});
+		hrvHeartRate = live.heartRate;
+		rrIntervals = live.rrIntervals;
 	}
 
 	async function loadStatus() {
@@ -282,6 +297,14 @@
 		}
 	});
 
+	$effect(() => {
+		if (!liveTelemetryEnabled) return;
+		devicesRuntime.heartRate;
+		devicesRuntime.hrvRmssd;
+		devicesRuntime.hrvSdnn;
+		syncFromDevices();
+	});
+
 	function toggleAudioDrive() {
 		audioDriveEnabled = !audioDriveEnabled;
 		if (!audioDriveEnabled) {
@@ -317,7 +340,20 @@
 	const amplitudeScale = $derived(0.35 + 0.65 * breath.amplitude);
 
 	onMount(() => {
+		void devicesRuntime.bootstrap().then(() => {
+			syncFromDevices();
+			if (!devicesRuntime.wsConnected) {
+				devicesRuntime.connectStream();
+				attachedStream = true;
+			}
+		});
 		void loadPage();
+		return () => {
+			if (attachedStream) {
+				devicesRuntime.disconnectStream();
+				attachedStream = false;
+			}
+		};
 	});
 
 	onDestroy(() => {
@@ -575,6 +611,11 @@
 				<div class="stack">
 					<Input label="RR intervals" bind:value={rrIntervals} placeholder="860, 845, ..." />
 					<Input label="Heart rate" bind:value={hrvHeartRate} type="number" />
+					<label class="toggle">
+						<input type="checkbox" bind:checked={liveTelemetryEnabled} />
+						<span>Live telemetry from devices</span>
+					</label>
+					<Button variant="ghost" size="sm" onclick={syncFromDevices}>Sync from devices</Button>
 					<Button variant="secondary" onclick={updateHrv} disabled={!serverSessionId}>
 						{#snippet children()}Update HRV{/snippet}
 					</Button>
