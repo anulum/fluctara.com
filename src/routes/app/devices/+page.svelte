@@ -359,6 +359,7 @@
 			<div class="header-actions">
 				<Badge variant={healthTone()}>{healthLabel()}</Badge>
 				<Button variant="secondary" size="sm" onclick={refreshHub}>Refresh</Button>
+				<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
 				<Button variant="secondary" size="sm" onclick={scanAll}>Scan All</Button>
 				<Button variant="primary" size="sm" onclick={() => devicesRuntime.startAllStreams()}>Start All Streams</Button>
 			</div>

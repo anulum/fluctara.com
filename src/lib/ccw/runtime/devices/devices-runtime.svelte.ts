@@ -33,7 +33,7 @@ import { devicesApi, devicesCompatApi } from '$lib/api/endpoints';
 import { WsChannel } from '$lib/api/ws';
 import { session } from '$lib/stores/session.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
-import type { WsMessage } from '$lib/types/api';
+import type { RecordingSample, WsMessage } from '$lib/types/api';
 import {
 	addStreamingId,
 	connectedDeviceIds,
@@ -372,6 +372,12 @@ export const devicesRuntime = {
 	async calibrate(durationSeconds = 60, deviceId?: string) {
 		calibrationResult = await devicesCompatApi.calibrate(durationSeconds, deviceId);
 		addToast('Calibration complete', 'success');
+	},
+
+	captureCurrentSnapshot(): RecordingSample {
+		const snapshot = session.captureSnapshot();
+		addToast('Current live snapshot captured', 'success');
+		return snapshot;
 	},
 
 	ingestSnapshot(data: Record<string, unknown>) {
