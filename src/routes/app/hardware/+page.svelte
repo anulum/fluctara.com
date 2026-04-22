@@ -135,6 +135,7 @@
 			<Button variant="secondary" onclick={() => devicesRuntime.scanAll()}>Scan all</Button>
 			<Button variant="secondary" onclick={connectStream}>Connect stream</Button>
 			<Button variant="secondary" onclick={disconnectStream}>Disconnect stream</Button>
+			<Button variant="ghost" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
 		</div>
 	</section>
 
