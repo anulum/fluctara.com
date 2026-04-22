@@ -1021,6 +1021,9 @@ Cross-wiring note:
 - The workspace home no longer repeats `Enter Session Runtime` or `Open
   Protocol Library` in the hero because those destinations already appear in
   the core station grid below.
+- The workspace home specialist grid no longer repeats `Brain Health`,
+  `Enterprise`, `Partners Hub`, or `Messages` because those destinations
+  already appear in the core station grid below.
 
 Wire-format note:
 
