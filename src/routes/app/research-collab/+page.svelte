@@ -341,7 +341,6 @@
 					Phase 53 collaboration workflow over the compat REST surface: workspace provisioning, DSAs, access review, study comments, site coordination, and dataset versioning.
 				</p>
 				<div class="quick-links">
-					<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 					{/each}

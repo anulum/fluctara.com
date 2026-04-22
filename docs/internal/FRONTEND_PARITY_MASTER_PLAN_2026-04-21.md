@@ -496,6 +496,15 @@ Fourth audit note:
 - `federated` no longer repeats `Research Collab` before its shared family
   list. That surface already appears in the shared collaboration family
   context, so the extra button was visual noise rather than parity debt.
+- `messages` no longer repeats `Open notification center` in the message
+  detail action row. That surface already appears in the shared notification
+  family, so the extra button was visual noise rather than parity debt.
+- `research-collab` no longer repeats `Open Sessions` in its quick-links strip.
+  That surface already appears in the shared session family, so the extra
+  button was visual noise rather than parity debt.
+- `smart` no longer repeats `Profile` and `Settings` in its hero launcher row.
+  Those surfaces already appear in the shared platform family, so the extra
+  buttons were visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
