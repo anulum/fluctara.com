@@ -4,9 +4,9 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Standalone Module Parity Map
+// Fluctara — Product Module Map
 
-export interface StandaloneShortcut {
+export interface ProductShortcut {
 	label: string;
 	href: string;
 	labelHint: string;
@@ -15,7 +15,7 @@ export interface StandaloneShortcut {
 	group: string;
 }
 
-export const standaloneShortcuts: StandaloneShortcut[] = [
+export const productShortcuts: ProductShortcut[] = [
 	{ label: 'Frequencies', href: '/app/cosmic', labelHint: 'Core wave maps', description: 'Planetary and entrainment frequency surfaces', icon: 'ƒ', group: 'Sessions' },
 	{ label: 'Modulation', href: '/app/player', labelHint: 'Live controls', description: 'Carrier, beat, and output modulation inside the runtime', icon: '≈', group: 'Sessions' },
 	{ label: 'Layers', href: '/app/scpn', labelHint: 'SCPN layers', description: 'Oscillator layers and phase mapping', icon: '▣', group: 'Sessions' },

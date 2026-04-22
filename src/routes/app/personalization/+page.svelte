@@ -16,32 +16,13 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { personalisationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import {
 		rankRecommendations,
 		summariseContraindications
 	} from '$lib/ccw/runtime/personalization/personalize';
 
-	const relatedSurfaces = [
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/analytics', label: 'Analytics' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/studies', label: 'Studies' },
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-	{ href: '/app/temporal', label: 'Temporal Intelligence' },
-	{ href: '/app/predictive', label: 'Predictive Health' },
-	{ href: '/app/spaceweather', label: 'Space Weather' },
-	{ href: '/app/breathpacer', label: 'Breath Pacer' },
-	{ href: '/app/monitor', label: 'Continuous Monitor' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' },
-] as const;
+	const relatedSurfaces = personalisationFamilyLinks;
 
 	let questionnaires = $state<Record<string, unknown>[]>([]);
 	let recommendations = $state<Record<string, unknown>[]>([]);

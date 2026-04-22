@@ -71,7 +71,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone AV Studio</p>
+			<p class="eyebrow">AV Studio</p>
 			<h1>Audio-visual studio</h1>
 			<p class="lede">A dedicated launch surface for multichannel audio and immersive journeys.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
@@ -87,7 +87,6 @@
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/immersive"><Button variant="primary">Open immersive</Button></a>
 			<Button variant="secondary" onclick={multichannelActive ? stop : start}>{multichannelActive ? 'Stop lab' : 'Start lab'}</Button>
 		</div>
 	</section>

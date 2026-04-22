@@ -69,7 +69,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone favorites tab</p>
+			<p class="eyebrow">Favorites</p>
 			<h1>Favorite protocols</h1>
 			<p class="lede">This is a persistent launcher list for the sessions and presets you keep returning to.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
@@ -83,8 +83,6 @@
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/protocols"><Button variant="primary">Open protocols</Button></a>
-			<a href="/app/player"><Button variant="secondary">Open player</Button></a>
 		</div>
 	</section>
 

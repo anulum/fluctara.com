@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — CCW Bridge State Refresh
+// Fluctara — Bridge State Refresh
 //
 // Fan out the twelve `devicesCompatApi` GET calls that a single
 // bridge-state refresh requires, then fold the fulfilled results

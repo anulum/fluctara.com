@@ -13,10 +13,11 @@
 	import { workflowsApi } from '$lib/api/endpoints';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import TierGate from '$lib/components/ui/TierGate.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import TierGate from '$lib/components/ui/TierGate.svelte';
+import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -276,16 +277,13 @@
 <div class="page">
 	<div class="hero">
 		<div>
-			<p class="eyebrow">Standalone workflow browser parity</p>
+			<p class="eyebrow">Workflows</p>
 			<h1>Workflows</h1>
 			<p class="lede">Guided multi-phase session templates, recommendations, and workflow session control.</p>
 			<div class="hero-links">
-				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-loop</Button></a>
-				<a href="/app/player"><Button variant="secondary">Player</Button></a>
-				<a href="/app/brain-health"><Button variant="secondary">Brain Health</Button></a>
-				<a href="/app/protocols"><Button variant="secondary">Protocols</Button></a>
-				<a href="/app/sessions"><Button variant="secondary">Sessions</Button></a>
-				<a href="/app/smart"><Button variant="secondary">Smart</Button></a>
+				{#each sessionOrchestrationFamilyLinks as station}
+					<a href={station.href}><Button variant="secondary">{station.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">

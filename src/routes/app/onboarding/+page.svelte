@@ -15,22 +15,9 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	const relatedSurfaces = [
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App' },
-		{ href: '/app/tenant', label: 'Tenant Console' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/analytics', label: 'Analytics' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group Session' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-	] as const;
+	const relatedSurfaces = sessionOrchestrationFamilyLinks;
 
 	let availableGoals = $state<Record<string, unknown>>({});
 	let availableContra = $state<string[]>([]);

@@ -13,10 +13,11 @@
 	import { advancedAiApi, protocolGenApi } from '$lib/api/endpoints';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
+import Button from '$lib/components/ui/Button.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -36,21 +37,6 @@
 	let generationResult = $state<Entity | null>(null);
 	let selectedBlueprint = $state<Entity | null>(null);
 	let statusMessage = $state('Ready');
-
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/presets', label: 'Presets' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/studies', label: 'Studies' },
-		{ href: '/app/therapy', label: 'Therapy' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'AI generator request failed';
@@ -184,14 +170,14 @@
 	<div class="page">
 		<section class="hero">
 			<div>
-				<p class="eyebrow">Standalone ai-gen parity</p>
+				<p class="eyebrow">AI generator</p>
 				<h1>AI Generator Studio</h1>
 				<p class="lede">
 					Generate protocols, inspect blueprints and templates, and compare AI recommendations against the
 					current biometric context.
 				</p>
 				<div class="hero-links">
-					{#each relatedStations as station}
+					{#each intelligenceWorkflowFamilyLinks as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
 				</div>
@@ -231,7 +217,6 @@
 						</label>
 						<div class="panel-actions">
 							<Button variant="primary" onclick={generateProtocol} loading={generating}>Generate</Button>
-							<a href="/app/protocolgen"><Button variant="ghost">Open Protocol Generator</Button></a>
 						</div>
 						{#if generationResult}
 							<div class="result">
@@ -260,7 +245,6 @@
 						</label>
 						<div class="panel-actions">
 							<Button variant="secondary" onclick={refreshRecommendations} loading={recommending}>Re-run recommendations</Button>
-							<a href="/app/smart"><Button variant="ghost">Open Smart</Button></a>
 						</div>
 					</div>
 				</Card>

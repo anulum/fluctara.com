@@ -17,6 +17,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { researchFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -49,15 +50,7 @@
 	let sitePi = $state(auth.user?.display_name ?? 'Research Lead');
 	let targetEnrollment = $state('24');
 	let versionTag = $state('v1.0.0');
-	const relatedStations = [
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group' },
-		{ href: '/app/partners', label: 'Partners' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/enterprise', label: 'Enterprise' }
-	];
+	const relatedStations = researchFamilyLinks;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Research collaboration request failed';
@@ -348,7 +341,6 @@
 					Phase 53 collaboration workflow over the compat REST surface: workspace provisioning, DSAs, access review, study comments, site coordination, and dataset versioning.
 				</p>
 				<div class="quick-links">
-					<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 					{/each}
@@ -608,7 +600,7 @@
 								</div>
 							{/each}
 						{:else}
-							<p class="empty compact">The current compatibility backend returns an empty activity feed by design.</p>
+							<p class="empty compact">The current backend returns an empty activity feed by design.</p>
 						{/if}
 					</div>
 				</Card>

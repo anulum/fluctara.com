@@ -2,6 +2,10 @@
 
 Complete reference for every route in the SvelteKit application.
 
+**Parity note:** this page list is not the canonical parity tracker. Use
+[`docs/internal/FRONTEND_PARITY_MASTER_PLAN_2026-04-21.md`](./internal/FRONTEND_PARITY_MASTER_PLAN_2026-04-21.md)
+for the live audit and todo list.
+
 ---
 
 ## Public Pages

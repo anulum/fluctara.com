@@ -16,6 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { protocolPlanningFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import {
 		mergeRecommendations,
 		normaliseBlueprint,
@@ -35,18 +36,7 @@
 	let loading = $state(true);
 	let selectedGoal = $state('');
 	let generating = $state(false);
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/presets', label: 'Presets' },
-		{ href: '/app/marketplace-browse', label: 'Marketplace' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/studies', label: 'Studies' },
-		{ href: '/app/therapy', label: 'Therapy' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/docs', label: 'Docs' }
-	];
+	const relatedStations = protocolPlanningFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -288,7 +278,6 @@
 	.page { max-width: 960px; }
 	h2 { font-size: 1.375rem; font-weight: 600; margin-bottom: 0.25rem; }
 	h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
-	.mt { margin-top: 1.5rem; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 1.5rem; }
 	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	section { margin-bottom: 2rem; }

@@ -14,9 +14,10 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { crossmodal } from '$lib/ccw/runtime/crossmodal/crossmodal-runtime.svelte';
-	import type { ModalityKind } from '$lib/ccw/runtime/crossmodal/types';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import { crossmodal } from '$lib/ccw/runtime/crossmodal/crossmodal-runtime.svelte';
+import type { ModalityKind } from '$lib/ccw/runtime/crossmodal/types';
+import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let patterns = $state<Record<string, unknown>[]>([]);
 	let solfeggio = $state<Record<string, unknown>[]>([]);
@@ -129,14 +130,11 @@
 			keeps running even when the server is unreachable.
 		</p>
 		<div class="launcher-strip">
-			<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
-			<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
-			<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
-			<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
-			<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
-			<a href="/app/av-studio"><Button variant="secondary" size="sm">AV Studio</Button></a>
-			<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
-			<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
+			{#each cosmicGeometryFamilyLinks as station, index}
+				<a href={station.href}>
+					<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+				</a>
+			{/each}
 		</div>
 
 		{#if loading}

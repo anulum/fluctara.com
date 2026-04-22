@@ -17,25 +17,13 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { cloudFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
 	type Tab = 'cloud' | 'protocols' | 'mobile' | 'clinical';
 
 	const STORAGE_KEY = 'fluctara:cloud-suite';
-
-	const relatedSurfaces = [
-		{ href: '/app/sync', label: 'Sync Center' },
-		{ href: '/app/studies', label: 'Studies' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/clinical', label: 'Clinical' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
-		{ href: '/app/privacy', label: 'Privacy' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	let loading = $state(true);
 	let refreshing = $state(false);
@@ -403,11 +391,11 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone cloud-sync-panel parity</p>
+			<p class="eyebrow">Cloud sync</p>
 			<h1>Cloud & Clinical Suite</h1>
 			<p class="lede">Cloud backups, protocol sharing, mobile readiness, research studies, consent, and compliance in one surface.</p>
 			<div class="hero-links">
-				{#each relatedSurfaces as surface}
+				{#each cloudFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
@@ -575,7 +563,6 @@
 						<p class="muted">{mobileHealth ? String(mobileHealth.status ?? 'ready') : 'No health payload loaded yet.'}</p>
 						<div class="actions">
 							<Button variant="primary" onclick={() => addToast('Use the browser install prompt', 'info')}>Install app</Button>
-							<a href="/app/mobile-pwa"><Button variant="ghost">Open Mobile App</Button></a>
 						</div>
 					</div>
 				</Card>

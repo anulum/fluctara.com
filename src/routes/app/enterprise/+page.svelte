@@ -12,6 +12,10 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { enterpriseApi } from '$lib/api/endpoints';
+	import {
+		platformFamilyLinks,
+		researchFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type EnterpriseStatus = {
 		phase: number;
@@ -25,16 +29,7 @@
 	let status = $state<EnterpriseStatus | null>(null);
 	let loading = $state(true);
 	let error = $state('');
-	const relatedStations = [
-		{ href: '/app/developer', label: 'Developer' },
-		{ href: '/app/gamification', label: 'Gamification' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/mobile-pwa', label: 'Mobile App' },
-		{ href: '/app/onboarding', label: 'Onboarding' }
-	];
+	const relatedStations = platformFamilyLinks;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Unable to load enterprise status';
@@ -63,19 +58,15 @@
 			<div>
 				<h2>Enterprise Hub</h2>
 				<p class="lead">
-					Telehealth readiness, provider operations, and EHR-facing status from the enterprise compatibility layer.
+					Telehealth readiness, provider operations, and EHR-facing status from the enterprise service layer.
 				</p>
 				<div class="quick-links">
-					<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}
-					<a href="/app/reporting"><Button variant="ghost" size="sm">Reporting</Button></a>
-					<a href="/app/sessions"><Button variant="ghost" size="sm">Sessions</Button></a>
-					<a href="/app/export"><Button variant="ghost" size="sm">Export</Button></a>
-					<a href="/app/community"><Button variant="ghost" size="sm">Community</Button></a>
-					<a href="/app/partners"><Button variant="ghost" size="sm">Partners</Button></a>
-					<a href="/app/research-collab"><Button variant="ghost" size="sm">Research Collab</Button></a>
+					{#each researchFamilyLinks as surface}
+						<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 			<Button variant="secondary" onclick={loadStatus} loading={loading}>
@@ -114,7 +105,7 @@
 					{status?.status ?? 'loading'}
 				</p>
 				<p class="muted">
-					The backend currently exposes the phase 25 status route only. Full enterprise lifecycle endpoints remain a later parity slice.
+					The backend currently exposes the phase 25 status route only. Full enterprise lifecycle endpoints remain a later implementation slice.
 				</p>
 			</Card>
 

@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Marketplace (CCW-parity: search, install, featured, trending)
+  Fluctara — Marketplace (search, install, featured, trending)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -18,6 +18,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { categoryCounts, filterItems } from '$lib/ccw/runtime/library-filter/filter';
 	import type { LibraryItem, SortField } from '$lib/ccw/runtime/library-filter/types';
+	import { platformFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let featured = $state<Record<string, unknown>[]>([]);
 	let trending = $state<Record<string, unknown>[]>([]);
@@ -25,15 +26,7 @@
 	let searchQuery = $state('');
 	let loading = $state(true);
 	let installing = $state('');
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/presets', label: 'Presets' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/smart', label: 'Smart' }
-	];
+	const relatedStations = platformFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -110,8 +103,6 @@
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 		{/each}
-		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
-		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
 	</div>
 
 	{#if loading}

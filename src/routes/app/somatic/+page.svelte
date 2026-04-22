@@ -16,6 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { haptic } from '$lib/ccw/runtime/haptic/haptic-runtime.svelte';
 	import type { HapticPatternKind } from '$lib/ccw/runtime/haptic/types';
 
@@ -32,16 +33,7 @@
 	let testIntensity = $state(0.5);
 	let testDurationSec = $state(2);
 
-	const relatedStations = [
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/cgp', label: 'Cosmogram' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/vibrana', label: 'VIBRANA' },
-		{ href: '/app/xr', label: 'WebXR' },
-		{ href: '/app/clinical', label: 'Clinical' },
-		{ href: '/app/alerts', label: 'Alerts' }
-	] as const;
+	const relatedStations = bodyMapFamilyLinks;
 
 	onMount(async () => {
 		try {
@@ -102,12 +94,9 @@
 			</p>
 			<div class="top-actions">
 				<a href="/app/devices"><Button size="sm" variant="secondary">Devices</Button></a>
-				<a href="/app/biometrics"><Button size="sm" variant="ghost">Biometrics</Button></a>
 				{#each relatedStations as station}
 					<a href={station.href}><Button size="sm" variant="ghost">{station.label}</Button></a>
 				{/each}
-				<a href="/app/monitor"><Button size="sm" variant="ghost">Monitor</Button></a>
-				<a href="/app/breathpacer"><Button size="sm" variant="ghost">Breath Pacer</Button></a>
 			</div>
 		</header>
 

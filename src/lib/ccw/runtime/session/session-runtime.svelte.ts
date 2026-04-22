@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — CCW Session Runtime Facade
+// Fluctara — Session Runtime Facade
 import { audioApi, evsApi } from '$lib/api/endpoints';
 import { audioController } from '$lib/audio/controller';
 import { pauseSession, resumeSession, startSession, stopSession } from '$lib/player/session-controller.svelte';

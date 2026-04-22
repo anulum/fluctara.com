@@ -17,6 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { socialCollaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let protocols = $state<Record<string, unknown>[]>([]);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
@@ -29,15 +30,7 @@
 	let kbSearchResults = $state<Record<string, unknown>[] | null>(null);
 	let kbSearching = $state(false);
 	let selectedEntry = $state<Record<string, unknown> | null>(null);
-	const relatedStations = [
-		{ href: '/app/group', label: 'Group' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/partners', label: 'Partners' }
-	];
+	const relatedStations = socialCollaborationFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -80,7 +73,6 @@
 	<h2>Community</h2>
 	<p class="subtitle">Protocol marketplace, group sessions, challenges, and expert network</p>
 	<div class="quick-links">
-		<a href="/app/group"><Button variant="secondary">Open Group</Button></a>
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 		{/each}

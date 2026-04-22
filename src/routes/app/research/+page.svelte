@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Research Page (CCW-parity: study management, export, statistics)
+  Fluctara — Research Page (study management, export, statistics)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -16,33 +16,21 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { researchFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let studies = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
-let dashboardData = $state<Record<string, unknown> | null>(null);
-let loading = $state(true);
-let selectedStudy = $state<Record<string, unknown> | null>(null);
-let statistics = $state<Record<string, unknown> | null>(null);
-let exporting = $state(false);
-let exportFormat = $state<'json' | 'csv'>('json');
-let exportGranularity = $state<'raw' | '1s' | '10s' | '1m' | 'session'>('10s');
-let exportIncludeRaw = $state(false);
-let exportIncludeDemographics = $state(false);
-let exportManifest = $state<Record<string, unknown> | null>(null);
-const relatedSurfaces = [
-	{ href: '/app/studies', label: 'Studies' },
-	{ href: '/app/research-collab', label: 'Research Collab' },
-	{ href: '/app/reporting', label: 'Reporting' },
-	{ href: '/app/export', label: 'Export' },
-	{ href: '/app/sessions', label: 'Sessions' },
-	{ href: '/app/community', label: 'Community' },
-	{ href: '/app/enterprise', label: 'Enterprise' },
-	{ href: '/app/gamification', label: 'Gamification' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' },
-	{ href: '/app/cloud', label: 'Cloud Suite' }
-] as const;
+	let dashboardData = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
+	let selectedStudy = $state<Record<string, unknown> | null>(null);
+	let statistics = $state<Record<string, unknown> | null>(null);
+	let exporting = $state(false);
+	let exportFormat = $state<'json' | 'csv'>('json');
+	let exportGranularity = $state<'raw' | '1s' | '10s' | '1m' | 'session'>('10s');
+	let exportIncludeRaw = $state(false);
+	let exportIncludeDemographics = $state(false);
+	let exportManifest = $state<Record<string, unknown> | null>(null);
+	const relatedSurfaces = researchFamilyLinks;
 
 const exportFormats: Array<{ id: 'json' | 'csv'; label: string; note: string }> = [
 	{ id: 'json', label: 'JSON', note: 'Structured manifest and summary payload' },
@@ -124,9 +112,6 @@ function download(filename: string, content: string, mime = 'application/json') 
 	<h2>Research</h2>
 	<p class="subtitle">Study management, data export, templates, and statistical analysis</p>
 	<div class="quick-links">
-		<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
-		<a href="/app/export"><Button variant="ghost" size="sm">Session Export</Button></a>
-		<a href="/app/cloud"><Button variant="ghost" size="sm">Cloud Suite</Button></a>
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 		{/each}

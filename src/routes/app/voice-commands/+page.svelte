@@ -14,19 +14,13 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { voiceCommandApi } from '$lib/api/endpoints';
 
 	type Entity = Record<string, unknown>;
 
-	const relatedSurfaces = [
-		{ href: '/app/voice', label: 'Voice AI' },
-		{ href: '/app/player', label: 'Session Runtime' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
+	const relatedSurfaces = voiceForecastFamilyLinks;
 
 	let loading = $state(true);
 	let commandText = $state('start focus session');
@@ -115,7 +109,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone voice command parity</p>
+			<p class="eyebrow">Command orchestration</p>
 			<h1>Voice Command Center</h1>
 			<p class="lede">Submit commands, inspect intents, request suggestions, and test wake-word detection in one place.</p>
 			<div class="hero-links">

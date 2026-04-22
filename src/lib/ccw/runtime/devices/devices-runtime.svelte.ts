@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — CCW Devices Runtime (facade)
+// Fluctara — Devices Runtime (facade)
 //
 // Clear-reason guardrail exception. This file is intentionally over
 // the 300-LoC soft ceiling because it aggregates a 36-member public

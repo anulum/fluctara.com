@@ -1,0 +1,750 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Family Navigation Tests
+import { describe, expect, it } from 'vitest';
+import {
+	collaborationFamilyLinks,
+	collaborationMessagingFamilyLinks,
+	socialCollaborationFamilyLinks,
+	bodyMapFamilyLinks,
+	atlasFamilyLinks,
+	experienceFamilyLinks,
+	cloudFamilyLinks,
+	intelligenceFamilyLinks,
+	analyticsHubFamilyLinks,
+	intelligenceWorkflowFamilyLinks,
+	protocolPlanningFamilyLinks,
+	protocolActionFamilyLinks,
+	platformFamilyLinks,
+	developerFamilyLinks,
+	developerPortalFamilyLinks,
+	researchFamilyLinks,
+	notificationFamilyLinks,
+	notificationActionFamilyLinks,
+	operationalFamilyLinks,
+	recoveryFamilyLinks,
+	recoveryOperationsFamilyLinks,
+	profileFamilyLinks,
+	profileActionFamilyLinks,
+	profileHubFamilyLinks,
+	personalisationFamilyLinks,
+	engagementFamilyLinks,
+	sessionOrchestrationFamilyLinks,
+	vibranaFamilyLinks,
+	docsHubLinks,
+	audioLabFamilyLinks,
+	monitoringFamilyLinks,
+	cgmFamilyLinks,
+	biofeedbackFamilyLinks,
+	brainHealthFamilyLinks,
+	clinicalFamilyLinks,
+	healthInsightFamilyLinks,
+	sessionHubFamilyLinks,
+	profileTransferFamilyLinks,
+	settingsFamilyLinks,
+	responseControlFamilyLinks,
+	voiceForecastFamilyLinks,
+	wellnessFamilyLinks,
+	sleepFamilyLinks,
+	voiceSupportFamilyLinks,
+	cymaticsFamilyLinks,
+	syncFamilyLinks,
+	cosmicGeometryFamilyLinks
+} from '../families';
+
+describe('family navigation links', () => {
+	it('keeps collaboration surfaces grouped', () => {
+		expect(collaborationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
+			])
+		);
+	});
+
+	it('keeps social collaboration surfaces grouped', () => {
+		expect(socialCollaborationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group Session' }),
+				expect.objectContaining({ href: '/app/multiperson', label: 'Multiperson Session' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' })
+			])
+		);
+	});
+
+	it('keeps collaboration messaging surfaces grouped', () => {
+		expect(collaborationMessagingFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' })
+			])
+		);
+	});
+
+	it('keeps sync and cloud surfaces aligned', () => {
+		expect(syncFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile PWA' })
+			])
+		);
+		expect(cloudFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' })
+			])
+		);
+	});
+
+	it('keeps notifications tied to the collaboration and platform envelope', () => {
+		expect(notificationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' })
+			])
+		);
+		expect(notificationActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/messages', label: 'Message prefs' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync' })
+			])
+		);
+	});
+
+	it('keeps operational control surfaces grouped', () => {
+		expect(operationalFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' })
+			])
+		);
+	});
+
+	it('keeps CGM surfaces grouped', () => {
+		expect(cgmFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' })
+			])
+		);
+	});
+
+	it('keeps biofeedback surfaces grouped', () => {
+		expect(biofeedbackFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' })
+			])
+		);
+	});
+
+	it('keeps clinical surfaces grouped', () => {
+		expect(clinicalFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/gamification', label: 'Gamification' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
+			])
+		);
+	});
+
+	it('keeps brain health surfaces grouped', () => {
+		expect(brainHealthFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
+			])
+		);
+	});
+
+	it('keeps recovery shortcuts grouped', () => {
+		expect(recoveryFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps recovery operations surfaces grouped', () => {
+		expect(recoveryOperationsFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps the voice and forecasting surfaces grouped', () => {
+		expect(voiceForecastFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' })
+			])
+		);
+		expect(wellnessFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
+			])
+		);
+		expect(sleepFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
+			])
+		);
+		expect(voiceSupportFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
+			])
+		);
+		expect(cymaticsFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/cosmic', label: 'Cosmic' }),
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
+				expect.objectContaining({ href: '/app/ssgf', label: 'SSGF' })
+			])
+		);
+		expect(intelligenceFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' })
+			])
+		);
+	});
+
+	it('keeps intelligence workflow surfaces grouped', () => {
+		expect(intelligenceWorkflowFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/presets', label: 'Presets' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps the analytics hub surfaces grouped', () => {
+		expect(analyticsHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' })
+			])
+		);
+	});
+
+	it('keeps research and protocol planning surfaces grouped', () => {
+		expect(researchFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/export', label: 'Export' })
+			])
+		);
+		expect(protocolPlanningFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
+				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' })
+			])
+		);
+	});
+
+	it('keeps protocol action shortcuts grouped', () => {
+		expect(protocolActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' })
+			])
+		);
+	});
+
+	it('keeps body mapping surfaces grouped', () => {
+		expect(bodyMapFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
+			])
+		);
+		expect(atlasFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' })
+			])
+		);
+	});
+
+	it('keeps cosmic geometry surfaces grouped', () => {
+		expect(cosmicGeometryFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/cosmic', label: 'Cosmic' }),
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/chakra-system', label: 'Chakra System' }),
+				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' })
+			])
+		);
+	});
+
+	it('keeps platform surfaces grouped', () => {
+		expect(platformFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' })
+			])
+		);
+	});
+
+	it('keeps developer surfaces grouped', () => {
+		expect(developerFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/ssgf', label: 'SSGF' })
+			])
+		);
+	});
+
+	it('keeps developer portal surfaces grouped', () => {
+		expect(developerPortalFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' }),
+				expect.objectContaining({ href: '/app/tenant', label: 'Tenant Console' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/ssgf', label: 'SSGF' })
+			])
+		);
+	});
+
+	it('keeps immersive experience surfaces grouped', () => {
+		expect(experienceFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/immersive', label: 'Immersive Audio' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' })
+			])
+		);
+	});
+
+	it('keeps profile and transfer cross-links in one place', () => {
+		expect(profileFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' })
+			])
+		);
+		expect(profileActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/settings', label: 'Open settings' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Open personalization' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Open analytics' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Open profile transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Open privacy' })
+			])
+		);
+		expect(profileTransferFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' })
+			])
+		);
+	});
+
+	it('keeps profile hub surfaces grouped', () => {
+		expect(profileHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Open settings' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Open personalization' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Open analytics' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Open profile transfer' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Open privacy' })
+			])
+		);
+	});
+
+	it('keeps settings surfaces grouped', () => {
+		expect(settingsFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reports' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notification Center' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' }),
+				expect.objectContaining({ href: '/app/tenant', label: 'Tenant Console' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group Session' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/export', label: 'Export' }),
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' })
+			])
+		);
+	});
+
+	it('keeps response control surfaces grouped', () => {
+		expect(responseControlFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
+			])
+		);
+	});
+
+	it('keeps personalisation surfaces grouped', () => {
+		expect(personalisationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' })
+			])
+		);
+	});
+
+	it('keeps session orchestration surfaces grouped', () => {
+		expect(sessionOrchestrationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/presets', label: 'Presets' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group Session' }),
+				expect.objectContaining({ href: '/app/federated', label: 'Federated' }),
+				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' })
+			])
+		);
+	});
+
+	it('keeps engagement surfaces grouped', () => {
+		expect(engagementFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/developer', label: 'Developer' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' })
+			])
+		);
+	});
+
+	it('keeps vibrana surfaces grouped', () => {
+		expect(vibranaFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/cgp', label: 'Cosmogram' }),
+				expect.objectContaining({ href: '/app/cosmic', label: 'Cosmic' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/player', label: 'Player' })
+			])
+		);
+	});
+
+	it('keeps docs hub surfaces grouped', () => {
+		expect(docsHubLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
+			])
+		);
+	});
+
+	it('keeps audio lab surfaces grouped', () => {
+		expect(audioLabFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Atlas' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/immersive', label: 'Immersive' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
+			])
+		);
+	});
+
+	it('keeps monitoring surfaces grouped', () => {
+		expect(monitoringFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
+				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
+			])
+		);
+	});
+
+	it('keeps health insight surfaces grouped', () => {
+		expect(healthInsightFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' })
+			])
+		);
+	});
+
+	it('keeps session hub surfaces grouped', () => {
+		expect(sessionHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/workflows', label: 'Workflows' }),
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/export', label: 'Export' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/group', label: 'Group' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
+				expect.objectContaining({ href: '/app/messages', label: 'Messages' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
+				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' }),
+				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
+				expect.objectContaining({ href: '/app/sync', label: 'Sync Center' }),
+				expect.objectContaining({ href: '/app/notifications', label: 'Notifications' }),
+				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' })
+			])
+		);
+	});
+});

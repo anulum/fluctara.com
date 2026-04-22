@@ -17,6 +17,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { engagementFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let progress = $state<Record<string, unknown> | null>(null);
 	let achievements = $state<Record<string, unknown>[]>([]);
@@ -27,16 +28,7 @@
 	let loading = $state(true);
 	let checking = $state(false);
 	let leaderboardType = $state<'global' | 'friends'>('global');
-	const relatedStations = [
-		{ href: '/app/developer', label: 'Developer' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/sessions', label: 'Sessions' }
-	];
+	const relatedStations = engagementFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -110,7 +102,6 @@
 			<h2>Progress &amp; Achievements</h2>
 			<p class="subtitle">XP, levels, achievements, leaderboard, and skill trees</p>
 			<div class="quick-links">
-				<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
 				{#each relatedStations as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}

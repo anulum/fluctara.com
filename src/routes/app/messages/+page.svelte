@@ -17,6 +17,10 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		collaborationMessagingFamilyLinks,
+		notificationFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -46,17 +50,6 @@
 	let reactionEmoji = $state('fire');
 	let searchQuery = $state('validation');
 	let notificationLevel = $state('mentions');
-	const relatedSurfaces = [
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/group', label: 'Group Session' },
-		{ href: '/app/research-collab', label: 'Research Collab' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/partners', label: 'Partners' },
-		{ href: '/app/enterprise', label: 'Enterprise' },
-		{ href: '/app/onboarding', label: 'Onboarding' }
-	] as const;
-
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Realtime collaboration request failed';
 	}
@@ -357,7 +350,7 @@
 			<div>
 				<h2>Realtime Collaboration</h2>
 				<p class="subtitle">
-					Phase 57 messaging compatibility layer: channels, direct messages, presence, typing, pins, search, reactions, and notification preferences over REST.
+					Phase 57 messaging service surface: channels, direct messages, presence, typing, pins, search, reactions, and notification preferences over REST.
 				</p>
 			</div>
 			<Button variant="secondary" onclick={refreshAll} loading={refreshing}>
@@ -365,10 +358,9 @@
 			</Button>
 		</div>
 		<div class="header-actions">
-			{#each relatedSurfaces as surface}
+			{#each collaborationMessagingFamilyLinks as surface}
 				<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 			{/each}
-			<a href="/app/alerts"><Button variant="secondary" size="sm">Alerts</Button></a>
 		</div>
 
 		{#if loading}
@@ -527,9 +519,12 @@
 									{/each}
 								</div>
 							{/if}
-							<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-								<a href="/app/notifications"><Button variant="ghost" size="sm">Open notification center</Button></a>
-								<a href="/app/alerts"><Button variant="ghost" size="sm">Open alerts</Button></a>
+							<div class="action-row">
+								{#each notificationFamilyLinks as surface}
+									<a href={surface.href}>
+										<Button variant="secondary" size="sm">{surface.label}</Button>
+									</a>
+								{/each}
 							</div>
 						</div>
 					</Card>

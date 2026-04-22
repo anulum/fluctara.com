@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
@@ -7,21 +8,30 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-	plugins: [sveltekit()],
-	build: {
-		rollupOptions: {
-			external: ['/wasm/fluctara_wasm.js']
+export default defineConfig(({ mode }) => {
+	const isVitest = mode === 'test';
+
+	return {
+		plugins: [sveltekit()],
+		resolve: isVitest
+			? {
+					conditions: ['browser', 'module', 'development']
+				}
+			: undefined,
+		build: {
+			rollupOptions: {
+				external: ['/wasm/fluctara_wasm.js']
+			}
+		},
+		test: {
+			include: ['src/**/*.test.ts'],
+			environment: 'jsdom',
+			setupFiles: ['src/test/setup.ts'],
+			alias: {
+				'$lib': '/src/lib',
+				'$app/navigation': '/src/test/mocks/app.ts',
+				'$app/environment': '/src/test/mocks/app.ts'
+			}
 		}
-	},
-	test: {
-		include: ['src/**/*.test.ts'],
-		environment: 'jsdom',
-		setupFiles: ['src/test/setup.ts'],
-		alias: {
-			'$lib': '/src/lib',
-			'$app/navigation': '/src/test/mocks/app.ts',
-			'$app/environment': '/src/test/mocks/app.ts'
-		}
-	}
+	};
 });

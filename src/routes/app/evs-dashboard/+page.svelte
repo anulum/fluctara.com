@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -8,12 +9,13 @@
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { evsStandaloneApi } from '$lib/api/endpoints';
+	import { evsDashboardApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let history = $state<Record<string, unknown>[]>([]);
 	let snapshot = $state<Record<string, unknown> | null>(null);
@@ -23,18 +25,18 @@
 	let targetHz = $state(10);
 
 	// Spectral visualisation canvases
-	let bandCanvas: HTMLCanvasElement;
-	let trendCanvas: HTMLCanvasElement;
-	let alignCanvas: HTMLCanvasElement;
+	let bandCanvas = $state<HTMLCanvasElement | null>(null);
+	let trendCanvas = $state<HTMLCanvasElement | null>(null);
+	let alignCanvas = $state<HTMLCanvasElement | null>(null);
 	let animFrame: number | null = null;
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 	onMount(async () => {
 		await Promise.allSettled([
-			evsStandaloneApi.history(30).then(h => {
+			evsDashboardApi.history(30).then(h => {
 				history = (Array.isArray(h) ? h : (h as Record<string, unknown>).history ?? []) as Record<string, unknown>[];
 			}),
-			evsStandaloneApi.snapshot().then(s => { snapshot = s; }),
+			evsDashboardApi.snapshot().then(s => { snapshot = s; }),
 		]);
 		loading = false;
 		drawAll();
@@ -49,7 +51,7 @@
 
 	async function startBaseline() {
 		try {
-			await evsStandaloneApi.baselineStart();
+			await evsDashboardApi.baselineStart();
 			phase = 'baseline';
 			addToast('Baseline started — collecting samples', 'success');
 		} catch { addToast('Failed to start baseline', 'error'); }
@@ -57,7 +59,7 @@
 
 	async function finalizeBaseline() {
 		try {
-			baseline = await evsStandaloneApi.baselineFinalize();
+			baseline = await evsDashboardApi.baselineFinalize();
 			phase = 'idle';
 			addToast('Baseline finalized', 'success');
 		} catch { addToast('Finalize failed', 'error'); }
@@ -70,7 +72,7 @@
 				addToast('Target Hz must be > 0', 'error');
 				return;
 			}
-			await evsStandaloneApi.sessionStart(hz);
+			await evsDashboardApi.sessionStart(hz);
 			phase = 'session';
 			startPolling();
 			addToast(`EVS session started (${hz.toFixed(1)} Hz)`, 'success');
@@ -80,9 +82,9 @@
 	async function stopSession() {
 		try {
 			stopPolling();
-			await evsStandaloneApi.sessionStop();
+			await evsDashboardApi.sessionStop();
 			phase = 'idle';
-			const raw = await evsStandaloneApi.history(30) as unknown;
+			const raw = await evsDashboardApi.history(30) as unknown;
 			if (Array.isArray(raw)) { history = raw as Record<string, unknown>[]; }
 			else { const d = raw as Record<string, unknown>; history = (d.history ?? []) as Record<string, unknown>[]; }
 			drawAll();
@@ -92,7 +94,7 @@
 
 	async function refreshSnapshot() {
 		try {
-			snapshot = await evsStandaloneApi.snapshot();
+			snapshot = await evsDashboardApi.snapshot();
 			drawAll();
 		} catch { addToast('Snapshot unavailable', 'info'); }
 	}
@@ -100,7 +102,7 @@
 	async function resetEvs() {
 		try {
 			stopPolling();
-			await evsStandaloneApi.reset();
+			await evsDashboardApi.reset();
 			snapshot = null;
 			baseline = null;
 			history = [];
@@ -116,8 +118,8 @@
 		stopPolling();
 		pollTimer = setInterval(async () => {
 			try {
-				snapshot = await evsStandaloneApi.snapshot();
-				const raw = await evsStandaloneApi.history(60) as unknown;
+				snapshot = await evsDashboardApi.snapshot();
+				const raw = await evsDashboardApi.history(60) as unknown;
 				if (Array.isArray(raw)) { history = raw as Record<string, unknown>[]; }
 				else { const d = raw as Record<string, unknown>; history = (d.history ?? []) as Record<string, unknown>[]; }
 				drawAll();
@@ -525,16 +527,9 @@
 			<h2>EVS Dashboard</h2>
 			<p class="subtitle">Entrainment Verification Scoring — proof-of-entrainment spectral analysis</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/clinical"><Button variant="secondary" size="sm">Clinical</Button></a>
-				<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
-				<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Continuous Monitor</Button></a>
-				<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
-				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop Dashboard</Button></a>
-				<a href="/app/devices"><Button variant="ghost" size="sm">Devices</Button></a>
-				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
-				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
+				{#each monitoringFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/evs-dashboard' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="header-badges">

@@ -16,21 +16,12 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import {
+		recoveryOperationsFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 	type ErrorEntry = { id: string; component: string; severity: string; message: string; timestamp: string };
-
-	const relatedSurfaces = [
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/coherence', label: 'Global Coherence' },
-		{ href: '/app/alerts', label: 'Alerts' },
-		{ href: '/app/devices', label: 'Devices' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/clinical', label: 'Clinical' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	const componentTypes = [
 		{ id: 'audio_engine', name: 'Audio Engine', icon: '◉' },
@@ -273,12 +264,12 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone error recovery</p>
+			<p class="eyebrow">Recovery</p>
 			<h1>Error Recovery</h1>
 			<p class="lede">Circuit breakers, health polling, graceful degradation, and runtime history now live as a first-class Fluctara surface.</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
-					<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
+				{#each recoveryOperationsFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/recovery' ? 'primary' : 'secondary'} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

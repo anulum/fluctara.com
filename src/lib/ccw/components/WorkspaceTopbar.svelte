@@ -5,7 +5,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — CCW Workspace Topbar
+  Fluctara — Workspace Topbar
 -->
 <script lang="ts">
 	import { browser } from '$app/environment';

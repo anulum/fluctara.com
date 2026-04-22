@@ -14,22 +14,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { monitorApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
-
-	const relatedSurfaces = [
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/calibration', label: 'Calibration' },
-		{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
-		{ href: '/app/closedloop-dashboard', label: 'Closed-Loop Dashboard' },
-		{ href: '/app/alerts', label: 'Alerts' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/coherence', label: 'Global Coherence' },
-		{ href: '/app/recovery', label: 'Error Recovery' },
-	] as const;
+	import { responseControlFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type MonitorStatus = {
 		service: string;
@@ -291,7 +276,7 @@
 			<div>
 				<h2>Continuous Monitor</h2>
 				<p class="lead">
-					Standalone-compatible biometrics monitoring: baseline-aware alerting, trend analysis, and multi-source sessions over the `/api/v2/monitor/*` contract.
+					Biometrics monitoring: baseline-aware alerting, trend analysis, and multi-source sessions over the `/api/v2/monitor/*` contract.
 				</p>
 			</div>
 			<Button variant="secondary" onclick={refreshMonitor} loading={loading || refreshing}>
@@ -299,12 +284,9 @@
 			</Button>
 		</div>
 	<div class="header-actions">
-		{#each relatedSurfaces as surface}
+		{#each responseControlFamilyLinks as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
-		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
-		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
-		<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
 	</div>
 
 		{#if error}

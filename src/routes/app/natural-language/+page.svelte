@@ -11,24 +11,14 @@
 	import { onMount } from 'svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import { addToast } from '$lib/stores/toast.svelte';
-	import { knowledgeApi, intelligenceApi, naturalLanguageApi } from '$lib/api/endpoints';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import Badge from '$lib/components/ui/Badge.svelte';
+import { addToast } from '$lib/stores/toast.svelte';
+import { knowledgeApi, intelligenceApi, naturalLanguageApi } from '$lib/api/endpoints';
+import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
-
-	const relatedSurfaces = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/voice-commands', label: 'Voice Commands' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/player', label: 'Player' },
-		{ href: '/app/docs', label: 'Docs' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/discoveries', label: 'Discoveries' }
-	] as const;
 
 	const prompts = [
 		'Help me focus',
@@ -122,11 +112,11 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone natural language parity</p>
+			<p class="eyebrow">Natural language</p>
 			<h1>Natural Language Hub</h1>
 			<p class="lede">Translate plain language into session control, fetch knowledge, and score outcome effectiveness in one workspace.</p>
 			<div class="hero-links">
-				{#each relatedSurfaces as surface}
+				{#each intelligenceWorkflowFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>

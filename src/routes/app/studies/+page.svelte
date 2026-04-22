@@ -16,28 +16,18 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { researchFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let studies = $state<Record<string, unknown>[]>([]);
 	let templates = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
-let selectedStudy = $state<Record<string, unknown> | null>(null);
-let statistics = $state<Record<string, unknown> | null>(null);
-let creating = $state(false);
-let newTitle = $state('');
-let newDescription = $state('');
-const relatedSurfaces = [
-	{ href: '/app/research', label: 'Research' },
-	{ href: '/app/research-collab', label: 'Research Collab' },
-	{ href: '/app/reporting', label: 'Reporting' },
-	{ href: '/app/export', label: 'Export' },
-	{ href: '/app/community', label: 'Community' },
-	{ href: '/app/gamification', label: 'Gamification' },
-	{ href: '/app/enterprise', label: 'Enterprise' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' }
-] as const;
+	let selectedStudy = $state<Record<string, unknown> | null>(null);
+	let statistics = $state<Record<string, unknown> | null>(null);
+	let creating = $state(false);
+	let newTitle = $state('');
+	let newDescription = $state('');
+	const relatedSurfaces = researchFamilyLinks;
 
 	function studyLabel(study: Record<string, unknown>) {
 		return String(study.title ?? study.name ?? study.study_id ?? study.id ?? 'study');
@@ -96,7 +86,7 @@ const relatedSurfaces = [
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone studies tab</p>
+			<p class="eyebrow">Studies</p>
 			<h1>Study management</h1>
 			<p class="lede">This hub exposes the research workflow that the standalone app bundled into one tab.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
@@ -105,10 +95,6 @@ const relatedSurfaces = [
 					<a href={surface.href}><Button variant="ghost">{surface.label}</Button></a>
 				{/each}
 			</div>
-		</div>
-		<div class="hero-actions">
-			<a href="/app/research"><Button variant="primary">Open research</Button></a>
-			<a href="/app/reporting"><Button variant="secondary">Open reports</Button></a>
 		</div>
 	</section>
 
@@ -213,7 +199,6 @@ const relatedSurfaces = [
 	h1 { font-size: clamp(2rem, 4vw, 2.6rem); line-height: 1.05; margin-top: 0.3rem; }
 	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
 	.lede, p { color: var(--text-muted); line-height: 1.5; }
-	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
 	.stat-card { padding: 1rem; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
@@ -229,7 +214,6 @@ const relatedSurfaces = [
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) {
 		.hero, .detail-head { flex-direction: column; align-items: flex-start; }
-		.hero-actions { justify-content: flex-start; }
 		.row { flex-direction: column; gap: 0.25rem; }
 		.row span:last-child { text-align: left; }
 	}

@@ -14,6 +14,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
+	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { presets } from '$lib/ccw/runtime/presets/preset-runtime.svelte';
 	import type { PresetKind, SessionPreset } from '$lib/ccw/runtime/presets/types';
 
@@ -30,13 +31,7 @@
 	let newNoiseColor = $state<'white' | 'pink' | 'brown'>('pink');
 	let newTags = $state('');
 
-	const relatedStations = [
-		{ href: '/app/player', label: 'Player' },
-		{ href: '/app/audio', label: 'Audio Lab' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/protocolgen', label: 'Protocol Generator' },
-		{ href: '/app/ai', label: 'AI Coach' }
-	];
+	const relatedStations = sessionOrchestrationFamilyLinks;
 
 	onMount(async () => {
 		try {

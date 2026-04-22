@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — CCW Operator Workspace
+  Fluctara — Operator Workspace
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -14,6 +14,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
+	import { operationalFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import RecentSessions from '$lib/components/dashboard/RecentSessions.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
@@ -35,7 +36,7 @@
 		{ href: '/app/research', label: 'Research Ops', note: 'Jump into study coordination flows' },
 		{ href: '/app/studies', label: 'Studies', note: 'Manage research studies and templates' },
 		{ href: '/app/brain-health', label: 'Brain Health', note: 'Review EVS trends, consistency, and fingerprinting' },
-		{ href: '/app/messages', label: 'Collective Channel', note: 'Coordinate multi-user messaging' },
+		{ href: '/app/voice-commands', label: 'Voice Commands', note: 'Submit and inspect command orchestration' },
 		{ href: '/app/xr', label: 'Immersive Runtime', note: 'Open XR and immersive specialist tools' },
 		{ href: '/app/hardware', label: 'Hardware Matrix', note: 'Inspect device connections and alerts' }
 	] as const;
@@ -53,7 +54,6 @@
 		{ href: '/app/biofeedback', label: 'Biofeedback' },
 		{ href: '/app/biometrics', label: 'Biometric Dashboard' },
 		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
 		{ href: '/app/clinical', label: 'Clinical' },
 		{ href: '/app/developer', label: 'Developer Portal' },
 		{ href: '/app/gamification', label: 'Gamification' },
@@ -66,18 +66,13 @@
 		{ href: '/app/education', label: 'Education' },
 		{ href: '/app/export', label: 'Export' },
 		{ href: '/app/federated', label: 'Federated' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
 		{ href: '/app/smart', label: 'Smart' },
 		{ href: '/app/av-studio', label: 'AV Studio' },
 		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/messages', label: 'Messages' },
-		{ href: '/app/alerts', label: 'Alerts' },
 		{ href: '/app/marketplace-browse', label: 'Marketplace' },
 		{ href: '/app/group', label: 'Group Session' },
-		{ href: '/app/partners', label: 'Partners Hub' },
 		{ href: '/app/research-collab', label: 'Research Collaboration' },
 		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/export', label: 'Export Sessions' },
 		{ href: '/app/monitor', label: 'Continuous Monitor' },
 		{ href: '/app/predictive', label: 'Predictive Health' },
 		{ href: '/app/spaceweather', label: 'Space Weather' },
@@ -88,7 +83,6 @@
 		{ href: '/app/notifications', label: 'Notification Center' },
 		{ href: '/app/cloud', label: 'Cloud & Clinical Suite' },
 		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/voice-commands', label: 'Voice Commands' },
 		{ href: '/app/natural-language', label: 'Natural Language' },
 		{ href: '/app/xr', label: 'WebXR' },
 		{ href: '/app/vibrana', label: 'VIBRANA' },
@@ -101,20 +95,16 @@
 		{ href: '/app/mobile-pwa', label: 'Mobile App' },
 		{ href: '/app/onboarding', label: 'Onboarding' },
 		{ href: '/app/analytics', label: 'Analytics' },
-		{ href: '/app/brain-health', label: 'Brain Health' },
 		{ href: '/app/profile', label: 'Profile' },
 		{ href: '/app/profile-transfer', label: 'Profile Transfer' },
 		{ href: '/app/settings', label: 'Settings' },
 		{ href: '/app/privacy', label: 'Privacy' },
-		{ href: '/app/alerts', label: 'Alerts' },
-		{ href: '/app/messages', label: 'Messages' },
 		{ href: '/app/marketplace-browse', label: 'Marketplace' },
 		{ href: '/app/presets', label: 'Presets' },
 		{ href: '/app/protocolgen', label: 'Protocol Generator' },
 		{ href: '/app/lazarus', label: 'Lazarus' },
 		{ href: '/app/multiperson', label: 'Multiperson Session' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/settings', label: 'Settings' }
+		{ href: '/app/somatic', label: 'Somatic' }
 	] as const;
 
 	onMount(async () => {
@@ -145,14 +135,14 @@
 </script>
 
 <svelte:head>
-	<title>CCW Workspace — Fluctara</title>
+	<title>Workspace — Fluctara</title>
 </svelte:head>
 
 <div class="workspace-page" data-test="ccw-workspace-home">
 	<section class="hero">
 		<div class="hero-copy">
-			<p class="eyebrow">CCW Operator Surface</p>
-			<h1>CCW Operator Workspace</h1>
+			<p class="eyebrow">Operator Surface</p>
+			<h1>Operator Workspace</h1>
 			<p class="lede">
 				Run the entrainment core, open dedicated specialist pages, and coordinate device,
 				collaboration, research, and immersive runtimes from a single workspace.
@@ -163,8 +153,6 @@
 			{#if devicesRuntime.connectedDevices.length > 0}
 				<Badge variant="success">{devicesRuntime.connectedDevices.length} device{devicesRuntime.connectedDevices.length > 1 ? 's' : ''}</Badge>
 			{/if}
-			<a href="/app/player"><Button variant="primary">Enter Session Runtime</Button></a>
-			<a href="/app/protocols"><Button variant="secondary">Open Protocol Library</Button></a>
 		</div>
 	</section>
 
@@ -223,8 +211,23 @@
 		<section class="section-block">
 			<div class="section-head">
 				<div>
+					<p class="eyebrow">Operational control</p>
+					<h2>Alert and resilience surfaces</h2>
+				</div>
+				<p class="section-copy">These routes are the live operational envelope for monitor, alerts, recovery, and environmental tracking.</p>
+			</div>
+			<div class="surface-grid">
+				{#each operationalFamilyLinks as surface}
+					<a href={surface.href} class="surface-card">{surface.label}</a>
+				{/each}
+			</div>
+		</section>
+
+		<section class="section-block">
+			<div class="section-head">
+				<div>
 					<p class="eyebrow">Dedicated pages</p>
-					<h2>CCW Specialist Surfaces</h2>
+					<h2>Specialist Surfaces</h2>
 				</div>
 				<p class="section-copy">These remain first-class surfaces instead of being collapsed into generic dashboard panels.</p>
 			</div>

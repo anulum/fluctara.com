@@ -5,7 +5,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — CCW Workspace Rail
+  Fluctara — Workspace Rail
 -->
 <script lang="ts">
 	import { page } from '$app/stores';
@@ -34,7 +34,7 @@
 
 <aside class="rail" class:open={workspace.mobileNavOpen} data-test="workspace-rail">
 	<a href="/app" class="brand" onclick={closeRail}>
-		<span class="brand-mark">CCW</span>
+		<span class="brand-mark">FL</span>
 		<span class="brand-copy">
 			<strong>Workspace</strong>
 			<small>Operator-first runtime</small>
@@ -95,7 +95,7 @@
 
 	<section class="cluster dedicated">
 		<header class="cluster-head">
-			<p class="eyebrow">Dedicated CCW pages</p>
+			<p class="eyebrow">Dedicated pages</p>
 			<h3>Specialist Surfaces</h3>
 		</header>
 		<div class="dedicated-list">

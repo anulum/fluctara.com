@@ -22,6 +22,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { responseControlFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let loading = $state(true);
 	let current = $state<Record<string, unknown> | null>(null);
@@ -93,32 +94,17 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone alerts tab</p>
+			<p class="eyebrow">Alerts hub</p>
 			<h1>Alerts and warnings</h1>
 			<p class="lede">Space-weather signals and device runtime alerts are now surfaced together.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/clinical"><Button variant="secondary">Clinical</Button></a>
-				<a href="/app/biometrics"><Button variant="secondary">Biometrics</Button></a>
-				<a href="/app/devices"><Button variant="secondary">Devices</Button></a>
-				<a href="/app/hardware"><Button variant="secondary">Hardware</Button></a>
-				<a href="/app/notifications"><Button variant="secondary">Notifications</Button></a>
-				<a href="/app/cgm"><Button variant="secondary">CGM</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="secondary">EVS Dashboard</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-Loop</Button></a>
-				<a href="/app/calibration"><Button variant="secondary">Calibration</Button></a>
-				<a href="/app/biofeedback"><Button variant="secondary">Biofeedback</Button></a>
+				{#each responseControlFamilyLinks as surface}
+					<a href={surface.href}><Button variant="secondary">{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
 			<Button variant="primary" onclick={evaluateAlerts}>Evaluate alerts</Button>
-			<a href="/app/notifications"><Button variant="secondary">Open notifications</Button></a>
-			<a href="/app/messages"><Button variant="secondary">Open messages</Button></a>
-			<a href="/app/monitor"><Button variant="secondary">Open monitor</Button></a>
-			<a href="/app/spaceweather"><Button variant="secondary">Open space weather</Button></a>
-			<a href="/app/atlas"><Button variant="secondary">Open body atlas</Button></a>
-			<a href="/app/somatic"><Button variant="secondary">Open somatic</Button></a>
-			<a href="/app/closedloop-dashboard"><Button variant="secondary">Open closed-loop</Button></a>
-			<a href="/app/recovery"><Button variant="secondary">Open recovery</Button></a>
 		</div>
 	</section>
 
@@ -280,15 +266,13 @@
 	.triage-meta { display: flex; align-items: center; gap: 0.75rem; font-size: 0.76rem; color: var(--text-muted); flex-wrap: wrap; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	.list { display: flex; flex-direction: column; gap: 0.5rem; }
-	.alert-card { padding: 1rem; }
-	.alert-head { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
 	.payload { padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
 	.row { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.82rem; }
 	.row span:last-child { color: var(--text-secondary); text-align: right; overflow-wrap: anywhere; }
 	.empty { padding: 2rem; text-align: center; color: var(--text-muted); }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) {
-		.hero, .alert-head, .row { flex-direction: column; align-items: flex-start; }
+		.hero, .row { flex-direction: column; align-items: flex-start; }
 		.hero-actions { justify-content: flex-start; }
 		.row span:last-child { text-align: left; }
 	}

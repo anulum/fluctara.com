@@ -152,7 +152,7 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone chakra system</p>
+			<p class="eyebrow">Chakra system</p>
 			<h1>Atlas chakra mapping</h1>
 			<p class="lede">
 				Tap a chakra to start a solfeggio meditation at its resonant frequency. Seven built-in

@@ -18,6 +18,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
+	import { brainHealthFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -322,20 +323,16 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone Brain Health parity</p>
+			<p class="eyebrow">Brain health</p>
 			<h1>Brain Health</h1>
 			<p class="lede">
 				Longitudinal EVS trends, session consistency, fingerprinting, and closed-loop visibility from the
 				same data surfaces the workspace already tracks.
 			</p>
 			<div class="hero-links">
-				<a href="/app/sessions"><Button variant="secondary">Sessions</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="secondary">Closed-Loop</Button></a>
-				<a href="/app/analytics"><Button variant="secondary">Analytics</Button></a>
-				<a href="/app/smart"><Button variant="secondary">Smart</Button></a>
-				<a href="/app/therapy"><Button variant="secondary">Therapy</Button></a>
-				<a href="/app/sleep"><Button variant="secondary">Sleep</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="secondary">EVS Dashboard</Button></a>
+				{#each brainHealthFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/brain-health' || surface.href === '/app/closedloop-dashboard' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
@@ -505,7 +502,6 @@
 					<p class="muted">Latest EVS entries used by the brain health model</p>
 				</div>
 				<div class="inline-actions">
-					<a href="/app/sessions"><Button variant="secondary" size="sm">Sessions</Button></a>
 					<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
 					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
 				</div>

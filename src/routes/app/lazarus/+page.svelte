@@ -17,6 +17,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { kuramoto } from '$lib/ccw/runtime/kuramoto/kuramoto-runtime.svelte';
 	import type { TargetId } from '$lib/ccw/runtime/kuramoto/types';
 
@@ -26,16 +27,7 @@
 	let loading = $state(true);
 	let serverPollHandle: ReturnType<typeof setInterval> | null = null;
 
-	const relatedStations = [
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/monitor', label: 'Monitor' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/voice', label: 'Voice AI' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/somatic', label: 'Somatic' }
-	];
+	const relatedStations = sessionOrchestrationFamilyLinks;
 
 	onMount(async () => {
 		try {
@@ -156,11 +148,9 @@
 			is reachable. Server is consulted for target catalogue and session logging.
 		</p>
 		<div class="top-actions">
-			<a href="/app/scpn"><Button variant="secondary">Open SCPN</Button></a>
 			{#each relatedStations as station}
 				<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 			{/each}
-			<a href="/app/evs-dashboard"><Button variant="ghost">Open EVS Dashboard</Button></a>
 		</div>
 
 		{#if loading}

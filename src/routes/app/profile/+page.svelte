@@ -16,30 +16,18 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		profileHubFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
+	import {
 		computeCompleteness,
 		recommendedActions,
 		summariseConsent
 	} from '$lib/ccw/runtime/profile-completeness/score';
 
 	let profileSections = $state<Record<string, unknown>[]>([]);
-let adaptiveProfile = $state<Record<string, unknown> | null>(null);
-let privacyConsent = $state<Record<string, unknown> | null>(null);
-let loading = $state(true);
-const relatedSurfaces = [
-	{ href: '/app/settings', label: 'Settings' },
-	{ href: '/app/reporting', label: 'Reporting' },
-	{ href: '/app/personalization', label: 'Personalisation' },
-	{ href: '/app/smart', label: 'Smart' },
-	{ href: '/app/ai', label: 'AI Coach' },
-	{ href: '/app/wellness', label: 'Wellness AI' },
-	{ href: '/app/analytics', label: 'Analytics' },
-	{ href: '/app/billing', label: 'Billing' },
-	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
-	{ href: '/app/privacy', label: 'Privacy' },
-	{ href: '/app/education', label: 'Learn' },
-	{ href: '/app/discoveries', label: 'Discoveries' },
-	{ href: '/app/favorites', label: 'Favorites' }
-] as const;
+	let adaptiveProfile = $state<Record<string, unknown> | null>(null);
+	let privacyConsent = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -74,21 +62,14 @@ const relatedSurfaces = [
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone profile tab</p>
+			<p class="eyebrow">Profile</p>
 			<h1>Profile and personalization</h1>
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
-					<a href={surface.href}><Button variant={surface.label === 'Analytics' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+				{#each profileHubFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/settings' ? 'primary' : surface.href === '/app/profile' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
 				{/each}
 			</div>
-		</div>
-		<div class="hero-actions">
-			<a href="/app/settings"><Button variant="primary">Open settings</Button></a>
-			<a href="/app/personalization"><Button variant="secondary">Open personalization</Button></a>
-			<a href="/app/analytics"><Button variant="secondary">Open analytics</Button></a>
-			<a href="/app/profile-transfer"><Button variant="secondary">Open profile transfer</Button></a>
-			<a href="/app/privacy"><Button variant="secondary">Open privacy</Button></a>
 		</div>
 	</section>
 
@@ -110,7 +91,7 @@ const relatedSurfaces = [
 				<div class="panel">
 					<p class="eyebrow">Profile sections</p>
 					<h2>{profileSections.length}</h2>
-					<p>Backend profile sections returned by the CCW profile API.</p>
+					<p>Backend profile sections returned by the profile API.</p>
 				</div>
 			</Card>
 			<Card>
@@ -235,7 +216,6 @@ const relatedSurfaces = [
 	h1 { font-size: clamp(2rem, 4vw, 2.6rem); line-height: 1.05; margin-top: 0.3rem; }
 	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
 	.lede, .muted, p { color: var(--text-muted); line-height: 1.5; }
-	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
 	.panel { padding: 1rem; }
@@ -263,7 +243,6 @@ const relatedSurfaces = [
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) {
 		.hero { flex-direction: column; }
-		.hero-actions { justify-content: flex-start; }
 		.quick-links { justify-content: flex-start; }
 		.row { flex-direction: column; gap: 0.25rem; }
 		.row span:last-child { text-align: left; }

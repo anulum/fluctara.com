@@ -20,6 +20,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { profileTransferFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type SectionEntry = Record<string, unknown>;
 	type TransferFormat = 'json' | 'portable' | 'encrypted';
@@ -42,15 +43,6 @@
 		{ id: 'contraindications', name: 'Contraindications', description: 'Health constraints and medications' },
 		{ id: 'session_history', name: 'Session History', description: 'Session totals and timestamps' }
 	];
-
-	const relatedSurfaces = [
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/privacy', label: 'Privacy' },
-		{ href: '/app/cloud', label: 'Cloud Suite' },
-		{ href: '/app/sync', label: 'Sync Center' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	const transferFormats: { id: TransferFormat; name: string; description: string }[] = [
 		{ id: 'json', name: 'JSON', description: 'Plain JSON export and import' },
@@ -268,7 +260,7 @@
 				}
 			} else {
 				const portable = trimmed.startsWith('CCW_PROFILE_V1:') || trimmed.startsWith('CCW_PROFILE_V1_ENC:');
-				if (!portable) errors.push('Portable imports must use the CCW_PROFILE_V1 header');
+				if (!portable) errors.push('Portable imports must use the profile transfer header');
 				if (importFormat === 'encrypted' && !importPassword.trim()) {
 					errors.push('Encrypted imports require a password');
 				}
@@ -383,22 +375,17 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone profile transfer</p>
+			<p class="eyebrow">Profile transfer</p>
 			<h1>Export, validate, and import profiles</h1>
 			<p class="lede">
 				The standalone profile export/import workflow is now exposed as a dedicated Fluctara surface with
 				selective section control, validation, transfer modes, and direct package import.
 			</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
+				{#each profileTransferFamilyLinks as surface}
 					<a href={surface.href}><Button variant="ghost">{surface.label}</Button></a>
 				{/each}
 			</div>
-		</div>
-		<div class="hero-actions">
-			<a href="/app/profile"><Button variant="primary">Open profile</Button></a>
-			<a href="/app/privacy"><Button variant="secondary">Open privacy</Button></a>
-			<a href="/app/cloud"><Button variant="secondary">Open cloud suite</Button></a>
 		</div>
 	</section>
 
@@ -688,7 +675,6 @@
 	h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.05; margin-top: 0.3rem; }
 	h2, h3 { margin-bottom: 0.4rem; }
 	.lede, .muted, p { color: var(--text-muted); line-height: 1.5; }
-	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
@@ -721,7 +707,6 @@
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	@media (max-width: 768px) {
 		.hero { flex-direction: column; }
-		.hero-actions { justify-content: flex-start; }
 		.quick-links { justify-content: flex-start; }
 		dl { grid-template-columns: 1fr; }
 		dd { text-align: left; }

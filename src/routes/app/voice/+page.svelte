@@ -13,6 +13,7 @@
 	import { voiceaiApi, advancedAiApi } from '$lib/api/endpoints';
 	import { audioController } from '$lib/audio/controller';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { voiceForecastFamilyLinks, voiceSupportFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -42,6 +43,9 @@
 		if (type === 'drone') return 'focus';
 		return 'calm';
 	}
+
+	const relatedSurfaces = voiceForecastFamilyLinks;
+	const supportSurfaces = voiceSupportFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -93,18 +97,16 @@
 <svelte:head><title>Voice AI — Fluctara</title></svelte:head>
 
 <TierGate required="pro">
-<div class="page">
+	<div class="page">
 	<h2>Voice AI</h2>
 	<p class="subtitle">Voice biomarkers, generative soundscapes, and digital twin</p>
 	<div class="top-actions">
-		<a href="/app/wellness"><Button variant="secondary">Open Wellness AI</Button></a>
-		<a href="/app/voice-commands"><Button variant="secondary">Open Voice Commands</Button></a>
-		<a href="/app/natural-language"><Button variant="secondary">Open Natural Language</Button></a>
-		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
-		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
-		<a href="/app/education"><Button variant="ghost">Open Learn</Button></a>
-		<a href="/app/discoveries"><Button variant="ghost">Open Discoveries</Button></a>
-		<a href="/app/favorites"><Button variant="ghost">Open Favorites</Button></a>
+		{#each relatedSurfaces as surface}
+			<a href={surface.href}><Button variant="secondary">Open {surface.label}</Button></a>
+		{/each}
+		{#each supportSurfaces as surface}
+			<a href={surface.href}><Button variant="ghost">Open {surface.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if loading}

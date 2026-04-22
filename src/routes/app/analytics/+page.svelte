@@ -1,5 +1,6 @@
 <!--
-  SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Commercial license available
   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
@@ -22,6 +23,7 @@
 	import LineChart from '$lib/components/charts/LineChart.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import StatCard from '$lib/components/dashboard/StatCard.svelte';
+	import { analyticsHubFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let sessions = $state<Session[]>([]);
 	let metrics = $state<Record<string, unknown> | null>(null);
@@ -34,17 +36,6 @@
 	let exporting = $state(false);
 	let newGoalType = $state('sessions');
 	let newGoalTarget = $state(10);
-	const relatedStations = [
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/smart', label: 'Smart' },
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/brain-health', label: 'Brain Health' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/studies', label: 'Studies' }
-	];
 
 	onMount(async () => {
 		await loadData();
@@ -181,12 +172,11 @@
 			<h2>Analytics</h2>
 			<p class="subtitle">Session performance and trends</p>
 			<div class="quick-links">
-				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-				{#each relatedStations as station}
-					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				{#each analyticsHubFamilyLinks as station}
+					<a href={station.href}>
+						<Button variant={station.href === '/app/analytics' ? 'ghost' : 'secondary'} size="sm">{station.label}</Button>
+					</a>
 				{/each}
-				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
-				<a href="/app/billing"><Button variant="ghost" size="sm">Billing</Button></a>
 			</div>
 		</div>
 		<div class="time-range">
@@ -195,16 +185,6 @@
 			{/each}
 		</div>
 	</div>
-	<div class="header-actions">
-		<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
-		<a href="/app/settings"><Button variant="secondary" size="sm">Settings</Button></a>
-		<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
-		<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
-		<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
-		<a href="/app/ai"><Button variant="secondary" size="sm">AI Coach</Button></a>
-		<a href="/app/wellness"><Button variant="secondary" size="sm">Wellness AI</Button></a>
-	</div>
-
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else if sessions.length === 0}
@@ -383,7 +363,6 @@
 
 	.analytics-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	.time-range { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 	.range-btn {
 		padding: 0.375rem 0.75rem; font-size: 0.75rem; text-transform: capitalize;
@@ -424,15 +403,6 @@
 	.stat-row { display: flex; justify-content: space-between; font-size: 0.8125rem; text-transform: capitalize; }
 	.stat-row .val { font-weight: 600; font-family: monospace; }
 	.export-actions { display: flex; gap: 0.5rem; }
-	.cleanup-form { display: flex; flex-direction: column; gap: 0.5rem; }
-	.cleanup-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
-	.cleanup-label select {
-		padding: 0.25rem 0.5rem; border-radius: var(--radius-md);
-		border: 1px solid var(--border); background: var(--bg-primary);
-		color: var(--text-primary); font-size: 0.8125rem;
-	}
-	.cleanup-info { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
-	.cleanup-actions { display: flex; gap: 0.5rem; }
 
 	@media (max-width: 768px) {
 		.charts-grid { grid-template-columns: 1fr; }

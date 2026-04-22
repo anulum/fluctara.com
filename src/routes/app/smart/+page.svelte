@@ -13,9 +13,10 @@
 	import { intelligenceApi, advancedAiApi } from '$lib/api/endpoints';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { addToast } from '$lib/stores/toast.svelte';
+import Input from '$lib/components/ui/Input.svelte';
+import Spinner from '$lib/components/ui/Spinner.svelte';
+import { addToast } from '$lib/stores/toast.svelte';
+import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let recommendations = $state<Record<string, unknown>[]>([]);
 	let patterns = $state<Record<string, unknown> | null>(null);
@@ -25,21 +26,6 @@
 	let loading = $state(true);
 	let goal = $state('relaxation');
 	let biometricState = $state('{"heart_rate":72,"hrv":58}');
-	const relatedStations = [
-		{ href: '/app/ai', label: 'AI Coach' },
-		{ href: '/app/ai-gen', label: 'AI Generator' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-		{ href: '/app/wellness', label: 'Wellness AI' },
-		{ href: '/app/reporting', label: 'Reporting' },
-		{ href: '/app/profile', label: 'Profile' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/billing', label: 'Billing' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/education', label: 'Learn' },
-		{ href: '/app/discoveries', label: 'Discoveries' },
-		{ href: '/app/favorites', label: 'Favorites' }
-	];
-
 	onMount(async () => {
 		const userId = auth.user?.id;
 		await Promise.allSettled([
@@ -76,19 +62,16 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone smart tab</p>
+			<p class="eyebrow">Smart</p>
 			<h1>Smart guidance</h1>
 			<p class="lede">This hub ties together intelligence, AI coach, and adaptive optimisation surfaces.</p>
 			<div class="quick-links">
-				{#each relatedStations as station}
+				{#each intelligenceWorkflowFamilyLinks as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/ai"><Button variant="primary">Open AI coach</Button></a>
-			<a href="/app/ai-gen"><Button variant="secondary">Open AI generator</Button></a>
-			<a href="/app/wellness"><Button variant="secondary">Open wellness</Button></a>
 			<a href="/app/protocols"><Button variant="ghost">Protocols</Button></a>
 			<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>
 			<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
@@ -96,9 +79,6 @@
 			<a href="/app/cgm"><Button variant="ghost">CGM</Button></a>
 			<a href="/app/personalization"><Button variant="ghost">Personalisation</Button></a>
 			<a href="/app/analytics"><Button variant="ghost">Analytics</Button></a>
-			<a href="/app/profile"><Button variant="ghost">Profile</Button></a>
-			<a href="/app/settings"><Button variant="ghost">Settings</Button></a>
-			<a href="/app/billing"><Button variant="ghost">Billing</Button></a>
 		</div>
 	</section>
 

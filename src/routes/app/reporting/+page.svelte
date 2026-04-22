@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Reports Page (CCW-parity: type picker, generate, schedules, submissions)
+  Fluctara — Reports Page (type picker, generate, schedules, submissions)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { personalisationFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import {
 		classifySchedule,
 		normaliseReport,
@@ -27,20 +28,11 @@
 	let reports = $state<Record<string, unknown>[]>([]);
 	let schedules = $state<Record<string, unknown>[]>([]);
 	let dashboard = $state<Record<string, unknown> | null>(null);
-let generatedReport = $state<Record<string, unknown> | null>(null);
-let loading = $state(true);
-let generating = $state(false);
-let selectedType = $state('');
-const relatedSurfaces = [
-	{ href: '/app/analytics', label: 'Analytics' },
-	{ href: '/app/profile', label: 'Profile' },
-	{ href: '/app/personalization', label: 'Personalisation' },
-	{ href: '/app/smart', label: 'Smart' },
-	{ href: '/app/ai', label: 'AI Coach' },
-	{ href: '/app/wellness', label: 'Wellness AI' },
-	{ href: '/app/research', label: 'Research' },
-	{ href: '/app/studies', label: 'Studies' }
-] as const;
+	let generatedReport = $state<Record<string, unknown> | null>(null);
+	let loading = $state(true);
+	let generating = $state(false);
+	let selectedType = $state('');
+	const relatedSurfaces = personalisationFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -127,15 +119,9 @@ const relatedSurfaces = [
 	<h2>Reports</h2>
 	<p class="subtitle">Generate clinical, progress, and compliance reports</p>
 	<div class="quick-links">
-		<a href="/app/export"><Button variant="secondary">Open Export</Button></a>
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="ghost">Open {surface.label}</Button></a>
 		{/each}
-		<a href="/app/sessions"><Button variant="ghost">Open Sessions</Button></a>
-		<a href="/app/settings"><Button variant="ghost">Open Settings</Button></a>
-		<a href="/app/billing"><Button variant="ghost">Open Billing</Button></a>
-	</div>
-	<div class="top-actions">
 	</div>
 
 	{#if loading}

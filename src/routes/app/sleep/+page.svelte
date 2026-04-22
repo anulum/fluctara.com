@@ -22,15 +22,9 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sleepFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	const relatedSurfaces = [
-		{ href: '/app/temporal', label: 'Temporal Intelligence' },
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/personalization', label: 'Personalisation' },
-	] as const;
+	const relatedSurfaces = sleepFamilyLinks;
 
 	let sessions = $state<Record<string, unknown>[]>([]);
 	let circadian = $state<Record<string, unknown> | null>(null);
@@ -218,11 +212,6 @@
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
-		<a href="/app/voice"><Button variant="ghost" size="sm">Voice AI</Button></a>
-		<a href="/app/wellness"><Button variant="ghost" size="sm">Wellness AI</Button></a>
-		<a href="/app/education"><Button variant="ghost" size="sm">Learn</Button></a>
-		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
-		<a href="/app/favorites"><Button variant="ghost" size="sm">Favorites</Button></a>
 	</div>
 
 	<!-- Tabs -->

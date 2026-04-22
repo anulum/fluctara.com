@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let devices = $state<Record<string, unknown>[]>([]);
 	let regions = $state<Record<string, unknown>[]>([]);
@@ -26,16 +27,7 @@
 	let connecting = $state('');
 	let analysing = $state('');
 	let selectedProtocol = $state('');
-	const relatedStations = [
-		{ href: '/app/biometrics', label: 'Biometrics' },
-		{ href: '/app/monitor', label: 'Monitor' },
-		{ href: '/app/lazarus', label: 'Lazarus' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/voice', label: 'Voice AI' },
-		{ href: '/app/wellness', label: 'Wellness AI' }
-	];
+	const relatedStations = bodyMapFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -121,7 +113,6 @@
 	<h2>fNIRS Brain Imaging</h2>
 	<p class="subtitle">Functional near-infrared spectroscopy — real-time brain oxygenation</p>
 	<div class="top-actions">
-		<a href="/app/biometrics"><Button variant="secondary">Open Biometrics</Button></a>
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 		{/each}

@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('$lib/audio/controller', () => ({
 	audioController: {
+		setOutputDevice: vi.fn().mockResolvedValue(undefined),
 		playWav: vi.fn().mockResolvedValue(undefined),
 		pause: vi.fn(),
 		resume: vi.fn(),
@@ -196,15 +197,15 @@ describe('session-controller', () => {
 		expect(session.playbackState).toBe('playing');
 	});
 
-	it('rotates audio chunks before the first chunk can loop forever', async () => {
+	it('prefetches the next audio chunk before the first chunk reaches its swap boundary', async () => {
 		vi.useFakeTimers();
 		await startSession(mockProtocol);
 		vi.mocked(audioController.playWav).mockClear();
 
-		await vi.advanceTimersByTimeAsync(9500);
+		await vi.advanceTimersByTimeAsync(26_000);
 
 		expect(audioApi.binaural).toHaveBeenCalledTimes(2);
-		expect(audioController.playWav).toHaveBeenCalledTimes(1);
+		expect(audioController.playWav).toHaveBeenCalledTimes(0);
 	});
 
 	it('refreshes chunk generation from live phase parameters', async () => {
@@ -234,10 +235,12 @@ describe('session-controller', () => {
 				beat_hz: 7.5,
 				carrier_hz: 432,
 				amplitude: 0.65,
-				duration_s: 10
+				duration_s: 30,
+				sample_rate: 44_100,
+				bit_depth: 16
 			})
 		);
-		expect(audioController.playWav).toHaveBeenCalledTimes(1);
+		expect(audioController.playWav).toHaveBeenCalledTimes(0);
 	});
 
 	it('resumeSession keeps telemetry snapshots flowing', async () => {

@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Pre-baked Session Plans
 //
-// Mirrors the legacy CCW template library. Each plan is a closed-form
+// Mirrors the legacy template library. Each plan is a closed-form
 // arrangement of scenes: warmup (higher carrier, slower beat) → peak
 // (target band) → taper (return to baseline). Carrier frequencies
 // follow the Monroe Institute convention; beat frequencies match the

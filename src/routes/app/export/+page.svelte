@@ -15,6 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { sessionHubFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let sessions: Session[] = $state([]);
 	let selected = $state(new Set<string>());
@@ -109,25 +110,11 @@
 <div class="export-page">
 	<h2>Export Sessions</h2>
 	<div class="quick-links">
-		<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
-		<a href="/app/research"><Button variant="ghost">Research</Button></a>
-		<a href="/app/reporting"><Button variant="ghost">Reports</Button></a>
-		<a href="/app/enterprise"><Button variant="ghost">Enterprise</Button></a>
-		<a href="/app/community"><Button variant="ghost">Community</Button></a>
-		<a href="/app/group"><Button variant="ghost">Group</Button></a>
-		<a href="/app/partners"><Button variant="ghost">Partners</Button></a>
-		<a href="/app/messages"><Button variant="ghost">Messages</Button></a>
-		<a href="/app/research-collab"><Button variant="ghost">Research Collab</Button></a>
-		<a href="/app/settings"><Button variant="ghost">Settings</Button></a>
-		<a href="/app/profile"><Button variant="ghost">Profile</Button></a>
-	</div>
-	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.75rem 0 1.25rem;">
-		<a href="/app/sessions"><Button variant="secondary">Open Sessions</Button></a>
-		<a href="/app/reporting"><Button variant="ghost">Open Reports</Button></a>
-		<a href="/app/research-collab"><Button variant="ghost">Open Research Collab</Button></a>
-		<a href="/app/community"><Button variant="ghost">Open Community</Button></a>
-		<a href="/app/group"><Button variant="ghost">Open Group</Button></a>
-		<a href="/app/partners"><Button variant="ghost">Open Partners</Button></a>
+		{#each sessionHubFamilyLinks as surface}
+			{#if surface.href === '/app/sessions' || surface.href === '/app/research' || surface.href === '/app/reporting' || surface.href === '/app/enterprise' || surface.href === '/app/community' || surface.href === '/app/group' || surface.href === '/app/partners' || surface.href === '/app/messages' || surface.href === '/app/research-collab' || surface.href === '/app/settings' || surface.href === '/app/profile'}
+				<a href={surface.href}><Button variant={surface.href === '/app/sessions' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+			{/if}
+		{/each}
 	</div>
 
 	{#if loading}

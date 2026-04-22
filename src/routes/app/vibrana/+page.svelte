@@ -16,6 +16,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { vibranaFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let modes = $state<string[]>([]);
 	let patterns = $state<string[]>([]);
@@ -24,16 +25,7 @@
 	let geometry = $state<any>(null);
 	let loading = $state(true);
 	let generatingAudio = $state(false);
-	const relatedStations = [
-		{ href: '/app/cgp', label: 'Cosmogram' },
-		{ href: '/app/cosmic', label: 'Cosmic' },
-		{ href: '/app/crossmodal', label: 'Cross-Modal' },
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/atlas', label: 'Body Atlas' },
-		{ href: '/app/somatic', label: 'Somatic' },
-		{ href: '/app/xr', label: 'WebXR' },
-		{ href: '/app/player', label: 'Player' }
-	];
+	const relatedStations = vibranaFamilyLinks;
 
 	onMount(async () => {
 		try {
@@ -96,11 +88,6 @@
 			{#each relatedStations as station}
 				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 			{/each}
-			<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
-			<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
-			<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
-			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
-			<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
 		</div>
 	</header>
 
@@ -198,7 +185,7 @@
 <style>
 	.page { max-width: 1100px; }
 	header { margin-bottom: 1.5rem; }
-	h2 { font-size: 1.5rem; font-weight: 700; margin: 0; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+	h2 { font-size: 1.5rem; font-weight: 700; margin: 0; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 	.subtitle { color: var(--text-secondary); font-size: 0.875rem; }
 
 	.layout { display: grid; grid-template-columns: 320px 1fr; gap: 1.5rem; }

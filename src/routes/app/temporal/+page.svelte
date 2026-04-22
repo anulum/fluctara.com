@@ -4,7 +4,7 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Temporal Intelligence (CCW-parity: signal ingest, cycle detection, trend, correlate)
+  Fluctara — Temporal Intelligence (signal ingest, cycle detection, trend, correlate)
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -12,20 +12,14 @@
 	import { temporalApi } from '$lib/api/endpoints';
 	import { api } from '$lib/api/client';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 
-	const relatedSurfaces = [
-		{ href: '/app/predictive', label: 'Predictive Health' },
-		{ href: '/app/spaceweather', label: 'Space Weather' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/sleep', label: 'Sleep & Dreams' },
-		{ href: '/app/monitor', label: 'Continuous Monitor' },
-		{ href: '/app/breathpacer', label: 'Breath Pacer' },
-	] as const;
+	const relatedSurfaces = voiceForecastFamilyLinks;
 
 	let patterns = $state<Record<string, unknown>[]>([]);
 	let trend = $state<Record<string, unknown> | null>(null);
@@ -107,8 +101,6 @@
 		{#each relatedSurfaces as surface}
 			<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 		{/each}
-		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
-		<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
 	</div>
 
 	{#if loading}

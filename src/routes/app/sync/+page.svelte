@@ -16,21 +16,10 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { syncFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 	type QuickPreset = { id: string; name: string; duration: number; goal: string; description: string };
-
-	const relatedSurfaces = [
-		{ href: '/app/cloud', label: 'Cloud Suite' },
-		{ href: '/app/settings', label: 'Settings' },
-		{ href: '/app/mobile-pwa', label: 'Mobile PWA' },
-		{ href: '/app/protocols', label: 'Protocols' },
-		{ href: '/app/research', label: 'Research' },
-		{ href: '/app/sessions', label: 'Sessions' },
-		{ href: '/app/community', label: 'Community' },
-		{ href: '/app/export', label: 'Export' },
-		{ href: '/app/docs', label: 'Docs' }
-	] as const;
 
 	const OFFLINE_QUEUE_KEY = 'fluctara:sync-offline-queue';
 
@@ -207,11 +196,11 @@
 <div class="page">
 	<section class="hero">
 		<div>
-			<p class="eyebrow">Standalone cloud and offline sync</p>
+			<p class="eyebrow">Sync</p>
 			<h1>Sync Center</h1>
 			<p class="lede">Cloud backups, offline queueing, protocol sharing, and mobile/PWA readiness in one surface.</p>
 			<div class="quick-links">
-				{#each relatedSurfaces as surface}
+				{#each syncFamilyLinks as surface}
 					<a href={surface.href}><Button variant="secondary" size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
