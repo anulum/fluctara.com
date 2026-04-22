@@ -476,6 +476,9 @@ Fourth audit note:
 - `analytics` no longer repeats `Reporting`, `Brain Health`, and
   `Personalisation` in its lower action strip. Those surfaces already appear in
   the upper strip, so the duplicates were visual noise rather than parity debt.
+- `analytics` no longer carries a separate `AI Coach` / `Wellness AI` header
+  action strip. Those surfaces are already part of the shared analytics hub
+  family, so the separate row was visual noise rather than parity debt.
 - `studies` no longer carries a separate hero action strip for `Open research`
   and `Open reports`. Those surfaces already appear in the shared research
   family context, so the extra buttons were visual noise rather than parity

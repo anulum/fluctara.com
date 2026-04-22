@@ -5,15 +5,16 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Family Navigation Tests
 import { describe, expect, it } from 'vitest';
-	import {
-		collaborationFamilyLinks,
-		collaborationMessagingFamilyLinks,
-		socialCollaborationFamilyLinks,
+import {
+	collaborationFamilyLinks,
+	collaborationMessagingFamilyLinks,
+	socialCollaborationFamilyLinks,
 	bodyMapFamilyLinks,
 	atlasFamilyLinks,
 	experienceFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
+	analyticsHubFamilyLinks,
 	intelligenceWorkflowFamilyLinks,
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
@@ -288,6 +289,28 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
 				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
 				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps the analytics hub surfaces grouped', () => {
+		expect(analyticsHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/ai-gen', label: 'AI Generator' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/voice', label: 'Voice AI' }),
+				expect.objectContaining({ href: '/app/wellness', label: 'Wellness AI' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' })
 			])
 		);
 	});

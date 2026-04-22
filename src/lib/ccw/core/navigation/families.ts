@@ -94,6 +94,15 @@ export const intelligenceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/wellness', label: 'Wellness AI' }
 ];
 
+export const analyticsHubFamilyLinks: readonly FamilyLink[] = [
+	...intelligenceFamilyLinks,
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/brain-health', label: 'Brain Health' },
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/studies', label: 'Studies' }
+];
+
 export const intelligenceWorkflowFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/ai', label: 'AI Coach' },
 	{ href: '/app/ai-gen', label: 'AI Generator' },

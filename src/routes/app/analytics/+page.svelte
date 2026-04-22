@@ -23,7 +23,7 @@
 	import LineChart from '$lib/components/charts/LineChart.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import StatCard from '$lib/components/dashboard/StatCard.svelte';
-	import { intelligenceFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { analyticsHubFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let sessions = $state<Session[]>([]);
 	let metrics = $state<Record<string, unknown> | null>(null);
@@ -172,14 +172,11 @@
 			<h2>Analytics</h2>
 			<p class="subtitle">Session performance and trends</p>
 			<div class="quick-links">
-				{#each intelligenceFamilyLinks as station}
-					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				{#each analyticsHubFamilyLinks as station}
+					<a href={station.href}>
+						<Button variant={station.href === '/app/analytics' ? 'ghost' : 'secondary'} size="sm">{station.label}</Button>
+					</a>
 				{/each}
-				<a href="/app/reporting"><Button variant="secondary" size="sm">Reporting</Button></a>
-				<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
-				<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
-				<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
-				<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
 			</div>
 		</div>
 		<div class="time-range">
@@ -188,11 +185,6 @@
 			{/each}
 		</div>
 	</div>
-	<div class="header-actions">
-		<a href="/app/ai"><Button variant="secondary" size="sm">AI Coach</Button></a>
-		<a href="/app/wellness"><Button variant="secondary" size="sm">Wellness AI</Button></a>
-	</div>
-
 	{#if loading}
 		<div class="center"><Spinner /></div>
 	{:else if sessions.length === 0}
@@ -371,7 +363,6 @@
 
 	.analytics-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 	.time-range { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 	.range-btn {
 		padding: 0.375rem 0.75rem; font-size: 0.75rem; text-transform: capitalize;
