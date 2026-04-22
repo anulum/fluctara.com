@@ -386,6 +386,9 @@ Initial audit note:
 - `biometrics` now applies its HRV→audio modulation into the shared audio
   runtime while the coupling toggle is enabled; the panel is now a live
   crosswire rather than a preview-only mock.
+- `biofeedback` now routes resolved closed-loop actions into the shared audio
+  runtime when the bridge is armed; the page is now a live closed-loop bridge
+  instead of telemetry-only inspection.
 - The remaining work on this batch is depth and integration consistency, not
   route creation.
 
