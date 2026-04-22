@@ -19,6 +19,7 @@
 	import { audioController } from '$lib/audio/controller';
 	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
 	import type { VisualModulation } from '$lib/ccw/runtime/audio-visual-link/types';
+	import { cymaticsFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let types = $state<string[]>([]);
 	let selectedType = $state('chladni');
@@ -39,6 +40,7 @@
 	const avSmoother = new AudioVisualSmoother();
 	let visualMod = $state<VisualModulation | null>(null);
 	let rafHandle = 0;
+	const launcherLinks = cymaticsFamilyLinks;
 
 	function tickAudioVisual() {
 		if (!audioLinkEnabled) return;
@@ -159,13 +161,11 @@
 	<h2>Cymatics Lab</h2>
 	<p class="subtitle">Chladni plates, Faraday waves, Lissajous figures, and spectral analysis</p>
 	<div class="launcher-strip">
-		<a href="/app/player"><Button variant="secondary" size="sm">Player</Button></a>
-		<a href="/app/protocols"><Button variant="ghost" size="sm">Protocols</Button></a>
-		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
-		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
-		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-		<a href="/app/scpn"><Button variant="ghost" size="sm">SCPN</Button></a>
-		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
+		{#each launcherLinks as link}
+			<a href={link.href}>
+				<Button variant={link.href === '/app/player' ? 'secondary' : 'ghost'} size="sm">{link.label}</Button>
+			</a>
+		{/each}
 	</div>
 
 	{#if loading}

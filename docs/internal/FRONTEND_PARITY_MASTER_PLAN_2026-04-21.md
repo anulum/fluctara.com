@@ -954,6 +954,9 @@ Cross-wiring note:
   `/app/favorites`. The sleep page now uses a leaner composite that keeps the
   voice family plus `/app/education`, `/app/discoveries`, and
   `/app/favorites`, so both pages no longer hand-roll their launcher rows.
+- The cymatics page now uses a dedicated composite of the cosmic-geometry
+  family plus `/app/scpn` and `/app/ssgf`, so the launcher strip no longer
+  hand-repeats those entries inline.
 - The session hub now shares a centralized manifest across `/app/sessions`,
   `/app/workflows`, `/app/audio`, `/app/brain-health`, `/app/export`,
   `/app/research`, `/app/reporting`, `/app/enterprise`, `/app/community`,

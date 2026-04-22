@@ -225,6 +225,12 @@ export const cosmicGeometryFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/lazarus', label: 'Lazarus' }
 ];
 
+export const cymaticsFamilyLinks: readonly FamilyLink[] = [
+	...cosmicGeometryFamilyLinks,
+	{ href: '/app/scpn', label: 'SCPN' },
+	{ href: '/app/ssgf', label: 'SSGF' }
+];
+
 export const platformFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/billing', label: 'Billing' },
 	{ href: '/app/enterprise', label: 'Enterprise' },
