@@ -240,7 +240,6 @@
 					REST-driven room orchestration for the standalone multiperson contract: create rooms, add participants, switch sync mode, and observe coherence.
 				</p>
 				<div class="quick-links">
-					<a href="/app/community"><Button variant="secondary" size="sm">Community</Button></a>
 					{#each socialCollaborationFamilyLinks as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 					{/each}

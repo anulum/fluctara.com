@@ -487,6 +487,15 @@ Fourth audit note:
 - `reporting` no longer repeats `Open Sessions` and `Open Settings` in its
   quick-links strip. Those surfaces already appear in the shared family
   context, so the extra buttons were visual noise rather than parity debt.
+- `group` no longer repeats `Open Community` before its shared family list.
+  That surface already appears in the shared social/collaboration family
+  context, so the extra button was visual noise rather than parity debt.
+- `multiperson` no longer repeats `Community` before its shared social family
+  list. That surface already appears in the shared social/collaboration family
+  context, so the extra button was visual noise rather than parity debt.
+- `federated` no longer repeats `Research Collab` before its shared family
+  list. That surface already appears in the shared collaboration family
+  context, so the extra button was visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 

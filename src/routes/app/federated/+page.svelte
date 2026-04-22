@@ -106,7 +106,6 @@
 		<h2>Global Protocol Evolution</h2>
 		<p class="subtitle">Collective intelligence for the "God Protocol" via privacy-preserving Federated Learning</p>
 		<div class="top-actions">
-			<a href="/app/research-collab"><Button variant="secondary" size="sm">Research Collab</Button></a>
 			{#each relatedStations as station}
 				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 			{/each}

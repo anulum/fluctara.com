@@ -142,7 +142,6 @@
 <div class="group-page">
 	<h2>Group Session</h2>
 	<div class="quick-links">
-		<a href="/app/community"><Button variant="secondary">Open Community</Button></a>
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 		{/each}
