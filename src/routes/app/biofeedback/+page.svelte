@@ -9,7 +9,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { biometricsApi, closedLoopCompatApi } from '$lib/api/endpoints';
+	import { audioController } from '$lib/audio/controller';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { simulateRules } from '$lib/ccw/runtime/closed-loop/controller';
+	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
+	import type {
+		AudioActionAdapter,
+		AudioActionRecord
+	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
+	import type { AdaptationRule } from '$lib/ccw/runtime/closed-loop/types';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -40,6 +48,10 @@
 	let adaptationHistory = $state<Record<string, unknown>[]>([]);
 	let signatureHistory = $state<Record<string, unknown>[]>([]);
 	let lastSample = $state<Record<string, unknown> | null>(null);
+	let audioBridgeEnabled = $state(false);
+	let audioBridgeBaselineVolume = $state<number | null>(null);
+	let audioLog = $state<AudioActionRecord[]>([]);
+	let requestedScene = $state<string | null>(null);
 
 	let sourceDevice = $state('runtime_stream');
 	let aggressiveness = $state('0.6');
@@ -230,6 +242,7 @@
 			hrv_rmssd: devicesRuntime.hrvRmssd ?? 42,
 			hrv_sdnn: devicesRuntime.hrvSdnn ?? 50,
 			coherence: coherenceValue() ?? 0.55,
+			stress: asNumber(currentSignature().stress_level) ?? asNumber(currentMetrics().stress_level) ?? 0.5,
 			respiratory_rate: breathingRate(),
 			eeg_alpha: eeg?.alpha ?? 0.32,
 			eeg_theta: eeg?.theta ?? 0.22,
@@ -241,6 +254,89 @@
 		};
 		lastSample = sample;
 		return sample;
+	}
+
+	function toRuleComparator(value: unknown): AdaptationRule['comparator'] | undefined {
+		return value === '>=' || value === '<=' || value === '==' ? value : undefined;
+	}
+
+	function buildAudioBridgeSnapshot(): Record<string, number> {
+		const sample = buildSample();
+		return {
+			heart_rate: asNumber(sample.heart_rate) ?? 72,
+			hrv_rmssd: asNumber(sample.hrv_rmssd) ?? 42,
+			eeg_alpha: asNumber(sample.eeg_alpha) ?? 0.32,
+			eeg_theta: asNumber(sample.eeg_theta) ?? 0.22,
+			coherence: asNumber(sample.coherence) ?? 0.55,
+			stress: asNumber(sample.stress) ?? 0.5
+		};
+	}
+
+	function normalizedLoopRules(): AdaptationRule[] {
+		return loopRules.flatMap((rule) => {
+			const item = asRecord(rule);
+			const metric = asString(item.metric, asString(item.trigger_metric, ''));
+			const action = asString(item.action, '');
+			const threshold = asNumber(item.threshold);
+			if (!metric || !action || threshold == null) return [];
+			const comparator = toRuleComparator(item.comparator);
+			return [
+				{
+					metric,
+					action: action as AdaptationRule['action'],
+					threshold,
+					...(comparator ? { comparator } : {})
+				}
+			];
+		});
+	}
+
+	const audioAdapter: AudioActionAdapter = {
+		getVolume: () => audioController.volume,
+		setVolume: (v) => audioController.setVolume(v),
+		pause: () => audioController.pause(),
+		requestScene: (label) => {
+			requestedScene = label;
+		}
+	};
+
+	function restoreAudioBridgeBaseline() {
+		if (audioBridgeBaselineVolume != null) {
+			audioController.setVolume(audioBridgeBaselineVolume);
+		}
+		audioBridgeBaselineVolume = null;
+		requestedScene = null;
+	}
+
+	function setAudioBridgeEnabled(next: boolean) {
+		audioBridgeEnabled = next;
+		if (next) {
+			audioBridgeBaselineVolume = audioController.volume;
+			if (loopRules.length > 0) {
+				applyAudioBridge();
+			}
+			return;
+		}
+		restoreAudioBridgeBaseline();
+	}
+
+	function clearAudioLog() {
+		audioLog = [];
+		requestedScene = null;
+	}
+
+	function applyAudioBridge() {
+		if (!audioBridgeEnabled || loopRules.length === 0) return;
+		if (audioBridgeBaselineVolume == null) {
+			audioBridgeBaselineVolume = audioController.volume;
+		}
+		const simulation = simulateRules(normalizedLoopRules(), buildAudioBridgeSnapshot());
+		const result = applyClosedLoopActions(
+			simulation.resolvedActions,
+			audioAdapter,
+			{ deepenStep: 0.08, reduceStep: 0.1 }
+		);
+		audioLog = [...result.applied, ...result.skipped, ...audioLog].slice(0, 12);
 	}
 
 	async function loadLoopState() {
@@ -262,6 +358,9 @@
 		}
 		if (results[3].status === 'fulfilled') {
 			signatureHistory = results[3].value;
+		}
+		if (audioBridgeEnabled && loopRules.length > 0) {
+			applyAudioBridge();
 		}
 	}
 
@@ -327,6 +426,9 @@
 					signatureHistory = value;
 				})
 			]);
+			if (audioBridgeEnabled) {
+				applyAudioBridge();
+			}
 			addToast('Live sample ingested into closed-loop engine', 'success');
 		} catch (error) {
 			addToast(error instanceof Error ? error.message : 'Failed to ingest live sample', 'error');
@@ -381,6 +483,9 @@
 					signatureHistory = value;
 				})
 			]);
+			if (audioBridgeEnabled) {
+				applyAudioBridge();
+			}
 			addToast('Biometric sample injected from current runtime state', 'success');
 		} catch (error) {
 			addToast(error instanceof Error ? error.message : 'Failed to inject biometric sample', 'error');
@@ -405,6 +510,10 @@
 				...hrv,
 				...(Object.keys(bands).length > 0 ? { eeg_bands: bands } : {})
 			});
+
+			if (audioBridgeEnabled) {
+				applyAudioBridge();
+			}
 
 			addToast('Biofeedback analysis snapshot refreshed', 'success');
 		} catch (error) {
@@ -453,6 +562,7 @@
 				devicesRuntime.disconnectStream();
 				attachedStream = false;
 			}
+			restoreAudioBridgeBaseline();
 		};
 	});
 </script>
@@ -540,6 +650,26 @@
 						<Button variant="secondary" size="sm" onclick={pushLiveSample} loading={ingesting}>Send Live Sample</Button>
 						<Button variant="secondary" size="sm" onclick={injectSimulation} loading={simulating}>Inject Sample</Button>
 						<Button variant="ghost" size="sm" onclick={analyseCurrentTelemetry} loading={analysing}>Analyse Snapshot</Button>
+					</div>
+
+					<div class="audio-bridge-row">
+						<label class="checkbox-row">
+							<input
+								checked={audioBridgeEnabled}
+								type="checkbox"
+								onchange={(event) => setAudioBridgeEnabled((event.currentTarget as HTMLInputElement).checked)}
+							/>
+							<span>Audio bridge armed</span>
+						</label>
+						<Button
+							variant="primary"
+							size="sm"
+							onclick={applyAudioBridge}
+							disabled={!audioBridgeEnabled || loopRules.length === 0}
+						>Apply to audio</Button>
+						{#if audioLog.length > 0}
+							<Button variant="ghost" size="sm" onclick={clearAudioLog}>Clear log</Button>
+						{/if}
 					</div>
 				</div>
 			</Card>
@@ -740,6 +870,40 @@
 					<p class="empty-state">No biofeedback alerts right now.</p>
 				{/if}
 			</Card>
+
+			{#if audioBridgeEnabled}
+				<Card padding="1rem">
+					<div class="panel-header">
+						<h3>Audio Bridge</h3>
+						<span class="panel-note">
+							{audioLog.length} routed action{audioLog.length === 1 ? '' : 's'}
+						</span>
+					</div>
+					{#if audioLog.length === 0}
+						<p class="empty-state">Armed bridge will route resolved closed-loop actions into the shared audio runtime once you apply or ingest a snapshot.</p>
+					{:else}
+						<div class="history-list">
+							{#each audioLog as record}
+								<div class="history-row">
+									<div>
+										<strong>{record.metric.replace(/_/g, ' ')}</strong>
+										<div class="history-meta">
+											{record.action.replace(/_/g, ' ')} · {record.sideEffect.replace(/_/g, ' ')}
+										</div>
+									</div>
+									<div class="history-values">
+										<span>{record.reason}</span>
+										<strong>{record.volumeBefore.toFixed(2)} → {record.volumeAfter.toFixed(2)}</strong>
+									</div>
+								</div>
+							{/each}
+						</div>
+					{/if}
+					{#if requestedScene}
+						<p class="panel-note">Last scene hint: <code>{requestedScene}</code></p>
+					{/if}
+				</Card>
+			{/if}
 		{/if}
 	</div>
 </TierGate>
@@ -789,6 +953,7 @@
 
 	.header-actions,
 	.button-row,
+	.audio-bridge-row,
 	.toggle-row {
 		display: flex;
 		align-items: center;
