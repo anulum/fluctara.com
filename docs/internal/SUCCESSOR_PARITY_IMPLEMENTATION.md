@@ -2,6 +2,9 @@
 **Date:** 2026-04-01
 **Status:** CCW-Parity Frontend Synchronized
 
+Related deployment reference:
+- [`docs/internal/FLUCTARA_DEPLOYMENT_MAP.md`](./FLUCTARA_DEPLOYMENT_MAP.md)
+
 ## Executive Summary
 This document outlines the frontend architectural changes and new feature modules implemented to expose the full power of the Fluctara backend, achieving functional alignment with the CCW Standalone baseline.
 
