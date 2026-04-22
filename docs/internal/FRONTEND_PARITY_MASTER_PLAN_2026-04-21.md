@@ -540,6 +540,9 @@ Fourth audit note:
 - `xr` now uses the shared `experienceFamilyLinks` manifest for `SSGF` and
   `Immersive`. The remaining `Developer`, `Docs`, and `Gamification` buttons
   are distinct surfaces and stay as explicit launchers for now.
+- `av-studio` no longer repeats `Open immersive` in its hero action row. The
+  `Immersive` surface already appears in the shared experience family row, so
+  the extra button was visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 

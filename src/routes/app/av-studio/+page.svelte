@@ -87,7 +87,6 @@
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/immersive"><Button variant="primary">Open immersive</Button></a>
 			<Button variant="secondary" onclick={multichannelActive ? stop : start}>{multichannelActive ? 'Stop lab' : 'Start lab'}</Button>
 		</div>
 	</section>
