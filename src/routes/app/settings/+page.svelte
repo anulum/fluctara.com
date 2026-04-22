@@ -127,13 +127,6 @@
 				{/each}
 			</div>
 		</div>
-		<div class="header-actions">
-			{#each settingsFamilyLinks as station, index}
-				<a href={station.href}>
-					<Button variant={index < 3 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
-				</a>
-			{/each}
-		</div>
 	</div>
 
 	<div class="sections">
@@ -244,7 +237,6 @@
 	h2 { font-size: 1.375rem; font-weight: 600; margin: 0; }
 	.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-	.header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 	.sections {
 		display: flex;

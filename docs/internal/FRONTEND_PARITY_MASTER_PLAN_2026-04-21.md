@@ -812,6 +812,8 @@ Twentieth audit note:
 - `enterprise` now pulls its research and reporting launchers from the shared
   research family, while `partners` no longer carries a redundant
   `Open Enterprise` shortcut.
+- `settings` now renders its launcher family only once at the top of the page;
+  the duplicate header strip has been removed.
 - The remaining work there is page-specific business and partner polish, not
   route creation.
 
