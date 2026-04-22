@@ -949,6 +949,11 @@ Cross-wiring note:
   `/app/brain-health`, `/app/therapy`, `/app/analytics`, `/app/smart`,
   `/app/wellness`, `/app/sleep`, `/app/breathpacer`, `/app/sessions`,
   `/app/evs-dashboard`, and `/app/predictive`.
+- The wellness page now uses a dedicated composite of the voice family plus
+  `/app/fnirs`, `/app/lazarus`, `/app/education`, `/app/discoveries`, and
+  `/app/favorites`. The sleep page now uses a leaner composite that keeps the
+  voice family plus `/app/education`, `/app/discoveries`, and
+  `/app/favorites`, so both pages no longer hand-roll their launcher rows.
 - The session hub now shares a centralized manifest across `/app/sessions`,
   `/app/workflows`, `/app/audio`, `/app/brain-health`, `/app/export`,
   `/app/research`, `/app/reporting`, `/app/enterprise`, `/app/community`,

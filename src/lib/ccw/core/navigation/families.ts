@@ -137,6 +137,13 @@ export const wellnessFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/favorites', label: 'Favorites' }
 ];
 
+export const sleepFamilyLinks: readonly FamilyLink[] = [
+	...voiceForecastFamilyLinks,
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
+];
+
 export const researchFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/research', label: 'Research' },
 	{ href: '/app/studies', label: 'Studies' },

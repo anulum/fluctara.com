@@ -39,6 +39,7 @@ import { describe, expect, it } from 'vitest';
 	responseControlFamilyLinks,
 	voiceForecastFamilyLinks,
 	wellnessFamilyLinks,
+	sleepFamilyLinks,
 	syncFamilyLinks,
 	cosmicGeometryFamilyLinks
 } from '../families';
@@ -155,6 +156,13 @@ describe('family navigation links', () => {
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
 				expect.objectContaining({ href: '/app/lazarus', label: 'Lazarus' }),
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
+			])
+		);
+		expect(sleepFamilyLinks).toEqual(
+			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
 				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
 				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' })
