@@ -96,10 +96,6 @@
 				{/each}
 			</div>
 		</div>
-		<div class="hero-actions">
-			<a href="/app/research"><Button variant="primary">Open research</Button></a>
-			<a href="/app/reporting"><Button variant="secondary">Open reports</Button></a>
-		</div>
 	</section>
 
 	{#if loading}
@@ -203,7 +199,6 @@
 	h1 { font-size: clamp(2rem, 4vw, 2.6rem); line-height: 1.05; margin-top: 0.3rem; }
 	h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
 	.lede, p { color: var(--text-muted); line-height: 1.5; }
-	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
 	.stat-card { padding: 1rem; }
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
@@ -219,7 +214,6 @@
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	@media (max-width: 768px) {
 		.hero, .detail-head { flex-direction: column; align-items: flex-start; }
-		.hero-actions { justify-content: flex-start; }
 		.row { flex-direction: column; gap: 0.25rem; }
 		.row span:last-child { text-align: left; }
 	}
