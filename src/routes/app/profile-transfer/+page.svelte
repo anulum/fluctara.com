@@ -387,11 +387,6 @@
 				{/each}
 			</div>
 		</div>
-		<div class="hero-actions">
-			<a href="/app/profile"><Button variant="primary">Open profile</Button></a>
-			<a href="/app/privacy"><Button variant="secondary">Open privacy</Button></a>
-			<a href="/app/cloud"><Button variant="secondary">Open cloud suite</Button></a>
-		</div>
 	</section>
 
 	{#if loading}
@@ -680,7 +675,6 @@
 	h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.05; margin-top: 0.3rem; }
 	h2, h3 { margin-bottom: 0.4rem; }
 	.lede, .muted, p { color: var(--text-muted); line-height: 1.5; }
-	.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; justify-content: flex-end; }
 	.quick-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 	.center { display: flex; justify-content: center; padding: 3rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
@@ -713,7 +707,6 @@
 	.block { display: flex; flex-direction: column; gap: 0.75rem; }
 	@media (max-width: 768px) {
 		.hero { flex-direction: column; }
-		.hero-actions { justify-content: flex-start; }
 		.quick-links { justify-content: flex-start; }
 		dl { grid-template-columns: 1fr; }
 		dd { text-align: left; }

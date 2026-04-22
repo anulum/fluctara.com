@@ -480,6 +480,10 @@ Fourth audit note:
   and `Open reports`. Those surfaces already appear in the shared research
   family context, so the extra buttons were visual noise rather than parity
   debt.
+- `profile-transfer` no longer carries a separate hero action strip for
+  `Open profile`, `Open privacy`, and `Open cloud suite`. Those surfaces
+  already appear in the shared profile-transfer family context, so the extra
+  buttons were visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
