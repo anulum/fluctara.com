@@ -72,9 +72,6 @@ import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/famili
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/ai"><Button variant="primary">Open AI coach</Button></a>
-			<a href="/app/ai-gen"><Button variant="secondary">Open AI generator</Button></a>
-			<a href="/app/wellness"><Button variant="secondary">Open wellness</Button></a>
 			<a href="/app/protocols"><Button variant="ghost">Protocols</Button></a>
 			<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>
 			<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>

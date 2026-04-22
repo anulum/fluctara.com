@@ -491,6 +491,10 @@ Fourth audit note:
   header actions. Those surfaces already appear in the shared voice and
   forecasting family, so the extra buttons were visual noise rather than
   parity debt.
+- `smart` no longer repeats `Open AI coach`, `Open AI generator`, and `Open
+  wellness` in its hero actions. Those surfaces already appear in the shared
+  intelligence workflow family, so the extra buttons were visual noise rather
+  than parity debt.
 - `studies` no longer carries a separate hero action strip for `Open research`
   and `Open reports`. Those surfaces already appear in the shared research
   family context, so the extra buttons were visual noise rather than parity
