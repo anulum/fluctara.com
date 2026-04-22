@@ -462,6 +462,10 @@ Fourth audit note:
 - `clinical` no longer repeats `Cloud Suite` in the header actions. That
   surface already appears in the shared platform family, so the extra button
   was visual noise rather than parity debt.
+- `education` no longer repeats `Studies`, `Research`, `Protocols`, `AI Coach`,
+  `Gamification`, and `Docs` in its hero strip. Those surfaces already appear
+  in the shared family context, so the extra buttons were visual noise rather
+  than parity debt.
 
 ### P1: Route Surface Audit
 
