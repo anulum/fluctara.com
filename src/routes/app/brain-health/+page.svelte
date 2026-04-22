@@ -507,7 +507,6 @@
 					<p class="muted">Latest EVS entries used by the brain health model</p>
 				</div>
 				<div class="inline-actions">
-					<a href="/app/sessions"><Button variant="secondary" size="sm">Sessions</Button></a>
 					<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
 					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
 				</div>

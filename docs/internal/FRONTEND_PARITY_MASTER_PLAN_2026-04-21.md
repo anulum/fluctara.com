@@ -456,6 +456,12 @@ Fourth audit note:
 - `gamification` no longer repeats `Community` before its shared engagement
   family list. That surface already appears in the shared family context, so
   the extra button was visual noise rather than parity debt.
+- `brain-health` no longer repeats `Sessions` in the recent-sessions action
+  strip. That surface already appears in the shared health insight family, so
+  the extra button was visual noise rather than parity debt.
+- `clinical` no longer repeats `Cloud Suite` in the header actions. That
+  surface already appears in the shared platform family, so the extra button
+  was visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 
