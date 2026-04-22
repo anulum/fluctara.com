@@ -21,6 +21,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 
 	let loading = $state(true);
+	let attachedStream = $state(false);
 
 	function bridgeLabel(device: (typeof devicesRuntime.bridgeDevices)[number]) {
 		const data = device as unknown as Record<string, unknown>;
@@ -42,10 +43,36 @@
 		return String(data.source ?? data.category ?? 'runtime');
 	}
 
-	onMount(async () => {
-		await devicesRuntime.bootstrap();
-		loading = false;
+	onMount(() => {
+		let mounted = true;
+
+		void devicesRuntime.bootstrap().then(() => {
+			if (!mounted) return;
+			devicesRuntime.connectStream();
+			attachedStream = true;
+			loading = false;
+		});
+
+		return () => {
+			mounted = false;
+			if (attachedStream) {
+				devicesRuntime.disconnectStream();
+				attachedStream = false;
+			}
+		};
 	});
+
+	function connectStream() {
+		if (attachedStream) return;
+		devicesRuntime.connectStream();
+		attachedStream = true;
+	}
+
+	function disconnectStream() {
+		if (!attachedStream) return;
+		devicesRuntime.disconnectStream();
+		attachedStream = false;
+	}
 
 	function toBridgeRecord(d: (typeof devicesRuntime.bridgeDevices)[number]): BridgeDeviceRecord {
 		const data = d as unknown as Record<string, unknown>;
@@ -106,6 +133,8 @@
 		<div class="hero-actions">
 			<Button variant="primary" onclick={() => devicesRuntime.refresh()}>Refresh</Button>
 			<Button variant="secondary" onclick={() => devicesRuntime.scanAll()}>Scan all</Button>
+			<Button variant="secondary" onclick={connectStream}>Connect stream</Button>
+			<Button variant="secondary" onclick={disconnectStream}>Disconnect stream</Button>
 		</div>
 	</section>
 
@@ -188,8 +217,6 @@
 		<section class="block">
 			<h2>Device actions</h2>
 			<div class="actions">
-				<Button variant="primary" size="sm" onclick={() => devicesRuntime.connectStream()}>Connect stream</Button>
-				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.disconnectStream()}>Disconnect stream</Button>
 				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.scanBle()}>Scan BLE</Button>
 				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.startAllStreams()}>Start streams</Button>
 				<Button variant="secondary" size="sm" onclick={() => devicesRuntime.stopAllStreams()}>Stop streams</Button>
