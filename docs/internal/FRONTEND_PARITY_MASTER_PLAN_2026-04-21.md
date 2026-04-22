@@ -993,6 +993,9 @@ Cross-wiring note:
   `/app/brain-health`, `/app/therapy`, `/app/analytics`, `/app/smart`,
   `/app/wellness`, `/app/sleep`, `/app/breathpacer`, `/app/sessions`,
   `/app/evs-dashboard`, and `/app/predictive`.
+- The remaining `Open Session Runtime` button on `brain-health` is a
+  functional recommended-surface CTA, not duplicate launcher noise, because
+  the page still needs a direct path to the runtime it is recommending.
 - The wellness page now uses a dedicated composite of the voice family plus
   `/app/fnirs`, `/app/lazarus`, `/app/education`, `/app/discoveries`, and
   `/app/favorites`. The sleep page now uses a leaner composite that keeps the
