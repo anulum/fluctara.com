@@ -117,6 +117,7 @@
 
 	// Audio bridge
 	let audioBridgeEnabled = $state(false);
+	let audioBridgeBaselineVolume = $state<number | null>(null);
 	let audioLog = $state<AudioActionRecord[]>([]);
 	let requestedScene = $state<string | null>(null);
 
@@ -130,12 +131,35 @@
 	};
 
 	function applyAudioBridge() {
+		if (!audioBridgeEnabled) return;
+		if (audioBridgeBaselineVolume == null) {
+			audioBridgeBaselineVolume = audioController.volume;
+		}
 		const result = applyClosedLoopActions(
 			simulation.resolvedActions,
 			audioAdapter,
 			{ deepenStep: 0.08, reduceStep: 0.1 }
 		);
 		audioLog = [...result.applied, ...result.skipped, ...audioLog].slice(0, 12);
+	}
+
+	function restoreAudioBridgeBaseline() {
+		if (audioBridgeBaselineVolume != null) {
+			audioController.setVolume(audioBridgeBaselineVolume);
+		}
+		audioBridgeBaselineVolume = null;
+		requestedScene = null;
+	}
+
+	function setAudioBridgeEnabled(next: boolean) {
+		audioBridgeEnabled = next;
+		if (!next) {
+			restoreAudioBridgeBaseline();
+			return;
+		}
+		if (simulation.resolvedActions && Object.keys(simulation.resolvedActions).length > 0) {
+			applyAudioBridge();
+		}
 	}
 
 	function clearAudioLog() {
@@ -152,6 +176,18 @@
 		if (sideEffect === 'scene_hint' || sideEffect === 'resume') return 'info';
 		return 'default';
 	}
+
+	$effect(() => {
+		if (!audioBridgeEnabled) return;
+		simulation.resolvedActions;
+		applyAudioBridge();
+	});
+
+	onMount(() => {
+		return () => {
+			restoreAudioBridgeBaseline();
+		};
+	});
 </script>
 
 <svelte:head><title>Closed-Loop Dashboard — Fluctara</title></svelte:head>
@@ -267,7 +303,11 @@
 					{/if}
 					<div class="audio-bridge-row">
 						<label class="toggle">
-							<input type="checkbox" bind:checked={audioBridgeEnabled} />
+							<input
+								type="checkbox"
+								checked={audioBridgeEnabled}
+								onchange={(event) => setAudioBridgeEnabled((event.currentTarget as HTMLInputElement).checked)}
+							/>
 							<span>Audio bridge armed</span>
 						</label>
 						<Button
