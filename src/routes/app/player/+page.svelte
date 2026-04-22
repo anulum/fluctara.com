@@ -121,7 +121,10 @@
 
 	function onVolChange(e: Event) {
 		vol = parseFloat((e.target as HTMLInputElement).value);
-		audioController.setVolume(vol);
+		sessionAudio.setVolume(vol);
+		if (!sessionAudio.playing) {
+			audioController.setVolume(vol);
+		}
 	}
 
 	function startVisualisation() {
