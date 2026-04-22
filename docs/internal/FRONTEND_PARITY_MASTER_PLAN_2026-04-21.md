@@ -897,6 +897,8 @@ Cross-wiring note:
   `/app/billing`, `/app/enterprise`, `/app/partners`, `/app/community`,
   `/app/marketplace-browse`, `/app/developer`, `/app/tenant`, and
   `/app/mobile-pwa`.
+- The community page no longer repeats `Open Group` because group sessions are
+  already present in the shared social-collaboration family row.
 - The experience/ritual family now shares a centralized manifest across
   `/app/audio`, `/app/av-studio`, `/app/cymatics`, `/app/xr`,
   `/app/immersive`, `/app/breathpacer`, `/app/sleep`, `/app/coherence`,

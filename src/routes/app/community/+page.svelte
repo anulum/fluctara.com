@@ -73,7 +73,6 @@
 	<h2>Community</h2>
 	<p class="subtitle">Protocol marketplace, group sessions, challenges, and expert network</p>
 	<div class="quick-links">
-		<a href="/app/group"><Button variant="secondary">Open Group</Button></a>
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 		{/each}
