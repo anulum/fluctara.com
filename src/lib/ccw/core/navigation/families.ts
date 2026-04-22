@@ -205,6 +205,16 @@ export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/chakra-system', label: 'Chakra System' }
 ];
 
+export const atlasFamilyLinks: readonly FamilyLink[] = [
+	...bodyMapFamilyLinks,
+	{ href: '/app/cymatics', label: 'Cymatics' },
+	{ href: '/app/audio', label: 'Audio Lab' },
+	{ href: '/app/scpn', label: 'SCPN' },
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/monitor', label: 'Monitor' },
+	{ href: '/app/breathpacer', label: 'Breath Pacer' }
+];
+
 export const cosmicGeometryFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/player', label: 'Player' },
 	{ href: '/app/protocols', label: 'Protocols' },

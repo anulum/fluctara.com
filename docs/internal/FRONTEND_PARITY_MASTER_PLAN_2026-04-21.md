@@ -957,6 +957,10 @@ Cross-wiring note:
 - The cymatics page now uses a dedicated composite of the cosmic-geometry
   family plus `/app/scpn` and `/app/ssgf`, so the launcher strip no longer
   hand-repeats those entries inline.
+- The atlas page now uses a dedicated composite of the body-map family plus
+  `/app/cymatics`, `/app/audio`, `/app/scpn`, `/app/alerts`, `/app/monitor`,
+  and `/app/breathpacer`, so the top launcher row no longer hardcodes those
+  links separately.
 - The session hub now shares a centralized manifest across `/app/sessions`,
   `/app/workflows`, `/app/audio`, `/app/brain-health`, `/app/export`,
   `/app/research`, `/app/reporting`, `/app/enterprise`, `/app/community`,

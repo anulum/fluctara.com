@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 		collaborationFamilyLinks,
 		collaborationMessagingFamilyLinks,
 		socialCollaborationFamilyLinks,
-		bodyMapFamilyLinks,
+	bodyMapFamilyLinks,
+	atlasFamilyLinks,
 	experienceFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
@@ -263,6 +264,17 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
 				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
 				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
+			])
+		);
+		expect(atlasFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
+				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' })
 			])
 		);
 	});

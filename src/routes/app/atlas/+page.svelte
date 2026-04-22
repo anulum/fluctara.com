@@ -17,7 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { atlasFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let chakras = $state<Record<string, unknown>[]>([]);
 	let meridians = $state<Record<string, unknown>[]>([]);
@@ -27,7 +27,7 @@
 	let clinicalTab = $state<'overview' | 'needling' | 'scpn' | 'audio'>('overview');
 	let loadingAudio = $state(false);
 	let loading = $state(true);
-	const relatedStations = bodyMapFamilyLinks;
+	const relatedStations = atlasFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -112,18 +112,11 @@
 	<h2>Body Atlas</h2>
 	<p class="subtitle">Chakra system, meridians, and acupuncture points with SCPN layer mapping</p>
 	<div class="top-actions">
-		<a href="/app/chakra-system"><Button variant="primary" size="sm">Open chakra system</Button></a>
-		<a href="/app/cymatics"><Button variant="secondary" size="sm">Open cymatics</Button></a>
-		<a href="/app/audio"><Button variant="secondary" size="sm">Open Audio Lab</Button></a>
-		<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
-		<a href="/app/scpn"><Button variant="secondary" size="sm">SCPN</Button></a>
 		{#each relatedStations as station}
-			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+			<a href={station.href}>
+				<Button variant={station.href === '/app/atlas' ? 'primary' : 'ghost'} size="sm">{station.label}</Button>
+			</a>
 		{/each}
-		<a href="/app/clinical"><Button variant="ghost" size="sm">Open Clinical</Button></a>
-		<a href="/app/alerts"><Button variant="ghost" size="sm">Open Alerts</Button></a>
-		<a href="/app/monitor"><Button variant="ghost" size="sm">Open Monitor</Button></a>
-		<a href="/app/breathpacer"><Button variant="ghost" size="sm">Open Breath Pacer</Button></a>
 	</div>
 
 	{#if loading}
