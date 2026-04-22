@@ -95,3 +95,43 @@ Operationally:
 5. Document deployment or compatibility decisions here when they matter for
    future agents.
 
+## Ops Cheatsheet
+
+### Frontend Verify
+
+```bash
+npm run check
+./node_modules/vitest/vitest.mjs run src/lib/ccw/core/navigation/__tests__/families.test.ts
+```
+
+### Backend Verify
+
+```bash
+./.venv/bin/ruff check src/fluctara
+./.venv/bin/mypy src/fluctara
+./.venv/bin/pytest tests/unit/test_startup.py tests/integration/test_final_routes.py -q
+```
+
+### Frontend Publish
+
+```bash
+git checkout main
+git pull --ff-only origin main
+git checkout -b codex/<publish-branch>
+git push -u origin codex/<publish-branch>
+```
+
+Then open a PR into `main`, wait for the required `build` check to pass,
+merge the PR, and deploy the built frontend output to `https://fluctara.com`.
+
+### Backend Health Check
+
+```bash
+curl -fsS https://api.fluctara.com/health
+```
+
+Expected result:
+
+```json
+{"api":"ok","version":"0.1.0","database":"ok","status":"ok"}
+```
