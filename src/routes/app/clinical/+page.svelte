@@ -15,7 +15,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { clinicalFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let compliance = $state<Record<string, unknown> | null>(null);
 	let complianceGap = $state<Record<string, unknown> | null>(null);
@@ -144,21 +144,9 @@
 			<h2>Clinical</h2>
 			<p class="subtitle">Compliance tracking, outcome recording, FHIR R4 export, regulatory status</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				{#each monitoringFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/clinical' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				{#each clinicalFamilyLinks as surface}
+					<a href={surface.href}><Button variant={surface.href === '/app/clinical' || surface.href === '/app/reporting' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
 				{/each}
-				<a href="/app/reporting"><Button variant="secondary" size="sm">Reports</Button></a>
-				<a href="/app/fnirs"><Button variant="ghost" size="sm">fNIRS</Button></a>
-				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
-				<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
-				<a href="/app/developer"><Button variant="ghost" size="sm">Developer Portal</Button></a>
-				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
-				<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
-				<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
 			</div>
 		</div>
 		<div class="header-actions">

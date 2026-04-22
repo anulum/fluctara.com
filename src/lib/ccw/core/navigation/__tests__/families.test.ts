@@ -33,6 +33,7 @@ import { describe, expect, it } from 'vitest';
 	docsHubLinks,
 	audioLabFamilyLinks,
 	monitoringFamilyLinks,
+	clinicalFamilyLinks,
 	healthInsightFamilyLinks,
 	sessionHubFamilyLinks,
 	profileTransferFamilyLinks,
@@ -130,6 +131,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/monitor', label: 'Continuous Monitor' }),
 				expect.objectContaining({ href: '/app/recovery', label: 'Error Recovery' }),
 				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' })
+			])
+		);
+	});
+
+	it('keeps clinical surfaces grouped', () => {
+		expect(clinicalFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/gamification', label: 'Gamification' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
 			])
 		);
 	});

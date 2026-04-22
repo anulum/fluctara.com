@@ -483,6 +483,17 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
 ];
 
+export const clinicalFamilyLinks: readonly FamilyLink[] = [
+	...monitoringFamilyLinks,
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/fnirs', label: 'fNIRS' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/developer', label: 'Developer Portal' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/vibrana', label: 'VIBRANA' }
+];
+
 export const healthInsightFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/brain-health', label: 'Brain Health' },
 	{ href: '/app/therapy', label: 'Therapy' },

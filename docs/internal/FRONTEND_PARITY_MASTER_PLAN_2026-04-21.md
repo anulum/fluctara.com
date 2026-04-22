@@ -961,6 +961,10 @@ Cross-wiring note:
   `/app/cymatics`, `/app/audio`, `/app/scpn`, `/app/alerts`, `/app/monitor`,
   and `/app/breathpacer`, so the top launcher row no longer hardcodes those
   links separately.
+- The clinical page now uses a dedicated composite of the monitoring family
+  plus `/app/reporting`, `/app/fnirs`, `/app/atlas`, `/app/gamification`,
+  `/app/developer`, `/app/xr`, and `/app/vibrana`, so the header strip no
+  longer hand-repeats those shortcuts.
 - The session hub now shares a centralized manifest across `/app/sessions`,
   `/app/workflows`, `/app/audio`, `/app/brain-health`, `/app/export`,
   `/app/research`, `/app/reporting`, `/app/enterprise`, `/app/community`,
