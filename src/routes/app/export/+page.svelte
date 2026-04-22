@@ -116,13 +116,6 @@
 			{/if}
 		{/each}
 	</div>
-	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.75rem 0 1.25rem;">
-		{#each sessionHubFamilyLinks as surface}
-			{#if surface.href === '/app/sessions' || surface.href === '/app/reporting' || surface.href === '/app/research-collab' || surface.href === '/app/community' || surface.href === '/app/group' || surface.href === '/app/partners'}
-				<a href={surface.href}><Button variant={surface.href === '/app/sessions' ? 'secondary' : 'ghost'}>{surface.label.startsWith('Open ') ? surface.label : `Open ${surface.label}`}</Button></a>
-			{/if}
-		{/each}
-	</div>
 
 	{#if loading}
 		<div class="centre"><Spinner /></div>

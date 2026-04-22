@@ -918,6 +918,8 @@ Cross-wiring note:
   `/app/federated`, `/app/lazarus`, `/app/sessions`, `/app/community`,
   `/app/research-collab`, `/app/protocols`, `/app/protocolgen`,
   `/app/enterprise`, `/app/export`, and `/app/docs`.
+- The export page now keeps only the shared session-hub launcher row. The
+  second page-local row was a duplicate view of the same shortcuts and is gone.
 - The voice family now shares a centralized manifest across `/app/voice`,
   `/app/voice-commands`, `/app/wellness`, `/app/predictive`, `/app/temporal`,
   `/app/reporting`, `/app/sleep`, `/app/breathpacer`, `/app/monitor`, and
