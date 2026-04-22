@@ -685,6 +685,9 @@ Twelfth audit note:
   wired session-orchestration surfaces.
 - Those pages now share a centralized manifest so onboarding, preset,
   collaboration, federated, and synchronisation launchers stay aligned.
+- `lazarus` no longer repeats `Open SCPN` or `Open EVS Dashboard` in the top
+  action row because those destinations already live in the shared session
+  orchestration family.
 - The remaining work there is page-specific polish and deeper runtime
   refinement, not route creation.
 

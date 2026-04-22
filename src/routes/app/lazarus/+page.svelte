@@ -148,11 +148,9 @@
 			is reachable. Server is consulted for target catalogue and session logging.
 		</p>
 		<div class="top-actions">
-			<a href="/app/scpn"><Button variant="secondary">Open SCPN</Button></a>
 			{#each relatedStations as station}
 				<a href={station.href}><Button variant="ghost">Open {station.label}</Button></a>
 			{/each}
-			<a href="/app/evs-dashboard"><Button variant="ghost">Open EVS Dashboard</Button></a>
 		</div>
 
 		{#if loading}
