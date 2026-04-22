@@ -13,7 +13,7 @@
 	import { voiceaiApi, advancedAiApi } from '$lib/api/endpoints';
 	import { audioController } from '$lib/audio/controller';
 	import { addToast } from '$lib/stores/toast.svelte';
-	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { voiceForecastFamilyLinks, voiceSupportFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -45,13 +45,7 @@
 	}
 
 	const relatedSurfaces = voiceForecastFamilyLinks;
-	const supportSurfaces = [
-		{ href: '/app/fnirs', label: 'fNIRS' },
-		{ href: '/app/lazarus', label: 'Lazarus' },
-		{ href: '/app/education', label: 'Learn' },
-		{ href: '/app/discoveries', label: 'Discoveries' },
-		{ href: '/app/favorites', label: 'Favorites' }
-	] as const;
+	const supportSurfaces = voiceSupportFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;

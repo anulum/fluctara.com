@@ -144,6 +144,14 @@ export const sleepFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/favorites', label: 'Favorites' }
 ];
 
+export const voiceSupportFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/fnirs', label: 'fNIRS' },
+	{ href: '/app/lazarus', label: 'Lazarus' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
+];
+
 export const researchFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/research', label: 'Research' },
 	{ href: '/app/studies', label: 'Studies' },
