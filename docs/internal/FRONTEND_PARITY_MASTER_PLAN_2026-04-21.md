@@ -918,6 +918,10 @@ Cross-wiring note:
   `/app/voice-commands`, `/app/wellness`, `/app/predictive`, `/app/temporal`,
   `/app/reporting`, `/app/sleep`, `/app/breathpacer`, `/app/monitor`, and
   `/app/spaceweather`.
+- The wellness page now uses a dedicated shared family that extends the voice
+  manifest with `/app/fnirs`, `/app/lazarus`, `/app/education`,
+  `/app/discoveries`, and `/app/favorites`, so the page-local duplicate launch
+  row is gone.
 - The engagement family now shares a centralized manifest across
   `/app/developer`, `/app/enterprise`, `/app/docs`, `/app/settings`,
   `/app/profile`, `/app/community`, `/app/research-collab`, and

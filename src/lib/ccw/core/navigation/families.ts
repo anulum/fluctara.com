@@ -128,6 +128,15 @@ export const voiceForecastFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/export', label: 'Export' }
 ];
 
+export const wellnessFamilyLinks: readonly FamilyLink[] = [
+	...voiceForecastFamilyLinks,
+	{ href: '/app/fnirs', label: 'fNIRS' },
+	{ href: '/app/lazarus', label: 'Lazarus' },
+	{ href: '/app/education', label: 'Learn' },
+	{ href: '/app/discoveries', label: 'Discoveries' },
+	{ href: '/app/favorites', label: 'Favorites' }
+];
+
 export const researchFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/research', label: 'Research' },
 	{ href: '/app/studies', label: 'Studies' },

@@ -12,7 +12,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { wellnessApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
-	import { voiceForecastFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { wellnessFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -25,7 +25,7 @@
 	let risks = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown>[] | null>(null);
 	let loading = $state(true);
-	const relatedStations = voiceForecastFamilyLinks;
+	const relatedStations = wellnessFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -81,12 +81,6 @@
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant={station.label === 'Reporting' ? 'secondary' : 'ghost'}>Open {station.label}</Button></a>
 		{/each}
-		<a href="/app/voice"><Button variant="ghost">Open Voice AI</Button></a>
-		<a href="/app/fnirs"><Button variant="ghost">Open fNIRS</Button></a>
-		<a href="/app/lazarus"><Button variant="ghost">Open Lazarus</Button></a>
-		<a href="/app/education"><Button variant="ghost">Open Learn</Button></a>
-		<a href="/app/discoveries"><Button variant="ghost">Open Discoveries</Button></a>
-		<a href="/app/favorites"><Button variant="ghost">Open Favorites</Button></a>
 	</div>
 
 		{#if loading}
