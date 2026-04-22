@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest';
 	protocolActionFamilyLinks,
 	platformFamilyLinks,
 	developerFamilyLinks,
+	developerPortalFamilyLinks,
 	researchFamilyLinks,
 	notificationFamilyLinks,
 	notificationActionFamilyLinks,
@@ -334,6 +335,25 @@ describe('family navigation links', () => {
 	it('keeps developer surfaces grouped', () => {
 		expect(developerFamilyLinks).toEqual(
 			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/ssgf', label: 'SSGF' })
+			])
+		);
+	});
+
+	it('keeps developer portal surfaces grouped', () => {
+		expect(developerPortalFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/billing', label: 'Billing' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/partners', label: 'Partners' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer Portal' }),
+				expect.objectContaining({ href: '/app/tenant', label: 'Tenant Console' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
 				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
 				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
 				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),

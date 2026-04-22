@@ -806,8 +806,9 @@ Twentieth audit note:
 
 - `developer`, `enterprise`, and `partners` now rely on shared launcher
   families for their page-local shortcut strips.
-- `developer` uses a dedicated developer family for `Clinical`, `WebXR`,
-  `VIBRANA`, and `SSGF`.
+- `developer` now uses the shared developer portal family, which combines the
+  platform launcher set with the developer-specific `Clinical`, `WebXR`,
+  `VIBRANA`, and `SSGF` links.
 - `enterprise` now pulls its research and reporting launchers from the shared
   research family, while `partners` no longer carries a redundant
   `Open Enterprise` shortcut.

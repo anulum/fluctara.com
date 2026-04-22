@@ -267,6 +267,11 @@ export const developerFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/ssgf', label: 'SSGF' }
 ];
 
+export const developerPortalFamilyLinks: readonly FamilyLink[] = [
+	...platformFamilyLinks,
+	...developerFamilyLinks
+];
+
 export const experienceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/audio', label: 'Audio Lab' },
 	{ href: '/app/av-studio', label: 'AV Studio' },

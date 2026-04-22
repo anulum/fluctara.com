@@ -15,8 +15,7 @@
 	import { developerApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 	import {
-		developerFamilyLinks,
-		platformFamilyLinks
+		developerPortalFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 
 	type DeveloperCatalogue = {
@@ -77,7 +76,7 @@
 	let error = $state('');
 	let newKeyName = $state(auth.user?.display_name ? `${auth.user.display_name} SDK Key` : 'Platform SDK Key');
 	let newKeyTier = $state('starter');
-	const relatedStations = platformFamilyLinks;
+	const relatedStations = developerPortalFamilyLinks;
 
 	function detail(errorLike: unknown): string {
 		return errorLike instanceof Error ? errorLike.message : 'Developer portal request failed';
@@ -148,9 +147,6 @@
 				<div class="quick-links">
 					{#each relatedStations as station}
 						<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
-					{/each}
-					{#each developerFamilyLinks as surface}
-						<a href={surface.href}><Button variant="ghost" size="sm">{surface.label}</Button></a>
 					{/each}
 				</div>
 			</div>
