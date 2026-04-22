@@ -8,10 +8,11 @@
   Fluctara — Therapy (CBT/ACT/DBT exercise library, outcome tracking, content generation)
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { therapyApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -59,14 +60,28 @@
 	let reframeResult = $state<Record<string, unknown> | null>(null);
 	let reframeThought = $state('');
 	let toolLoading = $state('');
+	let attachedStream = $state(false);
 
 	// Mood canvas
 	let moodCanvas = $state<HTMLCanvasElement | null>(null);
 
 	const userId = $derived(auth.user?.id ?? '');
 
+	const liveTelemetry = $derived.by(() => ({
+		heartRate: devicesRuntime.heartRate,
+		hrvRmssd: devicesRuntime.hrvRmssd,
+		hrvCoherence: devicesRuntime.hrvCoherence,
+		eegAlpha: devicesRuntime.eegBands?.alpha ?? null
+	}));
+
 	onMount(async () => {
 		await Promise.allSettled([
+			devicesRuntime.bootstrap().then(() => {
+				if (!devicesRuntime.wsConnected) {
+					devicesRuntime.connectStream();
+					attachedStream = true;
+				}
+			}),
 			therapyApi.frameworks().then(f => {
 				const raw = f as unknown;
 				if (Array.isArray(raw)) frameworks = raw;
@@ -100,6 +115,12 @@
 		]);
 		loading = false;
 		drawMoodChart();
+	});
+
+	onDestroy(() => {
+		if (attachedStream) {
+			devicesRuntime.disconnectStream();
+		}
 	});
 
 	// ── Exercises ───────────────────────────────────────────
@@ -186,8 +207,15 @@
 	async function recordMood(score: number) {
 		try {
 			await therapyApi.moodEntry({
-				user_id: userId, score,
-				energy: 5, anxiety: 3, sleep_hours: 7.0
+				user_id: userId,
+				score,
+				energy: 5,
+				anxiety: 3,
+				sleep_hours: 7.0,
+				heart_rate: liveTelemetry.heartRate,
+				hrv_rmssd: liveTelemetry.hrvRmssd,
+				hrv_coherence: liveTelemetry.hrvCoherence,
+				eeg_alpha: liveTelemetry.eegAlpha
 			});
 			addToast(`Mood ${score}/10 recorded`, 'success');
 			// Refresh history
@@ -255,6 +283,40 @@
 			ctx.arc(x, y, 3, 0, Math.PI * 2);
 			ctx.fill();
 		}
+	}
+
+	function liveTone(): 'success' | 'warning' | 'info' {
+		if (liveTelemetry.heartRate != null || liveTelemetry.hrvRmssd != null || liveTelemetry.hrvCoherence != null) {
+			return 'success';
+		}
+		return devicesRuntime.wsConnected ? 'warning' : 'info';
+	}
+
+	function liveLabel() {
+		if (liveTelemetry.heartRate != null || liveTelemetry.hrvRmssd != null || liveTelemetry.hrvCoherence != null) {
+			return 'Live device telemetry';
+		}
+		return devicesRuntime.wsConnected ? 'Awaiting device samples' : 'Device stream idle';
+	}
+
+	function liveScoreSuggestion(): number | null {
+		if (liveTelemetry.hrvCoherence != null) {
+			return Math.max(1, Math.min(10, Math.round(liveTelemetry.hrvCoherence * 10)));
+		}
+		if (liveTelemetry.heartRate != null) {
+			const value = 10 - Math.round((liveTelemetry.heartRate - 60) / 8);
+			return Math.max(1, Math.min(10, value));
+		}
+		return null;
+	}
+
+	async function recordSuggestedMood() {
+		const suggested = liveScoreSuggestion();
+		if (suggested == null) {
+			addToast('No live telemetry available yet', 'info');
+			return;
+		}
+		await recordMood(suggested);
 	}
 
 	// ── Content tools ───────────────────────────────────────
@@ -565,6 +627,35 @@
 			</section>
 
 			<section>
+				<h3>Live Telemetry</h3>
+				<Card>
+					<div class="mood-panel">
+						<div class="live-status">
+							<Badge variant={liveTone()}>{liveLabel()}</Badge>
+							<p class="mood-desc">
+								{#if liveTelemetry.heartRate != null}
+									Heart rate {Math.round(liveTelemetry.heartRate)} bpm
+								{/if}
+								{#if liveTelemetry.hrvRmssd != null}
+									{liveTelemetry.heartRate != null ? ' · ' : ''}HRV RMSSD {liveTelemetry.hrvRmssd.toFixed(1)} ms
+								{/if}
+								{#if liveTelemetry.hrvCoherence != null}
+									{(liveTelemetry.heartRate != null || liveTelemetry.hrvRmssd != null) ? ' · ' : ''}Coherence {liveTelemetry.hrvCoherence.toFixed(2)}
+								{/if}
+								{#if liveTelemetry.eegAlpha != null}
+									{(liveTelemetry.heartRate != null || liveTelemetry.hrvRmssd != null || liveTelemetry.hrvCoherence != null) ? ' · ' : ''}Alpha {liveTelemetry.eegAlpha.toFixed(2)}
+								{/if}
+							</p>
+						</div>
+						<div class="live-actions">
+							<Button variant="secondary" size="sm" onclick={recordSuggestedMood} disabled={liveScoreSuggestion() == null}>
+								Record suggested mood
+							</Button>
+							<Button variant="ghost" size="sm" onclick={() => devicesRuntime.refresh()}>Refresh devices</Button>
+						</div>
+					</div>
+				</Card>
+
 				<h3>Mood Trend ({moodHistory.length} entries)</h3>
 				<Card>
 					<div class="mood-chart-wrap">
@@ -785,6 +876,8 @@
 	.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 	.mood-panel { padding: 1rem; }
 	.mood-desc { font-size: 0.8125rem; color: var(--text-secondary); margin: 0 0 0.75rem; }
+	.live-status { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.75rem; }
+	.live-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 	.mood-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
 	.mood-btn {
 		aspect-ratio: 1; border-radius: var(--radius-md); border: 1px solid var(--border);
