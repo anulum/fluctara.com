@@ -650,6 +650,7 @@
 								Record suggested mood
 							</Button>
 							<Button variant="ghost" size="sm" onclick={() => devicesRuntime.refresh()}>Refresh devices</Button>
+							<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
 						</div>
 					</div>
 				</Card>
