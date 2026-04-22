@@ -505,6 +505,9 @@ Fourth audit note:
 - `smart` no longer repeats `Profile` and `Settings` in its hero launcher row.
   Those surfaces already appear in the shared platform family, so the extra
   buttons were visual noise rather than parity debt.
+- `analytics` no longer repeats `Profile` and `Settings` in its upper
+  quick-links row. Those surfaces already appear in the shared platform family,
+  so the extra buttons were visual noise rather than parity debt.
 
 ### P1: Route Surface Audit
 

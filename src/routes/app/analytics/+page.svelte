@@ -175,13 +175,11 @@
 				{#each intelligenceFamilyLinks as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
-				<a href="/app/profile"><Button variant="secondary" size="sm">Profile</Button></a>
 				<a href="/app/reporting"><Button variant="secondary" size="sm">Reporting</Button></a>
 				<a href="/app/personalization"><Button variant="secondary" size="sm">Personalisation</Button></a>
 				<a href="/app/brain-health"><Button variant="secondary" size="sm">Brain Health</Button></a>
 				<a href="/app/research"><Button variant="secondary" size="sm">Research</Button></a>
 				<a href="/app/studies"><Button variant="secondary" size="sm">Studies</Button></a>
-				<a href="/app/settings"><Button variant="ghost" size="sm">Settings</Button></a>
 			</div>
 		</div>
 		<div class="time-range">
