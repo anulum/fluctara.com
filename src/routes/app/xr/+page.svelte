@@ -63,17 +63,15 @@
 <div class="page">
 	<h2>WebXR</h2>
 	<p class="subtitle">Immersive VR entrainment environments with spatial audio</p>
-	<div class="top-actions">
-		<a href="/app/vibrana"><Button variant="secondary" size="sm">VIBRANA</Button></a>
-		{#each relatedStations as station}
-			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
-		{/each}
-		<a href="/app/ssgf"><Button variant="ghost" size="sm">SSGF</Button></a>
-		<a href="/app/immersive"><Button variant="ghost" size="sm">Immersive</Button></a>
-		<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
-		<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
-		<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
-	</div>
+		<div class="top-actions">
+			<a href="/app/vibrana"><Button variant="secondary" size="sm">VIBRANA</Button></a>
+			{#each relatedStations as station}
+				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+			{/each}
+			<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
+			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
+			<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
+		</div>
 
 	{#if loading}
 		<div class="center"><Spinner /></div>

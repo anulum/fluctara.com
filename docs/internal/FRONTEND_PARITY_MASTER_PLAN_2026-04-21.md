@@ -515,6 +515,9 @@ Fourth audit note:
 - `vibrana` now uses the shared `vibranaFamilyLinks` manifest alone in its top
   row. The explicit `SSGF`, `Cymatics`, `Developer`, `Docs`, and `Gamification`
   buttons were duplicate shortcuts already covered by the shared family.
+- `xr` now uses the shared `experienceFamilyLinks` manifest for `SSGF` and
+  `Immersive`. The remaining `Developer`, `Docs`, and `Gamification` buttons
+  are distinct surfaces and stay as explicit launchers for now.
 
 ### P1: Route Surface Audit
 
