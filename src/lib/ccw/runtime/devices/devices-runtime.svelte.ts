@@ -80,6 +80,7 @@ let bridgeStreamingIds = $state<string[]>([]);
 let wsDevices: WsChannel | null = null;
 let bootstrapPromise: Promise<void> | null = null;
 let bootstrapped = false;
+let streamLeaseCount = 0;
 
 function syncSessionTelemetry() {
 	session.heartRate = liveMetrics.heartRate;
@@ -251,6 +252,7 @@ export const devicesRuntime = {
 	bootstrap,
 
 	connectStream() {
+		streamLeaseCount += 1;
 		if (wsDevices && wsConnected) return;
 		wsDevices?.close();
 		wsDevices = new WsChannel('/ws/devices');
@@ -261,6 +263,10 @@ export const devicesRuntime = {
 	},
 
 	disconnectStream() {
+		if (streamLeaseCount > 0) {
+			streamLeaseCount -= 1;
+		}
+		if (streamLeaseCount > 0) return;
 		wsDevices?.close();
 		wsDevices = null;
 		wsConnected = false;
@@ -402,6 +408,7 @@ export const devicesRuntime = {
 		serialPorts = [];
 		calibrationResult = null;
 		bridgeStreamingIds = [];
+		streamLeaseCount = 0;
 		session.heartRate = null;
 		session.hrvRmssd = null;
 		session.hrvCoherence = null;
