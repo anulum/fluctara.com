@@ -512,6 +512,9 @@ Fourth audit note:
   repeating `Research` and `Studies` buttons. Those surfaces already appear in
   the shared family context, so the manual row was visual noise rather than
   parity debt.
+- `vibrana` now uses the shared `vibranaFamilyLinks` manifest alone in its top
+  row. The explicit `SSGF`, `Cymatics`, `Developer`, `Docs`, and `Gamification`
+  buttons were duplicate shortcuts already covered by the shared family.
 
 ### P1: Route Surface Audit
 
