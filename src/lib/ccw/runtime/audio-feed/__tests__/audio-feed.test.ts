@@ -15,11 +15,17 @@ const crossfadeTo = vi.fn().mockResolvedValue(undefined);
 const resume = vi.fn();
 const stop = vi.fn();
 const pause = vi.fn();
+const getAnalyserFrame = vi.fn(() => ({ peak: 0.5 }));
+const getWaveformData = vi.fn(() => [0, 0.5, -0.5]);
+const getFrequencyData = vi.fn(() => [1, 2, 3]);
 let volume = 0.8;
 
 vi.mock('$lib/audio/controller', () => ({
 	audioController: {
 		get volume() { return volume; },
+		getAnalyserFrame,
+		getWaveformData,
+		getFrequencyData,
 		setVolume,
 		setOutputDevice,
 		playWav,
@@ -40,6 +46,9 @@ beforeEach(() => {
 	resume.mockClear();
 	stop.mockReset();
 	pause.mockReset();
+	getAnalyserFrame.mockClear();
+	getWaveformData.mockClear();
+	getFrequencyData.mockClear();
 	setVolume.mockImplementation((next: number) => {
 		volume = next;
 	});
@@ -81,6 +90,17 @@ describe('audioFeed', () => {
 		audioFeed.setOutputDevice('device-42');
 
 		expect(setOutputDevice).toHaveBeenCalledWith('device-42');
+	});
+
+	it('forwards analyser reads to the shared controller', async () => {
+		const { audioFeed } = await loadModule();
+
+		expect(audioFeed.getAnalyserFrame()).toEqual({ peak: 0.5 });
+		expect(audioFeed.getWaveformData()).toEqual([0, 0.5, -0.5]);
+		expect(audioFeed.getFrequencyData()).toEqual([1, 2, 3]);
+		expect(getAnalyserFrame).toHaveBeenCalledTimes(1);
+		expect(getWaveformData).toHaveBeenCalledTimes(1);
+		expect(getFrequencyData).toHaveBeenCalledTimes(1);
 	});
 
 	it('supports crossfade and resume through the shared controller', async () => {

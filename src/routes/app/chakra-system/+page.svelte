@@ -16,7 +16,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { chakra } from '$lib/ccw/runtime/chakra/chakra-runtime.svelte';
 	import { CHAKRAS, type ChakraEntry } from '$lib/ccw/runtime/chakra/catalogue';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
 	import type {
 		ChakraId,
@@ -71,7 +71,7 @@
 
 	function tickAudioVisual() {
 		if (!audioLinkEnabled) return;
-		const frame = audioController.getAnalyserFrame();
+		const frame = audioFeed.getAnalyserFrame();
 		if (frame) visualMod = avSmoother.update(frame);
 		rafHandle = requestAnimationFrame(tickAudioVisual);
 	}

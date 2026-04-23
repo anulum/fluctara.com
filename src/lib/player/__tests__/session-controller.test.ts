@@ -12,6 +12,7 @@ vi.mock('$lib/ccw/runtime/audio-feed/audio-feed.svelte', () => ({
 		get volume() { return 0.8; },
 		get playing() { return false; },
 		setVolume: vi.fn(),
+		setOutputDevice: vi.fn(),
 		playBlob: vi.fn().mockResolvedValue(undefined),
 		crossfadeTo: vi.fn().mockResolvedValue(undefined),
 		resume: vi.fn(),
