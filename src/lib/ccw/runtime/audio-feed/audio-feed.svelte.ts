@@ -18,6 +18,10 @@ let lastPlayedAt = $state<number | null>(null);
 let playing = $state(false);
 
 export const audioFeed = {
+	get volume() {
+		return audioController.volume;
+	},
+
 	get currentLabel() {
 		return currentLabel;
 	},

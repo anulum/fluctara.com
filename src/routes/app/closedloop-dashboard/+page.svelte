@@ -30,7 +30,7 @@
 		AudioActionAdapter,
 		AudioActionRecord
 	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let status = $state<Record<string, unknown> | null>(null);
@@ -148,9 +148,9 @@
 	let requestedScene = $state<string | null>(null);
 
 	const audioAdapter: AudioActionAdapter = {
-		getVolume: () => audioController.volume,
-		setVolume: (v) => audioController.setVolume(v),
-		pause: () => audioController.pause(),
+		getVolume: () => audioFeed.volume,
+		setVolume: (v) => audioFeed.setVolume(v),
+		pause: () => audioFeed.pause(),
 		requestScene: (label) => {
 			requestedScene = label;
 		}
@@ -159,7 +159,7 @@
 	function applyAudioBridge() {
 		if (!audioBridgeEnabled) return;
 		if (audioBridgeBaselineVolume == null) {
-			audioBridgeBaselineVolume = audioController.volume;
+			audioBridgeBaselineVolume = audioFeed.volume;
 		}
 		const result = applyClosedLoopActions(
 			simulation.resolvedActions,
@@ -171,7 +171,7 @@
 
 	function restoreAudioBridgeBaseline() {
 		if (audioBridgeBaselineVolume != null) {
-			audioController.setVolume(audioBridgeBaselineVolume);
+			audioFeed.setVolume(audioBridgeBaselineVolume);
 		}
 		audioBridgeBaselineVolume = null;
 		requestedScene = null;
