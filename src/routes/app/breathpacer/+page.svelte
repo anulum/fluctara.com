@@ -29,7 +29,7 @@
 		breathToAudio,
 		cycleMeanAmplitude
 	} from '$lib/ccw/runtime/breath-audio-link/link';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 
 	const relatedSurfaces = experienceFamilyLinks;
 
@@ -283,7 +283,7 @@
 	$effect(() => {
 		if (!audioDriveEnabled) {
 			if (lastDrivenVolume !== null) {
-				audioController.setVolume(masterVolume);
+				audioFeed.setVolume(masterVolume);
 				lastDrivenVolume = null;
 			}
 			return;
@@ -292,7 +292,7 @@
 		if (!mod) return;
 		const next = Math.max(0, Math.min(1, masterVolume * mod.amplitudeScale));
 		if (lastDrivenVolume === null || Math.abs(next - lastDrivenVolume) > 0.005) {
-			audioController.setVolume(next);
+			audioFeed.setVolume(next);
 			lastDrivenVolume = next;
 		}
 	});
@@ -308,7 +308,7 @@
 	function toggleAudioDrive() {
 		audioDriveEnabled = !audioDriveEnabled;
 		if (!audioDriveEnabled) {
-			audioController.setVolume(masterVolume);
+			audioFeed.setVolume(masterVolume);
 			lastDrivenVolume = null;
 		}
 	}

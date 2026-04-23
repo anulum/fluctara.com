@@ -9,7 +9,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { biometricsApi, closedLoopCompatApi } from '$lib/api/endpoints';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { simulateRules } from '$lib/ccw/runtime/closed-loop/controller';
 	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
@@ -272,9 +272,9 @@
 	}
 
 	const audioAdapter: AudioActionAdapter = {
-		getVolume: () => audioController.volume,
-		setVolume: (v) => audioController.setVolume(v),
-		pause: () => audioController.pause(),
+		getVolume: () => audioFeed.volume,
+		setVolume: (v) => audioFeed.setVolume(v),
+		pause: () => audioFeed.pause(),
 		requestScene: (label) => {
 			requestedScene = label;
 		}
@@ -282,7 +282,7 @@
 
 	function restoreAudioBridgeBaseline() {
 		if (audioBridgeBaselineVolume != null) {
-			audioController.setVolume(audioBridgeBaselineVolume);
+			audioFeed.setVolume(audioBridgeBaselineVolume);
 		}
 		audioBridgeBaselineVolume = null;
 		requestedScene = null;
@@ -291,7 +291,7 @@
 	function setAudioBridgeEnabled(next: boolean) {
 		audioBridgeEnabled = next;
 		if (next) {
-			audioBridgeBaselineVolume = audioController.volume;
+			audioBridgeBaselineVolume = audioFeed.volume;
 			if (loopRules.length > 0) {
 				applyAudioBridge();
 			}
@@ -308,7 +308,7 @@
 	function applyAudioBridge() {
 		if (!audioBridgeEnabled || loopRules.length === 0) return;
 		if (audioBridgeBaselineVolume == null) {
-			audioBridgeBaselineVolume = audioController.volume;
+			audioBridgeBaselineVolume = audioFeed.volume;
 		}
 		const simulation = simulateRules(normalizeClosedLoopRules(loopRules), buildAudioBridgeSnapshot());
 		const result = applyClosedLoopActions(
