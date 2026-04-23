@@ -340,13 +340,17 @@
 	const amplitudeScale = $derived(0.35 + 0.65 * breath.amplitude);
 
 	onMount(() => {
+		let mounted = true;
+
 		void devicesRuntime.bootstrap().then(() => {
+			if (!mounted) return;
 			syncFromDevices();
 			devicesRuntime.connectStream();
 			attachedStream = true;
 		});
 		void loadPage();
 		return () => {
+			mounted = false;
 			if (attachedStream) {
 				devicesRuntime.disconnectStream();
 				attachedStream = false;

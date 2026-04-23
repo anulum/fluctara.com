@@ -55,20 +55,34 @@
 	let bioCanvas = $state<HTMLCanvasElement | null>(null);
 	let liveDevicesAttached = $state(false);
 
-	onMount(async () => {
-		await devicesRuntime.bootstrap();
-		devicesRuntime.connectStream();
-		liveDevicesAttached = true;
-		await Promise.allSettled([
-			voiceCommandApi.history().then(h => { voiceHistory = h; }),
-			orchestratorApi.status().then(s => { orchestratorStatus = s; })
-		]);
+	onMount(() => {
+		let mounted = true;
 
-		// Auto-load replay if ?replay=<session_id> in URL
-		const replayId = $page.url.searchParams.get('replay');
-		if (replayId) {
-			await loadReplay(replayId);
-		}
+		void (async () => {
+			await devicesRuntime.bootstrap();
+			if (!mounted) return;
+			devicesRuntime.connectStream();
+			liveDevicesAttached = true;
+			await Promise.allSettled([
+				voiceCommandApi.history().then(h => { voiceHistory = h; }),
+				orchestratorApi.status().then(s => { orchestratorStatus = s; })
+			]);
+
+			if (!mounted) return;
+			// Auto-load replay if ?replay=<session_id> in URL
+			const replayId = $page.url.searchParams.get('replay');
+			if (replayId) {
+				await loadReplay(replayId);
+			}
+		})();
+
+		return () => {
+			mounted = false;
+			if (liveDevicesAttached) {
+				devicesRuntime.disconnectStream();
+				liveDevicesAttached = false;
+			}
+		};
 	});
 
 	async function startOrchestration() {

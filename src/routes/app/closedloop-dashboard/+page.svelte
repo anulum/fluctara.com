@@ -220,10 +220,14 @@
 	});
 
 	onMount(() => {
+		let mounted = true;
+
 		void devicesRuntime.bootstrap().then(() => {
+			if (!mounted) return;
 			syncSnapshotFromDevices();
 		});
 		return () => {
+			mounted = false;
 			restoreAudioBridgeBaseline();
 		};
 	});

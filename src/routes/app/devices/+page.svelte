@@ -55,15 +55,20 @@
 	let attachedStream = $state(false);
 
 	onMount(() => {
+		let mounted = true;
+
 		void (async () => {
 			await devicesRuntime.bootstrap();
+			if (!mounted) return;
 			devicesRuntime.connectStream();
 			attachedStream = true;
 		})();
 
 		return () => {
+			mounted = false;
 			if (attachedStream) {
 				devicesRuntime.disconnectStream();
+				attachedStream = false;
 			}
 		};
 	});

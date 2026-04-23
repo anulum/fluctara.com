@@ -74,51 +74,59 @@
 		eegAlpha: devicesRuntime.eegBands?.alpha ?? null
 	}));
 
-	onMount(async () => {
-		await Promise.allSettled([
-			devicesRuntime.bootstrap().then(() => {
-				devicesRuntime.connectStream();
-				attachedStream = true;
-			}),
-			therapyApi.frameworks().then(f => {
-				const raw = f as unknown;
-				if (Array.isArray(raw)) frameworks = raw;
-				else if (raw && typeof raw === 'object' && 'frameworks' in (raw as Record<string, unknown>))
-					frameworks = (raw as Record<string, unknown>).frameworks as Record<string, unknown>[];
-			}),
-			therapyApi.exercises().then(e => {
-				const raw = e as unknown;
-				if (Array.isArray(raw)) exercises = raw;
-				else if (raw && typeof raw === 'object' && 'exercises' in (raw as Record<string, unknown>))
-					exercises = (raw as Record<string, unknown>).exercises as Record<string, unknown>[];
-			}),
-			therapyApi.exerciseCategories().then(c => {
-				const raw = c as unknown;
-				if (Array.isArray(raw)) categories = raw;
-				else if (raw && typeof raw === 'object' && 'categories' in (raw as Record<string, unknown>))
-					categories = (raw as Record<string, unknown>).categories as string[];
-			}),
-			therapyApi.assessments().then(a => {
-				const raw = a as unknown;
-				if (Array.isArray(raw)) assessments = raw;
-				else if (raw && typeof raw === 'object' && 'measures' in (raw as Record<string, unknown>))
-					assessments = (raw as Record<string, unknown>).measures as Record<string, unknown>[];
-			}),
-			userId ? therapyApi.moodHistory(userId).then(m => {
-				const raw = m as unknown;
-				if (Array.isArray(raw)) moodHistory = raw;
-				else if (raw && typeof raw === 'object' && 'entries' in (raw as Record<string, unknown>))
-					moodHistory = (raw as Record<string, unknown>).entries as Record<string, unknown>[];
-			}).catch(() => {}) : Promise.resolve(),
-		]);
-		loading = false;
-		drawMoodChart();
-	});
+	onMount(() => {
+		let mounted = true;
 
-	onDestroy(() => {
-		if (attachedStream) {
-			devicesRuntime.disconnectStream();
-		}
+		void (async () => {
+			await Promise.allSettled([
+				devicesRuntime.bootstrap().then(() => {
+					if (!mounted) return;
+					devicesRuntime.connectStream();
+					attachedStream = true;
+				}),
+				therapyApi.frameworks().then(f => {
+					const raw = f as unknown;
+					if (Array.isArray(raw)) frameworks = raw;
+					else if (raw && typeof raw === 'object' && 'frameworks' in (raw as Record<string, unknown>))
+						frameworks = (raw as Record<string, unknown>).frameworks as Record<string, unknown>[];
+				}),
+				therapyApi.exercises().then(e => {
+					const raw = e as unknown;
+					if (Array.isArray(raw)) exercises = raw;
+					else if (raw && typeof raw === 'object' && 'exercises' in (raw as Record<string, unknown>))
+						exercises = (raw as Record<string, unknown>).exercises as Record<string, unknown>[];
+				}),
+				therapyApi.exerciseCategories().then(c => {
+					const raw = c as unknown;
+					if (Array.isArray(raw)) categories = raw;
+					else if (raw && typeof raw === 'object' && 'categories' in (raw as Record<string, unknown>))
+						categories = (raw as Record<string, unknown>).categories as string[];
+				}),
+				therapyApi.assessments().then(a => {
+					const raw = a as unknown;
+					if (Array.isArray(raw)) assessments = raw;
+					else if (raw && typeof raw === 'object' && 'measures' in (raw as Record<string, unknown>))
+						assessments = (raw as Record<string, unknown>).measures as Record<string, unknown>[];
+				}),
+				userId ? therapyApi.moodHistory(userId).then(m => {
+					const raw = m as unknown;
+					if (Array.isArray(raw)) moodHistory = raw;
+					else if (raw && typeof raw === 'object' && 'entries' in (raw as Record<string, unknown>))
+						moodHistory = (raw as Record<string, unknown>).entries as Record<string, unknown>[];
+				}).catch(() => {}) : Promise.resolve(),
+			]);
+			if (!mounted) return;
+			loading = false;
+			drawMoodChart();
+		})();
+
+		return () => {
+			mounted = false;
+			if (attachedStream) {
+				devicesRuntime.disconnectStream();
+				attachedStream = false;
+			}
+		};
 	});
 
 	// ── Exercises ───────────────────────────────────────────
