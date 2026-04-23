@@ -10,8 +10,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
-	import { multichannelAudio } from '$lib/audio/multichannel-engine';
-	import { prepareMultichannelAudioSession, stopMultichannelAudioSession } from '$lib/audio/multichannel-session.svelte';
+	import {
+		startMultichannelBinauralBeat,
+		startMultichannelLayeredSoundscape,
+		startMultichannelOscillator,
+		stopMultichannelAudioSession
+	} from '$lib/audio/multichannel-session.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
@@ -35,16 +39,15 @@
 
 	async function start() {
 		try {
-			await prepareMultichannelAudioSession();
 			if (mode === 'binaural') {
-				multichannelAudio.createBinauralBeat('av-studio', { carrierHz: carrier, beatHz: beat, amplitude });
+				await startMultichannelBinauralBeat('av-studio', { carrierHz: carrier, beatHz: beat, amplitude });
 			} else if (mode === 'spatial') {
-				multichannelAudio.createOscillator('av-studio', carrier, {
+				await startMultichannelOscillator('av-studio', carrier, {
 					gain: amplitude,
 					spatial: { azimuth: 20, elevation: 0, distance: 1.4, rotationSpeed: 6, rotationAxis: 'orbit' }
 				});
 			} else {
-				multichannelAudio.createLayeredSoundscape('av-studio', {
+				await startMultichannelLayeredSoundscape('av-studio', {
 					baseFrequency: carrier,
 					beatFrequency: beat,
 					amplitude
@@ -58,7 +61,7 @@
 	}
 
 	function stop() {
-		multichannelAudio.stopAll();
+		stopMultichannelAudioSession();
 		multichannelActive = false;
 		addToast('AV Studio stopped', 'info');
 	}
