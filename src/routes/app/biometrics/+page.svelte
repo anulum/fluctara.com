@@ -31,6 +31,7 @@
 	let sessions = $state<Session[]>([]);
 	let activeTab = $state<'realtime' | 'trends' | 'devices'>('realtime');
 	let attachedStream = $state(false);
+	let releaseStream: (() => void) | null = null;
 
 	// HRV ↔ Audio coupling (writes to the shared audio runtime while enabled)
 	let hrvAudioLinkEnabled = $state(false);
@@ -133,15 +134,16 @@
 		return diff > 0 ? 'up' : 'down';
 	}
 
-	function connectWs() {
-		if (attachedStream) return;
-		devicesRuntime.connectStream();
+	async function connectWs() {
+		if (releaseStream) return;
+		releaseStream = await attachDevicesLiveStream();
 		attachedStream = true;
 	}
 
 	function disconnectWs() {
-		if (!attachedStream) return;
-		devicesRuntime.disconnectStream();
+		if (!releaseStream) return;
+		releaseStream();
+		releaseStream = null;
 		attachedStream = false;
 	}
 
@@ -290,7 +292,6 @@
 
 	onMount(() => {
 		let mounted = true;
-		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
 			const rr = Math.max(300, Math.round(60000 / Math.max(devicesRuntime.heartRate ?? 72, 30)));
@@ -299,6 +300,10 @@
 				biometricsApi.analyzeHrv(),
 				sessionsApi.list(50),
 				attachDevicesLiveStream().then((release) => {
+					if (!mounted) {
+						release();
+						return;
+					}
 					releaseStream = release;
 				}),
 			]);
@@ -323,6 +328,7 @@
 			mounted = false;
 			releaseStream?.();
 			releaseStream = null;
+			attachedStream = false;
 		};
 	});
 </script>
