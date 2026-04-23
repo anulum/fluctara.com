@@ -25,6 +25,7 @@
 	let metrics = $state<Record<string, unknown> | null>(null);
 	let recommendations = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
+	let streamAttached = false;
 
 	const coreStations = [
 		{ href: '/app/player', label: 'Session Runtime', note: 'Launch live entrainment control' },
@@ -107,20 +108,38 @@
 		{ href: '/app/somatic', label: 'Somatic' }
 	] as const;
 
-	onMount(async () => {
-		const userId = auth.user?.id;
-		if (!userId) { loading = false; return; }
+	onMount(() => {
+		let mounted = true;
+		void (async () => {
+			const userId = auth.user?.id;
+			if (!userId) {
+				loading = false;
+				return;
+			}
 
-		await Promise.allSettled([
-			sessionsApi.list(12).then(s => { sessions = s; }).catch(() => {}),
-			analyticsApi.metrics(userId, 'week').then(m => { metrics = m; }).catch(() => {}),
-			intelligenceApi.recommend().then(r => {
-				const data = r as unknown as Record<string, unknown>;
-				recommendations = (data.recommendations ?? []) as Record<string, unknown>[];
-			}).catch(() => {}),
-			devicesRuntime.bootstrap().catch(() => {}),
-		]);
-		loading = false;
+			await Promise.allSettled([
+				sessionsApi.list(12).then(s => { sessions = s; }).catch(() => {}),
+				analyticsApi.metrics(userId, 'week').then(m => { metrics = m; }).catch(() => {}),
+				intelligenceApi.recommend().then(r => {
+					const data = r as unknown as Record<string, unknown>;
+					recommendations = (data.recommendations ?? []) as Record<string, unknown>[];
+				}).catch(() => {}),
+				devicesRuntime.bootstrap().catch(() => {}),
+			]);
+			if (!mounted) return;
+			if (!devicesRuntime.wsConnected) {
+				devicesRuntime.connectStream();
+				streamAttached = true;
+			}
+			loading = false;
+		})();
+		return () => {
+			mounted = false;
+			if (streamAttached) {
+				devicesRuntime.disconnectStream();
+				streamAttached = false;
+			}
+		};
 	});
 
 	let totalSessions = $derived((metrics as Record<string, number>)?.sessions_completed ?? sessions.length);
