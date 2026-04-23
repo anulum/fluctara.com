@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { spaceweatherApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import {
 		normaliseAlertRecord,
 		summariseAlerts,
@@ -29,8 +30,6 @@
 	let evaluated = $state<Record<string, unknown> | null>(null);
 	let correlation = $state<Record<string, unknown> | null>(null);
 	let windowMinutes = $state(60);
-	let streamAttached = false;
-
 	function harvestAlertRecords(
 		deviceAlerts: ReadonlyArray<(typeof devicesRuntime.alerts)[number]>,
 		evaluatedPayload: Record<string, unknown> | null
@@ -68,13 +67,10 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 		void (async () => {
-			await devicesRuntime.bootstrap();
+			releaseStream = await attachDevicesLiveStream();
 			if (!mounted) return;
-			if (mounted && !devicesRuntime.wsConnected) {
-				devicesRuntime.connectStream();
-				streamAttached = true;
-			}
 			await Promise.allSettled([
 				spaceweatherApi.current().then((data) => { current = data; }),
 				spaceweatherApi.hrvCorrelation().then((data) => { correlation = data; })
@@ -84,10 +80,8 @@
 		})();
 		return () => {
 			mounted = false;
-			if (streamAttached) {
-				devicesRuntime.disconnectStream();
-				streamAttached = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
 		};
 	});
 

@@ -13,6 +13,7 @@
 	import type { Protocol } from '$lib/types/api';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
@@ -53,16 +54,14 @@
 
 	// Biometric overlay canvas
 	let bioCanvas = $state<HTMLCanvasElement | null>(null);
-	let liveDevicesAttached = $state(false);
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
-			await devicesRuntime.bootstrap();
+			releaseStream = await attachDevicesLiveStream();
 			if (!mounted) return;
-			devicesRuntime.connectStream();
-			liveDevicesAttached = true;
 			await Promise.allSettled([
 				voiceCommandApi.history().then(h => { voiceHistory = h; }),
 				orchestratorApi.status().then(s => { orchestratorStatus = s; })
@@ -78,10 +77,8 @@
 
 		return () => {
 			mounted = false;
-			if (liveDevicesAttached) {
-				devicesRuntime.disconnectStream();
-				liveDevicesAttached = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
 		};
 	});
 
@@ -428,10 +425,6 @@
 
 	onDestroy(() => {
 		stopVisualisation();
-		if (liveDevicesAttached) {
-			devicesRuntime.disconnectStream();
-			liveDevicesAttached = false;
-		}
 	});
 </script>
 
