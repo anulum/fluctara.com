@@ -646,6 +646,9 @@
 							onclick={applyAudioBridge}
 							disabled={!audioBridgeEnabled || loopRules.length === 0}
 						>Apply to audio</Button>
+						<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>
+							Capture Snapshot
+						</Button>
 						{#if audioLog.length > 0}
 							<Button variant="ghost" size="sm" onclick={clearAudioLog}>Clear log</Button>
 						{/if}
