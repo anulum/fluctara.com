@@ -12,7 +12,7 @@
 // getter so the UI can render a countdown without managing its own
 // setInterval.
 
-import { audio as sessionAudio } from '../audio/audio-runtime.svelte';
+import { startSessionAudioPlan, stopSessionAudioPlan } from '../audio-session/audio-session.svelte';
 import type { SessionPlan } from '../audio/types';
 import { CHAKRAS, getChakra, type ChakraEntry } from './catalogue';
 
@@ -75,7 +75,7 @@ function stopInternal(): void {
 	stopTimer();
 	playing = false;
 	try {
-		sessionAudio.stop();
+		stopSessionAudioPlan();
 	} catch {
 		/* audio runtime unavailable */
 	}
@@ -102,7 +102,7 @@ export const chakra = {
 		startedAt = now();
 		playing = true;
 		try {
-			void sessionAudio.startPlan(planForChakra(entry, durationSec));
+			void startSessionAudioPlan(planForChakra(entry, durationSec));
 		} catch {
 			/* audio runtime unavailable — timer still runs */
 		}

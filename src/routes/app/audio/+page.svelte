@@ -12,6 +12,13 @@
 	import { audioApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
+	import {
+		pauseSessionAudioPlan,
+		resumeSessionAudioPlan,
+		startSessionAudioPlan,
+		stopAllAudioTransport,
+		stopSessionAudioPlan
+	} from '$lib/ccw/runtime/audio-session/audio-session.svelte';
 	import { BUILT_IN_PLANS } from '$lib/ccw/runtime/audio/session-plans';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -73,15 +80,14 @@
 	});
 
 	onDestroy(() => {
-		audioFeed.stop();
-		sessionAudio.stop();
+		stopAllAudioTransport();
 	});
 
 	async function startSessionPlan() {
 		if (planBusy) return;
 		planBusy = true;
 		try {
-			const plan = await sessionAudio.startPlan(selectedPlanId);
+			const plan = await startSessionAudioPlan(selectedPlanId);
 			addToast(`Started ${plan.name}`, 'success');
 		} catch (error) {
 			addToast(
@@ -94,17 +100,17 @@
 	}
 
 	function pauseSessionPlan() {
-		sessionAudio.pause();
+		pauseSessionAudioPlan();
 		addToast('Session plan paused', 'info');
 	}
 
 	function resumeSessionPlan() {
-		sessionAudio.resume();
+		resumeSessionAudioPlan();
 		addToast('Session plan resumed', 'info');
 	}
 
 	function stopSessionPlan() {
-		sessionAudio.stop();
+		stopSessionAudioPlan();
 		addToast('Session plan stopped', 'info');
 	}
 
