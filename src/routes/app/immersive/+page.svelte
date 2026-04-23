@@ -11,7 +11,13 @@
 	import { immersiveApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { multichannelAudio } from '$lib/audio/multichannel-engine';
-	import { prepareMultichannelAudioSession, stopMultichannelAudioSession } from '$lib/audio/multichannel-session.svelte';
+	import {
+		startMultichannelBinauralBeat,
+		startMultichannelLayeredSoundscape,
+		startMultichannelOscillator,
+		startMultichannelSpatialRotation,
+		stopMultichannelAudioSession
+	} from '$lib/audio/multichannel-session.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -104,17 +110,15 @@
 	async function startMultichannel(mode: 'binaural' | 'spatial' | 'soundscape') {
 		multichannelBusy = true;
 		try {
-			await prepareMultichannelAudioSession();
-
 			if (mode === 'binaural') {
-				multichannelAudio.createBinauralBeat('immersive-lab', {
+				await startMultichannelBinauralBeat('immersive-lab', {
 					carrierHz: multichannelCarrier,
 					beatHz: multichannelBeat,
 					amplitude: multichannelAmplitude,
 					harmonicPreset: multichannelPreset
 				});
 			} else if (mode === 'spatial') {
-				multichannelAudio.createOscillator('immersive-lab:spatial', multichannelCarrier, {
+				await startMultichannelOscillator('immersive-lab:spatial', multichannelCarrier, {
 					gain: multichannelAmplitude,
 					harmonicPreset: multichannelPreset,
 					spatial: {
@@ -125,7 +129,7 @@
 						rotationAxis: 'orbit'
 					}
 				});
-				multichannelAudio.startSpatialRotation('immersive-lab:spatial', {
+				await startMultichannelSpatialRotation('immersive-lab:spatial', {
 					azimuth: multichannelAzimuth,
 					elevation: multichannelElevation,
 					distance: multichannelDistance,
@@ -133,7 +137,7 @@
 					rotationAxis: 'orbit'
 				});
 			} else {
-				multichannelAudio.createLayeredSoundscape('immersive-lab', {
+				await startMultichannelLayeredSoundscape('immersive-lab', {
 					baseFrequency: multichannelCarrier,
 					beatFrequency: multichannelBeat,
 					amplitude: multichannelAmplitude,
@@ -148,10 +152,10 @@
 			addToast('Multichannel audio failed', 'error');
 		}
 		multichannelBusy = false;
-	}
+		}
 
 	function stopMultichannel() {
-		multichannelAudio.stopAll();
+		stopMultichannelAudioSession();
 		multichannelActive = false;
 		addToast('Multichannel audio stopped', 'info');
 	}
