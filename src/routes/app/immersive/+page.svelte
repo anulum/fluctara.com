@@ -10,8 +10,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
-	import { multichannelAudio } from '$lib/audio/multichannel-engine';
 	import {
+		getMultichannelSourceCount,
 		startMultichannelBinauralBeat,
 		startMultichannelLayeredSoundscape,
 		startMultichannelOscillator,
@@ -245,7 +245,7 @@
 					<div class="noise-panel">
 						<div class="form-row">
 							<span class="status-label">Status:</span>
-							<span class="mode-note">{multichannelActive ? `active · ${multichannelAudio.activeCount} sources` : 'idle'}</span>
+							<span class="mode-note">{multichannelActive ? `active · ${getMultichannelSourceCount()} sources` : 'idle'}</span>
 						</div>
 						<div class="btn-row">
 							<Button variant="primary" size="sm" onclick={() => startMultichannel('binaural')} loading={multichannelBusy}>Binaural Pair</Button>

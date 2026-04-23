@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
 	createBinauralBeat: vi.fn(),
 	createOscillator: vi.fn(),
 	createLayeredSoundscape: vi.fn(),
-	startSpatialRotation: vi.fn()
+	startSpatialRotation: vi.fn(),
+	activeCount: 0
 }));
 
 vi.mock('../multichannel-engine', () => ({
@@ -24,7 +25,10 @@ vi.mock('../multichannel-engine', () => ({
 		createBinauralBeat: mocks.createBinauralBeat,
 		createOscillator: mocks.createOscillator,
 		createLayeredSoundscape: mocks.createLayeredSoundscape,
-		startSpatialRotation: mocks.startSpatialRotation
+		startSpatialRotation: mocks.startSpatialRotation,
+		get activeCount() {
+			return mocks.activeCount;
+		}
 	}
 }));
 
@@ -38,13 +42,14 @@ async function loadHelper() {
 
 describe('multichannel session helper', () => {
 	it('prepares and stops the shared multichannel session', async () => {
-		const { prepareMultichannelAudioSession, stopMultichannelAudioSession } = await loadHelper();
+		const { getMultichannelSourceCount, prepareMultichannelAudioSession, stopMultichannelAudioSession } = await loadHelper();
 
 		await prepareMultichannelAudioSession();
 		stopMultichannelAudioSession();
 
 		expect(mocks.initialize).toHaveBeenCalledTimes(1);
 		expect(mocks.stopAll).toHaveBeenCalledTimes(2);
+		expect(getMultichannelSourceCount()).toBe(0);
 	});
 
 	it('starts binaural, oscillator, layered, and spatial flows through the shared engine', async () => {

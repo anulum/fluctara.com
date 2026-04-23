@@ -41,6 +41,10 @@ export async function prepareMultichannelAudioSession(): Promise<void> {
 	multichannelAudio.stopAll();
 }
 
+export function getMultichannelSourceCount(): number {
+	return multichannelAudio.activeCount;
+}
+
 export async function startMultichannelBinauralBeat(id: string, options: BinauralStartOptions): Promise<void> {
 	await multichannelAudio.initialize();
 	multichannelAudio.createBinauralBeat(id, options);
