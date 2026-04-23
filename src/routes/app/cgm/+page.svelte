@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { cgmApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { hourlyProfile, summarise, toCsv } from '$lib/ccw/runtime/glucose/stats';
 	import { STANDARD_RANGE_MG_DL } from '$lib/ccw/runtime/glucose/types';
 	import type { GlucoseReading } from '$lib/ccw/runtime/glucose/types';
@@ -28,8 +29,6 @@
 	let adaptation = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let computing = $state('');
-	let streamAttached = false;
-
 	function liveReadings(): Record<string, unknown>[] {
 		const glucose = devicesRuntime.glucose;
 		if (glucose == null) return [];
@@ -45,13 +44,10 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 		void (async () => {
-			await devicesRuntime.bootstrap();
+			releaseStream = await attachDevicesLiveStream();
 			if (!mounted) return;
-			if (mounted && !devicesRuntime.wsConnected) {
-				devicesRuntime.connectStream();
-				streamAttached = true;
-			}
 			await Promise.allSettled([
 				cgmApi.adaptation().then(a => { adaptation = a; }),
 				Promise.resolve().then(() => {
@@ -75,10 +71,8 @@
 		})();
 		return () => {
 			mounted = false;
-			if (streamAttached) {
-				devicesRuntime.disconnectStream();
-				streamAttached = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
 		};
 	});
 

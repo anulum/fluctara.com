@@ -10,6 +10,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { summariseBridgeHealth } from '$lib/ccw/runtime/bridge-health/health';
 	import type {
 		BridgeDeviceRecord,
@@ -21,8 +22,6 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 
 	let loading = $state(true);
-	let attachedStream = $state(false);
-
 	function bridgeLabel(device: (typeof devicesRuntime.bridgeDevices)[number]) {
 		const data = device as unknown as Record<string, unknown>;
 		return String(data.device_name ?? data.name ?? data.device_id ?? 'bridge device');
@@ -45,33 +44,27 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
-		void devicesRuntime.bootstrap().then(() => {
+		void (async () => {
+			releaseStream = await attachDevicesLiveStream();
 			if (!mounted) return;
-			devicesRuntime.connectStream();
-			attachedStream = true;
 			loading = false;
-		});
+		})();
 
 		return () => {
 			mounted = false;
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
 		};
 	});
 
 	function connectStream() {
-		if (attachedStream) return;
 		devicesRuntime.connectStream();
-		attachedStream = true;
 	}
 
 	function disconnectStream() {
-		if (!attachedStream) return;
 		devicesRuntime.disconnectStream();
-		attachedStream = false;
 	}
 
 	function toBridgeRecord(d: (typeof devicesRuntime.bridgeDevices)[number]): BridgeDeviceRecord {
