@@ -11,7 +11,7 @@
 // phase transitions for cue tones; haptics fire via navigator.vibrate
 // when enabled.
 
-import { audio as sessionAudio } from '../audio/audio-runtime.svelte';
+import { startSessionAudioPlan, stopSessionAudioPlan } from '../audio-session/audio-session.svelte';
 import {
 	breathAmplitude,
 	breathPositionAt,
@@ -79,7 +79,7 @@ function fireAudioCue(phase: BreathPhaseId): void {
 	// are short cue tones, not a layered track.
 	try {
 		if (phase === 'inhale') {
-			void sessionAudio.startPlan('breath-pacer-5');
+			void startSessionAudioPlan('breath-pacer-5');
 		}
 	} catch {
 		/* audio runtime unavailable — silent */
@@ -175,7 +175,7 @@ export const breath = {
 		pauseOffsetMs = 0;
 		lastPhase = null;
 		try {
-			sessionAudio.stop();
+			stopSessionAudioPlan();
 		} catch {
 			/* audio runtime unavailable — silent */
 		}
@@ -185,7 +185,7 @@ export const breath = {
 		audioCuesEnabled = enabled;
 		if (!enabled) {
 			try {
-				sessionAudio.stop();
+				stopSessionAudioPlan();
 			} catch {
 				/* silent */
 			}

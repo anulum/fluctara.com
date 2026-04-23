@@ -11,7 +11,7 @@
 // runtime by materialising a single-scene SessionPlan from its
 // parameters.
 
-import { audio as sessionAudio } from '../audio/audio-runtime.svelte';
+import { startSessionAudioPlan, stopSessionAudioPlan } from '../audio-session/audio-session.svelte';
 import type { SceneBody, SessionPlan } from '../audio/types';
 import {
 	BUILT_IN_PRESETS,
@@ -129,7 +129,7 @@ export const presets = {
 		if (!preset) throw new Error(`unknown preset: ${id}`);
 		activePreset = preset;
 		try {
-			void sessionAudio.startPlan(planFromPreset(preset));
+			void startSessionAudioPlan(planFromPreset(preset));
 		} catch {
 			/* audio runtime unavailable — active preset still flagged for UI */
 		}
@@ -139,7 +139,7 @@ export const presets = {
 	stop(): void {
 		activePreset = null;
 		try {
-			sessionAudio.stop();
+			stopSessionAudioPlan();
 		} catch {
 			/* silent */
 		}
