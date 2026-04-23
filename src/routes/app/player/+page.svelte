@@ -13,7 +13,6 @@
 	import type { Protocol } from '$lib/types/api';
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
-	import { audioController } from '$lib/audio/controller';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
@@ -199,7 +198,7 @@
 		ctx.fillStyle = getComputedStyle(scopeCanvas).getPropertyValue('--bg-card').trim() || '#1a1a2e';
 		ctx.fillRect(0, 0, w, h);
 
-		const waveform = audioController.getWaveformData();
+		const waveform = audioFeed.getWaveformData();
 		if (!waveform) {
 			ctx.strokeStyle = '#334155';
 			ctx.beginPath();
@@ -248,7 +247,7 @@
 		ctx.fillStyle = getComputedStyle(spectrumCanvas).getPropertyValue('--bg-card').trim() || '#1a1a2e';
 		ctx.fillRect(0, 0, w, h);
 
-		const freq = audioController.getFrequencyData();
+		const freq = audioFeed.getFrequencyData();
 		if (!freq) return;
 
 		const barCount = Math.min(freq.length, 128);

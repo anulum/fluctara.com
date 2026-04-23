@@ -22,6 +22,18 @@ export const audioFeed = {
 		return audioController.volume;
 	},
 
+	getAnalyserFrame() {
+		return audioController.getAnalyserFrame();
+	},
+
+	getWaveformData() {
+		return audioController.getWaveformData();
+	},
+
+	getFrequencyData() {
+		return audioController.getFrequencyData();
+	},
+
 	get currentLabel() {
 		return currentLabel;
 	},

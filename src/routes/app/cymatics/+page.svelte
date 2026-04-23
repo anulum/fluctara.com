@@ -16,7 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
 	import type { VisualModulation } from '$lib/ccw/runtime/audio-visual-link/types';
 	import { cymaticsFamilyLinks } from '$lib/ccw/core/navigation/families';
@@ -44,7 +44,7 @@
 
 	function tickAudioVisual() {
 		if (!audioLinkEnabled) return;
-		const frame = audioController.getAnalyserFrame();
+		const frame = audioFeed.getAnalyserFrame();
 		if (frame) {
 			visualMod = avSmoother.update(frame);
 		}
