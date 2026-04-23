@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { evsApi } from '$lib/api/endpoints';
 	import {
 		analyseBaseline,
@@ -224,7 +225,10 @@
 				{/if}
 
 				<div class="actions">
-					<Button variant="primary" onclick={() => goto('/app/player')}>
+					<Button variant="primary" onclick={() => {
+						devicesRuntime.captureCurrentSnapshot();
+						goto('/app/player');
+					}}>
 						Start First Session
 					</Button>
 					<Button variant="secondary" onclick={() => goto('/app')}>
