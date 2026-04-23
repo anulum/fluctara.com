@@ -158,7 +158,7 @@ describe('session-controller', () => {
 		expect(session.playbackState).toBe('playing');
 	});
 
-	it('startSession calls audioApi.binaural and audioController.playWav', async () => {
+	it('startSession calls audioApi.binaural and shared audio feed playback', async () => {
 		await startSession(mockProtocol);
 		expect(audioApi.binaural).toHaveBeenCalled();
 		expect(audioFeed.playBlob).toHaveBeenCalled();
