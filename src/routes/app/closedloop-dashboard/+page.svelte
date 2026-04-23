@@ -254,6 +254,7 @@
 				<Button variant="primary" size="sm" onclick={startLoop} loading={starting}>Start</Button>
 			{/if}
 			<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
+			<Button variant="ghost" size="sm" onclick={syncSnapshotFromDevices}>Sync Snapshot</Button>
 			<Button variant="secondary" size="sm" onclick={refreshStatus}>Refresh</Button>
 		</div>
 	</div>
