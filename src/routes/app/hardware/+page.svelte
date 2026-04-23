@@ -22,6 +22,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 
 	let loading = $state(true);
+	let releaseStream: (() => void) | null = null;
 	function bridgeLabel(device: (typeof devicesRuntime.bridgeDevices)[number]) {
 		const data = device as unknown as Record<string, unknown>;
 		return String(data.device_name ?? data.name ?? data.device_id ?? 'bridge device');
@@ -44,7 +45,6 @@
 
 	onMount(() => {
 		let mounted = true;
-		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
 			releaseStream = await attachDevicesLiveStream();
@@ -59,12 +59,15 @@
 		};
 	});
 
-	function connectStream() {
-		devicesRuntime.connectStream();
+	async function connectStream() {
+		if (releaseStream) return;
+		releaseStream = await attachDevicesLiveStream();
 	}
 
 	function disconnectStream() {
-		devicesRuntime.disconnectStream();
+		if (!releaseStream) return;
+		releaseStream();
+		releaseStream = null;
 	}
 
 	function toBridgeRecord(d: (typeof devicesRuntime.bridgeDevices)[number]): BridgeDeviceRecord {

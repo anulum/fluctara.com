@@ -47,6 +47,7 @@
 	let simulating = $state(false);
 	let analysing = $state(false);
 	let attachedStream = $state(false);
+	let releaseStream: (() => void) | null = null;
 
 	let loopStatus = $state<Record<string, unknown> | null>(null);
 	let loopRules = $state<Record<string, unknown>[]>([]);
@@ -354,15 +355,16 @@
 		}
 	}
 
-	function connectStream() {
-		if (attachedStream) return;
-		devicesRuntime.connectStream();
+	async function connectStream() {
+		if (releaseStream) return;
+		releaseStream = await attachDevicesLiveStream();
 		attachedStream = true;
 	}
 
 	function disconnectStream() {
-		if (!attachedStream) return;
-		devicesRuntime.disconnectStream();
+		if (!releaseStream) return;
+		releaseStream();
+		releaseStream = null;
 		attachedStream = false;
 	}
 
@@ -518,7 +520,6 @@
 
 	onMount(() => {
 		let cancelled = false;
-		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
 			await Promise.allSettled([
