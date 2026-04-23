@@ -11,6 +11,7 @@
 	import { goto } from '$app/navigation';
 	import type { Session } from '$lib/types/api';
 	import { sessionsApi, closedLoopApi } from '$lib/api/endpoints';
+	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -307,6 +308,7 @@
 	}
 
 	function openRecommendedSurface() {
+		devicesRuntime.captureCurrentSnapshot();
 		goto('/app/player');
 	}
 
