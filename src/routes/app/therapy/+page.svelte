@@ -13,6 +13,7 @@
 	import { therapyApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -76,13 +77,13 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
 			await Promise.allSettled([
-				devicesRuntime.bootstrap().then(() => {
-					if (!mounted) return;
-					devicesRuntime.connectStream();
-					attachedStream = true;
+				attachDevicesLiveStream().then((release) => {
+					releaseStream = release;
+					if (mounted) attachedStream = true;
 				}),
 				therapyApi.frameworks().then(f => {
 					const raw = f as unknown;
@@ -122,10 +123,9 @@
 
 		return () => {
 			mounted = false;
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
+			attachedStream = false;
 		};
 	});
 

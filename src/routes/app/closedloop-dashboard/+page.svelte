@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { closedLoopApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -51,20 +52,20 @@
 	const SIMULATION_METRICS = ['heart_rate', 'hrv_rmssd', 'eeg_alpha', 'eeg_theta', 'coherence', 'stress'] as const;
 
 	onMount(() => {
+		let releaseStream: (() => void) | null = null;
 		void (async () => {
 			await Promise.allSettled([
 				closedLoopApi.status().then(r => { status = r; }).catch(() => {}),
 			]);
-			devicesRuntime.connectStream();
+			releaseStream = await attachDevicesLiveStream();
 			attachedStream = true;
 			loading = false;
 		})();
 
 		return () => {
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
+			attachedStream = false;
 		};
 	});
 
@@ -221,14 +222,18 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
-		void devicesRuntime.bootstrap().then(() => {
+		void (async () => {
+			releaseStream = await attachDevicesLiveStream();
 			if (!mounted) return;
 			syncSnapshotFromDevices();
-		});
+		})();
 		return () => {
 			mounted = false;
 			restoreAudioBridgeBaseline();
+			releaseStream?.();
+			releaseStream = null;
 		};
 	});
 </script>

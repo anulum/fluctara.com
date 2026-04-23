@@ -5,11 +5,12 @@
   © Code 2020–2026 Miroslav Šotek. All rights reserved.
   ORCID: 0009-0009-3560-0851
   Contact: www.anulum.li | protoscience@anulum.li
-  Fluctara — Device Hub
+	Fluctara — Device Hub
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -56,20 +57,19 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
-			await devicesRuntime.bootstrap();
+			releaseStream = await attachDevicesLiveStream();
 			if (!mounted) return;
-			devicesRuntime.connectStream();
 			attachedStream = true;
 		})();
 
 		return () => {
 			mounted = false;
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
+			attachedStream = false;
 		};
 	});
 
