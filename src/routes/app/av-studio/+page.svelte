@@ -11,6 +11,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
 	import { multichannelAudio } from '$lib/audio/multichannel-engine';
+	import { prepareMultichannelAudioSession, stopMultichannelAudioSession } from '$lib/audio/multichannel-session.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
@@ -30,12 +31,11 @@
 		loading = false;
 	});
 
-	onDestroy(() => multichannelAudio.stopAll());
+	onDestroy(() => stopMultichannelAudioSession());
 
 	async function start() {
 		try {
-			await multichannelAudio.initialize();
-			multichannelAudio.stopAll();
+			await prepareMultichannelAudioSession();
 			if (mode === 'binaural') {
 				multichannelAudio.createBinauralBeat('av-studio', { carrierHz: carrier, beatHz: beat, amplitude });
 			} else if (mode === 'spatial') {
