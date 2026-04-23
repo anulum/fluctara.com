@@ -38,6 +38,10 @@ export const audioFeed = {
 		audioController.setVolume(volume);
 	},
 
+	setOutputDevice(deviceId: string) {
+		void audioController.setOutputDevice(deviceId);
+	},
+
 	async playBlob(blob: Blob, label = 'audio feed') {
 		currentLabel = label;
 		lastPlayedAt = Date.now();

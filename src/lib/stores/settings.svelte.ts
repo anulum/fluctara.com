@@ -5,7 +5,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Settings Store
 // Audio cascade wiring
-import { audioController } from '$lib/audio/controller';
+import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 import type { BitDepth, SampleRate } from '$lib/types/api';
 
 const STORAGE_KEY = 'fluctara:settings';
@@ -69,7 +69,7 @@ let audioOutputId = $state(initial.audioOutputId);
 let audioSampleRate = $state<SampleRate>(initial.audioSampleRate);
 let audioBitDepth = $state<BitDepth>(initial.audioBitDepth);
 
-void audioController.setOutputDevice(initial.audioOutputId);
+audioFeed.setOutputDevice(initial.audioOutputId);
 
 function snapshot(): SettingsState {
 	return { apiUrl, audioOutputId, audioSampleRate, audioBitDepth };
@@ -82,7 +82,7 @@ export const settings = {
 	set audioOutputId(v: string) {
 		audioOutputId = v;
 		save(snapshot());
-		void audioController.setOutputDevice(v);
+		audioFeed.setOutputDevice(v);
 	},
 	get audioSampleRate() { return audioSampleRate; },
 	set audioSampleRate(v: SampleRate) { audioSampleRate = v; save(snapshot()); },
@@ -94,6 +94,6 @@ export const settings = {
 		audioSampleRate = DEFAULT_SAMPLE_RATE;
 		audioBitDepth = DEFAULT_BIT_DEPTH;
 		save(snapshot());
-		void audioController.setOutputDevice('');
+		audioFeed.setOutputDevice('');
 	}
 };
