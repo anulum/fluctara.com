@@ -287,37 +287,43 @@
 		drawEegTrace();
 	});
 
-	onMount(async () => {
-		const rr = Math.max(300, Math.round(60000 / Math.max(devicesRuntime.heartRate ?? 72, 30)));
-		const results = await Promise.allSettled([
-			biometricsApi.addHrv(rr),
-			biometricsApi.analyzeHrv(),
-			sessionsApi.list(50),
-			devicesRuntime.bootstrap(),
-		]);
-		devicesRuntime.connectStream();
-		attachedStream = true;
+	onMount(() => {
+		let mounted = true;
 
-		if (results[0].status === 'fulfilled') {
-			const value = results[0].value as Record<string, unknown>;
-			if (value && typeof value === 'object') {
-				addToast('Live HRV seed added', 'info');
+		void (async () => {
+			const rr = Math.max(300, Math.round(60000 / Math.max(devicesRuntime.heartRate ?? 72, 30)));
+			const results = await Promise.allSettled([
+				biometricsApi.addHrv(rr),
+				biometricsApi.analyzeHrv(),
+				sessionsApi.list(50),
+				devicesRuntime.bootstrap(),
+			]);
+			if (!mounted) return;
+			devicesRuntime.connectStream();
+			attachedStream = true;
+
+			if (results[0].status === 'fulfilled') {
+				const value = results[0].value as Record<string, unknown>;
+				if (value && typeof value === 'object') {
+					addToast('Live HRV seed added', 'info');
+				}
 			}
-		}
-		if (results[1].status === 'fulfilled') {
-			devicesRuntime.ingestSnapshot(results[1].value as Record<string, unknown>);
-		}
-		if (results[2].status === 'fulfilled') {
-			sessions = results[2].value as Session[];
-		}
-		loading = false;
-	});
+			if (results[1].status === 'fulfilled') {
+				devicesRuntime.ingestSnapshot(results[1].value as Record<string, unknown>);
+			}
+			if (results[2].status === 'fulfilled') {
+				sessions = results[2].value as Session[];
+			}
+			loading = false;
+		})();
 
-	onDestroy(() => {
-		if (attachedStream) {
-			devicesRuntime.disconnectStream();
-			attachedStream = false;
-		}
+		return () => {
+			mounted = false;
+			if (attachedStream) {
+				devicesRuntime.disconnectStream();
+				attachedStream = false;
+			}
+		};
 	});
 </script>
 
