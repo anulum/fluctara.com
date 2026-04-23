@@ -29,6 +29,7 @@
 	let evaluated = $state<Record<string, unknown> | null>(null);
 	let correlation = $state<Record<string, unknown> | null>(null);
 	let windowMinutes = $state(60);
+	let streamAttached = false;
 
 	function harvestAlertRecords(
 		deviceAlerts: ReadonlyArray<(typeof devicesRuntime.alerts)[number]>,
@@ -65,12 +66,29 @@
 		return `${(minutes / 1440).toFixed(1)} d`;
 	}
 
-	onMount(async () => {
-		await Promise.allSettled([
-			spaceweatherApi.current().then((data) => { current = data; }),
-			spaceweatherApi.hrvCorrelation().then((data) => { correlation = data; })
-		]);
-		loading = false;
+	onMount(() => {
+		let mounted = true;
+		void (async () => {
+			await devicesRuntime.bootstrap();
+			if (!mounted) return;
+			if (mounted && !devicesRuntime.wsConnected) {
+				devicesRuntime.connectStream();
+				streamAttached = true;
+			}
+			await Promise.allSettled([
+				spaceweatherApi.current().then((data) => { current = data; }),
+				spaceweatherApi.hrvCorrelation().then((data) => { correlation = data; })
+			]);
+			if (!mounted) return;
+			loading = false;
+		})();
+		return () => {
+			mounted = false;
+			if (streamAttached) {
+				devicesRuntime.disconnectStream();
+				streamAttached = false;
+			}
+		};
 	});
 
 	async function evaluateAlerts() {

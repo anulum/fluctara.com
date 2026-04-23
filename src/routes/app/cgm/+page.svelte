@@ -28,6 +28,7 @@
 	let adaptation = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let computing = $state('');
+	let streamAttached = false;
 
 	function liveReadings(): Record<string, unknown>[] {
 		const glucose = devicesRuntime.glucose;
@@ -42,24 +43,43 @@
 		}));
 	}
 
-	onMount(async () => {
-		await Promise.allSettled([
-			cgmApi.adaptation().then(a => { adaptation = a; }),
-			Promise.resolve().then(() => {
-				const live = liveReadings();
-				if (live.length > 0) {
-					readings = live;
-					summary = null;
-					hourly = null;
-				}
-			}),
-		]);
-		if (readings.length === 0) {
-			const r = await cgmApi.demoReadings();
-			const d = r as unknown as Record<string, unknown>;
-			readings = (d.readings ?? []) as Record<string, unknown>[];
-		}
-		loading = false;
+	onMount(() => {
+		let mounted = true;
+		void (async () => {
+			await devicesRuntime.bootstrap();
+			if (!mounted) return;
+			if (mounted && !devicesRuntime.wsConnected) {
+				devicesRuntime.connectStream();
+				streamAttached = true;
+			}
+			await Promise.allSettled([
+				cgmApi.adaptation().then(a => { adaptation = a; }),
+				Promise.resolve().then(() => {
+					const live = liveReadings();
+					if (live.length > 0) {
+						readings = live;
+						summary = null;
+						hourly = null;
+					}
+				}),
+			]);
+			if (!mounted) return;
+			if (readings.length === 0) {
+				const r = await cgmApi.demoReadings();
+				if (!mounted) return;
+				const d = r as unknown as Record<string, unknown>;
+				readings = (d.readings ?? []) as Record<string, unknown>[];
+			}
+			if (!mounted) return;
+			loading = false;
+		})();
+		return () => {
+			mounted = false;
+			if (streamAttached) {
+				devicesRuntime.disconnectStream();
+				streamAttached = false;
+			}
+		};
 	});
 
 	async function loadSummary() {
