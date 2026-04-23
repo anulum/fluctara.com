@@ -11,6 +11,7 @@
 	import { biometricsApi, closedLoopCompatApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { simulateRules } from '$lib/ccw/runtime/closed-loop/controller';
 	import { applyClosedLoopActions } from '$lib/ccw/runtime/closed-loop-audio-bridge/bridge';
 	import {
@@ -517,9 +518,20 @@
 
 	onMount(() => {
 		let cancelled = false;
+		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
-			await Promise.allSettled([devicesRuntime.bootstrap(), loadLoopState()]);
+			await Promise.allSettled([
+				loadLoopState(),
+				attachDevicesLiveStream().then((release) => {
+					if (cancelled) {
+						release();
+						return;
+					}
+					releaseStream = release;
+					attachedStream = true;
+				}),
+			]);
 			if (cancelled) return;
 			if (sourceDevice === 'runtime_stream') {
 				const firstConnected = devicesRuntime.connectedDevices[0] as Record<string, unknown> | undefined;
@@ -530,17 +542,14 @@
 						: '';
 				sourceDevice = connectedType || 'runtime_stream';
 			}
-			devicesRuntime.connectStream();
-			attachedStream = true;
 			loading = false;
 		})();
 
 		return () => {
 			cancelled = true;
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
+			attachedStream = false;
 			restoreAudioBridgeBaseline();
 		};
 	});
