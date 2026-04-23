@@ -614,6 +614,7 @@
 						<span>Live telemetry from devices</span>
 					</label>
 					<Button variant="ghost" size="sm" onclick={syncFromDevices}>Sync from devices</Button>
+					<Button variant="ghost" size="sm" onclick={() => devicesRuntime.captureCurrentSnapshot()}>Capture Snapshot</Button>
 					<Button variant="secondary" onclick={updateHrv} disabled={!serverSessionId}>
 						{#snippet children()}Update HRV{/snippet}
 					</Button>
