@@ -10,7 +10,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { audioApi } from '$lib/api/endpoints';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { BUILT_IN_PLANS } from '$lib/ccw/runtime/audio/session-plans';
 	import { addToast } from '$lib/stores/toast.svelte';
@@ -68,11 +68,12 @@
 	let planBusy = $state(false);
 
 	onMount(async () => {
-		audioController.setVolume(volume);
+		audioFeed.setVolume(volume);
 		loading = false;
 	});
 
 	onDestroy(() => {
+		audioFeed.stop();
 		sessionAudio.stop();
 	});
 
@@ -128,23 +129,23 @@
 	}
 
 	function applyVolume() {
-		audioController.setVolume(volume);
+		audioFeed.setVolume(volume);
 	}
 
 	async function stopAudio() {
-		audioController.stop();
+		audioFeed.stop();
 		addToast('Audio stopped', 'info');
 	}
 
 	async function playAudioBlob(blob: Blob, status: Record<string, unknown>) {
-		await audioController.playWav(blob);
+		await audioFeed.playBlob(blob, `audio lab: ${modeLabel(mode)}`);
 		lastStatus = status;
 	}
 
 	async function generateAudio() {
 		running = true;
 		try {
-			audioController.setVolume(volume);
+			audioFeed.setVolume(volume);
 			if (mode === 'binaural') {
 				const blob = await audioApi.binaural({ carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS, amplitude });
 				await playAudioBlob(blob, { mode, carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS });
