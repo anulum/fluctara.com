@@ -45,6 +45,18 @@ export const audioFeed = {
 		playing = true;
 	},
 
+	async crossfadeTo(blob: Blob, seconds: number, label = currentLabel ?? 'audio feed') {
+		currentLabel = label;
+		lastPlayedAt = Date.now();
+		await audioController.crossfadeTo(blob, seconds);
+		playing = true;
+	},
+
+	resume(blob: Blob) {
+		audioController.resume(blob);
+		playing = true;
+	},
+
 	stop() {
 		audioController.stop();
 		playing = false;
