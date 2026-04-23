@@ -11,6 +11,7 @@
 	import { immersiveApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { multichannelAudio } from '$lib/audio/multichannel-engine';
+	import { prepareMultichannelAudioSession, stopMultichannelAudioSession } from '$lib/audio/multichannel-session.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -60,7 +61,7 @@
 
 	onDestroy(() => {
 		audioFeed.stop();
-		multichannelAudio.stopAll();
+		stopMultichannelAudioSession();
 	});
 
 	async function viewJourney(journeyId: string) {
@@ -103,8 +104,7 @@
 	async function startMultichannel(mode: 'binaural' | 'spatial' | 'soundscape') {
 		multichannelBusy = true;
 		try {
-			await multichannelAudio.initialize();
-			multichannelAudio.stopAll();
+			await prepareMultichannelAudioSession();
 
 			if (mode === 'binaural') {
 				multichannelAudio.createBinauralBeat('immersive-lab', {
