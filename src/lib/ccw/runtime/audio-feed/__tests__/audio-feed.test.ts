@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const setVolume = vi.fn();
+const setOutputDevice = vi.fn();
 const playWav = vi.fn().mockResolvedValue(undefined);
 const crossfadeTo = vi.fn().mockResolvedValue(undefined);
 const resume = vi.fn();
@@ -20,6 +21,7 @@ vi.mock('$lib/audio/controller', () => ({
 	audioController: {
 		get volume() { return volume; },
 		setVolume,
+		setOutputDevice,
 		playWav,
 		crossfadeTo,
 		resume,
@@ -32,6 +34,7 @@ beforeEach(() => {
 	vi.resetModules();
 	volume = 0.8;
 	setVolume.mockReset();
+	setOutputDevice.mockReset();
 	playWav.mockClear();
 	crossfadeTo.mockClear();
 	resume.mockClear();
@@ -70,6 +73,14 @@ describe('audioFeed', () => {
 		expect(pause).toHaveBeenCalledTimes(1);
 		expect(stop).toHaveBeenCalledTimes(1);
 		expect(audioFeed.playing).toBe(false);
+	});
+
+	it('forwards output device selection to the shared controller', async () => {
+		const { audioFeed } = await loadModule();
+
+		audioFeed.setOutputDevice('device-42');
+
+		expect(setOutputDevice).toHaveBeenCalledWith('device-42');
 	});
 
 	it('supports crossfade and resume through the shared controller', async () => {

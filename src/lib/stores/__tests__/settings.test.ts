@@ -6,12 +6,12 @@
 // Fluctara — Settings Store Tests
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const audioControllerMock = vi.hoisted(() => ({
-	setOutputDevice: vi.fn().mockResolvedValue(undefined)
+const audioFeedMock = vi.hoisted(() => ({
+	setOutputDevice: vi.fn()
 }));
 
-vi.mock('$lib/audio/controller', () => ({
-	audioController: audioControllerMock
+vi.mock('$lib/ccw/runtime/audio-feed/audio-feed.svelte', () => ({
+	audioFeed: audioFeedMock
 }));
 
 describe('settings store', () => {
@@ -19,7 +19,7 @@ describe('settings store', () => {
 
 	beforeEach(async () => {
 		localStorage.clear();
-		audioControllerMock.setOutputDevice.mockClear();
+		audioFeedMock.setOutputDevice.mockClear();
 		const mod = await import('../settings.svelte');
 		settings = mod.settings;
 		settings.reset();
@@ -41,7 +41,7 @@ describe('settings store', () => {
 		settings.audioOutputId = 'device-123';
 		const stored = JSON.parse(localStorage.getItem('fluctara:settings')!);
 		expect(stored.audioOutputId).toBe('device-123');
-		expect(audioControllerMock.setOutputDevice).toHaveBeenCalledWith('device-123');
+		expect(audioFeedMock.setOutputDevice).toHaveBeenCalledWith('device-123');
 	});
 
 	it('reset restores defaults', () => {
@@ -51,7 +51,7 @@ describe('settings store', () => {
 
 		expect(settings.apiUrl).toBe('http://localhost:8000');
 		expect(settings.audioOutputId).toBe('');
-		expect(audioControllerMock.setOutputDevice).toHaveBeenLastCalledWith('');
+		expect(audioFeedMock.setOutputDevice).toHaveBeenLastCalledWith('');
 	});
 
 	it('rehydrates from localStorage on init', async () => {
