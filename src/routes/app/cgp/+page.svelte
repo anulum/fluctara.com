@@ -9,8 +9,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { cgpApi, cosmicApi, entrainmentApi } from '$lib/api/endpoints';
-	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
+import { cgpApi, cosmicApi, entrainmentApi } from '$lib/api/endpoints';
+import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { buildHarmonyDigest, normaliseTransit } from '$lib/ccw/runtime/transit-harmony/harmony';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -69,6 +70,7 @@ import type { Protocol } from '$lib/types/api';
 		if (!score) { addToast('Compute CGP score first', 'info'); return; }
 		computing = 'entrainment';
 		try {
+			devicesRuntime.captureCurrentSnapshot();
 			if (sessionRuntime.isActive) {
 				addToast('An entrainment session is already active — opening Player', 'info');
 				await goto('/app/player');
