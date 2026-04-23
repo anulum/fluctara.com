@@ -7,14 +7,16 @@
 // Fluctara — Session Controller Tests
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('$lib/audio/controller', () => ({
-	audioController: {
-		setOutputDevice: vi.fn().mockResolvedValue(undefined),
-		playWav: vi.fn().mockResolvedValue(undefined),
-		pause: vi.fn(),
+vi.mock('$lib/ccw/runtime/audio-feed/audio-feed.svelte', () => ({
+	audioFeed: {
+		get volume() { return 0.8; },
+		get playing() { return false; },
+		setVolume: vi.fn(),
+		playBlob: vi.fn().mockResolvedValue(undefined),
+		crossfadeTo: vi.fn().mockResolvedValue(undefined),
 		resume: vi.fn(),
 		stop: vi.fn(),
-		isPlaying: false
+		pause: vi.fn()
 	}
 }));
 
@@ -117,7 +119,7 @@ vi.mock('$lib/stores/session.svelte', () => {
 
 import { startSession, pauseSession, resumeSession, stopSession } from '../session-controller.svelte';
 import { session } from '$lib/stores/session.svelte';
-import { audioController } from '$lib/audio/controller';
+import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
 import { audioApi, evsApi, sessionsApi } from '$lib/api/endpoints';
 
@@ -133,9 +135,11 @@ describe('session-controller', () => {
 	beforeEach(() => {
 		session.reset();
 		wsHandlers.length = 0;
-		vi.mocked(audioController.playWav).mockClear();
-		vi.mocked(audioController.stop).mockClear();
-		vi.mocked(audioController.pause).mockClear();
+		vi.mocked(audioFeed.playBlob).mockClear();
+		vi.mocked(audioFeed.crossfadeTo).mockClear();
+		vi.mocked(audioFeed.stop).mockClear();
+		vi.mocked(audioFeed.pause).mockClear();
+		vi.mocked(audioFeed.resume).mockClear();
 		vi.mocked(audioApi.binaural).mockClear();
 		vi.mocked(audioApi.binaural).mockResolvedValue(new Blob(['audio']));
 		vi.mocked(evsApi.sessionStart).mockClear();
@@ -157,7 +161,7 @@ describe('session-controller', () => {
 	it('startSession calls audioApi.binaural and audioController.playWav', async () => {
 		await startSession(mockProtocol);
 		expect(audioApi.binaural).toHaveBeenCalled();
-		expect(audioController.playWav).toHaveBeenCalled();
+		expect(audioFeed.playBlob).toHaveBeenCalled();
 	});
 
 	it('startSession opens EVS tracking without blocking playback', async () => {
@@ -169,14 +173,14 @@ describe('session-controller', () => {
 	it('pauseSession stops audio + timer', async () => {
 		await startSession(mockProtocol);
 		pauseSession();
-		expect(audioController.pause).toHaveBeenCalled();
+		expect(audioFeed.pause).toHaveBeenCalled();
 		expect(session.playbackState).toBe('paused');
 	});
 
 	it('stopSession cleans up', async () => {
 		await startSession(mockProtocol);
 		await stopSession();
-		expect(audioController.stop).toHaveBeenCalled();
+		expect(audioFeed.stop).toHaveBeenCalled();
 		expect(session.playbackState).toBe('stopped');
 	});
 
@@ -193,25 +197,25 @@ describe('session-controller', () => {
 		await startSession(mockProtocol);
 		pauseSession();
 		resumeSession();
-		expect(audioController.resume).toHaveBeenCalled();
+		expect(audioFeed.resume).toHaveBeenCalled();
 		expect(session.playbackState).toBe('playing');
 	});
 
 	it('prefetches the next audio chunk before the first chunk reaches its swap boundary', async () => {
 		vi.useFakeTimers();
 		await startSession(mockProtocol);
-		vi.mocked(audioController.playWav).mockClear();
+		vi.mocked(audioFeed.playBlob).mockClear();
 
 		await vi.advanceTimersByTimeAsync(26_000);
 
 		expect(audioApi.binaural).toHaveBeenCalledTimes(2);
-		expect(audioController.playWav).toHaveBeenCalledTimes(0);
+		expect(audioFeed.playBlob).toHaveBeenCalledTimes(0);
 	});
 
 	it('refreshes chunk generation from live phase parameters', async () => {
 		vi.useFakeTimers();
 		await startSession(mockProtocol);
-		vi.mocked(audioController.playWav).mockClear();
+		vi.mocked(audioFeed.playBlob).mockClear();
 
 		const entrainmentHandler = wsHandlers[0];
 		entrainmentHandler({
@@ -240,7 +244,7 @@ describe('session-controller', () => {
 				bit_depth: 16
 			})
 		);
-		expect(audioController.playWav).toHaveBeenCalledTimes(0);
+		expect(audioFeed.playBlob).toHaveBeenCalledTimes(0);
 	});
 
 	it('resumeSession keeps telemetry snapshots flowing', async () => {
