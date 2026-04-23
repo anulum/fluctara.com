@@ -10,13 +10,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const setVolume = vi.fn();
 const playWav = vi.fn().mockResolvedValue(undefined);
+const crossfadeTo = vi.fn().mockResolvedValue(undefined);
+const resume = vi.fn();
 const stop = vi.fn();
 const pause = vi.fn();
+let volume = 0.8;
 
 vi.mock('$lib/audio/controller', () => ({
 	audioController: {
+		get volume() { return volume; },
 		setVolume,
 		playWav,
+		crossfadeTo,
+		resume,
 		stop,
 		pause
 	}
@@ -24,10 +30,16 @@ vi.mock('$lib/audio/controller', () => ({
 
 beforeEach(() => {
 	vi.resetModules();
+	volume = 0.8;
 	setVolume.mockReset();
 	playWav.mockClear();
+	crossfadeTo.mockClear();
+	resume.mockClear();
 	stop.mockReset();
 	pause.mockReset();
+	setVolume.mockImplementation((next: number) => {
+		volume = next;
+	});
 });
 
 async function loadModule() {
@@ -58,5 +70,26 @@ describe('audioFeed', () => {
 		expect(pause).toHaveBeenCalledTimes(1);
 		expect(stop).toHaveBeenCalledTimes(1);
 		expect(audioFeed.playing).toBe(false);
+	});
+
+	it('supports crossfade and resume through the shared controller', async () => {
+		const { audioFeed } = await loadModule();
+		const blob = new Blob(['next'], { type: 'audio/wav' });
+
+		await audioFeed.crossfadeTo(blob, 0.4, 'session chunk');
+		audioFeed.resume(blob);
+
+		expect(crossfadeTo).toHaveBeenCalledWith(blob, 0.4);
+		expect(resume).toHaveBeenCalledWith(blob);
+		expect(audioFeed.currentLabel).toBe('session chunk');
+		expect(audioFeed.playing).toBe(true);
+	});
+
+	it('exposes the current controller volume', async () => {
+		const { audioFeed } = await loadModule();
+
+		expect(audioFeed.volume).toBe(0.8);
+		audioFeed.setVolume(0.5);
+		expect(audioFeed.volume).toBe(0.5);
 	});
 });
