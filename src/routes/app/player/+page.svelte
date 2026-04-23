@@ -14,6 +14,7 @@
 	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { voiceCommandApi, orchestratorApi, sessionsApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
@@ -143,7 +144,7 @@
 		vol = parseFloat((e.target as HTMLInputElement).value);
 		sessionAudio.setVolume(vol);
 		if (!sessionAudio.playing) {
-			audioController.setVolume(vol);
+			audioFeed.setVolume(vol);
 		}
 	}
 
