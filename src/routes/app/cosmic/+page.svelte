@@ -10,8 +10,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { cosmicApi, entrainmentApi } from '$lib/api/endpoints';
-	import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
+import { cosmicApi, entrainmentApi } from '$lib/api/endpoints';
+import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -87,6 +88,7 @@ import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
 		if (!positions) { addToast('Load positions first', 'info'); return; }
 		computing = 'entrainment';
 		try {
+			devicesRuntime.captureCurrentSnapshot();
 			if (sessionRuntime.isActive) {
 				addToast('An entrainment session is already active — opening Player', 'info');
 				await goto('/app/player');
