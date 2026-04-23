@@ -12,6 +12,7 @@
 	import type { Session } from '$lib/types/api';
 	import { biometricsApi, sessionsApi } from '$lib/api/endpoints';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -289,6 +290,7 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
 		void (async () => {
 			const rr = Math.max(300, Math.round(60000 / Math.max(devicesRuntime.heartRate ?? 72, 30)));
@@ -296,11 +298,11 @@
 				biometricsApi.addHrv(rr),
 				biometricsApi.analyzeHrv(),
 				sessionsApi.list(50),
-				devicesRuntime.bootstrap(),
+				attachDevicesLiveStream().then((release) => {
+					releaseStream = release;
+				}),
 			]);
 			if (!mounted) return;
-			devicesRuntime.connectStream();
-			attachedStream = true;
 
 			if (results[0].status === 'fulfilled') {
 				const value = results[0].value as Record<string, unknown>;
@@ -319,10 +321,8 @@
 
 		return () => {
 			mounted = false;
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
 		};
 	});
 </script>

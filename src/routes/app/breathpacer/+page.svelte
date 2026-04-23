@@ -16,6 +16,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
+	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { breath } from '$lib/ccw/runtime/breath/breath-runtime.svelte';
 	import {
 		BUILT_IN_BREATH_PATTERNS,
@@ -341,20 +342,20 @@
 
 	onMount(() => {
 		let mounted = true;
+		let releaseStream: (() => void) | null = null;
 
-		void devicesRuntime.bootstrap().then(() => {
+		void attachDevicesLiveStream().then((release) => {
+			releaseStream = release;
 			if (!mounted) return;
 			syncFromDevices();
-			devicesRuntime.connectStream();
 			attachedStream = true;
 		});
 		void loadPage();
 		return () => {
 			mounted = false;
-			if (attachedStream) {
-				devicesRuntime.disconnectStream();
-				attachedStream = false;
-			}
+			releaseStream?.();
+			releaseStream = null;
+			attachedStream = false;
 		};
 	});
 
