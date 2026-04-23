@@ -11,7 +11,7 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { voiceaiApi, advancedAiApi } from '$lib/api/endpoints';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { voiceForecastFamilyLinks, voiceSupportFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -79,7 +79,7 @@
 				mood: soundscapeMoodFor(type),
 				evolution_rate: 0.5
 			});
-			await audioController.playWav(blob);
+			await audioFeed.playBlob(blob, `voice soundscape: ${type}`);
 			addToast(`${type} soundscape playing`, 'success');
 		} catch { addToast('Soundscape generation failed', 'error'); }
 		generatingSoundscape = false;

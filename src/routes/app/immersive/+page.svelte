@@ -9,7 +9,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
-	import { audioController } from '$lib/audio/controller';
+	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { multichannelAudio } from '$lib/audio/multichannel-engine';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
@@ -59,6 +59,7 @@
 	});
 
 	onDestroy(() => {
+		audioFeed.stop();
 		multichannelAudio.stopAll();
 	});
 
@@ -93,7 +94,7 @@
 				noise_color: selectedNoise,
 				volume: 0.6
 			});
-			await audioController.playWav(blob);
+			await audioFeed.playBlob(blob, `immersive noise: ${selectedNoise}`);
 			addToast(`${selectedNoise} noise playing`, 'success');
 		} catch { addToast('Generation failed', 'error'); }
 		generating = false;
