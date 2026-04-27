@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { vibranaApi } from '$lib/api/endpoints';
-	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+	import { playSharedAudioBlob } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -54,7 +54,7 @@
 		generatingAudio = true;
 		try {
 			const blob = await vibranaApi.audio(10);
-			await audioFeed.playBlob(blob, 'vibrana resonance');
+			await playSharedAudioBlob(blob, 'vibrana resonance');
 			addToast('Resonance wave active', 'success');
 		} catch {
 			addToast('Audio generation failed', 'error');

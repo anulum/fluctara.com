@@ -10,7 +10,7 @@
 	import { onMount } from 'svelte';
 	import { audioApi } from '$lib/api/endpoints';
 	import { atlasApi } from '$lib/api/endpoints';
-	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+	import { playSharedAudioBlob } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -95,7 +95,7 @@
 			const beat = Number(point.beat_hz ?? selectedAudio.beat_hz ?? 8);
 			const duration = Number(point.duration_s ?? selectedAudio.duration_s ?? 12);
 			const blob = await audioApi.binaural({ carrier_hz: carrier, beat_hz: beat, duration_s: duration });
-			await audioFeed.playBlob(blob, `atlas point: ${String(point.point_id ?? point.name ?? 'point')}`);
+			await playSharedAudioBlob(blob, `atlas point: ${String(point.point_id ?? point.name ?? 'point')}`);
 			addToast(`Playing ${carrier} Hz / ${beat} Hz point frequency`, 'success');
 		} catch {
 			addToast('Unable to play point frequency', 'error');
