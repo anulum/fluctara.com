@@ -21,6 +21,7 @@
 		LibraryItem,
 		SortField
 	} from '$lib/ccw/runtime/library-filter/types';
+	import { favoritesFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let protocols = $state<Protocol[]>([]);
 	let loading = $state(true);
@@ -73,13 +74,15 @@
 			<h1>Favorite protocols</h1>
 			<p class="lede">This is a persistent launcher list for the sessions and presets you keep returning to.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/protocols"><Button variant="primary">Protocols</Button></a>
-				<a href="/app/player"><Button variant="secondary">Player</Button></a>
-				<a href="/app/presets"><Button variant="ghost">Presets</Button></a>
-				<a href="/app/protocolgen"><Button variant="ghost">Protocol Gen</Button></a>
-				<a href="/app/ai"><Button variant="ghost">AI Coach</Button></a>
-				<a href="/app/marketplace-browse"><Button variant="ghost">Marketplace</Button></a>
-				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>
+				{#each favoritesFamilyLinks as surface}
+					<a href={surface.href}>
+						<Button
+							variant={surface.href === '/app/protocols' ? 'primary' : surface.href === '/app/player' ? 'secondary' : 'ghost'}
+						>
+							{surface.label}
+						</Button>
+					</a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">

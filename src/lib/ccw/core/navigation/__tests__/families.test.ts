@@ -18,6 +18,7 @@ import {
 	intelligenceWorkflowFamilyLinks,
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
+	favoritesFamilyLinks,
 	platformFamilyLinks,
 	developerFamilyLinks,
 	developerPortalFamilyLinks,
@@ -387,6 +388,20 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
 				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
 				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' })
+			])
+		);
+	});
+
+	it('keeps favorites launcher surfaces grouped', () => {
+		expect(favoritesFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/player', label: 'Player' }),
+				expect.objectContaining({ href: '/app/presets', label: 'Presets' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Gen' }),
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' })
 			])
 		);
 	});
