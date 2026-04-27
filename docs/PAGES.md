@@ -1,10 +1,15 @@
-# fluctara.com — Page Reference
+# fluctara.com — Legacy Page Reference
 
-Complete reference for every route in the SvelteKit application.
+Historical reference for selected SvelteKit routes and shared UI components.
+This document is intentionally not a complete route inventory.
 
-**Parity note:** this page list is not the canonical parity tracker. Use
+**Parity note:** route coverage changes faster than this public reference. Use
 [`docs/internal/FRONTEND_PARITY_MASTER_PLAN_2026-04-21.md`](./internal/FRONTEND_PARITY_MASTER_PLAN_2026-04-21.md)
-for the live audit and todo list.
+for the live audit, route-surface status, and remaining parity work.
+
+**Current coverage status:** the app has more authenticated route surfaces than
+the route details below describe. Treat the sections in this file as selected
+implementation notes, not as a launch checklist or completeness claim.
 
 ---
 
@@ -26,7 +31,16 @@ Email + password + display name form. On success, stores session and redirects t
 
 ## Authenticated Pages (`/app/*`)
 
-All protected by auth guard. SPA mode (no SSR). Wrapped in `AppShell` (sidebar + header + toast container).
+All protected by auth guard. SPA mode (no SSR). Wrapped in `AppShell`
+(sidebar + header + toast container).
+
+The route notes below cover the older documented subset. The parity tracker is
+the source of truth for newer surfaces such as alerts, audio lab, AV studio,
+brain health, cloud, coherence, developer tools, docs, enterprise, favorites,
+hardware, messages, mobile/PWA, monitor, multiperson, natural language,
+notifications, privacy, profile transfer, recovery, research collaboration,
+smart optimization, studies, sync, tenant operations, voice commands, and
+workflows.
 
 ### `/app` — Dashboard
 
@@ -340,7 +354,9 @@ Data enriched from `membershipApi.tiers()` + `limits()`.
 
 ## Navigation
 
-Sidebar organised into 8 tier-gated groups (52 links total):
+Sidebar organization is maintained in the application navigation model. The
+older grouping below is retained as a historical snapshot and should not be
+used as the current link count.
 
 | Group | Tier | Links |
 |-------|------|-------|
