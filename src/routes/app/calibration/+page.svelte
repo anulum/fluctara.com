@@ -19,6 +19,7 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	type CalibrationStep = 'intro' | 'measuring' | 'done' | 'error';
 
@@ -94,16 +95,16 @@
 				measure your entrainment response.
 			</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/hardware"><Button variant="primary" size="sm">Hardware</Button></a>
-				<a href="/app/biometrics"><Button variant="secondary" size="sm">Biometrics</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-				<a href="/app/monitor"><Button variant="ghost" size="sm">Monitor</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop Dashboard</Button></a>
-				<a href="/app/devices"><Button variant="ghost" size="sm">Devices</Button></a>
-				<a href="/app/clinical"><Button variant="ghost" size="sm">Clinical</Button></a>
-				<a href="/app/alerts"><Button variant="ghost" size="sm">Alerts</Button></a>
-				<a href="/app/cgm"><Button variant="ghost" size="sm">CGM</Button></a>
-				<a href="/app/biofeedback"><Button variant="ghost" size="sm">Biofeedback</Button></a>
+				{#each monitoringFamilyLinks as surface}
+					<a href={surface.href}>
+						<Button
+							variant={surface.href === '/app/calibration' ? 'primary' : surface.href === '/app/hardware' || surface.href === '/app/biometrics' ? 'secondary' : 'ghost'}
+							size="sm"
+						>
+							{surface.label}
+						</Button>
+					</a>
+				{/each}
 			</div>
 
 			<div class="instructions">
