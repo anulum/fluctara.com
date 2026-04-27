@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Shared session-audio transport helper
 
-import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+import { stopSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 import type { SessionPlan } from '$lib/ccw/runtime/audio/types';
 
@@ -27,6 +27,6 @@ export function stopSessionAudioPlan(): void {
 }
 
 export function stopAllAudioTransport(): void {
-	audioFeed.stop();
+	stopSharedAudioPlayback();
 	sessionAudio.stop();
 }

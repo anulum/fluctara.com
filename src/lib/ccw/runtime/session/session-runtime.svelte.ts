@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Session Runtime Facade
 import { audioApi, evsApi } from '$lib/api/endpoints';
-import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+import { playSharedAudioBlob } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 import { pauseSession, resumeSession, startSession, stopSession } from '$lib/player/session-controller.svelte';
 import { session } from '$lib/stores/session.svelte';
 import type { Protocol, RecordingSample } from '$lib/types/api';
@@ -265,7 +265,7 @@ export const sessionRuntime = {
 				beat_hz: beatHz,
 				duration_s: GENERATIVE_AUDIO_DURATION_S
 			});
-			await audioFeed.playBlob(blob, `session plan: ${protocol.id}`);
+			await playSharedAudioBlob(blob, `session plan: ${protocol.id}`);
 			session.playbackState = 'playing';
 		} catch (error) {
 			void evsApi.sessionStop().catch(() => undefined);

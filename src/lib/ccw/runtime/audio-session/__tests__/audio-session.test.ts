@@ -7,13 +7,20 @@
 // Fluctara — Shared session-audio transport helper tests
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	pauseSessionAudioPlan,
+	resumeSessionAudioPlan,
+	startSessionAudioPlan,
+	stopAllAudioTransport,
+	stopSessionAudioPlan
+} from '../audio-session.svelte';
 
 const mocks = vi.hoisted(() => ({
 	startPlan: vi.fn().mockResolvedValue({ id: 'plan-1' }),
 	pause: vi.fn(),
 	resume: vi.fn(),
 	stop: vi.fn(),
-	audioStop: vi.fn()
+	stopSharedAudioPlayback: vi.fn()
 }));
 
 vi.mock('$lib/ccw/runtime/audio/audio-runtime.svelte', () => ({
@@ -25,24 +32,16 @@ vi.mock('$lib/ccw/runtime/audio/audio-runtime.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/ccw/runtime/audio-feed/audio-feed.svelte', () => ({
-	audioFeed: {
-		stop: mocks.audioStop
-	}
+vi.mock('$lib/ccw/runtime/audio-feed/audio-playback.svelte', () => ({
+	stopSharedAudioPlayback: mocks.stopSharedAudioPlayback
 }));
 
 beforeEach(() => {
 	vi.clearAllMocks();
 });
 
-async function loadHelper() {
-	return import('../audio-session.svelte');
-}
-
 describe('session-audio transport helper', () => {
 	it('forwards plan lifecycle verbs to the shared audio runtime', async () => {
-		const { startSessionAudioPlan, pauseSessionAudioPlan, resumeSessionAudioPlan, stopSessionAudioPlan } = await loadHelper();
-
 		await startSessionAudioPlan('alpha');
 		pauseSessionAudioPlan();
 		resumeSessionAudioPlan();
@@ -55,11 +54,9 @@ describe('session-audio transport helper', () => {
 	});
 
 	it('stops both audio playback channels', async () => {
-		const { stopAllAudioTransport } = await loadHelper();
-
 		stopAllAudioTransport();
 
-		expect(mocks.audioStop).toHaveBeenCalledTimes(1);
+		expect(mocks.stopSharedAudioPlayback).toHaveBeenCalledTimes(1);
 		expect(mocks.stop).toHaveBeenCalledTimes(1);
 	});
 });
