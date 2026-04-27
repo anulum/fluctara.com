@@ -12,6 +12,18 @@ export async function playSharedAudioBlob(blob: Blob, label: string): Promise<vo
 	await audioFeed.playBlob(blob, label);
 }
 
+export async function crossfadeSharedAudioBlob(blob: Blob, seconds: number, label: string): Promise<void> {
+	await audioFeed.crossfadeTo(blob, seconds, label);
+}
+
+export function pauseSharedAudioPlayback(): void {
+	audioFeed.pause();
+}
+
+export function resumeSharedAudioPlayback(blob: Blob): void {
+	audioFeed.resume(blob);
+}
+
 export function stopSharedAudioPlayback(): void {
 	audioFeed.stop();
 }
