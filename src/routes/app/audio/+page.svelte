@@ -432,15 +432,6 @@
 			</Card>
 		</section>
 
-		<section class="footer-links">
-			<a href="/app/atlas"><Button variant="secondary" size="sm">Atlas</Button></a>
-			<a href="/app/av-studio"><Button variant="secondary" size="sm">AV Studio</Button></a>
-			<a href="/app/immersive"><Button variant="secondary" size="sm">Immersive</Button></a>
-			<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-			<a href="/app/scpn"><Button variant="ghost" size="sm">SCPN</Button></a>
-			<a href="/app/vibrana"><Button variant="ghost" size="sm">VIBRANA</Button></a>
-			<a href="/app/player"><Button variant="ghost" size="sm">Player</Button></a>
-		</section>
 	{/if}
 </div>
 </TierGate>
@@ -460,7 +451,7 @@
 	h1 { font-size: clamp(2rem, 4vw, 2.5rem); margin: 0.15rem 0 0.35rem; }
 	h2 { font-size: 1.1rem; margin: 0; }
 	.lede, .muted, p, span { color: var(--text-muted); line-height: 1.5; }
-	.launcher-strip, .hero-actions, .footer-links { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+	.launcher-strip, .hero-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 	.hero-actions { justify-content: flex-end; }
 	.mode-grid {
 		display: grid;
