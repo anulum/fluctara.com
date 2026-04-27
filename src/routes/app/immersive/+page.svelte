@@ -9,7 +9,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { immersiveApi } from '$lib/api/endpoints';
-	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+	import { playSharedAudioBlob, stopSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import {
 		getMultichannelSourceCount,
 		startMultichannelBinauralBeat,
@@ -66,7 +66,7 @@
 	});
 
 	onDestroy(() => {
-		audioFeed.stop();
+		stopSharedAudioPlayback();
 		stopMultichannelAudioSession();
 	});
 
@@ -101,7 +101,7 @@
 				noise_color: selectedNoise,
 				volume: 0.6
 			});
-			await audioFeed.playBlob(blob, `immersive noise: ${selectedNoise}`);
+			await playSharedAudioBlob(blob, `immersive noise: ${selectedNoise}`);
 			addToast(`${selectedNoise} noise playing`, 'success');
 		} catch { addToast('Generation failed', 'error'); }
 		generating = false;
