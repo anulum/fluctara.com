@@ -16,6 +16,7 @@ import {
 	intelligenceFamilyLinks,
 	analyticsHubFamilyLinks,
 	intelligenceWorkflowFamilyLinks,
+	aiCoachFamilyLinks,
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
 	favoritesFamilyLinks,
@@ -334,6 +335,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/player', label: 'Player' }),
 				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
 				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps AI coach launcher surfaces grouped', () => {
+		expect(aiCoachFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/ai', label: 'AI Coach' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/presets', label: 'Presets' }),
+				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' }),
+				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
 				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
 			])
 		);

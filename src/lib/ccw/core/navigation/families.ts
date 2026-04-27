@@ -124,6 +124,20 @@ export const intelligenceWorkflowFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const aiCoachFamilyLinks: readonly FamilyLink[] = [
+	...intelligenceFamilyLinks,
+	{ href: '/app/protocolgen', label: 'Protocol Generator' },
+	{ href: '/app/presets', label: 'Presets' },
+	{ href: '/app/marketplace-browse', label: 'Marketplace' },
+	{ href: '/app/studies', label: 'Studies' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/reporting', label: 'Reporting' },
+	{ href: '/app/research', label: 'Research' },
+	{ href: '/app/community', label: 'Community' },
+	{ href: '/app/docs', label: 'Docs' }
+];
+
 export const voiceForecastFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/voice', label: 'Voice AI' },
 	{ href: '/app/voice-commands', label: 'Voice Commands' },
