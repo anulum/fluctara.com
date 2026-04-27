@@ -8,6 +8,13 @@
 import { WsChannel } from '$lib/api/ws';
 import { audioApi, evsApi, sessionsApi } from '$lib/api/endpoints';
 import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+import {
+	crossfadeSharedAudioBlob,
+	pauseSharedAudioPlayback,
+	playSharedAudioBlob,
+	resumeSharedAudioPlayback,
+	stopSharedAudioPlayback
+} from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 import { session } from '$lib/stores/session.svelte';
 import { settings } from '$lib/stores/settings.svelte';
 import { addToast } from '$lib/stores/toast.svelte';
@@ -121,9 +128,9 @@ async function playAudioChunk(chunk: { blob: Blob; params: AudioParams }) {
 	audioChunkStartedAt = session.elapsed;
 	queuedAudioChunk = null;
 	if (audioFeed.playing) {
-		await audioFeed.crossfadeTo(chunk.blob, AUDIO_CROSSFADE_S, `session chunk: ${session.protocol?.id ?? 'unknown'}`);
+		await crossfadeSharedAudioBlob(chunk.blob, AUDIO_CROSSFADE_S, `session chunk: ${session.protocol?.id ?? 'unknown'}`);
 	} else {
-		await audioFeed.playBlob(chunk.blob, `session chunk: ${session.protocol?.id ?? 'unknown'}`);
+		await playSharedAudioBlob(chunk.blob, `session chunk: ${session.protocol?.id ?? 'unknown'}`);
 	}
 }
 
@@ -251,14 +258,14 @@ export async function startSession(protocol: Protocol) {
 }
 
 export function pauseSession() {
-	audioFeed.pause();
+	pauseSharedAudioPlayback();
 	wsEntrainment?.send({ action: 'pause' });
 	session.playbackState = 'paused';
 	stopTicking();
 }
 
 export function resumeSession() {
-	if (audioBlob) audioFeed.resume(audioBlob);
+	if (audioBlob) resumeSharedAudioPlayback(audioBlob);
 	wsEntrainment?.send({ action: 'resume' });
 	session.playbackState = 'playing';
 	startTicking();
@@ -267,7 +274,7 @@ export function resumeSession() {
 
 export async function stopSession() {
 	stopTicking();
-	audioFeed.stop();
+	stopSharedAudioPlayback();
 	wsEntrainment?.send({ action: 'stop' });
 
 	if (session.protocol) {
