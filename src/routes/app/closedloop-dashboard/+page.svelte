@@ -32,6 +32,7 @@
 		AudioActionRecord
 	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+	import { pauseSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let status = $state<Record<string, unknown> | null>(null);
@@ -151,7 +152,7 @@
 	const audioAdapter: AudioActionAdapter = {
 		getVolume: () => audioFeed.volume,
 		setVolume: (v) => audioFeed.setVolume(v),
-		pause: () => audioFeed.pause(),
+		pause: () => pauseSharedAudioPlayback(),
 		requestScene: (label) => {
 			requestedScene = label;
 		}

@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { biometricsApi, closedLoopCompatApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+	import { pauseSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import { devicesRuntime } from '$lib/ccw/runtime/devices/devices-runtime.svelte';
 	import { attachDevicesLiveStream } from '$lib/ccw/runtime/devices/live-stream.svelte';
 	import { simulateRules } from '$lib/ccw/runtime/closed-loop/controller';
@@ -276,7 +277,7 @@
 	const audioAdapter: AudioActionAdapter = {
 		getVolume: () => audioFeed.volume,
 		setVolume: (v) => audioFeed.setVolume(v),
-		pause: () => audioFeed.pause(),
+		pause: () => pauseSharedAudioPlayback(),
 		requestScene: (label) => {
 			requestedScene = label;
 		}
