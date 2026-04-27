@@ -204,6 +204,16 @@ export const protocolActionFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biometrics', label: 'Biometrics' }
 ];
 
+export const favoritesFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/protocols', label: 'Protocols' },
+	{ href: '/app/player', label: 'Player' },
+	{ href: '/app/presets', label: 'Presets' },
+	{ href: '/app/protocolgen', label: 'Protocol Gen' },
+	{ href: '/app/ai', label: 'AI Coach' },
+	{ href: '/app/marketplace-browse', label: 'Marketplace' },
+	{ href: '/app/smart', label: 'Smart' }
+];
+
 export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/atlas', label: 'Body Atlas' },
 	{ href: '/app/cgp', label: 'Cosmogram' },
