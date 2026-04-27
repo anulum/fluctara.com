@@ -11,6 +11,7 @@
 	import { goto } from '$app/navigation';
 	import { audioApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
+	import { playSharedAudioBlob, stopSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import { audio as sessionAudio } from '$lib/ccw/runtime/audio/audio-runtime.svelte';
 	import {
 		pauseSessionAudioPlan,
@@ -139,12 +140,12 @@
 	}
 
 	async function stopAudio() {
-		audioFeed.stop();
+		stopSharedAudioPlayback();
 		addToast('Audio stopped', 'info');
 	}
 
 	async function playAudioBlob(blob: Blob, status: Record<string, unknown>) {
-		await audioFeed.playBlob(blob, `audio lab: ${modeLabel(mode)}`);
+		await playSharedAudioBlob(blob, `audio lab: ${modeLabel(mode)}`);
 		lastStatus = status;
 	}
 
