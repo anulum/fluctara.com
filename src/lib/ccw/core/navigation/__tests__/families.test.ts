@@ -36,6 +36,7 @@ import {
 	vibranaFamilyLinks,
 	docsHubLinks,
 	audioLabFamilyLinks,
+	playerLaunchFamilyLinks,
 	monitoringFamilyLinks,
 	cgmFamilyLinks,
 	biofeedbackFamilyLinks,
@@ -682,6 +683,20 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
 				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
 				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
+			])
+		);
+	});
+
+	it('keeps player launch surfaces grouped', () => {
+		expect(playerLaunchFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/cosmic', label: 'Cosmic' }),
+				expect.objectContaining({ href: '/app/cgp', label: 'CGP' }),
+				expect.objectContaining({ href: '/app/crossmodal', label: 'Cross-Modal' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' })
 			])
 		);
 	});
