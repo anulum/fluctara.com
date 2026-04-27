@@ -29,6 +29,7 @@
 	let adaptation = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let computing = $state('');
+	let readingsSource = $state<'live' | 'sample' | 'empty'>('empty');
 	function liveReadings(): Record<string, unknown>[] {
 		const glucose = devicesRuntime.glucose;
 		if (glucose == null) return [];
@@ -54,18 +55,12 @@
 					const live = liveReadings();
 					if (live.length > 0) {
 						readings = live;
+						readingsSource = 'live';
 						summary = null;
 						hourly = null;
 					}
 				}),
 			]);
-			if (!mounted) return;
-			if (readings.length === 0) {
-				const r = await cgmApi.demoReadings();
-				if (!mounted) return;
-				const d = r as unknown as Record<string, unknown>;
-				readings = (d.readings ?? []) as Record<string, unknown>[];
-			}
 			if (!mounted) return;
 			loading = false;
 		})();
@@ -129,6 +124,7 @@
 			const r = await cgmApi.demoReadings();
 			const d = r as unknown as Record<string, unknown>;
 			readings = (d.readings ?? []) as Record<string, unknown>[];
+			readingsSource = 'sample';
 			summary = null;
 			hourly = null;
 			addToast(`${readings.length} sample readings loaded`, 'success');
@@ -245,7 +241,7 @@
 		<!-- Readings count -->
 		<div class="readings-info">
 			<Badge variant={readings.length > 0 ? 'info' : 'warning'}>
-				{readings.length} readings loaded
+				{readings.length} readings loaded · {readingsSource}
 			</Badge>
 			<Button variant="ghost" size="sm" onclick={exportCsvLocal}>
 				{#snippet children()}Export CSV (local){/snippet}
@@ -253,6 +249,18 @@
 		</div>
 
 		<!-- Local statistics (no server round-trip) -->
+		{#if readings.length === 0}
+			<Card>
+				<div class="empty-panel">
+					<h3>No glucose readings loaded</h3>
+					<p>
+						Connect a glucose-capable device stream or load sample readings manually to
+						exercise the CGM statistics and export tools.
+					</p>
+				</div>
+			</Card>
+		{/if}
+
 		{#if localSummary.samples > 0}
 			<Card>
 				<div class="adapt-panel">
@@ -429,6 +437,8 @@
 	.adapt-rec { font-size: 0.8125rem; color: var(--accent-cyan); margin: 0.5rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--accent-cyan); }
 
 	.readings-info { margin-bottom: 1rem; }
+	.empty-panel { padding: 1.25rem; color: var(--text-secondary); }
+	.empty-panel p { margin: 0; font-size: 0.875rem; }
 
 	.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
 	.stat-card { padding: 1rem; text-align: center; }
