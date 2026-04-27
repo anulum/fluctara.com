@@ -28,6 +28,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
 	import { selectLivePlayerTelemetry } from '$lib/ccw/runtime/player/live-telemetry';
+	import { playerLaunchFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let pbState = $derived(sessionRuntime.playbackState);
 	let loadingStart = $state(0);
@@ -434,13 +435,16 @@
 
 <div class="player-page">
 	<div class="launcher-strip">
-		<a href="/app/audio"><Button variant="secondary" size="sm">Audio Lab</Button></a>
-		<a href="/app/protocols"><Button variant="secondary" size="sm">Protocols</Button></a>
-		<a href="/app/cosmic"><Button variant="ghost" size="sm">Cosmic</Button></a>
-		<a href="/app/cgp"><Button variant="ghost" size="sm">CGP</Button></a>
-		<a href="/app/crossmodal"><Button variant="ghost" size="sm">Cross-Modal</Button></a>
-		<a href="/app/cymatics"><Button variant="ghost" size="sm">Cymatics</Button></a>
-		<a href="/app/av-studio"><Button variant="ghost" size="sm">AV Studio</Button></a>
+		{#each playerLaunchFamilyLinks as surface}
+			<a href={surface.href}>
+				<Button
+					variant={surface.href === '/app/audio' || surface.href === '/app/protocols' ? 'secondary' : 'ghost'}
+					size="sm"
+				>
+					{surface.label}
+				</Button>
+			</a>
+		{/each}
 	</div>
 
 	{#if pbState === 'idle' && replayData}
