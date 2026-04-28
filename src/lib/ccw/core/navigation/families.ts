@@ -725,6 +725,10 @@ export const closedLoopActionLinks: readonly FamilyLink[] = [
 	{ href: '/app/brain-health', label: 'Brain Health' }
 ];
 
+export const closedLoopMonitoringPrimaryHref = '/app/closedloop-dashboard';
+
+export const closedLoopActionPrimaryHref = '/app/workflows';
+
 export const hardwareFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/clinical', label: 'Clinical' },
 	{ href: '/app/devices', label: 'Devices' },
