@@ -755,6 +755,8 @@ export const cgmFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/therapy', label: 'Therapy' }
 ];
 
+export const cgmPrimaryHref = '/app/cgm';
+
 export const biofeedbackFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks,
 	{ href: '/app/breathpacer', label: 'Breath Pacer' },

@@ -67,6 +67,7 @@ import {
 	closedLoopMonitoringPrimaryHref,
 	hardwareFamilyLinks,
 	cgmFamilyLinks,
+	cgmPrimaryHref,
 	biofeedbackFamilyLinks,
 	brainHealthFamilyLinks,
 	brainHealthPrimaryHrefs,
@@ -247,6 +248,7 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' })
 			])
 		);
+		expect(cgmPrimaryHref).toBe('/app/cgm');
 	});
 
 	it('keeps biofeedback surfaces grouped', () => {

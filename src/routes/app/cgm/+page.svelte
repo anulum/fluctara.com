@@ -23,6 +23,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
 		cgmFamilyLinks,
+		cgmPrimaryHref,
 		familyLinkVariant
 	} from '$lib/ccw/core/navigation/families';
 
@@ -194,7 +195,7 @@
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each cgmFamilyLinks as surface}
 					<a href={surface.href}>
-						<Button variant={familyLinkVariant(surface.href, '/app/cgm', 'primary')} size="sm">{surface.label}</Button>
+						<Button variant={familyLinkVariant(surface.href, cgmPrimaryHref, 'primary')} size="sm">{surface.label}</Button>
 					</a>
 				{/each}
 			</div>
