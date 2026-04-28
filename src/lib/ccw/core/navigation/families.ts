@@ -642,6 +642,11 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
 ];
 
+export const closedLoopActionLinks: readonly FamilyLink[] = [
+	{ href: '/app/workflows', label: 'Workflows' },
+	{ href: '/app/brain-health', label: 'Brain Health' }
+];
+
 export const hardwareFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/clinical', label: 'Clinical' },
 	{ href: '/app/devices', label: 'Devices' },

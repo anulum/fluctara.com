@@ -50,6 +50,7 @@ import {
 	scpnFamilyLinks,
 	playerLaunchFamilyLinks,
 	monitoringFamilyLinks,
+	closedLoopActionLinks,
 	hardwareFamilyLinks,
 	cgmFamilyLinks,
 	biofeedbackFamilyLinks,
@@ -909,6 +910,12 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
 				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
 				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
+			])
+		);
+		expect(closedLoopActionLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/workflows', label: 'Workflows' }),
+				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' })
 			])
 		);
 	});

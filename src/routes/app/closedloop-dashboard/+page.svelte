@@ -33,7 +33,14 @@
 	} from '$lib/ccw/runtime/closed-loop-audio-bridge/types';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { pauseSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
-	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		closedLoopActionLinks,
+		monitoringFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
+
+	function actionVariant(href: string): 'secondary' | 'ghost' {
+		return href === '/app/workflows' ? 'secondary' : 'ghost';
+	}
 
 	let status = $state<Record<string, unknown> | null>(null);
 	let startResult = $state<Record<string, unknown> | null>(null);
@@ -251,8 +258,9 @@
 				{#each monitoringFamilyLinks as surface}
 					<a href={surface.href}><Button variant={surface.href === '/app/closedloop-dashboard' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
 				{/each}
-				<a href="/app/workflows"><Button variant="secondary" size="sm">Workflows</Button></a>
-				<a href="/app/brain-health"><Button variant="ghost" size="sm">Brain Health</Button></a>
+				{#each closedLoopActionLinks as action}
+					<a href={action.href}><Button variant={actionVariant(action.href)} size="sm">{action.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="header-actions">
