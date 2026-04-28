@@ -60,6 +60,7 @@ export const productShortcuts: ProductShortcut[] = [
 	{ label: 'CGM', href: '/app/cgm', labelHint: 'Glucose', description: 'Glucose readings and trend adaptation', icon: '◈', group: 'Biometrics' },
 	{ label: 'Calibration', href: '/app/calibration', labelHint: 'Calibration', description: 'Baseline calibration and setup', icon: '⌘', group: 'Devices' },
 	{ label: 'Cross-Modal', href: '/app/crossmodal', labelHint: 'Cross-Modal', description: 'Phase-locked audio, visual, and haptic sync', icon: '◈', group: 'Sessions' },
+	{ label: 'Theta-Gamma', href: '/app/theta-gamma', labelHint: 'Coupling', description: 'Theta-gamma coupling protocols and session state', icon: 'θ', group: 'Sessions' },
 	{ label: 'Multiperson Session', href: '/app/multiperson', labelHint: 'Multiperson', description: 'Shared room and collective coherence', icon: '⇄', group: 'Collaboration' },
 	{ label: 'Federated', href: '/app/federated', labelHint: 'Federated', description: 'Privacy-preserving protocol evolution', icon: '⌁', group: 'Platform' },
 	{ label: 'Docs', href: '/app/docs', labelHint: 'Docs', description: 'Workspace and module navigation guide', icon: '📘', group: 'Platform' },

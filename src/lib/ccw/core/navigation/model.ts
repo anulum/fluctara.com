@@ -89,6 +89,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/vibrana', label: 'Vibrana', icon: '♒', description: 'Vibrana geometry and resonance', mode: 'advanced' },
 	{ href: '/app/cymatics', label: 'Cymatics', icon: '✷', description: 'Wave field visualisation', mode: 'advanced' },
 	{ href: '/app/crossmodal', label: 'Cross-Modal', icon: '⊛', description: 'Cross-modal entrainment mapping', mode: 'advanced' },
+	{ href: '/app/theta-gamma', label: 'Theta-Gamma', icon: 'θ', description: 'Theta-gamma coupling visualisation', mode: 'advanced' },
 	{ href: '/app/cgp', label: 'Cosmogram', icon: '☍', description: 'Cosmogram and transit analysis', mode: 'advanced' },
 	{ href: '/app/somatic', label: 'Somatic', icon: '✳', description: 'Somatic resonance surface', mode: 'advanced' },
 	{ href: '/app/protocolgen', label: 'Protocol Generator', icon: '✎', description: 'Generate and refine protocols', mode: 'advanced' },
