@@ -38,6 +38,7 @@ import {
 	sessionOrchestrationFamilyLinks,
 	vibranaFamilyLinks,
 	xrFamilyLinks,
+	docsLauncherLinks,
 	docsHubLinks,
 	audioLabFamilyLinks,
 	avStudioFamilyLinks,
@@ -726,6 +727,26 @@ describe('family navigation links', () => {
 	});
 
 	it('keeps docs hub surfaces grouped', () => {
+		expect(docsLauncherLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer' }),
+				expect.objectContaining({ href: '/app/gamification', label: 'Gamification' }),
+				expect.objectContaining({ href: '/app/mobile-pwa', label: 'Mobile App' }),
+				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/voice-commands', label: 'Voice Commands' }),
+				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
+			])
+		);
 		expect(docsHubLinks).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),

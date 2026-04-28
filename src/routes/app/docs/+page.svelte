@@ -11,11 +11,13 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { docsHubLinks } from '$lib/ccw/core/navigation/families';
+	import { docsHubLinks, docsLauncherLinks } from '$lib/ccw/core/navigation/families';
 	import { workspaceModes } from '$lib/ccw/core/navigation/model';
 	import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 	import { searchItems } from '$lib/ccw/runtime/library-filter/filter';
 	import type { LibraryItem } from '$lib/ccw/runtime/library-filter/types';
+
+	type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
 	let searchQuery = $state('');
 
@@ -57,6 +59,12 @@
 			.slice(0, 20)
 			.map((s) => s.item as UnifiedEntry);
 	});
+
+	function launcherVariant(href: string): ButtonVariant {
+		if (href === '/app/smart') return 'primary';
+		if (href === '/app/protocols') return 'secondary';
+		return 'ghost';
+	}
 </script>
 
 <svelte:head>
@@ -73,22 +81,9 @@
 				old top-level tabs resolve to real routes rather than dead labels.
 			</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/smart"><Button variant="primary">Smart</Button></a>
-				<a href="/app/protocols"><Button variant="secondary">Protocols</Button></a>
-				<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>
-				<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
-				<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
-				<a href="/app/hardware"><Button variant="ghost">Hardware</Button></a>
-				<a href="/app/developer"><Button variant="ghost">Developer</Button></a>
-				<a href="/app/gamification"><Button variant="ghost">Gamification</Button></a>
-				<a href="/app/mobile-pwa"><Button variant="ghost">Mobile App</Button></a>
-				<a href="/app/privacy"><Button variant="ghost">Privacy</Button></a>
-				<a href="/app/profile-transfer"><Button variant="ghost">Profile Transfer</Button></a>
-				<a href="/app/voice-commands"><Button variant="ghost">Voice Commands</Button></a>
-				<a href="/app/natural-language"><Button variant="ghost">Natural Language</Button></a>
-				<a href="/app/atlas"><Button variant="ghost">Body Atlas</Button></a>
-				<a href="/app/clinical"><Button variant="ghost">Clinical</Button></a>
-				<a href="/app/somatic"><Button variant="ghost">Somatic</Button></a>
+				{#each docsLauncherLinks as link}
+					<a href={link.href}><Button variant={launcherVariant(link.href)}>{link.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
