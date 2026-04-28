@@ -59,6 +59,7 @@ import {
 	scpnFamilyLinks,
 	playerLaunchFamilyLinks,
 	monitoringFamilyLinks,
+	biometricsMonitoringPrimaryHref,
 	deviceHubFamilyLinks,
 	closedLoopActionLinks,
 	closedLoopActionPrimaryHref,
@@ -998,6 +999,7 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
 			])
 		);
+		expect(biometricsMonitoringPrimaryHref).toBe('/app/biometrics');
 		expect(deviceHubFamilyLinks).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),

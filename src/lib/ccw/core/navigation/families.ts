@@ -715,6 +715,8 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
 ];
 
+export const biometricsMonitoringPrimaryHref = '/app/biometrics';
+
 export const deviceHubFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks,
 	{ href: '/app/smart', label: 'Smart' }
