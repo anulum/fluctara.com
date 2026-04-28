@@ -11,11 +11,14 @@
 	import { onMount, onDestroy } from 'svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import { scpnApi } from '$lib/api/endpoints';
-        import { addToast } from '$lib/stores/toast.svelte';
+	import { addToast } from '$lib/stores/toast.svelte';
 	import type { SCPNState, SCPNAudioMapping } from '$lib/types/api';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { scpnFamilyLinks } from '$lib/ccw/core/navigation/families';
+
+	type ButtonVariant = 'secondary' | 'ghost';
 
 	let scpnState = $state<SCPNState | null>(null);
 	let audioMap = $state<SCPNAudioMapping | null>(null);
@@ -159,6 +162,10 @@
 		syncing = false;
 	}
 
+	function launcherVariant(href: string): ButtonVariant {
+		return href === '/app/ssgf' ? 'secondary' : 'ghost';
+	}
+
 	onMount(initialize);
 	onDestroy(stopRunning);
 </script>
@@ -172,11 +179,9 @@
 	<h2>SCPN Phase Explorer</h2>
 	<p class="subtitle">16-layer coupled oscillator network — real-time phase dynamics</p>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
-		<a href="/app/ssgf"><Button variant="secondary" size="sm">SSGF</Button></a>
-		<a href="/app/biometrics"><Button variant="ghost" size="sm">Biometrics</Button></a>
-		<a href="/app/evs-dashboard"><Button variant="ghost" size="sm">EVS Dashboard</Button></a>
-		<a href="/app/calibration"><Button variant="ghost" size="sm">Calibration</Button></a>
-		<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+		{#each scpnFamilyLinks as link}
+			<a href={link.href}><Button variant={launcherVariant(link.href)} size="sm">{link.label}</Button></a>
+		{/each}
 	</div>
 
 	{#if error}

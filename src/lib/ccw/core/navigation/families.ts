@@ -529,6 +529,28 @@ export const avStudioFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/scpn', label: 'SCPN' }
 ];
 
+export const ssgfFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/scpn', label: 'SCPN' },
+	{ href: '/app/player', label: 'Player' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/vibrana', label: 'VIBRANA' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/developer', label: 'Developer' },
+	{ href: '/app/docs', label: 'Docs' },
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/calibration', label: 'Calibration' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }
+];
+
+export const scpnFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/ssgf', label: 'SSGF' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+	{ href: '/app/calibration', label: 'Calibration' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }
+];
+
 export const playerLaunchFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/audio', label: 'Audio Lab' },
 	{ href: '/app/protocols', label: 'Protocols' },
