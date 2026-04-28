@@ -16,6 +16,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		evsMonitoringPrimaryHref,
 		familyLinkVariant,
 		monitoringFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
@@ -531,7 +532,7 @@
 			<p class="subtitle">Entrainment Verification Scoring — proof-of-entrainment spectral analysis</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each monitoringFamilyLinks as surface}
-					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/evs-dashboard')} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, evsMonitoringPrimaryHref)} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>
