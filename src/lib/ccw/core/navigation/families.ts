@@ -332,6 +332,14 @@ export const experienceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/scpn', label: 'SCPN' }
 ];
 
+export const xrFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/vibrana', label: 'VIBRANA' },
+	...experienceFamilyLinks,
+	{ href: '/app/developer', label: 'Developer' },
+	{ href: '/app/docs', label: 'Docs' },
+	{ href: '/app/gamification', label: 'Gamification' }
+];
+
 export const notificationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/alerts', label: 'Alerts' },

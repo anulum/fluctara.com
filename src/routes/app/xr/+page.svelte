@@ -16,7 +16,9 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { xrFamilyLinks } from '$lib/ccw/core/navigation/families';
+
+	type ButtonVariant = 'secondary' | 'ghost';
 
 	let environments = $state<Record<string, unknown>[]>([]);
 	let visualisations = $state<Record<string, unknown>[]>([]);
@@ -24,7 +26,7 @@
 	let rooms = $state<Record<string, unknown>[]>([]);
 	let xrNodes = $state<any[]>([]);
 	let loading = $state(true);
-	const relatedStations = experienceFamilyLinks;
+	const relatedStations = xrFamilyLinks;
 
 	onMount(async () => {
 		await Promise.allSettled([
@@ -55,6 +57,10 @@
 			addToast('Failed to join', 'error');
 		}
 	}
+
+	function launcherVariant(href: string): ButtonVariant {
+		return href === '/app/vibrana' ? 'secondary' : 'ghost';
+	}
 </script>
 
 <svelte:head><title>WebXR — Fluctara</title></svelte:head>
@@ -64,13 +70,9 @@
 	<h2>WebXR</h2>
 	<p class="subtitle">Immersive VR entrainment environments with spatial audio</p>
 		<div class="top-actions">
-			<a href="/app/vibrana"><Button variant="secondary" size="sm">VIBRANA</Button></a>
 			{#each relatedStations as station}
-				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				<a href={station.href}><Button variant={launcherVariant(station.href)} size="sm">{station.label}</Button></a>
 			{/each}
-			<a href="/app/developer"><Button variant="ghost" size="sm">Developer</Button></a>
-			<a href="/app/docs"><Button variant="ghost" size="sm">Docs</Button></a>
-			<a href="/app/gamification"><Button variant="ghost" size="sm">Gamification</Button></a>
 		</div>
 
 	{#if loading}
