@@ -17,7 +17,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { engagementFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { gamificationFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	let progress = $state<Record<string, unknown> | null>(null);
 	let achievements = $state<Record<string, unknown>[]>([]);
@@ -28,7 +28,7 @@
 	let loading = $state(true);
 	let checking = $state(false);
 	let leaderboardType = $state<'global' | 'friends'>('global');
-	const relatedStations = engagementFamilyLinks;
+	const relatedStations = gamificationFamilyLinks;
 
 	onMount(async () => {
 		const userId = auth.user?.id;
@@ -105,9 +105,6 @@
 				{#each relatedStations as station}
 					<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 				{/each}
-				<a href="/app/clinical"><Button variant="ghost" size="sm">Clinical</Button></a>
-				<a href="/app/atlas"><Button variant="ghost" size="sm">Body Atlas</Button></a>
-				<a href="/app/xr"><Button variant="ghost" size="sm">WebXR</Button></a>
 			</div>
 		</div>
 		<Button variant="primary" size="sm" onclick={checkAchievements} loading={checking}>Check Achievements</Button>

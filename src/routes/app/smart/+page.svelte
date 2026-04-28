@@ -13,10 +13,13 @@
 	import { intelligenceApi, advancedAiApi } from '$lib/api/endpoints';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-import Input from '$lib/components/ui/Input.svelte';
-import Spinner from '$lib/components/ui/Spinner.svelte';
-import { addToast } from '$lib/stores/toast.svelte';
-import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import Input from '$lib/components/ui/Input.svelte';
+	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { addToast } from '$lib/stores/toast.svelte';
+	import {
+		intelligenceWorkflowFamilyLinks,
+		smartActionFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	let recommendations = $state<Record<string, unknown>[]>([]);
 	let patterns = $state<Record<string, unknown> | null>(null);
@@ -72,13 +75,9 @@ import { intelligenceWorkflowFamilyLinks } from '$lib/ccw/core/navigation/famili
 			</div>
 		</div>
 		<div class="hero-actions">
-			<a href="/app/protocols"><Button variant="ghost">Protocols</Button></a>
-			<a href="/app/protocolgen"><Button variant="ghost">Protocol Generator</Button></a>
-			<a href="/app/therapy"><Button variant="ghost">Therapy</Button></a>
-			<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
-			<a href="/app/cgm"><Button variant="ghost">CGM</Button></a>
-			<a href="/app/personalization"><Button variant="ghost">Personalisation</Button></a>
-			<a href="/app/analytics"><Button variant="ghost">Analytics</Button></a>
+			{#each smartActionFamilyLinks as station}
+				<a href={station.href}><Button variant="ghost">{station.label}</Button></a>
+			{/each}
 		</div>
 	</section>
 

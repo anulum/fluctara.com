@@ -124,6 +124,16 @@ export const intelligenceWorkflowFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const smartActionFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/protocols', label: 'Protocols' },
+	{ href: '/app/protocolgen', label: 'Protocol Generator' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/cgm', label: 'CGM' },
+	{ href: '/app/personalization', label: 'Personalisation' },
+	{ href: '/app/analytics', label: 'Analytics' }
+];
+
 export const aiCoachFamilyLinks: readonly FamilyLink[] = [
 	...intelligenceFamilyLinks,
 	{ href: '/app/protocolgen', label: 'Protocol Generator' },
@@ -476,6 +486,13 @@ export const engagementFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/community', label: 'Community' },
 	{ href: '/app/research-collab', label: 'Research Collab' },
 	{ href: '/app/sessions', label: 'Sessions' }
+];
+
+export const gamificationFamilyLinks: readonly FamilyLink[] = [
+	...engagementFamilyLinks,
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/xr', label: 'WebXR' }
 ];
 
 export const vibranaFamilyLinks: readonly FamilyLink[] = [

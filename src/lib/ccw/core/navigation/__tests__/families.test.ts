@@ -17,6 +17,7 @@ import {
 	intelligenceFamilyLinks,
 	analyticsHubFamilyLinks,
 	intelligenceWorkflowFamilyLinks,
+	smartActionFamilyLinks,
 	aiCoachFamilyLinks,
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
@@ -35,6 +36,7 @@ import {
 	profileHubFamilyLinks,
 	personalisationFamilyLinks,
 	engagementFamilyLinks,
+	gamificationFamilyLinks,
 	sessionOrchestrationFamilyLinks,
 	vibranaFamilyLinks,
 	xrFamilyLinks,
@@ -343,6 +345,20 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
 				expect.objectContaining({ href: '/app/favorites', label: 'Favorites' }),
 				expect.objectContaining({ href: '/app/docs', label: 'Docs' })
+			])
+		);
+	});
+
+	it('keeps smart action launcher surfaces grouped', () => {
+		expect(smartActionFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/protocols', label: 'Protocols' }),
+				expect.objectContaining({ href: '/app/protocolgen', label: 'Protocol Generator' }),
+				expect.objectContaining({ href: '/app/therapy', label: 'Therapy' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' }),
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' })
 			])
 		);
 	});
@@ -707,6 +723,21 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/community', label: 'Community' }),
 				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' })
+			])
+		);
+		expect(gamificationFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/developer', label: 'Developer' }),
+				expect.objectContaining({ href: '/app/enterprise', label: 'Enterprise' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' }),
+				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
+				expect.objectContaining({ href: '/app/profile', label: 'Profile' }),
+				expect.objectContaining({ href: '/app/community', label: 'Community' }),
+				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' }),
+				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' })
 			])
 		);
 	});
