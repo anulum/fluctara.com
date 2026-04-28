@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
@@ -17,10 +18,16 @@ test.describe('backend-wired page functionality', () => {
 			await waitForApiPrefix(traffic, '/api/v1/atlas/chakras');
 			await waitForApiPrefix(traffic, '/api/v1/atlas/meridians');
 			await waitForApiPrefix(traffic, '/api/v1/atlas/acupoints');
+			await waitForApiPrefix(traffic, '/api/v1/atlas/active-meridian');
+			await waitForApiPrefix(traffic, '/api/v1/atlas/scpn-mapping/5');
+			await expect(page.locator('[data-test="body-atlas-workspace"]')).toBeVisible();
 
 			await page.locator('.chakra-card').first().click();
 			await waitForApiPrefix(traffic, '/api/v1/atlas/chakras/');
-			await expect(page.locator('.detail-panel h4')).toBeVisible();
+			await expect(page.locator('.detail-panel h4').first()).toBeVisible();
+
+			await page.locator('.layer-grid').getByRole('button', { name: 'L7' }).click();
+			await waitForApiPrefix(traffic, '/api/v1/atlas/scpn-mapping/7');
 			await waitForNoApiFailures(page, traffic);
 		} finally {
 			traffic.stop();

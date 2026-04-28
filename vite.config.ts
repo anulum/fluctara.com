@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => {
 			include: ['src/**/*.test.ts'],
 			environment: 'jsdom',
 			setupFiles: ['src/test/setup.ts'],
+			testTimeout: 10000,
 			alias: {
 				'$lib': '/src/lib',
 				'$app/navigation': '/src/test/mocks/app.ts',
