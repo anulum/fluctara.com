@@ -19,6 +19,7 @@ import { sessionRuntime } from '$lib/ccw/runtime/session/session-runtime.svelte'
 import Button from '$lib/components/ui/Button.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
+import BabylonTemporalDashboard from '$lib/components/cgp/BabylonTemporalDashboard.svelte';
 import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte';
 import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
 import {
@@ -181,6 +182,8 @@ import type { Protocol } from '$lib/types/api';
 
 		<!-- Realtime ephemeris (positions + lunar + aspects) -->
 		<RealtimeEphemerisPanel />
+
+		<BabylonTemporalDashboard />
 
 		<!-- Multi-view cosmic geometry (Overview / Galactic / Galaxies / Clusters / Stars / Pulsars / Frequencies) -->
 		<CosmicGeometryPanel />
