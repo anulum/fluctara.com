@@ -380,6 +380,15 @@ describe('endpoints', () => {
 		expect(api.get).toHaveBeenCalledWith('/api/v1/scpn/audio');
 	});
 
+	it('scpnApi knowledge helpers call search and sync endpoints', async () => {
+		await scpnApi.knowledgeSearch('theta gamma');
+		await scpnApi.knowledgeSync('/opt/fluctara/knowledge');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/scpn/knowledge/search?query=theta%20gamma');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/knowledge/sync', {
+			path: '/opt/fluctara/knowledge'
+		});
+	});
+
 	// --- Audio API ---
 
 	it('audioApi.binaural calls fetchBlob', async () => {

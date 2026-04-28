@@ -36,6 +36,7 @@ export const productShortcuts: ProductShortcut[] = [
 	{ label: 'Cloud & Clinical Suite', href: '/app/cloud', labelHint: 'Cloud', description: 'Cloud sync, mobile, studies, consent, and compliance', icon: '☁', group: 'Platform' },
 	{ label: 'Pattern Intel', href: '/app/discoveries', labelHint: 'Insights', description: 'Cross-session pattern discovery and reproducibility', icon: '✧', group: 'Intelligence' },
 	{ label: 'AI Generator', href: '/app/ai-gen', labelHint: 'Generator', description: 'Protocol generation, blueprints, templates, and recommendations', icon: '✦', group: 'Intelligence' },
+	{ label: 'Knowledge', href: '/app/knowledge', labelHint: 'Knowledge', description: 'Knowledge catalogue search and sync', icon: '⌕', group: 'Intelligence' },
 	{ label: 'Natural Language', href: '/app/natural-language', labelHint: 'NLP', description: 'Natural language control, knowledge lookup, and effectiveness scoring', icon: '🗣', group: 'Intelligence' },
 	{ label: 'Astrology', href: '/app/cgp', labelHint: 'Cosmogram', description: 'Cosmogram and transit analysis surface', icon: '☍', group: 'Intelligence' },
 	{ label: 'Learn', href: '/app/education', labelHint: 'Learning', description: 'Guided explanations and protocol science', icon: '★', group: 'Intelligence' },

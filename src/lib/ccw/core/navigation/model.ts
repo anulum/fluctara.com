@@ -49,6 +49,7 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/analytics', label: 'Analytics', icon: '▲', description: 'Inspect session performance and trends', mode: 'intelligence' },
 	{ href: '/app/wellness', label: 'Wellness AI', icon: '♣', description: 'Coach and recommendation layer', mode: 'intelligence' },
 	{ href: '/app/ai', label: 'AI Coach', icon: '✦', description: 'Interactive coaching tools', mode: 'intelligence' },
+	{ href: '/app/knowledge', label: 'Knowledge', icon: '⌕', description: 'Search and sync the knowledge catalogue', mode: 'intelligence' },
 	{ href: '/app/voice', label: 'Voice AI', icon: '♪', description: 'Voice analysis and synthesis', mode: 'intelligence' },
 	{ href: '/app/smart', label: 'Smart', icon: '✧', description: 'Adaptive guidance and optimizer surfaces', mode: 'intelligence' },
 	{ href: '/app/discoveries', label: 'Discoveries', icon: '✧', description: 'Cross-domain insight findings', mode: 'intelligence' },
