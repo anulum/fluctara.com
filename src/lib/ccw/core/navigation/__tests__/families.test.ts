@@ -74,6 +74,7 @@ import {
 	healthInsightFamilyLinks,
 	therapySupportFamilyLinks,
 	sessionHubFamilyLinks,
+	sessionHubPrimaryHref,
 	sessionDetailActionLink,
 	sessionNewActionLink,
 	sessionReplayActionLink,
@@ -1082,6 +1083,7 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/profile', label: 'Profile' })
 			])
 		);
+		expect(sessionHubPrimaryHref).toBe('/app/sessions');
 		expect(sessionNewActionLink).toEqual(
 			expect.objectContaining({ href: '/app/player', label: 'New Session' })
 		);

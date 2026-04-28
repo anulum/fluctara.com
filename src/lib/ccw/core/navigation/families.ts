@@ -547,6 +547,8 @@ export const sessionHubFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' }
 ];
 
+export const sessionHubPrimaryHref = '/app/sessions';
+
 export const sessionNewActionLink: FamilyLink = { href: '/app/player', label: 'New Session' };
 
 export const sessionStartActionLink: FamilyLink = { href: '/app/player', label: 'Start Session' };

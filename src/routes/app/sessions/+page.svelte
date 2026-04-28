@@ -19,6 +19,7 @@
 		familyLinkVariant,
 		sessionDetailActionLink,
 		sessionHubFamilyLinks,
+		sessionHubPrimaryHref,
 		sessionNewActionLink,
 		sessionReplayActionLink,
 		sessionStartActionLink
@@ -130,7 +131,7 @@
 			<p class="subtitle">{sessions.length} sessions · {formatDuration(totalDuration())} total{avgEvs() != null ? ` · EVS avg ${(avgEvs() as number).toFixed(1)}` : ''}</p>
 			<div class="quick-links">
 				{#each sessionHubFamilyLinks as surface}
-					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/sessions')} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, sessionHubPrimaryHref)} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>
