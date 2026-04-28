@@ -60,6 +60,7 @@ import {
 	playerLaunchFamilyLinks,
 	monitoringFamilyLinks,
 	biometricsMonitoringPrimaryHref,
+	evsMonitoringPrimaryHref,
 	deviceHubFamilyLinks,
 	deviceHubPrimaryHref,
 	closedLoopActionLinks,
@@ -1004,6 +1005,7 @@ describe('family navigation links', () => {
 			])
 		);
 		expect(biometricsMonitoringPrimaryHref).toBe('/app/biometrics');
+		expect(evsMonitoringPrimaryHref).toBe('/app/evs-dashboard');
 		expect(deviceHubFamilyLinks).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
