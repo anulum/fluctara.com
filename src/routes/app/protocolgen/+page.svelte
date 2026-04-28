@@ -18,6 +18,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
 		familyLinkVariant,
+		protocolLibraryPrimaryHref,
 		protocolPlanningFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 	import {
@@ -148,7 +149,7 @@
 	<p class="subtitle">AI-powered custom protocol generation from goals and biometric data</p>
 	<div class="header-actions">
 		{#each relatedStations as station}
-			<a href={station.href}><Button variant={familyLinkVariant(station.href, '/app/protocols')} size="sm">{station.label}</Button></a>
+			<a href={station.href}><Button variant={familyLinkVariant(station.href, protocolLibraryPrimaryHref)} size="sm">{station.label}</Button></a>
 		{/each}
 	</div>
 
