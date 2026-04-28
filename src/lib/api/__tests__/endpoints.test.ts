@@ -764,6 +764,28 @@ describe('endpoints', () => {
 		expect(api.get).toHaveBeenCalledWith('/api/v1/cgp/transits');
 	});
 
+	it('cgpApi.modulation calls the realtime modulation endpoint', async () => {
+		await cgpApi.modulation();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cgp/modulation');
+	});
+
+	it('cgpApi.cosmicContext calls the CosmicInfluence endpoint', async () => {
+		await cgpApi.cosmicContext();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cgp/cosmic-context');
+	});
+
+	it('cgpApi.ccwModulation passes carrier and binaural query values', async () => {
+		await cgpApi.ccwModulation(440, 7.83);
+		expect(api.get).toHaveBeenCalledWith(
+			'/api/v1/cgp/ccw-modulation?base_carrier=440&base_binaural=7.83'
+		);
+	});
+
+	it('cgpApi.alignments calls GET /api/v1/cgp/alignments', async () => {
+		await cgpApi.alignments();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/cgp/alignments');
+	});
+
 	// ── presetsApi ─────────────────────────────────────────────────
 
 	it('presetsApi.list calls GET /api/v1/presets/', async () => {

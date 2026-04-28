@@ -1461,6 +1461,16 @@ export const cgpApi = {
 	score: () => api.get<Record<string, unknown>>('/api/v1/cgp/score'),
 	temporal: () => api.get<Record<string, unknown>>('/api/v1/cgp/temporal'),
 	transits: () => api.get<Record<string, unknown>[]>('/api/v1/cgp/transits'),
+	modulation: () => api.get<Record<string, unknown>>('/api/v1/cgp/modulation'),
+	cosmicContext: () => api.get<Record<string, unknown>>('/api/v1/cgp/cosmic-context'),
+	ccwModulation: (baseCarrier = 432, baseBinaural = 10) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v1/cgp/ccw-modulation', {
+				base_carrier: baseCarrier,
+				base_binaural: baseBinaural
+			})
+		),
+	alignments: () => api.get<Record<string, unknown>>('/api/v1/cgp/alignments'),
 	realtimeStatus: () =>
 		api.get<Record<string, unknown>>('/api/v1/cgp/realtime/status'),
 	realtimePositions: () =>
