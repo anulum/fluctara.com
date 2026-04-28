@@ -583,6 +583,19 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
 ];
 
+export const hardwareFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/devices', label: 'Devices' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/cgm', label: 'CGM' },
+	{ href: '/app/av-studio', label: 'AV Studio' },
+	{ href: '/app/calibration', label: 'Calibration' },
+	{ href: '/app/alerts', label: 'Alerts' },
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }
+];
+
 export const cgmFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks,
 	{ href: '/app/wellness', label: 'Wellness AI' },

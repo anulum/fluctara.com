@@ -20,6 +20,9 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
+	import { hardwareFamilyLinks } from '$lib/ccw/core/navigation/families';
+
+	type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
 	let loading = $state(true);
 	let releaseStream: (() => void) | null = null;
@@ -101,6 +104,12 @@
 	let bridgeDigest = $derived.by(() =>
 		summariseBridgeHealth(devicesRuntime.bridgeDevices.map(toBridgeRecord))
 	);
+
+	function launcherVariant(href: string): ButtonVariant {
+		if (href === '/app/devices') return 'primary';
+		if (href === '/app/clinical' || href === '/app/biometrics') return 'secondary';
+		return 'ghost';
+	}
 </script>
 
 <svelte:head>
@@ -114,16 +123,9 @@
 			<h1>Hardware matrix</h1>
 			<p class="lede">This hub brings the standalone device and hardware surface into Fluctara's live runtime.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/clinical"><Button variant="secondary">Clinical</Button></a>
-				<a href="/app/devices"><Button variant="primary">Devices</Button></a>
-				<a href="/app/biometrics"><Button variant="secondary">Biometrics</Button></a>
-				<a href="/app/cgm"><Button variant="ghost">CGM</Button></a>
-				<a href="/app/av-studio"><Button variant="ghost">AV Studio</Button></a>
-				<a href="/app/calibration"><Button variant="ghost">Calibration</Button></a>
-				<a href="/app/alerts"><Button variant="ghost">Alerts</Button></a>
-				<a href="/app/smart"><Button variant="ghost">Smart</Button></a>
-				<a href="/app/evs-dashboard"><Button variant="ghost">EVS Dashboard</Button></a>
-				<a href="/app/closedloop-dashboard"><Button variant="ghost">Closed-Loop</Button></a>
+				{#each hardwareFamilyLinks as link}
+					<a href={link.href}><Button variant={launcherVariant(link.href)}>{link.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
