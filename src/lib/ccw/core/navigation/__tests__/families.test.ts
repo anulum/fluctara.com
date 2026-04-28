@@ -44,6 +44,7 @@ import {
 	scpnFamilyLinks,
 	playerLaunchFamilyLinks,
 	monitoringFamilyLinks,
+	hardwareFamilyLinks,
 	cgmFamilyLinks,
 	biofeedbackFamilyLinks,
 	brainHealthFamilyLinks,
@@ -814,6 +815,23 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
 				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
 				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
+			])
+		);
+	});
+
+	it('keeps hardware launcher surfaces grouped', () => {
+		expect(hardwareFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/clinical', label: 'Clinical' }),
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/cgm', label: 'CGM' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' }),
+				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' }),
+				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' })
 			])
 		);
 	});
