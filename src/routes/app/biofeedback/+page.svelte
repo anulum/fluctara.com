@@ -35,6 +35,7 @@
 	import LineChart from '$lib/components/charts/LineChart.svelte';
 	import {
 		biofeedbackFamilyLinks,
+		biometricsMonitoringPrimaryHref,
 		familyLinkVariant
 	} from '$lib/ccw/core/navigation/families';
 
@@ -575,7 +576,7 @@
 				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 					{#each biofeedbackFamilyLinks as surface}
 						<a href={surface.href}>
-							<Button variant={familyLinkVariant(surface.href, '/app/biometrics')} size="sm">{surface.label}</Button>
+							<Button variant={familyLinkVariant(surface.href, biometricsMonitoringPrimaryHref)} size="sm">{surface.label}</Button>
 						</a>
 					{/each}
 				</div>
