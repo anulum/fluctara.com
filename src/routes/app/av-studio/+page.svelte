@@ -20,7 +20,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
+	import { avStudioFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { addToast } from '$lib/stores/toast.svelte';
+
+	type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
 	let journeys = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
@@ -65,6 +68,12 @@
 		multichannelActive = false;
 		addToast('AV Studio stopped', 'info');
 	}
+
+	function launcherVariant(href: string): ButtonVariant {
+		if (href === '/app/crossmodal') return 'primary';
+		if (href === '/app/audio' || href === '/app/xr') return 'secondary';
+		return 'ghost';
+	}
 </script>
 
 <svelte:head>
@@ -78,15 +87,9 @@
 			<h1>Audio-visual studio</h1>
 			<p class="lede">A dedicated launch surface for multichannel audio and immersive journeys.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/audio"><Button variant="secondary">Audio Lab</Button></a>
-				<a href="/app/crossmodal"><Button variant="primary">Cross-Modal</Button></a>
-				<a href="/app/xr"><Button variant="secondary">WebXR</Button></a>
-				<a href="/app/hardware"><Button variant="ghost">Hardware</Button></a>
-				<a href="/app/vibrana"><Button variant="ghost">VIBRANA</Button></a>
-				<a href="/app/ssgf"><Button variant="ghost">SSGF</Button></a>
-				<a href="/app/immersive"><Button variant="ghost">Immersive</Button></a>
-				<a href="/app/cymatics"><Button variant="ghost">Cymatics</Button></a>
-				<a href="/app/scpn"><Button variant="ghost">SCPN</Button></a>
+				{#each avStudioFamilyLinks as link}
+					<a href={link.href}><Button variant={launcherVariant(link.href)}>{link.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">

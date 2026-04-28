@@ -517,6 +517,18 @@ export const audioLabFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/vibrana', label: 'VIBRANA' }
 ];
 
+export const avStudioFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/audio', label: 'Audio Lab' },
+	{ href: '/app/crossmodal', label: 'Cross-Modal' },
+	{ href: '/app/xr', label: 'WebXR' },
+	{ href: '/app/hardware', label: 'Hardware' },
+	{ href: '/app/vibrana', label: 'VIBRANA' },
+	{ href: '/app/ssgf', label: 'SSGF' },
+	{ href: '/app/immersive', label: 'Immersive' },
+	{ href: '/app/cymatics', label: 'Cymatics' },
+	{ href: '/app/scpn', label: 'SCPN' }
+];
+
 export const playerLaunchFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/audio', label: 'Audio Lab' },
 	{ href: '/app/protocols', label: 'Protocols' },
