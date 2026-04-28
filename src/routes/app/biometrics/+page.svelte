@@ -24,7 +24,10 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { HrvAudioSmoother, previewVolumeFromModulation } from '$lib/ccw/runtime/hrv-audio-link/link';
 	import type { HrvAudioModulation } from '$lib/ccw/runtime/hrv-audio-link/types';
-	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		monitoringFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	// State
 	let loading = $state(true);
@@ -345,7 +348,7 @@
 			<p class="subtitle">Real-time physiological monitoring and signal analysis</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each monitoringFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/biometrics' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/biometrics')} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

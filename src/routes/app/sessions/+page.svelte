@@ -16,6 +16,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		familyLinkVariant,
 		sessionDetailActionLink,
 		sessionHubFamilyLinks,
 		sessionNewActionLink,
@@ -129,7 +130,7 @@
 			<p class="subtitle">{sessions.length} sessions · {formatDuration(totalDuration())} total{avgEvs() != null ? ` · EVS avg ${(avgEvs() as number).toFixed(1)}` : ''}</p>
 			<div class="quick-links">
 				{#each sessionHubFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/sessions' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/sessions')} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

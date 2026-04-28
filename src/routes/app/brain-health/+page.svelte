@@ -22,6 +22,7 @@
 	import {
 		brainHealthFamilyLinks,
 		brainHealthSessionActionLinks,
+		familyLinkVariant,
 		sessionReplayActionLink
 	} from '$lib/ccw/core/navigation/families';
 
@@ -337,7 +338,7 @@
 			</p>
 			<div class="hero-links">
 				{#each brainHealthFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/brain-health' || surface.href === '/app/closedloop-dashboard' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, ['/app/brain-health', '/app/closedloop-dashboard'])}>{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	collaborationFamilyLinks,
 	collaborationMessagingFamilyLinks,
+	familyLinkVariant,
 	socialCollaborationFamilyLinks,
 	communityGroupSessionActionLink,
 	bodyMapFamilyLinks,
@@ -82,6 +83,20 @@ import {
 } from '../families';
 
 describe('family navigation links', () => {
+	it('returns button variants for active family hrefs', () => {
+		expect(familyLinkVariant('/app/sessions', '/app/sessions')).toBe('secondary');
+		expect(familyLinkVariant('/app/export', '/app/sessions')).toBe('ghost');
+		expect(familyLinkVariant('/app/brain-health', ['/app/brain-health', '/app/closedloop-dashboard'])).toBe(
+			'secondary'
+		);
+		expect(familyLinkVariant('/app/recovery', '/app/recovery', 'primary', 'secondary')).toBe(
+			'primary'
+		);
+		expect(familyLinkVariant('/app/clinical', '/app/recovery', 'primary', 'secondary')).toBe(
+			'secondary'
+		);
+	});
+
 	it('keeps collaboration surfaces grouped', () => {
 		expect(collaborationFamilyLinks).toEqual(
 			expect.arrayContaining([

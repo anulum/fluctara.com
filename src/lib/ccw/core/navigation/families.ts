@@ -10,7 +10,19 @@ import type { WorkspaceLink } from './model';
 
 export type FamilyLink = Pick<WorkspaceLink, 'href' | 'label'>;
 
+export type FamilyButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+
 export type DocsHubLink = FamilyLink & { note: string };
+
+export function familyLinkVariant(
+	href: string,
+	activeHrefs: string | readonly string[],
+	activeVariant: FamilyButtonVariant = 'secondary',
+	inactiveVariant: FamilyButtonVariant = 'ghost'
+): FamilyButtonVariant {
+	const active = Array.isArray(activeHrefs) ? activeHrefs.includes(href) : href === activeHrefs;
+	return active ? activeVariant : inactiveVariant;
+}
 
 export const collaborationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/community', label: 'Community' },
