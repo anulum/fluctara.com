@@ -29,6 +29,10 @@
 	let newDescription = $state('');
 	const relatedSurfaces = researchFamilyLinks;
 
+	function surfaceVariant(href: string): 'primary' | 'ghost' {
+		return href === '/app/research' ? 'primary' : 'ghost';
+	}
+
 	function studyLabel(study: Record<string, unknown>) {
 		return String(study.title ?? study.name ?? study.study_id ?? study.id ?? 'study');
 	}
@@ -90,9 +94,8 @@
 			<h1>Study management</h1>
 			<p class="lede">This hub exposes the research workflow that the standalone app bundled into one tab.</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/research"><Button variant="primary">Research</Button></a>
 				{#each relatedSurfaces as surface}
-					<a href={surface.href}><Button variant="ghost">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={surfaceVariant(surface.href)}>{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

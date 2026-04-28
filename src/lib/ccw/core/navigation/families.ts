@@ -262,6 +262,11 @@ export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/chakra-system', label: 'Chakra System' }
 ];
 
+export const somaticFamilyLinks: readonly FamilyLink[] = [
+	{ href: '/app/devices', label: 'Devices' },
+	...bodyMapFamilyLinks
+];
+
 export const atlasFamilyLinks: readonly FamilyLink[] = [
 	...bodyMapFamilyLinks,
 	{ href: '/app/cymatics', label: 'Cymatics' },
@@ -640,6 +645,11 @@ export const monitoringFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/evs-dashboard', label: 'EVS Dashboard' },
 	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' },
 	{ href: '/app/biofeedback', label: 'Biofeedback' }
+];
+
+export const deviceHubFamilyLinks: readonly FamilyLink[] = [
+	...monitoringFamilyLinks,
+	{ href: '/app/smart', label: 'Smart' }
 ];
 
 export const closedLoopActionLinks: readonly FamilyLink[] = [

@@ -10,6 +10,7 @@ import {
 	collaborationMessagingFamilyLinks,
 	socialCollaborationFamilyLinks,
 	bodyMapFamilyLinks,
+	somaticFamilyLinks,
 	atlasFamilyLinks,
 	chakraSystemFamilyLinks,
 	experienceFamilyLinks,
@@ -50,6 +51,7 @@ import {
 	scpnFamilyLinks,
 	playerLaunchFamilyLinks,
 	monitoringFamilyLinks,
+	deviceHubFamilyLinks,
 	closedLoopActionLinks,
 	hardwareFamilyLinks,
 	cgmFamilyLinks,
@@ -476,6 +478,13 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
 				expect.objectContaining({ href: '/app/fnirs', label: 'fNIRS' }),
 				expect.objectContaining({ href: '/app/somatic', label: 'Somatic' })
+			])
+		);
+		expect(somaticFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/atlas', label: 'Body Atlas' }),
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' })
 			])
 		);
 		expect(atlasFamilyLinks).toEqual(
@@ -910,6 +919,13 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
 				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
 				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
+			])
+		);
+		expect(deviceHubFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/devices', label: 'Devices' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' }),
+				expect.objectContaining({ href: '/app/smart', label: 'Smart' })
 			])
 		);
 		expect(closedLoopActionLinks).toEqual(
