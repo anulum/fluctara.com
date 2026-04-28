@@ -11,6 +11,7 @@ import {
 	socialCollaborationFamilyLinks,
 	bodyMapFamilyLinks,
 	atlasFamilyLinks,
+	chakraSystemFamilyLinks,
 	experienceFamilyLinks,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
@@ -446,6 +447,18 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
 				expect.objectContaining({ href: '/app/monitor', label: 'Monitor' }),
 				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' })
+			])
+		);
+	});
+
+	it('keeps chakra system launcher surfaces grouped', () => {
+		expect(chakraSystemFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/atlas', label: 'Atlas' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/biometrics', label: 'Biometrics' }),
+				expect.objectContaining({ href: '/app/calibration', label: 'Calibration' })
 			])
 		);
 	});
