@@ -724,6 +724,8 @@ export const deviceHubFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/smart', label: 'Smart' }
 ];
 
+export const deviceHubPrimaryHref = '/app/devices';
+
 export const closedLoopActionLinks: readonly FamilyLink[] = [
 	{ href: '/app/workflows', label: 'Workflows' },
 	{ href: '/app/brain-health', label: 'Brain Health' }

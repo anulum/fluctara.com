@@ -20,6 +20,7 @@
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
 	import {
 		deviceHubFamilyLinks,
+		deviceHubPrimaryHref,
 		familyLinkVariant
 	} from '$lib/ccw/core/navigation/families';
 
@@ -358,7 +359,7 @@
 				<div class="quick-links">
 					{#each deviceHubFamilyLinks as surface}
 						<a href={surface.href}>
-							<Button variant={familyLinkVariant(surface.href, '/app/devices')} size="sm">
+							<Button variant={familyLinkVariant(surface.href, deviceHubPrimaryHref)} size="sm">
 								{surface.label}
 							</Button>
 						</a>
