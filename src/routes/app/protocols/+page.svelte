@@ -17,7 +17,11 @@ import Input from '$lib/components/ui/Input.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
 import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
-import { cosmicGeometryFamilyLinks, protocolActionFamilyLinks } from '$lib/ccw/core/navigation/families';
+import {
+	cosmicGeometryFamilyLinks,
+	protocolActionFamilyLinks,
+	protocolLaunchActionLink
+} from '$lib/ccw/core/navigation/families';
 import { favorites } from '$lib/stores/favorites.svelte';
 
 	let protocols = $state<Protocol[]>([]);
@@ -56,7 +60,7 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	}
 
 	function startProtocol(id: string) {
-		goto(`/app/player?protocol=${id}`);
+		goto(protocolLaunchActionLink(id).href);
 	}
 </script>
 

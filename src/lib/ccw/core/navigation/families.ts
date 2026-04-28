@@ -249,6 +249,13 @@ export const favoritesFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/smart', label: 'Smart' }
 ];
 
+export function protocolLaunchActionLink(protocolId: string, protocolAvailable = true): FamilyLink {
+	return {
+		href: protocolAvailable ? `/app/player?protocol=${encodeURIComponent(protocolId)}` : '/app/player',
+		label: 'Launch'
+	};
+}
+
 export const bodyMapFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/atlas', label: 'Body Atlas' },
 	{ href: '/app/cgp', label: 'Cosmogram' },

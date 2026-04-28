@@ -25,6 +25,7 @@ import {
 	protocolPlanningFamilyLinks,
 	protocolActionFamilyLinks,
 	favoritesFamilyLinks,
+	protocolLaunchActionLink,
 	platformFamilyLinks,
 	developerFamilyLinks,
 	developerPortalFamilyLinks,
@@ -476,6 +477,12 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' }),
 				expect.objectContaining({ href: '/app/smart', label: 'Smart' })
 			])
+		);
+		expect(protocolLaunchActionLink('protocol/id 1')).toEqual(
+			expect.objectContaining({ href: '/app/player?protocol=protocol%2Fid%201', label: 'Launch' })
+		);
+		expect(protocolLaunchActionLink('missing-protocol', false)).toEqual(
+			expect.objectContaining({ href: '/app/player', label: 'Launch' })
 		);
 	});
 
