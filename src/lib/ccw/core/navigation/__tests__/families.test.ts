@@ -64,6 +64,10 @@ import {
 	healthInsightFamilyLinks,
 	therapySupportFamilyLinks,
 	sessionHubFamilyLinks,
+	sessionDetailActionLink,
+	sessionNewActionLink,
+	sessionReplayActionLink,
+	sessionStartActionLink,
 	profileTransferFamilyLinks,
 	settingsFamilyLinks,
 	responseControlFamilyLinks,
@@ -1008,6 +1012,18 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/settings', label: 'Settings' }),
 				expect.objectContaining({ href: '/app/profile', label: 'Profile' })
 			])
+		);
+		expect(sessionNewActionLink).toEqual(
+			expect.objectContaining({ href: '/app/player', label: 'New Session' })
+		);
+		expect(sessionStartActionLink).toEqual(
+			expect.objectContaining({ href: '/app/player', label: 'Start Session' })
+		);
+		expect(sessionReplayActionLink('session/id 1')).toEqual(
+			expect.objectContaining({ href: '/app/player?replay=session%2Fid%201', label: 'Replay' })
+		);
+		expect(sessionDetailActionLink('session/id 1')).toEqual(
+			expect.objectContaining({ href: '/app/sessions/session%2Fid%201', label: 'Full Detail' })
 		);
 	});
 });
