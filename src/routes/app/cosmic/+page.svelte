@@ -20,7 +20,10 @@ import Button from '$lib/components/ui/Button.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
 import type { Protocol } from '$lib/types/api';
-import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
+import {
+	cosmicGeometryFamilyLinks,
+	firstFamilyLinkVariant
+} from '$lib/ccw/core/navigation/families';
 
 	let positions = $state<Record<string, unknown> | null>(null);
 	let bodies = $state<Record<string, unknown>>({});
@@ -151,9 +154,9 @@ import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
 		</div>
 	</div>
 	<div class="launcher-strip">
-		{#each cosmicGeometryFamilyLinks as station, index}
+		{#each cosmicGeometryFamilyLinks as station}
 			<a href={station.href}>
-				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+				<Button variant={firstFamilyLinkVariant(station.href, cosmicGeometryFamilyLinks)} size="sm">{station.label}</Button>
 			</a>
 		{/each}
 	</div>

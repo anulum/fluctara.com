@@ -17,7 +17,10 @@
 import Spinner from '$lib/components/ui/Spinner.svelte';
 import { crossmodal } from '$lib/ccw/runtime/crossmodal/crossmodal-runtime.svelte';
 import type { ModalityKind } from '$lib/ccw/runtime/crossmodal/types';
-import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
+import {
+	cosmicGeometryFamilyLinks,
+	firstFamilyLinkVariant
+} from '$lib/ccw/core/navigation/families';
 
 	let patterns = $state<Record<string, unknown>[]>([]);
 	let solfeggio = $state<Record<string, unknown>[]>([]);
@@ -130,9 +133,9 @@ import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
 			keeps running even when the server is unreachable.
 		</p>
 		<div class="launcher-strip">
-			{#each cosmicGeometryFamilyLinks as station, index}
+			{#each cosmicGeometryFamilyLinks as station}
 				<a href={station.href}>
-					<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+					<Button variant={firstFamilyLinkVariant(station.href, cosmicGeometryFamilyLinks)} size="sm">{station.label}</Button>
 				</a>
 			{/each}
 		</div>

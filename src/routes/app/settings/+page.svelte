@@ -23,7 +23,10 @@
 	import { tier } from '$lib/stores/tier.svelte';
 	import { addToast } from '$lib/stores/toast.svelte';
 	import { profileApi, privacyApi, syncApi, authApi } from '$lib/api/endpoints';
-	import { settingsFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		firstFamilyLinkVariant,
+		settingsFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	let displayName = $state('');
 	let profileLoading = $state(false);
@@ -120,9 +123,9 @@
 		<div>
 			<h2>Settings</h2>
 			<div class="quick-links">
-				{#each settingsFamilyLinks as station, index}
+				{#each settingsFamilyLinks as station}
 					<a href={station.href}>
-						<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+						<Button variant={firstFamilyLinkVariant(station.href, settingsFamilyLinks)} size="sm">{station.label}</Button>
 					</a>
 				{/each}
 			</div>
