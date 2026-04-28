@@ -19,7 +19,10 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		monitoringFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type CalibrationStep = 'intro' | 'measuring' | 'done' | 'error';
 
@@ -30,6 +33,15 @@
 	let timer: ReturnType<typeof setInterval> | null = null;
 
 	const DURATION_S = 30;
+
+	function monitoringLinkVariant(href: string) {
+		return familyLinkVariant(
+			href,
+			'/app/calibration',
+			'primary',
+			familyLinkVariant(href, ['/app/hardware', '/app/biometrics'])
+		);
+	}
 
 	async function startCalibration() {
 		step = 'measuring';
@@ -98,7 +110,7 @@
 				{#each monitoringFamilyLinks as surface}
 					<a href={surface.href}>
 						<Button
-							variant={surface.href === '/app/calibration' ? 'primary' : surface.href === '/app/hardware' || surface.href === '/app/biometrics' ? 'secondary' : 'ghost'}
+							variant={monitoringLinkVariant(surface.href)}
 							size="sm"
 						>
 							{surface.label}

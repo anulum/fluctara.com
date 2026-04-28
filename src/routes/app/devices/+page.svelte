@@ -18,7 +18,10 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
-	import { deviceHubFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		deviceHubFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	type DeviceRow = {
 		id: string;
@@ -355,7 +358,7 @@
 				<div class="quick-links">
 					{#each deviceHubFamilyLinks as surface}
 						<a href={surface.href}>
-							<Button variant={surface.href === '/app/devices' ? 'secondary' : 'ghost'} size="sm">
+							<Button variant={familyLinkVariant(surface.href, '/app/devices')} size="sm">
 								{surface.label}
 							</Button>
 						</a>
