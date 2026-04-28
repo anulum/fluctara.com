@@ -498,6 +498,18 @@ export const sessionHubFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' }
 ];
 
+export const sessionNewActionLink: FamilyLink = { href: '/app/player', label: 'New Session' };
+
+export const sessionStartActionLink: FamilyLink = { href: '/app/player', label: 'Start Session' };
+
+export function sessionReplayActionLink(sessionId: string): FamilyLink {
+	return { href: `/app/player?replay=${encodeURIComponent(sessionId)}`, label: 'Replay' };
+}
+
+export function sessionDetailActionLink(sessionId: string): FamilyLink {
+	return { href: `/app/sessions/${encodeURIComponent(sessionId)}`, label: 'Full Detail' };
+}
+
 export const engagementFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/developer', label: 'Developer' },
 	{ href: '/app/enterprise', label: 'Enterprise' },

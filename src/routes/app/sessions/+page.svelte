@@ -15,7 +15,13 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { sessionHubFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		sessionDetailActionLink,
+		sessionHubFamilyLinks,
+		sessionNewActionLink,
+		sessionReplayActionLink,
+		sessionStartActionLink
+	} from '$lib/ccw/core/navigation/families';
 
 	let sessions = $state<Session[]>([]);
 	let loading = $state(true);
@@ -102,6 +108,14 @@
 		if (withEvs.length === 0) return null;
 		return withEvs.reduce((acc, s) => acc + (s.evs_avg ?? 0), 0) / withEvs.length;
 	});
+
+	function replayAction(sessionId: string) {
+		return sessionReplayActionLink(sessionId);
+	}
+
+	function detailAction(sessionId: string) {
+		return sessionDetailActionLink(sessionId);
+	}
 </script>
 
 <svelte:head>
@@ -121,7 +135,9 @@
 		</div>
 		<div class="header-actions">
 			<Button variant="secondary" size="sm" onclick={refreshSessions} loading={refreshing}>Refresh</Button>
-			<a href="/app/player"><Button variant="primary" size="sm">New Session</Button></a>
+			<a href={sessionNewActionLink.href}>
+				<Button variant="primary" size="sm">{sessionNewActionLink.label}</Button>
+			</a>
 		</div>
 	</div>
 
@@ -131,7 +147,9 @@
 		<Card>
 			<div class="empty">
 				<p>No sessions yet. Start your first entrainment session.</p>
-				<a href="/app/player"><Button variant="primary">Start Session</Button></a>
+				<a href={sessionStartActionLink.href}>
+					<Button variant="primary">{sessionStartActionLink.label}</Button>
+				</a>
 			</div>
 		</Card>
 	{:else}
@@ -157,6 +175,8 @@
 							{#if loadingDetail}
 								<div class="center-sm"><Spinner /></div>
 							{:else if expandedDetail}
+								{@const replay = replayAction(s.id)}
+								{@const detail = detailAction(s.id)}
 								<div class="detail-grid">
 									<div class="detail-item">
 										<span class="detail-label">Protocol</span>
@@ -201,8 +221,8 @@
 									</div>
 								{/if}
 								<div class="detail-actions">
-									<a href="/app/player?replay={s.id}"><Button variant="primary" size="sm">Replay</Button></a>
-									<a href="/app/sessions/{s.id}"><Button variant="secondary" size="sm">Full Detail</Button></a>
+									<a href={replay.href}><Button variant="primary" size="sm">{replay.label}</Button></a>
+									<a href={detail.href}><Button variant="secondary" size="sm">{detail.label}</Button></a>
 									<Button variant="secondary" size="sm" loading={deleting === s.id} onclick={() => deleteSession(s.id)}>Delete</Button>
 								</div>
 							{/if}
