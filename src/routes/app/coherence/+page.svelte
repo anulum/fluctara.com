@@ -18,7 +18,10 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { experienceFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		coherenceMultipersonActionLink,
+		experienceFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 	type GlobalEvent = {
@@ -348,7 +351,9 @@
 						</div>
 						<div class="event-actions">
 							<Button variant="secondary" size="sm" onclick={() => void launchEvent(event)}>Launch room</Button>
-							<a href="/app/multiperson"><Button variant="ghost" size="sm">Open multiperson</Button></a>
+							<a href={coherenceMultipersonActionLink.href}>
+								<Button variant="ghost" size="sm">{coherenceMultipersonActionLink.label}</Button>
+							</a>
 						</div>
 					</div>
 				</Card>

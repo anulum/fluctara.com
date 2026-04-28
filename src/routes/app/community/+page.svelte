@@ -17,7 +17,10 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { socialCollaborationFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		communityGroupSessionActionLink,
+		socialCollaborationFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	let protocols = $state<Record<string, unknown>[]>([]);
 	let activeSessions = $state<Record<string, unknown>[]>([]);
@@ -93,7 +96,9 @@
 									<Badge variant="success">Live</Badge>
 								</div>
 								<p class="meta">{s.participant_count ?? 0} participants</p>
-								<a href="/app/group"><Button variant="primary" size="sm">Join</Button></a>
+								<a href={communityGroupSessionActionLink.href}>
+									<Button variant="primary" size="sm">{communityGroupSessionActionLink.label}</Button>
+								</a>
 							</div>
 						</Card>
 					{/each}
