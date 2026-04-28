@@ -687,6 +687,11 @@ export const brainHealthFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks
 ];
 
+export const brainHealthSessionActionLinks: readonly FamilyLink[] = [
+	{ href: '/app/analytics', label: 'Analytics' },
+	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }
+];
+
 export const privacyFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/profile', label: 'Profile' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer' },

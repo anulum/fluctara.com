@@ -52,6 +52,7 @@ import {
 	cgmFamilyLinks,
 	biofeedbackFamilyLinks,
 	brainHealthFamilyLinks,
+	brainHealthSessionActionLinks,
 	clinicalFamilyLinks,
 	healthInsightFamilyLinks,
 	sessionHubFamilyLinks,
@@ -234,6 +235,12 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/alerts', label: 'Alerts' }),
 				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }),
 				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
+			])
+		);
+		expect(brainHealthSessionActionLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),
+				expect.objectContaining({ href: '/app/closedloop-dashboard', label: 'Closed-Loop' })
 			])
 		);
 	});
