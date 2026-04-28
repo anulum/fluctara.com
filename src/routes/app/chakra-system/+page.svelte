@@ -18,10 +18,13 @@
 	import { CHAKRAS, type ChakraEntry } from '$lib/ccw/runtime/chakra/catalogue';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
+	import { chakraSystemFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import type {
 		ChakraId,
 		VisualModulation
 	} from '$lib/ccw/runtime/audio-visual-link/types';
+
+	type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
 	let serverChakras = $state<Record<string, unknown>[]>([]);
 	let previewData = $state<Record<string, unknown> | null>(null);
@@ -143,6 +146,12 @@
 	}
 
 	const progressPct = $derived(Math.round(chakra.progress * 100));
+
+	function launcherVariant(href: string): ButtonVariant {
+		if (href === '/app/atlas') return 'primary';
+		if (href === '/app/cymatics' || href === '/app/audio') return 'secondary';
+		return 'ghost';
+	}
 </script>
 
 <svelte:head>
@@ -160,11 +169,9 @@
 				available.
 			</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				<a href="/app/atlas"><Button variant="primary">Atlas</Button></a>
-				<a href="/app/cymatics"><Button variant="secondary">Cymatics</Button></a>
-				<a href="/app/audio"><Button variant="secondary">Audio Lab</Button></a>
-				<a href="/app/biometrics"><Button variant="ghost">Biometrics</Button></a>
-				<a href="/app/calibration"><Button variant="ghost">Calibration</Button></a>
+				{#each chakraSystemFamilyLinks as link}
+					<a href={link.href}><Button variant={launcherVariant(link.href)}>{link.label}</Button></a>
+				{/each}
 			</div>
 		</div>
 		<div class="hero-actions">
