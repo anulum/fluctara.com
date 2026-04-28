@@ -10,6 +10,7 @@ import {
 	collaborationMessagingFamilyLinks,
 	familyLinkVariant,
 	familyLinkVariantByHref,
+	filterFamilyLinksByHref,
 	firstFamilyLinkVariant,
 	socialCollaborationFamilyLinks,
 	communityGroupSessionActionLink,
@@ -124,6 +125,11 @@ describe('family navigation links', () => {
 		expect(firstFamilyLinkVariant(settingsFamilyLinks[0]?.href ?? '', settingsFamilyLinks, 'primary')).toBe(
 			'primary'
 		);
+		expect(filterFamilyLinksByHref(sessionHubFamilyLinks, ['/app/export', '/app/sessions'])).toEqual([
+			expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
+			expect.objectContaining({ href: '/app/export', label: 'Export' })
+		]);
+		expect(filterFamilyLinksByHref(sessionHubFamilyLinks, ['/app/unknown'])).toEqual([]);
 	});
 
 	it('keeps collaboration surfaces grouped', () => {

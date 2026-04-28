@@ -32,6 +32,14 @@ export function familyLinkVariantByHref(
 	return variantsByHref[href] ?? fallbackVariant;
 }
 
+export function filterFamilyLinksByHref(
+	links: readonly FamilyLink[],
+	hrefs: readonly string[]
+): readonly FamilyLink[] {
+	const allowed = new Set(hrefs);
+	return links.filter((link) => allowed.has(link.href));
+}
+
 export function firstFamilyLinkVariant(
 	href: string,
 	links: readonly FamilyLink[],

@@ -17,6 +17,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
 		familyLinkVariant,
+		filterFamilyLinksByHref,
 		sessionHubFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 
@@ -25,6 +26,19 @@
 	let format: 'csv' | 'json' = $state('csv');
 	let loading = $state(true);
 	let exporting = $state(false);
+	const exportFamilyLinks = filterFamilyLinksByHref(sessionHubFamilyLinks, [
+		'/app/sessions',
+		'/app/research',
+		'/app/reporting',
+		'/app/enterprise',
+		'/app/community',
+		'/app/group',
+		'/app/partners',
+		'/app/messages',
+		'/app/research-collab',
+		'/app/settings',
+		'/app/profile'
+	]);
 
 	onMount(async () => {
 		try {
@@ -113,10 +127,8 @@
 <div class="export-page">
 	<h2>Export Sessions</h2>
 	<div class="quick-links">
-		{#each sessionHubFamilyLinks as surface}
-			{#if surface.href === '/app/sessions' || surface.href === '/app/research' || surface.href === '/app/reporting' || surface.href === '/app/enterprise' || surface.href === '/app/community' || surface.href === '/app/group' || surface.href === '/app/partners' || surface.href === '/app/messages' || surface.href === '/app/research-collab' || surface.href === '/app/settings' || surface.href === '/app/profile'}
-				<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/sessions')}>{surface.label}</Button></a>
-			{/if}
+		{#each exportFamilyLinks as surface}
+			<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/sessions')}>{surface.label}</Button></a>
 		{/each}
 	</div>
 
