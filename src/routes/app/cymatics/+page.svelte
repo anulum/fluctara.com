@@ -19,7 +19,10 @@
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { AudioVisualSmoother } from '$lib/ccw/runtime/audio-visual-link/link';
 	import type { VisualModulation } from '$lib/ccw/runtime/audio-visual-link/types';
-	import { cymaticsFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		cymaticsFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	let types = $state<string[]>([]);
 	let selectedType = $state('chladni');
@@ -163,7 +166,7 @@
 	<div class="launcher-strip">
 		{#each launcherLinks as link}
 			<a href={link.href}>
-				<Button variant={link.href === '/app/player' ? 'secondary' : 'ghost'} size="sm">{link.label}</Button>
+				<Button variant={familyLinkVariant(link.href, '/app/player')} size="sm">{link.label}</Button>
 			</a>
 		{/each}
 	</div>

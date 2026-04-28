@@ -15,7 +15,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { sessionHubFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		sessionHubFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	let sessions: Session[] = $state([]);
 	let selected = $state(new Set<string>());
@@ -112,7 +115,7 @@
 	<div class="quick-links">
 		{#each sessionHubFamilyLinks as surface}
 			{#if surface.href === '/app/sessions' || surface.href === '/app/research' || surface.href === '/app/reporting' || surface.href === '/app/enterprise' || surface.href === '/app/community' || surface.href === '/app/group' || surface.href === '/app/partners' || surface.href === '/app/messages' || surface.href === '/app/research-collab' || surface.href === '/app/settings' || surface.href === '/app/profile'}
-				<a href={surface.href}><Button variant={surface.href === '/app/sessions' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+				<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/sessions')}>{surface.label}</Button></a>
 			{/if}
 		{/each}
 	</div>
