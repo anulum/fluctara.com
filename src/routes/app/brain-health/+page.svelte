@@ -19,7 +19,10 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
-	import { brainHealthFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		brainHealthFamilyLinks,
+		brainHealthSessionActionLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
 
@@ -504,8 +507,9 @@
 					<p class="muted">Latest EVS entries used by the brain health model</p>
 				</div>
 				<div class="inline-actions">
-					<a href="/app/analytics"><Button variant="ghost" size="sm">Analytics</Button></a>
-					<a href="/app/closedloop-dashboard"><Button variant="ghost" size="sm">Closed-Loop</Button></a>
+					{#each brainHealthSessionActionLinks as action}
+						<a href={action.href}><Button variant="ghost" size="sm">{action.label}</Button></a>
+					{/each}
 				</div>
 			</div>
 			<div class="session-list">
