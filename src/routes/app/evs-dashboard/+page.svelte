@@ -15,7 +15,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		monitoringFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	let history = $state<Record<string, unknown>[]>([]);
 	let snapshot = $state<Record<string, unknown> | null>(null);
@@ -528,7 +531,7 @@
 			<p class="subtitle">Entrainment Verification Scoring — proof-of-entrainment spectral analysis</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each monitoringFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/evs-dashboard' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/evs-dashboard')} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

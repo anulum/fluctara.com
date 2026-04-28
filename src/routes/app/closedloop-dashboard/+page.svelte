@@ -35,11 +35,12 @@
 	import { pauseSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
 	import {
 		closedLoopActionLinks,
+		familyLinkVariant,
 		monitoringFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 
-	function actionVariant(href: string): 'secondary' | 'ghost' {
-		return href === '/app/workflows' ? 'secondary' : 'ghost';
+	function actionVariant(href: string) {
+		return familyLinkVariant(href, '/app/workflows');
 	}
 
 	let status = $state<Record<string, unknown> | null>(null);
@@ -256,7 +257,7 @@
 			<p class="subtitle">Real-time biometric feedback adaptation engine</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each monitoringFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/closedloop-dashboard' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/closedloop-dashboard')} size="sm">{surface.label}</Button></a>
 				{/each}
 				{#each closedLoopActionLinks as action}
 					<a href={action.href}><Button variant={actionVariant(action.href)} size="sm">{action.label}</Button></a>
