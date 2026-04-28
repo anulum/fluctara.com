@@ -42,6 +42,7 @@ import {
 	xrFamilyLinks,
 	docsLauncherLinks,
 	docsHubLinks,
+	docsFeaturedLinks,
 	audioLabFamilyLinks,
 	avStudioFamilyLinks,
 	ssgfFamilyLinks,
@@ -795,6 +796,13 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/natural-language', label: 'Natural Language' }),
 				expect.objectContaining({ href: '/app/cloud', label: 'Cloud Suite' }),
 				expect.objectContaining({ href: '/app/onboarding', label: 'Onboarding' })
+			])
+		);
+		expect(docsFeaturedLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/profile-transfer', label: 'Profile Transfer' }),
+				expect.objectContaining({ href: '/app/hardware', label: 'Hardware' })
 			])
 		);
 	});
