@@ -38,6 +38,8 @@ export const socialCollaborationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/research-collab', label: 'Research Collab' }
 ];
 
+export const communityGroupSessionActionLink: FamilyLink = { href: '/app/group', label: 'Join' };
+
 export const collaborationMessagingFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/messages', label: 'Messages' },
 	{ href: '/app/notifications', label: 'Notifications' },
@@ -363,6 +365,11 @@ export const experienceFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/ssgf', label: 'SSGF' },
 	{ href: '/app/scpn', label: 'SCPN' }
 ];
+
+export const coherenceMultipersonActionLink: FamilyLink = {
+	href: '/app/multiperson',
+	label: 'Open multiperson'
+};
 
 export const xrFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/vibrana', label: 'VIBRANA' },

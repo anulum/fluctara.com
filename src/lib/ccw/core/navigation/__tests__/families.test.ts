@@ -9,11 +9,13 @@ import {
 	collaborationFamilyLinks,
 	collaborationMessagingFamilyLinks,
 	socialCollaborationFamilyLinks,
+	communityGroupSessionActionLink,
 	bodyMapFamilyLinks,
 	somaticFamilyLinks,
 	atlasFamilyLinks,
 	chakraSystemFamilyLinks,
 	experienceFamilyLinks,
+	coherenceMultipersonActionLink,
 	cloudFamilyLinks,
 	intelligenceFamilyLinks,
 	analyticsHubFamilyLinks,
@@ -99,6 +101,9 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/privacy', label: 'Privacy' }),
 				expect.objectContaining({ href: '/app/research-collab', label: 'Research Collab' })
 			])
+		);
+		expect(communityGroupSessionActionLink).toEqual(
+			expect.objectContaining({ href: '/app/group', label: 'Join' })
 		);
 	});
 
@@ -590,6 +595,9 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
 				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' })
 			])
+		);
+		expect(coherenceMultipersonActionLink).toEqual(
+			expect.objectContaining({ href: '/app/multiperson', label: 'Open multiperson' })
 		);
 	});
 
