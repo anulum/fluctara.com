@@ -17,6 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		deviceHubPrimaryHref,
 		familyLinkVariant,
 		somaticFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
@@ -98,7 +99,7 @@
 			<div class="top-actions">
 				{#each relatedStations as station}
 					<a href={station.href}>
-						<Button size="sm" variant={familyLinkVariant(station.href, '/app/devices')}>
+						<Button size="sm" variant={familyLinkVariant(station.href, deviceHubPrimaryHref)}>
 							{station.label}
 						</Button>
 					</a>

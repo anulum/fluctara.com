@@ -61,6 +61,7 @@ import {
 	monitoringFamilyLinks,
 	biometricsMonitoringPrimaryHref,
 	deviceHubFamilyLinks,
+	deviceHubPrimaryHref,
 	closedLoopActionLinks,
 	closedLoopActionPrimaryHref,
 	closedLoopMonitoringPrimaryHref,
@@ -1008,6 +1009,7 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/smart', label: 'Smart' })
 			])
 		);
+		expect(deviceHubPrimaryHref).toBe('/app/devices');
 		expect(closedLoopActionLinks).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/workflows', label: 'Workflows' }),
