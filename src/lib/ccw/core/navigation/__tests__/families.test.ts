@@ -61,6 +61,8 @@ import {
 	monitoringFamilyLinks,
 	deviceHubFamilyLinks,
 	closedLoopActionLinks,
+	closedLoopActionPrimaryHref,
+	closedLoopMonitoringPrimaryHref,
 	hardwareFamilyLinks,
 	cgmFamilyLinks,
 	biofeedbackFamilyLinks,
@@ -1009,6 +1011,8 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/brain-health', label: 'Brain Health' })
 			])
 		);
+		expect(closedLoopMonitoringPrimaryHref).toBe('/app/closedloop-dashboard');
+		expect(closedLoopActionPrimaryHref).toBe('/app/workflows');
 	});
 
 	it('keeps hardware launcher surfaces grouped', () => {
