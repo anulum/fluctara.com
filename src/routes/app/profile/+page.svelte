@@ -16,6 +16,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		familyLinkVariantByHref,
 		profileHubFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 	import {
@@ -67,7 +68,10 @@
 			<p class="lede">The original profile surface now resolves into live profile, personalization, and privacy data.</p>
 			<div class="quick-links">
 				{#each profileHubFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/settings' ? 'primary' : surface.href === '/app/profile' ? 'secondary' : 'ghost'}>{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, {
+						'/app/settings': 'primary',
+						'/app/profile': 'secondary'
+					})}>{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

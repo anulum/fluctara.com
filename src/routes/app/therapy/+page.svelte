@@ -21,6 +21,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		familyLinkVariantByHref,
 		healthInsightFamilyLinks,
 		monitoringFamilyLinks,
 		therapySupportFamilyLinks
@@ -376,7 +377,7 @@
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each monitoringFamilyLinks as surface}
 					{#if surface.href === '/app/biometrics' || surface.href === '/app/biofeedback' || surface.href === '/app/monitor' || surface.href === '/app/cgm'}
-						<a href={surface.href}><Button variant={surface.href === '/app/biometrics' ? 'primary' : 'ghost'} size="sm">{surface.label}</Button></a>
+						<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/biometrics': 'primary' })} size="sm">{surface.label}</Button></a>
 					{/if}
 				{/each}
 			</div>
@@ -385,7 +386,7 @@
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 		{#each healthInsightFamilyLinks as surface}
 			{#if surface.href === '/app/therapy' || surface.href === '/app/sleep' || surface.href === '/app/breathpacer' || surface.href === '/app/wellness'}
-				<a href={surface.href}><Button variant={surface.href === '/app/therapy' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+				<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/therapy': 'secondary' })} size="sm">{surface.label}</Button></a>
 			{/if}
 		{/each}
 		{#each therapySupportFamilyLinks as surface}

@@ -22,6 +22,7 @@
 		SortField
 	} from '$lib/ccw/runtime/library-filter/types';
 	import {
+		familyLinkVariantByHref,
 		favoritesFamilyLinks,
 		protocolLaunchActionLink
 	} from '$lib/ccw/core/navigation/families';
@@ -80,7 +81,10 @@
 				{#each favoritesFamilyLinks as surface}
 					<a href={surface.href}>
 						<Button
-							variant={surface.href === '/app/protocols' ? 'primary' : surface.href === '/app/player' ? 'secondary' : 'ghost'}
+							variant={familyLinkVariantByHref(surface.href, {
+								'/app/protocols': 'primary',
+								'/app/player': 'secondary'
+							})}
 						>
 							{surface.label}
 						</Button>

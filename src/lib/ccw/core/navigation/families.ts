@@ -24,6 +24,14 @@ export function familyLinkVariant(
 	return active ? activeVariant : inactiveVariant;
 }
 
+export function familyLinkVariantByHref(
+	href: string,
+	variantsByHref: Readonly<Record<string, FamilyButtonVariant>>,
+	fallbackVariant: FamilyButtonVariant = 'ghost'
+): FamilyButtonVariant {
+	return variantsByHref[href] ?? fallbackVariant;
+}
+
 export function firstFamilyLinkVariant(
 	href: string,
 	links: readonly FamilyLink[],
