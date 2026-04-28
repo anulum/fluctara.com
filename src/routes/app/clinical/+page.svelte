@@ -15,7 +15,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { clinicalFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		clinicalFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	let compliance = $state<Record<string, unknown> | null>(null);
 	let complianceGap = $state<Record<string, unknown> | null>(null);
@@ -145,7 +148,7 @@
 			<p class="subtitle">Compliance tracking, outcome recording, FHIR R4 export, regulatory status</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each clinicalFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/clinical' || surface.href === '/app/reporting' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariant(surface.href, ['/app/clinical', '/app/reporting'])} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>

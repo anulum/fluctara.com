@@ -33,7 +33,10 @@
 	import MetricTile from '$lib/components/biometrics/MetricTile.svelte';
 	import BandChart from '$lib/components/biometrics/BandChart.svelte';
 	import LineChart from '$lib/components/charts/LineChart.svelte';
-	import { biofeedbackFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		biofeedbackFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	type DataPoint = {
 		label: string;
@@ -572,7 +575,7 @@
 				<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 					{#each biofeedbackFamilyLinks as surface}
 						<a href={surface.href}>
-							<Button variant={surface.href === '/app/biometrics' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button>
+							<Button variant={familyLinkVariant(surface.href, '/app/biometrics')} size="sm">{surface.label}</Button>
 						</a>
 					{/each}
 				</div>

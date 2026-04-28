@@ -21,7 +21,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { cgmFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		cgmFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	let readings = $state<Record<string, unknown>[]>([]);
 	let summary = $state<Record<string, unknown> | null>(null);
@@ -191,7 +194,7 @@
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
 				{#each cgmFamilyLinks as surface}
 					<a href={surface.href}>
-						<Button variant={surface.href === '/app/cgm' ? 'primary' : 'ghost'} size="sm">{surface.label}</Button>
+						<Button variant={familyLinkVariant(surface.href, '/app/cgm', 'primary')} size="sm">{surface.label}</Button>
 					</a>
 				{/each}
 			</div>
