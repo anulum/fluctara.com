@@ -57,6 +57,7 @@ import {
 	brainHealthSessionActionLinks,
 	clinicalFamilyLinks,
 	healthInsightFamilyLinks,
+	therapySupportFamilyLinks,
 	sessionHubFamilyLinks,
 	profileTransferFamilyLinks,
 	settingsFamilyLinks,
@@ -942,6 +943,12 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
 				expect.objectContaining({ href: '/app/evs-dashboard', label: 'EVS Dashboard' }),
 				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' })
+			])
+		);
+		expect(therapySupportFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/education', label: 'Learn' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' })
 			])
 		);
 	});
