@@ -20,7 +20,11 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { healthInsightFamilyLinks, monitoringFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		healthInsightFamilyLinks,
+		monitoringFamilyLinks,
+		therapySupportFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	// Core state
 	let frameworks = $state<Record<string, unknown>[]>([]);
@@ -67,6 +71,10 @@
 	let moodCanvas = $state<HTMLCanvasElement | null>(null);
 
 	const userId = $derived(auth.user?.id ?? '');
+
+	function supportVariant(href: string): 'secondary' | 'ghost' {
+		return href === '/app/education' ? 'secondary' : 'ghost';
+	}
 
 	const liveTelemetry = $derived.by(() => ({
 		heartRate: devicesRuntime.heartRate,
@@ -380,8 +388,9 @@
 				<a href={surface.href}><Button variant={surface.href === '/app/therapy' ? 'secondary' : 'ghost'} size="sm">{surface.label}</Button></a>
 			{/if}
 		{/each}
-		<a href="/app/education"><Button variant="secondary" size="sm">Learn</Button></a>
-		<a href="/app/discoveries"><Button variant="ghost" size="sm">Discoveries</Button></a>
+		{#each therapySupportFamilyLinks as surface}
+			<a href={surface.href}><Button variant={supportVariant(surface.href)} size="sm">{surface.label}</Button></a>
+		{/each}
 	</div>
 
 	<!-- Tabs -->
