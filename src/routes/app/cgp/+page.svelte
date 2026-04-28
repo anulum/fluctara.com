@@ -23,7 +23,8 @@ import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte'
 import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
 import {
 	cosmicGeometryFamilyLinks,
-	firstFamilyLinkVariant
+	firstFamilyLinkVariant,
+	sessionStartActionLink
 } from '$lib/ccw/core/navigation/families';
 import type { Protocol } from '$lib/types/api';
 
@@ -76,7 +77,7 @@ import type { Protocol } from '$lib/types/api';
 			devicesRuntime.captureCurrentSnapshot();
 			if (sessionRuntime.isActive) {
 				addToast('An entrainment session is already active — opening Player', 'info');
-				await goto('/app/player');
+				await goto(sessionStartActionLink.href);
 				return;
 			}
 
@@ -98,7 +99,7 @@ import type { Protocol } from '$lib/types/api';
 
 			await sessionRuntime.start(protocol);
 			addToast(`Cosmic entrainment started with ${protocol.name}`, 'success');
-			await goto('/app/player');
+			await goto(sessionStartActionLink.href);
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : 'Failed to start entrainment';
 			addToast(msg, 'error');

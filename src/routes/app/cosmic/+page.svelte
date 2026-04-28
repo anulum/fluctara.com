@@ -22,7 +22,8 @@ import Spinner from '$lib/components/ui/Spinner.svelte';
 import type { Protocol } from '$lib/types/api';
 import {
 	cosmicGeometryFamilyLinks,
-	firstFamilyLinkVariant
+	firstFamilyLinkVariant,
+	sessionStartActionLink
 } from '$lib/ccw/core/navigation/families';
 
 	let positions = $state<Record<string, unknown> | null>(null);
@@ -94,7 +95,7 @@ import {
 			devicesRuntime.captureCurrentSnapshot();
 			if (sessionRuntime.isActive) {
 				addToast('An entrainment session is already active — opening Player', 'info');
-				await goto('/app/player');
+				await goto(sessionStartActionLink.href);
 				return;
 			}
 
@@ -115,7 +116,7 @@ import {
 
 			await sessionRuntime.start(protocol);
 			addToast(`Cosmic entrainment started with ${protocol.name}`, 'success');
-			await goto('/app/player');
+			await goto(sessionStartActionLink.href);
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : 'Failed to start entrainment';
 			addToast(msg, 'error');

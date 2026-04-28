@@ -21,7 +21,8 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
 		familyLinkVariant,
-		monitoringFamilyLinks
+		monitoringFamilyLinks,
+		sessionStartActionLink
 	} from '$lib/ccw/core/navigation/families';
 
 	type CalibrationStep = 'intro' | 'measuring' | 'done' | 'error';
@@ -240,7 +241,7 @@
 				<div class="actions">
 					<Button variant="primary" onclick={() => {
 						devicesRuntime.captureCurrentSnapshot();
-						goto('/app/player');
+						goto(sessionStartActionLink.href);
 					}}>
 						Start First Session
 					</Button>
