@@ -218,6 +218,45 @@ export const protocolsApi = {
 		api.get<Record<string, unknown>[]>('/api/v1/protocols/sessions')
 };
 
+export const thetaGammaApi = {
+	protocols: () => api.get<Record<string, unknown>>('/api/v1/theta-gamma/protocols'),
+	protocol: (target: string) =>
+		api.get<Record<string, unknown>>(
+			`/api/v1/theta-gamma/protocols/${encodeURIComponent(target)}`
+		),
+	personalize: (target: string, iafHz: number) =>
+		api.post<Record<string, unknown>>('/api/v1/theta-gamma/personalize', {
+			target,
+			iaf_hz: iafHz
+		}),
+	startSession: (target: string, iafHz: number) =>
+		api.post<Record<string, unknown>>('/api/v1/theta-gamma/session/start', {
+			target,
+			iaf_hz: iafHz
+		}),
+	sessionState: (sessionId: string, elapsedSeconds: number) =>
+		api.post<Record<string, unknown>>('/api/v1/theta-gamma/session/state', {
+			session_id: sessionId,
+			elapsed_seconds: elapsedSeconds
+		}),
+	adjustSession: (sessionId: string, delta: number) =>
+		api.post<Record<string, unknown>>('/api/v1/theta-gamma/session/adjust', {
+			session_id: sessionId,
+			delta
+		}),
+	endSession: (sessionId: string) =>
+		api.post<Record<string, unknown>>(`/api/v1/theta-gamma/session/${encodeURIComponent(sessionId)}/end`),
+	couplingModes: () => api.get<Record<string, unknown>>('/api/v1/theta-gamma/coupling-modes'),
+	cognitiveTargets: () => api.get<Record<string, unknown>>('/api/v1/theta-gamma/cognitive-targets'),
+	calculateGamma: (thetaFreq: number, items: number) =>
+		api.get<Record<string, unknown>>(
+			withQuery('/api/v1/theta-gamma/calculate-gamma', {
+				theta_freq: thetaFreq,
+				items
+			})
+		)
+};
+
 export const devicesApi = {
 	catalog: () =>
 		api.get<{ devices: Record<string, unknown>[] }>('/api/v1/devices/catalog')

@@ -21,7 +21,7 @@ import { api, fetchBlob } from '../client';
 import {
 	healthApi, authApi, entrainmentApi, evsApi, sessionsApi, audioApi, scpnApi,
 	onboardingApi, membershipApi, biometricsApi, billingApi,
-	protocolsApi, devicesApi, analyticsApi, discoveryApi, wellnessApi,
+	protocolsApi, thetaGammaApi, devicesApi, analyticsApi, discoveryApi, wellnessApi,
 	therapyApi, communityApi, collabMsgApi, gamificationApi, sleepApi, researchApi, researchCollabApi,
 	advancedAiApi, clinicalApi, cymaticsApi, ssgfApi, closedLoopApi,
 	cosmicApi, immersiveApi, temporalApi, predictiveApi, reportingApi,
@@ -108,6 +108,44 @@ describe('endpoints', () => {
 	it('entrainmentApi.stop calls POST', async () => {
 		await entrainmentApi.stop();
 		expect(api.post).toHaveBeenCalledWith('/api/v1/entrainment/stop/default');
+	});
+
+	it('thetaGammaApi.protocols calls GET /api/v1/theta-gamma/protocols', async () => {
+		await thetaGammaApi.protocols();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/theta-gamma/protocols');
+	});
+
+	it('thetaGammaApi.personalize sends target and IAF', async () => {
+		await thetaGammaApi.personalize('working_memory', 10.2);
+		expect(api.post).toHaveBeenCalledWith('/api/v1/theta-gamma/personalize', {
+			target: 'working_memory',
+			iaf_hz: 10.2
+		});
+	});
+
+	it('thetaGammaApi session helpers call lifecycle endpoints', async () => {
+		await thetaGammaApi.startSession('attention', 10);
+		await thetaGammaApi.sessionState('session-1', 90);
+		await thetaGammaApi.adjustSession('session-1', 0.05);
+		await thetaGammaApi.endSession('session-1');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/theta-gamma/session/start', {
+			target: 'attention',
+			iaf_hz: 10
+		});
+		expect(api.post).toHaveBeenCalledWith('/api/v1/theta-gamma/session/state', {
+			session_id: 'session-1',
+			elapsed_seconds: 90
+		});
+		expect(api.post).toHaveBeenCalledWith('/api/v1/theta-gamma/session/adjust', {
+			session_id: 'session-1',
+			delta: 0.05
+		});
+		expect(api.post).toHaveBeenCalledWith('/api/v1/theta-gamma/session/session-1/end');
+	});
+
+	it('thetaGammaApi.calculateGamma passes query params', async () => {
+		await thetaGammaApi.calculateGamma(6, 7);
+		expect(api.get).toHaveBeenCalledWith('/api/v1/theta-gamma/calculate-gamma?theta_freq=6&items=7');
 	});
 
 	it('authApi.updatePreferences calls PATCH', async () => {
@@ -340,6 +378,15 @@ describe('endpoints', () => {
 	it('scpnApi.audio calls GET', async () => {
 		await scpnApi.audio();
 		expect(api.get).toHaveBeenCalledWith('/api/v1/scpn/audio');
+	});
+
+	it('scpnApi knowledge helpers call search and sync endpoints', async () => {
+		await scpnApi.knowledgeSearch('theta gamma');
+		await scpnApi.knowledgeSync('/opt/fluctara/knowledge');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/scpn/knowledge/search?query=theta%20gamma');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/knowledge/sync', {
+			path: '/opt/fluctara/knowledge'
+		});
 	});
 
 	// --- Audio API ---
