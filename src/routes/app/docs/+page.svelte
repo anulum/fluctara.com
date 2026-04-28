@@ -11,7 +11,11 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { docsHubLinks, docsLauncherLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		docsFeaturedLinks,
+		docsHubLinks,
+		docsLauncherLinks
+	} from '$lib/ccw/core/navigation/families';
 	import { workspaceModes } from '$lib/ccw/core/navigation/model';
 	import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 	import { searchItems } from '$lib/ccw/runtime/library-filter/filter';
@@ -22,6 +26,7 @@
 	let searchQuery = $state('');
 
 	const docsLinks = docsHubLinks;
+	const featuredDocsLinks = docsFeaturedLinks;
 
 	type UnifiedEntry = LibraryItem & { href: string; group: 'mode' | 'shortcut' | 'docs' };
 
@@ -180,18 +185,12 @@
 					<span>{link.note}</span>
 				</a>
 			{/each}
-			<a href="/app/av-studio" class="docs-card">
-				<strong>AV Studio</strong>
-				<span>Multichannel audio and immersive journeys</span>
-			</a>
-			<a href="/app/profile-transfer" class="docs-card">
-				<strong>Profile Transfer</strong>
-				<span>Selective export, validation, and import recovery</span>
-			</a>
-			<a href="/app/hardware" class="docs-card">
-				<strong>Hardware</strong>
-				<span>Device connections and runtime alerts</span>
-			</a>
+			{#each featuredDocsLinks as link}
+				<a href={link.href} class="docs-card">
+					<strong>{link.label}</strong>
+					<span>{link.note}</span>
+				</a>
+			{/each}
 		</div>
 	</section>
 </div>

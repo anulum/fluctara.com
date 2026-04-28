@@ -559,6 +559,12 @@ export const docsHubLinks: readonly DocsHubLink[] = [
 	{ href: '/app/ssgf', label: 'SSGF', note: 'Coupled oscillator simulation' }
 ];
 
+export const docsFeaturedLinks: readonly DocsHubLink[] = [
+	{ href: '/app/av-studio', label: 'AV Studio', note: 'Multichannel audio and immersive journeys' },
+	{ href: '/app/profile-transfer', label: 'Profile Transfer', note: 'Selective export, validation, and import recovery' },
+	{ href: '/app/hardware', label: 'Hardware', note: 'Device connections and runtime alerts' }
+];
+
 export const audioLabFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/player', label: 'Player' },
 	{ href: '/app/atlas', label: 'Atlas' },
