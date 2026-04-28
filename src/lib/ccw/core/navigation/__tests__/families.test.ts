@@ -26,6 +26,7 @@ import {
 	developerFamilyLinks,
 	developerPortalFamilyLinks,
 	researchFamilyLinks,
+	discoveriesFamilyLinks,
 	notificationFamilyLinks,
 	notificationActionFamilyLinks,
 	operationalFamilyLinks,
@@ -415,6 +416,18 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
 				expect.objectContaining({ href: '/app/reporting', label: 'Reporting' }),
 				expect.objectContaining({ href: '/app/export', label: 'Export' })
+			])
+		);
+		expect(discoveriesFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/research', label: 'Research' }),
+				expect.objectContaining({ href: '/app/studies', label: 'Studies' }),
+				expect.objectContaining({ href: '/app/discoveries', label: 'Discoveries' }),
+				expect.objectContaining({ href: '/app/temporal', label: 'Temporal Intelligence' }),
+				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
+				expect.objectContaining({ href: '/app/spaceweather', label: 'Space Weather' }),
+				expect.objectContaining({ href: '/app/predictive', label: 'Predictive Health' }),
+				expect.objectContaining({ href: '/app/personalization', label: 'Personalisation' })
 			])
 		);
 		expect(protocolPlanningFamilyLinks).toEqual(
