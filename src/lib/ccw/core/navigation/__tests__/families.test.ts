@@ -46,6 +46,7 @@ import {
 	personalisationFamilyLinks,
 	engagementFamilyLinks,
 	gamificationFamilyLinks,
+	onboardingCalibrationActionLink,
 	sessionOrchestrationFamilyLinks,
 	vibranaFamilyLinks,
 	xrFamilyLinks,
@@ -810,6 +811,9 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/sessions', label: 'Sessions' }),
 				expect.objectContaining({ href: '/app/community', label: 'Community' })
 			])
+		);
+		expect(onboardingCalibrationActionLink).toEqual(
+			expect.objectContaining({ href: '/app/calibration', label: 'Start Calibration' })
 		);
 	});
 

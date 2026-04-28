@@ -519,6 +519,11 @@ export const sessionOrchestrationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const onboardingCalibrationActionLink: FamilyLink = {
+	href: '/app/calibration',
+	label: 'Start Calibration'
+};
+
 export const sessionHubFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/sessions', label: 'Sessions' },
 	{ href: '/app/workflows', label: 'Workflows' },
