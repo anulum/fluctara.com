@@ -18,6 +18,8 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { vibranaFamilyLinks } from '$lib/ccw/core/navigation/families';
 
+	type ButtonVariant = 'secondary' | 'ghost';
+
 	let modes = $state<string[]>([]);
 	let patterns = $state<string[]>([]);
 	let selectedMode = $state('meditation');
@@ -72,6 +74,10 @@
 		selectedPattern = (e.target as HTMLSelectElement).value;
 		updateConfig();
 	}
+
+	function launcherVariant(href: string): ButtonVariant {
+		return href === '/app/xr' ? 'secondary' : 'ghost';
+	}
 </script>
 
 <svelte:head>
@@ -84,9 +90,8 @@
 		<h2>VIBRANA</h2>
 		<p class="subtitle">Sacred Geometry Resonance & Neuro-Aesthetic Navigation</p>
 		<div class="top-actions">
-			<a href="/app/xr"><Button variant="secondary" size="sm">WebXR</Button></a>
 			{#each relatedStations as station}
-				<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
+				<a href={station.href}><Button variant={launcherVariant(station.href)} size="sm">{station.label}</Button></a>
 			{/each}
 		</div>
 	</header>
