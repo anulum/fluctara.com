@@ -65,6 +65,7 @@ import {
 	cgmFamilyLinks,
 	biofeedbackFamilyLinks,
 	brainHealthFamilyLinks,
+	brainHealthPrimaryHrefs,
 	brainHealthSessionActionLinks,
 	clinicalFamilyLinks,
 	healthInsightFamilyLinks,
@@ -304,6 +305,7 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/biofeedback', label: 'Biofeedback' })
 			])
 		);
+		expect(brainHealthPrimaryHrefs).toEqual(['/app/brain-health', '/app/closedloop-dashboard']);
 		expect(brainHealthSessionActionLinks).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ href: '/app/analytics', label: 'Analytics' }),

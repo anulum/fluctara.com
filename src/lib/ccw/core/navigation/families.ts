@@ -790,6 +790,11 @@ export const brainHealthFamilyLinks: readonly FamilyLink[] = [
 	...monitoringFamilyLinks
 ];
 
+export const brainHealthPrimaryHrefs: readonly string[] = [
+	'/app/brain-health',
+	'/app/closedloop-dashboard'
+];
+
 export const brainHealthSessionActionLinks: readonly FamilyLink[] = [
 	{ href: '/app/analytics', label: 'Analytics' },
 	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop' }
