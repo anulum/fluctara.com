@@ -21,7 +21,10 @@
 		LibraryItem,
 		SortField
 	} from '$lib/ccw/runtime/library-filter/types';
-	import { favoritesFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		favoritesFamilyLinks,
+		protocolLaunchActionLink
+	} from '$lib/ccw/core/navigation/families';
 
 	let protocols = $state<Protocol[]>([]);
 	let loading = $state(true);
@@ -118,6 +121,7 @@
 				<div class="list">
 					{#each favorites.ids as id}
 						{@const protocol = protocols.find((item) => protocolId(item) === id)}
+						{@const launch = protocolLaunchActionLink(id, Boolean(protocol))}
 						<Card hover={true}>
 							<div class="fav-card">
 								<div class="fav-head">
@@ -128,7 +132,7 @@
 									<Badge>{protocol ? String(protocol.category ?? 'protocol') : 'saved'}</Badge>
 								</div>
 								<div class="fav-actions">
-									<a href={protocol ? `/app/player?protocol=${encodeURIComponent(id)}` : '/app/player'}><Button variant="primary" size="sm">Launch</Button></a>
+									<a href={launch.href}><Button variant="primary" size="sm">{launch.label}</Button></a>
 									<Button variant="secondary" size="sm" onclick={() => favorites.remove(id)}>Remove</Button>
 								</div>
 							</div>

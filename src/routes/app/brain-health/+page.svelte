@@ -21,7 +21,8 @@
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import {
 		brainHealthFamilyLinks,
-		brainHealthSessionActionLinks
+		brainHealthSessionActionLinks,
+		sessionReplayActionLink
 	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
@@ -514,6 +515,7 @@
 			</div>
 			<div class="session-list">
 				{#each sessions.slice(-8).reverse() as session}
+					{@const replay = sessionReplayActionLink(session.id)}
 					<Card hover={true}>
 						<div class="session-row">
 							<div class="session-copy">
@@ -523,7 +525,7 @@
 							</div>
 							<div class="session-actions">
 								<Badge variant="success">{sessionScore(session).toFixed(0)} EVS</Badge>
-								<a href={`/app/player?replay=${session.id}`}><Button variant="ghost" size="sm">Replay</Button></a>
+								<a href={replay.href}><Button variant="ghost" size="sm">{replay.label}</Button></a>
 							</div>
 						</div>
 					</Card>
