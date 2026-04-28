@@ -494,6 +494,25 @@ export const vibranaFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/gamification', label: 'Gamification' }
 ];
 
+export const docsLauncherLinks: readonly FamilyLink[] = [
+	{ href: '/app/smart', label: 'Smart' },
+	{ href: '/app/protocols', label: 'Protocols' },
+	{ href: '/app/protocolgen', label: 'Protocol Generator' },
+	{ href: '/app/therapy', label: 'Therapy' },
+	{ href: '/app/biometrics', label: 'Biometrics' },
+	{ href: '/app/hardware', label: 'Hardware' },
+	{ href: '/app/developer', label: 'Developer' },
+	{ href: '/app/gamification', label: 'Gamification' },
+	{ href: '/app/mobile-pwa', label: 'Mobile App' },
+	{ href: '/app/privacy', label: 'Privacy' },
+	{ href: '/app/profile-transfer', label: 'Profile Transfer' },
+	{ href: '/app/voice-commands', label: 'Voice Commands' },
+	{ href: '/app/natural-language', label: 'Natural Language' },
+	{ href: '/app/atlas', label: 'Body Atlas' },
+	{ href: '/app/clinical', label: 'Clinical' },
+	{ href: '/app/somatic', label: 'Somatic' }
+];
+
 export const docsHubLinks: readonly DocsHubLink[] = [
 	{ href: '/app/settings', label: 'Settings', note: 'Global configuration and sync' },
 	{ href: '/app/profile-transfer', label: 'Profile Transfer', note: 'Selective export, validation, and import recovery' },
