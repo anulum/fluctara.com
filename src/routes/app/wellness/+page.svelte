@@ -12,7 +12,10 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { wellnessApi } from '$lib/api/endpoints';
 	import { addToast } from '$lib/stores/toast.svelte';
-	import { wellnessFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		wellnessFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 	import TierGate from '$lib/components/ui/TierGate.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -79,7 +82,7 @@
 	<p class="subtitle">Predictions, risk assessment, and personalised recommendations</p>
 	<div class="top-actions">
 		{#each relatedStations as station}
-			<a href={station.href}><Button variant={station.label === 'Reporting' ? 'secondary' : 'ghost'}>Open {station.label}</Button></a>
+			<a href={station.href}><Button variant={familyLinkVariant(station.href, '/app/reporting')}>Open {station.label}</Button></a>
 		{/each}
 	</div>
 

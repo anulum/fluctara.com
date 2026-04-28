@@ -28,7 +28,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import ReadinessCard from '$lib/components/readiness/ReadinessCard.svelte';
 	import { selectLivePlayerTelemetry } from '$lib/ccw/runtime/player/live-telemetry';
-	import { playerLaunchFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		playerLaunchFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	let pbState = $derived(sessionRuntime.playbackState);
 	let loadingStart = $state(0);
@@ -438,7 +441,7 @@
 		{#each playerLaunchFamilyLinks as surface}
 			<a href={surface.href}>
 				<Button
-					variant={surface.href === '/app/audio' || surface.href === '/app/protocols' ? 'secondary' : 'ghost'}
+					variant={familyLinkVariant(surface.href, ['/app/audio', '/app/protocols'])}
 					size="sm"
 				>
 					{surface.label}

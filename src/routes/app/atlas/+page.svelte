@@ -17,7 +17,10 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { atlasFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		atlasFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	let chakras = $state<Record<string, unknown>[]>([]);
 	let meridians = $state<Record<string, unknown>[]>([]);
@@ -114,7 +117,7 @@
 	<div class="top-actions">
 		{#each relatedStations as station}
 			<a href={station.href}>
-				<Button variant={station.href === '/app/atlas' ? 'primary' : 'ghost'} size="sm">{station.label}</Button>
+				<Button variant={familyLinkVariant(station.href, '/app/atlas', 'primary')} size="sm">{station.label}</Button>
 			</a>
 		{/each}
 	</div>

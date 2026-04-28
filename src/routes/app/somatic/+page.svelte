@@ -16,7 +16,10 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { somaticFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		familyLinkVariant,
+		somaticFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 	import { haptic } from '$lib/ccw/runtime/haptic/haptic-runtime.svelte';
 	import type { HapticPatternKind } from '$lib/ccw/runtime/haptic/types';
 
@@ -95,7 +98,7 @@
 			<div class="top-actions">
 				{#each relatedStations as station}
 					<a href={station.href}>
-						<Button size="sm" variant={station.href === '/app/devices' ? 'secondary' : 'ghost'}>
+						<Button size="sm" variant={familyLinkVariant(station.href, '/app/devices')}>
 							{station.label}
 						</Button>
 					</a>

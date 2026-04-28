@@ -23,7 +23,10 @@
 	import LineChart from '$lib/components/charts/LineChart.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import StatCard from '$lib/components/dashboard/StatCard.svelte';
-	import { analyticsHubFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		analyticsHubFamilyLinks,
+		familyLinkVariant
+	} from '$lib/ccw/core/navigation/families';
 
 	let sessions = $state<Session[]>([]);
 	let metrics = $state<Record<string, unknown> | null>(null);
@@ -174,7 +177,7 @@
 			<div class="quick-links">
 				{#each analyticsHubFamilyLinks as station}
 					<a href={station.href}>
-						<Button variant={station.href === '/app/analytics' ? 'ghost' : 'secondary'} size="sm">{station.label}</Button>
+						<Button variant={familyLinkVariant(station.href, '/app/analytics', 'ghost', 'secondary')} size="sm">{station.label}</Button>
 					</a>
 				{/each}
 			</div>
