@@ -17,7 +17,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { researchFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { discoveriesFamilyLinks } from '$lib/ccw/core/navigation/families';
 
 	interface Insight {
 		dimension: string;
@@ -36,7 +36,7 @@
 	let optimalTiming = $state<Record<string, unknown> | null>(null);
 	let loading = $state(true);
 	let checking = $state('');
-	const relatedStations = researchFamilyLinks;
+	const relatedStations = discoveriesFamilyLinks;
 
 	function effectBadge(size: number): 'success' | 'warning' | 'danger' | 'default' {
 		const abs = Math.abs(size);
@@ -136,11 +136,6 @@
 		{#each relatedStations as station}
 			<a href={station.href}><Button variant="ghost" size="sm">{station.label}</Button></a>
 		{/each}
-		<a href="/app/temporal"><Button variant="ghost" size="sm">Temporal Intelligence</Button></a>
-		<a href="/app/sleep"><Button variant="ghost" size="sm">Sleep &amp; Dreams</Button></a>
-		<a href="/app/spaceweather"><Button variant="ghost" size="sm">Space Weather</Button></a>
-		<a href="/app/predictive"><Button variant="ghost" size="sm">Predictive Health</Button></a>
-		<a href="/app/personalization"><Button variant="ghost" size="sm">Personalisation</Button></a>
 	</div>
 
 	<!-- Controls -->

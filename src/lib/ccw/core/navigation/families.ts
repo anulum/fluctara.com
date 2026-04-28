@@ -206,6 +206,15 @@ export const researchFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/cloud', label: 'Cloud Suite' }
 ];
 
+export const discoveriesFamilyLinks: readonly FamilyLink[] = [
+	...researchFamilyLinks,
+	{ href: '/app/temporal', label: 'Temporal Intelligence' },
+	{ href: '/app/sleep', label: 'Sleep & Dreams' },
+	{ href: '/app/spaceweather', label: 'Space Weather' },
+	{ href: '/app/predictive', label: 'Predictive Health' },
+	{ href: '/app/personalization', label: 'Personalisation' }
+];
+
 export const protocolPlanningFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/protocolgen', label: 'Protocol Generator' },
 	{ href: '/app/protocols', label: 'Protocols' },
