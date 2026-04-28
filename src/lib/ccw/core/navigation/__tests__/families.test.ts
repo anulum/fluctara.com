@@ -36,6 +36,7 @@ import {
 	engagementFamilyLinks,
 	sessionOrchestrationFamilyLinks,
 	vibranaFamilyLinks,
+	xrFamilyLinks,
 	docsHubLinks,
 	audioLabFamilyLinks,
 	avStudioFamilyLinks,
@@ -525,6 +526,24 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/breathpacer', label: 'Breath Pacer' }),
 				expect.objectContaining({ href: '/app/sleep', label: 'Sleep & Dreams' }),
 				expect.objectContaining({ href: '/app/coherence', label: 'Global Coherence' })
+			])
+		);
+	});
+
+	it('keeps WebXR launcher surfaces grouped', () => {
+		expect(xrFamilyLinks).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ href: '/app/vibrana', label: 'VIBRANA' }),
+				expect.objectContaining({ href: '/app/audio', label: 'Audio Lab' }),
+				expect.objectContaining({ href: '/app/av-studio', label: 'AV Studio' }),
+				expect.objectContaining({ href: '/app/cymatics', label: 'Cymatics' }),
+				expect.objectContaining({ href: '/app/xr', label: 'WebXR' }),
+				expect.objectContaining({ href: '/app/immersive', label: 'Immersive Audio' }),
+				expect.objectContaining({ href: '/app/ssgf', label: 'SSGF' }),
+				expect.objectContaining({ href: '/app/scpn', label: 'SCPN' }),
+				expect.objectContaining({ href: '/app/developer', label: 'Developer' }),
+				expect.objectContaining({ href: '/app/docs', label: 'Docs' }),
+				expect.objectContaining({ href: '/app/gamification', label: 'Gamification' })
 			])
 		);
 	});
