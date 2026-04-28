@@ -23,7 +23,8 @@
 		brainHealthFamilyLinks,
 		brainHealthSessionActionLinks,
 		familyLinkVariant,
-		sessionReplayActionLink
+		sessionReplayActionLink,
+		sessionStartActionLink
 	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
@@ -314,7 +315,7 @@
 
 	function openRecommendedSurface() {
 		devicesRuntime.captureCurrentSnapshot();
-		goto('/app/player');
+		goto(sessionStartActionLink.href);
 	}
 
 	onMount(async () => {
