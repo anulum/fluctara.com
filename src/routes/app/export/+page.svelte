@@ -18,7 +18,8 @@
 	import {
 		familyLinkVariant,
 		filterFamilyLinksByHref,
-		sessionHubFamilyLinks
+		sessionHubFamilyLinks,
+		sessionHubPrimaryHref
 	} from '$lib/ccw/core/navigation/families';
 
 	let sessions: Session[] = $state([]);
@@ -128,7 +129,7 @@
 	<h2>Export Sessions</h2>
 	<div class="quick-links">
 		{#each exportFamilyLinks as surface}
-			<a href={surface.href}><Button variant={familyLinkVariant(surface.href, '/app/sessions')}>{surface.label}</Button></a>
+			<a href={surface.href}><Button variant={familyLinkVariant(surface.href, sessionHubPrimaryHref)}>{surface.label}</Button></a>
 		{/each}
 	</div>
 
