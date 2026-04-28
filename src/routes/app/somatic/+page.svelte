@@ -16,7 +16,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { bodyMapFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import { somaticFamilyLinks } from '$lib/ccw/core/navigation/families';
 	import { haptic } from '$lib/ccw/runtime/haptic/haptic-runtime.svelte';
 	import type { HapticPatternKind } from '$lib/ccw/runtime/haptic/types';
 
@@ -33,7 +33,7 @@
 	let testIntensity = $state(0.5);
 	let testDurationSec = $state(2);
 
-	const relatedStations = bodyMapFamilyLinks;
+	const relatedStations = somaticFamilyLinks;
 
 	onMount(async () => {
 		try {
@@ -93,9 +93,12 @@
 				parallel for remote hardware routing (suits, acoustic transducers).
 			</p>
 			<div class="top-actions">
-				<a href="/app/devices"><Button size="sm" variant="secondary">Devices</Button></a>
 				{#each relatedStations as station}
-					<a href={station.href}><Button size="sm" variant="ghost">{station.label}</Button></a>
+					<a href={station.href}>
+						<Button size="sm" variant={station.href === '/app/devices' ? 'secondary' : 'ghost'}>
+							{station.label}
+						</Button>
+					</a>
 				{/each}
 			</div>
 		</header>
