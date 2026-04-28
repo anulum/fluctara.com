@@ -22,6 +22,7 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
 		familyLinkVariantByHref,
+		filterFamilyLinksByHref,
 		healthInsightFamilyLinks,
 		monitoringFamilyLinks,
 		therapySupportFamilyLinks
@@ -34,6 +35,18 @@
 	let assessments = $state<Record<string, unknown>[]>([]);
 	let moodHistory = $state<Record<string, unknown>[]>([]);
 	let loading = $state(true);
+	const therapyMonitoringLinks = filterFamilyLinksByHref(monitoringFamilyLinks, [
+		'/app/biometrics',
+		'/app/biofeedback',
+		'/app/monitor',
+		'/app/cgm'
+	]);
+	const therapyHealthLinks = filterFamilyLinksByHref(healthInsightFamilyLinks, [
+		'/app/therapy',
+		'/app/sleep',
+		'/app/breathpacer',
+		'/app/wellness'
+	]);
 
 	// Filters
 	let activeTab = $state<'exercises' | 'session' | 'assessments' | 'mood' | 'tools'>('exercises');
@@ -375,19 +388,15 @@
 			<h2>Therapy</h2>
 			<p class="subtitle">CBT / ACT / DBT exercise library, outcome tracking, and AI-guided sessions</p>
 			<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-				{#each monitoringFamilyLinks as surface}
-					{#if surface.href === '/app/biometrics' || surface.href === '/app/biofeedback' || surface.href === '/app/monitor' || surface.href === '/app/cgm'}
-						<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/biometrics': 'primary' })} size="sm">{surface.label}</Button></a>
-					{/if}
+				{#each therapyMonitoringLinks as surface}
+					<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/biometrics': 'primary' })} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>
 	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
-		{#each healthInsightFamilyLinks as surface}
-			{#if surface.href === '/app/therapy' || surface.href === '/app/sleep' || surface.href === '/app/breathpacer' || surface.href === '/app/wellness'}
-				<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/therapy': 'secondary' })} size="sm">{surface.label}</Button></a>
-			{/if}
+		{#each therapyHealthLinks as surface}
+			<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/therapy': 'secondary' })} size="sm">{surface.label}</Button></a>
 		{/each}
 		{#each therapySupportFamilyLinks as surface}
 			<a href={surface.href}><Button variant={supportVariant(surface.href)} size="sm">{surface.label}</Button></a>
