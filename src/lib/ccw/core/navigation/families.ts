@@ -268,6 +268,8 @@ export const protocolPlanningFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/docs', label: 'Docs' }
 ];
 
+export const protocolLibraryPrimaryHref = '/app/protocols';
+
 export const protocolActionFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/smart', label: 'Smart' },
 	{ href: '/app/protocolgen', label: 'Protocol Generator' },

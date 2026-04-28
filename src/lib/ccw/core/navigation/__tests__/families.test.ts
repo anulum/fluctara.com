@@ -27,6 +27,7 @@ import {
 	smartActionFamilyLinks,
 	aiCoachFamilyLinks,
 	protocolPlanningFamilyLinks,
+	protocolLibraryPrimaryHref,
 	protocolActionFamilyLinks,
 	favoritesFamilyLinks,
 	protocolLaunchActionLink,
@@ -513,6 +514,7 @@ describe('family navigation links', () => {
 				expect.objectContaining({ href: '/app/marketplace-browse', label: 'Marketplace' })
 			])
 		);
+		expect(protocolLibraryPrimaryHref).toBe('/app/protocols');
 	});
 
 	it('keeps protocol action shortcuts grouped', () => {
