@@ -15,7 +15,10 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
-	import { sessionOrchestrationFamilyLinks } from '$lib/ccw/core/navigation/families';
+	import {
+		onboardingCalibrationActionLink,
+		sessionOrchestrationFamilyLinks
+	} from '$lib/ccw/core/navigation/families';
 
 	const relatedSurfaces = sessionOrchestrationFamilyLinks;
 
@@ -63,7 +66,7 @@
 	}
 
 	function finish() {
-		goto('/app/calibration');
+		goto(onboardingCalibrationActionLink.href);
 	}
 
 	const stepLabels = ['Goals', 'Profile', 'Safety', 'Ready'];
