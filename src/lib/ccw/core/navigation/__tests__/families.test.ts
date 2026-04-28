@@ -9,6 +9,7 @@ import {
 	collaborationFamilyLinks,
 	collaborationMessagingFamilyLinks,
 	familyLinkVariant,
+	familyLinkVariantByHref,
 	firstFamilyLinkVariant,
 	socialCollaborationFamilyLinks,
 	communityGroupSessionActionLink,
@@ -96,6 +97,28 @@ describe('family navigation links', () => {
 		expect(familyLinkVariant('/app/clinical', '/app/recovery', 'primary', 'secondary')).toBe(
 			'secondary'
 		);
+		expect(
+			familyLinkVariantByHref('/app/protocols', {
+				'/app/protocols': 'primary',
+				'/app/player': 'secondary'
+			})
+		).toBe('primary');
+		expect(
+			familyLinkVariantByHref('/app/player', {
+				'/app/protocols': 'primary',
+				'/app/player': 'secondary'
+			})
+		).toBe('secondary');
+		expect(
+			familyLinkVariantByHref(
+				'/app/favorites',
+				{
+					'/app/protocols': 'primary',
+					'/app/player': 'secondary'
+				},
+				'secondary'
+			)
+		).toBe('secondary');
 		expect(firstFamilyLinkVariant('/app/player', cosmicGeometryFamilyLinks)).toBe('secondary');
 		expect(firstFamilyLinkVariant('/app/protocols', cosmicGeometryFamilyLinks)).toBe('ghost');
 		expect(firstFamilyLinkVariant(settingsFamilyLinks[0]?.href ?? '', settingsFamilyLinks, 'primary')).toBe(

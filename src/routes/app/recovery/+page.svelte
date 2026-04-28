@@ -17,6 +17,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import {
+		familyLinkVariantByHref,
 		recoveryOperationsFamilyLinks
 	} from '$lib/ccw/core/navigation/families';
 
@@ -269,7 +270,7 @@
 			<p class="lede">Circuit breakers, health polling, graceful degradation, and runtime history now live as a first-class Fluctara surface.</p>
 			<div class="quick-links">
 				{#each recoveryOperationsFamilyLinks as surface}
-					<a href={surface.href}><Button variant={surface.href === '/app/recovery' ? 'primary' : 'secondary'} size="sm">{surface.label}</Button></a>
+					<a href={surface.href}><Button variant={familyLinkVariantByHref(surface.href, { '/app/recovery': 'primary' }, 'secondary')} size="sm">{surface.label}</Button></a>
 				{/each}
 			</div>
 		</div>
