@@ -9,6 +9,7 @@ import {
 	collaborationFamilyLinks,
 	collaborationMessagingFamilyLinks,
 	familyLinkVariant,
+	firstFamilyLinkVariant,
 	socialCollaborationFamilyLinks,
 	communityGroupSessionActionLink,
 	bodyMapFamilyLinks,
@@ -94,6 +95,11 @@ describe('family navigation links', () => {
 		);
 		expect(familyLinkVariant('/app/clinical', '/app/recovery', 'primary', 'secondary')).toBe(
 			'secondary'
+		);
+		expect(firstFamilyLinkVariant('/app/player', cosmicGeometryFamilyLinks)).toBe('secondary');
+		expect(firstFamilyLinkVariant('/app/protocols', cosmicGeometryFamilyLinks)).toBe('ghost');
+		expect(firstFamilyLinkVariant(settingsFamilyLinks[0]?.href ?? '', settingsFamilyLinks, 'primary')).toBe(
+			'primary'
 		);
 	});
 

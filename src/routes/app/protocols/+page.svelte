@@ -19,6 +19,7 @@ import Spinner from '$lib/components/ui/Spinner.svelte';
 import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 import {
 	cosmicGeometryFamilyLinks,
+	firstFamilyLinkVariant,
 	protocolActionFamilyLinks,
 	protocolLaunchActionLink
 } from '$lib/ccw/core/navigation/families';
@@ -72,16 +73,16 @@ import { favorites } from '$lib/stores/favorites.svelte';
 	<h2>Protocols</h2>
 	<p class="subtitle">Browse and start entrainment protocols</p>
 	<div class="launcher-strip">
-		{#each cosmicGeometryFamilyLinks as station, index}
+		{#each cosmicGeometryFamilyLinks as station}
 			<a href={station.href}>
-				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+				<Button variant={firstFamilyLinkVariant(station.href, cosmicGeometryFamilyLinks)} size="sm">{station.label}</Button>
 			</a>
 		{/each}
 	</div>
 	<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
-		{#each protocolActionFamilyLinks as station, index}
+		{#each protocolActionFamilyLinks as station}
 			<a href={station.href}>
-				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+				<Button variant={firstFamilyLinkVariant(station.href, protocolActionFamilyLinks)} size="sm">{station.label}</Button>
 			</a>
 		{/each}
 	</div>

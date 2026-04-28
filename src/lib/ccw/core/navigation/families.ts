@@ -24,6 +24,15 @@ export function familyLinkVariant(
 	return active ? activeVariant : inactiveVariant;
 }
 
+export function firstFamilyLinkVariant(
+	href: string,
+	links: readonly FamilyLink[],
+	activeVariant: FamilyButtonVariant = 'secondary',
+	inactiveVariant: FamilyButtonVariant = 'ghost'
+): FamilyButtonVariant {
+	return familyLinkVariant(href, links[0]?.href ?? '', activeVariant, inactiveVariant);
+}
+
 export const collaborationFamilyLinks: readonly FamilyLink[] = [
 	{ href: '/app/community', label: 'Community' },
 	{ href: '/app/messages', label: 'Messages' },

@@ -21,7 +21,10 @@ import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
 import CosmicGeometryPanel from '$lib/components/cgp/CosmicGeometryPanel.svelte';
 import RealtimeEphemerisPanel from '$lib/components/cgp/RealtimeEphemerisPanel.svelte';
-import { cosmicGeometryFamilyLinks } from '$lib/ccw/core/navigation/families';
+import {
+	cosmicGeometryFamilyLinks,
+	firstFamilyLinkVariant
+} from '$lib/ccw/core/navigation/families';
 import type { Protocol } from '$lib/types/api';
 
 	let score = $state<Record<string, unknown> | null>(null);
@@ -129,9 +132,9 @@ import type { Protocol } from '$lib/types/api';
 		</div>
 	</div>
 	<div class="launcher-strip">
-		{#each cosmicGeometryFamilyLinks as station, index}
+		{#each cosmicGeometryFamilyLinks as station}
 			<a href={station.href}>
-				<Button variant={index === 0 ? 'secondary' : 'ghost'} size="sm">{station.label}</Button>
+				<Button variant={firstFamilyLinkVariant(station.href, cosmicGeometryFamilyLinks)} size="sm">{station.label}</Button>
 			</a>
 		{/each}
 	</div>
