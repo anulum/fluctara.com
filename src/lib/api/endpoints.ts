@@ -9,6 +9,10 @@ import type {
 	AuthTokens,
 	User,
 	Protocol,
+	ProtocolTemplate,
+	ProtocolTemplateAudioRequest,
+	ProtocolTemplateCategory,
+	ProtocolTemplateSession,
 	BrainwaveBand,
 	Session,
 	EVSSnapshot,
@@ -215,7 +219,53 @@ export const protocolsApi = {
 	sessionsStop: (sessionId: string) =>
 		api.post<Record<string, unknown>>(`/api/v1/protocols/sessions/${sessionId}/stop`),
 	sessionsList: () =>
-		api.get<Record<string, unknown>[]>('/api/v1/protocols/sessions')
+		api.get<Record<string, unknown>[]>('/api/v1/protocols/sessions'),
+	templateList: () =>
+		api
+			.get<{ protocols: ProtocolTemplate[] }>('/api/v1/protocols/templates')
+			.then((r) => r.protocols),
+	templateCategories: () =>
+		api
+			.get<{ categories: ProtocolTemplateCategory[] }>('/api/v1/protocols/templates/categories')
+			.then((r) => r.categories),
+	templatePopular: (limit = 10) =>
+		api
+			.get<{ protocols: ProtocolTemplate[] }>(
+				withQuery('/api/v1/protocols/templates/popular', { limit })
+			)
+			.then((r) => r.protocols),
+	templateSearch: (q: string) =>
+		api
+			.get<{ results: ProtocolTemplate[] }>(
+				withQuery('/api/v1/protocols/templates/search', { q })
+			)
+			.then((r) => r.results),
+	templateByCategory: (category: string) =>
+		api
+			.get<{ protocols: ProtocolTemplate[] }>(
+				`/api/v1/protocols/templates/category/${encodeURIComponent(category)}`
+			)
+			.then((r) => r.protocols),
+	templateAudio: (protocolId: string, params: ProtocolTemplateAudioRequest = {}) =>
+		fetchBlob(`/api/v1/protocols/templates/${encodeURIComponent(protocolId)}/audio`, params),
+	templateSessionStart: (protocolId: string, userId = 'default') =>
+		api.post<ProtocolTemplateSession>(
+			withQuery(`/api/v1/protocols/templates/${encodeURIComponent(protocolId)}/session/start`, {
+				user_id: userId
+			})
+		),
+	templateSession: (sessionId: string) =>
+		api.get<ProtocolTemplateSession>(
+			`/api/v1/protocols/templates/session/${encodeURIComponent(sessionId)}`
+		),
+	templateSessionNext: (sessionId: string) =>
+		api.post<ProtocolTemplateSession>(
+			`/api/v1/protocols/templates/session/${encodeURIComponent(sessionId)}/next`
+		),
+	templateSessionStop: (sessionId: string) =>
+		api.post<ProtocolTemplateSession>(
+			`/api/v1/protocols/templates/session/${encodeURIComponent(sessionId)}/stop`
+		)
 };
 
 export const thetaGammaApi = {

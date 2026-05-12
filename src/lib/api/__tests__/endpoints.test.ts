@@ -510,6 +510,66 @@ describe('endpoints', () => {
 		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/sessions');
 	});
 
+	it('protocolsApi.templateList unwraps pre-built protocol templates', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ protocols: [{ id: 'deep_focus' }], total: 1 });
+		const result = await protocolsApi.templateList();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/templates');
+		expect(result).toEqual([{ id: 'deep_focus' }]);
+	});
+
+	it('protocolsApi.templateCategories unwraps category list', async () => {
+		vi.mocked(api.get).mockResolvedValueOnce({ categories: [{ id: 'sleep', count: 2 }] });
+		const result = await protocolsApi.templateCategories();
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/templates/categories');
+		expect(result).toEqual([{ id: 'sleep', count: 2 }]);
+	});
+
+	it('protocolsApi.templatePopular passes bounded limit in query', async () => {
+		await protocolsApi.templatePopular(3);
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/templates/popular?limit=3');
+	});
+
+	it('protocolsApi.templateSearch encodes query text', async () => {
+		await protocolsApi.templateSearch('deep focus');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/templates/search?q=deep+focus');
+	});
+
+	it('protocolsApi.templateByCategory encodes category in path', async () => {
+		await protocolsApi.templateByCategory('stress_relief');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/templates/category/stress_relief');
+	});
+
+	it('protocolsApi.templateAudio requests generated WAV blobs', async () => {
+		await protocolsApi.templateAudio('deep_focus', {
+			duration_s: 30,
+			sample_rate: 48000,
+			bit_depth: 24,
+			amplitude_scale: 0.75
+		});
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/protocols/templates/deep_focus/audio', {
+			duration_s: 30,
+			sample_rate: 48000,
+			bit_depth: 24,
+			amplitude_scale: 0.75
+		});
+	});
+
+	it('protocolsApi.templateSessionStart sends user id as query', async () => {
+		await protocolsApi.templateSessionStart('deep_focus', 'u1');
+		expect(api.post).toHaveBeenCalledWith(
+			'/api/v1/protocols/templates/deep_focus/session/start?user_id=u1'
+		);
+	});
+
+	it('protocolsApi.templateSession lifecycle methods call backend session routes', async () => {
+		await protocolsApi.templateSession('s1');
+		await protocolsApi.templateSessionNext('s1');
+		await protocolsApi.templateSessionStop('s1');
+		expect(api.get).toHaveBeenCalledWith('/api/v1/protocols/templates/session/s1');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/protocols/templates/session/s1/next');
+		expect(api.post).toHaveBeenCalledWith('/api/v1/protocols/templates/session/s1/stop');
+	});
+
 	// ── devicesApi ──────────────────────────────────────────────────
 
 	it('devicesApi.catalog unwraps devices array', async () => {

@@ -25,6 +25,60 @@ export interface Protocol {
 	phase_count: number;
 }
 
+export interface ProtocolTemplatePhase {
+	name: string;
+	phase_type: string;
+	duration_minutes: number;
+	description: string;
+	frequencies: {
+		carrier_hz: number;
+		beat_hz: number;
+		modulation_depth: number;
+		pan_frequency: number;
+		volume: number;
+	};
+	transition_time_seconds: number;
+}
+
+export interface ProtocolTemplate {
+	id: string;
+	name: string;
+	category: string;
+	difficulty: string;
+	total_duration_minutes: number;
+	popularity_score: number;
+	phases: ProtocolTemplatePhase[];
+}
+
+export interface ProtocolTemplateCategory {
+	id: string;
+	name: string;
+	count: number;
+}
+
+export interface ProtocolTemplateAudioRequest {
+	duration_s?: number;
+	sample_rate?: number;
+	bit_depth?: BitDepth;
+	amplitude_scale?: number;
+}
+
+export interface ProtocolTemplateSession {
+	session_id: string;
+	protocol_id: string;
+	protocol_name: string;
+	user_id: string;
+	status: 'active' | 'completed' | 'stopped';
+	current_phase_index: number;
+	phase_started_at: string;
+	session_started_at: string;
+	completed_at?: string;
+	stopped_at?: string;
+	total_phases: number;
+	total_duration_minutes: number;
+	current_phase: ProtocolTemplatePhase;
+}
+
 export interface BrainwaveBand {
 	name: string;
 	min_hz: number;

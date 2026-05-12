@@ -16,6 +16,7 @@ import Button from '$lib/components/ui/Button.svelte';
 import Input from '$lib/components/ui/Input.svelte';
 import Badge from '$lib/components/ui/Badge.svelte';
 import Spinner from '$lib/components/ui/Spinner.svelte';
+import ProtocolTemplateBrowser from '$lib/components/protocols/ProtocolTemplateBrowser.svelte';
 import { productShortcuts } from '$lib/ccw/core/navigation/product-map';
 import {
 	cosmicGeometryFamilyLinks,
@@ -109,6 +110,8 @@ import { favorites } from '$lib/stores/favorites.svelte';
 			{/each}
 		</div>
 	</section>
+
+	<ProtocolTemplateBrowser />
 
 	{#if loading}
 		<div class="center"><Spinner /></div>
