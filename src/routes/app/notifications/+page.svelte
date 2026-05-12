@@ -22,6 +22,7 @@
 	} from '$lib/ccw/core/navigation/families';
 
 	type Entity = Record<string, unknown>;
+	type BrowserNotificationPermission = 'default' | 'denied' | 'granted';
 
 	interface NotificationPrefs {
 		browser: boolean;
@@ -88,7 +89,7 @@
 	let sending = $state(false);
 	let prefsReady = $state(false);
 	let unreadCount = $state(0);
-	let permission = $state<NotificationPermission>('default');
+	let permission = $state<BrowserNotificationPermission>('default');
 	let notifications = $state<Entity[]>([]);
 	let serverNotifications = $state<Entity[]>([]);
 	let templates = $state<Entity[]>([]);
@@ -137,6 +138,14 @@
 
 	function notificationIdOf(notification: Entity): string {
 		return String(notification.id ?? notification.notification_id ?? '');
+	}
+
+	function parseMetricValues(raw: string): Record<string, number> {
+		try {
+			return JSON.parse(raw) as Record<string, number>;
+		} catch {
+			return {};
+		}
 	}
 
 	function notificationLabel(notification: Entity): string {
@@ -469,15 +478,15 @@
 	}
 
 	async function dismissRead() {
-		const readable = notifications.filter((notification) => Boolean(notification.read));
+		const readable = notifications.filter((notification) => notification.read);
 		if (readable.length === 0) {
 			addToast('No read notifications to dismiss', 'info');
 			return;
 		}
 		try {
 			await Promise.all(readable.map((notification) => notificationsApi.dismiss(notificationIdOf(notification))));
-			notifications = notifications.filter((notification) => !Boolean(notification.read));
-			serverNotifications = serverNotifications.filter((notification) => !Boolean(notification.read));
+			notifications = notifications.filter((notification) => !notification.read);
+			serverNotifications = serverNotifications.filter((notification) => !notification.read);
 			await refreshUnread();
 			addToast('Read notifications dismissed', 'success');
 		} catch {
@@ -517,12 +526,7 @@
 			return;
 		}
 		try {
-			let metricValues: Record<string, number> = {};
-			try {
-				metricValues = JSON.parse(ruleDraft.metricValues) as Record<string, number>;
-			} catch {
-				metricValues = {};
-			}
+			const metricValues = parseMetricValues(ruleDraft.metricValues);
 			const rule = await notificationsApi.createRule({
 				name: ruleDraft.name,
 				owner_id: userId,
@@ -570,15 +574,10 @@
 	}
 
 	async function evaluateRule(ruleId: string) {
-		let metricValues: Record<string, number> = {};
-		try {
-			metricValues = JSON.parse(ruleDraft.metricValues) as Record<string, number>;
-		} catch {
-			metricValues = {};
-		}
+		const metricValues = parseMetricValues(ruleDraft.metricValues);
 		try {
 			const result = await notificationsApi.evaluateRule(ruleId, metricValues);
-			addToast(Boolean(result.triggered) ? 'Rule evaluated and triggered' : 'Rule evaluated', 'success');
+			addToast(result.triggered ? 'Rule evaluated and triggered' : 'Rule evaluated', 'success');
 			await refreshNotifications();
 		} catch {
 			addToast('Unable to evaluate rule', 'error');
