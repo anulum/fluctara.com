@@ -10,11 +10,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { authApi } from '$lib/api/endpoints';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { tier } from '$lib/stores/tier.svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { a11y } from '$lib/stores/a11y.svelte';
 	import { offline } from '$lib/ccw/runtime/offline/offline-runtime.svelte';
+	import { ensureWorkspaceSession } from '$lib/ccw/runtime/auth/workspace-session';
 	import AppShell from '$lib/components/layout/AppShell.svelte';
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import type { Snippet } from 'svelte';
@@ -28,18 +30,23 @@
 
 	onMount(() => {
 		auth.init();
-		if (!auth.isAuthenticated) {
-			goto('/auth?tab=login');
-			return;
-		}
-		tier.fetch();
-		// Bootstrap i18n first (direction + locale), then a11y (live regions),
-		// then offline (IndexedDB + sync scheduler). All idempotent on repeat
-		// mount — offline is fire-and-forget so navigation is never blocked.
-		i18n.bootstrap();
-		a11y.bootstrap();
-		offline.bootstrap().catch(() => { /* swallow — offline is degraded gracefully */ });
-		ready = true;
+		void (async () => {
+			const valid = await ensureWorkspaceSession({
+				auth,
+				validateSession: () => authApi.me(),
+				redirectToLogin: (path) => goto(path)
+			});
+			if (!valid) return;
+
+			tier.fetch();
+			// Bootstrap i18n first (direction + locale), then a11y (live regions),
+			// then offline (IndexedDB + sync scheduler). All idempotent on repeat
+			// mount — offline is fire-and-forget so navigation is never blocked.
+			i18n.bootstrap();
+			a11y.bootstrap();
+			offline.bootstrap().catch(() => { /* swallow — offline is degraded gracefully */ });
+			ready = true;
+		})();
 	});
 </script>
 
