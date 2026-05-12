@@ -34,8 +34,9 @@ export interface WorkspaceMode {
 
 export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app', label: 'Workspace', icon: '◈', description: 'Central operator surface', mode: 'operator' },
-	{ href: '/app/player', label: 'Session Runtime', icon: '▶', description: 'Run active entrainment sessions', mode: 'operator' },
-	{ href: '/app/protocols', label: 'Protocol Library', icon: '♫', description: 'Browse and choose session protocols', mode: 'operator' },
+	{ href: '/app/player', label: 'Player', icon: '▶', description: 'Run active entrainment sessions', mode: 'operator' },
+	{ href: '/app/protocols', label: 'Pre-built Protocols', icon: '♫', description: 'Browse and start CCW protocol templates', mode: 'operator' },
+	{ href: '/app/presets', label: 'Presets', icon: '◎', description: 'Browse and play built-in or saved presets', mode: 'operator' },
 	{ href: '/app/sessions', label: 'Session Log', icon: '▤', description: 'Inspect completed and active sessions', mode: 'operator' },
 	{ href: '/app/devices', label: 'Device Matrix', icon: '⌘', description: 'Attach hardware and signal inputs', mode: 'operator' },
 	{ href: '/app/monitor', label: 'Live Monitor', icon: '◌', description: 'Observe live biosignal state', mode: 'operator' },
@@ -69,7 +70,6 @@ export const workspaceLinks: WorkspaceLink[] = [
 	{ href: '/app/closedloop-dashboard', label: 'Closed-Loop', icon: '↺', description: 'Closed-loop adaptive control surface', mode: 'clinical' },
 	{ href: '/app/fnirs', label: 'fNIRS', icon: '◉', description: 'Functional near-infrared spectroscopy', mode: 'clinical' },
 	{ href: '/app/cgm', label: 'Glucose', icon: '◍', description: 'Continuous glucose monitoring', mode: 'clinical' },
-	{ href: '/app/presets', label: 'Presets', icon: '◎', description: 'Browse and stage protocol presets', mode: 'clinical' },
 
 	{ href: '/app/community', label: 'Community', icon: '☄', description: 'Community and challenge surface', mode: 'collective' },
 	{ href: '/app/group', label: 'Group', icon: '☍', description: 'Shared group session layer', mode: 'collective' },
@@ -179,10 +179,12 @@ export const mobilePrimaryLinks = [
 	.filter((link): link is WorkspaceLink => Boolean(link));
 
 export const featuredWorkspaceLinks = [
+	'/app/player',
+	'/app/protocols',
+	'/app/presets',
 	'/app/analytics',
 	'/app/discoveries',
-	'/app/scpn',
-	'/app/protocols'
+	'/app/scpn'
 ]
 	.map((href) => workspaceLinks.find((link) => link.href === href))
 	.filter((link): link is WorkspaceLink => Boolean(link));

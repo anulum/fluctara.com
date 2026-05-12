@@ -28,9 +28,10 @@
 	let loading = $state(true);
 
 	const coreStations = [
-		{ href: '/app/player', label: 'Session Runtime', note: 'Launch live entrainment control' },
+		{ href: '/app/player', label: 'Player', note: 'Launch live entrainment control' },
+		{ href: '/app/protocols', label: 'Pre-built Protocols', note: 'Start CCW phase-scheduled protocol templates' },
+		{ href: '/app/presets', label: 'Presets', note: 'Play built-in and saved audio presets' },
 		{ href: '/app/audio', label: 'Audio Lab', note: 'Generate binaural, chaotic, and generative audio' },
-		{ href: '/app/protocols', label: 'Protocol Library', note: 'Select and stage protocol families' },
 		{ href: '/app/workflows', label: 'Workflows', note: 'Browse guided session templates and recommendations' },
 		{ href: '/app/favorites', label: 'Favorites', note: 'Save and relaunch your most-used protocols' },
 		{ href: '/app/devices', label: 'Device Matrix', note: 'Attach hardware and signal sources' },
