@@ -167,6 +167,7 @@ describe('ProtocolTemplateBrowser', () => {
 		await fireEvent.click(screen.getByText('Start + Play'));
 		expect(protocolsApiMock.templateSessionStart).toHaveBeenCalledWith('deep_focus');
 		expect(protocolsApiMock.templateAudio).toHaveBeenCalledWith('deep_focus', {
+			duration_s: 30,
 			sample_rate: 44100,
 			bit_depth: 16,
 			amplitude_scale: 0.8

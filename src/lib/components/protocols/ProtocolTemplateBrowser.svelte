@@ -34,6 +34,7 @@
 	let lifecycleBusy = $state(false);
 	let error = $state<string | null>(null);
 	let activeSession = $state<ProtocolTemplateSession | null>(null);
+	const templateAudioSegmentSeconds = 30;
 
 	onMount(async () => {
 		await loadInitial();
@@ -99,6 +100,7 @@
 			const [session, wav] = await Promise.all([
 				protocolsApi.templateSessionStart(template.id),
 				protocolsApi.templateAudio(template.id, {
+					duration_s: templateAudioSegmentSeconds,
 					sample_rate: 44100,
 					bit_depth: 16,
 					amplitude_scale: 0.8
