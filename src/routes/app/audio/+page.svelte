@@ -8,7 +8,6 @@
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { audioApi } from '$lib/api/endpoints';
 	import { audioFeed } from '$lib/ccw/runtime/audio-feed/audio-feed.svelte';
 	import { playSharedAudioBlob, stopSharedAudioPlayback } from '$lib/ccw/runtime/audio-feed/audio-playback.svelte';
@@ -29,12 +28,28 @@
 	import Spinner from '$lib/components/ui/Spinner.svelte';
 	import { audioLabFamilyLinks } from '$lib/ccw/core/navigation/families';
 
-	type AudioMode = 'binaural' | 'chaos' | 'binaural-chaos' | 'isochronic-chaos' | 'generative';
+	type AudioMode = 'binaural' | 'isochronic' | 'noise' | 'mix' | 'multichannel' | 'chaos' | 'binaural-chaos' | 'isochronic-chaos' | 'generative';
 
 	const modeMeta: Record<AudioMode, { label: string; description: string }> = {
 		binaural: {
 			label: 'Binaural',
 			description: 'Carrier and beat frequency pair for the standard entrainment runtime.'
+		},
+		isochronic: {
+			label: 'Isochronic',
+			description: 'Pulsed carrier stimulation with explicit duty cycle and edge shaping.'
+		},
+		noise: {
+			label: 'Noise',
+			description: 'Coloured-noise synthesis for masking, ambience, and protocol layers.'
+		},
+		mix: {
+			label: 'Mix',
+			description: 'Backend mixer for multi-carrier WAV rendering with master ramp control.'
+		},
+		multichannel: {
+			label: 'Multichannel',
+			description: 'Backend multichannel renderer returning a ZIP of channel-specific WAV files.'
 		},
 		chaos: {
 			label: 'Chaos',
@@ -64,12 +79,20 @@
 	let chaosType = $state('lorenz');
 	let chaosIntensity = $state(0.65);
 	let dutyCycle = $state(0.5);
+	let edgeSamples = $state(220);
+	let noiseColor = $state<'white' | 'pink' | 'brown' | 'blue' | 'violet'>('pink');
+	let noiseSeed = $state(42);
+	let masterAmplitude = $state(0.85);
+	let rampSeconds = $state(2);
+	let mixCarriers = $state('[{"carrier_hz":528,"beat_hz":8,"amplitude":0.5},{"carrier_hz":396,"beat_hz":4,"amplitude":0.35}]');
 	let modelPath = $state('');
 	let latentDim = $state(32);
 	let volume = $state(0.8);
 	let running = $state(false);
 	let loading = $state(true);
 	let lastStatus = $state<Record<string, unknown> | null>(null);
+	let archiveUrl = $state<string | null>(null);
+	let archiveName = $state<string | null>(null);
 
 	const planIds = Object.keys(BUILT_IN_PLANS);
 	let selectedPlanId = $state(planIds[0] ?? 'alpha-focus-20');
@@ -81,6 +104,7 @@
 	});
 
 	onDestroy(() => {
+		if (archiveUrl) URL.revokeObjectURL(archiveUrl);
 		stopAllAudioTransport();
 	});
 
@@ -133,6 +157,7 @@
 	function selectMode(nextMode: AudioMode) {
 		mode = nextMode;
 		lastStatus = null;
+		clearArchive();
 	}
 
 	function applyVolume() {
@@ -144,8 +169,34 @@
 		addToast('Audio stopped', 'info');
 	}
 
+	function clearArchive() {
+		if (archiveUrl) URL.revokeObjectURL(archiveUrl);
+		archiveUrl = null;
+		archiveName = null;
+	}
+
 	async function playAudioBlob(blob: Blob, status: Record<string, unknown>) {
+		clearArchive();
 		await playSharedAudioBlob(blob, `audio lab: ${modeLabel(mode)}`);
+		lastStatus = status;
+	}
+
+	function parsedMixCarriers(): Record<string, unknown>[] {
+		const parsed = JSON.parse(mixCarriers) as unknown;
+		if (!Array.isArray(parsed)) throw new Error('Mix carriers must be a JSON array');
+		return parsed.map((entry) => {
+			if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+				throw new Error('Each mix carrier must be an object');
+			}
+			return entry as Record<string, unknown>;
+		});
+	}
+
+	function exposeArchive(blob: Blob, status: Record<string, unknown>) {
+		stopSharedAudioPlayback();
+		clearArchive();
+		archiveName = `fluctara-${mode}-${Date.now()}.zip`;
+		archiveUrl = URL.createObjectURL(blob);
 		lastStatus = status;
 	}
 
@@ -156,6 +207,50 @@
 			if (mode === 'binaural') {
 				const blob = await audioApi.binaural({ carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS, amplitude });
 				await playAudioBlob(blob, { mode, carrier_hz: carrierHz, beat_hz: beatHz, duration_s: durationS });
+			} else if (mode === 'isochronic') {
+				const blob = await audioApi.isochronic({
+					carrier_hz: carrierHz,
+					pulse_hz: beatHz,
+					amplitude,
+					duty_cycle: dutyCycle,
+					edge_samples: edgeSamples,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth
+				});
+				await playAudioBlob(blob, { mode, carrier_hz: carrierHz, pulse_hz: beatHz, duty_cycle: dutyCycle, edge_samples: edgeSamples, duration_s: durationS });
+			} else if (mode === 'noise') {
+				const blob = await audioApi.noise({
+					color: noiseColor,
+					amplitude,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth,
+					seed: noiseSeed
+				});
+				await playAudioBlob(blob, { mode, color: noiseColor, seed: noiseSeed, duration_s: durationS, sample_rate: sampleRate, bit_depth: bitDepth });
+			} else if (mode === 'mix') {
+				const carriers = parsedMixCarriers();
+				const blob = await audioApi.mix({
+					carriers,
+					master_amplitude: masterAmplitude,
+					ramp_seconds: rampSeconds,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth
+				});
+				await playAudioBlob(blob, { mode, carriers: carriers.length, master_amplitude: masterAmplitude, ramp_seconds: rampSeconds, duration_s: durationS });
+			} else if (mode === 'multichannel') {
+				const carriers = parsedMixCarriers();
+				const blob = await audioApi.multichannel({
+					carriers,
+					master_amplitude: masterAmplitude,
+					ramp_seconds: rampSeconds,
+					duration_s: durationS,
+					sample_rate: sampleRate,
+					bit_depth: bitDepth
+				});
+				exposeArchive(blob, { mode, carriers: carriers.length, master_amplitude: masterAmplitude, ramp_seconds: rampSeconds, duration_s: durationS, archive: 'zip' });
 			} else if (mode === 'chaos') {
 				const blob = await audioApi.chaos({
 					attractor_type: chaosType,
@@ -397,6 +492,36 @@
 							<input type="range" bind:value={dutyCycle} min="0.05" max="0.95" step="0.01" />
 						</label>
 						<label>
+							<span>Edge samples</span>
+							<input type="number" bind:value={edgeSamples} min="0" max="4410" step="1" />
+						</label>
+						<label>
+							<span>Noise colour</span>
+							<select bind:value={noiseColor}>
+								<option value="white">white</option>
+								<option value="pink">pink</option>
+								<option value="brown">brown</option>
+								<option value="blue">blue</option>
+								<option value="violet">violet</option>
+							</select>
+						</label>
+						<label>
+							<span>Noise seed</span>
+							<input type="number" bind:value={noiseSeed} min="0" step="1" />
+						</label>
+						<label>
+							<span>Master amplitude</span>
+							<input type="range" bind:value={masterAmplitude} min="0" max="1" step="0.01" />
+						</label>
+						<label>
+							<span>Ramp seconds</span>
+							<input type="number" bind:value={rampSeconds} min="0" max="30" step="0.1" />
+						</label>
+						<label class="wide">
+							<span>Mix carriers JSON</span>
+							<textarea bind:value={mixCarriers} rows="4"></textarea>
+						</label>
+						<label>
 							<span>Model path</span>
 							<input bind:value={modelPath} placeholder="/models/ccw-audio.onnx" />
 						</label>
@@ -425,6 +550,9 @@
 								</div>
 							{/each}
 						</div>
+						{#if archiveUrl && archiveName}
+							<a class="archive-link" href={archiveUrl} download={archiveName}>Open multichannel ZIP</a>
+						{/if}
 					{:else}
 						<div class="empty">Generate a signal to inspect the last payload.</div>
 					{/if}
@@ -481,13 +609,16 @@
 		gap: 0.75rem;
 	}
 	label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.82rem; color: var(--text-secondary); }
-	input, select {
+	input, select, textarea {
 		background: var(--bg-card);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-md);
 		color: var(--text-primary);
 		padding: 0.55rem 0.65rem;
 	}
+	textarea { min-height: 6rem; resize: vertical; font-family: monospace; }
+	label.wide { grid-column: 1 / -1; }
+	.archive-link { color: var(--accent-cyan); font-weight: 600; }
 	input[type='range'] { padding: 0; }
 	.status-grid {
 		display: grid;

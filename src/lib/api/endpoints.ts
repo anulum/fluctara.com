@@ -19,13 +19,17 @@ import type {
 	EVSSessionSummary,
 	EntrainmentSnapshot,
 	AudioParams,
+	IsochronicParams,
+	NoiseParams,
+	MixParams,
 	SCPNState,
 	SCPNAudioMapping,
+	SCPNInitParams,
 	HealthResponse,
 	RecordingSample,
 	SessionRecording,
 	RecordingSummary,
-	ChaosParams, BinauralChaosParams, GenerativeParams, KnowledgeResult, KnowledgeSyncResponse, XRMappingResponse, SomaticNode, HapticPatternResponse, NodeMappingResponse, LocalUpdate, FederatedResponse,
+	ChaosParams, BinauralChaosParams, GenerativeParams, KnowledgeResult, KnowledgeSyncResponse, XRMappingResponse, HapticPatternResponse, NodeMappingResponse, LocalUpdate, FederatedResponse,
 } from '$lib/types/api';
 
 function withQuery(
@@ -110,6 +114,10 @@ export const sessionsApi = {
 
 export const audioApi = {
 	binaural: (params: AudioParams) => fetchBlob('/api/v1/audio/binaural', params),
+	isochronic: (params: IsochronicParams) => fetchBlob('/api/v1/audio/isochronic', params),
+	noise: (params: NoiseParams) => fetchBlob('/api/v1/audio/noise', params),
+	mix: (params: MixParams) => fetchBlob('/api/v1/audio/mix', params),
+	multichannel: (params: MixParams) => fetchBlob('/api/v1/audio/multichannel', params),
 	chaos: (params: ChaosParams) => fetchBlob('/api/v1/audio/chaos', params),
 	binauralChaos: (params: BinauralChaosParams) => fetchBlob('/api/v1/audio/binaural/chaos', params),
 	isochronicChaos: (params: Record<string, unknown>) => fetchBlob('/api/v1/audio/isochronic/chaos', params),
@@ -118,8 +126,13 @@ export const audioApi = {
 };
 
 export const scpnApi = {
-	init: (mode = 'standard', num_nodes = 16) => api.post<void>('/api/v1/scpn/init', { mode, num_nodes }),
-	step: (n: number) => api.post<SCPNState>('/api/v1/scpn/step', { n_steps: n }),
+	init: (params: SCPNInitParams = {}) =>
+		api.post<void>(withQuery('/api/v1/scpn/init', {
+			dt: params.dt,
+			field_pressure: params.field_pressure,
+			noise_amplitude: params.noise_amplitude
+		})),
+	step: (n: number) => api.post<SCPNState>(withQuery('/api/v1/scpn/step', { n_steps: n })),
 	state: () => api.get<SCPNState>('/api/v1/scpn/state'),
 	audio: () => api.get<SCPNAudioMapping>('/api/v1/scpn/audio'),
 	knowledgeSearch: (query: string) => api.get<KnowledgeResult>(`/api/v1/scpn/knowledge/search?query=${encodeURIComponent(query)}`),

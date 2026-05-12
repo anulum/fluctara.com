@@ -25,7 +25,9 @@
 	let running = $state(false);
 	let initialized = $state(false);
 	let error = $state('');
-	let simMode = $state('standard');
+	let dt = $state(0.01);
+	let fieldPressure = $state(0.1);
+	let noiseAmplitude = $state(0.05);
 	let searchQuery = $state('');
 	let searchResult = $state<string | null>(null);
 	let syncing = $state(false);
@@ -35,8 +37,11 @@
 	async function initialize() {
 		error = '';
 		try {
-			const nodes = simMode === 'stochastic' ? 500 : 16;
-			await scpnApi.init(simMode, nodes);
+			await scpnApi.init({
+				dt,
+				field_pressure: fieldPressure,
+				noise_amplitude: noiseAmplitude
+			});
 			scpnState = await scpnApi.state();
 			audioMap = await scpnApi.audio();
 			initialized = true;
@@ -199,10 +204,18 @@
 				<div class="viz-panel">
 					<canvas bind:this={canvas} class="ring-canvas" aria-label="SCPN oscillator ring"></canvas>
 					<div class="controls">
-						<select bind:value={simMode} onchange={initialize} class="mode-select" style="margin-right: 1rem;">
-							<option value="standard">Standard (16-Layer FP64)</option>
-							<option value="stochastic">Massive Swarm (500-Node SC)</option>
-						</select>
+						<label class="inline-control">
+							<span>dt</span>
+							<input type="number" bind:value={dt} min="0.0001" max="1" step="0.001" onchange={initialize} />
+						</label>
+						<label class="inline-control">
+							<span>Field pressure</span>
+							<input type="number" bind:value={fieldPressure} min="0" max="10" step="0.01" onchange={initialize} />
+						</label>
+						<label class="inline-control">
+							<span>Noise amplitude</span>
+							<input type="number" bind:value={noiseAmplitude} min="0" max="10" step="0.01" onchange={initialize} />
+						</label>
 						{#if running}
 							<Button variant="secondary" onclick={stopRunning}>Pause</Button>
 						{:else}
@@ -282,6 +295,25 @@
 	.controls {
 		display: flex;
 		gap: 0.5rem;
+		flex-wrap: wrap;
+		align-items: flex-end;
+	}
+
+	.inline-control {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		color: var(--text-secondary);
+		font-size: 0.78rem;
+	}
+
+	.inline-control input {
+		width: 7.5rem;
+		background: var(--bg-card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		color: var(--text-primary);
+		padding: 0.45rem 0.55rem;
 	}
 
 	.side-panels {

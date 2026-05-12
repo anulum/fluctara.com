@@ -360,14 +360,16 @@ describe('endpoints', () => {
 
 	// --- SCPN API (uncovered) ---
 
-	it('scpnApi.init calls POST', async () => {
-		await scpnApi.init();
-		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/init', { mode: 'standard', num_nodes: 16 });
+	it('scpnApi.init passes backend query parameters', async () => {
+		await scpnApi.init({ dt: 0.02, field_pressure: 0.2, noise_amplitude: 0.03 });
+		expect(api.post).toHaveBeenCalledWith(
+			'/api/v1/scpn/init?dt=0.02&field_pressure=0.2&noise_amplitude=0.03'
+		);
 	});
 
-	it('scpnApi.step calls POST with n_steps', async () => {
+	it('scpnApi.step passes n_steps as backend query parameter', async () => {
 		await scpnApi.step(10);
-		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/step', { n_steps: 10 });
+		expect(api.post).toHaveBeenCalledWith('/api/v1/scpn/step?n_steps=10');
 	});
 
 	it('scpnApi.state calls GET', async () => {
@@ -394,6 +396,45 @@ describe('endpoints', () => {
 	it('audioApi.binaural calls fetchBlob', async () => {
 		await audioApi.binaural({ carrier_hz: 400, beat_hz: 10, duration_s: 60 });
 		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/audio/binaural', { carrier_hz: 400, beat_hz: 10, duration_s: 60 });
+	});
+
+	it('audioApi exposes every backend core audio generator', async () => {
+		await audioApi.isochronic({ carrier_hz: 340, pulse_hz: 40, duration_s: 20 });
+		await audioApi.noise({ color: 'pink', amplitude: 0.3, duration_s: 20 });
+		await audioApi.mix({
+			carriers: [{ carrier_hz: 528, beat_hz: 8, amplitude: 0.5 }],
+			master_amplitude: 0.85,
+			ramp_seconds: 2,
+			duration_s: 20
+		});
+		await audioApi.multichannel({
+			carriers: [{ carrier_hz: 528, beat_hz: 8, amplitude: 0.5 }],
+			master_amplitude: 0.85,
+			ramp_seconds: 2,
+			duration_s: 20
+		});
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/audio/isochronic', {
+			carrier_hz: 340,
+			pulse_hz: 40,
+			duration_s: 20
+		});
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/audio/noise', {
+			color: 'pink',
+			amplitude: 0.3,
+			duration_s: 20
+		});
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/audio/mix', {
+			carriers: [{ carrier_hz: 528, beat_hz: 8, amplitude: 0.5 }],
+			master_amplitude: 0.85,
+			ramp_seconds: 2,
+			duration_s: 20
+		});
+		expect(fetchBlob).toHaveBeenCalledWith('/api/v1/audio/multichannel', {
+			carriers: [{ carrier_hz: 528, beat_hz: 8, amplitude: 0.5 }],
+			master_amplitude: 0.85,
+			ramp_seconds: 2,
+			duration_s: 20
+		});
 	});
 
 	// --- Onboarding API (unwrap paths) ---

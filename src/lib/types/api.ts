@@ -135,6 +135,10 @@ export interface EntrainmentSnapshot {
 export interface ChaosParams { attractor_type: string; dt: number; initial_state?: [number, number, number]; duration_s: number; sample_rate?: number; bit_depth?: 16|24|32; }
 export interface BinauralChaosParams extends AudioParams { chaos_type: string; chaos_intensity: number; bit_depth?: 16|24|32; }
 export interface GenerativeParams { model_path?: string; latent_dim?: number; carrier_hz: number; beat_hz: number; duration_s: number; sample_rate?: number; bit_depth?: 16|24|32; }
+export interface IsochronicParams { carrier_hz: number; pulse_hz: number; amplitude?: number; duty_cycle?: number; edge_samples?: number; duration_s: number; sample_rate?: number; bit_depth?: 16|24|32; }
+export interface NoiseParams { color: 'white' | 'pink' | 'brown' | 'blue' | 'violet'; amplitude?: number; duration_s: number; sample_rate?: number; bit_depth?: 16|24|32; seed?: number; }
+export interface MixParams { carriers: Record<string, unknown>[]; master_amplitude?: number; ramp_seconds?: number; duration_s: number; sample_rate?: number; bit_depth?: 16|24|32; }
+export interface SCPNInitParams { dt?: number; field_pressure?: number; noise_amplitude?: number; }
 export interface KnowledgeResult { query: string; result: string | null; }
 export interface KnowledgeSyncResponse { status: string; parameters_loaded: number; }
 export interface XRNode { id: string; azimuth: number; elevation: number; distance: number; frequency_hz: number; }
