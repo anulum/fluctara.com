@@ -48,6 +48,22 @@ function subscribe(callback: () => void): () => void {
   };
 }
 
+// Hydration signal: false during SSR and the first client render (so output
+// matches the server HTML), true only after the client commits and re-reads.
+// Protected routes gate their /login redirect on this so a refresh with a valid
+// token in localStorage is not bounced before the store has hydrated.
+function subscribeHydration(): () => void {
+  return () => {};
+}
+
+function getHydratedSnapshot(): boolean {
+  return true;
+}
+
+function getHydratedServerSnapshot(): boolean {
+  return false;
+}
+
 function setSession(user: User | null, token?: string): void {
   if (user && token) {
     setToken(token);
@@ -63,6 +79,8 @@ function setSession(user: User | null, token?: string): void {
 
 export interface AuthApi {
   user: User | null;
+  /** False until the client has read the session from localStorage. */
+  hydrated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
   logout: () => void;
@@ -70,8 +88,14 @@ export interface AuthApi {
 
 export function useAuth(): AuthApi {
   const user = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const hydrated = useSyncExternalStore(
+    subscribeHydration,
+    getHydratedSnapshot,
+    getHydratedServerSnapshot,
+  );
   return {
     user,
+    hydrated,
     login: async (email, password) => {
       const res = await api.login(email, password);
       setSession(res.user, res.token);

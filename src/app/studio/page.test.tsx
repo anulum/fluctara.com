@@ -15,13 +15,16 @@ const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
     | { id: string; email: string; display_name: string }
     | null,
+  hydrated: true,
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/studio",
 }));
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: authState.user, logout: vi.fn() }) }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
+}));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/components/AudioPlayer", () => ({
   AudioPlayer: ({ src }: { src: string | null }) => <div data-testid="player">{src}</div>,
@@ -46,6 +49,7 @@ const BINAURAL_DEFAULTS = {
 beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  authState.hydrated = true;
   genMock.generateAudio.mockResolvedValue(new Blob(["wav"]));
   global.URL.createObjectURL = vi.fn(() => "blob:x");
   global.URL.revokeObjectURL = vi.fn();
@@ -60,6 +64,14 @@ describe("StudioPage", () => {
     authState.user = null;
     render(<StudioPage />);
     expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("waits for hydration before redirecting an unresolved session", () => {
+    authState.user = null;
+    authState.hydrated = false;
+    render(<StudioPage />);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
   it("renders the default binaural generator into the player", async () => {

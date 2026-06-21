@@ -12,12 +12,12 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, hydrated } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    router.replace(user ? "/session" : "/login");
-  }, [user, router]);
+    if (hydrated) router.replace(user ? "/session" : "/login");
+  }, [hydrated, user, router]);
 
   return (
     <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>

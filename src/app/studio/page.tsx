@@ -22,7 +22,7 @@ import {
 } from "@/lib/generators";
 
 export default function StudioPage() {
-  const { user } = useAuth();
+  const { user, hydrated } = useAuth();
   const router = useRouter();
   const [gen, setGen] = useState<GeneratorSpec>(GENERATORS[0]);
   const [values, setValues] = useState<Record<string, number | string>>(() =>
@@ -36,8 +36,8 @@ export default function StudioPage() {
   const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user) router.replace("/login");
-  }, [user, router]);
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
 
   const selectGenerator = (g: GeneratorSpec) => {
     setGen(g);
@@ -76,7 +76,7 @@ export default function StudioPage() {
     [],
   );
 
-  if (!user) {
+  if (!hydrated || !user) {
     return (
       <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
     );

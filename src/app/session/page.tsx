@@ -79,7 +79,7 @@ export function activePhaseIndex(
 }
 
 export default function SessionPage() {
-  const { user } = useAuth();
+  const { user, hydrated } = useAuth();
   const router = useRouter();
   const [protocols, setProtocols] = useState<Protocol[]>([]);
   const [loadingProtocols, setLoadingProtocols] = useState(true);
@@ -93,8 +93,8 @@ export default function SessionPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (!user) router.replace("/login");
-  }, [user, router]);
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
 
   useEffect(() => {
     if (!user) return;
@@ -150,7 +150,7 @@ export default function SessionPage() {
 
   useEffect(() => () => stop(), []);
 
-  if (!user) {
+  if (!hydrated || !user) {
     return (
       <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
     );

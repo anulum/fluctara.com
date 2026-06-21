@@ -19,11 +19,12 @@ const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
     | { id: string; email: string; display_name: string }
     | null,
+  hydrated: true,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: authState.user, logout: vi.fn() }),
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -105,6 +106,7 @@ beforeEach(() => {
   router.replace.mockReset();
   audioInstances.length = 0;
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  authState.hydrated = true;
   apiMock.protocols.mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
   apiMock.getStreamToken.mockResolvedValue({
     token: "t",
@@ -124,6 +126,14 @@ describe("SessionPage", () => {
     authState.user = null;
     render(<SessionPage />);
     expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("waits for hydration before redirecting an unresolved session", () => {
+    authState.user = null;
+    authState.hydrated = false;
+    render(<SessionPage />);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
   it("sorts protocols by popularity and shows the engine's target band", async () => {

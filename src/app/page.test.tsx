@@ -9,16 +9,22 @@ import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
-const authState = vi.hoisted(() => ({ user: null as null | { id: string } }));
+const authState = vi.hoisted(() => ({
+  user: null as null | { id: string },
+  hydrated: true,
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: authState.user }) }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated }),
+}));
 
 import Home from "./page";
 
 beforeEach(() => {
   router.replace.mockReset();
   authState.user = null;
+  authState.hydrated = true;
 });
 
 describe("Home redirect", () => {
@@ -31,5 +37,12 @@ describe("Home redirect", () => {
     authState.user = { id: "1" };
     render(<Home />);
     expect(router.replace).toHaveBeenCalledWith("/session");
+  });
+
+  it("does not redirect until the session has hydrated", () => {
+    authState.hydrated = false;
+    authState.user = { id: "1" };
+    render(<Home />);
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

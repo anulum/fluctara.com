@@ -81,6 +81,12 @@ describe("useAuth", () => {
     expect(result.current.user?.email).toBe("a@b.c");
   });
 
+  it("reports the client snapshot as hydrated once mounted", async () => {
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    expect(result.current.hydrated).toBe(true);
+  });
+
   it("ignores a corrupt persisted user", async () => {
     localStorage.setItem("fluctara_token", "tok");
     localStorage.setItem("fluctara_user", "{not json");
