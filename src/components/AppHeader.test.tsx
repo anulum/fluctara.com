@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe("AppHeader", () => {
-  it("renders both nav links and marks the active route", () => {
+  it("renders every nav link and marks the active route", () => {
     nav.pathname = "/studio";
     render(<AppHeader />);
     expect(screen.getByRole("link", { name: "Studio" })).toHaveAttribute(
@@ -47,6 +47,10 @@ describe("AppHeader", () => {
     );
     expect(screen.getByRole("link", { name: "Session" })).not.toHaveAttribute(
       "aria-current",
+    );
+    expect(screen.getByRole("link", { name: "Mixer" })).toHaveAttribute(
+      "href",
+      "/mixer",
     );
   });
 
