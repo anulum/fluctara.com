@@ -9,12 +9,13 @@
 // audio is the engine's full multi-phase render scaled to the chosen length.
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, streamSrc, type Protocol, type ProtocolPhase } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
+import { AudioPlayer } from "@/components/AudioPlayer";
 import { QUALITY_PRESETS, type Quality } from "@/lib/generators";
 
 /** Fixed (time-compressed) session lengths in minutes; "full" = natural length. */
@@ -88,9 +89,8 @@ export default function SessionPage() {
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [src, setSrc] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -109,33 +109,21 @@ export default function SessionPage() {
       .finally(() => setLoadingProtocols(false));
   }, [user]);
 
-  const stop = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    setPlaying(false);
-    setElapsed(0);
-  };
-
-  const generateAndPlay = async (p: Protocol, minutes: number) => {
+  /**
+   * Request a fresh signed stream for `p` at the chosen length and hand it to
+   * the shared player. The previous stream stays mounted until the new URL
+   * arrives, so swapping protocols never flashes an empty player.
+   */
+  const loadSession = async (p: Protocol, minutes: number) => {
     setError(null);
-    stop();
+    setElapsed(0);
     setGenerating(true);
     try {
       const { url } = await api.getStreamToken(p.id, minutes * 60, {
         sample_rate: quality.sample_rate,
         bit_depth: quality.bit_depth,
       });
-      const audio = new Audio(streamSrc(url));
-      audio.ontimeupdate = () => setElapsed(audio.currentTime);
-      audio.onended = () => {
-        setPlaying(false);
-        setElapsed(minutes * 60);
-      };
-      audioRef.current = audio;
-      await audio.play();
-      setPlaying(true);
+      setSrc(streamSrc(url));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Playback failed");
     } finally {
@@ -145,10 +133,8 @@ export default function SessionPage() {
 
   const selectAndPlay = (p: Protocol) => {
     setSelected(p);
-    void generateAndPlay(p, sessionMinutes(p, lengthMin));
+    void loadSession(p, sessionMinutes(p, lengthMin));
   };
-
-  useEffect(() => () => stop(), []);
 
   if (!hydrated || !user) {
     return (
@@ -159,16 +145,15 @@ export default function SessionPage() {
   const resolvedMinutes = selected ? sessionMinutes(selected, lengthMin) : 0;
   const totalSeconds = resolvedMinutes * 60;
   const activeIdx =
-    selected && playing ? activePhaseIndex(selected, resolvedMinutes, elapsed) : -1;
+    selected && src ? activePhaseIndex(selected, resolvedMinutes, elapsed) : -1;
   const activePhase =
     selected && activeIdx >= 0 ? selected.phases[activeIdx] : null;
-  const progress = totalSeconds > 0 ? Math.min(1, elapsed / totalSeconds) : 0;
 
   return (
     <div className="flex-1">
       <AppHeader />
 
-      <main className="mx-auto max-w-5xl px-6 py-8 pb-44">
+      <main className="mx-auto max-w-5xl px-6 py-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-xl font-semibold">Entrainment protocols</h2>
@@ -320,82 +305,76 @@ export default function SessionPage() {
             </ol>
           </section>
         )}
-      </main>
 
-      {selected && (
-        <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface/95 backdrop-blur">
-          <div
-            className="h-0.5 bg-gradient-to-r from-accent to-accent-2 transition-[width] duration-200"
-            style={{ width: `${progress * 100}%` }}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={totalSeconds}
-            aria-valuenow={Math.floor(elapsed)}
-          />
-          <div className="mx-auto flex max-w-5xl items-center gap-6 px-6 py-4">
-            <button
-              onClick={() => {
-                if (playing) stop();
-                else void generateAndPlay(selected, resolvedMinutes);
-              }}
-              disabled={generating}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white disabled:opacity-50"
-              aria-label={playing ? "Stop" : "Play"}
-            >
-              {generating ? "…" : playing ? "■" : "▶"}
-            </button>
-            <div className="min-w-0">
-              <p className="truncate font-medium">{selected.name}</p>
-              <p className="truncate text-xs text-muted">
-                {generating
-                  ? "Rendering session from engine…"
-                  : activePhase
-                    ? `${activePhase.name} · ${fmtClock(elapsed)} / ${fmtClock(totalSeconds)}`
-                    : playing
-                      ? `Playing · ${resolvedMinutes} min · ${selected.phases.length} phases`
-                      : "Ready"}
-              </p>
+        {selected && (
+          <section className="mt-10">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+                  Now playing
+                </h3>
+                <p className="mt-1 truncate font-medium">{selected.name}</p>
+                <p className="truncate text-xs text-muted">
+                  {generating
+                    ? "Rendering session from engine…"
+                    : activePhase
+                      ? `${activePhase.name} · ${fmtClock(elapsed)} / ${fmtClock(totalSeconds)}`
+                      : `${resolvedMinutes} min · ${selected.phases.length} phases`}
+                </p>
+              </div>
+              <div className="flex gap-8 text-right">
+                {activePhase ? (
+                  <>
+                    <div>
+                      <p className="font-mono text-lg">{activePhase.frequencies.beat_hz}</p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted">Beat Hz</p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-lg">{activePhase.frequencies.carrier_hz}</p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted">Carrier Hz</p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-lg">
+                        {bandForBeat(activePhase.frequencies.beat_hz)}
+                      </p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted">Band</p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <p className="font-mono text-lg">{selected.phases.length}</p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted">Phases</p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-lg">{resolvedMinutes}</p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted">Minutes</p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-lg capitalize">
+                        {selected.category.replace(/_/g, " ")}
+                      </p>
+                      <p className="text-[10px] uppercase tracking-wide text-muted">Category</p>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="ml-auto flex gap-8 text-right">
-              {activePhase ? (
-                <>
-                  <div>
-                    <p className="font-mono text-lg">{activePhase.frequencies.beat_hz}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted">Beat Hz</p>
-                  </div>
-                  <div>
-                    <p className="font-mono text-lg">{activePhase.frequencies.carrier_hz}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted">Carrier Hz</p>
-                  </div>
-                  <div>
-                    <p className="font-mono text-lg">
-                      {bandForBeat(activePhase.frequencies.beat_hz)}
-                    </p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted">Band</p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <p className="font-mono text-lg">{selected.phases.length}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted">Phases</p>
-                  </div>
-                  <div>
-                    <p className="font-mono text-lg">{resolvedMinutes}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted">Minutes</p>
-                  </div>
-                  <div>
-                    <p className="font-mono text-lg capitalize">
-                      {selected.category.replace(/_/g, " ")}
-                    </p>
-                    <p className="text-[10px] uppercase tracking-wide text-muted">Category</p>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+
+            {src && (
+              <div className="mt-4">
+                <AudioPlayer
+                  key={src}
+                  src={src}
+                  autoPlay
+                  onTimeUpdate={setElapsed}
+                  onEnded={() => setElapsed(totalSeconds)}
+                />
+              </div>
+            )}
+          </section>
+        )}
+      </main>
     </div>
   );
 }

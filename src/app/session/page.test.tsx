@@ -22,11 +22,34 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 
+const playerMock = vi.hoisted(() => ({
+  src: null as string | null,
+  onTimeUpdate: undefined as ((t: number) => void) | undefined,
+  onEnded: undefined as (() => void) | undefined,
+}));
+
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/components/AudioPlayer", () => ({
+  AudioPlayer: ({
+    src,
+    onTimeUpdate,
+    onEnded,
+  }: {
+    src: string | null;
+    autoPlay?: boolean;
+    onTimeUpdate?: (t: number) => void;
+    onEnded?: () => void;
+  }) => {
+    playerMock.src = src;
+    playerMock.onTimeUpdate = onTimeUpdate;
+    playerMock.onEnded = onEnded;
+    return <div data-testid="player">{src}</div>;
+  },
+}));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, api: apiMock };
@@ -81,30 +104,17 @@ const NAP: Protocol = {
   phases: [phase("Drop", 20, 285, 2.5, "Delta")],
 };
 
-const audioInstances: FakeAudio[] = [];
-
-class FakeAudio {
-  loop = false;
-  currentTime = 0;
-  ontimeupdate: (() => void) | null = null;
-  onended: (() => void) | null = null;
-  play = vi.fn().mockResolvedValue(undefined);
-  pause = vi.fn();
-  constructor(public src: string) {
-    audioInstances.push(this);
-  }
-}
-
+/** Drive the shared player's time callback the way real playback would. */
 function seek(seconds: number) {
-  const inst = audioInstances.at(-1);
-  if (!inst) throw new Error("no audio instance");
-  inst.currentTime = seconds;
-  act(() => inst.ontimeupdate?.());
+  if (!playerMock.onTimeUpdate) throw new Error("player not mounted");
+  act(() => playerMock.onTimeUpdate?.(seconds));
 }
 
 beforeEach(() => {
   router.replace.mockReset();
-  audioInstances.length = 0;
+  playerMock.src = null;
+  playerMock.onTimeUpdate = undefined;
+  playerMock.onEnded = undefined;
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   apiMock.protocols.mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
@@ -114,7 +124,6 @@ beforeEach(() => {
     expires_in: 21600,
     content_type: "audio/wav",
   });
-  vi.stubGlobal("Audio", FakeAudio);
 });
 afterEach(() => {
   cleanup();
@@ -159,15 +168,14 @@ describe("SessionPage", () => {
     expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
   });
 
-  it("returns to the ready state when the session finishes", async () => {
+  it("parks the clock at full length when playback ends", async () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
-    const inst = audioInstances.at(-1);
-    act(() => inst?.onended?.());
-    expect(await screen.findByText("Ready")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    act(() => playerMock.onEnded?.());
+    // The final phase stays active with the clock parked at the full length.
+    expect(await screen.findByText(/Cooldown · 5:00 \/ 5:00/)).toBeInTheDocument();
   });
 
   it("advances the active phase and clock as playback progresses", async () => {
@@ -281,19 +289,29 @@ describe("SessionPage", () => {
     expect(await screen.findByText(/Invalid or expired token/)).toBeInTheDocument();
   });
 
-  it("stops and restarts playback from the player control", async () => {
+  it("hands the signed stream URL to the shared player", async () => {
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveTextContent("/api/v1/stream/audio?token=t");
+  });
+
+  it("swaps the stream when another protocol is selected", async () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(await screen.findByText("Ready")).toBeInTheDocument();
-    apiMock.getStreamToken.mockClear();
-    await user.click(screen.getByRole("button", { name: "Play" }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300, {
+    expect(apiMock.getStreamToken).toHaveBeenLastCalledWith("deep_focus", 300, {
       sample_rate: 44100,
       bit_depth: 16,
     });
+    await user.click(screen.getByRole("button", { name: /Power Nap/ }));
+    expect(apiMock.getStreamToken).toHaveBeenLastCalledWith("power_nap", 300, {
+      sample_rate: 44100,
+      bit_depth: 16,
+    });
+    expect(screen.getByTestId("player")).toBeInTheDocument();
   });
 });
 
