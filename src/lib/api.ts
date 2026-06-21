@@ -32,12 +32,38 @@ export interface AuthResponse {
   token: string;
   user: User;
 }
+/** Per-phase synthesis parameters as defined by the backend protocol catalogue. */
+export interface PhaseFrequencies {
+  carrier_hz: number;
+  beat_hz: number;
+  modulation_depth: number;
+  pan_frequency: number;
+  volume: number;
+}
+
+/** One phase of a multi-phase entrainment protocol. */
+export interface ProtocolPhase {
+  name: string;
+  phase_type: string;
+  duration_minutes: number;
+  description: string;
+  frequencies: PhaseFrequencies;
+  transition_time_seconds: number;
+}
+
+/**
+ * A full protocol template from `/api/v1/protocols/templates` — the real
+ * catalogue whose phases drive audio synthesis (replaces the old per-category
+ * frequency guess).
+ */
 export interface Protocol {
   id: string;
   name: string;
   category: string;
-  phases: number;
-  duration_s: number;
+  difficulty: string;
+  total_duration_minutes: number;
+  phases: ProtocolPhase[];
+  popularity_score: number;
 }
 
 async function request<T>(
@@ -84,21 +110,33 @@ export const api = {
     }),
 
   protocols: () =>
-    request<{ protocols: Protocol[] }>("/api/v1/entrainment/protocols", {}, true),
+    request<{ protocols: Protocol[]; total: number }>(
+      "/api/v1/protocols/templates",
+      {},
+      true,
+    ),
 
-  generateBinaural: async (
-    carrier_hz: number,
-    beat_hz: number,
+  /**
+   * Render a full multi-phase protocol session to a WAV blob. The backend
+   * synthesises every phase at its own carrier/beat and distributes them across
+   * `duration_s` (a shorter duration is a time-compressed session, not a
+   * different protocol). Returns `audio/wav` bytes.
+   */
+  generateProtocolAudio: async (
+    protocolId: string,
     duration_s: number,
   ): Promise<Blob> => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     const token = getToken();
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/api/v1/audio/binaural`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ carrier_hz, beat_hz, amplitude: 0.7, duration_s }),
-    });
+    const res = await fetch(
+      `${API_BASE}/api/v1/protocols/templates/${encodeURIComponent(protocolId)}/audio`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ duration_s }),
+      },
+    );
     if (!res.ok) throw new Error(`Audio generation failed (${res.status})`);
     return res.blob();
   },

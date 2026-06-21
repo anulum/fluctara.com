@@ -4,36 +4,42 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Session screen: protocol picker + audio player (MVP vertical)
+// Fluctara — Session screen: protocol picker + multi-phase session player.
+// Frequencies come from the backend protocol catalogue (no per-category guess);
+// audio is the engine's full multi-phase render scaled to the chosen length.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { api, type Protocol } from "@/lib/api";
+import { api, type Protocol, type ProtocolPhase } from "@/lib/api";
+import { bandForBeat } from "@/lib/bands";
 
-interface BeatParams {
-  beat: number;
-  carrier: number;
-  band: string;
+/** Session lengths offered for the time-compressed render (minutes). */
+const SESSION_LENGTHS = [2, 5, 10] as const;
+const DEFAULT_LENGTH = 5;
+
+/** The phase that best represents a protocol's intent: its longest phase. */
+function targetPhase(p: Protocol): ProtocolPhase | null {
+  if (p.phases.length === 0) return null;
+  return p.phases.reduce((a, b) =>
+    b.duration_minutes > a.duration_minutes ? b : a,
+  );
 }
 
-const CATEGORY_MAP: Record<string, BeatParams> = {
-  sleep: { beat: 2.5, carrier: 200, band: "Delta" },
-  focus: { beat: 18, carrier: 200, band: "Beta" },
-  meditation: { beat: 6, carrier: 200, band: "Theta" },
-  relaxation: { beat: 10, carrier: 200, band: "Alpha" },
-  energy: { beat: 15, carrier: 220, band: "Beta" },
-  creativity: { beat: 7.83, carrier: 210, band: "Theta/Alpha" },
-};
-
-function paramsFor(category: string): BeatParams {
-  return CATEGORY_MAP[category] ?? { beat: 10, carrier: 200, band: "Alpha" };
+/** Per-phase length once the protocol is scaled into the chosen session length. */
+function scaledPhaseMinutes(
+  phase: ProtocolPhase,
+  protocol: Protocol,
+  sessionMinutes: number,
+): number {
+  if (protocol.total_duration_minutes <= 0) return 0;
+  return (phase.duration_minutes / protocol.total_duration_minutes) * sessionMinutes;
 }
 
-function fmtDuration(s: number): string {
-  const m = Math.round(s / 60);
-  return `${m} min`;
+function fmtMinutes(m: number): string {
+  if (m < 1) return `${Math.round(m * 60)} s`;
+  return `${m % 1 === 0 ? m : m.toFixed(1)} min`;
 }
 
 export default function SessionPage() {
@@ -42,6 +48,7 @@ export default function SessionPage() {
   const [protocols, setProtocols] = useState<Protocol[]>([]);
   const [loadingProtocols, setLoadingProtocols] = useState(true);
   const [selected, setSelected] = useState<Protocol | null>(null);
+  const [lengthMin, setLengthMin] = useState<number>(DEFAULT_LENGTH);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -56,7 +63,11 @@ export default function SessionPage() {
     if (!user) return;
     api
       .protocols()
-      .then((r) => setProtocols(r.protocols))
+      .then((r) =>
+        setProtocols(
+          [...r.protocols].sort((a, b) => b.popularity_score - a.popularity_score),
+        ),
+      )
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoadingProtocols(false));
   }, [user]);
@@ -73,18 +84,16 @@ export default function SessionPage() {
     setPlaying(false);
   };
 
-  const play = async (p: Protocol) => {
-    setSelected(p);
+  const generateAndPlay = async (p: Protocol, minutes: number) => {
     setError(null);
     stop();
     setGenerating(true);
     try {
-      const { carrier, beat } = paramsFor(p.category);
-      const blob = await api.generateBinaural(carrier, beat, 30);
+      const blob = await api.generateProtocolAudio(p.id, minutes * 60);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       const audio = new Audio(url);
-      audio.loop = true;
+      audio.onended = () => setPlaying(false);
       audioRef.current = audio;
       await audio.play();
       setPlaying(true);
@@ -95,13 +104,18 @@ export default function SessionPage() {
     }
   };
 
+  const selectAndPlay = (p: Protocol) => {
+    setSelected(p);
+    void generateAndPlay(p, lengthMin);
+  };
+
   useEffect(() => () => stop(), []);
 
   if (!user) {
-    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
   }
-
-  const selectedParams = selected ? paramsFor(selected.category) : null;
 
   return (
     <div className="flex-1">
@@ -117,11 +131,39 @@ export default function SessionPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-8 pb-40">
-        <h2 className="text-xl font-semibold">Entrainment protocols</h2>
-        <p className="mt-1 text-sm text-muted">
-          Select a protocol — a 30-second adaptive preview is generated by the engine and plays in your browser.
-        </p>
+      <main className="mx-auto max-w-5xl px-6 py-8 pb-44">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold">Entrainment protocols</h2>
+            <p className="mt-1 text-sm text-muted">
+              Each protocol is rendered by the engine from its own per-phase
+              carrier and beat frequencies.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <span id="session-length-label">Session length</span>
+            <span
+              role="group"
+              aria-labelledby="session-length-label"
+              className="flex overflow-hidden rounded-lg border border-border"
+            >
+              {SESSION_LENGTHS.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setLengthMin(m)}
+                  aria-pressed={lengthMin === m}
+                  className={`px-3 py-1.5 text-sm transition-colors ${
+                    lengthMin === m
+                      ? "bg-accent text-white"
+                      : "bg-surface text-muted hover:text-foreground"
+                  }`}
+                >
+                  {m} min
+                </button>
+              ))}
+            </span>
+          </div>
+        </div>
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -134,12 +176,13 @@ export default function SessionPage() {
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {protocols.map((p) => {
-              const params = paramsFor(p.category);
+              const tp = targetPhase(p);
+              const band = tp ? bandForBeat(tp.frequencies.beat_hz) : "—";
               const isActive = selected?.id === p.id;
               return (
                 <button
                   key={p.id}
-                  onClick={() => play(p)}
+                  onClick={() => selectAndPlay(p)}
                   className={`group rounded-xl border p-5 text-left transition-colors ${
                     isActive
                       ? "border-accent bg-surface-2"
@@ -149,27 +192,65 @@ export default function SessionPage() {
                   <div className="flex items-center justify-between">
                     <h3 className="font-medium">{p.name}</h3>
                     <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
-                      {params.band}
+                      {band}
                     </span>
                   </div>
                   <p className="mt-2 text-xs uppercase tracking-wide text-muted">
-                    {p.category} · {p.phases} phases · {fmtDuration(p.duration_s)}
+                    {p.category.replace(/_/g, " ")} · {p.phases.length} phases ·{" "}
+                    {p.total_duration_minutes} min · {p.difficulty}
                   </p>
-                  <p className="mt-3 font-mono text-xs text-muted">
-                    {params.beat} Hz beat · {params.carrier} Hz carrier
-                  </p>
+                  {tp && (
+                    <p className="mt-3 font-mono text-xs text-muted">
+                      {tp.frequencies.beat_hz} Hz beat · {tp.frequencies.carrier_hz} Hz
+                      carrier
+                    </p>
+                  )}
                 </button>
               );
             })}
           </div>
         )}
+
+        {selected && (
+          <section className="mt-10">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+              {selected.name} · phase plan
+            </h3>
+            <ol className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border">
+              {selected.phases.map((phase, i) => (
+                <li
+                  key={`${phase.name}-${i}`}
+                  className="flex items-center gap-4 bg-surface px-4 py-3"
+                >
+                  <span className="font-mono text-xs text-muted">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{phase.name}</p>
+                    <p className="truncate text-xs text-muted">{phase.description}</p>
+                  </div>
+                  <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
+                    {bandForBeat(phase.frequencies.beat_hz)}
+                  </span>
+                  <div className="w-28 text-right font-mono text-xs text-muted">
+                    {phase.frequencies.beat_hz} / {phase.frequencies.carrier_hz} Hz
+                  </div>
+                  <div className="w-16 text-right text-xs text-muted">
+                    {fmtMinutes(scaledPhaseMinutes(phase, selected, lengthMin))}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </main>
 
-      {selected && selectedParams && (
+      {selected && (
         <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface/95 backdrop-blur">
           <div className="mx-auto flex max-w-5xl items-center gap-6 px-6 py-4">
             <button
-              onClick={() => (playing ? stop() : play(selected))}
+              onClick={() => {
+                if (playing) stop();
+                else void generateAndPlay(selected, lengthMin);
+              }}
               disabled={generating}
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white disabled:opacity-50"
               aria-label={playing ? "Stop" : "Play"}
@@ -180,24 +261,24 @@ export default function SessionPage() {
               <p className="truncate font-medium">{selected.name}</p>
               <p className="text-xs text-muted">
                 {generating
-                  ? "Generating from engine…"
+                  ? "Rendering session from engine…"
                   : playing
-                    ? "Playing preview · looping"
+                    ? `Playing · ${lengthMin} min · ${selected.phases.length} phases`
                     : "Ready"}
               </p>
             </div>
             <div className="ml-auto flex gap-8 text-right">
               <div>
-                <p className="font-mono text-lg">{selectedParams.beat}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted">Beat Hz</p>
+                <p className="font-mono text-lg">{selected.phases.length}</p>
+                <p className="text-[10px] uppercase tracking-wide text-muted">Phases</p>
               </div>
               <div>
-                <p className="font-mono text-lg">{selectedParams.carrier}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted">Carrier Hz</p>
+                <p className="font-mono text-lg">{lengthMin}</p>
+                <p className="text-[10px] uppercase tracking-wide text-muted">Minutes</p>
               </div>
               <div>
-                <p className="font-mono text-lg">{selectedParams.band}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted">Band</p>
+                <p className="font-mono text-lg capitalize">{selected.category.replace(/_/g, " ")}</p>
+                <p className="text-[10px] uppercase tracking-wide text-muted">Category</p>
               </div>
             </div>
           </div>

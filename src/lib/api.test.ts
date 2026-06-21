@@ -65,16 +65,23 @@ describe("api.login / register", () => {
 });
 
 describe("authorised requests", () => {
-  it("attaches the bearer token when present", async () => {
+  it("requests the template catalogue and attaches the bearer token", async () => {
     setToken("tk");
-    const fn = mockFetch({ status: 200, json: async () => ({ protocols: [] }) });
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ protocols: [], total: 0 }),
+    });
     await api.protocols();
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/protocols/templates"),
+      expect.anything(),
+    );
     const init = fn.mock.calls[0][1] as RequestInit;
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
   });
 
   it("omits the bearer header when no token", async () => {
-    const fn = mockFetch({ status: 200, json: async () => ({ protocols: [] }) });
+    const fn = mockFetch({ status: 200, json: async () => ({ protocols: [], total: 0 }) });
     await api.protocols();
     const init = fn.mock.calls[0][1] as RequestInit;
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
@@ -104,19 +111,39 @@ describe("error handling", () => {
   });
 });
 
-describe("api.generateBinaural", () => {
-  it("returns a blob and sends the bearer token", async () => {
+describe("api.generateProtocolAudio", () => {
+  it("posts to the template render endpoint and returns a blob", async () => {
     setToken("tk");
     const fn = mockFetch({ status: 200 });
-    const blob = await api.generateBinaural(200, 10, 30);
+    const blob = await api.generateProtocolAudio("deep_sleep_induction", 300);
     expect(blob).toBeInstanceOf(Blob);
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/protocols/templates/deep_sleep_induction/audio"),
+      expect.objectContaining({ method: "POST" }),
+    );
     const init = fn.mock.calls[0][1] as RequestInit;
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
-    expect(JSON.parse(init.body as string)).toMatchObject({ carrier_hz: 200, beat_hz: 10, duration_s: 30 });
+    expect(JSON.parse(init.body as string)).toMatchObject({ duration_s: 300 });
+  });
+
+  it("url-encodes the protocol id", async () => {
+    const fn = mockFetch({ status: 200 });
+    await api.generateProtocolAudio("a/b id", 120);
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/protocols/templates/a%2Fb%20id/audio"),
+      expect.anything(),
+    );
+  });
+
+  it("omits the bearer header when no token", async () => {
+    const fn = mockFetch({ status: 200 });
+    await api.generateProtocolAudio("x", 60);
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
   it("throws when generation fails", async () => {
     mockFetch({ status: 500 });
-    await expect(api.generateBinaural(200, 10, 30)).rejects.toThrow("500");
+    await expect(api.generateProtocolAudio("x", 60)).rejects.toThrow("500");
   });
 });
