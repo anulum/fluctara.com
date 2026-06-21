@@ -140,7 +140,10 @@ describe("SessionPage", () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300, {
+      sample_rate: 44100,
+      bit_depth: 16,
+    });
     // At t=0 the first phase is active; the player shows it with the clock.
     expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
   });
@@ -172,7 +175,10 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: "2 min" }));
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 120);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 120, {
+      sample_rate: 44100,
+      bit_depth: 16,
+    });
   });
 
   it("renders the full natural length when 'Full' is chosen", async () => {
@@ -181,8 +187,22 @@ describe("SessionPage", () => {
     await user.click(await screen.findByRole("button", { name: "Full" }));
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     // FOCUS natural length is 60 minutes → 3600 s.
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 3600);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 3600, {
+      sample_rate: 44100,
+      bit_depth: 16,
+    });
     expect(await screen.findByText(/Warm-up · 0:00 \/ 60:00/)).toBeInTheDocument();
+  });
+
+  it("renders at the selected audio quality", async () => {
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.selectOptions(await screen.findByLabelText("Quality"), "Max");
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300, {
+      sample_rate: 192000,
+      bit_depth: 32,
+    });
   });
 
   it("shows the phase plan with scaled per-phase durations", async () => {
@@ -259,7 +279,10 @@ describe("SessionPage", () => {
     expect(await screen.findByText("Ready")).toBeInTheDocument();
     apiMock.getStreamToken.mockClear();
     await user.click(screen.getByRole("button", { name: "Play" }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300, {
+      sample_rate: 44100,
+      bit_depth: 16,
+    });
   });
 });
 

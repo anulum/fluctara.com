@@ -21,6 +21,16 @@ const DEFAULT_LENGTH = 5;
 
 type SessionLength = number | "full";
 
+/** Render-quality presets (the backend honours 44.1–192 kHz, 16/24/32-bit). */
+const QUALITY_PRESETS = [
+  { label: "Standard", sample_rate: 44100, bit_depth: 16 },
+  { label: "High", sample_rate: 48000, bit_depth: 24 },
+  { label: "Studio", sample_rate: 96000, bit_depth: 24 },
+  { label: "Max", sample_rate: 192000, bit_depth: 32 },
+] as const;
+
+type Quality = (typeof QUALITY_PRESETS)[number];
+
 /** Resolve the chosen length to actual minutes for a given protocol. */
 function sessionMinutes(protocol: Protocol, length: SessionLength): number {
   return length === "full" ? protocol.total_duration_minutes : length;
@@ -83,6 +93,7 @@ export default function SessionPage() {
   const [loadingProtocols, setLoadingProtocols] = useState(true);
   const [selected, setSelected] = useState<Protocol | null>(null);
   const [lengthMin, setLengthMin] = useState<SessionLength>(DEFAULT_LENGTH);
+  const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -120,7 +131,10 @@ export default function SessionPage() {
     stop();
     setGenerating(true);
     try {
-      const { url } = await api.getStreamToken(p.id, minutes * 60);
+      const { url } = await api.getStreamToken(p.id, minutes * 60, {
+        sample_rate: quality.sample_rate,
+        bit_depth: quality.bit_depth,
+      });
       const audio = new Audio(streamSrc(url));
       audio.ontimeupdate = () => setElapsed(audio.currentTime);
       audio.onended = () => {
@@ -181,6 +195,7 @@ export default function SessionPage() {
               carrier and beat frequencies.
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2 text-sm text-muted">
             <span id="session-length-label">Session length</span>
             <span
@@ -214,6 +229,27 @@ export default function SessionPage() {
                 Full
               </button>
             </span>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <label htmlFor="quality-select">Quality</label>
+            <select
+              id="quality-select"
+              value={quality.label}
+              onChange={(e) =>
+                setQuality(
+                  QUALITY_PRESETS.find((q) => q.label === e.target.value) ??
+                    QUALITY_PRESETS[0],
+                )
+              }
+              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground"
+            >
+              {QUALITY_PRESETS.map((q) => (
+                <option key={q.label} value={q.label}>
+                  {q.label} · {(q.sample_rate / 1000).toFixed(1)} kHz / {q.bit_depth}-bit
+                </option>
+              ))}
+            </select>
+          </div>
           </div>
         </div>
 

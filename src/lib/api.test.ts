@@ -139,6 +139,21 @@ describe("api.getStreamToken", () => {
     });
   });
 
+  it("includes the requested audio quality in the body", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ token: "t", url: "/u", expires_in: 1, content_type: "audio/wav" }),
+    });
+    await api.getStreamToken("x", 60, { sample_rate: 96000, bit_depth: 24 });
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      protocol_id: "x",
+      duration_s: 60,
+      sample_rate: 96000,
+      bit_depth: 24,
+    });
+  });
+
   it("throws the backend detail when the token is refused", async () => {
     mockFetch({ status: 401, json: async () => ({ detail: "Invalid or expired token" }) });
     await expect(api.getStreamToken("x", 60)).rejects.toThrow("Invalid or expired token");

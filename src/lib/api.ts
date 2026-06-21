@@ -66,6 +66,12 @@ export interface Protocol {
   popularity_score: number;
 }
 
+/** Render quality the backend honours (sample rate in Hz, bit depth in bits). */
+export interface AudioQuality {
+  sample_rate: number;
+  bit_depth: number;
+}
+
 /** A signed, short-lived URL the <audio> element can stream + seek directly. */
 export interface StreamToken {
   token: string;
@@ -136,12 +142,20 @@ export const api = {
    * and returns a short-lived URL the `<audio>` element can stream and seek
    * directly — no in-memory blob, so a full natural-length session works.
    */
-  getStreamToken: (protocolId: string, duration_s: number) =>
+  getStreamToken: (
+    protocolId: string,
+    duration_s: number,
+    quality?: AudioQuality,
+  ) =>
     request<StreamToken>(
       "/api/v1/stream/tokens",
       {
         method: "POST",
-        body: JSON.stringify({ protocol_id: protocolId, duration_s }),
+        body: JSON.stringify({
+          protocol_id: protocolId,
+          duration_s,
+          ...(quality ?? {}),
+        }),
       },
       true,
     ),
