@@ -52,6 +52,10 @@ describe("AppHeader", () => {
       "href",
       "/mixer",
     );
+    expect(screen.getByRole("link", { name: "Plans" })).toHaveAttribute(
+      "href",
+      "/plans",
+    );
     expect(screen.getByRole("link", { name: "Profiles" })).toHaveAttribute(
       "href",
       "/profiles",

@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the session plans screen
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlanPosition } from "@/lib/session-timeline";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const authState = vi.hoisted(() => ({
+  user: { id: "1", email: "a@b.c", display_name: "Tester" } as
+    | { id: string; email: string; display_name: string }
+    | null,
+  hydrated: true,
+}));
+const playerMock = vi.hoisted(() => ({
+  start: vi.fn().mockResolvedValue(undefined),
+  stop: vi.fn(),
+  dispose: vi.fn(),
+  setVolume: vi.fn(),
+  getPosition: vi.fn(),
+  getWaveform: vi.fn(),
+  isPlaying: false,
+  volume: 0.8,
+  deps: null as null | {
+    onPosition?: (p: PlanPosition) => void;
+    onEnded?: () => void;
+  },
+  created: 0,
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
+}));
+vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/lib/session-player", () => ({
+  createSessionPlayer: (_plan: unknown, deps: typeof playerMock.deps) => {
+    playerMock.deps = deps;
+    playerMock.created += 1;
+    return playerMock;
+  },
+}));
+
+import PlansPage from "./page";
+
+function position(sceneIndex: number, totalElapsedMs: number): PlanPosition {
+  return {
+    planId: "alpha-focus-20",
+    sceneIndex,
+    sceneStartMs: 0,
+    sceneElapsedMs: 0,
+    totalElapsedMs,
+    isInTransition: false,
+    transitionProgress: 1,
+  };
+}
+
+beforeEach(() => {
+  router.replace.mockReset();
+  authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  authState.hydrated = true;
+  playerMock.start.mockReset().mockResolvedValue(undefined);
+  playerMock.stop.mockReset();
+  playerMock.dispose.mockReset();
+  playerMock.setVolume.mockReset();
+  playerMock.deps = null;
+  playerMock.created = 0;
+});
+afterEach(() => cleanup());
+
+describe("PlansPage", () => {
+  it("redirects to /login when there is no user", () => {
+    authState.user = null;
+    render(<PlansPage />);
+    expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("waits for hydration before redirecting", () => {
+    authState.user = null;
+    authState.hydrated = false;
+    render(<PlansPage />);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+  });
+
+  it("lists every built-in plan and shows the selected description", () => {
+    render(<PlansPage />);
+    const select = screen.getByLabelText("Plan") as HTMLSelectElement;
+    expect(select.options.length).toBe(4);
+    expect(screen.getByText("Warmup → 10 Hz alpha peak → taper")).toBeInTheDocument();
+  });
+
+  it("starts a session and toggles the transport", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(playerMock.created).toBe(1);
+    expect(playerMock.setVolume).toHaveBeenCalled();
+    expect(playerMock.start).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Stop session" })).toBeInTheDocument();
+  });
+
+  it("tracks the live scene, elapsed and next-scene status", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    act(() => playerMock.deps?.onPosition?.(position(1, 200_000)));
+    // alpha-focus-20 scene 1 is "Alpha peak", followed by "Taper" (the latter
+    // shows in both the next-scene card and the scene list).
+    expect(screen.getAllByText("Alpha peak").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Taper").length).toBeGreaterThan(0);
+    expect(screen.getByText("3:20 / 20:00")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "17");
+  });
+
+  it("stops the session and tears the player down", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+    expect(playerMock.dispose).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
+  });
+
+  it("resets the transport when the plan ends on its own", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    act(() => playerMock.deps?.onEnded?.());
+    expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
+  });
+
+  it("switches the selected plan and updates the description", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    // The plan picker is enabled while idle; switching it loads the new plan.
+    await user.selectOptions(screen.getByLabelText("Plan"), "theta-meditation-40");
+    expect(screen.getByText("Deep 6 Hz theta with solfeggio sub-layer")).toBeInTheDocument();
+    expect(screen.getByText("528 Hz layer")).toBeInTheDocument();
+  });
+
+  it("forwards volume changes to the player", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    playerMock.setVolume.mockClear();
+    fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.5" } });
+    // The slider's onChange flows through onVolume → player.setVolume.
+    expect(playerMock.setVolume).toHaveBeenCalledWith(0.5);
+    expect(screen.getByText("50%")).toBeInTheDocument();
+  });
+
+  it("surfaces a start failure and resets", async () => {
+    playerMock.start.mockRejectedValueOnce(new Error("Web Audio blocked"));
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(await screen.findByText("Web Audio blocked")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
+  });
+
+  it("labels isochronic and noise scenes in the scene list", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.selectOptions(screen.getByLabelText("Plan"), "breath-pacer-5");
+    expect(screen.getByText("Isochronic · 0.1 Hz")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Plan"), "gamma-focus-30");
+    expect(screen.getByText("pink noise")).toBeInTheDocument();
+  });
+
+  it("disposes the player on unmount", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    unmount();
+    expect(playerMock.dispose).toHaveBeenCalled();
+  });
+});

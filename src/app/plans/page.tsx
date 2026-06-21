@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Session plans: pick a pre-baked plan and play it with the engine's
+// scene-boundary crossfades, tracking the live scene/elapsed/next status.
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { AppHeader } from "@/components/AppHeader";
+import { bandForBeat } from "@/lib/bands";
+import { getBuiltInPlan, PLAN_CATALOGUE, type Scene } from "@/lib/session-plans";
+import {
+  createSessionPlayer,
+  type SessionPlayer,
+} from "@/lib/session-player";
+import {
+  nextScene,
+  totalPlanDurationMs,
+  type PlanPosition,
+} from "@/lib/session-timeline";
+
+function clock(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** A short human label for what a scene voices (band for tonal scenes). */
+function sceneTag(scene: Scene): string {
+  switch (scene.body.type) {
+    case "binaural":
+      return `Binaural · ${bandForBeat(scene.body.beatHz)}`;
+    case "isochronic":
+      return `Isochronic · ${scene.body.pulseHz} Hz`;
+    case "solfeggio":
+      return `Solfeggio · ${scene.body.frequencyHz} Hz`;
+    case "noise":
+      return `${scene.body.color} noise`;
+  }
+}
+
+export default function PlansPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  const [planId, setPlanId] = useState(PLAN_CATALOGUE[0].id);
+  const [running, setRunning] = useState(false);
+  const [position, setPosition] = useState<PlanPosition | null>(null);
+  const [volume, setVolume] = useState(0.8);
+  const [error, setError] = useState<string | null>(null);
+  const playerRef = useRef<SessionPlayer | null>(null);
+
+  const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
+  const totalMs = plan ? totalPlanDurationMs(plan) : 0;
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  const teardown = useCallback(() => {
+    playerRef.current?.dispose();
+    playerRef.current = null;
+  }, []);
+
+  useEffect(() => () => teardown(), [teardown]);
+
+  const stop = useCallback(() => {
+    teardown();
+    setRunning(false);
+    setPosition(null);
+  }, [teardown]);
+
+  const start = useCallback(async () => {
+    if (!plan) return;
+    setError(null);
+    teardown();
+    const player = createSessionPlayer(plan, {
+      onPosition: setPosition,
+      onEnded: () => {
+        setRunning(false);
+        setPosition(null);
+      },
+    });
+    player.setVolume(volume);
+    playerRef.current = player;
+    setRunning(true);
+    try {
+      await player.start();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start the session");
+      stop();
+    }
+  }, [plan, volume, teardown, stop]);
+
+  const onVolume = useCallback((v: number) => {
+    setVolume(v);
+    playerRef.current?.setVolume(v);
+  }, []);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  if (!plan) {
+    return (
+      <div className="flex-1">
+        <AppHeader />
+        <main className="mx-auto max-w-3xl px-6 py-8">
+          <p className="text-sm text-muted">Unknown plan.</p>
+        </main>
+      </div>
+    );
+  }
+
+  const current = position ? plan.scenes[position.sceneIndex] : null;
+  const upcoming = position ? nextScene(plan, position) : null;
+  const progress = totalMs > 0 && position ? position.totalElapsedMs / totalMs : 0;
+
+  return (
+    <div className="flex-1">
+      <AppHeader />
+
+      <main className="mx-auto max-w-3xl px-6 py-8">
+        <h2 className="text-xl font-semibold">Session plans</h2>
+        <p className="mt-1 text-sm text-muted">
+          Pre-baked arrangements of scenes — warmup, peak band, taper — stitched
+          together with constant-power crossfades so the frequency never jumps.
+        </p>
+
+        {error && (
+          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 rounded-xl border border-border bg-surface p-5">
+          <label className="block text-sm text-muted">
+            <span className="mb-2 block">Plan</span>
+            <select
+              value={planId}
+              onChange={(e) => {
+                stop();
+                setPlanId(e.target.value);
+              }}
+              disabled={running}
+              aria-label="Plan"
+              className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground disabled:opacity-50"
+            >
+              {PLAN_CATALOGUE.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="mt-2 text-xs text-muted">{plan.description}</p>
+
+          <label className="mt-5 flex items-center gap-3 text-sm text-muted">
+            <span className="w-24 shrink-0">Volume</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={volume}
+              onChange={(e) => onVolume(Number(e.target.value))}
+              aria-label="Volume"
+              className="flex-1 accent-accent"
+            />
+            <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
+          </label>
+
+          <div className="mt-5">
+            <button
+              onClick={() => (running ? stop() : void start())}
+              className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
+            >
+              {running ? "Stop session" : "Start session"}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="font-mono text-lg">{current ? current.label : "—"}</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted">
+              {current ? sceneTag(current) : "Current scene"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="font-mono text-lg">
+              {clock(position?.totalElapsedMs ?? 0)} / {clock(totalMs)}
+            </p>
+            <p className="text-[10px] uppercase tracking-wide text-muted">Elapsed</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="font-mono text-lg">{upcoming ? upcoming.label : "—"}</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted">Next scene</p>
+          </div>
+        </div>
+
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-2">
+          <div
+            className="h-full bg-gradient-to-r from-accent to-accent-2 transition-[width] duration-200"
+            style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+            role="progressbar"
+            aria-valuenow={Math.round(progress * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          />
+        </div>
+
+        <section className="mt-8">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+            Scenes
+          </h3>
+          <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border">
+            {plan.scenes.map((s, i) => {
+              const isActive = position?.sceneIndex === i;
+              return (
+                <li
+                  key={s.id}
+                  aria-current={isActive ? "step" : undefined}
+                  className={`flex items-center justify-between px-4 py-2.5 text-sm ${
+                    isActive ? "bg-accent/10" : ""
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="font-mono text-xs text-muted">
+                      {clock(s.durationMs)}
+                    </span>
+                    <span className={isActive ? "text-foreground" : "text-muted"}>
+                      {s.label}
+                    </span>
+                  </span>
+                  <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
+                    {sceneTag(s)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </main>
+    </div>
+  );
+}
