@@ -25,6 +25,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, logout: vi.fn() }),
 }));
+vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, api: apiMock };

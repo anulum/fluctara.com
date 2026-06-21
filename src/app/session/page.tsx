@@ -14,22 +14,14 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, streamSrc, type Protocol, type ProtocolPhase } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
+import { AppHeader } from "@/components/AppHeader";
+import { QUALITY_PRESETS, type Quality } from "@/lib/generators";
 
 /** Fixed (time-compressed) session lengths in minutes; "full" = natural length. */
 const SESSION_LENGTHS = [2, 5, 10] as const;
 const DEFAULT_LENGTH = 5;
 
 type SessionLength = number | "full";
-
-/** Render-quality presets (the backend honours 44.1–192 kHz, 16/24/32-bit). */
-const QUALITY_PRESETS = [
-  { label: "Standard", sample_rate: 44100, bit_depth: 16 },
-  { label: "High", sample_rate: 48000, bit_depth: 24 },
-  { label: "Studio", sample_rate: 96000, bit_depth: 24 },
-  { label: "Max", sample_rate: 192000, bit_depth: 32 },
-] as const;
-
-type Quality = (typeof QUALITY_PRESETS)[number];
 
 /** Resolve the chosen length to actual minutes for a given protocol. */
 function sessionMinutes(protocol: Protocol, length: SessionLength): number {
@@ -87,7 +79,7 @@ export function activePhaseIndex(
 }
 
 export default function SessionPage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
   const [protocols, setProtocols] = useState<Protocol[]>([]);
   const [loadingProtocols, setLoadingProtocols] = useState(true);
@@ -174,17 +166,7 @@ export default function SessionPage() {
 
   return (
     <div className="flex-1">
-      <header className="flex items-center justify-between border-b border-border px-6 py-4">
-        <span className="text-lg font-semibold tracking-tight bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent">
-          Fluctara
-        </span>
-        <div className="flex items-center gap-4 text-sm text-muted">
-          <span>{user.display_name}</span>
-          <button onClick={logout} className="hover:text-foreground transition-colors">
-            Sign out
-          </button>
-        </div>
-      </header>
+      <AppHeader />
 
       <main className="mx-auto max-w-5xl px-6 py-8 pb-44">
         <div className="flex flex-wrap items-end justify-between gap-4">

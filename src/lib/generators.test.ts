@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the audio generator catalogue + client
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GENERATORS, defaultParams, generateAudio } from "./generators";
+import { setToken } from "./api";
+
+function mockFetch(status: number) {
+  const fn = vi.fn().mockResolvedValue({
+    ok: status >= 200 && status < 300,
+    status,
+    blob: async () => new Blob(["wav"]),
+  });
+  global.fetch = fn as unknown as typeof fetch;
+  return fn;
+}
+
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
+
+describe("GENERATORS catalogue", () => {
+  it("exposes the working generators, each with an endpoint and parameters", () => {
+    const ids = GENERATORS.map((g) => g.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "binaural",
+        "isochronic",
+        "noise",
+        "chaos",
+        "binaural-chaos",
+        "isochronic-chaos",
+      ]),
+    );
+    for (const g of GENERATORS) {
+      expect(g.endpoint).toMatch(/^[a-z/]+$/);
+      expect(g.params.length).toBeGreaterThan(0);
+      expect(["wav", "zip"]).toContain(g.output);
+    }
+  });
+
+  it("does not expose the broken generative endpoint", () => {
+    expect(GENERATORS.some((g) => g.endpoint.includes("generative"))).toBe(false);
+  });
+});
+
+describe("defaultParams", () => {
+  it("maps every parameter to its declared default", () => {
+    const binaural = GENERATORS.find((g) => g.id === "binaural");
+    expect(binaural).toBeDefined();
+    const d = defaultParams(binaural!);
+    expect(d).toMatchObject({ carrier_hz: 400, beat_hz: 10, amplitude: 0.8, phase_offset: 0 });
+  });
+
+  it("includes select defaults as strings", () => {
+    const noise = GENERATORS.find((g) => g.id === "noise");
+    expect(defaultParams(noise!).color).toBe("pink");
+  });
+});
+
+describe("generateAudio", () => {
+  it("posts to the audio endpoint with the bearer token and body, returns a blob", async () => {
+    setToken("tk");
+    const fn = mockFetch(200);
+    const blob = await generateAudio("binaural", { carrier_hz: 400, duration_s: 5 });
+    expect(blob).toBeInstanceOf(Blob);
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/audio/binaural"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
+    expect(JSON.parse(init.body as string)).toMatchObject({ carrier_hz: 400, duration_s: 5 });
+  });
+
+  it("omits the bearer header when no token", async () => {
+    const fn = mockFetch(200);
+    await generateAudio("noise", {});
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it("throws when generation fails", async () => {
+    mockFetch(500);
+    await expect(generateAudio("chaos", {})).rejects.toThrow("500");
+  });
+});

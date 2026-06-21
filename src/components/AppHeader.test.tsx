@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the shared application header
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+
+const authState = vi.hoisted(() => ({
+  user: { id: "1", email: "a@b.c", display_name: "Tester" } as
+    | { id: string; email: string; display_name: string }
+    | null,
+  logout: vi.fn(),
+}));
+const nav = vi.hoisted(() => ({ pathname: "/session" }));
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, logout: authState.logout }),
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+import { AppHeader } from "./AppHeader";
+
+afterEach(() => {
+  cleanup();
+  authState.logout.mockReset();
+});
+
+describe("AppHeader", () => {
+  it("renders both nav links and marks the active route", () => {
+    nav.pathname = "/studio";
+    render(<AppHeader />);
+    expect(screen.getByRole("link", { name: "Studio" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Session" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("shows the user name and signs out", async () => {
+    nav.pathname = "/session";
+    authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+    const user = userEvent.setup();
+    render(<AppHeader />);
+    expect(screen.getByText("Tester")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(authState.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits the user name when signed out", () => {
+    authState.user = null;
+    render(<AppHeader />);
+    expect(screen.queryByText("Tester")).not.toBeInTheDocument();
+  });
+});
