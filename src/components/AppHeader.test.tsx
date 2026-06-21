@@ -56,6 +56,10 @@ describe("AppHeader", () => {
       "href",
       "/profiles",
     );
+    expect(screen.getByRole("link", { name: "Biofeedback" })).toHaveAttribute(
+      "href",
+      "/closedloop",
+    );
   });
 
   it("shows the user name and signs out", async () => {
