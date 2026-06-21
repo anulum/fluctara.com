@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the login / register screen
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const authApi = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: null, login: authApi.login, register: authApi.register, logout: vi.fn() }),
+}));
+
+import LoginPage from "./page";
+
+beforeEach(() => {
+  router.replace.mockReset();
+  authApi.login.mockReset();
+  authApi.register.mockReset();
+});
+afterEach(() => cleanup());
+
+describe("LoginPage", () => {
+  it("signs in and redirects to /session", async () => {
+    authApi.login.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(authApi.login).toHaveBeenCalledWith("a@b.c", "password1");
+    expect(router.replace).toHaveBeenCalledWith("/session");
+  });
+
+  it("switches to register mode and creates an account", async () => {
+    authApi.register.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.click(screen.getByRole("button", { name: "Create one" }));
+    await user.type(screen.getByPlaceholderText("Display name"), "Tester");
+    await user.type(screen.getByPlaceholderText("Email"), "r@b.c");
+    await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(authApi.register).toHaveBeenCalledWith("r@b.c", "password1", "Tester");
+  });
+
+  it("surfaces the backend error message", async () => {
+    authApi.login.mockRejectedValue(new Error("Invalid credentials"));
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Invalid credentials")).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("toggles from register back to sign in", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.click(screen.getByRole("button", { name: "Create one" }));
+    expect(screen.getByRole("button", { name: "Create account" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("button", { name: "Create one" })).toBeInTheDocument();
+  });
+
+  it("falls back to a generic message for a non-Error rejection", async () => {
+    authApi.login.mockRejectedValue("string failure");
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
+  });
+});
