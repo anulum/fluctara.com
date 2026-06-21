@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the session screen (protocol picker + multi-phase player)
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Protocol, ProtocolPhase } from "@/lib/api";
@@ -30,7 +30,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, api: apiMock };
 });
 
-import SessionPage from "./page";
+import SessionPage, { activePhaseIndex, fmtClock } from "./page";
 
 function phase(
   name: string,
@@ -79,16 +79,30 @@ const NAP: Protocol = {
   phases: [phase("Drop", 20, 285, 2.5, "Delta")],
 };
 
+const audioInstances: FakeAudio[] = [];
+
 class FakeAudio {
   loop = false;
+  currentTime = 0;
+  ontimeupdate: (() => void) | null = null;
   onended: (() => void) | null = null;
   play = vi.fn().mockResolvedValue(undefined);
   pause = vi.fn();
-  constructor(public src: string) {}
+  constructor(public src: string) {
+    audioInstances.push(this);
+  }
+}
+
+function seek(seconds: number) {
+  const inst = audioInstances.at(-1);
+  if (!inst) throw new Error("no audio instance");
+  inst.currentTime = seconds;
+  act(() => inst.ontimeupdate?.());
 }
 
 beforeEach(() => {
   router.replace.mockReset();
+  audioInstances.length = 0;
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   apiMock.protocols.mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
   apiMock.generateProtocolAudio.mockResolvedValue(new Blob(["wav"]));
@@ -124,7 +138,30 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     expect(apiMock.generateProtocolAudio).toHaveBeenCalledWith("deep_focus", 300);
-    expect(await screen.findByText(/Playing · 5 min · 3 phases/)).toBeInTheDocument();
+    // At t=0 the first phase is active; the player shows it with the clock.
+    expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
+  });
+
+  it("returns to the ready state when the session finishes", async () => {
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
+    const inst = audioInstances.at(-1);
+    act(() => inst?.onended?.());
+    expect(await screen.findByText("Ready")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+  });
+
+  it("advances the active phase and clock as playback progresses", async () => {
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    // FOCUS at 5 min: phase boundaries 50 s / 250 s / 300 s. 100 s → "Flow".
+    seek(100);
+    expect(await screen.findByText(/Flow · 1:40 \/ 5:00/)).toBeInTheDocument();
+    const flowRow = screen.getByText("Flow").closest("li");
+    expect(flowRow).toHaveAttribute("aria-current", "step");
   });
 
   it("uses the chosen session length for the render duration", async () => {
@@ -204,11 +241,40 @@ describe("SessionPage", () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(await screen.findByText(/Playing · 5 min/)).toBeInTheDocument();
+    expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(await screen.findByText("Ready")).toBeInTheDocument();
     apiMock.generateProtocolAudio.mockClear();
     await user.click(screen.getByRole("button", { name: "Play" }));
     expect(apiMock.generateProtocolAudio).toHaveBeenCalledWith("deep_focus", 300);
+  });
+});
+
+describe("activePhaseIndex", () => {
+  it("maps elapsed time to the phase playing at that moment", () => {
+    // FOCUS at 5 min → boundaries 50 s / 250 s / 300 s.
+    expect(activePhaseIndex(FOCUS, 5, 0)).toBe(0);
+    expect(activePhaseIndex(FOCUS, 5, 49)).toBe(0);
+    expect(activePhaseIndex(FOCUS, 5, 50)).toBe(1);
+    expect(activePhaseIndex(FOCUS, 5, 249)).toBe(1);
+    expect(activePhaseIndex(FOCUS, 5, 250)).toBe(2);
+  });
+
+  it("clamps to the final phase once playback passes the end", () => {
+    expect(activePhaseIndex(FOCUS, 5, 9999)).toBe(2);
+  });
+
+  it("returns -1 for a protocol with no phases", () => {
+    expect(activePhaseIndex({ ...NAP, phases: [] }, 5, 0)).toBe(-1);
+  });
+});
+
+describe("fmtClock", () => {
+  it("formats seconds as m:ss and floors negatives to zero", () => {
+    expect(fmtClock(0)).toBe("0:00");
+    expect(fmtClock(9)).toBe("0:09");
+    expect(fmtClock(100)).toBe("1:40");
+    expect(fmtClock(605)).toBe("10:05");
+    expect(fmtClock(-3)).toBe("0:00");
   });
 });

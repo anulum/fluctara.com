@@ -42,6 +42,33 @@ function fmtMinutes(m: number): string {
   return `${m % 1 === 0 ? m : m.toFixed(1)} min`;
 }
 
+/** Format a number of seconds as m:ss for the playback clock. */
+export function fmtClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Index of the phase playing at `elapsedSeconds` for a protocol scaled into
+ * `sessionMinutes`. Phases run back to back; the result is clamped to the last
+ * phase once playback passes the final boundary. Returns -1 for a protocol with
+ * no phases.
+ */
+export function activePhaseIndex(
+  protocol: Protocol,
+  sessionMinutes: number,
+  elapsedSeconds: number,
+): number {
+  if (protocol.phases.length === 0) return -1;
+  let boundary = 0;
+  for (let i = 0; i < protocol.phases.length; i += 1) {
+    boundary += scaledPhaseMinutes(protocol.phases[i], protocol, sessionMinutes) * 60;
+    if (elapsedSeconds < boundary) return i;
+  }
+  return protocol.phases.length - 1;
+}
+
 export default function SessionPage() {
   const { user, logout } = useAuth();
   const router = useRouter();
@@ -52,6 +79,7 @@ export default function SessionPage() {
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef<string | null>(null);
 
@@ -82,6 +110,7 @@ export default function SessionPage() {
       urlRef.current = null;
     }
     setPlaying(false);
+    setElapsed(0);
   };
 
   const generateAndPlay = async (p: Protocol, minutes: number) => {
@@ -93,7 +122,11 @@ export default function SessionPage() {
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       const audio = new Audio(url);
-      audio.onended = () => setPlaying(false);
+      audio.ontimeupdate = () => setElapsed(audio.currentTime);
+      audio.onended = () => {
+        setPlaying(false);
+        setElapsed(minutes * 60);
+      };
       audioRef.current = audio;
       await audio.play();
       setPlaying(true);
@@ -116,6 +149,13 @@ export default function SessionPage() {
       <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
     );
   }
+
+  const totalSeconds = lengthMin * 60;
+  const activeIdx =
+    selected && playing ? activePhaseIndex(selected, lengthMin, elapsed) : -1;
+  const activePhase =
+    selected && activeIdx >= 0 ? selected.phases[activeIdx] : null;
+  const progress = totalSeconds > 0 ? Math.min(1, elapsed / totalSeconds) : 0;
 
   return (
     <div className="flex-1">
@@ -220,9 +260,18 @@ export default function SessionPage() {
               {selected.phases.map((phase, i) => (
                 <li
                   key={`${phase.name}-${i}`}
-                  className="flex items-center gap-4 bg-surface px-4 py-3"
+                  aria-current={i === activeIdx ? "step" : undefined}
+                  className={`flex items-center gap-4 px-4 py-3 transition-colors ${
+                    i === activeIdx ? "bg-surface-2" : "bg-surface"
+                  }`}
                 >
-                  <span className="font-mono text-xs text-muted">{i + 1}</span>
+                  <span
+                    className={`font-mono text-xs ${
+                      i === activeIdx ? "text-accent" : "text-muted"
+                    }`}
+                  >
+                    {i === activeIdx ? "▶" : i + 1}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{phase.name}</p>
                     <p className="truncate text-xs text-muted">{phase.description}</p>
@@ -245,6 +294,14 @@ export default function SessionPage() {
 
       {selected && (
         <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface/95 backdrop-blur">
+          <div
+            className="h-0.5 bg-gradient-to-r from-accent to-accent-2 transition-[width] duration-200"
+            style={{ width: `${progress * 100}%` }}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={totalSeconds}
+            aria-valuenow={Math.floor(elapsed)}
+          />
           <div className="mx-auto flex max-w-5xl items-center gap-6 px-6 py-4">
             <button
               onClick={() => {
@@ -259,27 +316,52 @@ export default function SessionPage() {
             </button>
             <div className="min-w-0">
               <p className="truncate font-medium">{selected.name}</p>
-              <p className="text-xs text-muted">
+              <p className="truncate text-xs text-muted">
                 {generating
                   ? "Rendering session from engine…"
-                  : playing
-                    ? `Playing · ${lengthMin} min · ${selected.phases.length} phases`
-                    : "Ready"}
+                  : activePhase
+                    ? `${activePhase.name} · ${fmtClock(elapsed)} / ${fmtClock(totalSeconds)}`
+                    : playing
+                      ? `Playing · ${lengthMin} min · ${selected.phases.length} phases`
+                      : "Ready"}
               </p>
             </div>
             <div className="ml-auto flex gap-8 text-right">
-              <div>
-                <p className="font-mono text-lg">{selected.phases.length}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted">Phases</p>
-              </div>
-              <div>
-                <p className="font-mono text-lg">{lengthMin}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted">Minutes</p>
-              </div>
-              <div>
-                <p className="font-mono text-lg capitalize">{selected.category.replace(/_/g, " ")}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted">Category</p>
-              </div>
+              {activePhase ? (
+                <>
+                  <div>
+                    <p className="font-mono text-lg">{activePhase.frequencies.beat_hz}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted">Beat Hz</p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-lg">{activePhase.frequencies.carrier_hz}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted">Carrier Hz</p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-lg">
+                      {bandForBeat(activePhase.frequencies.beat_hz)}
+                    </p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted">Band</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="font-mono text-lg">{selected.phases.length}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted">Phases</p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-lg">{lengthMin}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted">Minutes</p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-lg capitalize">
+                      {selected.category.replace(/_/g, " ")}
+                    </p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted">Category</p>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
