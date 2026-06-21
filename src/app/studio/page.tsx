@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { AudioPlayer } from "@/components/AudioPlayer";
 import {
   GENERATORS,
   QUALITY_PRESETS,
@@ -29,10 +30,9 @@ export default function StudioPage() {
   );
   const [durationS, setDurationS] = useState(30);
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
+  const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -48,21 +48,8 @@ export default function StudioPage() {
   const setParam = (key: string, value: number | string) =>
     setValues((v) => ({ ...v, [key]: value }));
 
-  const stop = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
-    }
-    setPlaying(false);
-  };
-
-  const generateAndPlay = async () => {
+  const generate = async () => {
     setError(null);
-    stop();
     setGenerating(true);
     try {
       const blob = await generateAudio(gen.endpoint, {
@@ -71,13 +58,10 @@ export default function StudioPage() {
         sample_rate: quality.sample_rate,
         bit_depth: quality.bit_depth,
       });
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
-      const audio = new Audio(url);
-      audio.onended = () => setPlaying(false);
-      audioRef.current = audio;
-      await audio.play();
-      setPlaying(true);
+      setSrc(url);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generation failed");
     } finally {
@@ -85,7 +69,12 @@ export default function StudioPage() {
     }
   };
 
-  useEffect(() => () => stop(), []);
+  useEffect(
+    () => () => {
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    },
+    [],
+  );
 
   if (!user) {
     return (
@@ -201,26 +190,21 @@ export default function StudioPage() {
           </label>
         </div>
 
-        <div className="mt-8 flex items-center gap-4">
+        <div className="mt-8">
           <button
-            onClick={() => void generateAndPlay()}
+            onClick={() => void generate()}
             disabled={generating}
             className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
           >
-            {generating ? "Generating…" : "Generate & play"}
+            {generating ? "Generating…" : "Generate"}
           </button>
-          {playing && (
-            <button
-              onClick={stop}
-              className="rounded-full border border-border px-6 py-2.5 text-sm text-muted hover:text-foreground"
-            >
-              Stop
-            </button>
-          )}
-          <span className="text-sm text-muted">
-            {playing ? "Playing" : generating ? "Rendering from engine…" : "Ready"}
-          </span>
         </div>
+
+        {src && (
+          <div className="mt-6">
+            <AudioPlayer src={src} autoPlay />
+          </div>
+        )}
       </main>
     </div>
   );

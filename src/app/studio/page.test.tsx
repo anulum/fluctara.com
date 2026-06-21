@@ -23,19 +23,15 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: authState.user, logout: vi.fn() }) }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/components/AudioPlayer", () => ({
+  AudioPlayer: ({ src }: { src: string | null }) => <div data-testid="player">{src}</div>,
+}));
 vi.mock("@/lib/generators", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/generators")>();
   return { ...actual, generateAudio: genMock.generateAudio };
 });
 
 import StudioPage from "./page";
-
-class FakeAudio {
-  onended: (() => void) | null = null;
-  play = vi.fn().mockResolvedValue(undefined);
-  pause = vi.fn();
-  constructor(public src: string) {}
-}
 
 const BINAURAL_DEFAULTS = {
   carrier_hz: 400,
@@ -53,11 +49,9 @@ beforeEach(() => {
   genMock.generateAudio.mockResolvedValue(new Blob(["wav"]));
   global.URL.createObjectURL = vi.fn(() => "blob:x");
   global.URL.revokeObjectURL = vi.fn();
-  vi.stubGlobal("Audio", FakeAudio);
 });
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
   genMock.generateAudio.mockReset();
 });
 
@@ -68,19 +62,19 @@ describe("StudioPage", () => {
     expect(router.replace).toHaveBeenCalledWith("/login");
   });
 
-  it("generates and plays the default binaural generator", async () => {
+  it("renders the default binaural generator into the player", async () => {
     const user = userEvent.setup();
     render(<StudioPage />);
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith("binaural", BINAURAL_DEFAULTS);
-    expect(await screen.findByText("Playing")).toBeInTheDocument();
+    expect(await screen.findByTestId("player")).toHaveTextContent("blob:x");
   });
 
   it("switches generator and resets parameters", async () => {
     const user = userEvent.setup();
     render(<StudioPage />);
     await user.click(screen.getByRole("button", { name: "Noise" }));
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith("noise", {
       color: "pink",
       amplitude: 0.3,
@@ -95,7 +89,7 @@ describe("StudioPage", () => {
     const user = userEvent.setup();
     render(<StudioPage />);
     fireEvent.change(screen.getByLabelText("Carrier (Hz)"), { target: { value: "220" } });
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith(
       "binaural",
       expect.objectContaining({ carrier_hz: 220 }),
@@ -107,7 +101,7 @@ describe("StudioPage", () => {
     render(<StudioPage />);
     await user.click(screen.getByRole("button", { name: "Noise" }));
     await user.selectOptions(screen.getByLabelText("Colour"), "brown");
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith(
       "noise",
       expect.objectContaining({ color: "brown" }),
@@ -119,7 +113,7 @@ describe("StudioPage", () => {
     render(<StudioPage />);
     fireEvent.change(screen.getByLabelText("Carrier (Hz)"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Duration (s)"), { target: { value: "" } });
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith(
       "binaural",
       expect.objectContaining({ carrier_hz: 0, duration_s: 1 }),
@@ -130,27 +124,46 @@ describe("StudioPage", () => {
     const user = userEvent.setup();
     render(<StudioPage />);
     await user.selectOptions(screen.getByLabelText("Quality"), "Max");
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith(
       "binaural",
       expect.objectContaining({ sample_rate: 192000, bit_depth: 32 }),
     );
   });
 
-  it("shows an error when generation fails", async () => {
+  it("shows an error when generation fails and renders no player", async () => {
     genMock.generateAudio.mockRejectedValue(new Error("Audio generation failed (500)"));
     const user = userEvent.setup();
     render(<StudioPage />);
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(await screen.findByText(/Audio generation failed/)).toBeInTheDocument();
+    expect(screen.queryByTestId("player")).not.toBeInTheDocument();
   });
 
-  it("stops playback", async () => {
+  it("revokes the previous object url on a second generate", async () => {
     const user = userEvent.setup();
     render(<StudioPage />);
-    await user.click(screen.getByRole("button", { name: "Generate & play" }));
-    expect(await screen.findByText("Playing")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(await screen.findByText("Ready")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+  });
+
+  it("falls back to the default preset for an unknown quality value", async () => {
+    const user = userEvent.setup();
+    render(<StudioPage />);
+    fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "Nonexistent" } });
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    expect(genMock.generateAudio).toHaveBeenCalledWith(
+      "binaural",
+      expect.objectContaining({ sample_rate: 44100, bit_depth: 16 }),
+    );
+  });
+
+  it("reports a non-Error rejection with a generic message", async () => {
+    genMock.generateAudio.mockRejectedValue("boom");
+    const user = userEvent.setup();
+    render(<StudioPage />);
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    expect(await screen.findByText("Generation failed")).toBeInTheDocument();
   });
 });
