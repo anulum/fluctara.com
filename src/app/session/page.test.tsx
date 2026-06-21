@@ -13,7 +13,7 @@ import type { Protocol, ProtocolPhase } from "@/lib/api";
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const apiMock = vi.hoisted(() => ({
   protocols: vi.fn(),
-  generateProtocolAudio: vi.fn(),
+  getStreamToken: vi.fn(),
 }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
@@ -105,9 +105,12 @@ beforeEach(() => {
   audioInstances.length = 0;
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   apiMock.protocols.mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
-  apiMock.generateProtocolAudio.mockResolvedValue(new Blob(["wav"]));
-  global.URL.createObjectURL = vi.fn(() => "blob:x");
-  global.URL.revokeObjectURL = vi.fn();
+  apiMock.getStreamToken.mockResolvedValue({
+    token: "t",
+    url: "/api/v1/stream/audio?token=t",
+    expires_in: 21600,
+    content_type: "audio/wav",
+  });
   vi.stubGlobal("Audio", FakeAudio);
 });
 afterEach(() => {
@@ -137,7 +140,7 @@ describe("SessionPage", () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.generateProtocolAudio).toHaveBeenCalledWith("deep_focus", 300);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300);
     // At t=0 the first phase is active; the player shows it with the clock.
     expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
   });
@@ -169,7 +172,17 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: "2 min" }));
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.generateProtocolAudio).toHaveBeenCalledWith("deep_focus", 120);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 120);
+  });
+
+  it("renders the full natural length when 'Full' is chosen", async () => {
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: "Full" }));
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    // FOCUS natural length is 60 minutes → 3600 s.
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 3600);
+    expect(await screen.findByText(/Warm-up · 0:00 \/ 60:00/)).toBeInTheDocument();
   });
 
   it("shows the phase plan with scaled per-phase durations", async () => {
@@ -228,13 +241,13 @@ describe("SessionPage", () => {
   });
 
   it("shows an error when audio generation fails", async () => {
-    apiMock.generateProtocolAudio.mockRejectedValue(
-      new Error("Audio generation failed (500)"),
+    apiMock.getStreamToken.mockRejectedValue(
+      new Error("Invalid or expired token"),
     );
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(await screen.findByText(/Audio generation failed/)).toBeInTheDocument();
+    expect(await screen.findByText(/Invalid or expired token/)).toBeInTheDocument();
   });
 
   it("stops and restarts playback from the player control", async () => {
@@ -244,9 +257,9 @@ describe("SessionPage", () => {
     expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(await screen.findByText("Ready")).toBeInTheDocument();
-    apiMock.generateProtocolAudio.mockClear();
+    apiMock.getStreamToken.mockClear();
     await user.click(screen.getByRole("button", { name: "Play" }));
-    expect(apiMock.generateProtocolAudio).toHaveBeenCalledWith("deep_focus", 300);
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300);
   });
 });
 

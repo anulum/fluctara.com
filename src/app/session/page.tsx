@@ -12,12 +12,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { api, type Protocol, type ProtocolPhase } from "@/lib/api";
+import { api, streamSrc, type Protocol, type ProtocolPhase } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 
-/** Session lengths offered for the time-compressed render (minutes). */
+/** Fixed (time-compressed) session lengths in minutes; "full" = natural length. */
 const SESSION_LENGTHS = [2, 5, 10] as const;
 const DEFAULT_LENGTH = 5;
+
+type SessionLength = number | "full";
+
+/** Resolve the chosen length to actual minutes for a given protocol. */
+function sessionMinutes(protocol: Protocol, length: SessionLength): number {
+  return length === "full" ? protocol.total_duration_minutes : length;
+}
 
 /** The phase that best represents a protocol's intent: its longest phase. */
 function targetPhase(p: Protocol): ProtocolPhase | null {
@@ -75,13 +82,12 @@ export default function SessionPage() {
   const [protocols, setProtocols] = useState<Protocol[]>([]);
   const [loadingProtocols, setLoadingProtocols] = useState(true);
   const [selected, setSelected] = useState<Protocol | null>(null);
-  const [lengthMin, setLengthMin] = useState<number>(DEFAULT_LENGTH);
+  const [lengthMin, setLengthMin] = useState<SessionLength>(DEFAULT_LENGTH);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!user) router.replace("/login");
@@ -105,10 +111,6 @@ export default function SessionPage() {
       audioRef.current.pause();
       audioRef.current = null;
     }
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
-    }
     setPlaying(false);
     setElapsed(0);
   };
@@ -118,10 +120,8 @@ export default function SessionPage() {
     stop();
     setGenerating(true);
     try {
-      const blob = await api.generateProtocolAudio(p.id, minutes * 60);
-      const url = URL.createObjectURL(blob);
-      urlRef.current = url;
-      const audio = new Audio(url);
+      const { url } = await api.getStreamToken(p.id, minutes * 60);
+      const audio = new Audio(streamSrc(url));
       audio.ontimeupdate = () => setElapsed(audio.currentTime);
       audio.onended = () => {
         setPlaying(false);
@@ -131,7 +131,7 @@ export default function SessionPage() {
       await audio.play();
       setPlaying(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Generation failed");
+      setError(e instanceof Error ? e.message : "Playback failed");
     } finally {
       setGenerating(false);
     }
@@ -139,7 +139,7 @@ export default function SessionPage() {
 
   const selectAndPlay = (p: Protocol) => {
     setSelected(p);
-    void generateAndPlay(p, lengthMin);
+    void generateAndPlay(p, sessionMinutes(p, lengthMin));
   };
 
   useEffect(() => () => stop(), []);
@@ -150,9 +150,10 @@ export default function SessionPage() {
     );
   }
 
-  const totalSeconds = lengthMin * 60;
+  const resolvedMinutes = selected ? sessionMinutes(selected, lengthMin) : 0;
+  const totalSeconds = resolvedMinutes * 60;
   const activeIdx =
-    selected && playing ? activePhaseIndex(selected, lengthMin, elapsed) : -1;
+    selected && playing ? activePhaseIndex(selected, resolvedMinutes, elapsed) : -1;
   const activePhase =
     selected && activeIdx >= 0 ? selected.phases[activeIdx] : null;
   const progress = totalSeconds > 0 ? Math.min(1, elapsed / totalSeconds) : 0;
@@ -201,6 +202,17 @@ export default function SessionPage() {
                   {m} min
                 </button>
               ))}
+              <button
+                onClick={() => setLengthMin("full")}
+                aria-pressed={lengthMin === "full"}
+                className={`px-3 py-1.5 text-sm transition-colors ${
+                  lengthMin === "full"
+                    ? "bg-accent text-white"
+                    : "bg-surface text-muted hover:text-foreground"
+                }`}
+              >
+                Full
+              </button>
             </span>
           </div>
         </div>
@@ -283,7 +295,7 @@ export default function SessionPage() {
                     {phase.frequencies.beat_hz} / {phase.frequencies.carrier_hz} Hz
                   </div>
                   <div className="w-16 text-right text-xs text-muted">
-                    {fmtMinutes(scaledPhaseMinutes(phase, selected, lengthMin))}
+                    {fmtMinutes(scaledPhaseMinutes(phase, selected, resolvedMinutes))}
                   </div>
                 </li>
               ))}
@@ -306,7 +318,7 @@ export default function SessionPage() {
             <button
               onClick={() => {
                 if (playing) stop();
-                else void generateAndPlay(selected, lengthMin);
+                else void generateAndPlay(selected, resolvedMinutes);
               }}
               disabled={generating}
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white disabled:opacity-50"
@@ -322,7 +334,7 @@ export default function SessionPage() {
                   : activePhase
                     ? `${activePhase.name} · ${fmtClock(elapsed)} / ${fmtClock(totalSeconds)}`
                     : playing
-                      ? `Playing · ${lengthMin} min · ${selected.phases.length} phases`
+                      ? `Playing · ${resolvedMinutes} min · ${selected.phases.length} phases`
                       : "Ready"}
               </p>
             </div>
@@ -351,7 +363,7 @@ export default function SessionPage() {
                     <p className="text-[10px] uppercase tracking-wide text-muted">Phases</p>
                   </div>
                   <div>
-                    <p className="font-mono text-lg">{lengthMin}</p>
+                    <p className="font-mono text-lg">{resolvedMinutes}</p>
                     <p className="text-[10px] uppercase tracking-wide text-muted">Minutes</p>
                   </div>
                   <div>

@@ -66,6 +66,19 @@ export interface Protocol {
   popularity_score: number;
 }
 
+/** A signed, short-lived URL the <audio> element can stream + seek directly. */
+export interface StreamToken {
+  token: string;
+  url: string;
+  expires_in: number;
+  content_type: string;
+}
+
+/** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
+export function streamSrc(url: string): string {
+  return `${API_BASE}${url}`;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -117,27 +130,19 @@ export const api = {
     ),
 
   /**
-   * Render a full multi-phase protocol session to a WAV blob. The backend
-   * synthesises every phase at its own carrier/beat and distributes them across
-   * `duration_s` (a shorter duration is a time-compressed session, not a
-   * different protocol). Returns `audio/wav` bytes.
+   * Request a signed URL for a full multi-phase protocol session. The backend
+   * synthesises every phase at its own carrier/beat across `duration_s` (a
+   * shorter duration is a time-compressed session, not a different protocol)
+   * and returns a short-lived URL the `<audio>` element can stream and seek
+   * directly — no in-memory blob, so a full natural-length session works.
    */
-  generateProtocolAudio: async (
-    protocolId: string,
-    duration_s: number,
-  ): Promise<Blob> => {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    const token = getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch(
-      `${API_BASE}/api/v1/protocols/templates/${encodeURIComponent(protocolId)}/audio`,
+  getStreamToken: (protocolId: string, duration_s: number) =>
+    request<StreamToken>(
+      "/api/v1/stream/tokens",
       {
         method: "POST",
-        headers,
-        body: JSON.stringify({ duration_s }),
+        body: JSON.stringify({ protocol_id: protocolId, duration_s }),
       },
-    );
-    if (!res.ok) throw new Error(`Audio generation failed (${res.status})`);
-    return res.blob();
-  },
+      true,
+    ),
 };

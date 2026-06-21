@@ -6,7 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the typed backend client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, clearToken, getToken, setToken } from "./api";
+import { api, clearToken, getToken, setToken, streamSrc } from "./api";
+import { API_BASE } from "./config";
 
 interface FetchMockResponse {
   ok: boolean;
@@ -111,39 +112,43 @@ describe("error handling", () => {
   });
 });
 
-describe("api.generateProtocolAudio", () => {
-  it("posts to the template render endpoint and returns a blob", async () => {
+describe("api.getStreamToken", () => {
+  it("posts protocol id + duration and returns the signed url", async () => {
     setToken("tk");
-    const fn = mockFetch({ status: 200 });
-    const blob = await api.generateProtocolAudio("deep_sleep_induction", 300);
-    expect(blob).toBeInstanceOf(Blob);
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({
+        token: "t",
+        url: "/api/v1/stream/audio?token=t",
+        expires_in: 21600,
+        content_type: "audio/wav",
+      }),
+    });
+    const res = await api.getStreamToken("deep_sleep_induction", 300);
+    expect(res.url).toBe("/api/v1/stream/audio?token=t");
+    expect(res.expires_in).toBe(21600);
     expect(fn).toHaveBeenCalledWith(
-      expect.stringContaining("/api/v1/protocols/templates/deep_sleep_induction/audio"),
+      expect.stringContaining("/api/v1/stream/tokens"),
       expect.objectContaining({ method: "POST" }),
     );
     const init = fn.mock.calls[0][1] as RequestInit;
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
-    expect(JSON.parse(init.body as string)).toMatchObject({ duration_s: 300 });
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      protocol_id: "deep_sleep_induction",
+      duration_s: 300,
+    });
   });
 
-  it("url-encodes the protocol id", async () => {
-    const fn = mockFetch({ status: 200 });
-    await api.generateProtocolAudio("a/b id", 120);
-    expect(fn).toHaveBeenCalledWith(
-      expect.stringContaining("/api/v1/protocols/templates/a%2Fb%20id/audio"),
-      expect.anything(),
+  it("throws the backend detail when the token is refused", async () => {
+    mockFetch({ status: 401, json: async () => ({ detail: "Invalid or expired token" }) });
+    await expect(api.getStreamToken("x", 60)).rejects.toThrow("Invalid or expired token");
+  });
+});
+
+describe("streamSrc", () => {
+  it("prefixes a backend-relative stream url with the API base", () => {
+    expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(
+      `${API_BASE}/api/v1/stream/audio?token=t`,
     );
-  });
-
-  it("omits the bearer header when no token", async () => {
-    const fn = mockFetch({ status: 200 });
-    await api.generateProtocolAudio("x", 60);
-    const init = fn.mock.calls[0][1] as RequestInit;
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
-  });
-
-  it("throws when generation fails", async () => {
-    mockFetch({ status: 500 });
-    await expect(api.generateProtocolAudio("x", 60)).rejects.toThrow("500");
   });
 });
