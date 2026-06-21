@@ -52,6 +52,10 @@ describe("AppHeader", () => {
       "href",
       "/mixer",
     );
+    expect(screen.getByRole("link", { name: "Profiles" })).toHaveAttribute(
+      "href",
+      "/profiles",
+    );
   });
 
   it("shows the user name and signs out", async () => {

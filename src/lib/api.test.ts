@@ -160,6 +160,47 @@ describe("api.getStreamToken", () => {
   });
 });
 
+describe("api presets", () => {
+  it("lists presets with the bearer token", async () => {
+    setToken("tok");
+    const fn = mockFetch({ status: 200, json: async () => ({ presets: [] }) });
+    const res = await api.listPresets();
+    expect(res.presets).toEqual([]);
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/presets/"),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: "Bearer tok" }),
+      }),
+    );
+  });
+
+  it("posts a new preset", async () => {
+    setToken("tok");
+    const fn = mockFetch({ status: 200, json: async () => ({ preset_id: "p1", name: "Focus" }) });
+    const res = await api.createPreset({
+      name: "Focus",
+      beat_frequency: 14,
+      carrier_frequency: 440,
+      duration_min: 20,
+      category: "focus",
+    });
+    expect(res.preset_id).toBe("p1");
+    const [, init] = fn.mock.calls[0];
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toMatchObject({ name: "Focus", beat_frequency: 14 });
+  });
+
+  it("deletes a preset by id", async () => {
+    setToken("tok");
+    const fn = mockFetch({ status: 200, json: async () => ({ status: "deleted" }) });
+    const res = await api.deletePreset("p1");
+    expect(res.status).toBe("deleted");
+    const [url, init] = fn.mock.calls[0];
+    expect(url).toContain("/api/v1/presets/p1");
+    expect(init.method).toBe("DELETE");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

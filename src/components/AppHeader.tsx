@@ -15,6 +15,7 @@ const NAV = [
   { href: "/session", label: "Session" },
   { href: "/studio", label: "Studio" },
   { href: "/mixer", label: "Mixer" },
+  { href: "/profiles", label: "Profiles" },
 ] as const;
 
 export function AppHeader() {

@@ -80,6 +80,32 @@ export interface StreamToken {
   content_type: string;
 }
 
+/** A saved single-tone profile (preset) as returned by the backend. */
+export interface Preset {
+  preset_id: string;
+  name: string;
+  description: string;
+  category: string;
+  beat_frequency: number;
+  carrier_frequency: number;
+  duration_min: number;
+  modulation_depth: number;
+  tags: string[];
+  created_by: string;
+}
+
+/** The fields needed to save a new profile. */
+export interface CreatePresetBody {
+  name: string;
+  beat_frequency: number;
+  carrier_frequency: number;
+  duration_min: number;
+  category?: string;
+  description?: string;
+  modulation_depth?: number;
+  tags?: string[];
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -157,6 +183,26 @@ export const api = {
           ...(quality ?? {}),
         }),
       },
+      true,
+    ),
+
+  /** List the caller's saved profiles plus the built-in catalogue. */
+  listPresets: () =>
+    request<{ presets: Preset[] }>("/api/v1/presets/", {}, true),
+
+  /** Persist a new profile for the authenticated user. */
+  createPreset: (body: CreatePresetBody) =>
+    request<Preset>(
+      "/api/v1/presets/",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** Delete one of the caller's saved profiles. */
+  deletePreset: (presetId: string) =>
+    request<{ status: string }>(
+      `/api/v1/presets/${presetId}`,
+      { method: "DELETE" },
       true,
     ),
 };
