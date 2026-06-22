@@ -92,6 +92,10 @@ describe("AppHeader", () => {
       "href",
       "/generator",
     );
+    expect(screen.getByRole("link", { name: "Language" })).toHaveAttribute(
+      "href",
+      "/language",
+    );
   });
 
   it("shows the user name and signs out", async () => {

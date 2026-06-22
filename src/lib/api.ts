@@ -298,6 +298,23 @@ export interface Blueprint {
   stages: BlueprintStage[];
 }
 
+/** A supported interface language. */
+export interface Language {
+  code: string;
+  name: string;
+  native: string;
+  dir: string;
+}
+
+/** The caller's saved accessibility profile (flat AccessibilityProfile fields). */
+export interface PreferenceProfile {
+  high_contrast?: boolean;
+  reduced_motion?: boolean;
+  dyslexia_friendly?: boolean;
+  screen_reader?: boolean;
+  font_scale?: number;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -550,6 +567,22 @@ export const api = {
     request<Blueprint>(
       "/api/v1/protocolgen/blueprints",
       { method: "POST", body: JSON.stringify({ goal, duration_seconds: durationSeconds }) },
+      true,
+    ),
+
+  /** The supported interface languages. */
+  i18nLanguages: () =>
+    request<{ languages: Language[] }>("/api/v1/i18n/languages", {}, true),
+
+  /** The caller's saved language + accessibility profile (404 if never set). */
+  getPreferenceProfile: () =>
+    request<PreferenceProfile>("/api/v1/i18n/profiles", {}, true),
+
+  /** Persist the caller's language + accessibility settings. */
+  setPreferenceProfile: (settings: Record<string, unknown>) =>
+    request<PreferenceProfile>(
+      "/api/v1/i18n/profiles",
+      { method: "POST", body: JSON.stringify({ settings }) },
       true,
     ),
 };

@@ -373,6 +373,23 @@ describe("api protocol generator", () => {
   });
 });
 
+describe("api preferences", () => {
+  it("reads languages and reads/writes the preference profile", async () => {
+    const l = mockFetch({ status: 200, json: async () => ({ languages: [] }) });
+    await api.i18nLanguages();
+    expect(l.mock.calls[0][0]).toContain("/api/v1/i18n/languages");
+
+    const g = mockFetch({ status: 200, json: async () => ({ settings: {} }) });
+    await api.getPreferenceProfile();
+    expect(g.mock.calls[0][0]).toContain("/api/v1/i18n/profiles");
+
+    const s = mockFetch({ status: 200, json: async () => ({ settings: { language: "sk" } }) });
+    await api.setPreferenceProfile({ language: "sk" });
+    expect(s.mock.calls[0][0]).toContain("/api/v1/i18n/profiles");
+    expect(JSON.parse(s.mock.calls[0][1].body)).toEqual({ settings: { language: "sk" } });
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

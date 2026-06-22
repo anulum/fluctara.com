@@ -25,6 +25,7 @@ const NAV = [
   { href: "/therapy", label: "Therapy" },
   { href: "/breathe", label: "Breathe" },
   { href: "/generator", label: "Generate" },
+  { href: "/language", label: "Language" },
 ] as const;
 
 export function AppHeader() {
