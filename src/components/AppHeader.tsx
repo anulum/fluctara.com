@@ -23,6 +23,7 @@ const NAV = [
   { href: "/membership", label: "Membership" },
   { href: "/rewards", label: "Rewards" },
   { href: "/therapy", label: "Therapy" },
+  { href: "/mood", label: "Mood" },
   { href: "/breathe", label: "Breathe" },
   { href: "/generator", label: "Generate" },
   { href: "/language", label: "Language" },

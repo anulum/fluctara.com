@@ -315,6 +315,34 @@ export interface PreferenceProfile {
   font_scale?: number;
 }
 
+/** A single mood-journal entry. */
+export interface MoodEntry {
+  id: string;
+  score: number;
+  energy: number;
+  anxiety: number;
+  sleep_hours: number;
+  timestamp: string;
+}
+
+/** A rolling summary of recent mood entries. */
+export interface MoodSummary {
+  period_days: number;
+  entries: number;
+  avg_score: number;
+  avg_energy: number;
+  avg_anxiety: number;
+  avg_sleep_hours: number;
+}
+
+/** What a new mood entry records. */
+export interface MoodEntryBody {
+  score: number;
+  energy: number;
+  anxiety: number;
+  sleep_hours: number;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -585,4 +613,24 @@ export const api = {
       { method: "POST", body: JSON.stringify({ settings }) },
       true,
     ),
+
+  /** Record a mood-journal entry for the authenticated user. */
+  logMood: (body: MoodEntryBody) =>
+    request<MoodEntry>(
+      "/api/v1/therapy/mood/entry",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** The caller's recent mood entries, newest first. */
+  moodEntries: (limit = 30) =>
+    request<{ entries: MoodEntry[] }>(
+      `/api/v1/therapy/mood/entries?limit=${limit}`,
+      {},
+      true,
+    ),
+
+  /** A rolling summary of the caller's mood over the last `days` days. */
+  moodSummary: (days = 7) =>
+    request<MoodSummary>(`/api/v1/therapy/mood/summary?days=${days}`, {}, true),
 };

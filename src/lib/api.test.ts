@@ -390,6 +390,26 @@ describe("api preferences", () => {
   });
 });
 
+describe("api mood", () => {
+  it("logs an entry and reads entries + summary", async () => {
+    const log = mockFetch({
+      status: 200,
+      json: async () => ({ id: "m1", score: 7, energy: 6, anxiety: 3, sleep_hours: 7.5, timestamp: "t" }),
+    });
+    await api.logMood({ score: 7, energy: 6, anxiety: 3, sleep_hours: 7.5 });
+    expect(log.mock.calls[0][0]).toContain("/api/v1/therapy/mood/entry");
+    expect(JSON.parse(log.mock.calls[0][1].body)).toMatchObject({ score: 7, sleep_hours: 7.5 });
+
+    const e = mockFetch({ status: 200, json: async () => ({ entries: [] }) });
+    await api.moodEntries(10);
+    expect(e.mock.calls[0][0]).toContain("/api/v1/therapy/mood/entries?limit=10");
+
+    const s = mockFetch({ status: 200, json: async () => ({ period_days: 7, entries: 0 }) });
+    await api.moodSummary(7);
+    expect(s.mock.calls[0][0]).toContain("/api/v1/therapy/mood/summary?days=7");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(
