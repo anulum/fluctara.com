@@ -314,6 +314,22 @@ describe("api billing", () => {
   });
 });
 
+describe("api gamification", () => {
+  it("reads progress, levels and the leaderboard", async () => {
+    const p = mockFetch({ status: 200, json: async () => ({ user_id: "u", xp: 0, level: 1 }) });
+    await api.gamificationProgress();
+    expect(p.mock.calls[0][0]).toContain("/api/v1/gamification/progress");
+
+    const l = mockFetch({ status: 200, json: async () => ({ levels: [] }) });
+    await api.gamificationLevels();
+    expect(l.mock.calls[0][0]).toContain("/api/v1/gamification/levels");
+
+    const lb = mockFetch({ status: 200, json: async () => ({ leaderboard: [] }) });
+    await api.gamificationLeaderboard(5);
+    expect(lb.mock.calls[0][0]).toContain("/api/v1/gamification/leaderboard/global?limit=5");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

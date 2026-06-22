@@ -211,6 +211,33 @@ export interface Invoice {
   period_end: string;
 }
 
+/** The caller's gamification standing. */
+export interface GamificationProgress {
+  user_id: string;
+  xp: number;
+  level: number;
+  coins: number;
+  streak_days: number;
+  streak_best: number;
+  achievements: string[];
+  skill_nodes_unlocked: string[];
+}
+
+/** One level's cumulative XP requirement and the span to the next. */
+export interface LevelThreshold {
+  level: number;
+  xp_required: number;
+  xp_to_next: number;
+}
+
+/** A global-leaderboard row. */
+export interface LeaderboardEntry {
+  user_id: string;
+  score_type: string;
+  value: number;
+  updated_at: string;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -417,4 +444,20 @@ export const api = {
   /** The caller's past invoices. */
   billingInvoices: () =>
     request<{ invoices: Invoice[] }>("/api/v1/billing/invoices", {}, true),
+
+  /** The caller's XP, level, coins and streak. */
+  gamificationProgress: () =>
+    request<GamificationProgress>("/api/v1/gamification/progress", {}, true),
+
+  /** The level ladder with XP thresholds. */
+  gamificationLevels: () =>
+    request<{ levels: LevelThreshold[] }>("/api/v1/gamification/levels", {}, true),
+
+  /** The global leaderboard, highest score first. */
+  gamificationLeaderboard: (limit = 10) =>
+    request<{ leaderboard: LeaderboardEntry[] }>(
+      `/api/v1/gamification/leaderboard/global?limit=${limit}`,
+      {},
+      true,
+    ),
 };
