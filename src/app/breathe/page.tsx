@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Breathe: a visual paced-breathing guide. The expanding/contracting
+// circle follows the selected pattern's phase timings (from the breath-pacer
+// catalogue) to entrain slow, coherent breathing alongside a session.
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { AppHeader } from "@/components/AppHeader";
+import { api, type BreathPattern } from "@/lib/api";
+
+interface Phase {
+  label: string;
+  secs: number;
+  /** Circle target at the end of this phase: 1 = fully expanded, 0 = contracted. */
+  target: number;
+}
+
+/** Expand a pattern into its ordered non-zero phases. */
+export function phasesOf(p: BreathPattern): Phase[] {
+  const phases: Phase[] = [];
+  if (p.inhale > 0) phases.push({ label: "Breathe in", secs: p.inhale, target: 1 });
+  if (p.hold_in > 0) phases.push({ label: "Hold", secs: p.hold_in, target: 1 });
+  if (p.exhale > 0) phases.push({ label: "Breathe out", secs: p.exhale, target: 0 });
+  if (p.hold_out > 0) phases.push({ label: "Hold", secs: p.hold_out, target: 0 });
+  return phases;
+}
+
+export default function BreathePage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+
+  const [patterns, setPatterns] = useState<BreathPattern[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const [phaseIdx, setPhaseIdx] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  const load = useCallback(() => {
+    api
+      .breathPatterns()
+      .then((d) => {
+        const list = Object.values(d.patterns);
+        setPatterns(list);
+        setSelectedId((prev) => prev ?? list[0]?.id ?? null);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not load patterns"));
+  }, []);
+
+  useEffect(() => {
+    if (user) load();
+  }, [user, load]);
+
+  const selected = patterns.find((p) => p.id === selectedId) ?? null;
+  const phases = useMemo(() => (selected ? phasesOf(selected) : []), [selected]);
+
+  useEffect(() => {
+    if (!running || phases.length === 0) return;
+    const ms = phases[phaseIdx % phases.length].secs * 1000;
+    const t = setTimeout(() => setPhaseIdx((i) => (i + 1) % phases.length), ms);
+    return () => clearTimeout(t);
+  }, [running, phaseIdx, phases]);
+
+  const stop = useCallback(() => {
+    setRunning(false);
+    setPhaseIdx(0);
+  }, []);
+
+  const start = useCallback(() => {
+    setPhaseIdx(0);
+    setRunning(true);
+  }, []);
+
+  // Switching pattern stops any run so phases stay consistent.
+  const choose = useCallback(
+    (id: string) => {
+      setSelectedId(id);
+      setRunning(false);
+      setPhaseIdx(0);
+    },
+    [],
+  );
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  const phase = running && phases.length > 0 ? phases[phaseIdx % phases.length] : null;
+  const scale = 0.45 + 0.55 * (phase ? phase.target : 0.5);
+  const transition = phase ? `transform ${phase.secs}s linear` : "transform 0.4s ease";
+
+  return (
+    <div className="flex-1">
+      <AppHeader />
+      <main className="mx-auto max-w-2xl px-6 py-8">
+        <h2 className="text-xl font-semibold">Breathe</h2>
+        <p className="mt-1 text-sm text-muted">
+          Follow the circle to pace slow, coherent breathing.
+        </p>
+
+        {error && (
+          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-wrap gap-2">
+          {patterns.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={p.id === selectedId}
+              onClick={() => choose(p.id)}
+              className={`rounded-full px-4 py-1.5 text-sm transition-colors ${
+                p.id === selectedId
+                  ? "bg-accent text-white"
+                  : "border border-border text-muted hover:text-foreground"
+              }`}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+
+        {selected && (
+          <>
+            <div className="mt-2 flex h-72 items-center justify-center">
+              <div
+                data-testid="pacer-circle"
+                className="flex h-56 w-56 items-center justify-center rounded-full bg-gradient-to-br from-accent/30 to-accent-2/30 ring-1 ring-accent/40"
+                style={{ transform: `scale(${scale})`, transition }}
+              >
+                <span className="text-lg font-medium">
+                  {phase ? phase.label : "Ready"}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center gap-3">
+              {running ? (
+                <button
+                  onClick={stop}
+                  className="rounded-full border border-border px-8 py-2.5 text-sm text-muted hover:text-foreground"
+                >
+                  Stop
+                </button>
+              ) : (
+                <button
+                  onClick={start}
+                  className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-8 py-2.5 text-sm font-medium text-white"
+                >
+                  Start
+                </button>
+              )}
+            </div>
+
+            <section className="mt-8 rounded-xl border border-border bg-surface p-5">
+              <p className="font-medium">{selected.name}</p>
+              <p className="mt-1 text-sm text-muted">{selected.description}</p>
+              <p className="mt-2 font-mono text-xs text-muted">
+                {selected.breaths_per_min} breaths/min · in {selected.inhale}s
+                {selected.hold_in > 0 ? ` · hold ${selected.hold_in}s` : ""} · out{" "}
+                {selected.exhale}s
+                {selected.hold_out > 0 ? ` · hold ${selected.hold_out}s` : ""}
+              </p>
+              {selected.benefits.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {selected.benefits.map((b) => (
+                    <li
+                      key={b}
+                      className="rounded-full border border-border px-3 py-1 text-xs text-muted"
+                    >
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -346,6 +346,14 @@ describe("api therapy", () => {
   });
 });
 
+describe("api breathe", () => {
+  it("reads the breathing pattern catalogue", async () => {
+    const p = mockFetch({ status: 200, json: async () => ({ patterns: {} }) });
+    await api.breathPatterns();
+    expect(p.mock.calls[0][0]).toContain("/api/v2/breath-pacer/patterns");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

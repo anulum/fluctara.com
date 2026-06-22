@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the breathing pacer screen
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BreathPattern } from "@/lib/api";
+import BreathePage, { phasesOf } from "./page";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const authState = vi.hoisted(() => ({
+  user: { id: "1", email: "a@b.c", display_name: "Tester" } as
+    | { id: string; email: string; display_name: string }
+    | null,
+  hydrated: true,
+}));
+const apiMock = vi.hoisted(() => ({ breathPatterns: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
+}));
+vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/lib/api", () => ({ api: apiMock }));
+
+function pattern(over: Partial<BreathPattern>): BreathPattern {
+  return {
+    id: "x",
+    name: "X",
+    description: "d",
+    inhale: 4,
+    hold_in: 0,
+    exhale: 4,
+    hold_out: 0,
+    frequency_hz: 0.1,
+    breaths_per_min: 6,
+    benefits: [],
+    recommended_for: [],
+    ...over,
+  };
+}
+const PATTERNS = {
+  patterns: {
+    coherence: pattern({
+      id: "coherence",
+      name: "Heart Coherence",
+      inhale: 5,
+      exhale: 5,
+      breaths_per_min: 6,
+      benefits: ["Heart-brain sync"],
+    }),
+    box: pattern({
+      id: "box",
+      name: "Box Breathing",
+      inhale: 4,
+      hold_in: 4,
+      exhale: 4,
+      hold_out: 4,
+    }),
+  },
+};
+
+beforeEach(() => {
+  router.replace.mockReset();
+  authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  authState.hydrated = true;
+  apiMock.breathPatterns.mockReset().mockResolvedValue(PATTERNS);
+});
+afterEach(() => cleanup());
+
+describe("phasesOf", () => {
+  it("keeps only the non-zero phases in order", () => {
+    expect(phasesOf(pattern({ inhale: 5, hold_in: 0, exhale: 5, hold_out: 0 }))).toEqual([
+      { label: "Breathe in", secs: 5, target: 1 },
+      { label: "Breathe out", secs: 5, target: 0 },
+    ]);
+    expect(phasesOf(pattern({ inhale: 4, hold_in: 4, exhale: 4, hold_out: 4 }))).toHaveLength(4);
+  });
+});
+
+describe("BreathePage", () => {
+  it("redirects to /login when there is no user", () => {
+    authState.user = null;
+    render(<BreathePage />);
+    expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("waits for hydration", () => {
+    authState.user = null;
+    authState.hydrated = false;
+    render(<BreathePage />);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+  });
+
+  it("loads patterns, selects the first and shows its details", async () => {
+    render(<BreathePage />);
+    expect(await screen.findByRole("button", { name: "Heart Coherence" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Box Breathing" })).toBeInTheDocument();
+    expect(screen.getByText(/6 breaths\/min · in 5s · out 5s/)).toBeInTheDocument();
+    expect(screen.getByText("Heart-brain sync")).toBeInTheDocument();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+  });
+
+  it("switches the selected pattern", async () => {
+    const user = userEvent.setup();
+    render(<BreathePage />);
+    await user.click(await screen.findByRole("button", { name: "Box Breathing" }));
+    expect(screen.getByText(/in 4s · hold 4s · out 4s · hold 4s/)).toBeInTheDocument();
+  });
+
+  it("starts the pacer on the first inhale and stops back to ready", async () => {
+    const user = userEvent.setup();
+    render(<BreathePage />);
+    await user.click(await screen.findByRole("button", { name: "Start" }));
+    expect(screen.getByText("Breathe in")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+  });
+
+  it("advances through phases on the pattern's timings", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<BreathePage />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Box Breathing" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      expect(screen.getByText("Breathe in")).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(screen.getByText("Hold")).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(screen.getByText("Breathe out")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("surfaces a load failure", async () => {
+    apiMock.breathPatterns.mockRejectedValueOnce(new Error("patterns down"));
+    render(<BreathePage />);
+    expect(await screen.findByText("patterns down")).toBeInTheDocument();
+  });
+
+  it("falls back to a generic message on a non-Error failure", async () => {
+    apiMock.breathPatterns.mockRejectedValueOnce("x");
+    render(<BreathePage />);
+    expect(await screen.findByText("Could not load patterns")).toBeInTheDocument();
+  });
+});

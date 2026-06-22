@@ -84,6 +84,10 @@ describe("AppHeader", () => {
       "href",
       "/therapy",
     );
+    expect(screen.getByRole("link", { name: "Breathe" })).toHaveAttribute(
+      "href",
+      "/breathe",
+    );
   });
 
   it("shows the user name and signs out", async () => {

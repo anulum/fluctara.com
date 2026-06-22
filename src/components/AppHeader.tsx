@@ -23,6 +23,7 @@ const NAV = [
   { href: "/membership", label: "Membership" },
   { href: "/rewards", label: "Rewards" },
   { href: "/therapy", label: "Therapy" },
+  { href: "/breathe", label: "Breathe" },
 ] as const;
 
 export function AppHeader() {

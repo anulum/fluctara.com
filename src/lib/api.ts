@@ -259,6 +259,21 @@ export interface AssessmentMeasure {
   max: number;
 }
 
+/** A paced-breathing pattern with its four phase durations (seconds). */
+export interface BreathPattern {
+  id: string;
+  name: string;
+  description: string;
+  inhale: number;
+  hold_in: number;
+  exhale: number;
+  hold_out: number;
+  frequency_hz: number;
+  breaths_per_min: number;
+  benefits: string[];
+  recommended_for: string[];
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -493,4 +508,12 @@ export const api = {
   /** The validated clinical assessment measures. */
   therapyAssessments: () =>
     request<{ measures: AssessmentMeasure[] }>("/api/v1/therapy/assessments", {}, true),
+
+  /** The paced-breathing pattern catalogue, keyed by pattern id. */
+  breathPatterns: () =>
+    request<{ patterns: Record<string, BreathPattern> }>(
+      "/api/v2/breath-pacer/patterns",
+      {},
+      true,
+    ),
 };
