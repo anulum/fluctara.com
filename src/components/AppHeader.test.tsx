@@ -96,6 +96,10 @@ describe("AppHeader", () => {
       "href",
       "/generator",
     );
+    expect(screen.getByRole("link", { name: "Space" })).toHaveAttribute(
+      "href",
+      "/spaceweather",
+    );
     expect(screen.getByRole("link", { name: "Language" })).toHaveAttribute(
       "href",
       "/language",

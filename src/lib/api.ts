@@ -343,6 +343,22 @@ export interface MoodEntryBody {
   sleep_hours: number;
 }
 
+/** Live space-weather conditions and the entrainment recommendation derived from them. */
+export interface SpaceWeather {
+  kp: { value: number; timestamp: number };
+  solar_wind: { speed_km_s: number; density_cm3: number; temperature_k: number };
+  schumann: { primary_hz: number; amplitude: number; quality: number };
+  cosmic_ray_flux: number;
+  geomagnetic_activity: string;
+  recommendations: {
+    optimal_score: number;
+    recommended_frequencies: number[];
+    schumann_quality: number;
+    notes: string[];
+    confidence: number;
+  };
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -633,4 +649,8 @@ export const api = {
   /** A rolling summary of the caller's mood over the last `days` days. */
   moodSummary: (days = 7) =>
     request<MoodSummary>(`/api/v1/therapy/mood/summary?days=${days}`, {}, true),
+
+  /** Live space-weather conditions plus the derived entrainment recommendation. */
+  spaceWeatherCurrent: () =>
+    request<SpaceWeather>("/api/v1/spaceweather/current", {}, true),
 };

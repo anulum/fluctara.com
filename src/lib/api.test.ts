@@ -410,6 +410,14 @@ describe("api mood", () => {
   });
 });
 
+describe("api space weather", () => {
+  it("reads the current conditions", async () => {
+    const c = mockFetch({ status: 200, json: async () => ({ geomagnetic_activity: "quiet" }) });
+    await api.spaceWeatherCurrent();
+    expect(c.mock.calls[0][0]).toContain("/api/v1/spaceweather/current");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(
