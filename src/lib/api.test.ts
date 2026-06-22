@@ -330,6 +330,22 @@ describe("api gamification", () => {
   });
 });
 
+describe("api therapy", () => {
+  it("reads exercises, categories and assessments", async () => {
+    const e = mockFetch({ status: 200, json: async () => ({ exercises: [] }) });
+    await api.therapyExercises();
+    expect(e.mock.calls[0][0]).toContain("/api/v1/therapy/exercises");
+
+    const c = mockFetch({ status: 200, json: async () => ({ categories: [] }) });
+    await api.therapyCategories();
+    expect(c.mock.calls[0][0]).toContain("/api/v1/therapy/exercises/categories");
+
+    const a = mockFetch({ status: 200, json: async () => ({ measures: [] }) });
+    await api.therapyAssessments();
+    expect(a.mock.calls[0][0]).toContain("/api/v1/therapy/assessments");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

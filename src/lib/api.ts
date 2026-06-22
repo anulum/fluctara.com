@@ -238,6 +238,27 @@ export interface LeaderboardEntry {
   updated_at: string;
 }
 
+/** A guided therapeutic exercise (CBT/DBT/ACT etc.). */
+export interface TherapyExercise {
+  id: string;
+  name: string;
+  description: string;
+  framework: string;
+  category: string;
+  steps: string[];
+  duration_minutes: number;
+  evidence_level: string;
+}
+
+/** A validated clinical assessment measure. */
+export interface AssessmentMeasure {
+  id: string;
+  name: string;
+  full_name: string;
+  min: number;
+  max: number;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -460,4 +481,16 @@ export const api = {
       {},
       true,
     ),
+
+  /** The catalogue of guided therapeutic exercises. */
+  therapyExercises: () =>
+    request<{ exercises: TherapyExercise[] }>("/api/v1/therapy/exercises", {}, true),
+
+  /** The exercise category list. */
+  therapyCategories: () =>
+    request<{ categories: string[] }>("/api/v1/therapy/exercises/categories", {}, true),
+
+  /** The validated clinical assessment measures. */
+  therapyAssessments: () =>
+    request<{ measures: AssessmentMeasure[] }>("/api/v1/therapy/assessments", {}, true),
 };

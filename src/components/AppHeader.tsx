@@ -22,6 +22,7 @@ const NAV = [
   { href: "/devices", label: "Devices" },
   { href: "/membership", label: "Membership" },
   { href: "/rewards", label: "Rewards" },
+  { href: "/therapy", label: "Therapy" },
 ] as const;
 
 export function AppHeader() {
