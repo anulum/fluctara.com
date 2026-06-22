@@ -274,6 +274,30 @@ export interface BreathPattern {
   recommended_for: string[];
 }
 
+/** A protocol-generator goal with its stage count. */
+export interface ProtocolGoal {
+  goal: string;
+  stages: number;
+}
+
+/** One stage of a generated protocol blueprint. */
+export interface BlueprintStage {
+  stage: string;
+  duration_seconds: number;
+  target_hz: number;
+  intensity: number;
+  carrier_hz: number;
+  modulation: string;
+}
+
+/** A generated multi-stage protocol blueprint. */
+export interface Blueprint {
+  blueprint_id: string;
+  goal: string;
+  status: string;
+  stages: BlueprintStage[];
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -514,6 +538,18 @@ export const api = {
     request<{ patterns: Record<string, BreathPattern> }>(
       "/api/v2/breath-pacer/patterns",
       {},
+      true,
+    ),
+
+  /** The protocol-generator goal catalogue. */
+  protocolGoals: () =>
+    request<{ goals: ProtocolGoal[] }>("/api/v1/protocolgen/goals", {}, true),
+
+  /** Generate a multi-stage protocol blueprint for a goal and duration. */
+  generateBlueprint: (goal: string, durationSeconds: number) =>
+    request<Blueprint>(
+      "/api/v1/protocolgen/blueprints",
+      { method: "POST", body: JSON.stringify({ goal, duration_seconds: durationSeconds }) },
       true,
     ),
 };

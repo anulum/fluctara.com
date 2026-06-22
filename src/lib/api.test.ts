@@ -354,6 +354,25 @@ describe("api breathe", () => {
   });
 });
 
+describe("api protocol generator", () => {
+  it("reads goals and generates a blueprint", async () => {
+    const g = mockFetch({ status: 200, json: async () => ({ goals: [] }) });
+    await api.protocolGoals();
+    expect(g.mock.calls[0][0]).toContain("/api/v1/protocolgen/goals");
+
+    const b = mockFetch({
+      status: 200,
+      json: async () => ({ blueprint_id: "b", goal: "relaxation", status: "ready", stages: [] }),
+    });
+    await api.generateBlueprint("relaxation", 1200);
+    expect(b.mock.calls[0][0]).toContain("/api/v1/protocolgen/blueprints");
+    expect(JSON.parse(b.mock.calls[0][1].body)).toEqual({
+      goal: "relaxation",
+      duration_seconds: 1200,
+    });
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(
