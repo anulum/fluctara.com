@@ -106,6 +106,32 @@ export interface CreatePresetBody {
   tags?: string[];
 }
 
+/** What the first-run onboarding flow submits (the acting user comes from the token). */
+export interface OnboardingSubmit {
+  goals: string[];
+  experience: string;
+  contraindications: string[];
+  uses_headphones: boolean;
+  accepts_terms: boolean;
+  age?: number | null;
+}
+
+/** The personalised result the backend returns from onboarding. */
+export interface OnboardingResult {
+  completed: boolean;
+  recommended_preset: string;
+  warnings: string[];
+  profile: {
+    user_id: string;
+    goals: string[];
+    experience: string;
+    contraindications: string[];
+    uses_headphones: boolean;
+    accepts_terms: boolean;
+    age: number | null;
+  };
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -203,6 +229,38 @@ export const api = {
     request<{ status: string }>(
       `/api/v1/presets/${presetId}`,
       { method: "DELETE" },
+      true,
+    ),
+
+  /** The goal catalogue (goal id → recommended built-in preset id). */
+  onboardingGoals: () =>
+    request<{ goals: Record<string, string> }>(
+      "/api/v1/onboarding/goals",
+      {},
+      true,
+    ),
+
+  /** The accepted experience levels. */
+  onboardingExperienceLevels: () =>
+    request<{ levels: string[] }>(
+      "/api/v1/onboarding/experience-levels",
+      {},
+      true,
+    ),
+
+  /** The contraindications a user may flag (each gates or swaps protocols). */
+  onboardingContraindications: () =>
+    request<{ contraindications: string[] }>(
+      "/api/v1/onboarding/contraindications",
+      {},
+      true,
+    ),
+
+  /** Run the onboarding workflow for the authenticated user and persist it. */
+  submitOnboarding: (body: OnboardingSubmit) =>
+    request<OnboardingResult>(
+      "/api/v1/onboarding/process",
+      { method: "POST", body: JSON.stringify(body) },
       true,
     ),
 };

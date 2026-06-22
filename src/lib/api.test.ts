@@ -201,6 +201,47 @@ describe("api presets", () => {
   });
 });
 
+describe("api onboarding", () => {
+  it("fetches the three catalogues", async () => {
+    const g = mockFetch({ status: 200, json: async () => ({ goals: { sleep: "sleep_induction" } }) });
+    expect((await api.onboardingGoals()).goals.sleep).toBe("sleep_induction");
+    expect(g.mock.calls[0][0]).toContain("/api/v1/onboarding/goals");
+
+    const l = mockFetch({ status: 200, json: async () => ({ levels: ["beginner"] }) });
+    expect((await api.onboardingExperienceLevels()).levels).toEqual(["beginner"]);
+    expect(l.mock.calls[0][0]).toContain("/api/v1/onboarding/experience-levels");
+
+    const c = mockFetch({ status: 200, json: async () => ({ contraindications: ["epilepsy"] }) });
+    expect((await api.onboardingContraindications()).contraindications).toEqual(["epilepsy"]);
+    expect(c.mock.calls[0][0]).toContain("/api/v1/onboarding/contraindications");
+  });
+
+  it("posts the onboarding answers and returns the recommendation", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({
+        completed: true,
+        recommended_preset: "deep_relaxation",
+        warnings: [],
+        profile: {},
+      }),
+    });
+    const res = await api.submitOnboarding({
+      goals: ["relaxation"],
+      experience: "beginner",
+      contraindications: [],
+      uses_headphones: true,
+      accepts_terms: true,
+      age: 30,
+    });
+    expect(res.recommended_preset).toBe("deep_relaxation");
+    const [url, init] = fn.mock.calls[0];
+    expect(url).toContain("/api/v1/onboarding/process");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toMatchObject({ goals: ["relaxation"], accepts_terms: true });
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(
