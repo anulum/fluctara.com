@@ -169,6 +169,48 @@ export interface ConnectDeviceBody {
   hr_bpm?: number | null;
 }
 
+/** A membership tier with its price points and per-tier limits. */
+export interface MembershipTier {
+  tier: string;
+  level: number;
+  monthly: number;
+  yearly: number;
+  limits: {
+    sessions_per_week: number;
+    max_duration_min: number;
+    device_integrations: number;
+    history_days: number;
+    expert_mode: boolean;
+  };
+}
+
+/** The caller's current subscription. */
+export interface Subscription {
+  tier: string;
+  status: string;
+  interval?: string;
+  current_period_end?: string | null;
+  subscription_id?: string;
+}
+
+/** A checkout session opened for an upgrade (demo mode returns a local success URL). */
+export interface CheckoutSession {
+  session_id: string;
+  url: string;
+  amount_cents: number;
+  tier: string;
+  interval: string;
+}
+
+/** A past invoice. */
+export interface Invoice {
+  invoice_id: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  period_end: string;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -335,4 +377,44 @@ export const api = {
       { method: "POST", body: JSON.stringify({ device_id: deviceId }) },
       true,
     ),
+
+  /** The membership tier catalogue with prices and limits. */
+  membershipTiers: () =>
+    request<{ tiers: MembershipTier[] }>("/api/v1/membership/tiers", {}, true),
+
+  /** Whether billing is wired to live Stripe or running in demo mode. */
+  billingMode: () =>
+    request<{ live: boolean; mode: string }>("/api/v1/billing/mode", {}, true),
+
+  /** The caller's current subscription. */
+  billingSubscription: () =>
+    request<Subscription>("/api/v1/billing/subscription", {}, true),
+
+  /** Open a checkout session for an upgrade. */
+  createCheckout: (tier: string, interval: string) =>
+    request<CheckoutSession>(
+      "/api/v1/billing/checkout/session",
+      { method: "POST", body: JSON.stringify({ tier, interval }) },
+      true,
+    ),
+
+  /** Complete a checkout session (demo mode activates the subscription directly). */
+  completeCheckout: (sessionId: string) =>
+    request<Subscription>(
+      `/api/v1/billing/checkout/complete/${sessionId}`,
+      { method: "POST" },
+      true,
+    ),
+
+  /** Cancel the caller's active subscription. */
+  cancelSubscription: () =>
+    request<Subscription>(
+      "/api/v1/billing/subscription/cancel",
+      { method: "POST" },
+      true,
+    ),
+
+  /** The caller's past invoices. */
+  billingInvoices: () =>
+    request<{ invoices: Invoice[] }>("/api/v1/billing/invoices", {}, true),
 };

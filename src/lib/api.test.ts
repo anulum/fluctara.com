@@ -274,6 +274,46 @@ describe("api devices", () => {
   });
 });
 
+describe("api billing", () => {
+  it("reads tiers, mode, subscription and invoices", async () => {
+    const t = mockFetch({ status: 200, json: async () => ({ tiers: [] }) });
+    await api.membershipTiers();
+    expect(t.mock.calls[0][0]).toContain("/api/v1/membership/tiers");
+
+    const m = mockFetch({ status: 200, json: async () => ({ live: false, mode: "demo" }) });
+    expect((await api.billingMode()).mode).toBe("demo");
+    expect(m.mock.calls[0][0]).toContain("/api/v1/billing/mode");
+
+    const s = mockFetch({ status: 200, json: async () => ({ tier: "FREE", status: "none" }) });
+    await api.billingSubscription();
+    expect(s.mock.calls[0][0]).toContain("/api/v1/billing/subscription");
+
+    const inv = mockFetch({ status: 200, json: async () => ({ invoices: [] }) });
+    await api.billingInvoices();
+    expect(inv.mock.calls[0][0]).toContain("/api/v1/billing/invoices");
+  });
+
+  it("opens, completes and cancels a checkout", async () => {
+    const co = mockFetch({
+      status: 200,
+      json: async () => ({ session_id: "s1", url: "/x", amount_cents: 999, tier: "PREMIUM", interval: "monthly" }),
+    });
+    const res = await api.createCheckout("PREMIUM", "yearly");
+    expect(res.session_id).toBe("s1");
+    expect(co.mock.calls[0][0]).toContain("/api/v1/billing/checkout/session");
+    expect(JSON.parse(co.mock.calls[0][1].body)).toEqual({ tier: "PREMIUM", interval: "yearly" });
+
+    const cmp = mockFetch({ status: 200, json: async () => ({ tier: "PREMIUM", status: "active" }) });
+    await api.completeCheckout("s1");
+    expect(cmp.mock.calls[0][0]).toContain("/api/v1/billing/checkout/complete/s1");
+    expect(cmp.mock.calls[0][1].method).toBe("POST");
+
+    const can = mockFetch({ status: 200, json: async () => ({ tier: "FREE", status: "canceled" }) });
+    await api.cancelSubscription();
+    expect(can.mock.calls[0][0]).toContain("/api/v1/billing/subscription/cancel");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

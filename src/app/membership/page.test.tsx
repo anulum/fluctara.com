@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the membership / billing screen
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MembershipTier } from "@/lib/api";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const authState = vi.hoisted(() => ({
+  user: { id: "1", email: "a@b.c", display_name: "Tester" } as
+    | { id: string; email: string; display_name: string }
+    | null,
+  hydrated: true,
+}));
+const apiMock = vi.hoisted(() => ({
+  membershipTiers: vi.fn(),
+  billingMode: vi.fn(),
+  billingSubscription: vi.fn(),
+  billingInvoices: vi.fn(),
+  createCheckout: vi.fn(),
+  completeCheckout: vi.fn(),
+  cancelSubscription: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
+}));
+vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/lib/api", () => ({
+  api: apiMock,
+  streamSrc: (u: string) => `http://api${u}`,
+}));
+
+import MembershipPage from "./page";
+
+function tier(name: string, level: number, monthly: number, yearly: number): MembershipTier {
+  return {
+    tier: name,
+    level,
+    monthly,
+    yearly,
+    limits: {
+      sessions_per_week: monthly > 0 ? 999 : 3,
+      max_duration_min: 20 + level * 40,
+      device_integrations: level * 3,
+      history_days: monthly > 0 ? 90 : 7,
+      expert_mode: monthly > 0,
+    },
+  };
+}
+const TIERS = {
+  tiers: [
+    tier("free", 0, 0, 0),
+    tier("premium", 1, 9.99, 99.99),
+    tier("pro", 2, 19.99, 199.99),
+    tier("enterprise", 3, 0, 0),
+  ],
+};
+const ACTIVE = {
+  tier: "PREMIUM",
+  status: "active",
+  interval: "monthly",
+  current_period_end: "2026-07-22T11:00:00+00:00",
+  subscription_id: "sub1",
+};
+
+beforeEach(() => {
+  router.replace.mockReset();
+  authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  authState.hydrated = true;
+  apiMock.membershipTiers.mockReset().mockResolvedValue(TIERS);
+  apiMock.billingMode.mockReset().mockResolvedValue({ live: false, mode: "demo" });
+  apiMock.billingSubscription.mockReset().mockResolvedValue({ tier: "FREE", status: "none" });
+  apiMock.billingInvoices.mockReset().mockResolvedValue({ invoices: [] });
+  apiMock.createCheckout.mockReset().mockResolvedValue({
+    session_id: "s1",
+    url: "/billing/success?demo=true",
+    amount_cents: 999,
+    tier: "PREMIUM",
+    interval: "monthly",
+  });
+  apiMock.completeCheckout.mockReset().mockResolvedValue(ACTIVE);
+  apiMock.cancelSubscription.mockReset().mockResolvedValue({ tier: "FREE", status: "canceled" });
+});
+afterEach(() => cleanup());
+
+describe("MembershipPage", () => {
+  it("redirects to /login when there is no user", () => {
+    authState.user = null;
+    render(<MembershipPage />);
+    expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("waits for hydration", () => {
+    authState.user = null;
+    authState.hydrated = false;
+    render(<MembershipPage />);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+  });
+
+  it("renders the tiers, demo badge and free as the current plan", async () => {
+    render(<MembershipPage />);
+    expect(await screen.findByText("$9.99/mo")).toBeInTheDocument();
+    expect(screen.getByText("$19.99/mo")).toBeInTheDocument();
+    expect(screen.getByText("Demo billing")).toBeInTheDocument();
+    // The banner label plus the badge on the free tier card.
+    expect(screen.getAllByText("Current plan")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeInTheDocument();
+    // Enterprise is zero-priced but bespoke, not free, and has no self-serve button.
+    expect(screen.getByText("Custom")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upgrade to enterprise" })).not.toBeInTheDocument();
+  });
+
+  it("switches prices to yearly", async () => {
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await screen.findByText("$9.99/mo");
+    await user.click(screen.getByRole("button", { name: "yearly" }));
+    expect(screen.getByText("$99.99/yr")).toBeInTheDocument();
+    expect(screen.getByText("$199.99/yr")).toBeInTheDocument();
+  });
+
+  it("upgrades in demo mode by completing the checkout directly", async () => {
+    apiMock.billingSubscription
+      .mockResolvedValueOnce({ tier: "FREE", status: "none" })
+      .mockResolvedValue(ACTIVE);
+    apiMock.billingInvoices.mockResolvedValue({
+      invoices: [
+        { invoice_id: "i1", amount_cents: 999, currency: "usd", status: "paid", period_end: "2026-07-22T11:00:00+00:00" },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+    expect(apiMock.createCheckout).toHaveBeenCalledWith("PREMIUM", "monthly");
+    expect(apiMock.completeCheckout).toHaveBeenCalledWith("s1");
+    expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
+    expect(screen.getByText(/renews 2026-07-22/)).toBeInTheDocument();
+    expect(screen.getByText("$9.99 USD")).toBeInTheDocument();
+  });
+
+  it("redirects to the checkout url in live mode without completing", async () => {
+    apiMock.billingMode.mockResolvedValue({ live: true, mode: "live" });
+    const original = window.location;
+    Object.defineProperty(window, "location", { value: { href: "" }, writable: true });
+    try {
+      const user = userEvent.setup();
+      render(<MembershipPage />);
+      await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+      expect(window.location.href).toBe("http://api/billing/success?demo=true");
+      expect(apiMock.completeCheckout).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "location", { value: original, writable: true });
+    }
+  });
+
+  it("cancels an active subscription", async () => {
+    apiMock.billingSubscription
+      .mockResolvedValueOnce(ACTIVE)
+      .mockResolvedValue({ tier: "FREE", status: "canceled" });
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+    expect(apiMock.cancelSubscription).toHaveBeenCalled();
+  });
+
+  it("surfaces a load failure", async () => {
+    apiMock.membershipTiers.mockRejectedValueOnce(new Error("plans down"));
+    render(<MembershipPage />);
+    expect(await screen.findByText("plans down")).toBeInTheDocument();
+  });
+
+  it("surfaces an upgrade failure", async () => {
+    apiMock.createCheckout.mockRejectedValueOnce(new Error("card declined"));
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+    expect(await screen.findByText("card declined")).toBeInTheDocument();
+  });
+
+  it("falls back to a generic message on a non-Error upgrade failure", async () => {
+    apiMock.createCheckout.mockRejectedValueOnce("x");
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+    expect(await screen.findByText("Could not start checkout")).toBeInTheDocument();
+  });
+
+  it("surfaces a cancel failure", async () => {
+    apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+    apiMock.cancelSubscription.mockRejectedValueOnce(new Error("billing locked"));
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+    expect(await screen.findByText("billing locked")).toBeInTheDocument();
+  });
+
+  it("falls back to a generic message on a non-Error cancel failure", async () => {
+    apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+    apiMock.cancelSubscription.mockRejectedValueOnce("x");
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+    expect(await screen.findByText("Could not cancel")).toBeInTheDocument();
+  });
+});
