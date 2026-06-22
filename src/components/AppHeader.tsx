@@ -26,6 +26,7 @@ const NAV = [
   { href: "/mood", label: "Mood" },
   { href: "/breathe", label: "Breathe" },
   { href: "/generator", label: "Generate" },
+  { href: "/gamma", label: "Gamma" },
   { href: "/spaceweather", label: "Space" },
   { href: "/language", label: "Language" },
 ] as const;

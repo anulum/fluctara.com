@@ -418,6 +418,18 @@ describe("api space weather", () => {
   });
 });
 
+describe("api gamma", () => {
+  it("reads the GENUS protocol and its test battery", async () => {
+    const p = mockFetch({ status: 200, json: async () => ({ id: "genus_40hz" }) });
+    await api.genusProtocol();
+    expect(p.mock.calls[0][0]).toContain("/api/v1/genus/protocol");
+
+    const t = mockFetch({ status: 200, json: async () => ({ tests: [] }) });
+    await api.genusTests();
+    expect(t.mock.calls[0][0]).toContain("/api/v1/genus/tests");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

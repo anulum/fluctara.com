@@ -359,6 +359,18 @@ export interface SpaceWeather {
   };
 }
 
+/** The 40 Hz GENUS gamma-entrainment protocol specification. */
+export interface GenusProtocol {
+  id: string;
+  name: string;
+  frequency_hz: number;
+  duration_min: number;
+  modality: string;
+  description: string;
+  contraindications: string[];
+  research_refs: string[];
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -653,4 +665,12 @@ export const api = {
   /** Live space-weather conditions plus the derived entrainment recommendation. */
   spaceWeatherCurrent: () =>
     request<SpaceWeather>("/api/v1/spaceweather/current", {}, true),
+
+  /** The 40 Hz GENUS gamma protocol specification. */
+  genusProtocol: () =>
+    request<GenusProtocol>("/api/v1/genus/protocol", {}, true),
+
+  /** The cognitive test battery used to measure gamma-protocol effects. */
+  genusTests: () =>
+    request<{ tests: string[] }>("/api/v1/genus/tests", {}, true),
 };
