@@ -132,6 +132,43 @@ export interface OnboardingResult {
   };
 }
 
+/** A biosignal device the backend can talk to (real hardware or a synthetic source). */
+export interface DeviceCatalogEntry {
+  device_type: string;
+  category: string;
+  display_name: string;
+  sample_rate: number;
+  eeg_channels: number[];
+}
+
+/** A live connection as reported by the device manager. */
+export interface DeviceConnection {
+  device_type: string;
+  category: string;
+  display_name: string;
+  samples_received: number;
+  last_sample_time: number | null;
+  connected_at: number;
+}
+
+/** The most recent sample frame from the active device. */
+export interface DeviceData {
+  timestamp: number | null;
+  eeg_channels: number[] | null;
+  hr_rr_ms?: number[] | null;
+  sample_rate?: number;
+  device_id?: string;
+}
+
+/** Parameters for opening a device connection (synthetic sources accept a frequency/BPM). */
+export interface ConnectDeviceBody {
+  device_type: string;
+  serial_port?: string | null;
+  mac_address?: string | null;
+  eeg_frequency_hz?: number | null;
+  hr_bpm?: number | null;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -261,6 +298,41 @@ export const api = {
     request<OnboardingResult>(
       "/api/v1/onboarding/process",
       { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** The catalogue of supported biosignal devices (real and synthetic). */
+  deviceCatalog: () =>
+    request<{ devices: DeviceCatalogEntry[] }>(
+      "/api/v1/devices/catalog",
+      {},
+      true,
+    ),
+
+  /** Open a connection to a device; synthetic sources accept a frequency/BPM. */
+  connectDevice: (body: ConnectDeviceBody) =>
+    request<{ device_id: string; device_type: string; status: string }>(
+      "/api/v1/devices/connect",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** The currently connected devices keyed by device id. */
+  deviceStatus: () =>
+    request<{ connections: Record<string, DeviceConnection> }>(
+      "/api/v1/devices/status",
+      {},
+      true,
+    ),
+
+  /** The most recent sample frame from the active device. */
+  deviceData: () => request<DeviceData>("/api/v1/devices/data", {}, true),
+
+  /** Close a device connection. */
+  disconnectDevice: (deviceId: string) =>
+    request<{ status: string }>(
+      "/api/v1/devices/disconnect",
+      { method: "POST", body: JSON.stringify({ device_id: deviceId }) },
       true,
     ),
 };

@@ -68,6 +68,10 @@ describe("AppHeader", () => {
       "href",
       "/closedloop",
     );
+    expect(screen.getByRole("link", { name: "Devices" })).toHaveAttribute(
+      "href",
+      "/devices",
+    );
   });
 
   it("shows the user name and signs out", async () => {

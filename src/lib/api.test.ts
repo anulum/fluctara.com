@@ -242,6 +242,38 @@ describe("api onboarding", () => {
   });
 });
 
+describe("api devices", () => {
+  it("reads the catalogue, status and latest data", async () => {
+    const cat = mockFetch({ status: 200, json: async () => ({ devices: [] }) });
+    await api.deviceCatalog();
+    expect(cat.mock.calls[0][0]).toContain("/api/v1/devices/catalog");
+
+    const st = mockFetch({ status: 200, json: async () => ({ connections: {} }) });
+    await api.deviceStatus();
+    expect(st.mock.calls[0][0]).toContain("/api/v1/devices/status");
+
+    const dt = mockFetch({ status: 200, json: async () => ({ timestamp: null, eeg_channels: null }) });
+    await api.deviceData();
+    expect(dt.mock.calls[0][0]).toContain("/api/v1/devices/data");
+  });
+
+  it("connects and disconnects a device", async () => {
+    const con = mockFetch({
+      status: 200,
+      json: async () => ({ device_id: "abc", device_type: "synthetic_eeg", status: "connected" }),
+    });
+    const res = await api.connectDevice({ device_type: "synthetic_eeg", eeg_frequency_hz: 10 });
+    expect(res.device_id).toBe("abc");
+    expect(con.mock.calls[0][0]).toContain("/api/v1/devices/connect");
+    expect(JSON.parse(con.mock.calls[0][1].body)).toMatchObject({ device_type: "synthetic_eeg" });
+
+    const dis = mockFetch({ status: 200, json: async () => ({ status: "disconnected" }) });
+    await api.disconnectDevice("abc");
+    expect(dis.mock.calls[0][0]).toContain("/api/v1/devices/disconnect");
+    expect(JSON.parse(dis.mock.calls[0][1].body)).toEqual({ device_id: "abc" });
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

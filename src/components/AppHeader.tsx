@@ -19,6 +19,7 @@ const NAV = [
   { href: "/plans", label: "Plans" },
   { href: "/profiles", label: "Profiles" },
   { href: "/closedloop", label: "Biofeedback" },
+  { href: "/devices", label: "Devices" },
 ] as const;
 
 export function AppHeader() {
