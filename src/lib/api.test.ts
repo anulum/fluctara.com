@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the typed backend client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, hasHRV, readCookie, streamSrc } from "./api";
+import { api, hasHRV, isMfaRequired, readCookie, streamSrc } from "./api";
 import { API_BASE } from "./config";
 
 function clearCookies() {
@@ -55,11 +55,18 @@ describe("api.login / register", () => {
       json: async () => ({ token: "t", user: { id: "1", email: "a@b.c", display_name: "A" } }),
     });
     const res = await api.login("a@b.c", "pw");
-    expect(res.token).toBe("t");
+    expect(isMfaRequired(res)).toBe(false);
+    if (!isMfaRequired(res)) expect(res.token).toBe("t");
     expect(fn).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/auth/login"),
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  it("returns the MFA challenge when a second factor is required", async () => {
+    mockFetch({ status: 200, json: async () => ({ mfa_required: true }) });
+    const res = await api.login("a@b.c", "pw");
+    expect(isMfaRequired(res)).toBe(true);
   });
 
   it("registers a new account", async () => {

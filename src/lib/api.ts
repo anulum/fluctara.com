@@ -32,6 +32,24 @@ export interface AuthResponse {
   token: string;
   user: User;
 }
+/** Login returns this instead of a session when the account has TOTP enabled. */
+export interface MFARequired {
+  mfa_required: true;
+}
+/** Narrow a login response to the second-factor challenge. */
+export function isMfaRequired(r: AuthResponse | MFARequired): r is MFARequired {
+  return (r as MFARequired).mfa_required === true;
+}
+/** TOTP enrollment material (the client renders the QR from the URI). */
+export interface MFAEnroll {
+  secret: string;
+  provisioning_uri: string;
+}
+/** Result of enabling TOTP — the one-time recovery codes, shown once. */
+export interface MFAEnableResult {
+  enabled: boolean;
+  recovery_codes: string[];
+}
 /** Per-phase synthesis parameters as defined by the backend protocol catalogue. */
 export interface PhaseFrequencies {
   carrier_hz: number;
@@ -554,7 +572,7 @@ export const api = {
     }),
 
   login: (email: string, password: string) =>
-    request<AuthResponse>("/api/v1/auth/login", {
+    request<AuthResponse | MFARequired>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
@@ -564,6 +582,36 @@ export const api = {
 
   /** Revoke this session's refresh token and clear the cookies. */
   logout: () => request<{ status: string }>("/api/v1/auth/logout", { method: "POST" }),
+
+  /** Whether the caller has TOTP enabled. */
+  mfaStatus: () => request<{ enabled: boolean }>("/api/v1/auth/mfa/status", {}, true),
+
+  /** Begin TOTP enrollment — returns the secret + otpauth provisioning URI. */
+  mfaEnroll: () =>
+    request<MFAEnroll>("/api/v1/auth/mfa/enroll", { method: "POST" }, true),
+
+  /** Confirm enrollment with a TOTP code; returns one-time recovery codes. */
+  mfaEnable: (code: string) =>
+    request<MFAEnableResult>(
+      "/api/v1/auth/mfa/enable",
+      { method: "POST", body: JSON.stringify({ code }) },
+      true,
+    ),
+
+  /** Complete a second-factor login challenge with a TOTP or recovery code. */
+  mfaVerify: (code: string) =>
+    request<AuthResponse>("/api/v1/auth/mfa/verify", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+
+  /** Turn TOTP off (requires a current code). */
+  mfaDisable: (code: string) =>
+    request<{ enabled: boolean }>(
+      "/api/v1/auth/mfa/disable",
+      { method: "POST", body: JSON.stringify({ code }) },
+      true,
+    ),
 
   protocols: () =>
     request<{ protocols: Protocol[]; total: number }>(

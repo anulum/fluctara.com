@@ -12,12 +12,13 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
 export default function LoginPage() {
-  const { login, register } = useAuth();
+  const { login, register, verifyMfa } = useAuth();
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "mfa">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,9 +27,20 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      if (mode === "login") await login(email, password);
-      else await register(email, password, displayName);
-      router.replace("/session");
+      if (mode === "mfa") {
+        await verifyMfa(code.trim());
+        router.replace("/session");
+      } else if (mode === "login") {
+        const { mfaRequired } = await login(email, password);
+        if (mfaRequired) {
+          setMode("mfa");
+          return;
+        }
+        router.replace("/session");
+      } else {
+        await register(email, password, displayName);
+        router.replace("/session");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -50,32 +62,53 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-surface/70 p-6 backdrop-blur">
-          {mode === "register" && (
-            <input
-              className={inputClass}
-              placeholder="Display name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              required
-            />
+          {mode === "mfa" ? (
+            <>
+              <p className="text-sm text-muted">
+                Enter the 6-digit code from your authenticator app (or a recovery code).
+              </p>
+              <input
+                className={`${inputClass} text-center font-mono tracking-widest`}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="123456"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                aria-label="Authentication code"
+                autoFocus
+                required
+              />
+            </>
+          ) : (
+            <>
+              {mode === "register" && (
+                <input
+                  className={inputClass}
+                  placeholder="Display name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  required
+                />
+              )}
+              <input
+                className={inputClass}
+                type="email"
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+              <input
+                className={inputClass}
+                type="password"
+                placeholder="Password (min 8 characters)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                required
+              />
+            </>
           )}
-          <input
-            className={inputClass}
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            className={inputClass}
-            type="password"
-            placeholder="Password (min 8 characters)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
-            required
-          />
 
           {error && <p className="text-sm text-red-400">{error}</p>}
 
@@ -84,22 +117,44 @@ export default function LoginPage() {
             disabled={busy}
             className="w-full rounded-lg bg-gradient-to-r from-accent to-accent-2 px-4 py-3 font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
-            {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+            {busy
+              ? "Please wait…"
+              : mode === "login"
+                ? "Sign in"
+                : mode === "register"
+                  ? "Create account"
+                  : "Verify"}
           </button>
 
-          <p className="text-center text-sm text-muted">
-            {mode === "login" ? "No account yet?" : "Already have an account?"}{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === "login" ? "register" : "login");
-                setError(null);
-              }}
-              className="text-accent hover:underline"
-            >
-              {mode === "login" ? "Create one" : "Sign in"}
-            </button>
-          </p>
+          {mode === "mfa" ? (
+            <p className="text-center text-sm text-muted">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setCode("");
+                  setError(null);
+                }}
+                className="text-accent hover:underline"
+              >
+                Back to sign in
+              </button>
+            </p>
+          ) : (
+            <p className="text-center text-sm text-muted">
+              {mode === "login" ? "No account yet?" : "Already have an account?"}{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(mode === "login" ? "register" : "login");
+                  setError(null);
+                }}
+                className="text-accent hover:underline"
+              >
+                {mode === "login" ? "Create one" : "Sign in"}
+              </button>
+            </p>
+          )}
         </form>
       </div>
     </div>

@@ -10,7 +10,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { api, type User } from "./api";
+import { api, isMfaRequired, type User } from "./api";
 
 // A non-secret cache of the user object for instant first paint; the actual
 // session lives in the httpOnly cookie and is confirmed by /me on load.
@@ -97,8 +97,12 @@ export interface AuthApi {
   user: User | null;
   /** False until the cookie session has been confirmed against /me. */
   hydrated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Resolves to `{ mfaRequired: true }` when a second factor is needed; the
+   *  caller then collects a code and calls `verifyMfa`. */
+  login: (email: string, password: string) => Promise<{ mfaRequired: boolean }>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
+  /** Complete a second-factor login with a TOTP or recovery code. */
+  verifyMfa: (code: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -110,6 +114,12 @@ export function useAuth(): AuthApi {
     hydrated: isHydrated,
     login: async (email, password) => {
       const res = await api.login(email, password);
+      if (isMfaRequired(res)) return { mfaRequired: true };
+      setUser(res.user);
+      return { mfaRequired: false };
+    },
+    verifyMfa: async (code) => {
+      const res = await api.mfaVerify(code);
       setUser(res.user);
     },
     register: async (email, password, displayName) => {

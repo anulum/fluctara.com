@@ -10,11 +10,21 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
-const authApi = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn() }));
+const authApi = vi.hoisted(() => ({
+  login: vi.fn(),
+  register: vi.fn(),
+  verifyMfa: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: null, login: authApi.login, register: authApi.register, logout: vi.fn() }),
+  useAuth: () => ({
+    user: null,
+    login: authApi.login,
+    register: authApi.register,
+    verifyMfa: authApi.verifyMfa,
+    logout: vi.fn(),
+  }),
 }));
 
 import LoginPage from "./page";
@@ -23,18 +33,36 @@ beforeEach(() => {
   router.replace.mockReset();
   authApi.login.mockReset();
   authApi.register.mockReset();
+  authApi.verifyMfa.mockReset();
 });
 afterEach(() => cleanup());
 
 describe("LoginPage", () => {
   it("signs in and redirects to /session", async () => {
-    authApi.login.mockResolvedValue(undefined);
+    authApi.login.mockResolvedValue({ mfaRequired: false });
     const user = userEvent.setup();
     render(<LoginPage />);
     await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
     await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(authApi.login).toHaveBeenCalledWith("a@b.c", "password1");
+    expect(router.replace).toHaveBeenCalledWith("/session");
+  });
+
+  it("shows the code step and verifies when MFA is required", async () => {
+    authApi.login.mockResolvedValue({ mfaRequired: true });
+    authApi.verifyMfa.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    // The form switches to the code step instead of redirecting.
+    const codeField = await screen.findByPlaceholderText("123456");
+    expect(router.replace).not.toHaveBeenCalled();
+    await user.type(codeField, "654321");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(authApi.verifyMfa).toHaveBeenCalledWith("654321");
     expect(router.replace).toHaveBeenCalledWith("/session");
   });
 
