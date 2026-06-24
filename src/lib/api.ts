@@ -452,6 +452,24 @@ export interface EEGBandPowers {
   dominant: string;
 }
 
+/** A theta–gamma phase-amplitude-coupling measurement. */
+export interface PACResult {
+  modulation_index: number;
+  preferred_phase: number;
+  coupling_strength: number;
+  theta_power: number;
+  gamma_power: number;
+}
+
+/** A named theta–gamma coupling protocol (memory encoding, attention, …). */
+export interface ThetaGammaMode {
+  theta_hz: number;
+  gamma_hz: number;
+  strength: number;
+  carrier_hz: number;
+  duration_min: number;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -876,6 +894,31 @@ export const api = {
     request<{ coherence_index: number }>(
       "/api/v1/biometrics/coherence",
       { method: "POST", body: JSON.stringify({ hrv_signal, eeg_signal }) },
+      true,
+    ),
+
+  /** Measure theta–gamma phase-amplitude coupling for a signal window. */
+  measurePac: (
+    signal: number[],
+    sample_rate: number,
+    theta_hz: number,
+    gamma_hz: number,
+    bandwidth = 2,
+  ) =>
+    request<PACResult>(
+      "/api/v1/protocols/theta-gamma/pac",
+      {
+        method: "POST",
+        body: JSON.stringify({ signal, sample_rate, theta_hz, gamma_hz, bandwidth }),
+      },
+      true,
+    ),
+
+  /** The named theta–gamma coupling modes (memory encoding, attention, …). */
+  thetaGammaModes: () =>
+    request<{ modes: Record<string, ThetaGammaMode> }>(
+      "/api/v1/protocols/theta-gamma/modes",
+      {},
       true,
     ),
 };

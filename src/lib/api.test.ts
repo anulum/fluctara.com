@@ -508,6 +508,41 @@ describe("api biometrics", () => {
   });
 });
 
+describe("api theta-gamma", () => {
+  it("posts the PAC signal + band params and returns the measurement", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({
+        modulation_index: 0.2,
+        preferred_phase: 0,
+        coupling_strength: 1,
+        theta_power: 1,
+        gamma_power: 0.3,
+      }),
+    });
+    const res = await api.measurePac([0.1, 0.2, 0.3], 256, 6, 40);
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/protocols/theta-gamma/pac");
+    expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      signal: [0.1, 0.2, 0.3],
+      sample_rate: 256,
+      theta_hz: 6,
+      gamma_hz: 40,
+      bandwidth: 2,
+    });
+    expect(res.coupling_strength).toBe(1);
+  });
+
+  it("reads the coupling-mode catalogue", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ modes: { attention: { theta_hz: 7, gamma_hz: 40 } } }),
+    });
+    const res = await api.thetaGammaModes();
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/protocols/theta-gamma/modes");
+    expect(res.modes.attention.theta_hz).toBe(7);
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(
