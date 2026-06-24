@@ -371,6 +371,50 @@ export interface GenusProtocol {
   research_refs: string[];
 }
 
+/** Relative band powers (fraction of total) across the five EEG bands. */
+export interface EVSBandPowers {
+  delta: number;
+  theta: number;
+  alpha: number;
+  beta: number;
+  gamma: number;
+}
+
+/**
+ * One Entrainment Verification Score reading — the real, composite proof that
+ * the brain is tracking the target frequency. `evs_score` is 0–100; `is_verified`
+ * is the per-sample pass; the band-power rise over baseline is the physical basis.
+ */
+export interface EVSSnapshot {
+  target_hz: number;
+  target_band: string;
+  target_band_power: number;
+  baseline_band_power: number;
+  relative_increase: number;
+  spectral_peak_hz: number;
+  peak_alignment: number;
+  band_dominance: number;
+  temporal_consistency: number;
+  evs_score: number;
+  confidence: number;
+  is_verified: boolean;
+  signal_quality: number;
+  band_powers_relative: EVSBandPowers;
+}
+
+/** The end-of-session EVS roll-up, including the A–F verification grade. */
+export interface EVSSessionSummary {
+  total_duration_s: number;
+  avg_evs_score: number;
+  peak_evs_score: number;
+  time_verified_pct: number;
+  avg_confidence: number;
+  total_snapshots: number;
+  verified_snapshots: number;
+  artifact_count: number;
+  verification_grade: string;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -673,4 +717,80 @@ export const api = {
   /** The cognitive test battery used to measure gamma-protocol effects. */
   genusTests: () =>
     request<{ tests: string[] }>("/api/v1/genus/tests", {}, true),
+
+  /** Set the EVS target frequency (the band the brain should track). */
+  evsSetTarget: (hz: number) =>
+    request<{ target_hz: number }>(
+      "/api/v1/evs/target",
+      { method: "POST", body: JSON.stringify({ hz }) },
+      true,
+    ),
+
+  /** Begin baseline collection (pre-stimulus reference for the score). */
+  evsBaselineStart: () =>
+    request<{ status: string }>(
+      "/api/v1/evs/baseline/start",
+      { method: "POST" },
+      true,
+    ),
+
+  /** Feed raw voltages into the baseline window. */
+  evsBaselineSamples: (voltages: number[]) =>
+    request<{ samples_added: number }>(
+      "/api/v1/evs/baseline/sample",
+      { method: "POST", body: JSON.stringify({ voltages }) },
+      true,
+    ),
+
+  /** Finalise the baseline so subsequent scores are measured against it. */
+  evsBaselineFinalize: () =>
+    request<{ baseline: EVSBandPowers }>(
+      "/api/v1/evs/baseline/finalize",
+      { method: "POST" },
+      true,
+    ),
+
+  /** Start a scored EVS session at the target frequency. */
+  evsStartSession: (hz: number) =>
+    request<{ target_hz: number; status: string }>(
+      "/api/v1/evs/session/start",
+      { method: "POST", body: JSON.stringify({ hz }) },
+      true,
+    ),
+
+  /** Feed a batch of raw voltages; returns the latest scored snapshot. */
+  evsAddSamples: (voltages: number[]) =>
+    request<{ snapshot: EVSSnapshot | null; samples_processed: number }>(
+      "/api/v1/evs/samples",
+      { method: "POST", body: JSON.stringify({ voltages }) },
+      true,
+    ),
+
+  /** The most recent EVS snapshot (null before enough samples). */
+  evsSnapshot: () =>
+    request<{ snapshot: EVSSnapshot | null }>("/api/v1/evs/snapshot", {}, true),
+
+  /** The recent snapshot history for the live trace. */
+  evsHistory: (n = 60) =>
+    request<{ history: EVSSnapshot[]; count: number }>(
+      `/api/v1/evs/history?n=${n}`,
+      {},
+      true,
+    ),
+
+  /** Stop the session and return its graded summary. */
+  evsStopSession: () =>
+    request<{ summary: EVSSessionSummary }>(
+      "/api/v1/evs/session/stop",
+      { method: "POST" },
+      true,
+    ),
+
+  /** Reset the EVS engine (clears baseline, target and history). */
+  evsReset: () =>
+    request<{ status: string }>(
+      "/api/v1/evs/reset",
+      { method: "POST" },
+      true,
+    ),
 };
