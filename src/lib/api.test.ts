@@ -6,8 +6,14 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the typed backend client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, clearToken, getToken, hasHRV, setToken, streamSrc } from "./api";
+import { api, hasHRV, readCookie, streamSrc } from "./api";
 import { API_BASE } from "./config";
+
+function clearCookies() {
+  for (const c of document.cookie.split(";")) {
+    document.cookie = c.split("=")[0].trim() + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+  }
+}
 
 interface FetchMockResponse {
   ok: boolean;
@@ -28,16 +34,17 @@ function mockFetch(res: Partial<FetchMockResponse> & { status: number }) {
   return fn;
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  clearCookies();
+});
 afterEach(() => vi.restoreAllMocks());
 
-describe("token storage", () => {
-  it("sets, reads and clears the token", () => {
-    expect(getToken()).toBeNull();
-    setToken("abc");
-    expect(getToken()).toBe("abc");
-    clearToken();
-    expect(getToken()).toBeNull();
+describe("readCookie", () => {
+  it("reads a present cookie and returns null for an absent one", () => {
+    document.cookie = "fl_csrf=abc123";
+    expect(readCookie("fl_csrf")).toBe("abc123");
+    expect(readCookie("missing")).toBeNull();
   });
 });
 
@@ -66,26 +73,55 @@ describe("api.login / register", () => {
 });
 
 describe("authorised requests", () => {
-  it("requests the template catalogue and attaches the bearer token", async () => {
-    setToken("tk");
-    const fn = mockFetch({
-      status: 200,
-      json: async () => ({ protocols: [], total: 0 }),
-    });
+  it("sends the session cookies (credentials: include), never a bearer header", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ protocols: [], total: 0 }) });
     await api.protocols();
     expect(fn).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/protocols/templates"),
-      expect.anything(),
+      expect.objectContaining({ credentials: "include" }),
     );
     const init = fn.mock.calls[0][1] as RequestInit;
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
-  it("omits the bearer header when no token", async () => {
+  it("echoes the CSRF cookie in X-CSRF-Token on a mutating request", async () => {
+    document.cookie = "fl_csrf=tok42";
+    const fn = mockFetch({ status: 200, json: async () => ({ preset_id: "p", name: "X" }) });
+    await api.createPreset({
+      name: "X",
+      beat_frequency: 10,
+      carrier_frequency: 200,
+      duration_min: 5,
+    });
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok42");
+  });
+
+  it("does not send a CSRF header on a GET", async () => {
+    document.cookie = "fl_csrf=tok42";
     const fn = mockFetch({ status: 200, json: async () => ({ protocols: [], total: 0 }) });
     await api.protocols();
     const init = fn.mock.calls[0][1] as RequestInit;
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBeUndefined();
+  });
+
+  it("rotates once via /auth/refresh and retries on a 401", async () => {
+    let call = 0;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      call += 1;
+      if (call === 1)
+        return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+      if (String(url).includes("/auth/refresh"))
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ token: "x" }) });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ protocols: [], total: 0 }),
+      });
+    }) as unknown as typeof fetch;
+    const res = await api.protocols();
+    expect(res.total).toBe(0);
+    expect(call).toBe(3); // original 401 → refresh → retry
   });
 });
 
@@ -114,7 +150,6 @@ describe("error handling", () => {
 
 describe("api.getStreamToken", () => {
   it("posts protocol id + duration and returns the signed url", async () => {
-    setToken("tk");
     const fn = mockFetch({
       status: 200,
       json: async () => ({
@@ -132,7 +167,7 @@ describe("api.getStreamToken", () => {
       expect.objectContaining({ method: "POST" }),
     );
     const init = fn.mock.calls[0][1] as RequestInit;
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(JSON.parse(init.body as string)).toMatchObject({
       protocol_id: "deep_sleep_induction",
       duration_s: 300,
@@ -161,21 +196,17 @@ describe("api.getStreamToken", () => {
 });
 
 describe("api presets", () => {
-  it("lists presets with the bearer token", async () => {
-    setToken("tok");
+  it("lists presets, sending the session cookies", async () => {
     const fn = mockFetch({ status: 200, json: async () => ({ presets: [] }) });
     const res = await api.listPresets();
     expect(res.presets).toEqual([]);
     expect(fn).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/presets/"),
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: "Bearer tok" }),
-      }),
+      expect.objectContaining({ credentials: "include" }),
     );
   });
 
   it("posts a new preset", async () => {
-    setToken("tok");
     const fn = mockFetch({ status: 200, json: async () => ({ preset_id: "p1", name: "Focus" }) });
     const res = await api.createPreset({
       name: "Focus",
@@ -191,7 +222,6 @@ describe("api presets", () => {
   });
 
   it("deletes a preset by id", async () => {
-    setToken("tok");
     const fn = mockFetch({ status: 200, json: async () => ({ status: "deleted" }) });
     const res = await api.deletePreset("p1");
     expect(res.status).toBe("deleted");
@@ -432,14 +462,13 @@ describe("api gamma", () => {
 
 describe("api evs", () => {
   it("sets the target with the frequency in the body", async () => {
-    setToken("tk");
     const fn = mockFetch({ status: 200, json: async () => ({ target_hz: 40 }) });
     await api.evsSetTarget(40);
     expect(fn.mock.calls[0][0]).toContain("/api/v1/evs/target");
     const init = fn.mock.calls[0][1] as RequestInit;
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string)).toEqual({ hz: 40 });
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
   it("posts a voltage batch to /samples and returns the snapshot", async () => {

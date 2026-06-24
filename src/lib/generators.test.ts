@@ -7,7 +7,6 @@
 // Fluctara — Tests for the audio generator catalogue + client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERATORS, defaultParams, generateAudio } from "./generators";
-import { setToken } from "./api";
 
 function mockFetch(status: number) {
   const fn = vi.fn().mockResolvedValue({
@@ -62,24 +61,26 @@ describe("defaultParams", () => {
 });
 
 describe("generateAudio", () => {
-  it("posts to the audio endpoint with the bearer token and body, returns a blob", async () => {
-    setToken("tk");
+  it("posts to the audio endpoint with credentials + CSRF header, returns a blob", async () => {
+    document.cookie = "fl_csrf=csrf123";
     const fn = mockFetch(200);
     const blob = await generateAudio("binaural", { carrier_hz: 400, duration_s: 5 });
     expect(blob).toBeInstanceOf(Blob);
     expect(fn).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/audio/binaural"),
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
     );
     const init = fn.mock.calls[0][1] as RequestInit;
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tk");
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("csrf123");
     expect(JSON.parse(init.body as string)).toMatchObject({ carrier_hz: 400, duration_s: 5 });
   });
 
-  it("omits the bearer header when no token", async () => {
+  it("sends cookies even without a CSRF token present", async () => {
+    document.cookie = "fl_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     const fn = mockFetch(200);
     await generateAudio("noise", {});
     const init = fn.mock.calls[0][1] as RequestInit;
+    expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 

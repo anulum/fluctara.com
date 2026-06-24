@@ -8,17 +8,17 @@
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { API_BASE } from "./config";
 
-const TOKEN_KEY = "fluctara_token";
+// Auth is carried by httpOnly cookies set by the backend (not readable by JS, so
+// XSS cannot steal the session). The only auth value JS touches is the readable
+// CSRF token, echoed back in a header on state-changing requests.
+const CSRF_COOKIE = "fl_csrf";
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
-export function setToken(token: string): void {
-  window.localStorage.setItem(TOKEN_KEY, token);
-}
-export function clearToken(): void {
-  window.localStorage.removeItem(TOKEN_KEY);
+export function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(
+    new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"),
+  );
+  return match ? decodeURIComponent(match[1]) : null;
 }
 
 export interface User {
@@ -475,22 +475,63 @@ export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
 }
 
+// A single in-flight refresh is shared by all callers so a burst of 401s triggers
+// just one rotation.
+let _refreshing: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (!_refreshing) {
+    _refreshing = fetch(`${API_BASE}/api/v1/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((r) => r.ok)
+      .catch(() => false)
+      .finally(() => {
+        _refreshing = null;
+      });
+  }
+  return _refreshing;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
   auth = false,
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    ...((init.headers as Record<string, string>) || {}),
+  const method = (init.method ?? "GET").toUpperCase();
+  const mutating = method !== "GET" && method !== "HEAD";
+  const build = (): Record<string, string> => {
+    const h: Record<string, string> = {
+      ...((init.headers as Record<string, string>) || {}),
+    };
+    if (init.body && !h["Content-Type"]) h["Content-Type"] = "application/json";
+    // CSRF double-submit: echo the readable CSRF cookie on state-changing calls.
+    if (mutating) {
+      const csrf = readCookie(CSRF_COOKIE);
+      if (csrf) h["X-CSRF-Token"] = csrf;
+    }
+    return h;
   };
-  if (init.body && !headers["Content-Type"]) {
-    headers["Content-Type"] = "application/json";
+
+  // `credentials: "include"` sends + receives the httpOnly session cookies.
+  let res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: build(),
+    credentials: "include",
+  });
+
+  // On an expired access token, rotate once via the refresh cookie and retry.
+  if (res.status === 401 && auth && !path.startsWith("/api/v1/auth/")) {
+    if (await tryRefresh()) {
+      res = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        headers: build(),
+        credentials: "include",
+      });
+    }
   }
-  if (auth) {
-    const token = getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-  }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -517,6 +558,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
+
+  /** The current user from the session cookie (used to rehydrate on load). */
+  me: () => request<User>("/api/v1/auth/me", {}, true),
+
+  /** Revoke this session's refresh token and clear the cookies. */
+  logout: () => request<{ status: string }>("/api/v1/auth/logout", { method: "POST" }),
 
   protocols: () =>
     request<{ protocols: Protocol[]; total: number }>(

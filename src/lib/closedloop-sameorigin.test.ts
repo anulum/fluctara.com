@@ -15,9 +15,9 @@ import { closedLoopUrl } from "./closedloop";
 
 describe("closedLoopUrl with no API base", () => {
   it("falls back to the window origin as a ws URL", () => {
-    const url = closedLoopUrl("tok");
+    const url = closedLoopUrl();
     const expected = window.location.origin.replace(/^http/, "ws");
-    expect(url).toBe(`${expected}/ws/closedloop?token=tok`);
+    expect(url).toBe(`${expected}/ws/closedloop`);
     expect(url.startsWith("ws")).toBe(true);
   });
 });

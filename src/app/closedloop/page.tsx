@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { getToken } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
 import {
@@ -51,7 +50,7 @@ export default function ClosedLoopPage() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wantRunningRef = useRef(false);
-  const connectRef = useRef<((token: string) => void) | null>(null);
+  const connectRef = useRef<(() => void) | null>(null);
   const coherenceRef = useRef(coherence);
   const tickRef = useRef(0);
 
@@ -123,8 +122,8 @@ export default function ClosedLoopPage() {
   // run (a flaky network, an idle timeout) reconnects transparently rather than
   // ending the session; an explicit stop clears the intent so it does not.
   const connect = useCallback(
-    (token: string) => {
-      const ws = new WebSocket(closedLoopUrl(token));
+    () => {
+      const ws = new WebSocket(closedLoopUrl());
       wsRef.current = ws;
       ws.onopen = () => {
         ws.send(JSON.stringify({ action: "start" }));
@@ -144,7 +143,7 @@ export default function ClosedLoopPage() {
         wsRef.current = null;
         if (wantRunningRef.current) {
           reconnectRef.current = setTimeout(
-            () => connectRef.current?.(token),
+            () => connectRef.current?.(),
             RECONNECT_MS,
           );
         } else {
@@ -161,16 +160,11 @@ export default function ClosedLoopPage() {
 
   const start = useCallback(async () => {
     setError(null);
-    const token = getToken();
-    if (!token) {
-      setError("Not authenticated");
-      return;
-    }
     wantRunningRef.current = true;
     const tone = createEntrainmentTone(CARRIER_HZ, targetHz);
     toneRef.current = tone;
     await tone?.start(0.4);
-    connect(token);
+    connect();
   }, [connect, targetHz]);
 
   const stop = useCallback(() => {

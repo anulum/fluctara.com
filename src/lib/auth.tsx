@@ -4,41 +4,79 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Auth session, exposed as an external store so components read it
-// via useSyncExternalStore (no setState-in-effect, SSR-safe).
+// Fluctara — Auth session. Authentication is carried entirely by httpOnly cookies
+// (never readable by JS); this store only mirrors the resulting user for the UI,
+// confirming it against the session on load. Exposed via useSyncExternalStore.
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { api, clearToken, getToken, setToken, type User } from "./api";
+import { api, type User } from "./api";
 
+// A non-secret cache of the user object for instant first paint; the actual
+// session lives in the httpOnly cookie and is confirmed by /me on load.
 const USER_KEY = "fluctara_user";
 
 let cachedUser: User | null = null;
-let initialised = false;
+let hydrated = false;
+let bootstrapped = false;
+// Once the user explicitly logs in/out, the in-flight /me bootstrap must not
+// overwrite that fresher decision (it can resolve after the action).
+let explicitAuth = false;
 const listeners = new Set<() => void>();
 
-function loadFromStorage(): User | null {
-  if (typeof window === "undefined") return null;
-  const token = getToken();
-  const raw = window.localStorage.getItem(USER_KEY);
-  if (!token || !raw) return null;
-  try {
-    return JSON.parse(raw) as User;
-  } catch {
-    return null;
-  }
+function notify(): void {
+  listeners.forEach((listener) => listener());
 }
 
-function getSnapshot(): User | null {
-  if (!initialised) {
-    cachedUser = loadFromStorage();
-    initialised = true;
+function cacheUser(user: User | null): void {
+  cachedUser = user;
+  if (typeof window === "undefined") return;
+  if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+  else window.localStorage.removeItem(USER_KEY);
+}
+
+// Confirm the session once: paint the cached user immediately, then verify (or
+// clear) it against the cookie via /me. `hydrated` flips true once that resolves,
+// so protected routes wait for the real answer before redirecting.
+function bootstrap(): void {
+  if (bootstrapped || typeof window === "undefined") return;
+  bootstrapped = true;
+  try {
+    const raw = window.localStorage.getItem(USER_KEY);
+    if (raw) cachedUser = JSON.parse(raw) as User;
+  } catch {
+    /* ignore a corrupt cache */
   }
+  api
+    .me()
+    .then((u) => {
+      if (!explicitAuth) cacheUser(u);
+    })
+    .catch(() => {
+      if (!explicitAuth) cacheUser(null);
+    })
+    .finally(() => {
+      hydrated = true;
+      notify();
+    });
+}
+
+function getUserSnapshot(): User | null {
+  bootstrap();
   return cachedUser;
 }
 
-function getServerSnapshot(): User | null {
+function getServerUser(): User | null {
   return null;
+}
+
+function getHydrated(): boolean {
+  bootstrap();
+  return hydrated;
+}
+
+function getServerHydrated(): boolean {
+  return false;
 }
 
 function subscribe(callback: () => void): () => void {
@@ -48,38 +86,16 @@ function subscribe(callback: () => void): () => void {
   };
 }
 
-// Hydration signal: false during SSR and the first client render (so output
-// matches the server HTML), true only after the client commits and re-reads.
-// Protected routes gate their /login redirect on this so a refresh with a valid
-// token in localStorage is not bounced before the store has hydrated.
-function subscribeHydration(): () => void {
-  return () => {};
-}
-
-function getHydratedSnapshot(): boolean {
-  return true;
-}
-
-function getHydratedServerSnapshot(): boolean {
-  return false;
-}
-
-function setSession(user: User | null, token?: string): void {
-  if (user && token) {
-    setToken(token);
-    window.localStorage.setItem(USER_KEY, JSON.stringify(user));
-  } else {
-    clearToken();
-    window.localStorage.removeItem(USER_KEY);
-  }
-  cachedUser = user;
-  initialised = true;
-  listeners.forEach((listener) => listener());
+function setUser(user: User | null): void {
+  explicitAuth = true;
+  cacheUser(user);
+  hydrated = true;
+  notify();
 }
 
 export interface AuthApi {
   user: User | null;
-  /** False until the client has read the session from localStorage. */
+  /** False until the cookie session has been confirmed against /me. */
   hydrated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
@@ -87,23 +103,23 @@ export interface AuthApi {
 }
 
 export function useAuth(): AuthApi {
-  const user = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const hydrated = useSyncExternalStore(
-    subscribeHydration,
-    getHydratedSnapshot,
-    getHydratedServerSnapshot,
-  );
+  const user = useSyncExternalStore(subscribe, getUserSnapshot, getServerUser);
+  const isHydrated = useSyncExternalStore(subscribe, getHydrated, getServerHydrated);
   return {
     user,
-    hydrated,
+    hydrated: isHydrated,
     login: async (email, password) => {
       const res = await api.login(email, password);
-      setSession(res.user, res.token);
+      setUser(res.user);
     },
     register: async (email, password, displayName) => {
       const res = await api.register(email, password, displayName);
-      setSession(res.user, res.token);
+      setUser(res.user);
     },
-    logout: () => setSession(null),
+    logout: () => {
+      // Revoke the refresh token server-side (fire and forget); clear the UI now.
+      void api.logout().catch(() => {});
+      setUser(null);
+    },
   };
 }

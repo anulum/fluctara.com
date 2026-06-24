@@ -14,11 +14,11 @@ import {
 import { API_BASE } from "./config";
 
 describe("closedLoopUrl", () => {
-  it("derives a ws URL from the API base and encodes the token", () => {
-    const url = closedLoopUrl("a b/c");
+  it("derives a ws URL from the API base, with no token in the URL", () => {
+    const url = closedLoopUrl();
     const expectedBase = (API_BASE || "http://localhost").replace(/^http/, "ws");
-    expect(url.startsWith(`${expectedBase}/ws/closedloop?token=`)).toBe(true);
-    expect(url).toContain("a%20b%2Fc");
+    expect(url).toBe(`${expectedBase}/ws/closedloop`);
+    expect(url).not.toContain("token");
   });
 
   it("turns https into wss", () => {

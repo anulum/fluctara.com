@@ -4,13 +4,15 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Tests for the auth session store
-import { act, renderHook } from "@testing-library/react";
+// Fluctara — Tests for the cookie-based auth store
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMock = vi.hoisted(() => ({
+  me: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
+  logout: vi.fn(),
 }));
 
 vi.mock("./api", async (importOriginal) => {
@@ -23,8 +25,11 @@ const USER = { id: "1", email: "a@b.c", display_name: "Tester" };
 beforeEach(() => {
   localStorage.clear();
   vi.resetModules();
+  // Default: no session — /me rejects until a test says otherwise.
+  apiMock.me.mockReset().mockRejectedValue(new Error("401"));
   apiMock.login.mockReset();
   apiMock.register.mockReset();
+  apiMock.logout.mockReset().mockResolvedValue({ status: "logged_out" });
 });
 
 async function loadUseAuth() {
@@ -33,13 +38,14 @@ async function loadUseAuth() {
 }
 
 describe("useAuth", () => {
-  it("starts logged out with no stored session", async () => {
+  it("is logged out once /me confirms no session", async () => {
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
     expect(result.current.user).toBeNull();
   });
 
-  it("logs in, exposes the user and persists token + user", async () => {
+  it("logs in and exposes the user without persisting a token", async () => {
     apiMock.login.mockResolvedValue({ token: "t1", user: USER });
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
@@ -47,12 +53,15 @@ describe("useAuth", () => {
       await result.current.login("a@b.c", "pw");
     });
     expect(result.current.user?.email).toBe("a@b.c");
-    expect(localStorage.getItem("fluctara_token")).toBe("t1");
-    expect(JSON.parse(localStorage.getItem("fluctara_user") as string).id).toBe("1");
+    // The session is the httpOnly cookie; no token is stored in localStorage.
+    expect(localStorage.getItem("fluctara_token")).toBeNull();
   });
 
   it("registers a new account", async () => {
-    apiMock.register.mockResolvedValue({ token: "t2", user: { ...USER, display_name: "New" } });
+    apiMock.register.mockResolvedValue({
+      token: "t2",
+      user: { ...USER, display_name: "New" },
+    });
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
     await act(async () => {
@@ -61,7 +70,7 @@ describe("useAuth", () => {
     expect(result.current.user?.display_name).toBe("New");
   });
 
-  it("logs out and clears the stored session", async () => {
+  it("logs out, clears the user and revokes server-side", async () => {
     apiMock.login.mockResolvedValue({ token: "t1", user: USER });
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
@@ -70,28 +79,14 @@ describe("useAuth", () => {
     });
     act(() => result.current.logout());
     expect(result.current.user).toBeNull();
-    expect(localStorage.getItem("fluctara_token")).toBeNull();
+    expect(apiMock.logout).toHaveBeenCalled();
   });
 
-  it("restores a persisted session on first read", async () => {
-    localStorage.setItem("fluctara_token", "tok");
-    localStorage.setItem("fluctara_user", JSON.stringify(USER));
+  it("rehydrates the user from /me (the cookie session) on first read", async () => {
+    apiMock.me.mockResolvedValue(USER);
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    expect(result.current.user?.email).toBe("a@b.c");
-  });
-
-  it("reports the client snapshot as hydrated once mounted", async () => {
-    const useAuth = await loadUseAuth();
-    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.user?.id).toBe("1"));
     expect(result.current.hydrated).toBe(true);
-  });
-
-  it("ignores a corrupt persisted user", async () => {
-    localStorage.setItem("fluctara_token", "tok");
-    localStorage.setItem("fluctara_user", "{not json");
-    const useAuth = await loadUseAuth();
-    const { result } = renderHook(() => useAuth());
-    expect(result.current.user).toBeNull();
   });
 });

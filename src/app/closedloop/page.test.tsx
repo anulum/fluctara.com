@@ -116,21 +116,14 @@ describe("ClosedLoopPage", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("errors when there is no auth token", async () => {
-    apiMock.token = null;
-    const user = userEvent.setup();
-    render(<ClosedLoopPage />);
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-    expect(await screen.findByText("Not authenticated")).toBeInTheDocument();
-  });
-
-  it("opens an authenticated socket and starts the engine", async () => {
+  it("opens the cookie-authenticated socket with no token in the URL", async () => {
     const user = userEvent.setup();
     render(<ClosedLoopPage />);
     await startSession(user);
     expect(toneMock.created).toBe(1);
     expect(toneMock.start).toHaveBeenCalled();
-    expect(lastWs().url).toContain("/ws/closedloop?token=tok");
+    expect(lastWs().url).toMatch(/\/ws\/closedloop$/);
+    expect(lastWs().url).not.toContain("token");
     expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start" });
     expect(await screen.findByRole("button", { name: "Stop session" })).toBeInTheDocument();
   });

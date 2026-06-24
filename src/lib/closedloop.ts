@@ -58,12 +58,13 @@ export type ClosedLoopMessage =
   | ErrorMessage
   | { type: string; [key: string]: unknown };
 
-/** Build the authenticated WebSocket URL from the configured API base. */
-export function closedLoopUrl(token: string): string {
+/** Build the WebSocket URL. The same-origin handshake carries the httpOnly access
+ * cookie, so no token goes in the URL (which can leak via logs/referrers). */
+export function closedLoopUrl(): string {
   const base =
     API_BASE || (typeof window !== "undefined" ? window.location.origin : "");
   const wsBase = base.replace(/^http/, "ws");
-  return `${wsBase}/ws/closedloop?token=${encodeURIComponent(token)}`;
+  return `${wsBase}/ws/closedloop`;
 }
 
 /**
