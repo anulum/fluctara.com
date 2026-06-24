@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for the theta–gamma coupling dashboard
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const authState = vi.hoisted(() => ({
+  user: { id: "1" } as { id: string } | null,
+  hydrated: true,
+}));
+const apiMock = vi.hoisted(() => ({
+  thetaGammaModes: vi.fn().mockResolvedValue({
+    modes: {
+      memory_encoding: { theta_hz: 6, gamma_hz: 40, strength: 0.8, carrier_hz: 250, duration_min: 30 },
+      attention: { theta_hz: 7, gamma_hz: 40, strength: 0.6, carrier_hz: 250, duration_min: 20 },
+    },
+  }),
+  measurePac: vi.fn().mockResolvedValue({
+    modulation_index: 0.113,
+    preferred_phase: 0,
+    coupling_strength: 0.9,
+    theta_power: 1,
+    gamma_power: 0.33,
+  }),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated }),
+}));
+vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: apiMock };
+});
+
+import ThetaGammaPage from "./page";
+
+beforeEach(() => {
+  router.replace.mockReset();
+  authState.user = { id: "1" };
+  authState.hydrated = true;
+  Object.values(apiMock).forEach((f) => {
+    f.mockClear();
+  });
+});
+afterEach(() => cleanup());
+
+describe("ThetaGammaPage", () => {
+  it("redirects to /login without a user", () => {
+    authState.user = null;
+    render(<ThetaGammaPage />);
+    expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("shows a loader until hydrated", () => {
+    authState.user = null;
+    authState.hydrated = false;
+    render(<ThetaGammaPage />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+  });
+
+  it("loads the modes and measures coupling on mount", async () => {
+    render(<ThetaGammaPage />);
+    await waitFor(() => expect(apiMock.thetaGammaModes).toHaveBeenCalled());
+    expect(await screen.findByText("Memory Encoding")).toBeInTheDocument();
+    // The first measurement renders the coupling strength (90%) and MI.
+    expect(await screen.findByText("90%")).toBeInTheDocument();
+    expect(screen.getByText("0.113")).toBeInTheDocument();
+    // The gamma band is widened past the default to capture the sidebands.
+    const [, , , , bandwidth] = apiMock.measurePac.mock.calls[0];
+    expect(bandwidth).toBeGreaterThan(6);
+  });
+
+  it("re-measures when another mode is selected", async () => {
+    const user = userEvent.setup();
+    render(<ThetaGammaPage />);
+    await screen.findByText("Attention");
+    apiMock.measurePac.mockClear();
+    await user.click(screen.getByText("Attention"));
+    await waitFor(() => expect(apiMock.measurePac).toHaveBeenCalled());
+    // Selecting Attention measures at its 7 Hz theta.
+    expect(apiMock.measurePac.mock.calls[0][2]).toBe(7);
+  });
+
+  it("re-measures from the button after moving the coupling slider", async () => {
+    const user = userEvent.setup();
+    render(<ThetaGammaPage />);
+    await screen.findByText("90%");
+    apiMock.measurePac.mockClear();
+    fireEvent.change(screen.getByLabelText("Coupling drive"), { target: { value: "0.5" } });
+    expect(screen.getByText("50%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Measure coupling" }));
+    await waitFor(() => expect(apiMock.measurePac).toHaveBeenCalled());
+  });
+
+  it("surfaces a modes-load error", async () => {
+    apiMock.thetaGammaModes.mockRejectedValueOnce(new Error("offline"));
+    render(<ThetaGammaPage />);
+    expect(await screen.findByText("offline")).toBeInTheDocument();
+  });
+});
