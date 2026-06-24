@@ -52,7 +52,7 @@ export const FEATURES: Feature[] = [
   { key: "theta_gamma", label: "Theta–gamma", category: "Insight", status: "live", href: "/theta-gamma", description: "Measure real phase-amplitude coupling — the memory-binding mechanism — across named modes." },
   { key: "rewards", label: "Rewards", category: "Insight", status: "live", href: "/rewards", description: "Level, XP, streak and the global leaderboard." },
   { key: "space", label: "Space weather", category: "Insight", status: "live", href: "/spaceweather", description: "Geomagnetic and Schumann conditions plus an entrainment outlook." },
-  { key: "analytics", label: "Analytics", category: "Insight", status: "coming_soon", description: "Trends and effectiveness across all your sessions.", blockedOn: "accumulated session history" },
+  { key: "analytics", label: "Analytics", category: "Insight", status: "live", href: "/analytics", description: "Real practice metrics, trends, goals and insights from your recorded sessions." },
   { key: "cosmic", label: "Cosmic timing", category: "Insight", status: "coming_soon", description: "Celestial-geometry and chronotype timing for sessions.", blockedOn: "ephemeris computation" },
 
   // ── Devices — biosignal sources ───────────────────────────────────────
