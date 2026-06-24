@@ -54,6 +54,7 @@ export const FEATURES: Feature[] = [
   { key: "space", label: "Space weather", category: "Insight", status: "live", href: "/spaceweather", description: "Geomagnetic and Schumann conditions plus an entrainment outlook." },
   { key: "analytics", label: "Analytics", category: "Insight", status: "live", href: "/analytics", description: "Real practice metrics, trends, goals and insights from your recorded sessions." },
   { key: "history", label: "Session history", category: "Insight", status: "live", href: "/sessions-history", description: "Your past sessions with an EVS replay of any captured telemetry." },
+  { key: "scpn", label: "SCPN physics core", category: "Insight", status: "live", href: "/scpn", description: "Drive the live UPDE engine — sixteen coupled layers, the coherence order parameter and SEC." },
   { key: "cosmic", label: "Cosmic timing", category: "Insight", status: "coming_soon", description: "Celestial-geometry and chronotype timing for sessions.", blockedOn: "ephemeris computation" },
 
   // ── Devices — biosignal sources ───────────────────────────────────────

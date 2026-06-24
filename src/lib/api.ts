@@ -597,6 +597,55 @@ export interface SessionRecording {
   samples: RecordingSample[];
 }
 
+/** Which SCPN backend answered — the Rust UPDE engine or the Python fallback. */
+export interface ScpnInfo {
+  status: string;
+  has_rust: boolean;
+  backend: string;
+}
+
+/** A read of the live UPDE phase state. */
+export interface ScpnState {
+  theta: number[];
+  r_global: number;
+  step_count: number;
+}
+
+/** The audio parameters the engine maps the current coherence to. */
+export interface ScpnAudio {
+  entrainment_intensity: number;
+  beat_hz: number;
+  brainwave_band: string;
+  spatial_angle_deg: number;
+  theurgic_mode: boolean;
+}
+
+/** The SEC (Lyapunov functional) reading — only the Rust engine provides it. */
+export interface ScpnSec {
+  v: number;
+  v_normalised: number;
+  r_global: number;
+  dv_dt: number;
+  coherence_score: number;
+}
+
+/** One of the 16 SCPN layers with its intrinsic frequency and brainwave band. */
+export interface ScpnLayer {
+  layer: number;
+  name: string;
+  omega_rad_s: number;
+  frequency_hz: number;
+  band: string;
+}
+
+/** True when an audio/SEC response carries real values rather than an unavailability marker. */
+export function isScpnAudio(x: ScpnAudio | { error: string }): x is ScpnAudio {
+  return typeof (x as ScpnAudio).beat_hz === "number";
+}
+export function isScpnSec(x: ScpnSec | { error: string }): x is ScpnSec {
+  return typeof (x as ScpnSec).coherence_score === "number";
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -1190,6 +1239,41 @@ export const api = {
     request<{ status: string }>(
       `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
       { method: "DELETE" },
+      true,
+    ),
+
+  /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
+  scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
+    request<ScpnInfo>(
+      `/api/v1/scpn/init?dt=${dt}&field_pressure=${fieldPressure}&noise_amplitude=${noiseAmplitude}`,
+      { method: "POST" },
+      true,
+    ),
+
+  /** Advance the UPDE solver by n steps. */
+  scpnStep: (nSteps: number) =>
+    request<{ snapshot: ScpnState & { t: number }; audio_mapping?: ScpnAudio }>(
+      `/api/v1/scpn/step?n_steps=${nSteps}`,
+      { method: "POST" },
+      true,
+    ),
+
+  /** Read the current UPDE phase state without advancing it. */
+  scpnState: () => request<ScpnState>("/api/v1/scpn/state", {}, true),
+
+  /** The audio mapping of the current coherence (or an unavailability marker). */
+  scpnAudio: () =>
+    request<ScpnAudio | { error: string }>("/api/v1/scpn/audio", {}, true),
+
+  /** The SEC Lyapunov reading (Rust engine only; 501 on the Python fallback). */
+  scpnSec: (dt = 0.01) =>
+    request<ScpnSec | { error: string }>(`/api/v1/scpn/sec?dt=${dt}`, {}, true),
+
+  /** The 16 SCPN layers with their intrinsic frequency and brainwave band. */
+  scpnLayers: () =>
+    request<{ layers: ScpnLayer[]; count: number }>(
+      "/api/v1/scpn/layers/frequency-band",
+      {},
       true,
     ),
 };
