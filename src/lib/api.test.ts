@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the typed backend client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, clearToken, getToken, setToken, streamSrc } from "./api";
+import { api, clearToken, getToken, hasHRV, setToken, streamSrc } from "./api";
 import { API_BASE } from "./config";
 
 interface FetchMockResponse {
@@ -469,6 +469,42 @@ describe("api evs", () => {
     const hist = mockFetch({ status: 200, json: async () => ({ history: [], count: 0 }) });
     await api.evsHistory(25);
     expect(hist.mock.calls[0][0]).toContain("/api/v1/evs/history?n=25");
+  });
+});
+
+describe("api biometrics", () => {
+  it("adds an R-R interval with the value in the body", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ buffer_len: 7 }) });
+    const res = await api.bioAddRr(812);
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/biometrics/hrv/add");
+    expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      rr_ms: 812,
+    });
+    expect(res.buffer_len).toBe(7);
+  });
+
+  it("hasHRV narrows the analyse result", async () => {
+    mockFetch({ status: 200, json: async () => ({ status: "insufficient_data", buffer_len: 2 }) });
+    const notReady = await api.bioAnalyzeHrv();
+    expect(hasHRV(notReady)).toBe(false);
+
+    mockFetch({ status: 200, json: async () => ({ rmssd_ms: 28, state: "Balanced" }) });
+    const ready = await api.bioAnalyzeHrv();
+    expect(hasHRV(ready)).toBe(true);
+    if (hasHRV(ready)) expect(ready.state).toBe("Balanced");
+  });
+
+  it("posts the EEG window to band_powers", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ delta: 0, theta: 0, alpha: 1, beta: 0, gamma: 0, dominant: "Alpha" }),
+    });
+    const res = await api.bioEegBandPowers([1, 2, 3, 4]);
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/biometrics/eeg/band_powers");
+    expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      signal: [1, 2, 3, 4],
+    });
+    expect(res.dominant).toBe("Alpha");
   });
 });
 

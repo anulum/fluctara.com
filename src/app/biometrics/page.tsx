@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Biometrics: live HRV and EEG analysis from the real biometrics
+// engine (RMSSD/SDNN/LF·HF, delta–gamma band powers, peak frequency, artifacts).
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import {
+  api,
+  hasHRV,
+  type EEGBandPowers,
+  type HRVMetrics,
+} from "@/lib/api";
+import { AppHeader } from "@/components/AppHeader";
+import { simulateRrInterval } from "@/lib/closedloop";
+import { evsSamples } from "@/lib/evs-signal";
+
+const TICK_MS = 1200;
+const SAMPLE_RATE = 256;
+const EEG_WINDOW = 256;
+const BANDS = ["delta", "theta", "alpha", "beta", "gamma"] as const;
+
+const STATE_COLOR: Record<string, string> = {
+  DeepRelaxation: "text-emerald-400",
+  Relaxation: "text-emerald-400",
+  Balanced: "text-accent",
+  MildStress: "text-amber-400",
+  Stress: "text-red-400",
+  HighStress: "text-red-400",
+};
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-surface px-3 py-2">
+      <p className="font-mono text-sm">{value}</p>
+      <p className="text-[10px] uppercase tracking-wide text-muted">{label}</p>
+    </div>
+  );
+}
+
+export default function BiometricsPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  const [running, setRunning] = useState(false);
+  const [coherence, setCoherence] = useState(0.65);
+  const [brainHz, setBrainHz] = useState(10);
+  const [hrv, setHrv] = useState<HRVMetrics | null>(null);
+  const [bufferLen, setBufferLen] = useState(0);
+  const [band, setBand] = useState<EEGBandPowers | null>(null);
+  const [peakHz, setPeakHz] = useState<number | null>(null);
+  const [artifact, setArtifact] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tickRef = useRef(0);
+  const eegIdxRef = useRef(0);
+  const coherenceRef = useRef(coherence);
+  const brainHzRef = useRef(brainHz);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    coherenceRef.current = coherence;
+  }, [coherence]);
+  useEffect(() => {
+    brainHzRef.current = brainHz;
+  }, [brainHz]);
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  const teardown = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => teardown(), [teardown]);
+
+  const tick = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      tickRef.current += 1;
+      // HRV: one synthetic R-R interval per tick, then re-analyse the buffer.
+      const rr = simulateRrInterval(coherenceRef.current, tickRef.current);
+      const { buffer_len } = await api.bioAddRr(rr);
+      setBufferLen(buffer_len);
+      const h = await api.bioAnalyzeHrv();
+      setHrv(hasHRV(h) ? h : null);
+
+      // EEG: one µV-scale window at the chosen brain frequency.
+      const eeg = evsSamples({
+        actualHz: brainHzRef.current,
+        sampleRate: SAMPLE_RATE,
+        count: EEG_WINDOW,
+        startSample: eegIdxRef.current,
+      });
+      eegIdxRef.current += EEG_WINDOW;
+      const [bp, pk, art] = await Promise.all([
+        api.bioEegBandPowers(eeg),
+        api.bioEegPeak(eeg),
+        api.bioEegArtifact(eeg),
+      ]);
+      setBand(bp);
+      setPeakHz(pk.peak_hz);
+      setArtifact(art.has_artifact);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Analysis failed");
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
+
+  const start = useCallback(() => {
+    setError(null);
+    tickRef.current = 0;
+    eegIdxRef.current = 0;
+    setRunning(true);
+    timerRef.current = setInterval(() => void tick(), TICK_MS);
+  }, [tick]);
+
+  const stop = useCallback(() => {
+    teardown();
+    setRunning(false);
+  }, [teardown]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  const maxBand = band
+    ? Math.max(band.delta, band.theta, band.alpha, band.beta, band.gamma, 1e-9)
+    : 1;
+
+  return (
+    <div className="flex-1">
+      <AppHeader />
+      <main className="mx-auto max-w-3xl px-6 py-8">
+        <h2 className="text-xl font-semibold">Biometrics</h2>
+        <p className="mt-1 text-sm text-muted">
+          Live heart-rate-variability and EEG analysis from the real signal engine:
+          time/frequency-domain HRV, delta–gamma band powers, peak frequency and
+          artifact detection. Synthetic sources drive it below — adjust them and
+          watch the metrics respond; connect a device on the Devices screen to feed
+          your own signals.
+        </p>
+
+        {error && (
+          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+            {error}
+          </p>
+        )}
+
+        {/* HRV */}
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+              Heart-rate variability
+            </h3>
+            {hrv && (
+              <span className={`text-sm font-medium ${STATE_COLOR[hrv.state] ?? "text-accent"}`}>
+                {hrv.state.replace(/([A-Z])/g, " $1").trim()}
+              </span>
+            )}
+          </div>
+
+          {hrv ? (
+            <>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-border p-4">
+                  <p className="font-mono text-3xl">{hrv.mean_hr_bpm.toFixed(0)}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-muted">HR bpm</p>
+                </div>
+                <div className="rounded-xl border border-border p-4">
+                  <p className="font-mono text-3xl">{hrv.rmssd_ms.toFixed(0)}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-muted">RMSSD ms</p>
+                </div>
+                <div className="rounded-xl border border-border p-4">
+                  <p className="font-mono text-3xl">{hrv.coherence_score.toFixed(0)}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-muted">Coherence</p>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <Metric label="SDNN ms" value={hrv.sdnn_ms.toFixed(0)} />
+                <Metric label="LF/HF" value={hrv.lf_hf_ratio.toFixed(2)} />
+                <Metric label="Stress idx" value={hrv.stress_index.toFixed(0)} />
+                <Metric label="Recovery" value={hrv.recovery_index.toFixed(0)} />
+              </div>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-muted">
+              {running
+                ? `Warming up… buffering intervals (${bufferLen}).`
+                : "Start to stream R-R intervals."}
+            </p>
+          )}
+        </section>
+
+        {/* EEG */}
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+              EEG spectrum
+            </h3>
+            <div className="flex items-center gap-2 text-xs">
+              {peakHz != null && (
+                <span className="font-mono text-muted">peak {peakHz.toFixed(1)} Hz</span>
+              )}
+              {artifact != null && (
+                <span
+                  className={`rounded-full px-2 py-0.5 ${
+                    artifact ? "bg-red-500/15 text-red-400" : "bg-emerald-500/15 text-emerald-400"
+                  }`}
+                >
+                  {artifact ? "artifact" : "clean"}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {band ? (
+            <div className="mt-4 space-y-2">
+              {BANDS.map((b) => (
+                <div key={b} className="flex items-center gap-3">
+                  <span
+                    className={`w-14 text-xs capitalize ${
+                      band.dominant.toLowerCase() === b ? "text-accent" : "text-muted"
+                    }`}
+                  >
+                    {b}
+                  </span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-border">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-accent to-accent-2"
+                      style={{ width: `${Math.min(100, (band[b] / maxBand) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-muted">
+              {running ? "Analysing EEG…" : "Start to analyse an EEG stream."}
+            </p>
+          )}
+        </section>
+
+        {/* Controls */}
+        <div className="mt-6 rounded-xl border border-border bg-surface p-5">
+          <label className="flex items-center gap-3 text-sm text-muted">
+            <span className="w-32 shrink-0">HRV coherence</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={coherence}
+              onChange={(e) => setCoherence(Number(e.target.value))}
+              aria-label="HRV coherence"
+              className="flex-1 accent-accent"
+            />
+            <span className="w-10 text-right font-mono">{Math.round(coherence * 100)}%</span>
+          </label>
+          <label className="mt-4 flex items-center gap-3 text-sm text-muted">
+            <span className="w-32 shrink-0">EEG brain Hz</span>
+            <input
+              type="range"
+              min={2}
+              max={45}
+              step={0.5}
+              value={brainHz}
+              onChange={(e) => setBrainHz(Number(e.target.value))}
+              aria-label="EEG brain frequency"
+              className="flex-1 accent-accent"
+            />
+            <span className="w-16 text-right font-mono">{brainHz.toFixed(1)} Hz</span>
+          </label>
+          <div className="mt-5">
+            <button
+              onClick={() => (running ? stop() : start())}
+              className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
+            >
+              {running ? "Stop" : "Start analysis"}
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

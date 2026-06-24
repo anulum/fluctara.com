@@ -415,6 +415,43 @@ export interface EVSSessionSummary {
   verification_grade: string;
 }
 
+/** Time- and frequency-domain HRV metrics from the buffered R-R intervals. */
+export interface HRVMetrics {
+  mean_rr_ms: number;
+  mean_hr_bpm: number;
+  sdnn_ms: number;
+  rmssd_ms: number;
+  pnn50: number;
+  lf_power: number;
+  hf_power: number;
+  lf_hf_ratio: number;
+  stress_index: number;
+  recovery_index: number;
+  coherence_score: number;
+  state: string;
+}
+
+/** Returned by /hrv/analyze before enough intervals have been buffered. */
+export interface HRVInsufficient {
+  status: "insufficient_data";
+  buffer_len: number;
+}
+
+/** Whether an HRV result is the full metric set or the not-ready placeholder. */
+export function hasHRV(r: HRVMetrics | HRVInsufficient): r is HRVMetrics {
+  return (r as HRVInsufficient).status !== "insufficient_data";
+}
+
+/** Absolute EEG band powers plus the dominant band label. */
+export interface EEGBandPowers {
+  delta: number;
+  theta: number;
+  alpha: number;
+  beta: number;
+  gamma: number;
+  dominant: string;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -791,6 +828,54 @@ export const api = {
     request<{ status: string }>(
       "/api/v1/evs/reset",
       { method: "POST" },
+      true,
+    ),
+
+  /** Append one R-R interval (ms) to the live HRV buffer. */
+  bioAddRr: (rr_ms: number) =>
+    request<{ buffer_len: number }>(
+      "/api/v1/biometrics/hrv/add",
+      { method: "POST", body: JSON.stringify({ rr_ms }) },
+      true,
+    ),
+
+  /** Compute HRV metrics from the buffered intervals (or a not-ready marker). */
+  bioAnalyzeHrv: () =>
+    request<HRVMetrics | HRVInsufficient>(
+      "/api/v1/biometrics/hrv/analyze",
+      {},
+      true,
+    ),
+
+  /** Delta–gamma band powers (plus the dominant band) for an EEG window. */
+  bioEegBandPowers: (signal: number[]) =>
+    request<EEGBandPowers>(
+      "/api/v1/biometrics/eeg/band_powers",
+      { method: "POST", body: JSON.stringify({ signal }) },
+      true,
+    ),
+
+  /** The dominant frequency of an EEG window. */
+  bioEegPeak: (signal: number[]) =>
+    request<{ peak_hz: number }>(
+      "/api/v1/biometrics/eeg/peak_frequency",
+      { method: "POST", body: JSON.stringify({ signal }) },
+      true,
+    ),
+
+  /** Whether an EEG window is artifact-contaminated. */
+  bioEegArtifact: (signal: number[]) =>
+    request<{ has_artifact: boolean }>(
+      "/api/v1/biometrics/eeg/artifact_check",
+      { method: "POST", body: JSON.stringify({ signal }) },
+      true,
+    ),
+
+  /** Heart-brain coherence index between an HRV and an EEG signal. */
+  bioCoherence: (hrv_signal: number[], eeg_signal: number[]) =>
+    request<{ coherence_index: number }>(
+      "/api/v1/biometrics/coherence",
+      { method: "POST", body: JSON.stringify({ hrv_signal, eeg_signal }) },
       true,
     ),
 };

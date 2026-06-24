@@ -48,6 +48,7 @@ export const FEATURES: Feature[] = [
 
   // ── Insight — progress and context ────────────────────────────────────
   { key: "evs", label: "EVS dashboard", category: "Insight", status: "live", href: "/evs", description: "Live Entrainment Verification Score — proof the brain is tracking the target, with an A–F session grade." },
+  { key: "biometrics", label: "Biometrics", category: "Insight", status: "live", href: "/biometrics", description: "Live HRV (RMSSD/SDNN/LF·HF) and EEG band powers, peak frequency and artifact detection." },
   { key: "rewards", label: "Rewards", category: "Insight", status: "live", href: "/rewards", description: "Level, XP, streak and the global leaderboard." },
   { key: "space", label: "Space weather", category: "Insight", status: "live", href: "/spaceweather", description: "Geomagnetic and Schumann conditions plus an entrainment outlook." },
   { key: "analytics", label: "Analytics", category: "Insight", status: "coming_soon", description: "Trends and effectiveness across all your sessions.", blockedOn: "accumulated session history" },
