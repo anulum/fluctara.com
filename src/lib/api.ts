@@ -556,6 +556,47 @@ export type ChartMetric =
 /** The window a chart covers — the backend's restricted chart range set. */
 export type ChartRange = "today" | "week" | "month" | "all";
 
+/** One past entrainment session as stored in the durable session store. */
+export interface SessionSummary {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  protocol_id: string | null;
+  duration_s: number;
+  evs_grade: string | null;
+  evs_avg: number | null;
+  evs_peak: number | null;
+  state: Record<string, unknown>;
+}
+
+/** One telemetry frame from a recorded session (biometrics + entrainment state). */
+export interface RecordingSample {
+  t_s: number;
+  evs_score: number | null;
+  evs_verified: boolean;
+  phase_name: string | null;
+  target_hz: number | null;
+  carrier_hz: number | null;
+  intensity: number | null;
+  hrv_rmssd: number | null;
+  hrv_coherence: number | null;
+  heart_rate: number | null;
+  eeg_delta: number | null;
+  eeg_theta: number | null;
+  eeg_alpha: number | null;
+  eeg_beta: number | null;
+  eeg_gamma: number | null;
+  extra: Record<string, unknown>;
+}
+
+/** A session's full recorded timeline for replay. */
+export interface SessionRecording {
+  session_id: string;
+  sample_count: number;
+  duration_s: number;
+  samples: RecordingSample[];
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
@@ -1129,6 +1170,26 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ chart_type: chartType, metric, time_range: timeRange }),
       },
+      true,
+    ),
+
+  /** The caller's own past sessions, newest first (owner-scoped server-side). */
+  listSessions: (limit = 50) =>
+    request<SessionSummary[]>(`/api/v1/sessions?limit=${limit}`, {}, true),
+
+  /** The full recorded timeline for one of the caller's sessions, for replay. */
+  sessionRecording: (sessionId: string) =>
+    request<SessionRecording>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/recording`,
+      {},
+      true,
+    ),
+
+  /** Permanently delete one of the caller's sessions and its recording. */
+  deleteSession: (sessionId: string) =>
+    request<{ status: string }>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE" },
       true,
     ),
 };
