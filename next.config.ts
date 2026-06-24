@@ -7,8 +7,13 @@
 // Fluctara — Next.js configuration
 import type { NextConfig } from "next";
 
+// The app is a pure client-side SPA (every page is "use client", all data comes
+// from the FastAPI backend over fetch/WebSocket), so it ships as static files
+// served by nginx — the same model as the rest of the Fluctara estate.
+// `output: "export"` makes `next build` emit a static `out/` directory.
 const nextConfig: NextConfig = {
-  /* config options here */
+  output: "export",
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
