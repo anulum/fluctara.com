@@ -45,3 +45,11 @@ body {
     transparent
   );
 }
+
+.app-header-nav {
+  scrollbar-width: none;
+}
+
+.app-header-nav::-webkit-scrollbar {
+  display: none;
+}

@@ -70,7 +70,7 @@ describe("LanguagePage", () => {
     authState.hydrated = false;
     render(<LanguagePage />);
     expect(router.replace).not.toHaveBeenCalled();
-    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
   });
 
   it("renders the languages and accessibility toggles with defaults", async () => {
@@ -115,6 +115,19 @@ describe("LanguagePage", () => {
     expect(document.documentElement.dir).toBe("rtl");
   });
 
+  it("changes visible interface copy when Slovak is selected", async () => {
+    const user = userEvent.setup();
+    render(<LanguagePage />);
+    const select = await screen.findByLabelText("Interface language");
+    await user.selectOptions(select, "sk");
+
+    expect(
+      await screen.findByRole("heading", { name: "Jazyk a prístupnosť" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Jazyk rozhrania")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uložiť nastavenia" })).toBeInTheDocument();
+  });
+
   it("applies larger text to the document when toggled", async () => {
     render(<LanguagePage />);
     await screen.findByLabelText("Interface language");
@@ -127,12 +140,13 @@ describe("LanguagePage", () => {
     render(<LanguagePage />);
     await screen.findByLabelText("Interface language");
     fireEvent.click(screen.getByLabelText("Reduce motion"));
-    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+    await user.selectOptions(screen.getByLabelText("Interface language"), "sk");
+    await user.click(screen.getByRole("button", { name: "Uložiť nastavenia" }));
     expect(apiMock.setPreferenceProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ reduced_motion: true, font_scale: 1 }),
+      expect.objectContaining({ language: "sk", reduced_motion: true, font_scale: 1 }),
     );
-    expect(localStorage.getItem("fluctara_language")).toBe("en");
-    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(localStorage.getItem("fluctara_language")).toBe("sk");
+    expect(await screen.findByText("Uložené")).toBeInTheDocument();
   });
 
   it("surfaces a languages load failure", async () => {

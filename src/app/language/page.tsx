@@ -13,7 +13,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
-import { api, type Language } from "@/lib/api";
+import { api, type Language, type PreferenceProfile } from "@/lib/api";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_KEY,
+  messagesFor,
+  normalizedLanguage,
+  setInterfaceLanguage,
+  useInterfaceLanguage,
+  useMessages,
+} from "@/lib/i18n";
 
 interface Prefs {
   language: string;
@@ -24,26 +33,38 @@ interface Prefs {
 }
 
 const DEFAULTS: Prefs = {
-  language: "en",
+  language: DEFAULT_LANGUAGE,
   reduce_motion: false,
   high_contrast: false,
   large_text: false,
   dyslexia_font: false,
 };
 
-const TOGGLES: { key: keyof Prefs; label: string; hint: string }[] = [
-  { key: "reduce_motion", label: "Reduce motion", hint: "Calmer transitions and pacer animation." },
-  { key: "high_contrast", label: "High contrast", hint: "Stronger foreground/background separation." },
-  { key: "large_text", label: "Larger text", hint: "Increase the base font size." },
-  { key: "dyslexia_font", label: "Dyslexia-friendly font", hint: "Use a more legible typeface." },
+const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor>["language"]; hintKey: keyof ReturnType<typeof messagesFor>["language"] }[] = [
+  { key: "reduce_motion", labelKey: "reduceMotion", hintKey: "reduceMotionHint" },
+  { key: "high_contrast", labelKey: "highContrast", hintKey: "highContrastHint" },
+  { key: "large_text", labelKey: "largeText", hintKey: "largeTextHint" },
+  { key: "dyslexia_font", labelKey: "dyslexiaFont", hintKey: "dyslexiaFontHint" },
 ];
+
+type PreferenceProfileResponse = PreferenceProfile & { settings?: PreferenceProfile };
+
+function profileSettings(profile: PreferenceProfileResponse): PreferenceProfile {
+  if ("settings" in profile) return profile.settings ?? {};
+  return profile;
+}
 
 export default function LanguagePage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  const activeLanguage = useInterfaceLanguage();
+  const messages = useMessages();
 
   const [languages, setLanguages] = useState<Language[]>([]);
-  const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
+  const [prefs, setPrefs] = useState<Prefs>(() => ({
+    ...DEFAULTS,
+    language: activeLanguage,
+  }));
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,22 +77,23 @@ export default function LanguagePage() {
     api
       .i18nLanguages()
       .then((d) => setLanguages(d.languages))
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load languages"));
-    // The language has no field on the accessibility profile, so it lives in
-    // local storage; the accessibility toggles come from the saved profile.
-    const savedLang = localStorage.getItem("fluctara_language");
+      .catch((e) => setError(e instanceof Error ? e.message : messagesFor(DEFAULT_LANGUAGE).language.loadError));
+    const savedLang = localStorage.getItem(LANGUAGE_KEY);
     api
       .getPreferenceProfile()
-      .then((p) =>
+      .then((profile) => {
+        const p = profileSettings(profile);
+        const language = normalizedLanguage(p.language ?? savedLang ?? DEFAULT_LANGUAGE);
+        setInterfaceLanguage(language);
         setPrefs((cur) => ({
           ...cur,
-          language: savedLang ?? cur.language,
+          language,
           high_contrast: p.high_contrast ?? cur.high_contrast,
           reduce_motion: p.reduced_motion ?? cur.reduce_motion,
           dyslexia_font: p.dyslexia_friendly ?? cur.dyslexia_font,
           large_text: (p.font_scale ?? 1) > 1,
-        })),
-      )
+        }));
+      })
       .catch(() => {});
   }, []);
 
@@ -89,14 +111,16 @@ export default function LanguagePage() {
     root.dataset.reduceMotion = prefs.reduce_motion ? "true" : "";
     root.dataset.highContrast = prefs.high_contrast ? "true" : "";
     root.dataset.dyslexiaFont = prefs.dyslexia_font ? "true" : "";
+    setInterfaceLanguage(prefs.language);
   }, [prefs, languages]);
 
   const save = useCallback(async () => {
     setError(null);
     setBusy(true);
     try {
-      localStorage.setItem("fluctara_language", prefs.language);
+      localStorage.setItem(LANGUAGE_KEY, prefs.language);
       await api.setPreferenceProfile({
+        language: prefs.language,
         high_contrast: prefs.high_contrast,
         reduced_motion: prefs.reduce_motion,
         dyslexia_friendly: prefs.dyslexia_font,
@@ -104,11 +128,11 @@ export default function LanguagePage() {
       });
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save preferences");
+      setError(e instanceof Error ? e.message : messages.language.saveError);
     } finally {
       setBusy(false);
     }
-  }, [prefs]);
+  }, [messages.language.saveError, prefs]);
 
   const update = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => {
     setPrefs((p) => ({ ...p, [key]: value }));
@@ -117,7 +141,9 @@ export default function LanguagePage() {
 
   if (!hydrated || !user) {
     return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+      <div className="flex-1 flex items-center justify-center text-muted">
+        {messages.app.loading}
+      </div>
     );
   }
 
@@ -125,9 +151,9 @@ export default function LanguagePage() {
     <div className="flex-1">
       <AppHeader />
       <main className="mx-auto max-w-2xl px-6 py-8">
-        <h2 className="text-xl font-semibold">Language &amp; accessibility</h2>
+        <h2 className="text-xl font-semibold">{messages.language.title}</h2>
         <p className="mt-1 text-sm text-muted">
-          Your choices apply immediately and are saved to your profile.
+          {messages.language.intro}
         </p>
 
         {error && (
@@ -137,11 +163,11 @@ export default function LanguagePage() {
         )}
 
         <label className="mt-6 block text-sm text-muted">
-          Interface language
+          {messages.language.interfaceLanguage}
           <select
             value={prefs.language}
             onChange={(e) => update("language", e.target.value)}
-            aria-label="Interface language"
+            aria-label={messages.language.interfaceLanguage}
             className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
           >
             {languages.map((l) => (
@@ -153,21 +179,27 @@ export default function LanguagePage() {
         </label>
 
         <fieldset className="mt-6 space-y-3">
-          <legend className="text-sm font-medium text-muted">Accessibility</legend>
+          <legend className="text-sm font-medium text-muted">
+            {messages.language.accessibility}
+          </legend>
           {TOGGLES.map((t) => (
             <label
               key={t.key}
               className="flex items-start justify-between gap-4 rounded-xl border border-border bg-surface p-4"
             >
               <span>
-                <span className="text-sm font-medium">{t.label}</span>
-                <span className="mt-0.5 block text-xs text-muted">{t.hint}</span>
+                <span className="text-sm font-medium">
+                  {messages.language[t.labelKey]}
+                </span>
+                <span className="mt-0.5 block text-xs text-muted">
+                  {messages.language[t.hintKey]}
+                </span>
               </span>
               <input
                 type="checkbox"
                 checked={prefs[t.key] as boolean}
                 onChange={(e) => update(t.key, e.target.checked)}
-                aria-label={t.label}
+                aria-label={messages.language[t.labelKey]}
                 className="mt-1 accent-accent"
               />
             </label>
@@ -180,9 +212,9 @@ export default function LanguagePage() {
             disabled={busy}
             className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
           >
-            {busy ? "Saving…" : "Save preferences"}
+            {busy ? messages.language.saving : messages.language.save}
           </button>
-          {saved && <span className="text-sm text-accent">Saved</span>}
+          {saved && <span className="text-sm text-accent">{messages.language.saved}</span>}
         </div>
       </main>
     </div>

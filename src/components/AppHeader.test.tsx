@@ -35,12 +35,18 @@ import { AppHeader } from "./AppHeader";
 afterEach(() => {
   cleanup();
   authState.logout.mockReset();
+  localStorage.clear();
 });
 
 describe("AppHeader", () => {
   it("renders every nav link and marks the active route", () => {
     nav.pathname = "/studio";
     render(<AppHeader />);
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fluctara" })).toHaveAttribute(
+      "href",
+      "/session",
+    );
     expect(screen.getByRole("link", { name: "Studio" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -122,6 +128,49 @@ describe("AppHeader", () => {
     expect(screen.getByText("Tester")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(authState.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolls the navigation rail with desktop arrow controls", async () => {
+    nav.pathname = "/session";
+    const user = userEvent.setup();
+    const scrollBy = vi.fn();
+    const originalScrollBy = HTMLElement.prototype.scrollBy;
+    HTMLElement.prototype.scrollBy = scrollBy;
+
+    render(<AppHeader />);
+    await user.click(screen.getByRole("button", { name: "Scroll navigation right" }));
+    await user.click(screen.getByRole("button", { name: "Scroll navigation left" }));
+
+    expect(scrollBy).toHaveBeenNthCalledWith(1, { left: 280, behavior: "smooth" });
+    expect(scrollBy).toHaveBeenNthCalledWith(2, { left: -280, behavior: "smooth" });
+
+    HTMLElement.prototype.scrollBy = originalScrollBy;
+  });
+
+  it("localizes the navigation scroll controls", () => {
+    localStorage.setItem("fluctara_language", "sk");
+    render(<AppHeader />);
+    expect(
+      screen.getByRole("button", { name: "Posunúť navigáciu doprava" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Posunúť navigáciu doľava" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders Slovak navigation and account actions when Slovak is selected", () => {
+    localStorage.setItem("fluctara_language", "sk");
+    nav.pathname = "/language";
+    render(<AppHeader />);
+    expect(screen.getByRole("link", { name: "Jazyk" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Sedenie" })).toHaveAttribute(
+      "href",
+      "/session",
+    );
+    expect(screen.getByRole("button", { name: "Odhlásiť" })).toBeInTheDocument();
   });
 
   it("omits the user name when signed out", () => {

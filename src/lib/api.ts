@@ -209,6 +209,8 @@ export interface Subscription {
   interval?: string;
   current_period_end?: string | null;
   subscription_id?: string;
+  source?: string;
+  metadata?: Record<string, unknown>;
 }
 
 /** A checkout session opened for an upgrade (demo mode returns a local success URL). */
@@ -216,6 +218,7 @@ export interface CheckoutSession {
   session_id: string;
   url: string;
   amount_cents: number;
+  currency?: string;
   tier: string;
   interval: string;
 }
@@ -326,6 +329,7 @@ export interface Language {
 
 /** The caller's saved accessibility profile (flat AccessibilityProfile fields). */
 export interface PreferenceProfile {
+  language?: string;
   high_contrast?: boolean;
   reduced_motion?: boolean;
   dyslexia_friendly?: boolean;
@@ -648,6 +652,7 @@ export function isScpnSec(x: ScpnSec | { error: string }): x is ScpnSec {
 
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
+  if (/^https?:\/\//.test(url)) return url;
   return `${API_BASE}${url}`;
 }
 
@@ -894,9 +899,13 @@ export const api = {
   membershipTiers: () =>
     request<{ tiers: MembershipTier[] }>("/api/v1/membership/tiers", {}, true),
 
-  /** Whether billing is wired to live Stripe or running in demo mode. */
+  /** Whether billing is wired to a live payment provider or running in demo mode. */
   billingMode: () =>
-    request<{ live: boolean; mode: string }>("/api/v1/billing/mode", {}, true),
+    request<{ live: boolean; mode: string; provider?: string; granted_access_enabled?: boolean }>(
+      "/api/v1/billing/mode",
+      {},
+      true,
+    ),
 
   /** The caller's current subscription. */
   billingSubscription: () =>

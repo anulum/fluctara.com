@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fluctara Product Frontend
+
+This Next.js app is the current Fluctara product frontend source of truth.
+
+- Build new product UI work here.
+- Use `../FLUCTARA.COM` only as the legacy SvelteKit reference surface.
+- The app currently has no git remote; commits stay local until a remote is explicitly configured.
+- The live preview target is `https://fluctara.46.62.242.10.nip.io`.
 
 ## Getting Started
 
-First, run the development server:
+Run the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Set `NEXT_PUBLIC_API_BASE` when targeting a non-local backend:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+NEXT_PUBLIC_API_BASE=http://localhost:8000 npm run dev
+```
 
-## Learn More
+## Verification
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run lint
+npm run test
+npm run test:cov
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Usage
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for every new product screen. Do not fabricate data to close parity gaps; render honest empty or unavailable states when the backend does not expose a real engine yet.
 
-## Deploy on Vercel
+## Deployment
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The preview deploy is a static export served from Hetzner:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+NEXT_PUBLIC_API_BASE=https://fluctara.46.62.242.10.nip.io npm run build
+rsync -az --delete out/ -e "ssh -i ~/.ssh/id_ed25519_hetzner" root@46.62.242.10:/opt/fluctara-next/
+```

@@ -6,10 +6,14 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the client provider boundary
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("renders its children", () => {
     render(
       <Providers>
@@ -17,5 +21,38 @@ describe("Providers", () => {
       </Providers>,
     );
     expect(screen.getByText("child content")).toBeInTheDocument();
+  });
+
+  it("registers the production service worker on secure origins", async () => {
+    const register = vi.fn().mockResolvedValue(undefined);
+    const originalServiceWorker = navigator.serviceWorker;
+    const originalIsSecureContext = window.isSecureContext;
+
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { register },
+    });
+    Object.defineProperty(window, "isSecureContext", {
+      configurable: true,
+      value: true,
+    });
+
+    render(
+      <Providers>
+        <span>pwa shell</span>
+      </Providers>,
+    );
+
+    expect(await screen.findByText("pwa shell")).toBeInTheDocument();
+    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/" });
+
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: originalServiceWorker,
+    });
+    Object.defineProperty(window, "isSecureContext", {
+      configurable: true,
+      value: originalIsSecureContext,
+    });
   });
 });

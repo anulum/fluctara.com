@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Membership & billing: compare tiers, upgrade (demo mode completes
-// the checkout directly; live mode would redirect to Stripe), cancel, and see
+// the checkout directly; live mode redirects to the payment provider), cancel, and see
 // past invoices. This is the revenue surface the session limits depend on.
 "use client";
 
@@ -29,7 +29,7 @@ function price(tier: MembershipTier, interval: "monthly" | "yearly"): string {
   const amount = interval === "monthly" ? tier.monthly : tier.yearly;
   // A zero price on a higher tier (enterprise) means bespoke pricing, not free.
   if (amount === 0) return tier.level === 0 ? "Free" : "Custom";
-  return `$${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
+  return `CHF ${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
 }
 
 export default function MembershipPage() {
@@ -40,6 +40,7 @@ export default function MembershipPage() {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [live, setLive] = useState(false);
+  const [provider, setProvider] = useState("demo");
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +63,7 @@ export default function MembershipPage() {
       .then(([t, m]) => {
         setTiers(t.tiers);
         setLive(m.live);
+        setProvider(m.provider ?? m.mode);
         return refresh();
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load plans"));
@@ -73,6 +75,7 @@ export default function MembershipPage() {
 
   const currentTier = (subscription?.tier ?? "FREE").toLowerCase();
   const isActive = subscription?.status === "active";
+  const isGrantedAccess = subscription?.source === "granted_access";
 
   const upgrade = useCallback(
     async (tierName: string) => {
@@ -121,7 +124,7 @@ export default function MembershipPage() {
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">Membership</h2>
           <span className="rounded-full border border-border px-3 py-1 text-xs text-muted">
-            {live ? "Live billing" : "Demo billing"}
+            {live ? `Live ${provider} billing` : "Demo billing"}
           </span>
         </div>
 
@@ -130,12 +133,14 @@ export default function MembershipPage() {
             <p className="text-sm text-muted">Current plan</p>
             <p className="font-mono text-lg uppercase">
               {currentTier}
-              {isActive && subscription?.current_period_end
+              {isGrantedAccess
+                ? " · granted access"
+                : isActive && subscription?.current_period_end
                 ? ` · renews ${subscription.current_period_end.slice(0, 10)}`
                 : ""}
             </p>
           </div>
-          {isActive && (
+          {isActive && !isGrantedAccess && (
             <button
               onClick={() => void cancel()}
               disabled={busy === "cancel"}
@@ -222,7 +227,7 @@ export default function MembershipPage() {
                     {inv.period_end.slice(0, 10)}
                   </span>
                   <span>
-                    ${(inv.amount_cents / 100).toFixed(2)} {inv.currency.toUpperCase()}
+                    {inv.currency.toUpperCase()} {(inv.amount_cents / 100).toFixed(2)}
                   </span>
                   <span className="capitalize text-muted">{inv.status}</span>
                 </li>

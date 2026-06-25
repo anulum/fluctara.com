@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Client-side interface language store and shared shell strings.
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+export const LANGUAGE_KEY = "fluctara_language";
+export const DEFAULT_LANGUAGE = "en";
+export type SupportedLanguage = "en" | "sk";
+export type InterfaceLanguage = string;
+
+type Messages = {
+  app: {
+    brand: string;
+    signOut: string;
+    loading: string;
+    scrollNavLeft: string;
+    scrollNavRight: string;
+    nav: Record<string, string>;
+  };
+  language: {
+    title: string;
+    intro: string;
+    loadError: string;
+    saveError: string;
+    interfaceLanguage: string;
+    accessibility: string;
+    reduceMotion: string;
+    reduceMotionHint: string;
+    highContrast: string;
+    highContrastHint: string;
+    largeText: string;
+    largeTextHint: string;
+    dyslexiaFont: string;
+    dyslexiaFontHint: string;
+    saving: string;
+    save: string;
+    saved: string;
+  };
+};
+
+const MESSAGES: Record<SupportedLanguage, Messages> = {
+  en: {
+    app: {
+      brand: "Fluctara",
+      signOut: "Sign out",
+      loading: "Loading...",
+      scrollNavLeft: "Scroll navigation left",
+      scrollNavRight: "Scroll navigation right",
+      nav: {
+        setup: "Setup",
+        discover: "Discover",
+        session: "Session",
+        studio: "Studio",
+        mixer: "Mixer",
+        plans: "Plans",
+        profiles: "Profiles",
+        biofeedback: "Biofeedback",
+        devices: "Devices",
+        membership: "Membership",
+        rewards: "Rewards",
+        therapy: "Therapy",
+        mood: "Mood",
+        breathe: "Breathe",
+        generate: "Generate",
+        gamma: "Gamma",
+        space: "Space",
+        language: "Language",
+      },
+    },
+    language: {
+      title: "Language & accessibility",
+      intro: "Your choices apply immediately and are saved to your profile.",
+      loadError: "Could not load languages",
+      saveError: "Could not save preferences",
+      interfaceLanguage: "Interface language",
+      accessibility: "Accessibility",
+      reduceMotion: "Reduce motion",
+      reduceMotionHint: "Calmer transitions and pacer animation.",
+      highContrast: "High contrast",
+      highContrastHint: "Stronger foreground/background separation.",
+      largeText: "Larger text",
+      largeTextHint: "Increase the base font size.",
+      dyslexiaFont: "Dyslexia-friendly font",
+      dyslexiaFontHint: "Use a more legible typeface.",
+      saving: "Saving...",
+      save: "Save preferences",
+      saved: "Saved",
+    },
+  },
+  sk: {
+    app: {
+      brand: "Fluctara",
+      signOut: "Odhlásiť",
+      loading: "Načítava sa...",
+      scrollNavLeft: "Posunúť navigáciu doľava",
+      scrollNavRight: "Posunúť navigáciu doprava",
+      nav: {
+        setup: "Nastavenie",
+        discover: "Prehľad",
+        session: "Sedenie",
+        studio: "Štúdio",
+        mixer: "Mixér",
+        plans: "Plány",
+        profiles: "Profily",
+        biofeedback: "Biofeedback",
+        devices: "Zariadenia",
+        membership: "Členstvo",
+        rewards: "Odmeny",
+        therapy: "Terapia",
+        mood: "Nálada",
+        breathe: "Dýchanie",
+        generate: "Generovať",
+        gamma: "Gamma",
+        space: "Vesmír",
+        language: "Jazyk",
+      },
+    },
+    language: {
+      title: "Jazyk a prístupnosť",
+      intro: "Voľby sa použijú okamžite a uložia sa do profilu.",
+      loadError: "Jazyky sa nepodarilo načítať",
+      saveError: "Nastavenia sa nepodarilo uložiť",
+      interfaceLanguage: "Jazyk rozhrania",
+      accessibility: "Prístupnosť",
+      reduceMotion: "Obmedziť pohyb",
+      reduceMotionHint: "Pokojnejšie prechody a animácia dychového rytmu.",
+      highContrast: "Vysoký kontrast",
+      highContrastHint: "Výraznejšie oddelenie popredia a pozadia.",
+      largeText: "Väčšie písmo",
+      largeTextHint: "Zväčší základnú veľkosť písma.",
+      dyslexiaFont: "Písmo vhodné pri dyslexii",
+      dyslexiaFontHint: "Použije čitateľnejší typ písma.",
+      saving: "Ukladá sa...",
+      save: "Uložiť nastavenia",
+      saved: "Uložené",
+    },
+  },
+};
+
+let currentLanguage: InterfaceLanguage = DEFAULT_LANGUAGE;
+const listeners = new Set<() => void>();
+
+function isSupportedLanguage(language: string): language is SupportedLanguage {
+  return language === "en" || language === "sk";
+}
+
+export function normalizedLanguage(language: string | null | undefined): InterfaceLanguage {
+  return language && language.trim().length > 0 ? language : DEFAULT_LANGUAGE;
+}
+
+function readStoredLanguage(): InterfaceLanguage {
+  if (typeof window === "undefined") return currentLanguage;
+  return normalizedLanguage(window.localStorage.getItem(LANGUAGE_KEY));
+}
+
+function notify(): void {
+  listeners.forEach((listener) => listener());
+}
+
+function getSnapshot(): InterfaceLanguage {
+  if (typeof window !== "undefined") {
+    const stored = readStoredLanguage();
+    if (stored !== currentLanguage) currentLanguage = stored;
+  }
+  return currentLanguage;
+}
+
+function getServerSnapshot(): InterfaceLanguage {
+  return DEFAULT_LANGUAGE;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function setInterfaceLanguage(language: string): InterfaceLanguage {
+  currentLanguage = normalizedLanguage(language);
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(LANGUAGE_KEY, currentLanguage);
+  }
+  notify();
+  return currentLanguage;
+}
+
+export function useInterfaceLanguage(): InterfaceLanguage {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+export function messagesFor(language: string): Messages {
+  return isSupportedLanguage(language) ? MESSAGES[language] : MESSAGES[DEFAULT_LANGUAGE];
+}
+
+export function useMessages(): Messages {
+  return messagesFor(useInterfaceLanguage());
+}

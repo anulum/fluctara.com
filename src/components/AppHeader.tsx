@@ -9,63 +9,104 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCallback, useRef } from "react";
 import { useAuth } from "@/lib/auth";
+import { useMessages } from "@/lib/i18n";
 
 const NAV = [
-  { href: "/onboarding", label: "Setup" },
-  { href: "/discover", label: "Discover" },
-  { href: "/session", label: "Session" },
-  { href: "/studio", label: "Studio" },
-  { href: "/mixer", label: "Mixer" },
-  { href: "/plans", label: "Plans" },
-  { href: "/profiles", label: "Profiles" },
-  { href: "/closedloop", label: "Biofeedback" },
-  { href: "/devices", label: "Devices" },
-  { href: "/membership", label: "Membership" },
-  { href: "/rewards", label: "Rewards" },
-  { href: "/therapy", label: "Therapy" },
-  { href: "/mood", label: "Mood" },
-  { href: "/breathe", label: "Breathe" },
-  { href: "/generator", label: "Generate" },
-  { href: "/gamma", label: "Gamma" },
-  { href: "/spaceweather", label: "Space" },
-  { href: "/language", label: "Language" },
+  { href: "/onboarding", key: "setup" },
+  { href: "/discover", key: "discover" },
+  { href: "/session", key: "session" },
+  { href: "/studio", key: "studio" },
+  { href: "/mixer", key: "mixer" },
+  { href: "/plans", key: "plans" },
+  { href: "/profiles", key: "profiles" },
+  { href: "/closedloop", key: "biofeedback" },
+  { href: "/devices", key: "devices" },
+  { href: "/membership", key: "membership" },
+  { href: "/rewards", key: "rewards" },
+  { href: "/therapy", key: "therapy" },
+  { href: "/mood", key: "mood" },
+  { href: "/breathe", key: "breathe" },
+  { href: "/generator", key: "generate" },
+  { href: "/gamma", key: "gamma" },
+  { href: "/spaceweather", key: "space" },
+  { href: "/language", key: "language" },
 ] as const;
 
 export function AppHeader() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
+  const messages = useMessages();
+  const navRef = useRef<HTMLElement | null>(null);
+  const scrollNav = useCallback((direction: -1 | 1) => {
+    navRef.current?.scrollBy({
+      left: direction * 280,
+      behavior: "smooth",
+    });
+  }, []);
 
   return (
-    <header className="flex items-center justify-between border-b border-border px-6 py-4">
-      <div className="flex items-center gap-6">
-        <span className="text-lg font-semibold tracking-tight bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent">
-          Fluctara
-        </span>
-        <nav className="flex items-center gap-1 text-sm">
-          {NAV.map((n) => {
-            const active = pathname === n.href;
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={active ? "page" : undefined}
-                className={`rounded-md px-3 py-1.5 transition-colors ${
-                  active
-                    ? "bg-surface-2 text-foreground"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                {n.label}
-              </Link>
-            );
-          })}
-        </nav>
+    <header className="border-b border-border px-4 py-3 sm:px-6">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <Link
+          href="/session"
+          className="shrink-0 text-lg font-semibold tracking-tight bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent"
+        >
+          {messages.app.brand}
+        </Link>
+        <div className="flex min-w-0 items-center gap-3 text-sm text-muted">
+          {user && <span className="min-w-0 truncate">{user.display_name}</span>}
+          <button
+            onClick={logout}
+            className="shrink-0 hover:text-foreground transition-colors"
+          >
+            {messages.app.signOut}
+          </button>
+        </div>
       </div>
-      <div className="flex items-center gap-4 text-sm text-muted">
-        {user && <span>{user.display_name}</span>}
-        <button onClick={logout} className="hover:text-foreground transition-colors">
-          Sign out
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => scrollNav(-1)}
+          aria-label={messages.app.scrollNavLeft}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:text-foreground"
+        >
+          ‹
+        </button>
+        <nav
+          ref={navRef}
+          aria-label="Primary"
+          className="app-header-nav min-w-0 flex-1 overflow-x-auto pb-1 text-sm"
+        >
+          <div className="flex w-max gap-1">
+            {NAV.map((n) => {
+              const active = pathname === n.href;
+              const label = messages.app.nav[n.key];
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`shrink-0 rounded-md px-3 py-1.5 transition-colors ${
+                    active
+                      ? "bg-surface-2 text-foreground"
+                      : "text-muted hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+        <button
+          type="button"
+          onClick={() => scrollNav(1)}
+          aria-label={messages.app.scrollNavRight}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:text-foreground"
+        >
+          ›
         </button>
       </div>
     </header>

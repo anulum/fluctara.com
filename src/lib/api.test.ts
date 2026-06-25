@@ -585,4 +585,8 @@ describe("streamSrc", () => {
       `${API_BASE}/api/v1/stream/audio?token=t`,
     );
   });
+
+  it("keeps provider checkout URLs absolute", () => {
+    expect(streamSrc("https://buy.polar.sh/checkout")).toBe("https://buy.polar.sh/checkout");
+  });
 });

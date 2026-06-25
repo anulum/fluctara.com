@@ -34,7 +34,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({
   api: apiMock,
-  streamSrc: (u: string) => `http://api${u}`,
+  streamSrc: (u: string) => (/^https?:\/\//.test(u) ? u : `http://api${u}`),
 }));
 
 import MembershipPage from "./page";
@@ -68,6 +68,13 @@ const ACTIVE = {
   interval: "monthly",
   current_period_end: "2026-07-22T11:00:00+00:00",
   subscription_id: "sub1",
+};
+const GRANTED = {
+  tier: "ENTERPRISE",
+  status: "active",
+  interval: "granted",
+  subscription_id: "grant_1",
+  source: "granted_access",
 };
 
 beforeEach(() => {
@@ -107,8 +114,8 @@ describe("MembershipPage", () => {
 
   it("renders the tiers, demo badge and free as the current plan", async () => {
     render(<MembershipPage />);
-    expect(await screen.findByText("$9.99/mo")).toBeInTheDocument();
-    expect(screen.getByText("$19.99/mo")).toBeInTheDocument();
+    expect(await screen.findByText("CHF 9.99/mo")).toBeInTheDocument();
+    expect(screen.getByText("CHF 19.99/mo")).toBeInTheDocument();
     expect(screen.getByText("Demo billing")).toBeInTheDocument();
     // The banner label plus the badge on the free tier card.
     expect(screen.getAllByText("Current plan")).toHaveLength(2);
@@ -121,10 +128,10 @@ describe("MembershipPage", () => {
   it("switches prices to yearly", async () => {
     const user = userEvent.setup();
     render(<MembershipPage />);
-    await screen.findByText("$9.99/mo");
+    await screen.findByText("CHF 9.99/mo");
     await user.click(screen.getByRole("button", { name: "yearly" }));
-    expect(screen.getByText("$99.99/yr")).toBeInTheDocument();
-    expect(screen.getByText("$199.99/yr")).toBeInTheDocument();
+    expect(screen.getByText("CHF 99.99/yr")).toBeInTheDocument();
+    expect(screen.getByText("CHF 199.99/yr")).toBeInTheDocument();
   });
 
   it("upgrades in demo mode by completing the checkout directly", async () => {
@@ -133,7 +140,7 @@ describe("MembershipPage", () => {
       .mockResolvedValue(ACTIVE);
     apiMock.billingInvoices.mockResolvedValue({
       invoices: [
-        { invoice_id: "i1", amount_cents: 999, currency: "usd", status: "paid", period_end: "2026-07-22T11:00:00+00:00" },
+        { invoice_id: "i1", amount_cents: 999, currency: "chf", status: "paid", period_end: "2026-07-22T11:00:00+00:00" },
       ],
     });
     const user = userEvent.setup();
@@ -143,18 +150,27 @@ describe("MembershipPage", () => {
     expect(apiMock.completeCheckout).toHaveBeenCalledWith("s1");
     expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
     expect(screen.getByText(/renews 2026-07-22/)).toBeInTheDocument();
-    expect(screen.getByText("$9.99 USD")).toBeInTheDocument();
+    expect(screen.getByText("CHF 9.99")).toBeInTheDocument();
   });
 
   it("redirects to the checkout url in live mode without completing", async () => {
-    apiMock.billingMode.mockResolvedValue({ live: true, mode: "live" });
+    apiMock.billingMode.mockResolvedValue({ live: true, mode: "live", provider: "polar" });
+    apiMock.createCheckout.mockResolvedValue({
+      session_id: "s1",
+      url: "https://buy.polar.sh/checkout",
+      amount_cents: 999,
+      currency: "chf",
+      tier: "PREMIUM",
+      interval: "monthly",
+    });
     const original = window.location;
     Object.defineProperty(window, "location", { value: { href: "" }, writable: true });
     try {
       const user = userEvent.setup();
       render(<MembershipPage />);
       await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
-      expect(window.location.href).toBe("http://api/billing/success?demo=true");
+      expect(await screen.findByText("Live polar billing")).toBeInTheDocument();
+      expect(window.location.href).toBe("https://buy.polar.sh/checkout");
       expect(apiMock.completeCheckout).not.toHaveBeenCalled();
     } finally {
       Object.defineProperty(window, "location", { value: original, writable: true });
@@ -169,6 +185,13 @@ describe("MembershipPage", () => {
     render(<MembershipPage />);
     await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
     expect(apiMock.cancelSubscription).toHaveBeenCalled();
+  });
+
+  it("shows granted access without a cancel-subscription action", async () => {
+    apiMock.billingSubscription.mockResolvedValue(GRANTED);
+    render(<MembershipPage />);
+    expect(await screen.findByText(/granted access/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
   });
 
   it("surfaces a load failure", async () => {

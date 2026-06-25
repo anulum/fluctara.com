@@ -8,6 +8,16 @@
 // such as a query client; auth is read via a standalone external store).
 "use client";
 
+import { useEffect } from "react";
+
 export function Providers({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) {
+      return;
+    }
+
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+  }, []);
+
   return <>{children}</>;
 }
