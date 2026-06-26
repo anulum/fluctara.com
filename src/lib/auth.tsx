@@ -100,7 +100,11 @@ export interface AuthApi {
   /** Resolves to `{ mfaRequired: true }` when a second factor is needed; the
    *  caller then collects a code and calls `verifyMfa`. */
   login: (email: string, password: string) => Promise<{ mfaRequired: boolean }>;
-  register: (email: string, password: string, displayName: string) => Promise<void>;
+  register: (
+    email: string,
+    password: string,
+    displayName: string,
+  ) => Promise<{ verificationRequired: boolean }>;
   /** Complete a second-factor login with a TOTP or recovery code. */
   verifyMfa: (code: string) => Promise<void>;
   logout: () => void;
@@ -126,7 +130,7 @@ export function useAuth(): AuthApi {
     },
     register: async (email, password, displayName) => {
       const res = await api.register(email, password, displayName);
-      setUser(res.user);
+      return { verificationRequired: res.verification_required };
     },
     logout: () => {
       // Revoke the refresh token server-side (fire and forget); clear the UI now.

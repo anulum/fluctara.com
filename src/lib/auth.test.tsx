@@ -59,17 +59,18 @@ describe("useAuth", () => {
     expect(localStorage.getItem("fluctara_token")).toBeNull();
   });
 
-  it("registers a new account", async () => {
+  it("registers a new account without creating a local session", async () => {
     apiMock.register.mockResolvedValue({
-      token: "t2",
+      verification_required: true,
       user: { ...USER, display_name: "New" },
     });
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
     await act(async () => {
-      await result.current.register("a@b.c", "password", "New");
+      const registered = await result.current.register("a@b.c", "password", "New");
+      expect(registered.verificationRequired).toBe(true);
     });
-    expect(result.current.user?.display_name).toBe("New");
+    expect(result.current.user).toBeNull();
   });
 
   it("logs out, clears the user and revokes server-side", async () => {

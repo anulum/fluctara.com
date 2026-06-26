@@ -83,11 +83,13 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setBusy(true);
     try {
       if (mode === "mfa") {
@@ -101,8 +103,13 @@ export default function LoginPage() {
         }
         router.replace("/session");
       } else {
-        await register(email, password, displayName);
-        router.replace("/session");
+        const result = await register(email, password, displayName);
+        if (result.verificationRequired) {
+          setNotice("Check your email to verify this account, then sign in.");
+          setMode("login");
+          setPassword("");
+          return;
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -253,6 +260,7 @@ export default function LoginPage() {
                 </>
               )}
 
+              {notice && <p className="text-sm text-accent">{notice}</p>}
               {error && <p className="text-sm text-red-400">{error}</p>}
 
               <button
@@ -291,6 +299,7 @@ export default function LoginPage() {
                     onClick={() => {
                       setMode(mode === "login" ? "register" : "login");
                       setError(null);
+                      setNotice(null);
                     }}
                     className="text-accent hover:underline"
                   >

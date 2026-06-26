@@ -48,11 +48,16 @@ export interface User {
   email: string;
   display_name: string;
   created_at?: string;
+  email_verified_at?: string | null;
   preferences?: Record<string, unknown>;
 }
 export interface AuthResponse {
   token: string;
   csrf: string;
+  user: User;
+}
+export interface RegistrationResponse {
+  verification_required: true;
   user: User;
 }
 /** Login returns this instead of a session when the account has TOTP enabled. */
@@ -749,7 +754,14 @@ async function request<T>(
     try {
       const body = (await res.json()) as { detail?: unknown };
       if (typeof body.detail === "string") detail = body.detail;
-      else if (body.detail) detail = JSON.stringify(body.detail);
+      else if (
+        typeof body.detail === "object" &&
+        body.detail !== null &&
+        "message" in body.detail &&
+        typeof body.detail.message === "string"
+      ) {
+        detail = body.detail.message;
+      } else if (body.detail) detail = JSON.stringify(body.detail);
     } catch {
       /* non-JSON error body */
     }
@@ -762,7 +774,7 @@ async function request<T>(
 
 export const api = {
   register: (email: string, password: string, display_name: string) =>
-    request<AuthResponse>("/api/v1/auth/register", {
+    request<RegistrationResponse>("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify({ email, password, display_name }),
     }),
@@ -771,6 +783,18 @@ export const api = {
     request<AuthResponse | MFARequired>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    }),
+
+  verifyEmail: (email: string, token: string) =>
+    request<{ email_verified: true }>("/api/v1/auth/email/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, token }),
+    }),
+
+  resendVerification: (email: string) =>
+    request<{ status: "verification_if_needed" }>("/api/v1/auth/email/resend-verification", {
+      method: "POST",
+      body: JSON.stringify({ email }),
     }),
 
   /** The current user from the session cookie (used to rehydrate on load). */

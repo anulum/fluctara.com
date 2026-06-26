@@ -72,10 +72,35 @@ describe("api.login / register", () => {
   it("registers a new account", async () => {
     mockFetch({
       status: 201,
-      json: async () => ({ token: "t2", user: { id: "2", email: "r@b.c", display_name: "R" } }),
+      json: async () => ({
+        verification_required: true,
+        user: { id: "2", email: "r@b.c", display_name: "R" },
+      }),
     });
     const res = await api.register("r@b.c", "password", "R");
+    expect(res.verification_required).toBe(true);
     expect(res.user.display_name).toBe("R");
+  });
+
+  it("requests email verification and resend", async () => {
+    const verify = mockFetch({ status: 200, json: async () => ({ email_verified: true }) });
+    const verified = await api.verifyEmail("r@b.c", "verification-token-value");
+    expect(verified.email_verified).toBe(true);
+    expect(verify).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/email/verify"),
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    const resend = mockFetch({
+      status: 202,
+      json: async () => ({ status: "verification_if_needed" }),
+    });
+    const resent = await api.resendVerification("r@b.c");
+    expect(resent.status).toBe("verification_if_needed");
+    expect(resend).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/email/resend-verification"),
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });
 

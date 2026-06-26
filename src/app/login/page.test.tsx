@@ -123,8 +123,8 @@ describe("LoginPage", () => {
     expect(router.replace).toHaveBeenCalledWith("/session");
   });
 
-  it("switches to register mode and creates an account", async () => {
-    authApi.register.mockResolvedValue(undefined);
+  it("switches to register mode and queues email verification", async () => {
+    authApi.register.mockResolvedValue({ verificationRequired: true });
     const user = userEvent.setup();
     render(<LoginPage />);
     await user.click(screen.getByRole("button", { name: "Create one" }));
@@ -133,6 +133,9 @@ describe("LoginPage", () => {
     await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(authApi.register).toHaveBeenCalledWith("r@b.c", "password1", "Tester");
+    expect(await screen.findByText("Check your email to verify this account, then sign in."))
+      .toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("surfaces the backend error message", async () => {
