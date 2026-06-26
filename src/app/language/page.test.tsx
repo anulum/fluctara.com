@@ -76,7 +76,7 @@ describe("LanguagePage", () => {
   it("renders the languages and accessibility toggles with defaults", async () => {
     render(<LanguagePage />);
     const select = (await screen.findByLabelText("Interface language")) as HTMLSelectElement;
-    expect(select.value).toBe("en");
+    await waitFor(() => expect(select.value).toBe("en"));
     expect(screen.getByLabelText("Reduce motion")).not.toBeChecked();
     expect(screen.getByLabelText("Larger text")).not.toBeChecked();
   });

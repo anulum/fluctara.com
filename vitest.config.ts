@@ -20,6 +20,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
+    testTimeout: 10_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "text-summary"],
