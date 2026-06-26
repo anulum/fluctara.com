@@ -12,7 +12,7 @@
 // option the engine exposes is reachable. The "generative" endpoint is omitted
 // deliberately: its backend default points at a missing ONNX model and 404s.
 import { API_BASE } from "./config";
-import { readCookie } from "./api";
+import { csrfToken } from "./api";
 
 /** A single tunable parameter of a generator. */
 export type ParamSpec =
@@ -193,7 +193,7 @@ export async function generateAudio(
   body: Record<string, unknown>,
 ): Promise<Blob> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const csrf = readCookie("fl_csrf");
+  const csrf = csrfToken();
   if (csrf) headers["X-CSRF-Token"] = csrf;
   const res = await fetch(`${API_BASE}/api/v1/audio/${endpoint}`, {
     method: "POST",

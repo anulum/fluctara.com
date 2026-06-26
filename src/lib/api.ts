@@ -39,7 +39,7 @@ function forgetCsrf(): void {
   if (typeof window !== "undefined") window.localStorage.removeItem(CSRF_STORAGE_KEY);
 }
 
-function csrfToken(): string | null {
+export function csrfToken(): string | null {
   return readCookie(CSRF_COOKIE) ?? readStoredCsrf();
 }
 

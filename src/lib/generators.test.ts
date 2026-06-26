@@ -75,6 +75,17 @@ describe("generateAudio", () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ carrier_hz: 400, duration_s: 5 });
   });
 
+  it("uses the stored CSRF token when the API cookie is not readable on the app domain", async () => {
+    document.cookie = "fl_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    localStorage.setItem("fluctara_csrf", "stored-audio-csrf");
+    const fn = mockFetch(200);
+
+    await generateAudio("isochronic", { pulse_hz: 40, duration_s: 5 });
+
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("stored-audio-csrf");
+  });
+
   it("sends cookies even without a CSRF token present", async () => {
     document.cookie = "fl_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     const fn = mockFetch(200);
