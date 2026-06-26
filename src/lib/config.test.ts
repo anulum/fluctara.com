@@ -17,4 +17,8 @@ describe("API_BASE", () => {
   it("is an http(s) origin", () => {
     expect(API_BASE).toMatch(/^https?:\/\//);
   });
+
+  it("defaults production builds to the public API origin", () => {
+    expect(API_BASE).toBe("https://api.fluctara.com");
+  });
 });
