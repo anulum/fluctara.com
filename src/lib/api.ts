@@ -12,6 +12,7 @@ import { API_BASE } from "./config";
 // XSS cannot steal the session). The only auth value JS touches is the readable
 // CSRF token, echoed back in a header on state-changing requests.
 const CSRF_COOKIE = "fl_csrf";
+const CSRF_STORAGE_KEY = "fluctara_csrf";
 
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -19,6 +20,27 @@ export function readCookie(name: string): string | null {
     new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"),
   );
   return match ? decodeURIComponent(match[1]) : null;
+}
+
+function readStoredCsrf(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(CSRF_STORAGE_KEY);
+}
+
+function rememberCsrf(body: unknown): void {
+  if (typeof window === "undefined" || typeof body !== "object" || body === null) return;
+  const csrf = (body as { csrf?: unknown }).csrf;
+  if (typeof csrf === "string" && csrf.length > 0) {
+    window.localStorage.setItem(CSRF_STORAGE_KEY, csrf);
+  }
+}
+
+function forgetCsrf(): void {
+  if (typeof window !== "undefined") window.localStorage.removeItem(CSRF_STORAGE_KEY);
+}
+
+function csrfToken(): string | null {
+  return readCookie(CSRF_COOKIE) ?? readStoredCsrf();
 }
 
 export interface User {
@@ -30,6 +52,7 @@ export interface User {
 }
 export interface AuthResponse {
   token: string;
+  csrf: string;
   user: User;
 }
 /** Login returns this instead of a session when the account has TOTP enabled. */
@@ -666,7 +689,15 @@ async function tryRefresh(): Promise<boolean> {
       method: "POST",
       credentials: "include",
     })
-      .then((r) => r.ok)
+      .then(async (r) => {
+        if (!r.ok) return false;
+        try {
+          rememberCsrf(await r.json());
+        } catch {
+          /* refresh succeeded but returned a non-JSON body */
+        }
+        return true;
+      })
       .catch(() => false)
       .finally(() => {
         _refreshing = null;
@@ -689,7 +720,7 @@ async function request<T>(
     if (init.body && !h["Content-Type"]) h["Content-Type"] = "application/json";
     // CSRF double-submit: echo the readable CSRF cookie on state-changing calls.
     if (mutating) {
-      const csrf = readCookie(CSRF_COOKIE);
+      const csrf = csrfToken();
       if (csrf) h["X-CSRF-Token"] = csrf;
     }
     return h;
@@ -724,7 +755,9 @@ async function request<T>(
     }
     throw new Error(detail);
   }
-  return (await res.json()) as T;
+  const body = (await res.json()) as T;
+  rememberCsrf(body);
+  return body;
 }
 
 export const api = {
@@ -744,11 +777,26 @@ export const api = {
   me: () => request<User>("/api/v1/auth/me", {}, true),
 
   /** Revoke this session's refresh token and clear the cookies. */
-  logout: () => request<{ status: string }>("/api/v1/auth/logout", { method: "POST" }),
+  logout: async () => {
+    try {
+      return await request<{ status: string }>("/api/v1/auth/logout", { method: "POST" });
+    } finally {
+      forgetCsrf();
+    }
+  },
 
   /** Revoke every refresh session for the current account and clear this browser. */
-  logoutAll: () =>
-    request<{ status: string }>("/api/v1/auth/logout-all", { method: "POST" }, true),
+  logoutAll: async () => {
+    try {
+      return await request<{ status: string }>(
+        "/api/v1/auth/logout-all",
+        { method: "POST" },
+        true,
+      );
+    } finally {
+      forgetCsrf();
+    }
+  },
 
   /** Whether the caller has TOTP enabled. */
   mfaStatus: () => request<{ enabled: boolean }>("/api/v1/auth/mfa/status", {}, true),

@@ -104,6 +104,42 @@ describe("authorised requests", () => {
     expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok42");
   });
 
+  it("echoes the login CSRF token when the API cookie is not readable cross-subdomain", async () => {
+    let call = 0;
+    const fn = vi.fn().mockImplementation((url: string) => {
+      call += 1;
+      if (String(url).includes("/api/v1/auth/login")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: "t",
+            csrf: "login-csrf",
+            user: { id: "1", email: "a@b.c", display_name: "A" },
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: "stream",
+          url: "/api/v1/stream/audio?token=stream",
+          expires_in: 21600,
+          content_type: "audio/wav",
+        }),
+      });
+    });
+    global.fetch = fn as unknown as typeof fetch;
+
+    await api.login("a@b.c", "pw");
+    await api.getStreamToken("deep_sleep_induction", 300);
+
+    expect(call).toBe(2);
+    const init = fn.mock.calls[1][1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("login-csrf");
+  });
+
   it("does not send a CSRF header on a GET", async () => {
     document.cookie = "fl_csrf=tok42";
     const fn = mockFetch({ status: 200, json: async () => ({ protocols: [], total: 0 }) });
@@ -129,6 +165,38 @@ describe("authorised requests", () => {
     const res = await api.protocols();
     expect(res.total).toBe(0);
     expect(call).toBe(3); // original 401 → refresh → retry
+  });
+
+  it("uses the rotated CSRF token when retrying after refresh", async () => {
+    localStorage.setItem("fluctara_csrf", "stale");
+    let call = 0;
+    const fn = vi.fn().mockImplementation((url: string) => {
+      call += 1;
+      if (call === 1)
+        return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+      if (String(url).includes("/auth/refresh"))
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ token: "x", csrf: "rotated" }),
+        });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ preset_id: "p", name: "X" }),
+      });
+    });
+    global.fetch = fn as unknown as typeof fetch;
+
+    await api.createPreset({
+      name: "X",
+      beat_frequency: 10,
+      carrier_frequency: 200,
+      duration_min: 5,
+    });
+
+    const retry = fn.mock.calls[2][1] as RequestInit;
+    expect((retry.headers as Record<string, string>)["X-CSRF-Token"]).toBe("rotated");
   });
 
   it("revokes all refresh sessions for the current account", async () => {
