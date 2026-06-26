@@ -1,4 +1,4 @@
-const CACHE_NAME = "fluctara-shell-v2";
+const CACHE_NAME = "fluctara-shell-v3";
 const OFFLINE_URL = "/offline.html";
 const SHELL_ASSETS = [
   "/",
@@ -40,7 +40,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/_next/")
+  ) {
     return;
   }
 
