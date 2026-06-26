@@ -65,6 +65,11 @@ describe("AudioPlayer", () => {
     await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
   });
 
+  it("requests CORS-enabled media for cross-origin API streams", () => {
+    render(<AudioPlayer src="https://api.fluctara.com/api/v1/stream/audio?token=t" />);
+    expect(audioEl()).toHaveAttribute("crossorigin", "anonymous");
+  });
+
   it("reuses the graph across plays", async () => {
     const user = userEvent.setup();
     render(<AudioPlayer src="blob:x" />);

@@ -16,6 +16,10 @@ function fmtClock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+function crossOriginMode(src: string): "anonymous" | undefined {
+  return /^https?:\/\//.test(src) ? "anonymous" : undefined;
+}
+
 export function AudioPlayer({
   src,
   autoPlay = false,
@@ -98,6 +102,7 @@ export function AudioPlayer({
       <audio
         ref={audioRef}
         src={src}
+        crossOrigin={crossOriginMode(src)}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => {
