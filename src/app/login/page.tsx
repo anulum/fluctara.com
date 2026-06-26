@@ -7,9 +7,72 @@
 // Fluctara — Login / register screen
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+
+function LoginWaveformBackground() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const waves = [
+      { freq: 0.008, amp: 0.25, speed: 0.015, alpha: 0.5 },
+      { freq: 0.012, amp: 0.18, speed: -0.02, alpha: 0.35 },
+      { freq: 0.006, amp: 0.3, speed: 0.01, alpha: 0.25 },
+      { freq: 0.015, amp: 0.12, speed: -0.025, alpha: 0.2 },
+    ];
+    let frame = 0;
+    let tick = 0;
+
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = canvas.offsetWidth * dpr;
+      canvas.height = canvas.offsetHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const draw = () => {
+      const w = canvas.offsetWidth;
+      const h = canvas.offsetHeight;
+      ctx.clearRect(0, 0, w, h);
+      for (const wave of waves) {
+        ctx.beginPath();
+        ctx.strokeStyle = `rgba(91, 140, 255, ${wave.alpha})`;
+        ctx.lineWidth = 1.5;
+        for (let x = 0; x <= w; x += 2) {
+          const y = h / 2 + Math.sin(x * wave.freq + tick * wave.speed) * h * wave.amp;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      tick += 1;
+      if (!reducedMotion) frame = window.requestAnimationFrame(draw);
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+    draw();
+
+    return () => {
+      window.removeEventListener("resize", resize);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-60"
+    />
+  );
+}
 
 export default function LoginPage() {
   const { login, register, verifyMfa } = useAuth();
@@ -52,110 +115,215 @@ export default function LoginPage() {
     "w-full rounded-lg border border-border bg-surface-2 px-4 py-3 text-foreground placeholder:text-muted outline-none focus:border-accent transition-colors";
 
   return (
-    <div className="flex-1 flex items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent">
-            Fluctara
-          </h1>
-          <p className="mt-2 text-sm text-muted">Adaptive audio entrainment instrument</p>
-        </div>
+    <div className="relative flex-1 overflow-hidden">
+      <LoginWaveformBackground />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_520px_at_18%_16%,rgba(91,140,255,0.18),transparent),radial-gradient(760px_460px_at_84%_22%,rgba(157,123,255,0.14),transparent),linear-gradient(180deg,rgba(10,14,26,0.42),var(--background)_88%)]" />
 
-        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-surface/70 p-6 backdrop-blur">
-          {mode === "mfa" ? (
-            <>
-              <p className="text-sm text-muted">
-                Enter the 6-digit code from your authenticator app (or a recovery code).
-              </p>
-              <input
-                className={`${inputClass} text-center font-mono tracking-widest`}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                aria-label="Authentication code"
-                autoFocus
-                required
-              />
-            </>
-          ) : (
-            <>
-              {mode === "register" && (
-                <input
-                  className={inputClass}
-                  placeholder="Display name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  required
-                />
-              )}
-              <input
-                className={inputClass}
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-              <input
-                className={inputClass}
-                type="password"
-                placeholder="Password (min 8 characters)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={8}
-                required
-              />
-            </>
-          )}
-
-          {error && <p className="text-sm text-red-400">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-lg bg-gradient-to-r from-accent to-accent-2 px-4 py-3 font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+      <div className="relative z-10 flex min-h-full flex-col px-4 py-5 sm:px-6 lg:px-10">
+        <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
+          <a
+            href="https://fluctara.com/"
+            className="text-lg font-semibold tracking-tight text-foreground"
           >
-            {busy
-              ? "Please wait…"
-              : mode === "login"
-                ? "Sign in"
-                : mode === "register"
-                  ? "Create account"
-                  : "Verify"}
-          </button>
+            Fluctara
+          </a>
+          <nav aria-label="Public links" className="flex flex-wrap items-center gap-2 text-sm">
+            <a
+              className="rounded-full px-3 py-1.5 text-muted hover:text-foreground"
+              href="https://fluctara.com/"
+            >
+              Home
+            </a>
+            <a
+              className="rounded-full px-3 py-1.5 text-muted hover:text-foreground"
+              href="https://fluctara.com/#license"
+            >
+              Pricing
+            </a>
+            <a
+              className="rounded-full px-3 py-1.5 text-muted hover:text-foreground"
+              href="https://fluctara.com/#science"
+            >
+              Safety
+            </a>
+            <a
+              className="rounded-full px-3 py-1.5 text-muted hover:text-foreground"
+              href="mailto:protoscience@anulum.li?subject=Fluctara%20support"
+            >
+              Support
+            </a>
+          </nav>
+        </header>
 
-          {mode === "mfa" ? (
-            <p className="text-center text-sm text-muted">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setCode("");
-                  setError(null);
-                }}
-                className="text-accent hover:underline"
-              >
-                Back to sign in
-              </button>
+        <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_390px] lg:py-14">
+          <section className="max-w-2xl">
+            <a
+              href="https://fluctara.com/"
+              className="inline-flex text-sm font-medium text-accent hover:underline"
+            >
+              Back to fluctara.com
+            </a>
+            <h1 className="mt-8 max-w-xl bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-5xl font-semibold tracking-tight text-transparent sm:text-6xl">
+              Fluctara
+            </h1>
+            <p className="mt-4 text-xl text-foreground">Adaptive audio entrainment instrument</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-muted">
+              Session planning, generated audio, biofeedback, devices, progress tracking and
+              membership management in the current Fluctara app.
             </p>
-          ) : (
-            <p className="text-center text-sm text-muted">
-              {mode === "login" ? "No account yet?" : "Already have an account?"}{" "}
+            <div className="mt-8 grid gap-3 text-sm text-muted sm:grid-cols-3">
+              <div className="border-l border-accent/50 pl-3">
+                <p className="font-medium text-foreground">Real sessions</p>
+                <p className="mt-1">Open /session after sign-in.</p>
+              </div>
+              <div className="border-l border-accent/50 pl-3">
+                <p className="font-medium text-foreground">Billing ready</p>
+                <p className="mt-1">Plans and checkout live under Membership.</p>
+              </div>
+              <div className="border-l border-accent/50 pl-3">
+                <p className="font-medium text-foreground">Installable</p>
+                <p className="mt-1">PWA shortcuts start at the session page.</p>
+              </div>
+            </div>
+          </section>
+
+          <section aria-label="Account access" className="w-full">
+            <div className="mb-5 text-center lg:text-left">
+              <h2 className="text-2xl font-semibold tracking-tight">
+                {mode === "register"
+                  ? "Create your account"
+                  : mode === "mfa"
+                    ? "Verify sign-in"
+                    : "Sign in"}
+              </h2>
+              <p className="mt-2 text-sm text-muted">
+                Use the same email address that was invited or granted access.
+              </p>
+            </div>
+
+            <form
+              onSubmit={submit}
+              className="space-y-4 rounded-2xl border border-border bg-surface/82 p-6 shadow-2xl shadow-black/30 backdrop-blur-md"
+            >
+              {mode === "mfa" ? (
+                <>
+                  <p className="text-sm text-muted">
+                    Enter the 6-digit code from your authenticator app (or a recovery code).
+                  </p>
+                  <input
+                    className={`${inputClass} text-center font-mono tracking-widest`}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="123456"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    aria-label="Authentication code"
+                    autoFocus
+                    required
+                  />
+                </>
+              ) : (
+                <>
+                  {mode === "register" && (
+                    <input
+                      className={inputClass}
+                      placeholder="Display name"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      required
+                    />
+                  )}
+                  <input
+                    className={inputClass}
+                    type="email"
+                    placeholder="Email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                  <input
+                    className={inputClass}
+                    type="password"
+                    placeholder="Password (min 8 characters)"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={8}
+                    required
+                  />
+                </>
+              )}
+
+              {error && <p className="text-sm text-red-400">{error}</p>}
+
               <button
-                type="button"
-                onClick={() => {
-                  setMode(mode === "login" ? "register" : "login");
-                  setError(null);
-                }}
-                className="text-accent hover:underline"
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-lg bg-gradient-to-r from-accent to-accent-2 px-4 py-3 font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {mode === "login" ? "Create one" : "Sign in"}
+                {busy
+                  ? "Please wait…"
+                  : mode === "login"
+                    ? "Sign in"
+                    : mode === "register"
+                      ? "Create account"
+                      : "Verify"}
               </button>
+
+              {mode === "mfa" ? (
+                <p className="text-center text-sm text-muted">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("login");
+                      setCode("");
+                      setError(null);
+                    }}
+                    className="text-accent hover:underline"
+                  >
+                    Back to sign in
+                  </button>
+                </p>
+              ) : (
+                <p className="text-center text-sm text-muted">
+                  {mode === "login" ? "No account yet?" : "Already have an account?"}{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(mode === "login" ? "register" : "login");
+                      setError(null);
+                    }}
+                    className="text-accent hover:underline"
+                  >
+                    {mode === "login" ? "Create one" : "Sign in"}
+                  </button>
+                </p>
+              )}
+            </form>
+
+            <p className="mt-4 rounded-xl border border-border bg-surface/65 px-4 py-3 text-sm leading-6 text-muted backdrop-blur">
+              Invited users keep their granted access when they register with the approved email
+              address. New paid accounts can manage membership after sign-in.
             </p>
-          )}
-        </form>
+          </section>
+        </main>
+
+        <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 pb-3 text-xs text-muted">
+          <span>Fluctara account access</span>
+          <nav aria-label="Legal and support links" className="flex flex-wrap gap-4">
+            <a className="hover:text-foreground" href="https://fluctara.com/privacy-policy.html">
+              Privacy
+            </a>
+            <a className="hover:text-foreground" href="https://fluctara.com/terms.html">
+              Terms
+            </a>
+            <a
+              className="hover:text-foreground"
+              href="mailto:protoscience@anulum.li?subject=Fluctara%20support"
+            >
+              Contact support
+            </a>
+          </nav>
+        </footer>
       </div>
     </div>
   );

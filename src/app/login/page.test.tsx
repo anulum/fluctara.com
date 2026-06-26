@@ -34,10 +34,67 @@ beforeEach(() => {
   authApi.login.mockReset();
   authApi.register.mockReset();
   authApi.verifyMfa.mockReset();
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockReturnValue({
+      matches: true,
+      media: "(prefers-reduced-motion: reduce)",
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    beginPath: vi.fn(),
+    clearRect: vi.fn(),
+    lineTo: vi.fn(),
+    moveTo: vi.fn(),
+    setTransform: vi.fn(),
+    stroke: vi.fn(),
+    lineWidth: 1,
+    strokeStyle: "",
+  } as unknown as CanvasRenderingContext2D);
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("LoginPage", () => {
+  it("renders public navigation, legal links, and granted-access guidance", () => {
+    render(<LoginPage />);
+
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
+      "href",
+      "https://fluctara.com/",
+    );
+    expect(screen.getByRole("link", { name: "Pricing" })).toHaveAttribute(
+      "href",
+      "https://fluctara.com/#license",
+    );
+    expect(screen.getByRole("link", { name: "Safety" })).toHaveAttribute(
+      "href",
+      "https://fluctara.com/#science",
+    );
+    expect(screen.getByRole("link", { name: "Back to fluctara.com" })).toHaveAttribute(
+      "href",
+      "https://fluctara.com/",
+    );
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+      "href",
+      "https://fluctara.com/privacy-policy.html",
+    );
+    expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute(
+      "href",
+      "https://fluctara.com/terms.html",
+    );
+    expect(screen.getAllByText(/granted access/i)).toHaveLength(2);
+  });
+
   it("signs in and redirects to /session", async () => {
     authApi.login.mockResolvedValue({ mfaRequired: false });
     const user = userEvent.setup();
