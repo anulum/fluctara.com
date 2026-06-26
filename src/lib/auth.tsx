@@ -104,6 +104,8 @@ export interface AuthApi {
   /** Complete a second-factor login with a TOTP or recovery code. */
   verifyMfa: (code: string) => Promise<void>;
   logout: () => void;
+  /** Revoke all refresh sessions for this account, then clear the local UI. */
+  logoutAll: () => Promise<void>;
 }
 
 export function useAuth(): AuthApi {
@@ -130,6 +132,13 @@ export function useAuth(): AuthApi {
       // Revoke the refresh token server-side (fire and forget); clear the UI now.
       void api.logout().catch(() => {});
       setUser(null);
+    },
+    logoutAll: async () => {
+      try {
+        await api.logoutAll();
+      } finally {
+        setUser(null);
+      }
     },
   };
 }

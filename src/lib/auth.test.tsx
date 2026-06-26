@@ -13,6 +13,7 @@ const apiMock = vi.hoisted(() => ({
   login: vi.fn(),
   register: vi.fn(),
   logout: vi.fn(),
+  logoutAll: vi.fn(),
 }));
 
 vi.mock("./api", async (importOriginal) => {
@@ -30,6 +31,7 @@ beforeEach(() => {
   apiMock.login.mockReset();
   apiMock.register.mockReset();
   apiMock.logout.mockReset().mockResolvedValue({ status: "logged_out" });
+  apiMock.logoutAll.mockReset().mockResolvedValue({ status: "logged_out_all" });
 });
 
 async function loadUseAuth() {
@@ -80,6 +82,20 @@ describe("useAuth", () => {
     act(() => result.current.logout());
     expect(result.current.user).toBeNull();
     expect(apiMock.logout).toHaveBeenCalled();
+  });
+
+  it("logs out all devices, clears the user and revokes every server session", async () => {
+    apiMock.login.mockResolvedValue({ token: "t1", user: USER });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await act(async () => {
+      await result.current.login("a@b.c", "pw");
+    });
+    await act(async () => {
+      await result.current.logoutAll();
+    });
+    expect(result.current.user).toBeNull();
+    expect(apiMock.logoutAll).toHaveBeenCalled();
   });
 
   it("rehydrates the user from /me (the cookie session) on first read", async () => {

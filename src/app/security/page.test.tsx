@@ -13,6 +13,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
   user: { id: "1" } as { id: string } | null,
   hydrated: true,
+  logoutAll: vi.fn(),
 }));
 const apiMock = vi.hoisted(() => ({
   mfaStatus: vi.fn(),
@@ -23,7 +24,11 @@ const apiMock = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: authState.user, hydrated: authState.hydrated }),
+  useAuth: () => ({
+    user: authState.user,
+    hydrated: authState.hydrated,
+    logoutAll: authState.logoutAll,
+  }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
@@ -34,6 +39,7 @@ beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1" };
   authState.hydrated = true;
+  authState.logoutAll.mockReset().mockResolvedValue(undefined);
   Object.values(apiMock).forEach((f) => {
     f.mockReset();
   });
@@ -81,6 +87,15 @@ describe("SecurityPage", () => {
     await user.type(codeField, "424242");
     await user.click(screen.getByRole("button", { name: "Disable two-factor" }));
     expect(apiMock.mfaDisable).toHaveBeenCalledWith("424242");
+  });
+
+  it("revokes all device sessions from the account security screen", async () => {
+    apiMock.mfaStatus.mockResolvedValue({ enabled: true });
+    const user = userEvent.setup();
+    render(<SecurityPage />);
+    await user.click(await screen.findByRole("button", { name: "Sign out all devices" }));
+    expect(authState.logoutAll).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith("/login");
   });
 
   it("surfaces an enrollment error", async () => {

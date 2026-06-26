@@ -32,6 +32,7 @@ const NAV = [
   { href: "/gamma", key: "gamma" },
   { href: "/spaceweather", key: "space" },
   { href: "/language", key: "language" },
+  { href: "/security", key: "security" },
 ] as const;
 
 export function AppHeader() {

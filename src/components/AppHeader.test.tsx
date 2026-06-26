@@ -118,6 +118,10 @@ describe("AppHeader", () => {
       "href",
       "/language",
     );
+    expect(screen.getByRole("link", { name: "Security" })).toHaveAttribute(
+      "href",
+      "/security",
+    );
   });
 
   it("shows the user name and signs out", async () => {
@@ -165,6 +169,10 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Jazyk" })).toHaveAttribute(
       "aria-current",
       "page",
+    );
+    expect(screen.getByRole("link", { name: "Bezpečnosť" })).toHaveAttribute(
+      "href",
+      "/security",
     );
     expect(screen.getByRole("link", { name: "Sedenie" })).toHaveAttribute(
       "href",

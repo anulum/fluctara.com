@@ -71,6 +71,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         gamma: "Gamma",
         space: "Space",
         language: "Language",
+        security: "Security",
       },
     },
     language: {
@@ -119,6 +120,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         gamma: "Gamma",
         space: "Vesmír",
         language: "Jazyk",
+        security: "Bezpečnosť",
       },
     },
     language: {

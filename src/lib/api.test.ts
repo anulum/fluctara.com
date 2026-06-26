@@ -130,6 +130,19 @@ describe("authorised requests", () => {
     expect(res.total).toBe(0);
     expect(call).toBe(3); // original 401 → refresh → retry
   });
+
+  it("revokes all refresh sessions for the current account", async () => {
+    document.cookie = "fl_csrf=tok42";
+    const fn = mockFetch({ status: 200, json: async () => ({ status: "logged_out_all" }) });
+    const res = await api.logoutAll();
+    expect(res.status).toBe("logged_out_all");
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/logout-all"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok42");
+  });
 });
 
 describe("error handling", () => {

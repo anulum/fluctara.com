@@ -16,7 +16,7 @@ import { AppHeader } from "@/components/AppHeader";
 type Stage = "idle" | "enrolling" | "recovery";
 
 export default function SecurityPage() {
-  const { user, hydrated } = useAuth();
+  const { user, hydrated, logoutAll } = useAuth();
   const router = useRouter();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [stage, setStage] = useState<Stage>("idle");
@@ -93,6 +93,19 @@ export default function SecurityPage() {
       await refreshStatus();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Invalid code");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOutAllDevices = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await logoutAll();
+      router.replace("/login");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not sign out all devices");
     } finally {
       setBusy(false);
     }
@@ -219,6 +232,21 @@ export default function SecurityPage() {
               </button>
             </div>
           )}
+        </section>
+
+        <section className="mt-4 rounded-xl border border-border bg-surface p-5">
+          <h3 className="text-sm font-semibold">Account sessions</h3>
+          <p className="mt-2 text-sm text-muted">
+            Sign out every browser and device connected to this account.
+          </p>
+          <button
+            type="button"
+            onClick={() => void signOutAllDevices()}
+            disabled={busy}
+            className="mt-4 rounded-full border border-red-500/40 px-5 py-2 text-sm text-red-400 disabled:opacity-60"
+          >
+            {busy ? "…" : "Sign out all devices"}
+          </button>
         </section>
       </main>
     </div>

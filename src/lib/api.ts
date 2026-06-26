@@ -746,6 +746,10 @@ export const api = {
   /** Revoke this session's refresh token and clear the cookies. */
   logout: () => request<{ status: string }>("/api/v1/auth/logout", { method: "POST" }),
 
+  /** Revoke every refresh session for the current account and clear this browser. */
+  logoutAll: () =>
+    request<{ status: string }>("/api/v1/auth/logout-all", { method: "POST" }, true),
+
   /** Whether the caller has TOTP enabled. */
   mfaStatus: () => request<{ enabled: boolean }>("/api/v1/auth/mfa/status", {}, true),
 
