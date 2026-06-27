@@ -76,6 +76,7 @@ export const FEATURES: Feature[] = [
   { key: "membership", label: "Membership", category: "Account", status: "live", href: "/membership", description: "Compare tiers, upgrade and manage billing." },
   { key: "language", label: "Language & access", category: "Account", status: "live", href: "/language", description: "Interface language and accessibility preferences." },
   { key: "security", label: "Security (2FA)", category: "Account", status: "live", href: "/security", description: "Enable TOTP two-factor authentication and manage recovery codes." },
+  { key: "mail", label: "Mail preferences", category: "Account", status: "live", href: "/mail/preferences", description: "Manage optional mail consent and required account notices." },
 
   // ── Clinical & research ───────────────────────────────────────────────
   { key: "clinical", label: "Clinical validation", category: "Clinical & research", status: "coming_soon", description: "Outcome tracking and real-world-evidence reporting.", blockedOn: "a consented outcome cohort" },

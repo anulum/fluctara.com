@@ -128,6 +128,118 @@ describe("api.login / register", () => {
   });
 });
 
+describe("api mail preferences", () => {
+  it("reads and updates optional mail preferences through the mail API", async () => {
+    const read = mockFetch({
+      status: 200,
+      json: async () => ({
+        user_id: "u1",
+        security_enabled: true,
+        account_enabled: true,
+        billing_enabled: true,
+        product_notice_enabled: true,
+        digest_enabled: false,
+        research_enabled: false,
+        marketing_enabled: false,
+        preferred_locale: "en",
+        updated_at: null,
+        consents: { digest: false, research: false, marketing: false },
+      }),
+    });
+
+    const prefs = await api.getMailPreferences();
+
+    expect(prefs.security_enabled).toBe(true);
+    expect(read).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/mail/preferences"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+
+    const update = mockFetch({
+      status: 200,
+      json: async () => ({
+        user_id: "u1",
+        security_enabled: true,
+        account_enabled: true,
+        billing_enabled: true,
+        product_notice_enabled: true,
+        digest_enabled: true,
+        research_enabled: false,
+        marketing_enabled: true,
+        preferred_locale: "sk",
+        updated_at: "2026-06-27T20:00:00Z",
+        consents: { digest: true, research: false, marketing: true },
+      }),
+    });
+
+    const saved = await api.updateMailPreferences({
+      digest_enabled: true,
+      marketing_enabled: true,
+      preferred_locale: "sk",
+    });
+
+    expect(saved.consents.marketing).toBe(true);
+    expect(update).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/mail/preferences"),
+      expect.objectContaining({ method: "PATCH", credentials: "include" }),
+    );
+    const init = update.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({
+      digest_enabled: true,
+      marketing_enabled: true,
+      preferred_locale: "sk",
+    });
+  });
+
+  it("withdraws optional mail consent and confirms public unsubscribe tokens", async () => {
+    const unsubscribe = mockFetch({
+      status: 200,
+      json: async () => ({
+        unsubscribed: true,
+        purpose: "marketing",
+        preferences: {
+          user_id: "u1",
+          security_enabled: true,
+          account_enabled: true,
+          billing_enabled: true,
+          product_notice_enabled: true,
+          digest_enabled: false,
+          research_enabled: false,
+          marketing_enabled: false,
+          preferred_locale: "en",
+          updated_at: "2026-06-27T20:00:00Z",
+          consents: { digest: false, research: false, marketing: false },
+        },
+      }),
+    });
+
+    const result = await api.unsubscribeMail("marketing");
+
+    expect(result.unsubscribed).toBe(true);
+    expect(unsubscribe).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/mail/unsubscribe"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+    const unsubscribeInit = unsubscribe.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(unsubscribeInit.body as string)).toEqual({ purpose: "marketing" });
+
+    const confirm = mockFetch({
+      status: 200,
+      json: async () => ({ unsubscribed: true, purpose: "digest" }),
+    });
+
+    const confirmed = await api.confirmPublicMailUnsubscribe("public-token-value");
+
+    expect(confirmed).toEqual({ unsubscribed: true, purpose: "digest" });
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/mail/unsubscribe/confirm"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    const confirmInit = confirm.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(confirmInit.body as string)).toEqual({ token: "public-token-value" });
+  });
+});
+
 describe("authorised requests", () => {
   it("sends the session cookies (credentials: include), never a bearer header", async () => {
     const fn = mockFetch({ status: 200, json: async () => ({ protocols: [], total: 0 }) });

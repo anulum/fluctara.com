@@ -66,6 +66,40 @@ export interface PasswordResetRequestResponse {
 export interface PasswordResetConfirmResponse {
   password_reset: true;
 }
+export type OptionalMailPurpose = "digest" | "research" | "marketing";
+export interface OptionalMailConsents {
+  digest: boolean;
+  research: boolean;
+  marketing: boolean;
+}
+export interface MailPreferences {
+  user_id: string;
+  security_enabled: boolean;
+  account_enabled: boolean;
+  billing_enabled: boolean;
+  product_notice_enabled: boolean;
+  digest_enabled: boolean;
+  research_enabled: boolean;
+  marketing_enabled: boolean;
+  preferred_locale: string;
+  updated_at: string | null;
+  consents: OptionalMailConsents;
+}
+export interface MailPreferencesPatch {
+  digest_enabled?: boolean;
+  research_enabled?: boolean;
+  marketing_enabled?: boolean;
+  preferred_locale?: string;
+}
+export interface MailUnsubscribeResponse {
+  unsubscribed: true;
+  purpose: OptionalMailPurpose;
+  preferences: MailPreferences;
+}
+export interface PublicMailUnsubscribeResponse {
+  unsubscribed: true;
+  purpose: OptionalMailPurpose;
+}
 /** Login returns this instead of a session when the account has TOTP enabled. */
 export interface MFARequired {
   mfa_required: true;
@@ -813,6 +847,28 @@ export const api = {
     request<PasswordResetConfirmResponse>("/api/v1/auth/password-reset/confirm", {
       method: "POST",
       body: JSON.stringify({ email, token, password }),
+    }),
+
+  getMailPreferences: () => request<MailPreferences>("/api/v1/mail/preferences", {}, true),
+
+  updateMailPreferences: (patch: MailPreferencesPatch) =>
+    request<MailPreferences>(
+      "/api/v1/mail/preferences",
+      { method: "PATCH", body: JSON.stringify(patch) },
+      true,
+    ),
+
+  unsubscribeMail: (purpose: OptionalMailPurpose) =>
+    request<MailUnsubscribeResponse>(
+      "/api/v1/mail/unsubscribe",
+      { method: "POST", body: JSON.stringify({ purpose }) },
+      true,
+    ),
+
+  confirmPublicMailUnsubscribe: (token: string) =>
+    request<PublicMailUnsubscribeResponse>("/api/v1/mail/unsubscribe/confirm", {
+      method: "POST",
+      body: JSON.stringify({ token }),
     }),
 
   /** The current user from the session cookie (used to rehydrate on load). */
