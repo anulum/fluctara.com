@@ -102,6 +102,30 @@ describe("api.login / register", () => {
       expect.objectContaining({ method: "POST" }),
     );
   });
+
+  it("requests and confirms password reset through the account recovery endpoints", async () => {
+    const requestReset = mockFetch({ status: 202, json: async () => ({ status: "reset_if_needed" }) });
+    const requested = await api.requestPasswordReset("r@b.c");
+    expect(requested.status).toBe("reset_if_needed");
+    expect(requestReset).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/password-reset/request"),
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    const confirmReset = mockFetch({ status: 200, json: async () => ({ password_reset: true }) });
+    const confirmed = await api.confirmPasswordReset("r@b.c", "reset-token-value", "newsecret1");
+    expect(confirmed.password_reset).toBe(true);
+    expect(confirmReset).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/password-reset/confirm"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    const init = confirmReset.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({
+      email: "r@b.c",
+      token: "reset-token-value",
+      password: "newsecret1",
+    });
+  });
 });
 
 describe("authorised requests", () => {

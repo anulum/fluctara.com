@@ -60,6 +60,12 @@ export interface RegistrationResponse {
   verification_required: true;
   user: User;
 }
+export interface PasswordResetRequestResponse {
+  status: "reset_if_needed";
+}
+export interface PasswordResetConfirmResponse {
+  password_reset: true;
+}
 /** Login returns this instead of a session when the account has TOTP enabled. */
 export interface MFARequired {
   mfa_required: true;
@@ -795,6 +801,18 @@ export const api = {
     request<{ status: "verification_if_needed" }>("/api/v1/auth/email/resend-verification", {
       method: "POST",
       body: JSON.stringify({ email }),
+    }),
+
+  requestPasswordReset: (email: string) =>
+    request<PasswordResetRequestResponse>("/api/v1/auth/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  confirmPasswordReset: (email: string, token: string, password: string) =>
+    request<PasswordResetConfirmResponse>("/api/v1/auth/password-reset/confirm", {
+      method: "POST",
+      body: JSON.stringify({ email, token, password }),
     }),
 
   /** The current user from the session cookie (used to rehydrate on load). */

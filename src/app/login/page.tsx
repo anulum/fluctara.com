@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
@@ -257,6 +258,13 @@ export default function LoginPage() {
                     minLength={8}
                     required
                   />
+                  {mode === "login" && (
+                    <div className="flex justify-end">
+                      <Link href="/reset-password" className="text-sm text-accent hover:underline">
+                        Forgot password?
+                      </Link>
+                    </div>
+                  )}
                 </>
               )}
 
