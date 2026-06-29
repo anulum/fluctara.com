@@ -38,9 +38,19 @@ Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for e
 
 ## Deployment
 
-The preview deploy is a static export served from Hetzner:
+`app.fluctara.com` is a static export served from Hetzner. **Always deploy with
+the script** — it builds with the production API base and refuses to ship a
+build that is missing any route the backend links to from email (verify-email,
+reset-password, unsubscribe, mail/preferences), then backs up, rsyncs, and
+verifies the live routes. This is what prevents the frontend from drifting
+behind the backend (which on 2026-06-29 broke real email verification):
 
 ```bash
-NEXT_PUBLIC_API_BASE=https://fluctara.46.62.242.10.nip.io npm run build
-rsync -az --delete out/ -e "ssh -i ~/.ssh/id_ed25519_hetzner" root@46.62.242.10:/opt/fluctara-next/
+./deploy.sh
 ```
+
+Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
+`FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_SSH_KEY`.
+
+After adding or renaming any page the backend emails link to, update
+`REQUIRED_ROUTES` in `deploy.sh` and redeploy.
