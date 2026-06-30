@@ -821,6 +821,51 @@ describe("api theta-gamma", () => {
   });
 });
 
+describe("cosmic catalogue", () => {
+  it("requests the unfiltered catalogue with no query string", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ count: 0, bodies: [], disclaimer: "x" }) });
+    await api.cosmicBodies();
+    const url = String(fn.mock.calls[0][0]);
+    expect(url).toContain("/api/v1/cosmic/catalogue/bodies");
+    expect(url).not.toContain("?");
+  });
+
+  it("encodes body type and scale filters into the query string", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ count: 0, bodies: [], disclaimer: "x" }) });
+    await api.cosmicBodies("galaxy", "local_group");
+    const url = String(fn.mock.calls[0][0]);
+    expect(url).toContain("body_type=galaxy");
+    expect(url).toContain("scale=local_group");
+  });
+
+  it("fetches a single body by key, URL-encoded", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ key: "sirius", name: "Sirius" }) });
+    await api.cosmicBody("sirius");
+    expect(String(fn.mock.calls[0][0])).toContain("/api/v1/cosmic/catalogue/body/sirius");
+  });
+
+  it("reads the zodiac, metronome, statistics and galactic position", async () => {
+    const zodiac = mockFetch({ status: 200, json: async () => ({ positions: {}, disclaimer: "x" }) });
+    await api.cosmicZodiac();
+    expect(String(zodiac.mock.calls[0][0])).toContain("/api/v1/cosmic/catalogue/zodiac");
+
+    const metronome = mockFetch({ status: 200, json: async () => ({ frequencies: [30.23] }) });
+    const m = await api.cosmicMetronome();
+    expect(String(metronome.mock.calls[0][0])).toContain("/api/v1/cosmic/catalogue/metronome");
+    expect(m.frequencies).toEqual([30.23]);
+
+    const stats = mockFetch({ status: 200, json: async () => ({ total_bodies: 44 }) });
+    const s = await api.cosmicStatistics();
+    expect(String(stats.mock.calls[0][0])).toContain("/api/v1/cosmic/catalogue/statistics");
+    expect(s.total_bodies).toBe(44);
+
+    const galactic = mockFetch({ status: 200, json: async () => ({ spiral_arm: "Orion" }) });
+    const g = await api.cosmicGalacticPosition();
+    expect(String(galactic.mock.calls[0][0])).toContain("/api/v1/cosmic/catalogue/galactic-position");
+    expect(g.spiral_arm).toBe("Orion");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

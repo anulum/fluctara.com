@@ -718,6 +718,67 @@ export function isScpnSec(x: ScpnSec | { error: string }): x is ScpnSec {
   return typeof (x as ScpnSec).coherence_score === "number";
 }
 
+/** Equatorial (RA/dec) coordinates of a catalogued cosmic body. */
+export interface CosmicEquatorial {
+  ra_hours: number;
+  ra_degrees: number;
+  dec_degrees: number;
+}
+
+/**
+ * One body from the extended cosmic catalogue. The ecliptic longitude, zodiac
+ * sign and degree-in-sign are computed by the backend from the J2000 equatorial
+ * coordinates (the Rust-accelerated transform), not tabulated constants.
+ */
+export interface CosmicBody {
+  key: string;
+  name: string;
+  type: string;
+  scale: string;
+  equatorial: CosmicEquatorial;
+  ecliptic_longitude: number;
+  ecliptic_latitude: number;
+  zodiac_sign: string;
+  degree_in_sign: number;
+  distance_ly: number | null;
+  magnitude: number | null;
+  frequency_hz: number | null;
+  description: string;
+  properties: Record<string, unknown>;
+}
+
+/** One body as it appears binned under a zodiac sign. */
+export interface ZodiacBody {
+  key: string;
+  name: string;
+  type: string;
+  degree: number;
+  magnitude: number | null;
+}
+
+/** Catalogue counts by body type and structural scale. */
+export interface CosmicStatistics {
+  total_bodies: number;
+  by_type: Record<string, number>;
+  by_scale: Record<string, number>;
+  pulsars: number;
+  frequency_mappings: number;
+  royal_stars: number;
+}
+
+/** The Sun's approximate position within the galaxy. */
+export interface GalacticPosition {
+  distance_from_center_ly: number;
+  galactic_longitude: number;
+  galactic_latitude: number;
+  spiral_arm: string;
+  local_environment: string;
+  velocity_around_center_kms: number;
+  orbital_period_my: number;
+  position_in_supercluster: string;
+  movement_toward: string;
+}
+
 /** Resolve a backend-relative stream URL to an absolute one for `<audio src>`. */
 export function streamSrc(url: string): string {
   if (/^https?:\/\//.test(url)) return url;
@@ -1432,6 +1493,58 @@ export const api = {
   scpnLayers: () =>
     request<{ layers: ScpnLayer[]; count: number }>(
       "/api/v1/scpn/layers/frequency-band",
+      {},
+      true,
+    ),
+
+  /**
+   * The extended cosmic catalogue, optionally filtered by body type and/or
+   * scale. Ecliptic positions are computed from each body's J2000 coordinates.
+   */
+  cosmicBodies: (bodyType?: string, scale?: string) => {
+    const params = new URLSearchParams();
+    if (bodyType) params.set("body_type", bodyType);
+    if (scale) params.set("scale", scale);
+    const query = params.toString();
+    return request<{ count: number; bodies: CosmicBody[]; disclaimer: string }>(
+      `/api/v1/cosmic/catalogue/bodies${query ? `?${query}` : ""}`,
+      {},
+      true,
+    );
+  },
+
+  /** A single catalogue body by key, with its computed ecliptic position. */
+  cosmicBody: (key: string) =>
+    request<CosmicBody>(
+      `/api/v1/cosmic/catalogue/body/${encodeURIComponent(key)}`,
+      {},
+      true,
+    ),
+
+  /** Catalogue bodies binned by zodiac sign from their computed longitudes. */
+  cosmicZodiac: () =>
+    request<{ positions: Record<string, ZodiacBody[]>; disclaimer: string }>(
+      "/api/v1/cosmic/catalogue/zodiac",
+      {},
+      true,
+    ),
+
+  /** Pulsar rotation frequencies and harmonics inside the 0.5–100 Hz band. */
+  cosmicMetronome: () =>
+    request<{ frequencies: number[] }>(
+      "/api/v1/cosmic/catalogue/metronome",
+      {},
+      true,
+    ),
+
+  /** Catalogue counts by body type and structural scale. */
+  cosmicStatistics: () =>
+    request<CosmicStatistics>("/api/v1/cosmic/catalogue/statistics", {}, true),
+
+  /** The Sun's approximate position within the galaxy. */
+  cosmicGalacticPosition: () =>
+    request<GalacticPosition>(
+      "/api/v1/cosmic/catalogue/galactic-position",
       {},
       true,
     ),

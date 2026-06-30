@@ -31,6 +31,7 @@ const NAV = [
   { href: "/generator", key: "generate" },
   { href: "/gamma", key: "gamma" },
   { href: "/spaceweather", key: "space" },
+  { href: "/cosmos", key: "cosmos" },
   { href: "/language", key: "language" },
   { href: "/security", key: "security" },
   { href: "/mail/preferences", key: "mail" },

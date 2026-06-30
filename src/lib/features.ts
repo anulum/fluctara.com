@@ -55,7 +55,7 @@ export const FEATURES: Feature[] = [
   { key: "analytics", label: "Analytics", category: "Insight", status: "live", href: "/analytics", description: "Real practice metrics, trends, goals and insights from your recorded sessions." },
   { key: "history", label: "Session history", category: "Insight", status: "live", href: "/sessions-history", description: "Your past sessions with an EVS replay of any captured telemetry." },
   { key: "scpn", label: "SCPN physics core", category: "Insight", status: "live", href: "/scpn", description: "Drive the live UPDE engine — sixteen coupled layers, the coherence order parameter and SEC." },
-  { key: "cosmic", label: "Cosmic timing", category: "Insight", status: "coming_soon", description: "Celestial-geometry and chronotype timing for sessions.", blockedOn: "ephemeris computation" },
+  { key: "cosmic", label: "Cosmic map", category: "Insight", status: "live", href: "/cosmos", description: "The extended celestial catalogue with each body's computed ecliptic placement, the Sun's galactic position and the pulsar cosmic-metronome frequencies." },
 
   // ── Devices — biosignal sources ───────────────────────────────────────
   { key: "devices", label: "Devices", category: "Devices", status: "live", href: "/devices", description: "Connect EEG / HR devices or a synthetic source." },
