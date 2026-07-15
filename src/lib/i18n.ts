@@ -21,6 +21,8 @@ type Messages = {
     loading: string;
     scrollNavLeft: string;
     scrollNavRight: string;
+    themeLight: string;
+    themeDark: string;
     nav: Record<string, string>;
   };
   language: {
@@ -52,6 +54,8 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       loading: "Loading...",
       scrollNavLeft: "Scroll navigation left",
       scrollNavRight: "Scroll navigation right",
+      themeLight: "Switch to light theme",
+      themeDark: "Switch to dark theme",
       nav: {
         setup: "Setup",
         discover: "Discover",
@@ -103,6 +107,8 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       loading: "Načítava sa...",
       scrollNavLeft: "Posunúť navigáciu doľava",
       scrollNavRight: "Posunúť navigáciu doprava",
+      themeLight: "Prepnúť na svetlý vzhľad",
+      themeDark: "Prepnúť na tmavý vzhľad",
       nav: {
         setup: "Nastavenie",
         discover: "Prehľad",

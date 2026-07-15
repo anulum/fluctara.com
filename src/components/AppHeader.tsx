@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { useMessages } from "@/lib/i18n";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV = [
   { href: "/onboarding", key: "setup" },
@@ -60,6 +61,7 @@ export function AppHeader() {
         </Link>
         <div className="flex min-w-0 items-center gap-3 text-sm text-muted">
           {user && <span className="min-w-0 truncate">{user.display_name}</span>}
+          <ThemeToggle />
           <button
             onClick={logout}
             className="shrink-0 hover:text-foreground transition-colors"

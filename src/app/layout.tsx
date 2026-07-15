@@ -37,15 +37,25 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0b1220",
-  colorScheme: "dark",
+  colorScheme: "dark light",
 };
+
+// Applies the persisted colour theme before first paint (no flash of the wrong
+// theme); the html element carries the data-theme attribute this sets, hence
+// suppressHydrationWarning there.
+const THEME_INIT = `try{var t=localStorage.getItem("fluctara-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}`;
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         <Providers>{children}</Providers>
       </body>
     </html>

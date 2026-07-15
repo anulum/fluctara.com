@@ -186,4 +186,16 @@ describe("AppHeader", () => {
     render(<AppHeader />);
     expect(screen.queryByText("Tester")).not.toBeInTheDocument();
   });
+
+  it("carries the colour-theme toggle next to the account actions", async () => {
+    const user = userEvent.setup();
+    render(<AppHeader />);
+    const toggle = screen.getByRole("button", { name: "Switch to light theme" });
+    await user.click(toggle);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(
+      screen.getByRole("button", { name: "Switch to dark theme" }),
+    ).toBeInTheDocument();
+    document.documentElement.removeAttribute("data-theme");
+  });
 });

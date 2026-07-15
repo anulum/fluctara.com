@@ -16,6 +16,22 @@
   --muted: #8a94ad;
   --accent: #5b8cff;
   --accent-2: #9d7bff;
+  color-scheme: dark;
+}
+
+/* Light theme — explicit opt-in via the header toggle (persisted in
+   localStorage, applied pre-paint by the layout init script). Accents darken
+   so white-on-accent buttons and accent text keep AA contrast. */
+[data-theme="light"] {
+  --background: #f6f8fc;
+  --surface: #ffffff;
+  --surface-2: #e9eef7;
+  --border: #d3dbea;
+  --foreground: #131a2c;
+  --muted: #5a647d;
+  --accent: #3056d8;
+  --accent-2: #6f3ee0;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -42,6 +58,14 @@ body {
   background-image: radial-gradient(
     1200px 600px at 70% -10%,
     rgba(91, 140, 255, 0.08),
+    transparent
+  );
+}
+
+[data-theme="light"] body {
+  background-image: radial-gradient(
+    1200px 600px at 70% -10%,
+    rgba(48, 86, 216, 0.06),
     transparent
   );
 }
