@@ -96,6 +96,10 @@ describe("TherapyPage", () => {
     expect(screen.getByText("PHQ-9")).toBeInTheDocument();
     expect(screen.getByText(/Patient Health Questionnaire-9/)).toBeInTheDocument();
     expect(screen.getByText("range 0–27")).toBeInTheDocument();
+    // Honest wording: the instruments are standardised (published
+    // psychometrics); the platform's tracking of them is not itself a
+    // clinically validated feature, so the header must not claim it is.
+    expect(screen.getByText("Standardised assessments")).toBeInTheDocument();
   });
 
   it("filters exercises by category", async () => {

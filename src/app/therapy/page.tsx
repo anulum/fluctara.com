@@ -5,8 +5,8 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Therapy: browse the guided CBT/DBT/ACT exercise library by
-// category, expand an exercise to see its steps, and reference the validated
-// clinical assessment measures the platform tracks.
+// category, expand an exercise to see its steps, and reference the
+// standardised clinical assessment measures the platform tracks.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -151,7 +151,7 @@ export default function TherapyPage() {
         {measures.length > 0 && (
           <section className="mt-8">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-              Validated assessments
+              Standardised assessments
             </h3>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {measures.map((m) => (

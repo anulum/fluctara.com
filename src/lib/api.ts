@@ -339,7 +339,7 @@ export interface TherapyExercise {
   evidence_level: string;
 }
 
-/** A validated clinical assessment measure. */
+/** A standardised clinical assessment measure (e.g. PHQ-9, GAD-7). */
 export interface AssessmentMeasure {
   id: string;
   name: string;
@@ -1174,7 +1174,7 @@ export const api = {
   therapyCategories: () =>
     request<{ categories: string[] }>("/api/v1/therapy/exercises/categories", {}, true),
 
-  /** The validated clinical assessment measures. */
+  /** The standardised clinical assessment measures. */
   therapyAssessments: () =>
     request<{ measures: AssessmentMeasure[] }>("/api/v1/therapy/assessments", {}, true),
 
