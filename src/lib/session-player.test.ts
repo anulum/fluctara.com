@@ -28,6 +28,11 @@ class FakeSource {
   start = vi.fn();
   stop = vi.fn();
 }
+class FakeContinuousSource {
+  connect = vi.fn();
+  disconnect = vi.fn();
+  stop = vi.fn();
+}
 class FakeAnalyser {
   fftSize = 2048;
   connect = vi.fn();
@@ -85,6 +90,7 @@ interface Harness {
   ctx: FakeContext;
   clock: { t: number };
   render: ReturnType<typeof vi.fn>;
+  noiseSource: ReturnType<typeof vi.fn>;
   deps: SessionPlayerDeps;
 }
 
@@ -92,6 +98,7 @@ function harness(extra: Partial<SessionPlayerDeps> = {}): Harness {
   const ctx = new FakeContext();
   const clock = { t: 0 };
   const render = vi.fn().mockResolvedValue(new Blob(["wav"]));
+  const noiseSource = vi.fn().mockResolvedValue(new FakeContinuousSource());
   const decode = vi.fn().mockResolvedValue({ duration: 1 } as AudioBuffer);
   const deps: SessionPlayerDeps = {
     contextFactory: () => ctx as unknown as AudioContext,
@@ -99,9 +106,10 @@ function harness(extra: Partial<SessionPlayerDeps> = {}): Harness {
     decode,
     now: () => clock.t,
     intervalMs: 100,
+    noiseSource,
     ...extra,
   };
-  return { ctx, clock, render, deps };
+  return { ctx, clock, render, noiseSource, deps };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -113,8 +121,8 @@ describe("createSessionPlayer", () => {
     const player = createSessionPlayer(twoScenePlan(), h.deps);
     await player.start();
     expect(player.isPlaying).toBe(true);
-    // scene 0 awaited + scene 1 pre-warmed → one render per scene.
-    expect(h.render).toHaveBeenCalledTimes(2);
+    // Only periodic scene 0 renders; noise uses bounded procedural state.
+    expect(h.render).toHaveBeenCalledTimes(1);
     // master + scene-0 gain; one looping source started with a fade-in curve.
     expect(h.ctx.sources).toHaveLength(1);
     expect(h.ctx.sources[0].loop).toBe(true);
@@ -127,19 +135,38 @@ describe("createSessionPlayer", () => {
     const h = harness();
     const player = createSessionPlayer(twoScenePlan(), h.deps);
     await player.start();
-    const beforeSources = h.ctx.sources.length;
-
     h.clock.t = 1000; // into scene B
     h.ctx.currentTime = 1;
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(h.ctx.sources.length).toBe(beforeSources + 1); // a second source joined
-    expect(h.render).toHaveBeenCalledTimes(2); // buffer B came from the pre-warm cache
+    expect(h.ctx.sources).toHaveLength(1); // no finite buffer was created for noise
+    expect(h.noiseSource).toHaveBeenCalledTimes(1);
+    expect(h.render).toHaveBeenCalledTimes(1);
     const incoming = h.ctx.gains.at(-1)!;
     const outgoing = h.ctx.gains.at(-2)!;
     expect(incoming.gain.setValueCurveAtTime).toHaveBeenCalled(); // fade-in
     expect(outgoing.gain.cancelScheduledValues).toHaveBeenCalled(); // fade-out re-armed
     expect(player.getPosition()?.sceneIndex).toBe(1);
+  });
+
+  it("uses deterministic non-repeating seeds when a plan revisits a noise scene", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(true), h.deps);
+    await player.start();
+
+    for (const elapsed of [1_000, 2_000, 3_000]) {
+      h.clock.t = elapsed;
+      h.ctx.currentTime = elapsed / 1_000;
+      await vi.advanceTimersByTimeAsync(100);
+    }
+
+    expect(h.noiseSource).toHaveBeenCalledTimes(2);
+    const firstSeed = h.noiseSource.mock.calls[0][2];
+    const secondSeed = h.noiseSource.mock.calls[1][2];
+    expect(firstSeed).not.toBe(secondSeed);
+    expect(firstSeed).toBe(1_013_904_268);
+    expect(secondSeed).toBe(1_013_904_269);
+    player.dispose();
   });
 
   it("ends a non-looping plan once past its total duration", async () => {
@@ -242,18 +269,16 @@ describe("createSessionPlayer", () => {
 
   it("aborts an in-flight crossfade when playback stops mid-fetch", async () => {
     const ctx = new FakeContext();
-    const resolvers: Array<(b: AudioBuffer) => void> = [];
-    const decode = vi.fn(() => {
-      if (decode.mock.calls.length === 1) {
-        return Promise.resolve({ duration: 1 } as AudioBuffer); // scene 0
-      }
-      return new Promise<AudioBuffer>((res) => resolvers.push(res));
-    });
+    let resolveNoise!: (source: FakeContinuousSource) => void;
+    const noiseSource = vi.fn(
+      () => new Promise<FakeContinuousSource>((resolve) => (resolveNoise = resolve)),
+    );
     const clock = { t: 0 };
     const player = createSessionPlayer(twoScenePlan(), {
       contextFactory: () => ctx as unknown as AudioContext,
       render: vi.fn().mockResolvedValue(new Blob(["wav"])),
-      decode,
+      decode: vi.fn().mockResolvedValue({ duration: 1 } as AudioBuffer),
+      noiseSource,
       now: () => clock.t,
       intervalMs: 100,
     });
@@ -261,13 +286,16 @@ describe("createSessionPlayer", () => {
     const sourcesAtStart = ctx.sources.length;
     clock.t = 1000;
     ctx.currentTime = 1;
-    await vi.advanceTimersByTimeAsync(100); // pump → crossfade awaits the buffer
-    player.stop(); // user stops before the chunk decodes
-    resolvers.forEach((r) => r({ duration: 1 } as AudioBuffer));
+    vi.advanceTimersByTime(100); // pump → crossfade awaits the worklet source
+    await Promise.resolve();
+    player.stop(); // user stops before the worklet source resolves
+    const incoming = new FakeContinuousSource();
+    resolveNoise(incoming);
     await Promise.resolve();
     await Promise.resolve();
     expect(player.isPlaying).toBe(false);
     expect(ctx.sources.length).toBe(sourcesAtStart); // no incoming source attached
+    expect(incoming.stop).toHaveBeenCalled();
   });
 
   it("falls back to default decode / clock / interval / quality", async () => {

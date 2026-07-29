@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Continuous browser environmental-noise source.
+
+import type { SceneBody } from "./session-plans";
+
+export interface StoppableAudioSource {
+  connect(destination: AudioNode): AudioNode;
+  disconnect(): void;
+  stop(): void;
+}
+
+const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
+
+async function loadModule(context: AudioContext): Promise<void> {
+  if (!context.audioWorklet) throw new Error("AudioWorklet is required for continuous noise");
+  let load = moduleLoads.get(context);
+  if (!load) {
+    load = context.audioWorklet.addModule("/noise-worklet.js");
+    moduleLoads.set(context, load);
+  }
+  await load;
+}
+
+/** Create bounded procedural noise; no finite AudioBuffer is allocated or looped. */
+export async function createNoiseStreamSource(
+  context: AudioContext,
+  body: Extract<SceneBody, { type: "noise" }>,
+  seed = 42,
+): Promise<StoppableAudioSource> {
+  await loadModule(context);
+  const node = new AudioWorkletNode(context, "fluctara-noise-stream-v1", {
+    numberOfInputs: 0,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+    processorOptions: { color: body.color, amplitude: body.amplitude, seed },
+  });
+  return {
+    connect(destination) {
+      return node.connect(destination);
+    },
+    disconnect() {
+      node.disconnect();
+    },
+    stop() {
+      node.port.postMessage({ type: "stop" });
+      node.disconnect();
+    },
+  };
+}

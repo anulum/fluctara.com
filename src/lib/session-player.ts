@@ -15,6 +15,7 @@
 // engine is unit-testable without Web Audio.
 
 import { fadeCurveTable } from "./crossfade";
+import { createNoiseStreamSource, type StoppableAudioSource } from "./noise-stream";
 import {
   DEFAULT_RENDER_QUALITY,
   renderScene,
@@ -45,6 +46,8 @@ export interface SessionPlayerDeps {
   intervalMs?: number;
   /** Render quality for scene chunks. */
   quality?: RenderQuality;
+  /** Create continuous procedural noise (default AudioWorklet source). */
+  noiseSource?: typeof createNoiseStreamSource;
   /** Called every tick with the current timeline position. */
   onPosition?: (position: PlanPosition) => void;
   /** Called once when a non-looping plan reaches its end. */
@@ -64,7 +67,7 @@ export interface SessionPlayer {
 
 interface ActiveScene {
   index: number;
-  source: AudioBufferSourceNode;
+  source: StoppableAudioSource;
   gain: GainNode;
 }
 
@@ -101,12 +104,14 @@ export function createSessionPlayer(
       blob.arrayBuffer().then((bytes) => ctx.decodeAudioData(bytes)));
   const makeContext = deps.contextFactory ?? defaultContextFactory;
   const quality = deps.quality ?? DEFAULT_RENDER_QUALITY;
+  const makeNoiseSource = deps.noiseSource ?? createNoiseStreamSource;
   const total = totalPlanDurationMs(plan);
 
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
   let buffers: (AudioBuffer | null)[] = plan.scenes.map(() => null);
+  const noiseOccurrences = plan.scenes.map(() => 0);
   let active: ActiveScene | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let startTime = 0;
@@ -119,6 +124,9 @@ export function createSessionPlayer(
   }
 
   async function ensureBuffer(i: number): Promise<AudioBuffer> {
+    if (plan.scenes[i].body.type === "noise") {
+      throw new Error("noise scenes use continuous procedural state, not finite buffers");
+    }
     const cached = buffers[i];
     if (cached) return cached;
     const blob = await render(plan.scenes[i].body, quality);
@@ -127,7 +135,7 @@ export function createSessionPlayer(
     return buf;
   }
 
-  function attachSource(buf: AudioBuffer, time: number): ActiveScene["source"] {
+  function attachBufferSource(buf: AudioBuffer, time: number): StoppableAudioSource {
     const source = ctx!.createBufferSource();
     source.buffer = buf;
     source.loop = true;
@@ -135,7 +143,17 @@ export function createSessionPlayer(
     return source;
   }
 
-  function playInitialScene(buf: AudioBuffer): void {
+  async function createSource(index: number, time: number): Promise<StoppableAudioSource> {
+    const body = plan.scenes[index].body;
+    if (body.type === "noise") {
+      const occurrence = noiseOccurrences[index]++;
+      const seed = (42 + Math.imul(index + 1, 0x9e3779b1) + occurrence) >>> 0;
+      return makeNoiseSource(ctx!, body, seed);
+    }
+    return attachBufferSource(await ensureBuffer(index), time);
+  }
+
+  async function playInitialScene(): Promise<void> {
     const t = ctx!.currentTime;
     const gain = ctx!.createGain();
     const fadeS = Math.max(MIN_FADE_S, plan.scenes[0].transitionInMs / 1000);
@@ -145,15 +163,19 @@ export function createSessionPlayer(
       t,
       fadeS,
     );
-    const source = attachSource(buf, t);
+    const source = await createSource(0, t);
     source.connect(gain);
     gain.connect(master!);
     active = { index: 0, source, gain };
   }
 
   async function crossfadeTo(index: number): Promise<void> {
-    const buf = await ensureBuffer(index);
-    if (!ctx || !master || !active || !playing) return;
+    if (!ctx) return;
+    const source = await createSource(index, ctx.currentTime);
+    if (!ctx || !master || !active || !playing) {
+      source.stop();
+      return;
+    }
     const previous = active;
     const sceneNode = plan.scenes[index];
     const fadeS = Math.max(MIN_FADE_S, sceneNode.transitionInMs / 1000);
@@ -174,7 +196,6 @@ export function createSessionPlayer(
       t,
       fadeS,
     );
-    const source = attachSource(buf, t);
     source.connect(gain);
     gain.connect(master);
     active = { index, source, gain };
@@ -244,6 +265,7 @@ export function createSessionPlayer(
   async function start(): Promise<void> {
     if (playing) return;
     ctx = makeContext();
+    noiseOccurrences.fill(0);
     if (ctx.state === "suspended") await ctx.resume();
     master = ctx.createGain();
     master.gain.value = volume;
@@ -252,16 +274,22 @@ export function createSessionPlayer(
     master.connect(analyser);
     analyser.connect(ctx.destination);
 
-    const first = await ensureBuffer(0);
     // Warm the remaining scenes so the boundary crossfade never stalls.
     for (let i = 1; i < plan.scenes.length; i++) {
+      if (plan.scenes[i].body.type === "noise") continue;
       void ensureBuffer(i).catch(() => {
         /* retried at the boundary */
       });
     }
     playing = true;
     startTime = now();
-    playInitialScene(first);
+    try {
+      await playInitialScene();
+    } catch (error) {
+      playing = false;
+      teardownGraph();
+      throw error;
+    }
     timer = setInterval(pump, intervalMs);
   }
 

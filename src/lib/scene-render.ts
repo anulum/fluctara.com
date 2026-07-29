@@ -12,14 +12,16 @@
 // chosen so every periodic component (carrier, beat, pulse) completes a whole
 // number of cycles within it, so the loop point has no discontinuity — a steady
 // tone is perceptually identical to a full-length render at a fraction of the
-// memory. Noise has no period, so it loops a fixed comfortable window.
+// memory. Noise has no period: this module keeps a five-second one-shot preview
+// for Studio/API compatibility, while session playback uses the continuous
+// procedural AudioWorklet source in noise-stream.ts and never loops this tile.
 
 import { generateAudio } from "./generators";
 import type { SceneBody } from "./session-plans";
 
 /** Beat width used to voice a solfeggio scene as a near-pure binaural tone. */
 export const SOLFEGGIO_BEAT_HZ = 0.1;
-/** Loop window (seconds) for an aperiodic noise scene. */
+/** Standalone preview window (seconds); not used as a session playback loop. */
 export const NOISE_LOOP_S = 5;
 /** Upper bound on the loop-chunk length the search will return. */
 export const MAX_LOOP_S = 10;
