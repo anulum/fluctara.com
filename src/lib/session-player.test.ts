@@ -13,6 +13,8 @@ class FakeParam {
   value = 0;
   setValueAtTime = vi.fn();
   setValueCurveAtTime = vi.fn();
+  cancelScheduledValues = vi.fn();
+  linearRampToValueAtTime = vi.fn();
 }
 class FakeGain {
   gain = new FakeParam();
@@ -97,7 +99,9 @@ interface Harness {
   ctx: FakeContext;
   render: ReturnType<typeof vi.fn>;
   noiseSource: ReturnType<typeof vi.fn>;
+  tonalSource: ReturnType<typeof vi.fn>;
   continuous: FakeContinuousSource[];
+  tonal: FakeContinuousSource[];
   deps: SessionPlayerDeps;
 }
 
@@ -105,9 +109,15 @@ function harness(extra: Partial<SessionPlayerDeps> = {}): Harness {
   const ctx = new FakeContext();
   const render = vi.fn().mockResolvedValue(new Blob(["wav"]));
   const continuous: FakeContinuousSource[] = [];
+  const tonal: FakeContinuousSource[] = [];
   const noiseSource = vi.fn(async () => {
     const source = new FakeContinuousSource();
     continuous.push(source);
+    return source;
+  });
+  const tonalSource = vi.fn(async () => {
+    const source = new FakeContinuousSource();
+    tonal.push(source);
     return source;
   });
   const deps: SessionPlayerDeps = {
@@ -117,9 +127,11 @@ function harness(extra: Partial<SessionPlayerDeps> = {}): Harness {
     intervalMs: 100,
     noiseSource,
     prepareNoise: vi.fn().mockResolvedValue(undefined),
+    tonalSource,
+    prepareTonal: vi.fn().mockResolvedValue(undefined),
     ...extra,
   };
-  return { ctx, render, noiseSource, continuous, deps };
+  return { ctx, render, noiseSource, tonalSource, continuous, tonal, deps };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -135,12 +147,15 @@ describe("createSessionPlayer", () => {
     await player.start();
 
     expect(player.isPlaying).toBe(true);
-    expect(h.render).toHaveBeenCalledTimes(1);
+    expect(h.render).not.toHaveBeenCalled();
     expect(h.noiseSource).toHaveBeenCalledTimes(1);
-    expect(h.ctx.sources[0].start).toHaveBeenCalledWith(0.05);
-    expect(h.ctx.sources[0].start.mock.invocationCallOrder[0]).toBeLessThan(
-      h.ctx.sources[0].stop.mock.invocationCallOrder[0],
-    );
+    expect(h.tonalSource).toHaveBeenCalledTimes(1);
+    expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
+    expect(h.tonalSource.mock.calls[0][2]).toEqual({
+      leftRad: 0,
+      rightRad: 0,
+      pulseRad: 0,
+    });
     expect(h.continuous[0].start).toHaveBeenCalledWith(1.05);
     expect(h.ctx.gains[2].gain.setValueCurveAtTime).toHaveBeenCalledWith(
       expect.any(Float32Array),
@@ -179,7 +194,7 @@ describe("createSessionPlayer", () => {
     expect(h.noiseSource).toHaveBeenCalledTimes(2);
     expect(h.noiseSource.mock.calls[0][2]).toBe(1_013_904_268);
     expect(h.noiseSource.mock.calls[1][2]).toBe(1_013_904_269);
-    expect(h.ctx.sources[1].start).toHaveBeenCalledWith(2.05);
+    expect(h.tonal[1].start).toHaveBeenCalledWith(2.05);
   });
 
   it("ends a finite plan from audio-clock elapsed time", async () => {
@@ -223,9 +238,11 @@ describe("createSessionPlayer", () => {
     const player = createSessionPlayer(twoScenePlan(), h.deps);
     await player.start();
     player.stop();
-    expect(h.ctx.sources[0].stop).toHaveBeenCalled();
-    expect(h.continuous[0].stop).toHaveBeenCalled();
     expect(player.getPosition()).toBeNull();
+    expect(h.ctx.gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 0.012);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(h.tonal[0].stop).toHaveBeenCalled();
+    expect(h.continuous[0].stop).toHaveBeenCalled();
   });
 
   it("invalidates a start stopped while asset preparation is in flight", async () => {
@@ -256,9 +273,45 @@ describe("createSessionPlayer", () => {
     await player.start();
     player.setVolume(2);
     expect(player.volume).toBe(1);
+    expect(h.ctx.gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 0.02);
     player.setVolume(NaN);
     expect(player.volume).toBe(0);
+    expect(h.ctx.gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 0.02);
     expect(player.getWaveform()?.[0]).toBeCloseTo(0.5);
+  });
+
+  it("passes sample-frame-derived independent phase into the next tonal scene", async () => {
+    const h = harness();
+    const phasePlan: SessionPlan = {
+      ...twoScenePlan(),
+      scenes: [
+        scene("one", "One", { type: "binaural", carrierHz: 201.25, beatHz: 9.5, amplitude: 0.5 }, { durationMs: 1, transitionInMs: 0 }),
+        scene("two", "Two", { type: "binaural", carrierHz: 223.5, beatHz: 7.25, amplitude: 0.45 }, { durationMs: 1, transitionInMs: 0 }),
+      ],
+    };
+    const player = createSessionPlayer(phasePlan, h.deps);
+    await player.start();
+    const inherited = h.tonalSource.mock.calls[1][2];
+    expect(inherited.leftRad).toBeCloseTo((2 * Math.PI * 201.25 * 48) / 48_000);
+    expect(inherited.rightRad).toBeCloseTo((2 * Math.PI * 210.75 * 48) / 48_000);
+    expect(inherited.leftRad).not.toBe(inherited.rightRad);
+  });
+
+  it("converts an authored hold step into the minimum linear safety ramp", async () => {
+    const h = harness();
+    const holdPlan = twoScenePlan();
+    holdPlan.scenes[0].transitionCurve = "hold";
+    holdPlan.scenes[0].transitionInMs = 0;
+    const player = createSessionPlayer(holdPlan, h.deps);
+    await player.start();
+    const curve = h.ctx.gains[1].gain.setValueCurveAtTime.mock.calls[0][0] as Float32Array;
+    expect(curve[0]).toBe(0);
+    expect(curve[1]).toBeGreaterThan(0);
+    expect(h.ctx.gains[1].gain.setValueCurveAtTime).toHaveBeenCalledWith(
+      curve,
+      0.05,
+      0.02,
+    );
   });
 
   it("resumes a suspended context during start and closes it on dispose", async () => {
@@ -279,19 +332,16 @@ describe("createSessionPlayer", () => {
     expect(player.getWaveform()).toBeNull();
     await player.start();
     await player.start();
-    expect(h.render).toHaveBeenCalledTimes(1);
+    expect(h.tonalSource).toHaveBeenCalledTimes(1);
   });
 
-  it("uses the default decode path", async () => {
+  it("does not render or decode finite tonal loop tiles", async () => {
     const h = harness();
-    const decodeAudioData = vi.fn().mockResolvedValue({ duration: 1 } as AudioBuffer);
-    (h.ctx as unknown as { decodeAudioData: typeof decodeAudioData }).decodeAudioData = decodeAudioData;
-    const player = createSessionPlayer(twoScenePlan(), {
-      ...h.deps,
-      decode: undefined,
-    });
+    const decode = vi.fn();
+    const player = createSessionPlayer(twoScenePlan(), { ...h.deps, decode });
     await player.start();
-    expect(decodeAudioData).toHaveBeenCalledTimes(1);
+    expect(h.render).not.toHaveBeenCalled();
+    expect(decode).not.toHaveBeenCalled();
   });
 
   it("fails closed when Web Audio is unavailable or the plan is empty", async () => {

@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Continuous browser tonal source with explicit initial phase.
+
+import type { StoppableAudioSource } from "./noise-stream";
+import type { OscillatorPhase, TonalSceneBody } from "./tonal-phase";
+import { ratesForBody } from "./tonal-phase";
+
+const ISOCHRONIC_EDGE_SAMPLES = 220;
+const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
+
+interface TonalProcessorConfig {
+  kind: "stereo-sine" | "isochronic";
+  leftHz: number;
+  rightHz: number;
+  pulseHz: number;
+  amplitude: number;
+  dutyCycle: number;
+  edgeSamples: number;
+}
+
+async function loadModule(context: AudioContext): Promise<void> {
+  if (!context.audioWorklet) {
+    throw new Error("AudioWorklet is required for continuous tonal audio");
+  }
+  let load = moduleLoads.get(context);
+  if (!load) {
+    load = context.audioWorklet.addModule("/tonal-worklet.js");
+    moduleLoads.set(context, load);
+  }
+  await load;
+}
+
+export async function prepareTonalStream(context: AudioContext): Promise<void> {
+  await loadModule(context);
+}
+
+function processorConfig(body: TonalSceneBody): TonalProcessorConfig {
+  const rates = ratesForBody(body);
+  return {
+    kind: body.type === "isochronic" ? "isochronic" : "stereo-sine",
+    ...rates,
+    amplitude: body.amplitude,
+    dutyCycle: body.type === "isochronic" ? body.dutyCycle : 1,
+    edgeSamples: body.type === "isochronic" ? ISOCHRONIC_EDGE_SAMPLES : 0,
+  };
+}
+
+/** Create a bounded tonal voice; phase starts only when the sample frame is armed. */
+export async function createTonalStreamSource(
+  context: AudioContext,
+  body: TonalSceneBody,
+  initialPhase: OscillatorPhase,
+): Promise<StoppableAudioSource> {
+  await loadModule(context);
+  let destination: AudioNode | null = null;
+  let node: AudioWorkletNode | null = null;
+  let stopped = false;
+  return {
+    connect(nextDestination) {
+      destination = nextDestination;
+      return nextDestination;
+    },
+    disconnect() {
+      node?.disconnect();
+      destination = null;
+    },
+    start(when) {
+      if (stopped || node) return;
+      if (!destination) throw new Error("tonal source must be connected before start");
+      node = new AudioWorkletNode(context, "fluctara-tonal-stream-v1", {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions: {
+          config: processorConfig(body),
+          initialPhase,
+          startFrame: Math.max(0, Math.round(when * context.sampleRate)),
+        },
+      });
+      node.connect(destination);
+    },
+    stop() {
+      stopped = true;
+      node?.port.postMessage({ type: "stop" });
+      node?.disconnect();
+    },
+  };
+}

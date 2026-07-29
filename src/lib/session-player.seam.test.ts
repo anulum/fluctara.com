@@ -14,6 +14,8 @@ class Param {
   value = 0;
   setValueAtTime = vi.fn();
   setValueCurveAtTime = vi.fn();
+  cancelScheduledValues = vi.fn();
+  linearRampToValueAtTime = vi.fn();
 }
 class Gain {
   gain = new Param();
@@ -36,6 +38,7 @@ class Analyser {
 }
 class Context {
   currentTime = 0;
+  sampleRate = 48_000;
   state: AudioContextState = "running";
   destination = {};
   gains: Gain[] = [];
@@ -76,17 +79,21 @@ function plan(): SessionPlan {
 describe("audio-clock scheduler seam", () => {
   it("arms the production-path boundary before any main-thread tick", async () => {
     const context = new Context();
+    const allTonalSources = [new Source(), new Source()];
+    const tonalSources = [...allTonalSources];
+    const tonalSource = vi.fn(async () => tonalSources.shift()!);
     const player = createSessionPlayer(plan(), {
       contextFactory: () => context as unknown as AudioContext,
-      render: vi.fn().mockResolvedValue(new Blob(["wav"])),
-      decode: vi.fn().mockResolvedValue({ duration: 1 } as AudioBuffer),
+      prepareTonal: vi.fn().mockResolvedValue(undefined),
+      tonalSource,
       intervalMs: 60_000,
     });
     await player.start();
 
-    expect(context.sources).toHaveLength(2);
-    expect(context.sources[0].start).toHaveBeenCalledWith(0.05);
-    expect(context.sources[1].start).toHaveBeenCalledWith(1.05);
+    expect(tonalSource).toHaveBeenCalledTimes(2);
+    expect(tonalSources).toHaveLength(0);
+    expect(allTonalSources[0].start).toHaveBeenCalledWith(0.05);
+    expect(allTonalSources[1].start).toHaveBeenCalledWith(1.05);
     expect(context.gains[1].gain.setValueCurveAtTime).toHaveBeenLastCalledWith(
       expect.any(Float32Array),
       1.05,

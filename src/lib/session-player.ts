@@ -16,11 +16,7 @@ import {
   prepareNoiseStream,
   type StoppableAudioSource,
 } from "./noise-stream";
-import {
-  DEFAULT_RENDER_QUALITY,
-  renderScene,
-  type RenderQuality,
-} from "./scene-render";
+import type { RenderQuality } from "./scene-render";
 import type { SceneBody, SessionPlan } from "./session-plans";
 import {
   positionAt,
@@ -28,25 +24,43 @@ import {
   totalPlanDurationMs,
   type PlanPosition,
 } from "./session-timeline";
+import {
+  buildCyclePhaseMap,
+  isTonalBody,
+  ZERO_PHASE_CURSOR,
+  type CyclePhaseMap,
+} from "./tonal-phase";
+import {
+  createTonalStreamSource,
+  prepareTonalStream,
+} from "./tonal-stream";
 
 const DEFAULT_TICK_MS = 100;
 const MIN_FADE_S = 0.02;
 const START_LEAD_S = 0.05;
 const LOOP_LOOKAHEAD_S = 1;
 const CLEANUP_TAIL_S = 0.06;
+const STOP_RAMP_S = 0.012;
+const STOP_CLEANUP_MS = 20;
+const VOLUME_RAMP_S = 0.02;
 
 /** Injectable seams; every field defaults to the real browser implementation. */
 export interface SessionPlayerDeps {
   contextFactory?: () => AudioContext;
+  /** @deprecated Session playback is procedural; retained for caller compatibility. */
   render?: (body: SceneBody, quality: RenderQuality) => Promise<Blob>;
+  /** @deprecated Session playback no longer decodes finite tonal buffers. */
   decode?: (ctx: AudioContext, blob: Blob) => Promise<AudioBuffer>;
   /** Retained for API compatibility; audible timing is never derived from it. */
   now?: () => number;
   /** UI/cleanup/replenishment cadence, not scene-transition authority. */
   intervalMs?: number;
+  /** @deprecated Standalone render quality does not affect procedural sessions. */
   quality?: RenderQuality;
   noiseSource?: typeof createNoiseStreamSource;
   prepareNoise?: typeof prepareNoiseStream;
+  tonalSource?: typeof createTonalStreamSource;
+  prepareTonal?: typeof prepareTonalStream;
   onPosition?: (position: PlanPosition) => void;
   onEnded?: () => void;
 }
@@ -83,6 +97,12 @@ interface PreparedScene {
   retireAtS: number;
 }
 
+interface DetachedGraph {
+  scenes: PreparedScene[];
+  analyser: AnalyserNode | null;
+  master: GainNode | null;
+}
+
 function defaultContextFactory(): AudioContext {
   const w = window as unknown as {
     AudioContext?: typeof AudioContext;
@@ -104,21 +124,32 @@ function finiteLatency(value: unknown): number | null {
     : null;
 }
 
+function holdAudioParam(param: AudioParam, time: number): void {
+  if (typeof param.cancelAndHoldAtTime === "function") {
+    param.cancelAndHoldAtTime(time);
+    return;
+  }
+  param.cancelScheduledValues(time);
+  param.setValueAtTime(param.value, time);
+}
+
+function audibleCurve(curve: SessionPlan["scenes"][number]["transitionCurve"]) {
+  // A hold curve is an intentional step, but an audible step can click. Session
+  // playback therefore degrades it to the declared minimum linear ramp.
+  return curve === "hold" ? "linear" : curve;
+}
+
 /** Create a fixed-plan player. Nothing is rendered or sounded until start(). */
 export function createSessionPlayer(
   plan: SessionPlan,
   deps: SessionPlayerDeps = {},
 ): SessionPlayer {
   const intervalMs = deps.intervalMs ?? DEFAULT_TICK_MS;
-  const render = deps.render ?? renderScene;
-  const decode =
-    deps.decode ??
-    ((context: AudioContext, blob: Blob) =>
-      blob.arrayBuffer().then((bytes) => context.decodeAudioData(bytes)));
   const makeContext = deps.contextFactory ?? defaultContextFactory;
-  const quality = deps.quality ?? DEFAULT_RENDER_QUALITY;
   const makeNoiseSource = deps.noiseSource ?? createNoiseStreamSource;
   const prepareNoise = deps.prepareNoise ?? prepareNoiseStream;
+  const makeTonalSource = deps.tonalSource ?? createTonalStreamSource;
+  const prepareTonal = deps.prepareTonal ?? prepareTonalStream;
   const totalMs = totalPlanDurationMs(plan);
   const totalS = totalMs / 1_000;
   const offsetsMs = sceneOffsets(plan);
@@ -126,8 +157,8 @@ export function createSessionPlayer(
   let context: AudioContext | null = null;
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
-  let buffers: (AudioBuffer | null)[] = plan.scenes.map(() => null);
   const noiseOccurrences = plan.scenes.map(() => 0);
+  let phaseCycles: CyclePhaseMap[] = [];
   let scheduled: PreparedScene[] = [];
   let timer: ReturnType<typeof setInterval> | null = null;
   let audioStartS = 0;
@@ -144,27 +175,23 @@ export function createSessionPlayer(
     return Math.max(0, (context.currentTime - audioStartS) * 1_000);
   }
 
-  async function ensureBuffer(index: number): Promise<AudioBuffer> {
-    if (plan.scenes[index].body.type === "noise") {
-      throw new Error("noise scenes use continuous procedural state, not finite buffers");
+  function phasesFor(cycle: number, index: number) {
+    while (phaseCycles.length <= cycle) {
+      const initial = phaseCycles.at(-1)?.end ?? { ...ZERO_PHASE_CURSOR };
+      phaseCycles.push(
+        buildCyclePhaseMap(plan, initial, context!.sampleRate, phaseCycles.length),
+      );
     }
-    const cached = buffers[index];
-    if (cached) return cached;
-    const blob = await render(plan.scenes[index].body, quality);
-    if (!context) throw new Error("audio context was disposed during rendering");
-    const buffer = await decode(context, blob);
-    buffers[index] = buffer;
-    return buffer;
+    return phaseCycles[cycle].starts[index];
   }
 
   async function prepareAssets(): Promise<void> {
     const work: Promise<unknown>[] = [];
-    for (let index = 0; index < plan.scenes.length; index++) {
-      if (plan.scenes[index].body.type === "noise") {
-        work.push(prepareNoise(context!));
-      } else {
-        work.push(ensureBuffer(index));
-      }
+    if (plan.scenes.some((item) => item.body.type === "noise")) {
+      work.push(prepareNoise(context!));
+    }
+    if (plan.scenes.some((item) => isTonalBody(item.body))) {
+      work.push(prepareTonal(context!));
     }
     await Promise.all(work);
   }
@@ -183,12 +210,11 @@ export function createSessionPlayer(
       // lifecycle is retired later because AudioWorkletNode has no stop(when).
       stopSource = () => undefined;
     } else {
-      const node = context!.createBufferSource();
-      node.buffer = await ensureBuffer(index);
-      node.loop = true;
-      source = node;
-      startSource = (when) => node.start(when);
-      stopSource = (when) => node.stop(when);
+      source = await makeTonalSource(context!, body, phasesFor(cycle, index));
+      startSource = (when) => source.start?.(when);
+      // Like environmental worklets, tonal nodes are silenced on the audio
+      // clock and retired after their gain reaches zero.
+      stopSource = () => undefined;
     }
     return {
       cycle,
@@ -212,7 +238,7 @@ export function createSessionPlayer(
 
     item.gain.gain.setValueAtTime(0, Math.min(context!.currentTime, startS));
     item.gain.gain.setValueCurveAtTime(
-      fadeCurveTable(sceneNode.transitionCurve, false),
+      fadeCurveTable(audibleCurve(sceneNode.transitionCurve), false),
       startS,
       fadeInS,
     );
@@ -222,7 +248,7 @@ export function createSessionPlayer(
       const fadeOutS = Math.max(MIN_FADE_S, next.transitionInMs / 1_000);
       item.gain.gain.setValueAtTime(1, boundaryS);
       item.gain.gain.setValueCurveAtTime(
-        fadeCurveTable(next.transitionCurve, true),
+        fadeCurveTable(audibleCurve(next.transitionCurve), true),
         boundaryS,
         fadeOutS,
       );
@@ -237,7 +263,7 @@ export function createSessionPlayer(
 
     item.source.connect(item.gain);
     item.gain.connect(master!);
-    // AudioScheduledSourceNode requires start() before a future stop() is armed.
+    // The lazy worklet is connected before it is constructed with this start frame.
     item.startSource(startS);
     item.stopSource(stopAtS);
   }
@@ -270,7 +296,7 @@ export function createSessionPlayer(
         try {
           item.source.stop();
         } catch {
-          // An unstarted buffer source may reject stop() in some engines.
+          // A source may already have been invalidated by a rapid control.
         }
         item.source.disconnect();
         item.gain.disconnect();
@@ -293,7 +319,7 @@ export function createSessionPlayer(
       try {
         item.source.stop();
       } catch {
-        // Buffer sources were already stopped at their sample-accurate boundary.
+        // The worklet may already have retired itself.
       }
       item.source.disconnect();
       item.gain.disconnect();
@@ -328,8 +354,16 @@ export function createSessionPlayer(
     }
   }
 
-  function teardownGraph(): void {
-    for (const item of scheduled) {
+  function detachGraph(): DetachedGraph {
+    const graph = { scenes: scheduled, analyser, master };
+    scheduled = [];
+    analyser = null;
+    master = null;
+    return graph;
+  }
+
+  function cleanupGraph(graph: DetachedGraph): void {
+    for (const item of graph.scenes) {
       try {
         item.source.stop();
       } catch {
@@ -338,11 +372,20 @@ export function createSessionPlayer(
       item.source.disconnect();
       item.gain.disconnect();
     }
-    scheduled = [];
-    analyser?.disconnect();
-    analyser = null;
-    master?.disconnect();
-    master = null;
+    graph.analyser?.disconnect();
+    graph.master?.disconnect();
+  }
+
+  function teardownGraph(withRamp: boolean): void {
+    const graph = detachGraph();
+    if (withRamp && context && graph.master && context.state === "running") {
+      const time = context.currentTime;
+      holdAudioParam(graph.master.gain, time);
+      graph.master.gain.linearRampToValueAtTime(0, time + STOP_RAMP_S);
+      setTimeout(() => cleanupGraph(graph), STOP_CLEANUP_MS);
+      return;
+    }
+    cleanupGraph(graph);
   }
 
   function stop(): void {
@@ -354,7 +397,7 @@ export function createSessionPlayer(
       clearInterval(timer);
       timer = null;
     }
-    teardownGraph();
+    teardownGraph(true);
   }
 
   async function start(): Promise<void> {
@@ -367,6 +410,7 @@ export function createSessionPlayer(
     const token = ++generation;
     context = context && context.state !== "closed" ? context : makeContext();
     noiseOccurrences.fill(0);
+    phaseCycles = [];
     try {
       if (context.state === "suspended") await context.resume();
       await prepareAssets();
@@ -382,8 +426,10 @@ export function createSessionPlayer(
 
       const firstCycle = await prepareCycle(0, token);
       if (firstCycle.length === 0 || token !== generation || !context) return;
-      // The anchor is chosen only after render, decode, worklet load, and node creation.
-      audioStartS = context.currentTime + START_LEAD_S;
+      // The anchor is chosen only after worklet load and source preparation.
+      audioStartS =
+        Math.ceil((context.currentTime + START_LEAD_S) * context.sampleRate) /
+        context.sampleRate;
       for (const item of firstCycle) armScene(item, audioStartS);
       scheduled.push(...firstCycle);
       nextCycle = 1;
@@ -412,12 +458,16 @@ export function createSessionPlayer(
     stop();
     if (context && context.state !== "closed") void context.close();
     context = null;
-    buffers = plan.scenes.map(() => null);
+    phaseCycles = [];
   }
 
   function setVolume(value: number): void {
     volume = clampVolume(value);
-    if (master) master.gain.value = volume;
+    if (master && context) {
+      const time = context.currentTime;
+      holdAudioParam(master.gain, time);
+      master.gain.linearRampToValueAtTime(volume, time + VOLUME_RAMP_S);
+    }
   }
 
   function getPosition(): PlanPosition | null {
