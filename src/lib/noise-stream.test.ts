@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Continuous browser noise-source tests.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createNoiseStreamSource } from "./noise-stream";
+import { createNoiseStreamSource, prepareNoiseStream } from "./noise-stream";
 
 class FakeWorkletNode {
   static instances: FakeWorkletNode[] = [];
@@ -31,7 +31,7 @@ describe("createNoiseStreamSource", () => {
   it("loads one worklet and creates a bounded stereo procedural source", async () => {
     vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
     const addModule = vi.fn().mockResolvedValue(undefined);
-    const context = { audioWorklet: { addModule } } as unknown as AudioContext;
+    const context = { audioWorklet: { addModule }, sampleRate: 48_000 } as unknown as AudioContext;
     const body = { type: "noise" as const, color: "pink" as const, amplitude: 0.3 };
 
     const first = await createNoiseStreamSource(context, body, 42);
@@ -44,10 +44,23 @@ describe("createNoiseStreamSource", () => {
       processorOptions: { color: "pink", amplitude: 0.3, seed: 42 },
     });
 
+    first.start?.(1.25);
+    expect(FakeWorkletNode.instances[0].port.postMessage).toHaveBeenCalledWith({
+      type: "arm",
+      startFrame: 60_000,
+    });
     first.stop();
     expect(FakeWorkletNode.instances[0].port.postMessage).toHaveBeenCalledWith({ type: "stop" });
     expect(FakeWorkletNode.instances[0].disconnect).toHaveBeenCalled();
     second.disconnect();
+  });
+
+  it("can pre-load the worklet before the timeline anchor is chosen", async () => {
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    const context = { audioWorklet: { addModule } } as unknown as AudioContext;
+    await prepareNoiseStream(context);
+    await prepareNoiseStream(context);
+    expect(addModule).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed rather than falling back to a repeated finite tile", async () => {

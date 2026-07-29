@@ -4,8 +4,8 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Deterministic browser scheduler seam probe (diagnostic, not a fix).
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Fluctara — Production scheduler seam regression.
+import { describe, expect, it, vi } from "vitest";
 import { createSessionPlayer } from "./session-player";
 import { loopFrequencies, loopableDurationS } from "./scene-render";
 import { PLAN_CATALOGUE, getBuiltInPlan, scene, type SessionPlan } from "./session-plans";
@@ -14,15 +14,12 @@ class Param {
   value = 0;
   setValueAtTime = vi.fn();
   setValueCurveAtTime = vi.fn();
-  cancelScheduledValues = vi.fn();
 }
-
 class Gain {
   gain = new Param();
   connect = vi.fn();
   disconnect = vi.fn();
 }
-
 class Source {
   buffer: AudioBuffer | null = null;
   loop = false;
@@ -31,14 +28,12 @@ class Source {
   start = vi.fn();
   stop = vi.fn();
 }
-
 class Analyser {
   fftSize = 2048;
   connect = vi.fn();
   disconnect = vi.fn();
   getFloatTimeDomainData = vi.fn();
 }
-
 class Context {
   currentTime = 0;
   state: AudioContextState = "running";
@@ -59,6 +54,7 @@ class Context {
     return new Analyser();
   }
   resume = vi.fn().mockResolvedValue(undefined);
+  suspend = vi.fn().mockResolvedValue(undefined);
   close = vi.fn().mockResolvedValue(undefined);
 }
 
@@ -77,40 +73,28 @@ function plan(): SessionPlan {
   };
 }
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
-
-describe("200 ms session-player driver hypothesis", () => {
-  it("starts a boundary crossfade only on the next coarse tick", async () => {
-    const ctx = new Context();
-    const clock = { ms: 0 };
+describe("audio-clock scheduler seam", () => {
+  it("arms the production-path boundary before any main-thread tick", async () => {
+    const context = new Context();
     const player = createSessionPlayer(plan(), {
-      contextFactory: () => ctx as unknown as AudioContext,
+      contextFactory: () => context as unknown as AudioContext,
       render: vi.fn().mockResolvedValue(new Blob(["wav"])),
       decode: vi.fn().mockResolvedValue({ duration: 1 } as AudioBuffer),
-      now: () => clock.ms,
-      // Deliberately omit intervalMs: this probes the production 200 ms default.
+      intervalMs: 60_000,
     });
     await player.start();
 
-    // Four ticks see the first scene. The boundary occurs 1 ms after tick 800.
-    clock.ms = 999;
-    await vi.advanceTimersByTimeAsync(800);
-    expect(ctx.sources).toHaveLength(1);
-
-    clock.ms = 1_001;
-    ctx.currentTime = 1.199;
-    await vi.advanceTimersByTimeAsync(199);
-    expect(ctx.sources).toHaveLength(1);
-
-    // At the next 200 ms tick the crossfade is scheduled at currentTime, not at
-    // the ideal 1.000 s boundary: deterministic scheduling latency is 0..<200 ms.
-    await vi.advanceTimersByTimeAsync(1);
-    expect(ctx.sources).toHaveLength(2);
-    const incoming = ctx.gains.at(-1)!;
-    expect(incoming.gain.setValueCurveAtTime).toHaveBeenCalledWith(
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[0].start).toHaveBeenCalledWith(0.05);
+    expect(context.sources[1].start).toHaveBeenCalledWith(1.05);
+    expect(context.gains[1].gain.setValueCurveAtTime).toHaveBeenLastCalledWith(
       expect.any(Float32Array),
-      1.199,
+      1.05,
+      0.2,
+    );
+    expect(context.gains[2].gain.setValueCurveAtTime).toHaveBeenCalledWith(
+      expect.any(Float32Array),
+      1.05,
       0.2,
     );
     player.dispose();

@@ -4,18 +4,18 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Session plan player (Web Audio crossfading engine).
+// Fluctara — Audio-clock-authoritative session plan player.
 //
-// Plays a SessionPlan by looping each scene's pre-rendered chunk and crossfading
-// at scene boundaries with the timeline's raised-cosine, constant-power curve.
-// A coarse driver tick reads the pure timeline position; when it crosses into a
-// new scene the engine schedules an exact `setValueCurveAtTime` crossfade (no
-// per-frame ramp approximation), so the summed power stays flat through the
-// boundary. AudioContext, the scene renderer and the clock are injectable so the
-// engine is unit-testable without Web Audio.
+// Scene sources and gain envelopes are armed against AudioContext.currentTime.
+// The JavaScript timer reports UI position, retires silent nodes, and extends
+// looping plans; it never decides when an audible transition begins.
 
 import { fadeCurveTable } from "./crossfade";
-import { createNoiseStreamSource, type StoppableAudioSource } from "./noise-stream";
+import {
+  createNoiseStreamSource,
+  prepareNoiseStream,
+  type StoppableAudioSource,
+} from "./noise-stream";
 import {
   DEFAULT_RENDER_QUALITY,
   renderScene,
@@ -24,51 +24,63 @@ import {
 import type { SceneBody, SessionPlan } from "./session-plans";
 import {
   positionAt,
+  sceneOffsets,
   totalPlanDurationMs,
   type PlanPosition,
 } from "./session-timeline";
 
-const DEFAULT_TICK_MS = 200;
+const DEFAULT_TICK_MS = 100;
 const MIN_FADE_S = 0.02;
-const CLEANUP_TAIL_MS = 60;
+const START_LEAD_S = 0.05;
+const LOOP_LOOKAHEAD_S = 1;
+const CLEANUP_TAIL_S = 0.06;
 
 /** Injectable seams; every field defaults to the real browser implementation. */
 export interface SessionPlayerDeps {
-  /** Build the AudioContext (default `window.AudioContext`). */
   contextFactory?: () => AudioContext;
-  /** Render a scene body to a loop chunk (default {@link renderScene}). */
   render?: (body: SceneBody, quality: RenderQuality) => Promise<Blob>;
-  /** Decode a chunk to an AudioBuffer (default `ctx.decodeAudioData`). */
   decode?: (ctx: AudioContext, blob: Blob) => Promise<AudioBuffer>;
-  /** Millisecond clock for elapsed time (default `performance.now`). */
+  /** Retained for API compatibility; audible timing is never derived from it. */
   now?: () => number;
-  /** Driver tick period in ms (default 200). */
+  /** UI/cleanup/replenishment cadence, not scene-transition authority. */
   intervalMs?: number;
-  /** Render quality for scene chunks. */
   quality?: RenderQuality;
-  /** Create continuous procedural noise (default AudioWorklet source). */
   noiseSource?: typeof createNoiseStreamSource;
-  /** Called every tick with the current timeline position. */
+  prepareNoise?: typeof prepareNoiseStream;
   onPosition?: (position: PlanPosition) => void;
-  /** Called once when a non-looping plan reaches its end. */
   onEnded?: () => void;
+}
+
+export interface OutputLatency {
+  /** Browser-reported graph-to-host latency. Null means the browser did not expose it. */
+  baseLatencyS: number | null;
+  /** Browser-reported host-to-output latency. Null means unavailable. */
+  outputLatencyS: number | null;
 }
 
 export interface SessionPlayer {
   start(): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
   stop(): void;
   dispose(): void;
   setVolume(volume: number): void;
   getPosition(): PlanPosition | null;
   getWaveform(): Float32Array | null;
+  getOutputLatency(): OutputLatency;
   readonly isPlaying: boolean;
+  readonly isPaused: boolean;
   readonly volume: number;
 }
 
-interface ActiveScene {
+interface PreparedScene {
+  cycle: number;
   index: number;
   source: StoppableAudioSource;
   gain: GainNode;
+  startSource(when: number): void;
+  stopSource(when: number): void;
+  retireAtS: number;
 }
 
 function defaultContextFactory(): AudioContext {
@@ -81,180 +93,263 @@ function defaultContextFactory(): AudioContext {
   return new Ctor();
 }
 
-function clampVolume(v: number): number {
-  if (!Number.isFinite(v)) return 0;
-  return Math.min(1, Math.max(0, v));
+function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
 }
 
-/**
- * Create a player for one plan. The plan is fixed for the player's lifetime;
- * build a new player to switch plans. Nothing is rendered or sounded until
- * {@link SessionPlayer.start}.
- */
+function finiteLatency(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : null;
+}
+
+/** Create a fixed-plan player. Nothing is rendered or sounded until start(). */
 export function createSessionPlayer(
   plan: SessionPlan,
   deps: SessionPlayerDeps = {},
 ): SessionPlayer {
-  const now = deps.now ?? (() => performance.now());
   const intervalMs = deps.intervalMs ?? DEFAULT_TICK_MS;
   const render = deps.render ?? renderScene;
   const decode =
     deps.decode ??
-    ((ctx: AudioContext, blob: Blob) =>
-      blob.arrayBuffer().then((bytes) => ctx.decodeAudioData(bytes)));
+    ((context: AudioContext, blob: Blob) =>
+      blob.arrayBuffer().then((bytes) => context.decodeAudioData(bytes)));
   const makeContext = deps.contextFactory ?? defaultContextFactory;
   const quality = deps.quality ?? DEFAULT_RENDER_QUALITY;
   const makeNoiseSource = deps.noiseSource ?? createNoiseStreamSource;
-  const total = totalPlanDurationMs(plan);
+  const prepareNoise = deps.prepareNoise ?? prepareNoiseStream;
+  const totalMs = totalPlanDurationMs(plan);
+  const totalS = totalMs / 1_000;
+  const offsetsMs = sceneOffsets(plan);
 
-  let ctx: AudioContext | null = null;
+  let context: AudioContext | null = null;
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
   let buffers: (AudioBuffer | null)[] = plan.scenes.map(() => null);
   const noiseOccurrences = plan.scenes.map(() => 0);
-  let active: ActiveScene | null = null;
+  let scheduled: PreparedScene[] = [];
   let timer: ReturnType<typeof setInterval> | null = null;
-  let startTime = 0;
+  let audioStartS = 0;
+  let nextCycle = 0;
+  let generation = 0;
   let playing = false;
-  let transitioning = false;
+  let paused = false;
+  let starting = false;
+  let ended = false;
   let volume = clampVolume(plan.masterVolume);
 
   function elapsedMs(): number {
-    return now() - startTime;
+    if (!context) return 0;
+    return Math.max(0, (context.currentTime - audioStartS) * 1_000);
   }
 
-  async function ensureBuffer(i: number): Promise<AudioBuffer> {
-    if (plan.scenes[i].body.type === "noise") {
+  async function ensureBuffer(index: number): Promise<AudioBuffer> {
+    if (plan.scenes[index].body.type === "noise") {
       throw new Error("noise scenes use continuous procedural state, not finite buffers");
     }
-    const cached = buffers[i];
+    const cached = buffers[index];
     if (cached) return cached;
-    const blob = await render(plan.scenes[i].body, quality);
-    const buf = await decode(ctx!, blob);
-    buffers[i] = buf;
-    return buf;
+    const blob = await render(plan.scenes[index].body, quality);
+    if (!context) throw new Error("audio context was disposed during rendering");
+    const buffer = await decode(context, blob);
+    buffers[index] = buffer;
+    return buffer;
   }
 
-  function attachBufferSource(buf: AudioBuffer, time: number): StoppableAudioSource {
-    const source = ctx!.createBufferSource();
-    source.buffer = buf;
-    source.loop = true;
-    source.start(time);
-    return source;
+  async function prepareAssets(): Promise<void> {
+    const work: Promise<unknown>[] = [];
+    for (let index = 0; index < plan.scenes.length; index++) {
+      if (plan.scenes[index].body.type === "noise") {
+        work.push(prepareNoise(context!));
+      } else {
+        work.push(ensureBuffer(index));
+      }
+    }
+    await Promise.all(work);
   }
 
-  async function createSource(index: number, time: number): Promise<StoppableAudioSource> {
+  async function prepareScene(index: number, cycle: number): Promise<PreparedScene> {
     const body = plan.scenes[index].body;
+    let source: StoppableAudioSource;
+    let startSource: (when: number) => void;
+    let stopSource: (when: number) => void;
     if (body.type === "noise") {
       const occurrence = noiseOccurrences[index]++;
       const seed = (42 + Math.imul(index + 1, 0x9e3779b1) + occurrence) >>> 0;
-      return makeNoiseSource(ctx!, body, seed);
+      source = await makeNoiseSource(context!, body, seed);
+      startSource = (when) => source.start?.(when);
+      // The gain envelope silences worklet nodes at the exact boundary. Their
+      // lifecycle is retired later because AudioWorkletNode has no stop(when).
+      stopSource = () => undefined;
+    } else {
+      const node = context!.createBufferSource();
+      node.buffer = await ensureBuffer(index);
+      node.loop = true;
+      source = node;
+      startSource = (when) => node.start(when);
+      stopSource = (when) => node.stop(when);
     }
-    return attachBufferSource(await ensureBuffer(index), time);
+    return {
+      cycle,
+      index,
+      source,
+      gain: context!.createGain(),
+      startSource,
+      stopSource,
+      retireAtS: Number.POSITIVE_INFINITY,
+    };
   }
 
-  async function playInitialScene(): Promise<void> {
-    const t = ctx!.currentTime;
-    const gain = ctx!.createGain();
-    const fadeS = Math.max(MIN_FADE_S, plan.scenes[0].transitionInMs / 1000);
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.setValueCurveAtTime(
-      fadeCurveTable(plan.scenes[0].transitionCurve, false),
-      t,
-      fadeS,
-    );
-    const source = await createSource(0, t);
-    source.connect(gain);
-    gain.connect(master!);
-    active = { index: 0, source, gain };
-  }
+  function armScene(item: PreparedScene, cycleStartS: number): void {
+    const sceneNode = plan.scenes[item.index];
+    const startS = cycleStartS + offsetsMs[item.index] / 1_000;
+    const boundaryS = startS + sceneNode.durationMs / 1_000;
+    const hasNext = item.index + 1 < plan.scenes.length || plan.loop;
+    const nextIndex = (item.index + 1) % plan.scenes.length;
+    const fadeInS = Math.max(MIN_FADE_S, sceneNode.transitionInMs / 1_000);
+    let stopAtS: number;
 
-  async function crossfadeTo(index: number): Promise<void> {
-    if (!ctx) return;
-    const source = await createSource(index, ctx.currentTime);
-    if (!ctx || !master || !active || !playing) {
-      source.stop();
-      return;
-    }
-    const previous = active;
-    const sceneNode = plan.scenes[index];
-    const fadeS = Math.max(MIN_FADE_S, sceneNode.transitionInMs / 1000);
-    const t = ctx.currentTime;
-
-    previous.gain.gain.cancelScheduledValues(t);
-    previous.gain.gain.setValueAtTime(1, t);
-    previous.gain.gain.setValueCurveAtTime(
-      fadeCurveTable(sceneNode.transitionCurve, true),
-      t,
-      fadeS,
-    );
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.setValueCurveAtTime(
+    item.gain.gain.setValueAtTime(0, Math.min(context!.currentTime, startS));
+    item.gain.gain.setValueCurveAtTime(
       fadeCurveTable(sceneNode.transitionCurve, false),
-      t,
-      fadeS,
+      startS,
+      fadeInS,
     );
-    source.connect(gain);
-    gain.connect(master);
-    active = { index, source, gain };
 
-    const old = previous;
-    setTimeout(() => {
-      try {
-        old.source.stop();
-      } catch {
-        /* already stopped */
+    if (hasNext) {
+      const next = plan.scenes[nextIndex];
+      const fadeOutS = Math.max(MIN_FADE_S, next.transitionInMs / 1_000);
+      item.gain.gain.setValueAtTime(1, boundaryS);
+      item.gain.gain.setValueCurveAtTime(
+        fadeCurveTable(next.transitionCurve, true),
+        boundaryS,
+        fadeOutS,
+      );
+      stopAtS = boundaryS + fadeOutS;
+      item.retireAtS = boundaryS + fadeOutS + CLEANUP_TAIL_S;
+    } else {
+      // Keep end-of-plan timing on the audio clock even if the main thread is stalled.
+      item.gain.gain.setValueAtTime(0, boundaryS);
+      stopAtS = boundaryS;
+      item.retireAtS = boundaryS + CLEANUP_TAIL_S;
+    }
+
+    item.source.connect(item.gain);
+    item.gain.connect(master!);
+    // AudioScheduledSourceNode requires start() before a future stop() is armed.
+    item.startSource(startS);
+    item.stopSource(stopAtS);
+  }
+
+  async function prepareCycle(cycle: number, token: number): Promise<PreparedScene[]> {
+    const items = await Promise.all(
+      plan.scenes.map((_, index) => prepareScene(index, cycle)),
+    );
+    if (token !== generation || !playing || !master || !context) {
+      for (const item of items) {
+        try {
+          item.source.stop();
+        } catch {
+          // The source may already be stopped by an interrupted start.
+        }
+        item.source.disconnect();
+        item.gain.disconnect();
       }
-      old.source.disconnect();
-      old.gain.disconnect();
-    }, Math.ceil(fadeS * 1000) + CLEANUP_TAIL_MS);
+      return [];
+    }
+    return items;
+  }
+
+  async function scheduleCycle(cycle: number, token: number): Promise<void> {
+    const items = await prepareCycle(cycle, token);
+    if (items.length === 0 || !context) return;
+    const intendedStartS = audioStartS + cycle * totalS;
+    if (intendedStartS < context.currentTime) {
+      for (const item of items) {
+        try {
+          item.source.stop();
+        } catch {
+          // An unstarted buffer source may reject stop() in some engines.
+        }
+        item.source.disconnect();
+        item.gain.disconnect();
+      }
+      throw new Error("audio scheduler missed its look-ahead window");
+    }
+    for (const item of items) armScene(item, intendedStartS);
+    scheduled.push(...items);
+    nextCycle = cycle + 1;
+  }
+
+  function retireSilentScenes(): void {
+    if (!context) return;
+    const keep: PreparedScene[] = [];
+    for (const item of scheduled) {
+      if (context.currentTime < item.retireAtS) {
+        keep.push(item);
+        continue;
+      }
+      try {
+        item.source.stop();
+      } catch {
+        // Buffer sources were already stopped at their sample-accurate boundary.
+      }
+      item.source.disconnect();
+      item.gain.disconnect();
+    }
+    scheduled = keep;
   }
 
   function pump(): void {
-    if (!playing) return;
-    const e = elapsedMs();
-    if (!plan.loop && e >= total) {
-      deps.onEnded?.();
+    if (!playing || !context) return;
+    retireSilentScenes();
+    const elapsed = elapsedMs();
+    if (!plan.loop && elapsed >= totalMs) {
+      if (!ended) {
+        ended = true;
+        deps.onEnded?.();
+      }
       stop();
       return;
     }
-    const pos = positionAt(plan, e);
-    if (!pos) return;
-    deps.onPosition?.(pos);
-    if (pos.sceneIndex !== active?.index && !transitioning) {
-      transitioning = true;
-      void crossfadeTo(pos.sceneIndex).finally(() => {
-        transitioning = false;
-      });
+    const position = positionAt(plan, elapsed);
+    if (position) deps.onPosition?.(position);
+
+    if (
+      plan.loop &&
+      totalS > 0 &&
+      audioStartS + nextCycle * totalS <= context.currentTime + LOOP_LOOKAHEAD_S
+    ) {
+      const cycle = nextCycle;
+      // Reserve the cycle before asynchronous node creation so ticks cannot duplicate it.
+      nextCycle += 1;
+      void scheduleCycle(cycle, generation).catch(() => stop());
     }
   }
 
   function teardownGraph(): void {
-    if (active) {
+    for (const item of scheduled) {
       try {
-        active.source.stop();
+        item.source.stop();
       } catch {
-        /* already stopped */
+        // Already stopped.
       }
-      active.source.disconnect();
-      active.gain.disconnect();
-      active = null;
+      item.source.disconnect();
+      item.gain.disconnect();
     }
-    if (analyser) {
-      analyser.disconnect();
-      analyser = null;
-    }
-    if (master) {
-      master.disconnect();
-      master = null;
-    }
+    scheduled = [];
+    analyser?.disconnect();
+    analyser = null;
+    master?.disconnect();
+    master = null;
   }
 
   function stop(): void {
+    generation += 1;
     playing = false;
-    transitioning = false;
+    paused = false;
+    starting = false;
     if (timer) {
       clearInterval(timer);
       timer = null;
@@ -263,51 +358,70 @@ export function createSessionPlayer(
   }
 
   async function start(): Promise<void> {
-    if (playing) return;
-    ctx = makeContext();
-    noiseOccurrences.fill(0);
-    if (ctx.state === "suspended") await ctx.resume();
-    master = ctx.createGain();
-    master.gain.value = volume;
-    analyser = ctx.createAnalyser();
-    analyser.fftSize = 2048;
-    master.connect(analyser);
-    analyser.connect(ctx.destination);
-
-    // Warm the remaining scenes so the boundary crossfade never stalls.
-    for (let i = 1; i < plan.scenes.length; i++) {
-      if (plan.scenes[i].body.type === "noise") continue;
-      void ensureBuffer(i).catch(() => {
-        /* retried at the boundary */
-      });
+    if (playing || starting) return;
+    if (plan.scenes.length === 0 || totalS <= 0) {
+      throw new Error("session plan must contain positive-duration scenes");
     }
-    playing = true;
-    startTime = now();
+    starting = true;
+    ended = false;
+    const token = ++generation;
+    context = context && context.state !== "closed" ? context : makeContext();
+    noiseOccurrences.fill(0);
     try {
-      await playInitialScene();
+      if (context.state === "suspended") await context.resume();
+      await prepareAssets();
+      if (token !== generation) return;
+
+      master = context.createGain();
+      master.gain.value = volume;
+      analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      master.connect(analyser);
+      analyser.connect(context.destination);
+      playing = true;
+
+      const firstCycle = await prepareCycle(0, token);
+      if (firstCycle.length === 0 || token !== generation || !context) return;
+      // The anchor is chosen only after render, decode, worklet load, and node creation.
+      audioStartS = context.currentTime + START_LEAD_S;
+      for (const item of firstCycle) armScene(item, audioStartS);
+      scheduled.push(...firstCycle);
+      nextCycle = 1;
+      starting = false;
+      timer = setInterval(pump, intervalMs);
+      pump();
     } catch (error) {
-      playing = false;
-      teardownGraph();
+      if (token === generation) stop();
       throw error;
     }
-    timer = setInterval(pump, intervalMs);
+  }
+
+  async function pause(): Promise<void> {
+    if (!playing || paused || !context || context.state === "closed") return;
+    await context.suspend();
+    if (playing) paused = true;
+  }
+
+  async function resume(): Promise<void> {
+    if (!playing || !paused || !context || context.state === "closed") return;
+    await context.resume();
+    if (playing) paused = false;
   }
 
   function dispose(): void {
     stop();
-    if (ctx && ctx.state !== "closed") void ctx.close();
-    ctx = null;
+    if (context && context.state !== "closed") void context.close();
+    context = null;
     buffers = plan.scenes.map(() => null);
   }
 
-  function setVolume(v: number): void {
-    volume = clampVolume(v);
+  function setVolume(value: number): void {
+    volume = clampVolume(value);
     if (master) master.gain.value = volume;
   }
 
   function getPosition(): PlanPosition | null {
-    if (!playing) return null;
-    return positionAt(plan, elapsedMs());
+    return playing ? positionAt(plan, elapsedMs()) : null;
   }
 
   function getWaveform(): Float32Array | null {
@@ -317,15 +431,31 @@ export function createSessionPlayer(
     return data;
   }
 
+  function getOutputLatency(): OutputLatency {
+    const exposed = context as
+      | (AudioContext & { baseLatency?: number; outputLatency?: number })
+      | null;
+    return {
+      baseLatencyS: finiteLatency(exposed?.baseLatency),
+      outputLatencyS: finiteLatency(exposed?.outputLatency),
+    };
+  }
+
   return {
     start,
+    pause,
+    resume,
     stop,
     dispose,
     setVolume,
     getPosition,
     getWaveform,
+    getOutputLatency,
     get isPlaying() {
       return playing;
+    },
+    get isPaused() {
+      return paused;
     },
     get volume() {
       return volume;

@@ -11,7 +11,9 @@ import type { SceneBody } from "./session-plans";
 export interface StoppableAudioSource {
   connect(destination: AudioNode): AudioNode;
   disconnect(): void;
-  stop(): void;
+  /** Optional sample-frame arming for procedural sources. */
+  start?(when: number): void;
+  stop(when?: number): void;
 }
 
 const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
@@ -24,6 +26,11 @@ async function loadModule(context: AudioContext): Promise<void> {
     moduleLoads.set(context, load);
   }
   await load;
+}
+
+/** Load the worklet before choosing an audio-timeline start anchor. */
+export async function prepareNoiseStream(context: AudioContext): Promise<void> {
+  await loadModule(context);
 }
 
 /** Create bounded procedural noise; no finite AudioBuffer is allocated or looped. */
@@ -45,6 +52,12 @@ export async function createNoiseStreamSource(
     },
     disconnect() {
       node.disconnect();
+    },
+    start(when) {
+      node.port.postMessage({
+        type: "arm",
+        startFrame: Math.max(0, Math.round(when * context.sampleRate)),
+      });
     },
     stop() {
       node.port.postMessage({ type: "stop" });

@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Bounded continuous environmental-noise worklet.
-/* global AudioWorkletProcessor, registerProcessor */
+/* global AudioWorkletProcessor, currentFrame, registerProcessor */
 
 class FluctaraNoiseStream extends AudioWorkletProcessor {
   constructor(options) {
@@ -15,10 +15,15 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.color = config.color ?? "pink";
     this.amplitude = Math.min(1, Math.max(0, Number(config.amplitude) || 0));
     this.active = true;
+    this.startFrame = 0;
     this.reset();
     this.port.onmessage = (event) => {
       if (event.data?.type === "stop") this.active = false;
       if (event.data?.type === "reset") this.reset();
+      if (event.data?.type === "arm") {
+        this.startFrame = Math.max(0, Math.trunc(Number(event.data.startFrame) || 0));
+        this.reset();
+      }
     };
   }
 
@@ -80,6 +85,10 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
     for (let frame = 0; frame < frames; frame++) {
+      if (currentFrame + frame < this.startFrame) {
+        for (const channel of channels) channel[frame] = 0;
+        continue;
+      }
       const sample = this.sample();
       for (const channel of channels) channel[frame] = sample;
     }
