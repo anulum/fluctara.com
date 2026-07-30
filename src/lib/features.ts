@@ -72,7 +72,9 @@ export const FEATURES: Feature[] = [
   { key: "spatial", label: "Spatial audio", category: "Immersive", status: "coming_soon", description: "3D spatialised entrainment audio.", blockedOn: "spatial render pipeline" },
 
   // ── Account ───────────────────────────────────────────────────────────
-  { key: "profiles", label: "Profiles", category: "Account", status: "live", href: "/profiles", description: "Save and load tone profiles." },
+  // `profiles` is a stable registry/telemetry key; only the product term and
+  // canonical route change. `/profiles` remains a compatibility route.
+  { key: "profiles", label: "Sound presets", category: "Account", status: "live", href: "/sound-presets", description: "Save, preview and remove custom tone presets." },
   { key: "membership", label: "Membership", category: "Account", status: "live", href: "/membership", description: "Compare tiers, upgrade and manage billing." },
   { key: "language", label: "Language & access", category: "Account", status: "live", href: "/language", description: "Interface language and accessibility preferences." },
   { key: "security", label: "Security (2FA)", category: "Account", status: "live", href: "/security", description: "Enable TOTP two-factor authentication and manage recovery codes." },

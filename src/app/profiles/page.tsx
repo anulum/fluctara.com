@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Profiles: save, audition and delete custom single-tone presets.
+// Fluctara — Sound Presets: save, preview and delete custom single-tone presets.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,10 +25,11 @@ const CATEGORIES = [
   "custom",
 ] as const;
 
-/** Profiles audition at a short fixed length so the preview blob stays small. */
+/** Sound presets preview at a fixed length so the generated blob stays small. */
 const PREVIEW_SECONDS = 30;
 
-export default function ProfilesPage() {
+/** Shared implementation for the canonical and legacy compatibility routes. */
+export default function SoundPresetsPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -86,7 +87,7 @@ export default function ProfilesPage() {
       setName("");
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save profile");
+      setError(e instanceof Error ? e.message : "Could not save sound preset");
     } finally {
       setSaving(false);
     }
@@ -98,7 +99,7 @@ export default function ProfilesPage() {
       await api.deletePreset(preset.preset_id);
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete profile");
+      setError(e instanceof Error ? e.message : "Could not delete sound preset");
     }
   };
 
@@ -137,7 +138,7 @@ export default function ProfilesPage() {
       <AppHeader />
 
       <main className="mx-auto max-w-3xl px-6 py-8">
-        <h2 className="text-xl font-semibold">Profiles</h2>
+        <h2 className="text-xl font-semibold">Sound presets</h2>
         <p className="mt-1 text-sm text-muted">
           Save your own carrier and beat configurations, audition them, and
           remove the ones you no longer use.
@@ -151,7 +152,7 @@ export default function ProfilesPage() {
 
         <section className="mt-6 rounded-xl border border-border bg-surface p-5">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-            Save a profile
+            Save a sound preset
           </h3>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
@@ -160,7 +161,7 @@ export default function ProfilesPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Morning focus"
-                aria-label="Profile name"
+                aria-label="Sound preset name"
                 className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground"
               />
             </label>
@@ -226,18 +227,18 @@ export default function ProfilesPage() {
             disabled={saving || name.trim() === ""}
             className="mt-4 rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Save profile"}
+            {saving ? "Saving…" : "Save sound preset"}
           </button>
         </section>
 
         <section className="mt-8">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-            Your profiles
+            Your sound presets
           </h3>
           {loading ? (
-            <p className="mt-3 text-muted">Loading profiles…</p>
+            <p className="mt-3 text-muted">Loading sound presets…</p>
           ) : mine.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">No saved profiles yet.</p>
+            <p className="mt-3 text-sm text-muted">No saved sound presets yet.</p>
           ) : (
             <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border">
               {mine.map((p) => (

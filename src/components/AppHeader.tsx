@@ -21,7 +21,9 @@ const NAV = [
   { href: "/studio", key: "studio" },
   { href: "/mixer", key: "mixer" },
   { href: "/plans", key: "plans" },
-  { href: "/profiles", key: "profiles" },
+  // Keep the translation key and legacy route stable while navigation moves to
+  // the unambiguous user-facing name.
+  { href: "/sound-presets", key: "profiles", aliases: ["/profiles"] },
   { href: "/closedloop", key: "biofeedback" },
   { href: "/devices", key: "devices" },
   { href: "/membership", key: "membership" },
@@ -86,7 +88,9 @@ export function AppHeader() {
         >
           <div className="flex w-max gap-1">
             {NAV.map((n) => {
-              const active = pathname === n.href;
+              const active =
+                pathname === n.href ||
+                ("aliases" in n && n.aliases.some((alias) => alias === pathname));
               const label = messages.app.nav[n.key];
               return (
                 <Link

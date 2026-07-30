@@ -70,9 +70,9 @@ describe("AppHeader", () => {
       "href",
       "/plans",
     );
-    expect(screen.getByRole("link", { name: "Profiles" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Sound presets" })).toHaveAttribute(
       "href",
-      "/profiles",
+      "/sound-presets",
     );
     expect(screen.getByRole("link", { name: "Biofeedback" })).toHaveAttribute(
       "href",
@@ -121,6 +121,15 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Security" })).toHaveAttribute(
       "href",
       "/security",
+    );
+  });
+
+  it("marks the canonical sound-presets link active on the legacy route", () => {
+    nav.pathname = "/profiles";
+    render(<AppHeader />);
+    expect(screen.getByRole("link", { name: "Sound presets" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
   });
 

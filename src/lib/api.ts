@@ -166,7 +166,7 @@ export interface StreamToken {
   content_type: string;
 }
 
-/** A saved single-tone profile (preset) as returned by the backend. */
+/** A saved single-tone sound preset as returned by the backend. */
 export interface Preset {
   preset_id: string;
   name: string;
@@ -180,7 +180,7 @@ export interface Preset {
   created_by: string;
 }
 
-/** The fields needed to save a new profile. */
+/** The fields needed to save a new sound preset. */
 export interface CreatePresetBody {
   name: string;
   beat_frequency: number;
@@ -1019,11 +1019,11 @@ export const api = {
       true,
     ),
 
-  /** List the caller's saved profiles plus the built-in catalogue. */
+  /** List the caller's saved sound presets plus the built-in catalogue. */
   listPresets: () =>
     request<{ presets: Preset[] }>("/api/v1/presets/", {}, true),
 
-  /** Persist a new profile for the authenticated user. */
+  /** Persist a new sound preset for the authenticated user. */
   createPreset: (body: CreatePresetBody) =>
     request<Preset>(
       "/api/v1/presets/",
@@ -1031,7 +1031,7 @@ export const api = {
       true,
     ),
 
-  /** Delete one of the caller's saved profiles. */
+  /** Delete one of the caller's saved sound presets. */
   deletePreset: (presetId: string) =>
     request<{ status: string }>(
       `/api/v1/presets/${presetId}`,

@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Tests for the profiles screen (save / audition / delete presets)
+// Fluctara — Tests for the Sound Presets screen and legacy route implementation
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +41,7 @@ vi.mock("@/lib/generators", async (importOriginal) => {
   return { ...actual, generateAudio: genMock.generateAudio };
 });
 
-import ProfilesPage from "./page";
+import SoundPresetsPage from "./page";
 
 function preset(over: Partial<Preset>): Preset {
   return {
@@ -79,43 +79,43 @@ afterEach(() => {
   genMock.generateAudio.mockReset();
 });
 
-describe("ProfilesPage", () => {
+describe("SoundPresetsPage", () => {
   it("redirects to /login when there is no user", () => {
     authState.user = null;
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     expect(router.replace).toHaveBeenCalledWith("/login");
   });
 
   it("waits for hydration before redirecting an unresolved session", () => {
     authState.user = null;
     authState.hydrated = false;
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     expect(router.replace).not.toHaveBeenCalled();
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("lists only the user's own profiles", async () => {
-    render(<ProfilesPage />);
+  it("lists only the user's own sound presets", async () => {
+    render(<SoundPresetsPage />);
     expect(await screen.findByText("Focus")).toBeInTheDocument();
     expect(screen.queryByText("Deep Relaxation")).not.toBeInTheDocument();
   });
 
-  it("shows an empty state when the user has no profiles", async () => {
+  it("shows an empty state when the user has no sound presets", async () => {
     apiMock.listPresets.mockResolvedValue({ presets: [SYSTEM] });
-    render(<ProfilesPage />);
-    expect(await screen.findByText("No saved profiles yet.")).toBeInTheDocument();
+    render(<SoundPresetsPage />);
+    expect(await screen.findByText("No saved sound presets yet.")).toBeInTheDocument();
   });
 
   it("disables save until a name is entered", async () => {
-    render(<ProfilesPage />);
-    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    render(<SoundPresetsPage />);
+    expect(screen.getByRole("button", { name: "Save sound preset" })).toBeDisabled();
   });
 
-  it("saves a new profile and refreshes the list", async () => {
+  it("saves a new sound preset and refreshes the list", async () => {
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
-    const nameField = screen.getByLabelText("Profile name");
+    const nameField = screen.getByLabelText("Sound preset name");
     await user.type(nameField, "Evening calm");
     await user.clear(screen.getByLabelText("Beat frequency"));
     await user.type(screen.getByLabelText("Beat frequency"), "6");
@@ -123,7 +123,7 @@ describe("ProfilesPage", () => {
     await user.type(screen.getByLabelText("Carrier frequency"), "528");
     fireEvent.change(screen.getByLabelText("Duration minutes"), { target: { value: "15" } });
     await user.selectOptions(screen.getByLabelText("Category"), "sleep");
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await user.click(screen.getByRole("button", { name: "Save sound preset" }));
     expect(apiMock.createPreset).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Evening calm",
@@ -139,19 +139,19 @@ describe("ProfilesPage", () => {
 
   it("floors a cleared duration to one minute", async () => {
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
-    await user.type(screen.getByLabelText("Profile name"), "X");
+    await user.type(screen.getByLabelText("Sound preset name"), "X");
     await user.clear(screen.getByLabelText("Duration minutes"));
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await user.click(screen.getByRole("button", { name: "Save sound preset" }));
     expect(apiMock.createPreset).toHaveBeenCalledWith(
       expect.objectContaining({ duration_min: 1 }),
     );
   });
 
-  it("auditions a profile through the shared player", async () => {
+  it("previews a sound preset through the shared player", async () => {
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
     expect(genMock.generateAudio).toHaveBeenCalledWith(
@@ -163,7 +163,7 @@ describe("ProfilesPage", () => {
 
   it("revokes the previous preview and cleans up on unmount", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<ProfilesPage />);
+    const { unmount } = render(<SoundPresetsPage />);
     await screen.findByText("Focus");
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
     expect(await screen.findByTestId("player")).toBeInTheDocument();
@@ -173,9 +173,9 @@ describe("ProfilesPage", () => {
     expect(global.URL.revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 
-  it("deletes a profile and refreshes the list", async () => {
+  it("deletes a sound preset and refreshes the list", async () => {
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
     await user.click(screen.getByRole("button", { name: "Delete Focus" }));
     expect(apiMock.deletePreset).toHaveBeenCalledWith("p1");
@@ -184,24 +184,24 @@ describe("ProfilesPage", () => {
 
   it("surfaces a listing error", async () => {
     apiMock.listPresets.mockRejectedValue(new Error("presets down"));
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     expect(await screen.findByText("presets down")).toBeInTheDocument();
   });
 
   it("surfaces a save error", async () => {
     apiMock.createPreset.mockRejectedValue(new Error("save failed"));
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
-    await user.type(screen.getByLabelText("Profile name"), "X");
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await user.type(screen.getByLabelText("Sound preset name"), "X");
+    await user.click(screen.getByRole("button", { name: "Save sound preset" }));
     expect(await screen.findByText("save failed")).toBeInTheDocument();
   });
 
   it("surfaces a preview error", async () => {
     genMock.generateAudio.mockRejectedValue(new Error("render down"));
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
     expect(await screen.findByText("render down")).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe("ProfilesPage", () => {
   it("surfaces a delete error", async () => {
     apiMock.deletePreset.mockRejectedValue(new Error("delete failed"));
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
     await user.click(screen.getByRole("button", { name: "Delete Focus" }));
     expect(await screen.findByText("delete failed")).toBeInTheDocument();
@@ -221,17 +221,17 @@ describe("ProfilesPage", () => {
     apiMock.deletePreset.mockRejectedValue("nope");
     genMock.generateAudio.mockRejectedValue("nope");
     const user = userEvent.setup();
-    render(<ProfilesPage />);
+    render(<SoundPresetsPage />);
     await screen.findByText("Focus");
 
-    await user.type(screen.getByLabelText("Profile name"), "X");
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(await screen.findByText("Could not save profile")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Sound preset name"), "X");
+    await user.click(screen.getByRole("button", { name: "Save sound preset" }));
+    expect(await screen.findByText("Could not save sound preset")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
     expect(await screen.findByText("Preview failed")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Delete Focus" }));
-    expect(await screen.findByText("Could not delete profile")).toBeInTheDocument();
+    expect(await screen.findByText("Could not delete sound preset")).toBeInTheDocument();
   });
 });

@@ -57,4 +57,12 @@ describe("feature registry", () => {
       expect(f.href!.startsWith("/")).toBe(true);
     }
   });
+
+  it("uses the canonical sound-presets term without changing its stable key", () => {
+    expect(FEATURES.find((feature) => feature.key === "profiles")).toMatchObject({
+      key: "profiles",
+      label: "Sound presets",
+      href: "/sound-presets",
+    });
+  });
 });
