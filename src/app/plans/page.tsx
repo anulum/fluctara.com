@@ -48,8 +48,10 @@ export default function PlansPage() {
   const router = useRouter();
   const [planId, setPlanId] = useState(PLAN_CATALOGUE[0].id);
   const [running, setRunning] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState<PlanPosition | null>(null);
   const [volume, setVolume] = useState(0.8);
+  const [balance, setBalance] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const playerRef = useRef<SessionPlayer | null>(null);
 
@@ -70,6 +72,7 @@ export default function PlansPage() {
   const stop = useCallback(() => {
     teardown();
     setRunning(false);
+    setPaused(false);
     setPosition(null);
   }, [teardown]);
 
@@ -77,27 +80,67 @@ export default function PlansPage() {
     if (!plan) return;
     setError(null);
     teardown();
-    const player = createSessionPlayer(plan, {
-      onPosition: setPosition,
-      onEnded: () => {
-        setRunning(false);
-        setPosition(null);
-      },
-    });
-    player.setVolume(volume);
-    playerRef.current = player;
-    setRunning(true);
     try {
+      const player = createSessionPlayer(plan, {
+        onPosition: setPosition,
+        onEnded: () => {
+          setRunning(false);
+          setPaused(false);
+          setPosition(null);
+        },
+      });
+      player.setVolume(volume);
+      player.setPan(balance);
+      playerRef.current = player;
+      setRunning(true);
       await player.start();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start the session");
       stop();
     }
-  }, [plan, volume, teardown, stop]);
+  }, [plan, volume, balance, teardown, stop]);
 
   const onVolume = useCallback((v: number) => {
     setVolume(v);
     playerRef.current?.setVolume(v);
+  }, []);
+
+  const togglePause = useCallback(async () => {
+    const player = playerRef.current;
+    if (!player) return;
+    setError(null);
+    try {
+      if (paused) {
+        await player.resume();
+        setPaused(false);
+      } else {
+        await player.pause();
+        setPaused(true);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change playback state");
+    }
+  }, [paused]);
+
+  const onSeek = useCallback(async (valueMs: number) => {
+    const player = playerRef.current;
+    if (!player) return;
+    setError(null);
+    try {
+      await player.seek(valueMs);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not seek the session");
+    }
+  }, []);
+
+  const onBalance = useCallback((value: number) => {
+    setBalance(value);
+    try {
+      playerRef.current?.setPan(value);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change channel balance");
+    }
   }, []);
 
   if (!hydrated || !user) {
@@ -175,13 +218,62 @@ export default function PlansPage() {
             <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
           </label>
 
-          <div className="mt-5">
+          <label className="mt-4 flex items-center gap-3 text-sm text-muted">
+            <span className="w-24 shrink-0">Balance</span>
+            <input
+              type="range"
+              min={-0.95}
+              max={0.95}
+              step={0.05}
+              value={balance}
+              onChange={(e) => onBalance(Number(e.target.value))}
+              aria-label="Channel balance"
+              className="flex-1 accent-accent"
+            />
+            <span className="w-14 text-right font-mono">
+              {balance === 0 ? "Centre" : balance < 0 ? `L${Math.round(-balance * 100)}` : `R${Math.round(balance * 100)}`}
+            </span>
+          </label>
+          <p className="mt-1 text-xs text-muted">
+            Stereo identity is preserved; binaural channels are never summed or swapped.
+          </p>
+
+          <label className="mt-4 block text-sm text-muted">
+            <span className="mb-1 flex items-center justify-between">
+              <span>Position</span>
+              <span className="font-mono">
+                {clock(position?.totalElapsedMs ?? 0)} / {clock(totalMs)}
+              </span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, totalMs)}
+              step={1000 / 48_000}
+              value={Math.min(totalMs, position?.totalElapsedMs ?? 0)}
+              onChange={(e) => void onSeek(Number(e.target.value))}
+              disabled={!running}
+              aria-label="Session position"
+              aria-valuetext={`${clock(position?.totalElapsedMs ?? 0)} of ${clock(totalMs)}`}
+              className="w-full accent-accent disabled:opacity-50"
+            />
+          </label>
+
+          <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={() => (running ? stop() : void start())}
               className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
             >
               {running ? "Stop session" : "Start session"}
             </button>
+            {running && (
+              <button
+                onClick={() => void togglePause()}
+                className="rounded-full border border-border bg-surface-2 px-6 py-2.5 text-sm font-medium text-foreground"
+              >
+                {paused ? "Resume session" : "Pause session"}
+              </button>
+            )}
           </div>
         </div>
 

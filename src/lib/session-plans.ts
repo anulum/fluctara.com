@@ -14,6 +14,7 @@
 // frequencies are not invented here.
 
 import type { CrossfadeCurve } from "./crossfade";
+import type { ChannelRouteV1 } from "./channel-route";
 
 export type SceneType = "binaural" | "isochronic" | "solfeggio" | "noise";
 
@@ -67,6 +68,8 @@ export interface SessionPlan {
   scenes: Scene[];
   loop: boolean;
   masterVolume: number;
+  /** Versioned output routing; omitted means identity-preserving stereo. */
+  outputRoute?: ChannelRouteV1;
 }
 
 export const DEFAULT_MASTER_VOLUME = 0.8;

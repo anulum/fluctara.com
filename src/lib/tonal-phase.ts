@@ -85,6 +85,44 @@ function advance(cursor: PhaseCursor, durationS: number): PhaseCursor {
 }
 
 /**
+ * Reconstruct a tonal voice at an exact sample-frame offset from its authored
+ * scene start. The offset may extend into the outgoing crossfade tail.
+ */
+export function phaseAtSceneOffset(
+  plan: SessionPlan,
+  phaseMap: CyclePhaseMap,
+  sceneIndex: number,
+  offsetMs: number,
+  sampleRate: number,
+  cycle = 0,
+): OscillatorPhase {
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
+    throw new Error("sampleRate must be positive and finite");
+  }
+  const item = plan.scenes[sceneIndex];
+  if (!item || !isTonalBody(item.body)) {
+    throw new Error(`scene ${sceneIndex} is not tonal`);
+  }
+  const safeOffsetMs = Math.max(0, Number.isFinite(offsetMs) ? offsetMs : 0);
+  const cycleMs = plan.scenes.reduce((sum, scene) => sum + scene.durationMs, 0);
+  const sceneStartMs = plan.scenes
+    .slice(0, sceneIndex)
+    .reduce((sum, scene) => sum + scene.durationMs, cycle * cycleMs);
+  const startFrame = Math.round((sceneStartMs * sampleRate) / 1_000);
+  const offsetFrame = Math.round(((sceneStartMs + safeOffsetMs) * sampleRate) / 1_000);
+  const cursor: PhaseCursor = {
+    ...phaseMap.starts[sceneIndex],
+    ...ratesForBody(item.body),
+  };
+  const atOffset = advance(cursor, (offsetFrame - startFrame) / sampleRate);
+  return {
+    leftRad: atOffset.leftRad,
+    rightRad: atOffset.rightRad,
+    pulseRad: atOffset.pulseRad,
+  };
+}
+
+/**
  * Derive each scene's inherited phase and the cursor for the following cycle.
  * Noise keeps the last tonal rates advancing silently; a leading noise scene in
  * the first cycle has zero rates. This makes loop-wrap custody explicit without

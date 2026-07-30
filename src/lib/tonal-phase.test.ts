@@ -9,6 +9,7 @@ import { scene, type SessionPlan } from "./session-plans";
 import {
   buildCyclePhaseMap,
   isTonalBody,
+  phaseAtSceneOffset,
   ratesForBody,
   ZERO_PHASE_CURSOR,
 } from "./tonal-phase";
@@ -77,5 +78,27 @@ describe("tonal phase custody", () => {
     };
     const mapped = buildCyclePhaseMap(odd, { ...ZERO_PHASE_CURSOR }, 44_100);
     expect(mapped.starts[1].leftRad).toBeCloseTo((2 * Math.PI * 201 * 44) / 44_100);
+  });
+
+  it("reconstructs independent phase at an exact in-scene seek frame", () => {
+    const p = plan();
+    const mapped = buildCyclePhaseMap(p, { ...ZERO_PHASE_CURSOR }, 48_000);
+    const phase = phaseAtSceneOffset(p, mapped, 0, 250.5, 48_000);
+    const frames = Math.round((250.5 * 48_000) / 1_000);
+    expect(phase.leftRad).toBeCloseTo(
+      ((2 * Math.PI * 200.25 * frames) / 48_000) % (2 * Math.PI),
+    );
+    expect(phase.rightRad).toBeCloseTo(
+      ((2 * Math.PI * 209.75 * frames) / 48_000) % (2 * Math.PI),
+    );
+    expect(phase.leftRad).not.toBeCloseTo(phase.rightRad);
+  });
+
+  it("reconstructs a previous voice into its outgoing transition tail", () => {
+    const p = plan();
+    const mapped = buildCyclePhaseMap(p, { ...ZERO_PHASE_CURSOR }, 48_000);
+    const atBoundary = phaseAtSceneOffset(p, mapped, 0, 1_500, 48_000);
+    const inTail = phaseAtSceneOffset(p, mapped, 0, 1_550, 48_000);
+    expect(inTail).not.toEqual(atBoundary);
   });
 });

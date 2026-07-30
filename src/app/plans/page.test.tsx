@@ -19,13 +19,21 @@ const authState = vi.hoisted(() => ({
 }));
 const playerMock = vi.hoisted(() => ({
   start: vi.fn().mockResolvedValue(undefined),
+  pause: vi.fn().mockResolvedValue(undefined),
+  resume: vi.fn().mockResolvedValue(undefined),
+  seek: vi.fn().mockResolvedValue(null),
   stop: vi.fn(),
   dispose: vi.fn(),
   setVolume: vi.fn(),
+  setPan: vi.fn(),
+  setChannelRoute: vi.fn(),
+  getChannelRoute: vi.fn(),
   getPosition: vi.fn(),
   getWaveform: vi.fn(),
   isPlaying: false,
+  isPaused: false,
   volume: 0.8,
+  transportEpoch: 0,
   deps: null as null | {
     onPosition?: (p: PlanPosition) => void;
     onEnded?: () => void;
@@ -65,9 +73,13 @@ beforeEach(() => {
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   playerMock.start.mockReset().mockResolvedValue(undefined);
+  playerMock.pause.mockReset().mockResolvedValue(undefined);
+  playerMock.resume.mockReset().mockResolvedValue(undefined);
+  playerMock.seek.mockReset().mockResolvedValue(null);
   playerMock.stop.mockReset();
   playerMock.dispose.mockReset();
   playerMock.setVolume.mockReset();
+  playerMock.setPan.mockReset();
   playerMock.deps = null;
   playerMock.created = 0;
 });
@@ -114,7 +126,7 @@ describe("PlansPage", () => {
     // shows in both the next-scene card and the scene list).
     expect(screen.getAllByText("Alpha peak").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Taper").length).toBeGreaterThan(0);
-    expect(screen.getByText("3:20 / 20:00")).toBeInTheDocument();
+    expect(screen.getAllByText("3:20 / 20:00")).toHaveLength(2);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "17");
   });
 
@@ -153,6 +165,41 @@ describe("PlansPage", () => {
     // The slider's onChange flows through onVolume → player.setVolume.
     expect(playerMock.setVolume).toHaveBeenCalledWith(0.5);
     expect(screen.getByText("50%")).toBeInTheDocument();
+  });
+
+  it("pauses and resumes through accessible transport controls", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await user.click(screen.getByRole("button", { name: "Pause session" }));
+    expect(playerMock.pause).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Resume session" }));
+    expect(playerMock.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("seeks the live engine and exposes a frame-resolution range", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    const slider = screen.getByLabelText("Session position") as HTMLInputElement;
+    expect(slider).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(slider).toBeEnabled();
+    fireEvent.change(slider, { target: { value: "60000" } });
+    expect(playerMock.seek).toHaveBeenCalledWith(60_000);
+    expect(Number(slider.step)).toBeCloseTo(1000 / 48_000);
+  });
+
+  it("applies identity-preserving channel balance", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    playerMock.setPan.mockClear();
+    fireEvent.change(screen.getByLabelText("Channel balance"), {
+      target: { value: "0.5" },
+    });
+    expect(playerMock.setPan).toHaveBeenCalledWith(0.5);
+    expect(screen.getByText("R50")).toBeInTheDocument();
+    expect(screen.getByText(/never summed or swapped/)).toBeInTheDocument();
   });
 
   it("surfaces a start failure and resets", async () => {

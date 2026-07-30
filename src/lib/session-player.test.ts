@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scene, type SessionPlan } from "./session-plans";
 import { createSessionPlayer, type SessionPlayerDeps } from "./session-player";
+import { CHANNEL_ROUTE_VERSION } from "./channel-route";
 
 class FakeParam {
   value = 0;
@@ -44,6 +45,11 @@ class FakeAnalyser {
   });
 }
 
+class FakeChannelNode {
+  connect = vi.fn();
+  disconnect = vi.fn();
+}
+
 class FakeContext {
   currentTime = 0;
   sampleRate = 48_000;
@@ -54,6 +60,8 @@ class FakeContext {
   gains: FakeGain[] = [];
   sources: FakeSource[] = [];
   analysers: FakeAnalyser[] = [];
+  splitters: FakeChannelNode[] = [];
+  mergers: FakeChannelNode[] = [];
   resume = vi.fn(async () => {
     this.state = "running";
   });
@@ -76,6 +84,16 @@ class FakeContext {
   createAnalyser() {
     const node = new FakeAnalyser();
     this.analysers.push(node);
+    return node;
+  }
+  createChannelSplitter() {
+    const node = new FakeChannelNode();
+    this.splitters.push(node);
+    return node;
+  }
+  createChannelMerger() {
+    const node = new FakeChannelNode();
+    this.mergers.push(node);
     return node;
   }
 }
@@ -342,6 +360,159 @@ describe("createSessionPlayer", () => {
     await player.start();
     expect(h.render).not.toHaveBeenCalled();
     expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("seeks on a sample frame and reconstructs independent oscillator phase", async () => {
+    const onSeekReceipt = vi.fn();
+    const h = harness({ onSeekReceipt });
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    h.ctx.currentTime = 0.25;
+
+    const receipt = await player.seek(500.49);
+    expect(receipt).toMatchObject({
+      version: "fluctara.seek-receipt.v1",
+      requestedMs: 500.49,
+      planFrame: 24_024,
+      sceneIndex: 0,
+      seekRampFrames: 576,
+    });
+    expect(receipt?.resolvedPlanMs).toBe(500.5);
+    const phase = h.tonalSource.mock.calls[1][2];
+    expect(phase.leftRad).toBeCloseTo(
+      ((2 * Math.PI * 200 * 24_024) / 48_000) % (2 * Math.PI),
+    );
+    expect(phase.rightRad).toBeCloseTo(
+      ((2 * Math.PI * 210 * 24_024) / 48_000) % (2 * Math.PI),
+    );
+    expect(h.tonal[1].start).toHaveBeenCalledWith(0.3);
+    expect(onSeekReceipt).toHaveBeenCalledWith(receipt);
+  });
+
+  it("reconstructs both sides of an exact scene-boundary crossfade", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    h.ctx.currentTime = 0.4;
+    const receipt = await player.seek(1_000);
+
+    expect(receipt).toMatchObject({ planFrame: 48_000, sceneIndex: 1 });
+    // Initial tonal voice plus the reconstructed outgoing tail.
+    expect(h.tonalSource).toHaveBeenCalledTimes(2);
+    expect(h.noiseSource).toHaveBeenCalledTimes(2);
+    expect(h.tonal[1].start).toHaveBeenCalledWith(0.45);
+    expect(h.continuous[1].start).toHaveBeenCalledWith(0.45);
+    const outgoingPhase = h.tonalSource.mock.calls[1][2];
+    expect(outgoingPhase.leftRad).toBeCloseTo(0);
+    expect(outgoingPhase.rightRad).toBeCloseTo(0);
+  });
+
+  it("rebuilds a seek while suspended and resumes the new transport epoch", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    h.ctx.currentTime = 0.55;
+    await player.pause();
+    const receipt = await player.seek(1_250);
+    expect(receipt?.transportEpoch).toBe(2);
+    expect(player.isPaused).toBe(true);
+    await player.resume();
+    expect(player.isPlaying).toBe(true);
+    expect(player.isPaused).toBe(false);
+    expect(player.getPosition()?.totalElapsedMs).toBeCloseTo(1_250);
+  });
+
+  it("invalidates a seek stopped during asynchronous source preparation", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    let release!: (source: FakeContinuousSource) => void;
+    h.tonalSource.mockImplementationOnce(
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    const pending = player.seek(500);
+    await Promise.resolve();
+    const interrupted = new FakeContinuousSource();
+    player.stop();
+    release(interrupted);
+    expect(await pending).toBeNull();
+    expect(interrupted.stop).toHaveBeenCalledTimes(1);
+    expect(interrupted.start).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(false);
+    await player.start();
+    expect(player.isPlaying).toBe(true);
+    expect(h.tonal.at(-1)?.start).toHaveBeenCalled();
+  });
+
+  it("rebuilds both sides of a looping wrap without resetting the transport epoch", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(true), h.deps);
+    await player.start();
+    h.ctx.currentTime = 0.2;
+    const receipt = await player.seek(2_000);
+    expect(receipt).toMatchObject({
+      cycle: 1,
+      planFrame: 0,
+      absoluteFrame: 96_000,
+      sceneIndex: 0,
+      transportEpoch: 2,
+    });
+    // Loop-wrap reconstruction owns the prior cycle's noise tail, the active
+    // tonal voice, and the future noise occurrence as distinct sources.
+    expect(h.noiseSource).toHaveBeenCalledTimes(3);
+    expect(h.tonalSource).toHaveBeenCalledTimes(2);
+    expect(h.continuous[1].start).toHaveBeenCalledWith(0.25);
+    expect(h.tonal[1].start).toHaveBeenCalledWith(0.25);
+  });
+
+  it("automates a receipted diagonal pan and rejects binaural downmix", async () => {
+    const onRouteReceipt = vi.fn();
+    const h = harness({ onRouteReceipt });
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    onRouteReceipt.mockClear();
+    const receipt = player.setPan(0.5);
+    expect(receipt).toMatchObject({
+      version: "fluctara.channel-route-receipt.v1",
+      transportEpoch: 1,
+      preservesChannelIdentity: true,
+      route: { mode: "stereo-identity", pan: 0.5 },
+    });
+    expect(receipt.matrix[0][1]).toBe(0);
+    expect(receipt.matrix[1][0]).toBe(0);
+    expect(onRouteReceipt).toHaveBeenCalledWith(receipt);
+    expect(() =>
+      player.setChannelRoute({
+        version: CHANNEL_ROUTE_VERSION,
+        mode: "mono-dual",
+        pan: 0,
+      }),
+    ).toThrow(/forbidden/);
+  });
+
+  it("allows explicit mono-dual routing for a noise-only plan", () => {
+    const noiseOnly: SessionPlan = {
+      ...twoScenePlan(),
+      scenes: [
+        scene(
+          "n",
+          "N",
+          { type: "noise", color: "pink", amplitude: 0.2 },
+          { durationMs: 1_000, transitionInMs: 100 },
+        ),
+      ],
+    };
+    const player = createSessionPlayer(noiseOnly, harness().deps);
+    const receipt = player.setChannelRoute({
+      version: CHANNEL_ROUTE_VERSION,
+      mode: "mono-dual",
+      pan: 0,
+    });
+    expect(receipt.matrix).toEqual([
+      [0.5, 0.5],
+      [0.5, 0.5],
+    ]);
+    expect(receipt.appliedAtFrame).toBeNull();
   });
 
   it("fails closed when Web Audio is unavailable or the plan is empty", async () => {

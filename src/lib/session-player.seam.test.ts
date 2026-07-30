@@ -36,6 +36,10 @@ class Analyser {
   disconnect = vi.fn();
   getFloatTimeDomainData = vi.fn();
 }
+class ChannelNode {
+  connect = vi.fn();
+  disconnect = vi.fn();
+}
 class Context {
   currentTime = 0;
   sampleRate = 48_000;
@@ -55,6 +59,12 @@ class Context {
   }
   createAnalyser() {
     return new Analyser();
+  }
+  createChannelSplitter() {
+    return new ChannelNode();
+  }
+  createChannelMerger() {
+    return new ChannelNode();
   }
   resume = vi.fn().mockResolvedValue(undefined);
   suspend = vi.fn().mockResolvedValue(undefined);
