@@ -27,10 +27,15 @@ NEXT_PUBLIC_API_BASE=http://localhost:8000 npm run dev
 
 ```bash
 npm run lint
+npm run docs:check -- --base HEAD^
 npm run test
 npm run test:cov
 npm run build
 ```
+
+The [native documentation contract](docs/native-documentation.md) requires
+JSDoc on newly added or materially changed exported TypeScript signatures while
+keeping architecture and production-path examples in their canonical sources.
 
 ## Usage
 
