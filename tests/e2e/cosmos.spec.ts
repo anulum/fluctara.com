@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Real-browser COSMIC observatory, accessibility, and visual evidence.
+
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+const body = {
+  key: "sirius",
+  name: "Sirius (Alpha Canis Majoris)",
+  type: "star",
+  scale: "stellar",
+  equatorial: { ra_hours: 6.752, ra_degrees: 101.28, dec_degrees: -16.716 },
+  ecliptic_longitude: 104.07,
+  ecliptic_latitude: -39.6,
+  zodiac_sign: "Cancer",
+  degree_in_sign: 14.07,
+  distance_ly: 8.6,
+  magnitude: -1.46,
+  frequency_hz: 50,
+  description: "The Dog Star",
+  properties: {},
+};
+
+const source = {
+  schema_id: "fluctara.cosmic-source.v1",
+  source_id: "fluctara.extended-catalogue.v1",
+  layer: "astronomical_catalogue",
+  kind: "catalogue",
+  label: "Fluctara extended offline cosmic catalogue",
+  version: "1",
+  source_uri: "urn:fluctara:cosmic:extended-catalogue:v1",
+  licence: "unknown",
+  attribution: "Legacy Fluctara/CCW manually compiled catalogue",
+  provenance_status: "unverified",
+  retrieved_at: null,
+  offline_snapshot: true,
+  notes: "Upstream citations and uncertainty require reconstruction.",
+};
+
+const freshness = {
+  generated_at: "2026-07-30T00:00:00Z",
+  valid_until: null,
+  cache_status: "immutable_snapshot",
+  availability: "cached_offline",
+  offline_available: true,
+  availability_reason: null,
+  fallback_used: false,
+  fallback_reason: null,
+};
+
+const catalogueRecord = {
+  schema_id: "fluctara.cosmic-record.v1",
+  record_id: "catalogue:sirius:j2000",
+  subject_id: "sirius",
+  layer: "astronomical_catalogue",
+  source_id: source.source_id,
+  time: {
+    epoch: "J2000.0",
+    time_scale: "tt",
+    observed_at: null,
+    valid_from: null,
+    valid_until: null,
+  },
+  coordinates: [],
+  transformations: [],
+  astronomical_data: { name: body.name },
+  interpretive_data: null,
+  freshness,
+  provenance_note: "Offline J2000 snapshot; upstream uncertainty remains unresolved.",
+};
+
+const unavailableRecord = (layer: string, subject: string, reason: string) => ({
+  ...catalogueRecord,
+  record_id: `availability:${subject}:unconfigured:v1`,
+  subject_id: subject,
+  layer,
+  source_id: `fluctara.${subject}.unconfigured.v1`,
+  astronomical_data: { status: "unavailable" },
+  freshness: {
+    ...freshness,
+    availability: "unavailable",
+    offline_available: false,
+    availability_reason: reason,
+  },
+  provenance_note: reason,
+});
+
+async function json(route: Route, value: unknown) {
+  await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(value) });
+}
+
+async function installApiContract(page: Page) {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "fluctara_user",
+      JSON.stringify({ id: "e2e", email: "e2e@fluctara.test", display_name: "E2E" }),
+    );
+  });
+  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/auth/me") {
+      return json(route, { id: "e2e", email: "e2e@fluctara.test", display_name: "E2E" });
+    }
+    if (url.pathname.endsWith("/statistics")) {
+      return json(route, {
+        total_bodies: 1,
+        by_type: { star: 1 },
+        by_scale: { stellar: 1 },
+        pulsars: 5,
+        frequency_mappings: 1,
+        royal_stars: 0,
+      });
+    }
+    if (url.pathname.endsWith("/galactic-position")) {
+      return json(route, {
+        distance_from_center_ly: 26000,
+        galactic_longitude: 0,
+        galactic_latitude: 0,
+        spiral_arm: "Orion-Cygnus Arm (Orion Spur)",
+        local_environment: "Local Bubble",
+        velocity_around_center_kms: 220,
+        orbital_period_my: 225,
+        position_in_supercluster: "Virgo Supercluster / Laniakea",
+        movement_toward: "Great Attractor",
+      });
+    }
+    if (url.pathname.endsWith("/metronome")) return json(route, { frequencies: [30.225] });
+    if (url.pathname.endsWith("/provenance/sources")) {
+      return json(route, { count: 1, sources: [source] });
+    }
+    if (url.pathname.endsWith("/provenance/records")) {
+      const layer = url.searchParams.get("layer");
+      if (layer === "space_weather_measurement") {
+        return json(route, {
+          count: 1,
+          records: [
+            unavailableRecord(
+              layer,
+              "space-weather",
+              "No licensed and attributable measured provider is configured.",
+            ),
+          ],
+        });
+      }
+      if (layer === "computed_ephemeris") {
+        return json(route, {
+          count: 1,
+          records: [
+            unavailableRecord(
+              layer,
+              "ephemeris",
+              "Verified constants and intended computation are not approved.",
+            ),
+          ],
+        });
+      }
+      return json(route, { count: 1, records: [catalogueRecord] });
+    }
+    if (url.pathname.endsWith("/catalogue/bodies")) {
+      return json(route, { count: 1, bodies: [body], disclaimer: "Experimental" });
+    }
+    return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installApiContract(page);
+});
+
+test("keyboard, layers, URL state, offline fallback, and visual baseline", async ({ page }, testInfo) => {
+  await page.goto("/cosmos?rotation=30&lat=47.37&lon=8.54");
+  await expect(page.getByRole("heading", { name: "COSMIC map" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Interactive ecliptic sky wheel/ })).toBeVisible();
+  await page.getByRole("button", { name: /Sirius .*14.1 degrees Cancer/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /Sirius .*14.1 degrees Cancer/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("checkbox", { name: /Cultural interpretation/ }).check();
+  await expect(page).toHaveURL(/layers=astronomical_catalogue%2Ccultural_interpretation/);
+  await expect(page.getByText(/No licensed and attributable measured provider/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accessible catalogue table" })).toBeVisible();
+  await page.context().setOffline(true);
+  await expect(page.getByText(/Offline. The currently loaded J2000 snapshot/)).toBeVisible();
+  await page.context().setOffline(false);
+  if (testInfo.project.name === "chromium") {
+    await expect(page.locator("main")).toHaveScreenshot("cosmic-observatory.png", {
+      animations: "disabled",
+      maxDiffPixelRatio: 0.01,
+    });
+    await page.getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.locator("main")).toHaveScreenshot("cosmic-observatory-light.png", {
+      animations: "disabled",
+      maxDiffPixelRatio: 0.01,
+    });
+  }
+});
+
+test("small-screen and landscape layouts have no horizontal page overflow", async ({ page }, testInfo) => {
+  await page.goto("/cosmos");
+  await expect(page.getByRole("heading", { name: "COSMIC map" })).toBeVisible();
+  let overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "125%";
+  });
+  overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+  if (testInfo.project.name === "mobile-chromium") {
+    await page.setViewportSize({ width: 844, height: 390 });
+    overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  }
+});
+
+test("no-JavaScript response explains the API fallback", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/cosmos`);
+  await expect(page.getByText(/interactive COSMIC sky wheel requires JavaScript/)).toBeVisible();
+  await context.close();
+});

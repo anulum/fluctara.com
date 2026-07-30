@@ -745,6 +745,95 @@ export interface CosmicBody {
   frequency_hz: number | null;
   description: string;
   properties: Record<string, unknown>;
+  provenance_record_refs?: Partial<Record<CosmicDataLayer, string>>;
+  legacy_mixed_fields?: Record<string, string>;
+}
+
+/** Evidence classes that may be selected independently in the COSMIC observatory. */
+export type CosmicDataLayer =
+  | "measured_astronomy"
+  | "space_weather_measurement"
+  | "astronomical_catalogue"
+  | "computed_ephemeris"
+  | "user_annotation"
+  | "synthetic"
+  | "cultural_interpretation"
+  | "speculative_hypothesis"
+  | "speculative_mapping";
+
+/** Custody metadata for a versioned COSMIC data source. */
+export interface CosmicSource {
+  schema_id: "fluctara.cosmic-source.v1";
+  source_id: string;
+  layer: CosmicDataLayer;
+  kind: string;
+  label: string;
+  version: string;
+  source_uri: string | null;
+  licence: string;
+  attribution: string;
+  provenance_status: "verified" | "declared" | "unverified";
+  retrieved_at: string | null;
+  offline_snapshot: boolean;
+  notes: string | null;
+}
+
+/** Frame-qualified angular value returned by a COSMIC provenance record. */
+export interface CosmicCoordinate {
+  frame: string;
+  kind: "equatorial" | "longitude_latitude";
+  epoch: string;
+  right_ascension_hours: number | null;
+  declination_degrees: number | null;
+  longitude_degrees: number | null;
+  latitude_degrees: number | null;
+  observer: {
+    latitude_degrees: number;
+    longitude_degrees: number;
+    elevation_metres: number;
+  } | null;
+  uncertainty_status: "known" | "unknown" | "not_applicable";
+  uncertainty_arcsec: number | null;
+}
+
+/** Freshness and fallback state attached to every COSMIC record. */
+export interface CosmicFreshness {
+  generated_at: string;
+  valid_until: string | null;
+  cache_status: "immutable_snapshot" | "fresh" | "stale";
+  availability: "available" | "cached_offline" | "stale" | "unavailable" | "simulated";
+  offline_available: boolean;
+  availability_reason: string | null;
+  fallback_used: boolean;
+  fallback_reason: string | null;
+}
+
+/** One versioned COSMIC record; physical and interpretive payloads are exclusive. */
+export interface CosmicRecord {
+  schema_id: "fluctara.cosmic-record.v1";
+  record_id: string;
+  subject_id: string;
+  layer: CosmicDataLayer;
+  source_id: string;
+  time: {
+    epoch: string;
+    time_scale: string;
+    observed_at: string | null;
+    valid_from: string | null;
+    valid_until: string | null;
+  };
+  coordinates: CosmicCoordinate[];
+  transformations: Array<{
+    algorithm: string;
+    version: string;
+    input_frame: string;
+    output_frame: string;
+    parameters: Record<string, unknown>;
+  }>;
+  astronomical_data: Record<string, unknown> | null;
+  interpretive_data: Record<string, unknown> | null;
+  freshness: CosmicFreshness;
+  provenance_note: string;
 }
 
 /** One body as it appears binned under a zodiac sign. */
@@ -1548,4 +1637,27 @@ export const api = {
       {},
       true,
     ),
+
+  /** Versioned COSMIC source custody, licence, and availability declarations. */
+  cosmicProvenanceSources: (layer?: CosmicDataLayer) => {
+    const query = layer ? `?layer=${encodeURIComponent(layer)}` : "";
+    return request<{ count: number; sources: CosmicSource[] }>(
+      `/api/v1/cosmic/catalogue/provenance/sources${query}`,
+      {},
+      true,
+    );
+  },
+
+  /** Typed COSMIC records, optionally filtered by evidence layer and subject. */
+  cosmicProvenanceRecords: (layer?: CosmicDataLayer, subjectId?: string) => {
+    const params = new URLSearchParams();
+    if (layer) params.set("layer", layer);
+    if (subjectId) params.set("subject_id", subjectId);
+    const query = params.toString();
+    return request<{ count: number; records: CosmicRecord[] }>(
+      `/api/v1/cosmic/catalogue/provenance/records${query ? `?${query}` : ""}`,
+      {},
+      true,
+    );
+  },
 };

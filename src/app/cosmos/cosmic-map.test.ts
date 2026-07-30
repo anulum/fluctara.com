@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Coordinate and shareable-state regression fixtures.
+
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_COSMIC_DATE,
+  parseCosmicViewState,
+  projectEcliptic,
+  serializeCosmicViewState,
+} from "./cosmic-map";
+
+describe("projectEcliptic", () => {
+  it("pins cardinal ecliptic coordinates and rotation", () => {
+    expect(projectEcliptic(0, 0)).toEqual({ x: 320, y: 184 });
+    expect(projectEcliptic(90, 0)).toEqual({ x: 456, y: 320 });
+    const rotated = projectEcliptic(0, 0, 90);
+    expect(rotated.x).toBeCloseTo(456, 10);
+    expect(rotated.y).toBeCloseTo(320, 10);
+  });
+
+  it("rejects nonfinite and out-of-frame inputs", () => {
+    expect(() => projectEcliptic(Number.NaN, 0)).toThrow(RangeError);
+    expect(() => projectEcliptic(0, 91)).toThrow(RangeError);
+    expect(() => projectEcliptic(0, 0, 0, 0)).toThrow(RangeError);
+  });
+});
+
+describe("shareable COSMIC view state", () => {
+  it("round-trips typed layers, observer, time, selection, and rotation", () => {
+    const state = parseCosmicViewState(
+      new URLSearchParams(
+        "body=sirius&type=star&at=2026-07-30&lat=47.37&lon=8.54&rotation=45&layers=astronomical_catalogue,cultural_interpretation",
+      ),
+    );
+    expect(state).toEqual({
+      body: "sirius",
+      bodyType: "star",
+      date: "2026-07-30",
+      latitude: 47.37,
+      longitude: 8.54,
+      rotation: 45,
+      layers: ["astronomical_catalogue", "cultural_interpretation"],
+    });
+    expect(parseCosmicViewState(new URLSearchParams(serializeCosmicViewState(state)))).toEqual(
+      state,
+    );
+  });
+
+  it("fails closed to canonical defaults for hostile or unknown parameters", () => {
+    const state = parseCosmicViewState(
+      new URLSearchParams(
+        "at=yesterday&lat=NaN&lon=999&rotation=-1&layers=astrology_as_fact,synthetic,synthetic",
+      ),
+    );
+    expect(state.date).toBe(DEFAULT_COSMIC_DATE);
+    expect(state.latitude).toBe(0);
+    expect(state.longitude).toBe(0);
+    expect(state.rotation).toBe(0);
+    expect(state.layers).toEqual(["synthetic"]);
+  });
+});

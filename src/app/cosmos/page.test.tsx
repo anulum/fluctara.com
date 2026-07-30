@@ -4,11 +4,18 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Tests for the cosmic-map screen
+// Fluctara — Tests for the interactive COSMIC observatory screen.
+
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CosmicBody, CosmicStatistics, GalacticPosition } from "@/lib/api";
+import type {
+  CosmicBody,
+  CosmicRecord,
+  CosmicSource,
+  CosmicStatistics,
+  GalacticPosition,
+} from "@/lib/api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -22,6 +29,8 @@ const apiMock = vi.hoisted(() => ({
   cosmicGalacticPosition: vi.fn(),
   cosmicMetronome: vi.fn(),
   cosmicBodies: vi.fn(),
+  cosmicProvenanceSources: vi.fn(),
+  cosmicProvenanceRecords: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -54,7 +63,23 @@ const GALACTIC: GalacticPosition = {
   movement_toward: "Great Attractor",
 };
 
-function body(over: Partial<CosmicBody>): CosmicBody {
+const SOURCE: CosmicSource = {
+  schema_id: "fluctara.cosmic-source.v1",
+  source_id: "fluctara.extended-catalogue.v1",
+  layer: "astronomical_catalogue",
+  kind: "catalogue",
+  label: "Fluctara extended offline cosmic catalogue",
+  version: "1",
+  source_uri: "urn:fluctara:test",
+  licence: "unknown",
+  attribution: "test",
+  provenance_status: "unverified",
+  retrieved_at: null,
+  offline_snapshot: true,
+  notes: "test",
+};
+
+function body(over: Partial<CosmicBody> = {}): CosmicBody {
   return {
     key: "sirius",
     name: "Sirius (Alpha Canis Majoris)",
@@ -67,36 +92,105 @@ function body(over: Partial<CosmicBody>): CosmicBody {
     degree_in_sign: 14.07,
     distance_ly: 8.6,
     magnitude: -1.46,
-    frequency_hz: 50.0,
+    frequency_hz: 50,
     description: "The Dog Star",
     properties: {},
+    provenance_record_refs: { astronomical_catalogue: "catalogue:sirius:j2000" },
     ...over,
   };
 }
+
+function record(over: Partial<CosmicRecord> = {}): CosmicRecord {
+  return {
+    schema_id: "fluctara.cosmic-record.v1",
+    record_id: "catalogue:sirius:j2000",
+    subject_id: "sirius",
+    layer: "astronomical_catalogue",
+    source_id: SOURCE.source_id,
+    time: {
+      epoch: "J2000.0",
+      time_scale: "tt",
+      observed_at: null,
+      valid_from: null,
+      valid_until: null,
+    },
+    coordinates: [],
+    transformations: [],
+    astronomical_data: { name: "Sirius" },
+    interpretive_data: null,
+    freshness: {
+      generated_at: "2026-07-30T00:00:00Z",
+      valid_until: null,
+      cache_status: "immutable_snapshot",
+      availability: "cached_offline",
+      offline_available: true,
+      availability_reason: null,
+      fallback_used: false,
+      fallback_reason: null,
+    },
+    provenance_note: "Offline J2000 snapshot.",
+    ...over,
+  };
+}
+
+const WEATHER_UNAVAILABLE = record({
+  record_id: "availability:space-weather:unconfigured:v1",
+  subject_id: "space-weather-provider",
+  layer: "space_weather_measurement",
+  source_id: "fluctara.space-weather.unconfigured.v1",
+  freshness: {
+    ...record().freshness,
+    availability: "unavailable",
+    offline_available: false,
+    availability_reason: "No licensed provider is configured.",
+  },
+  provenance_note: "No provider.",
+});
 
 beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
+  window.history.replaceState(null, "", "/cosmos");
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+  });
   apiMock.cosmicStatistics.mockReset().mockResolvedValue(STATS);
   apiMock.cosmicGalacticPosition.mockReset().mockResolvedValue(GALACTIC);
   apiMock.cosmicMetronome.mockReset().mockResolvedValue({ frequencies: [0.75, 30.23] });
   apiMock.cosmicBodies.mockReset().mockResolvedValue({
     count: 1,
-    bodies: [body({})],
+    bodies: [body()],
     disclaimer: "x",
   });
+  apiMock.cosmicProvenanceSources.mockReset().mockResolvedValue({
+    count: 1,
+    sources: [SOURCE],
+  });
+  apiMock.cosmicProvenanceRecords.mockReset().mockImplementation(
+    (layer?: string, subject?: string) => {
+      if (layer === "space_weather_measurement") {
+        return Promise.resolve({ count: 1, records: [WEATHER_UNAVAILABLE] });
+      }
+      if (layer === "computed_ephemeris") return Promise.resolve({ count: 0, records: [] });
+      if (subject === "sirius") return Promise.resolve({ count: 1, records: [record()] });
+      return Promise.resolve({ count: 0, records: [] });
+    },
+  );
 });
+
 afterEach(() => cleanup());
 
 describe("CosmosPage", () => {
-  it("redirects to /login when there is no user", () => {
+  it("redirects to login when there is no confirmed user", () => {
     authState.user = null;
     render(<CosmosPage />);
     expect(router.replace).toHaveBeenCalledWith("/login");
   });
 
-  it("waits for hydration", () => {
+  it("waits for authentication hydration", () => {
     authState.user = null;
     authState.hydrated = false;
     render(<CosmosPage />);
@@ -104,63 +198,59 @@ describe("CosmosPage", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("renders the galactic position, statistics, metronome and body list", async () => {
+  it("renders the wheel, provider truth, source custody, and table alternative", async () => {
     render(<CosmosPage />);
-    expect(await screen.findByText("44 bodies")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "COSMIC map" })).toBeInTheDocument();
+    expect(await screen.findByText("1 visible · 44 total")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Interactive ecliptic sky wheel/ })).toBeInTheDocument();
+    expect(screen.getByText("No licensed provider is configured.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Accessible catalogue table" })).toBeInTheDocument();
     expect(screen.getByText("26,000 ly")).toBeInTheDocument();
-    expect(screen.getByText("220 km/s")).toBeInTheDocument();
-    expect(screen.getByText(/Orion-Cygnus/)).toBeInTheDocument();
-    expect(screen.getByText("30.23 Hz")).toBeInTheDocument();
-    expect(screen.getByText("Sirius (Alpha Canis Majoris)")).toBeInTheDocument();
-    expect(screen.getByText("14.1° Cancer")).toBeInTheDocument();
-    expect(screen.getByText("50 Hz")).toBeInTheDocument();
+    expect(await screen.findByText("Offline J2000 snapshot.")).toBeInTheDocument();
   });
 
-  it("filters the catalogue by body type", async () => {
-    render(<CosmosPage />);
-    await screen.findByText("44 bodies");
-    // The type chips come from the statistics by_type keys.
-    const galaxyChip = await screen.findByRole("button", { name: "galaxy" });
+  it("filters by type and writes the selection into a shareable URL", async () => {
     apiMock.cosmicBodies.mockResolvedValueOnce({
       count: 1,
-      bodies: [
-        body({
-          key: "andromeda",
-          name: "Andromeda Galaxy (M31)",
-          type: "galaxy",
-          zodiac_sign: "Aries",
-          degree_in_sign: 27.0,
-          frequency_hz: 0.1,
-        }),
-      ],
+      bodies: [body({ key: "andromeda", name: "Andromeda Galaxy (M31)", type: "galaxy" })],
       disclaimer: "x",
     });
-    const user = userEvent.setup();
-    await user.click(galaxyChip);
-    await waitFor(() =>
-      expect(apiMock.cosmicBodies).toHaveBeenLastCalledWith("galaxy"),
-    );
-    expect(await screen.findByText("Andromeda Galaxy (M31)")).toBeInTheDocument();
-    expect(galaxyChip).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("requests the unfiltered catalogue for the All chip", async () => {
     render(<CosmosPage />);
-    await screen.findByText("44 bodies");
-    await waitFor(() =>
-      expect(apiMock.cosmicBodies).toHaveBeenCalledWith(undefined),
-    );
+    await screen.findByText("1 visible · 44 total");
+    await userEvent.selectOptions(screen.getByLabelText("Body type"), "galaxy");
+    await waitFor(() => expect(apiMock.cosmicBodies).toHaveBeenLastCalledWith("galaxy"));
+    await waitFor(() => expect(window.location.search).toContain("type=galaxy"));
   });
 
-  it("surfaces a load failure", async () => {
+  it("toggles cultural labels and preserves layers in the URL", async () => {
+    render(<CosmosPage />);
+    const cultural = await screen.findByRole("checkbox", { name: /Cultural interpretation/ });
+    await userEvent.click(cultural);
+    expect(cultural).toBeChecked();
+    expect(screen.getByText("Ari")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toContain("cultural_interpretation"));
+  });
+
+  it("copies the exact shareable view URL", async () => {
+    render(<CosmosPage />);
+    await screen.findByText("1 visible · 44 total");
+    await userEvent.click(screen.getByRole("button", { name: "Copy view link" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(window.location.href);
+    expect(screen.getByText("View link copied")).toBeInTheDocument();
+  });
+
+  it("announces offline fallback without hiding the cached map", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    render(<CosmosPage />);
+    expect(await screen.findByText(/Offline. The currently loaded J2000 snapshot/)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: /Interactive ecliptic sky wheel/ })).toBeInTheDocument();
+  });
+
+  it("shows a recoverable load error and retries", async () => {
     apiMock.cosmicStatistics.mockRejectedValueOnce(new Error("catalogue down"));
     render(<CosmosPage />);
-    expect(await screen.findByText("catalogue down")).toBeInTheDocument();
-  });
-
-  it("falls back to a generic message on a non-Error failure", async () => {
-    apiMock.cosmicBodies.mockReset().mockRejectedValue("x");
-    render(<CosmosPage />);
-    expect(await screen.findByText("Could not load the cosmic map")).toBeInTheDocument();
+    expect(await screen.findByText(/catalogue down/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(apiMock.cosmicStatistics).toHaveBeenCalledTimes(2));
   });
 });
