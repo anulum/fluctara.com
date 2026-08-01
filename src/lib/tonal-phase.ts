@@ -11,27 +11,33 @@ import type { SceneBody, SessionPlan } from "./session-plans";
 
 const TAU = Math.PI * 2;
 
+/** Scene body rendered by the continuous tonal engine. */
 export type TonalSceneBody = Exclude<SceneBody, { type: "noise" }>;
 
+/** Wrapped oscillator phases in radians. */
 export interface OscillatorPhase {
   leftRad: number;
   rightRad: number;
   pulseRad: number;
 }
 
+/** Oscillator frequencies in hertz. */
 export interface OscillatorRates {
   leftHz: number;
   rightHz: number;
   pulseHz: number;
 }
 
+/** Phase and rate state carried between scene boundaries. */
 export interface PhaseCursor extends OscillatorPhase, OscillatorRates {}
 
+/** Per-scene phases and terminal cursor for one plan cycle. */
 export interface CyclePhaseMap {
   starts: OscillatorPhase[];
   end: PhaseCursor;
 }
 
+/** Frozen zero-phase, zero-rate cursor used at initial playback. */
 export const ZERO_PHASE_CURSOR: Readonly<PhaseCursor> = Object.freeze({
   leftRad: 0,
   rightRad: 0,
@@ -41,6 +47,7 @@ export const ZERO_PHASE_CURSOR: Readonly<PhaseCursor> = Object.freeze({
   pulseHz: 0,
 });
 
+/** Narrow a scene body to one supported by the tonal engine. */
 export function isTonalBody(body: SceneBody): body is TonalSceneBody {
   return body.type !== "noise";
 }

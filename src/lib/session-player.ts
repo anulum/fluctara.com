@@ -52,6 +52,7 @@ const STOP_RAMP_S = 0.012;
 const SEEK_RAMP_S = 0.012;
 const VOLUME_RAMP_S = 0.02;
 
+/** Schema identifier for deterministic seek receipts. */
 export const SEEK_RECEIPT_VERSION = "fluctara.seek-receipt.v1" as const;
 
 /** Injectable seams; every field defaults to the real browser implementation. */
@@ -77,6 +78,7 @@ export interface SessionPlayerDeps {
   onRouteReceipt?: (receipt: ChannelRouteReceipt) => void;
 }
 
+/** Browser-reported output latency components. */
 export interface OutputLatency {
   /** Browser-reported graph-to-host latency. Null means the browser did not expose it. */
   baseLatencyS: number | null;
@@ -84,6 +86,7 @@ export interface OutputLatency {
   outputLatencyS: number | null;
 }
 
+/** Exact audio-frame evidence for a resolved seek operation. */
 export interface SeekReceipt {
   version: typeof SEEK_RECEIPT_VERSION;
   transportEpoch: number;

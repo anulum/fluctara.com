@@ -35,6 +35,7 @@ async function loadModule(context: AudioContext): Promise<void> {
   await load;
 }
 
+/** Load the tonal worklet before selecting an audio-timeline start anchor. */
 export async function prepareTonalStream(context: AudioContext): Promise<void> {
   await loadModule(context);
 }

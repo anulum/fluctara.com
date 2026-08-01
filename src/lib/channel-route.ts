@@ -8,13 +8,18 @@
 
 import type { SceneBody } from "./session-plans";
 
+/** Schema identifier for authored channel routes. */
 export const CHANNEL_ROUTE_VERSION = "fluctara.channel-route.v1" as const;
+/** Schema identifier for channel-route application receipts. */
 export const CHANNEL_ROUTE_RECEIPT_VERSION =
   "fluctara.channel-route-receipt.v1" as const;
+/** Largest supported attenuation-only pan magnitude. */
 export const MAX_SAFE_PAN = 0.95;
 
+/** Supported explicit stereo routing strategies. */
 export type ChannelRouteMode = "stereo-identity" | "mono-dual";
 
+/** Versioned channel-route configuration. */
 export interface ChannelRouteV1 {
   version: typeof CHANNEL_ROUTE_VERSION;
   mode: ChannelRouteMode;
@@ -28,6 +33,7 @@ export type ChannelRouteMatrix = readonly [
   readonly [number, number],
 ];
 
+/** Evidence describing the exact matrix applied to the output graph. */
 export interface ChannelRouteReceipt {
   version: typeof CHANNEL_ROUTE_RECEIPT_VERSION;
   route: ChannelRouteV1;
@@ -44,6 +50,7 @@ export interface ChannelRouteReceipt {
   };
 }
 
+/** Error raised when a channel route violates the supported contract. */
 export class ChannelRouteError extends Error {
   constructor(message: string) {
     super(message);
@@ -51,6 +58,7 @@ export class ChannelRouteError extends Error {
   }
 }
 
+/** Identity-preserving default route. */
 export const DEFAULT_CHANNEL_ROUTE: Readonly<ChannelRouteV1> = Object.freeze({
   version: CHANNEL_ROUTE_VERSION,
   mode: "stereo-identity",
@@ -121,6 +129,7 @@ export function routeStereoFrame(
   ];
 }
 
+/** Build deterministic evidence for an applied channel route. */
 export function channelRouteReceipt(
   route: ChannelRouteV1,
   transportEpoch: number,

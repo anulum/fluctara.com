@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Browser PCM quality oracle (diagnostic, not audibility proof).
 
+/** Summary measurements for one decoded PCM channel. */
 export interface ChannelObservation {
   label: string;
   dcOffset: number;
@@ -14,6 +15,7 @@ export interface ChannelObservation {
   fullScaleSamples: number;
 }
 
+/** Discontinuity measurements around one authored audio seam. */
 export interface SeamObservation {
   boundaryFrame: number;
   sampleJump: number;
@@ -25,6 +27,7 @@ export interface SeamObservation {
   edgeToShoulderRms: number;
 }
 
+/** Versioned diagnostic report for a decoded WAVE asset. */
 export interface WavQualityReport {
   schemaVersion: "fluctara.audio-quality-report.v1";
   authority: string;

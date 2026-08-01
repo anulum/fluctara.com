@@ -10,6 +10,7 @@
 import { useMessages } from "@/lib/i18n";
 import { toggleTheme, useTheme } from "@/lib/theme";
 
+/** Render the localized control that switches the active colour theme. */
 export function ThemeToggle() {
   const theme = useTheme();
   const messages = useMessages();

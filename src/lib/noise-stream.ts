@@ -8,6 +8,7 @@
 
 import type { SceneBody } from "./session-plans";
 
+/** Minimal lifecycle contract shared by procedural Web Audio sources. */
 export interface StoppableAudioSource {
   connect(destination: AudioNode): AudioNode;
   disconnect(): void;

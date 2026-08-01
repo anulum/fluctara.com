@@ -9,7 +9,9 @@
 
 import { useSyncExternalStore } from "react";
 
+/** Local-storage key for the user's explicit theme choice. */
 export const THEME_KEY = "fluctara-theme";
+/** Supported application colour themes. */
 export type Theme = "dark" | "light";
 
 const listeners = new Set<() => void>();
@@ -25,6 +27,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Read the theme currently applied to the document. */
 export function currentTheme(): Theme {
   if (typeof document === "undefined") return "dark";
   return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
@@ -34,6 +37,7 @@ function getServerSnapshot(): Theme {
   return "dark";
 }
 
+/** Apply and persist a colour theme. */
 export function setTheme(theme: Theme): Theme {
   document.documentElement.setAttribute("data-theme", theme);
   try {
@@ -45,10 +49,12 @@ export function setTheme(theme: Theme): Theme {
   return theme;
 }
 
+/** Switch between the supported colour themes. */
 export function toggleTheme(): Theme {
   return setTheme(currentTheme() === "light" ? "dark" : "light");
 }
 
+/** Subscribe a React component to colour-theme changes. */
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, currentTheme, getServerSnapshot);
 }
