@@ -78,6 +78,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         language: "Language",
         security: "Security",
         mail: "Mail",
+        privacy: "Privacy",
       },
     },
     language: {
@@ -131,6 +132,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         language: "Jazyk",
         security: "Bezpečnosť",
         mail: "E-mail",
+        privacy: "Súkromie",
       },
     },
     language: {

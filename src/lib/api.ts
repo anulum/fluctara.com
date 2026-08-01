@@ -91,6 +91,52 @@ export interface MailPreferencesPatch {
   marketing_enabled?: boolean;
   preferred_locale?: string;
 }
+export type PrivacyRegion = "unknown" | "ch" | "eea" | "uk" | "us-ca" | "other";
+export type PrivacyDecisionSource = "user.explicit_choice" | "browser.gpc";
+export interface PrivacyPurpose {
+  id: string;
+  label: string;
+  grant_mode: string;
+  allowed_actions: string[];
+  withdrawal_effect: string;
+  retention_profile: string;
+  optional: boolean;
+  recipients: string[];
+}
+export interface PrivacyRetentionProfile {
+  id: string;
+  trigger: string;
+  action: string;
+  period: string;
+  approved: boolean;
+}
+export interface PrivacyRegistry {
+  schema_version: string;
+  purpose_registry_version: string;
+  retention_registry_version: string;
+  manifest_version: string;
+  purposes: PrivacyPurpose[];
+  retention_profiles: PrivacyRetentionProfile[];
+}
+export interface PrivacyDecision {
+  purpose_id: string;
+  notice_version: string;
+  granted: boolean;
+  decision_code: string;
+  policy_region: PrivacyRegion;
+  decision_source: string;
+  expires_at: string | null;
+  state: "missing" | "granted" | "withdrawn" | "expired";
+  created_at: string;
+}
+export interface PrivacyConsentInput {
+  purpose: string;
+  granted: boolean;
+  notice_version: string;
+  policy_region: PrivacyRegion;
+  source?: PrivacyDecisionSource;
+  duration_days?: number;
+}
 export interface MailUnsubscribeResponse {
   unsubscribed: true;
   purpose: OptionalMailPurpose;
@@ -1005,6 +1051,24 @@ export const api = {
     request<MailPreferences>(
       "/api/v1/mail/preferences",
       { method: "PATCH", body: JSON.stringify(patch) },
+      true,
+    ),
+
+  privacyRegistry: () => request<PrivacyRegistry>("/api/v1/privacy/registry"),
+
+  privacyConsents: () => request<PrivacyDecision[]>("/api/v1/privacy/consent", {}, true),
+
+  recordPrivacyConsent: (body: PrivacyConsentInput) =>
+    request<PrivacyDecision>(
+      "/api/v1/privacy/consent",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  withdrawPrivacyConsent: (purpose: string) =>
+    request<{ withdrawn: boolean }>(
+      `/api/v1/privacy/consent/withdraw/${encodeURIComponent(purpose)}`,
+      { method: "POST" },
       true,
     ),
 

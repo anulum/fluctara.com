@@ -65,4 +65,13 @@ describe("feature registry", () => {
       href: "/sound-presets",
     });
   });
+
+  it("registers the live privacy centre as an account surface", () => {
+    expect(FEATURES.find((feature) => feature.key === "privacy")).toMatchObject({
+      label: "Privacy & data",
+      category: "Account",
+      status: "live",
+      href: "/privacy",
+    });
+  });
 });

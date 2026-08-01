@@ -866,6 +866,52 @@ describe("cosmic catalogue", () => {
   });
 });
 
+describe("privacy authority client", () => {
+  it("reads the live registry and authenticated decisions", async () => {
+    const registry = mockFetch({
+      status: 200,
+      json: async () => ({ purpose_registry_version: "2026-07-30.1", purposes: [] }),
+    });
+    expect((await api.privacyRegistry()).purpose_registry_version).toBe("2026-07-30.1");
+    expect(String(registry.mock.calls[0][0])).toContain("/api/v1/privacy/registry");
+
+    const decisions = mockFetch({ status: 200, json: async () => [] });
+    expect(await api.privacyConsents()).toEqual([]);
+    expect(String(decisions.mock.calls[0][0])).toContain("/api/v1/privacy/consent");
+  });
+
+  it("records contextual choices and calls the withdrawal route", async () => {
+    const record = mockFetch({
+      status: 200,
+      json: async () => ({ purpose_id: "PUR-DEVICE", state: "granted" }),
+    });
+    await api.recordPrivacyConsent({
+      purpose: "PUR-DEVICE",
+      granted: true,
+      notice_version: "2026-07-30.1",
+      policy_region: "ch",
+      duration_days: 365,
+    });
+    expect(String(record.mock.calls[0][0])).toContain("/api/v1/privacy/consent");
+    expect(JSON.parse((record.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      purpose: "PUR-DEVICE",
+      granted: true,
+      notice_version: "2026-07-30.1",
+      policy_region: "ch",
+      duration_days: 365,
+    });
+
+    const withdraw = mockFetch({ status: 200, json: async () => ({ withdrawn: true }) });
+    expect((await api.withdrawPrivacyConsent("PUR-DEVICE")).withdrawn).toBe(true);
+    expect(String(withdraw.mock.calls[0][0])).toContain(
+      "/api/v1/privacy/consent/withdraw/PUR-DEVICE",
+    );
+    expect(withdraw.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

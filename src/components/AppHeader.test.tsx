@@ -122,6 +122,10 @@ describe("AppHeader", () => {
       "href",
       "/security",
     );
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
   });
 
   it("marks the canonical sound-presets link active on the legacy route", () => {
@@ -182,6 +186,10 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Bezpečnosť" })).toHaveAttribute(
       "href",
       "/security",
+    );
+    expect(screen.getByRole("link", { name: "Súkromie" })).toHaveAttribute(
+      "href",
+      "/privacy",
     );
     expect(screen.getByRole("link", { name: "Sedenie" })).toHaveAttribute(
       "href",

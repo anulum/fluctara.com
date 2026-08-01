@@ -38,6 +38,7 @@ const NAV = [
   { href: "/language", key: "language" },
   { href: "/security", key: "security" },
   { href: "/mail/preferences", key: "mail" },
+  { href: "/privacy", key: "privacy" },
 ] as const;
 
 export function AppHeader() {
