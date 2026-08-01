@@ -15,9 +15,12 @@
  */
 
 export const ACTUATION_INTENT_SCHEMA_V1 = "fluctara.actuation-intent.v1" as const;
+/** Stable schema identifier for deterministic intervention IR payloads. */
 export const INTERVENTION_IR_SCHEMA_V1 = "fluctara.intervention-ir.v1" as const;
+/** Largest integer accepted on the JSON wire without precision loss. */
 export const MAX_WIRE_INTEGER = Number.MAX_SAFE_INTEGER;
 
+/** Actuation modalities recognized by the v1 consumer. */
 export const SUPPORTED_MODALITIES_V1 = new Set([
   "audio_air",
   "audio_bone",
@@ -47,21 +50,27 @@ const MAX_EXTENSIONS = 64;
 const MAX_EXTENSION_DEPTH = 8;
 const MAX_EXTENSION_NODES = 4_096;
 
+/** Required handling when an intent contains an unsupported modality. */
 export type UnsupportedModalityBehavior = "reject" | "non_actuating_artifact";
+/** Whether a compiled channel actuates hardware or remains an inert artifact. */
 export type DeliveryMode = "live_output" | "non_actuating_artifact";
+/** Device qualification state attached to a compiled output channel. */
 export type QualificationState =
   | "passive_read_only"
   | "qualified_output"
   | "constrained_output"
   | "unqualified_output";
+/** Provenance class for a safety limit encoded in intervention IR. */
 export type LimitCertainty =
   | "normative_limit"
   | "external_reference_not_product_limit"
   | "qualified_device_profile"
   | "empirical_local_bound"
   | "unknown";
+/** Interpolation rule between adjacent intensity-envelope points. */
 export type EnvelopeInterpolation = "step" | "linear";
 
+/** Timestamp with explicit clock domain, origin, sequence, and uncertainty. */
 export interface ScientificTimePoint {
   schema: "fluctara.scientific-time.v1";
   role:
@@ -83,6 +92,7 @@ export interface ScientificTimePoint {
   uncertainty_ns: number;
 }
 
+/** Immutable reference to the safety policy and rules governing an intent. */
 export interface SafetyPolicyReference {
   reference_id: string;
   policy_id: string;
@@ -91,6 +101,7 @@ export interface SafetyPolicyReference {
   rule_ids: string[];
 }
 
+/** Anatomical or physical placement requested for one actuation channel. */
 export interface ActuationSite {
   site_id: string;
   laterality: string | null;
@@ -98,27 +109,32 @@ export interface ActuationSite {
   reference_frame: string | null;
 }
 
+/** Numeric value paired with its canonical UCUM unit. */
 export interface PhysicalQuantity {
   value: number;
   unit_ucum: string;
 }
 
+/** Minimum, nominal, and maximum intensity for an intent channel. */
 export interface IntensityRange {
   minimum: PhysicalQuantity;
   nominal: PhysicalQuantity;
   maximum: PhysicalQuantity;
 }
 
+/** Relative scale applied at one nanosecond offset in an envelope. */
 export interface EnvelopePoint {
   offset_ns: number;
   scale: number;
 }
 
+/** Ordered intensity modulation envelope and interpolation policy. */
 export interface IntensityEnvelope {
   interpolation: EnvelopeInterpolation;
   points: EnvelopePoint[];
 }
 
+/** Policy-bound numeric constraint declared by an actuation intent. */
 export interface IntentConstraint {
   constraint_id: string;
   quantity_id: string;
@@ -128,6 +144,7 @@ export interface IntentConstraint {
   policy_ref_id: string;
 }
 
+/** Requested modality, site, intensity, envelope, and constraints for one channel. */
 export interface IntentChannel {
   channel_id: string;
   modality_id: string;
@@ -138,6 +155,7 @@ export interface IntentChannel {
   constraint_refs: string[];
 }
 
+/** Validated device-independent request for bounded actuation. */
 export interface ActuationIntent {
   contract_type: "actuation_intent";
   schema: typeof ACTUATION_INTENT_SCHEMA_V1;
@@ -152,6 +170,7 @@ export interface ActuationIntent {
   [extension: string]: unknown;
 }
 
+/** Compiler identity and digests carried by deterministic intervention IR. */
 export interface CompilerIdentity {
   compiler_id: string;
   compiler_version: string;
@@ -159,11 +178,13 @@ export interface CompilerIdentity {
   source_intent_digest: string;
 }
 
+/** Absolute start and bounded duration of a compiled intervention. */
 export interface InterventionTiming {
   start: ScientificTimePoint;
   duration_ns: number;
 }
 
+/** Qualified device, setup, actuator, channels, and calibration route. */
 export interface RouteTarget {
   device_profile_id: string;
   setup_profile_id: string;
@@ -172,6 +193,7 @@ export interface RouteTarget {
   calibration_ref: string;
 }
 
+/** Compiled safety limit with certainty and source-policy provenance. */
 export interface SafetyLimit {
   limit_id: string;
   quantity_id: string;
@@ -183,6 +205,7 @@ export interface SafetyLimit {
   source_refs: string[];
 }
 
+/** Time-bounded physical target emitted within an intervention channel. */
 export interface CommandSegment {
   segment_id: string;
   offset_ns: number;
@@ -191,6 +214,7 @@ export interface CommandSegment {
   target: PhysicalQuantity;
 }
 
+/** Fully compiled channel including route, limits, segments, and stop group. */
 export interface InterventionChannel {
   channel_id: string;
   modality_id: string;
@@ -206,6 +230,7 @@ export interface InterventionChannel {
   segments: CommandSegment[];
 }
 
+/** Channels whose combined behavior or stop semantics are coupled. */
 export interface CouplingGroup {
   group_id: string;
   channel_ids: string[];
@@ -213,6 +238,7 @@ export interface CouplingGroup {
   stop_together: boolean;
 }
 
+/** Deterministic, policy-bound intermediate representation for delivery. */
 export interface InterventionIR {
   contract_type: "intervention_ir";
   schema: typeof INTERVENTION_IR_SCHEMA_V1;
@@ -226,6 +252,7 @@ export interface InterventionIR {
   [extension: string]: unknown;
 }
 
+/** Supported validated actuation-intent and intervention-IR payload union. */
 export type ActuationContract = ActuationIntent | InterventionIR;
 
 interface ValidationContext {
