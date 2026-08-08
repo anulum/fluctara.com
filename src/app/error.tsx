@@ -7,6 +7,7 @@
 // Fluctara — Recoverable application error boundary.
 "use client";
 
+/** Render the recoverable application error boundary and retry the failed view. */
 export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
