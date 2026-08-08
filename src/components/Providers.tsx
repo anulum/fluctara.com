@@ -9,8 +9,35 @@
 "use client";
 
 import { useEffect } from "react";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import {
+  accessibilityPreferencesFromProfile,
+  applyAccessibilityPreferences,
+  persistAccessibilityPreferences,
+  profileSettings,
+  readAccessibilityPreferences,
+} from "@/lib/accessibility";
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  const { user, hydrated } = useAuth();
+
+  useEffect(() => {
+    applyAccessibilityPreferences(readAccessibilityPreferences());
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    void api
+      .getPreferenceProfile()
+      .then((profile) => {
+        persistAccessibilityPreferences(
+          accessibilityPreferencesFromProfile(profileSettings(profile)),
+        );
+      })
+      .catch(() => undefined);
+  }, [hydrated, user]);
+
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !window.isSecureContext) {
       return;

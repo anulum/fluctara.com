@@ -9,7 +9,7 @@
 // audio is the engine's full multi-phase render scaled to the chosen length.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, streamSrc, type Protocol, type ProtocolPhase } from "@/lib/api";
@@ -91,10 +91,14 @@ export default function SessionPage() {
   const [generating, setGenerating] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const requestIdRef = useRef(0);
+  const requestAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
+
+  useEffect(() => () => requestAbortRef.current?.abort(), []);
 
   useEffect(() => {
     if (!user) return;
@@ -115,6 +119,10 @@ export default function SessionPage() {
    * arrives, so swapping protocols never flashes an empty player.
    */
   const loadSession = async (p: Protocol, minutes: number) => {
+    requestAbortRef.current?.abort();
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
+    const requestId = ++requestIdRef.current;
     setError(null);
     setElapsed(0);
     setGenerating(true);
@@ -122,13 +130,28 @@ export default function SessionPage() {
       const { url } = await api.getStreamToken(p.id, minutes * 60, {
         sample_rate: quality.sample_rate,
         bit_depth: quality.bit_depth,
-      });
+      }, controller.signal);
+      if (requestId !== requestIdRef.current) return;
       setSrc(streamSrc(url));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Playback failed");
+      if (requestId === requestIdRef.current) {
+        setError(e instanceof Error ? e.message : "Playback failed");
+      }
     } finally {
-      setGenerating(false);
+      if (requestId === requestIdRef.current) {
+        requestAbortRef.current = null;
+        setGenerating(false);
+      }
     }
+  };
+
+  const cancelGeneration = () => {
+    requestIdRef.current += 1;
+    requestAbortRef.current?.abort();
+    requestAbortRef.current = null;
+    setGenerating(false);
+    setSrc(null);
+    setElapsed(0);
   };
 
   const selectAndPlay = (p: Protocol) => {
@@ -153,81 +176,82 @@ export default function SessionPage() {
     <div className="flex-1">
       <AppHeader />
 
-      <main className="mx-auto max-w-5xl px-6 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold">Entrainment protocols</h2>
+            <h1 className="text-xl font-semibold">Entrainment protocols</h1>
             <p className="mt-1 text-sm text-muted">
               Each protocol is rendered by the engine from its own per-phase
               carrier and beat frequencies.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <span id="session-length-label">Session length</span>
-            <span
-              role="group"
-              aria-labelledby="session-length-label"
-              className="flex overflow-hidden rounded-lg border border-border"
-            >
-              {SESSION_LENGTHS.map((m) => (
+          <div className="flex min-w-0 flex-wrap items-center gap-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
+              <span id="session-length-label">Session length</span>
+              <span
+                role="group"
+                aria-labelledby="session-length-label"
+                className="flex max-w-full flex-wrap overflow-hidden rounded-lg border border-border"
+              >
+                {SESSION_LENGTHS.map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setLengthMin(m)}
+                    aria-pressed={lengthMin === m}
+                    className={`min-h-11 px-3 py-1.5 text-sm transition-colors ${
+                      lengthMin === m
+                        ? "bg-accent text-white"
+                        : "bg-surface text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {m} min
+                  </button>
+                ))}
                 <button
-                  key={m}
-                  onClick={() => setLengthMin(m)}
-                  aria-pressed={lengthMin === m}
-                  className={`px-3 py-1.5 text-sm transition-colors ${
-                    lengthMin === m
+                  onClick={() => setLengthMin("full")}
+                  aria-pressed={lengthMin === "full"}
+                  className={`min-h-11 px-3 py-1.5 text-sm transition-colors ${
+                    lengthMin === "full"
                       ? "bg-accent text-white"
                       : "bg-surface text-muted hover:text-foreground"
                   }`}
                 >
-                  {m} min
+                  Full
                 </button>
-              ))}
-              <button
-                onClick={() => setLengthMin("full")}
-                aria-pressed={lengthMin === "full"}
-                className={`px-3 py-1.5 text-sm transition-colors ${
-                  lengthMin === "full"
-                    ? "bg-accent text-white"
-                    : "bg-surface text-muted hover:text-foreground"
-                }`}
+              </span>
+            </div>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-sm text-muted">
+              <label htmlFor="quality-select">Quality</label>
+              <select
+                id="quality-select"
+                value={quality.label}
+                onChange={(e) =>
+                  setQuality(
+                    QUALITY_PRESETS.find((q) => q.label === e.target.value) ??
+                      QUALITY_PRESETS[0],
+                  )
+                }
+                className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground"
               >
-                Full
-              </button>
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <label htmlFor="quality-select">Quality</label>
-            <select
-              id="quality-select"
-              value={quality.label}
-              onChange={(e) =>
-                setQuality(
-                  QUALITY_PRESETS.find((q) => q.label === e.target.value) ??
-                    QUALITY_PRESETS[0],
-                )
-              }
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground"
-            >
-              {QUALITY_PRESETS.map((q) => (
-                <option key={q.label} value={q.label}>
-                  {q.label} · {(q.sample_rate / 1000).toFixed(1)} kHz / {q.bit_depth}-bit
-                </option>
-              ))}
-            </select>
-          </div>
+                {QUALITY_PRESETS.map((q) => (
+                  <option key={q.label} value={q.label}>
+                    {q.label} · {(q.sample_rate / 1000).toFixed(1)} kHz /{" "}
+                    {q.bit_depth}-bit
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
         {error && (
-          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
             {error}
           </p>
         )}
 
         {loadingProtocols ? (
-          <p className="mt-8 text-muted">Loading protocols…</p>
+          <p role="status" className="mt-8 text-muted">Loading protocols…</p>
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {protocols.map((p) => {
@@ -238,6 +262,7 @@ export default function SessionPage() {
                 <button
                   key={p.id}
                   onClick={() => selectAndPlay(p)}
+                  aria-pressed={isActive}
                   className={`group rounded-xl border p-5 text-left transition-colors ${
                     isActive
                       ? "border-accent bg-surface-2"
@@ -276,11 +301,12 @@ export default function SessionPage() {
                 <li
                   key={`${phase.name}-${i}`}
                   aria-current={i === activeIdx ? "step" : undefined}
-                  className={`flex items-center gap-4 px-4 py-3 transition-colors ${
+                  className={`flex flex-wrap items-center gap-4 px-4 py-3 transition-colors ${
                     i === activeIdx ? "bg-surface-2" : "bg-surface"
                   }`}
                 >
                   <span
+                    aria-hidden="true"
                     className={`font-mono text-xs ${
                       i === activeIdx ? "text-accent" : "text-muted"
                     }`}
@@ -294,10 +320,10 @@ export default function SessionPage() {
                   <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
                     {bandForBeat(phase.frequencies.beat_hz)}
                   </span>
-                  <div className="w-28 text-right font-mono text-xs text-muted">
+                  <div className="w-auto text-right font-mono text-xs text-muted sm:w-28">
                     {phase.frequencies.beat_hz} / {phase.frequencies.carrier_hz} Hz
                   </div>
-                  <div className="w-16 text-right text-xs text-muted">
+                  <div className="w-auto text-right text-xs text-muted sm:w-16">
                     {fmtMinutes(scaledPhaseMinutes(phase, selected, resolvedMinutes))}
                   </div>
                 </li>
@@ -314,15 +340,15 @@ export default function SessionPage() {
                   Now playing
                 </h3>
                 <p className="mt-1 truncate font-medium">{selected.name}</p>
-                <p className="truncate text-xs text-muted">
+                <p aria-live="polite" className="truncate text-xs text-muted">
                   {generating
-                    ? "Rendering session from engine…"
+                    ? "Preparing session…"
                     : activePhase
                       ? `${activePhase.name} · ${fmtClock(elapsed)} / ${fmtClock(totalSeconds)}`
                       : `${resolvedMinutes} min · ${selected.phases.length} phases`}
                 </p>
               </div>
-              <div className="flex gap-8 text-right">
+              <div className="flex flex-wrap gap-4 text-right sm:gap-8">
                 {activePhase ? (
                   <>
                     <div>
@@ -360,6 +386,16 @@ export default function SessionPage() {
                 )}
               </div>
             </div>
+
+            {generating && (
+              <button
+                type="button"
+                onClick={cancelGeneration}
+                className="mt-4 min-h-11 rounded-full border border-border px-5 text-sm font-medium text-muted hover:border-accent hover:text-foreground"
+              >
+                Cancel preparation
+              </button>
+            )}
 
             {src && (
               <div className="mt-4">

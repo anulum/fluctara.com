@@ -13,7 +13,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
-import { api, type Language, type PreferenceProfile } from "@/lib/api";
+import { api, type Language } from "@/lib/api";
+import {
+  applyAccessibilityPreferences,
+  persistAccessibilityPreferences,
+  profileSettings,
+} from "@/lib/accessibility";
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_KEY,
@@ -46,13 +51,6 @@ const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor
   { key: "large_text", labelKey: "largeText", hintKey: "largeTextHint" },
   { key: "dyslexia_font", labelKey: "dyslexiaFont", hintKey: "dyslexiaFontHint" },
 ];
-
-type PreferenceProfileResponse = PreferenceProfile & { settings?: PreferenceProfile };
-
-function profileSettings(profile: PreferenceProfileResponse): PreferenceProfile {
-  if ("settings" in profile) return profile.settings ?? {};
-  return profile;
-}
 
 export default function LanguagePage() {
   const { user, hydrated } = useAuth();
@@ -107,10 +105,12 @@ export default function LanguagePage() {
     const root = document.documentElement;
     root.lang = prefs.language;
     root.dir = lang?.dir ?? "ltr";
-    root.style.fontSize = prefs.large_text ? "112.5%" : "";
-    root.dataset.reduceMotion = prefs.reduce_motion ? "true" : "";
-    root.dataset.highContrast = prefs.high_contrast ? "true" : "";
-    root.dataset.dyslexiaFont = prefs.dyslexia_font ? "true" : "";
+    applyAccessibilityPreferences({
+      reducedMotion: prefs.reduce_motion,
+      highContrast: prefs.high_contrast,
+      dyslexiaFont: prefs.dyslexia_font,
+      fontScale: prefs.large_text ? 1.125 : 1,
+    });
     setInterfaceLanguage(prefs.language);
   }, [prefs, languages]);
 
@@ -125,6 +125,12 @@ export default function LanguagePage() {
         reduced_motion: prefs.reduce_motion,
         dyslexia_friendly: prefs.dyslexia_font,
         font_scale: prefs.large_text ? 1.125 : 1.0,
+      });
+      persistAccessibilityPreferences({
+        reducedMotion: prefs.reduce_motion,
+        highContrast: prefs.high_contrast,
+        dyslexiaFont: prefs.dyslexia_font,
+        fontScale: prefs.large_text ? 1.125 : 1,
       });
       setSaved(true);
     } catch (e) {
@@ -150,14 +156,17 @@ export default function LanguagePage() {
   return (
     <div className="flex-1">
       <AppHeader />
-      <main className="mx-auto max-w-2xl px-6 py-8">
-        <h2 className="text-xl font-semibold">{messages.language.title}</h2>
+      <main className="mx-auto min-w-0 max-w-2xl px-6 py-8">
+        <h1 className="text-xl font-semibold">{messages.language.title}</h1>
         <p className="mt-1 text-sm text-muted">
           {messages.language.intro}
         </p>
 
         {error && (
-          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+          <p
+            role="alert"
+            className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400"
+          >
             {error}
           </p>
         )}
@@ -168,7 +177,7 @@ export default function LanguagePage() {
             value={prefs.language}
             onChange={(e) => update("language", e.target.value)}
             aria-label={messages.language.interfaceLanguage}
-            className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
+            className="mt-1 min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
           >
             {languages.map((l) => (
               <option key={l.code} value={l.code}>
@@ -178,16 +187,16 @@ export default function LanguagePage() {
           </select>
         </label>
 
-        <fieldset className="mt-6 space-y-3">
+        <fieldset className="mt-6 min-w-0 space-y-3">
           <legend className="text-sm font-medium text-muted">
             {messages.language.accessibility}
           </legend>
           {TOGGLES.map((t) => (
             <label
               key={t.key}
-              className="flex items-start justify-between gap-4 rounded-xl border border-border bg-surface p-4"
+              className="flex min-w-0 items-start justify-between gap-4 rounded-xl border border-border bg-surface p-4"
             >
-              <span>
+              <span className="min-w-0">
                 <span className="text-sm font-medium">
                   {messages.language[t.labelKey]}
                 </span>
@@ -200,7 +209,7 @@ export default function LanguagePage() {
                 checked={prefs[t.key] as boolean}
                 onChange={(e) => update(t.key, e.target.checked)}
                 aria-label={messages.language[t.labelKey]}
-                className="mt-1 accent-accent"
+                className="mt-1 h-11 w-11 shrink-0 accent-accent"
               />
             </label>
           ))}
@@ -210,11 +219,15 @@ export default function LanguagePage() {
           <button
             onClick={() => void save()}
             disabled={busy}
-            className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+            className="min-h-11 rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
           >
             {busy ? messages.language.saving : messages.language.save}
           </button>
-          {saved && <span className="text-sm text-accent">{messages.language.saved}</span>}
+          {saved && (
+            <span role="status" className="text-sm text-accent">
+              {messages.language.saved}
+            </span>
+          )}
         </div>
       </main>
     </div>

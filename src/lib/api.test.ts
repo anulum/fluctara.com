@@ -428,8 +428,15 @@ describe("api.getStreamToken", () => {
       status: 200,
       json: async () => ({ token: "t", url: "/u", expires_in: 1, content_type: "audio/wav" }),
     });
-    await api.getStreamToken("x", 60, { sample_rate: 96000, bit_depth: 24 });
+    const controller = new AbortController();
+    await api.getStreamToken(
+      "x",
+      60,
+      { sample_rate: 96000, bit_depth: 24 },
+      controller.signal,
+    );
     const init = fn.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBe(controller.signal);
     expect(JSON.parse(init.body as string)).toMatchObject({
       protocol_id: "x",
       duration_s: 60,

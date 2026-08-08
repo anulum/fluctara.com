@@ -32,6 +32,7 @@ describe("browser privacy controls", () => {
   it("clears declared functional state, Fluctara caches and same-origin workers", async () => {
     localStorage.setItem("fluctara-theme", "dark");
     localStorage.setItem("fluctara_language", "sk");
+    localStorage.setItem("fluctara_accessibility", "saved");
     localStorage.setItem("fluctara_user", "cached");
     localStorage.setItem("fluctara_token", "legacy");
     localStorage.setItem("fluctara_csrf", "essential");
@@ -58,6 +59,7 @@ describe("browser privacy controls", () => {
     expect(result.storageKeys).toEqual([
       "fluctara-theme",
       "fluctara_language",
+      "fluctara_accessibility",
       "fluctara_user",
       "fluctara_token",
     ]);

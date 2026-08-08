@@ -19,7 +19,7 @@ export function ThemeToggle() {
       type="button"
       onClick={() => toggleTheme()}
       aria-label={theme === "light" ? messages.app.themeDark : messages.app.themeLight}
-      className="shrink-0 hover:text-foreground transition-colors"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-surface-2 hover:text-foreground transition-colors"
     >
       <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
     </button>

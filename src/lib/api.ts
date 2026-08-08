@@ -1148,21 +1148,23 @@ export const api = {
     ),
 
   /**
-   * Request a signed URL for a full multi-phase protocol session. The backend
-   * synthesises every phase at its own carrier/beat across `duration_s` (a
-   * shorter duration is a time-compressed session, not a different protocol)
-   * and returns a short-lived URL the `<audio>` element can stream and seek
-   * directly — no in-memory blob, so a full natural-length session works.
+   * Request a signed URL for a full multi-phase protocol session. The later
+   * audio GET synthesises every phase at its own carrier/beat across
+   * `duration_s`; a shorter duration is a time-compressed session, not a
+   * different protocol. The optional signal cancels token preparation before
+   * the URL reaches the player.
    */
   getStreamToken: (
     protocolId: string,
     duration_s: number,
     quality?: AudioQuality,
+    signal?: AbortSignal,
   ) =>
     request<StreamToken>(
       "/api/v1/stream/tokens",
       {
         method: "POST",
+        signal,
         body: JSON.stringify({
           protocol_id: protocolId,
           duration_s,

@@ -5,20 +5,64 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the oscilloscope
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WaveformScope } from "./WaveformScope";
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    media: "(prefers-reduced-motion: reduce)",
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+});
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  document.documentElement.removeAttribute("data-reduce-motion");
 });
 
 describe("WaveformScope", () => {
   it("renders a canvas and does nothing without an analyser", () => {
-    render(<WaveformScope analyser={null} active />);
-    expect(screen.getByLabelText("Waveform oscilloscope")).toBeInTheDocument();
+    const { container } = render(<WaveformScope analyser={null} active />);
+    expect(container.querySelector("canvas")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("draws a static centre line when reduced motion is requested", () => {
+    document.documentElement.dataset.reduceMotion = "true";
+    const ctx2d = {
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      lineWidth: 0,
+      strokeStyle: "",
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      ctx2d as unknown as CanvasRenderingContext2D,
+    );
+    const request = vi.fn(() => 7);
+    vi.stubGlobal("requestAnimationFrame", request);
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const analyser = {
+      fftSize: 8,
+      getByteTimeDomainData: vi.fn(),
+    } as unknown as AnalyserNode;
+
+    render(<WaveformScope analyser={analyser} active />);
+    expect(request).not.toHaveBeenCalled();
+    expect(analyser.getByteTimeDomainData).not.toHaveBeenCalled();
+    expect(ctx2d.moveTo).toHaveBeenCalledWith(0, 48);
+    expect(ctx2d.lineTo).toHaveBeenCalledWith(600, 48);
+    document.documentElement.removeAttribute("data-reduce-motion");
   });
 
   it("draws the waveform and cancels the frame on cleanup", () => {

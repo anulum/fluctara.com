@@ -7,11 +7,59 @@
 // Fluctara — Tests for the client provider boundary
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const authState = vi.hoisted(() => ({
+  hydrated: true,
+  user: null as null | { id: string },
+}));
+const apiMock = vi.hoisted(() => ({
+  getPreferenceProfile: vi.fn(),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => authState,
+}));
+vi.mock("@/lib/api", () => ({
+  api: apiMock,
+}));
+
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    apiMock.getPreferenceProfile.mockReset();
+    authState.user = null;
+    localStorage.clear();
+    document.documentElement.removeAttribute("data-reduce-motion");
+    document.documentElement.removeAttribute("data-high-contrast");
+    document.documentElement.removeAttribute("data-dyslexia-font");
+    document.documentElement.style.fontSize = "";
+  });
+
+  it("applies cached preferences for signed-out routes", () => {
+    localStorage.setItem(
+      "fluctara_accessibility",
+      JSON.stringify({ reducedMotion: true, highContrast: true, fontScale: 1.25 }),
+    );
+    render(<Providers>preferences</Providers>);
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(document.documentElement.dataset.highContrast).toBe("true");
+    expect(document.documentElement.style.fontSize).toBe("125%");
+  });
+
+  it("refreshes cached preferences from an authenticated profile", async () => {
+    authState.user = { id: "1" };
+    apiMock.getPreferenceProfile.mockResolvedValue({
+      settings: { reduced_motion: true, dyslexia_friendly: true, font_scale: 1.125 },
+    });
+    render(<Providers>profile preferences</Providers>);
+    expect(await screen.findByText("profile preferences")).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(document.documentElement.dataset.reduceMotion).toBe("true");
+      expect(document.documentElement.dataset.dyslexiaFont).toBe("true");
+      expect(document.documentElement.style.fontSize).toBe("112.5%");
+    });
   });
 
   it("renders its children", () => {

@@ -160,10 +160,12 @@ describe("SessionPage", () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300, {
-      sample_rate: 44100,
-      bit_depth: 16,
-    });
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith(
+      "deep_focus",
+      300,
+      { sample_rate: 44100, bit_depth: 16 },
+      expect.any(AbortSignal),
+    );
     // At t=0 the first phase is active; the player shows it with the clock.
     expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
   });
@@ -194,10 +196,12 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: "2 min" }));
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 120, {
-      sample_rate: 44100,
-      bit_depth: 16,
-    });
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith(
+      "deep_focus",
+      120,
+      { sample_rate: 44100, bit_depth: 16 },
+      expect.any(AbortSignal),
+    );
   });
 
   it("renders the full natural length when 'Full' is chosen", async () => {
@@ -206,10 +210,12 @@ describe("SessionPage", () => {
     await user.click(await screen.findByRole("button", { name: "Full" }));
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     // FOCUS natural length is 60 minutes → 3600 s.
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 3600, {
-      sample_rate: 44100,
-      bit_depth: 16,
-    });
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith(
+      "deep_focus",
+      3600,
+      { sample_rate: 44100, bit_depth: 16 },
+      expect.any(AbortSignal),
+    );
     expect(await screen.findByText(/Warm-up · 0:00 \/ 60:00/)).toBeInTheDocument();
   });
 
@@ -218,10 +224,12 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.selectOptions(await screen.findByLabelText("Quality"), "Max");
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(apiMock.getStreamToken).toHaveBeenCalledWith("deep_focus", 300, {
-      sample_rate: 192000,
-      bit_depth: 32,
-    });
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith(
+      "deep_focus",
+      300,
+      { sample_rate: 192000, bit_depth: 32 },
+      expect.any(AbortSignal),
+    );
   });
 
   it("shows the phase plan with scaled per-phase durations", async () => {
@@ -289,6 +297,45 @@ describe("SessionPage", () => {
     expect(await screen.findByText(/Invalid or expired token/)).toBeInTheDocument();
   });
 
+  it("cancels in-flight preparation and ignores its late response", async () => {
+    let requestSignal: AbortSignal | undefined;
+    let resolveStream: ((value: {
+      token: string;
+      url: string;
+      expires_in: number;
+      content_type: string;
+    }) => void) | undefined;
+    apiMock.getStreamToken.mockImplementationOnce(
+      (
+        _protocolId: string,
+        _duration: number,
+        _quality: unknown,
+        signal: AbortSignal,
+      ) => {
+        requestSignal = signal;
+        return new Promise((resolve) => {
+          resolveStream = resolve;
+        });
+      },
+    );
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    await user.click(screen.getByRole("button", { name: "Cancel preparation" }));
+    expect(requestSignal?.aborted).toBe(true);
+    expect(screen.queryByRole("button", { name: "Cancel preparation" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveStream?.({
+        token: "late",
+        url: "/api/v1/stream/audio?token=late",
+        expires_in: 21600,
+        content_type: "audio/wav",
+      });
+    });
+    expect(screen.queryByTestId("player")).not.toBeInTheDocument();
+  });
+
   it("hands the signed stream URL to the shared player", async () => {
     const user = userEvent.setup();
     render(<SessionPage />);
@@ -302,15 +349,19 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
-    expect(apiMock.getStreamToken).toHaveBeenLastCalledWith("deep_focus", 300, {
-      sample_rate: 44100,
-      bit_depth: 16,
-    });
+    expect(apiMock.getStreamToken).toHaveBeenLastCalledWith(
+      "deep_focus",
+      300,
+      { sample_rate: 44100, bit_depth: 16 },
+      expect.any(AbortSignal),
+    );
     await user.click(screen.getByRole("button", { name: /Power Nap/ }));
-    expect(apiMock.getStreamToken).toHaveBeenLastCalledWith("power_nap", 300, {
-      sample_rate: 44100,
-      bit_depth: 16,
-    });
+    expect(apiMock.getStreamToken).toHaveBeenLastCalledWith(
+      "power_nap",
+      300,
+      { sample_rate: 44100, bit_depth: 16 },
+      expect.any(AbortSignal),
+    );
     expect(screen.getByTestId("player")).toBeInTheDocument();
   });
 });

@@ -26,8 +26,27 @@ export function WaveformScope({
 
     const buffer = new Uint8Array(analyser.fftSize);
     let frame = 0;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const reduceMotion = () =>
+      media.matches || document.documentElement.dataset.reduceMotion === "true";
+
+    const drawStatic = () => {
+      cancelAnimationFrame(frame);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#5b8cff";
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height / 2);
+      ctx.lineTo(canvas.width, canvas.height / 2);
+      ctx.stroke();
+    };
 
     const draw = () => {
+      if (reduceMotion()) {
+        drawStatic();
+        return;
+      }
       frame = requestAnimationFrame(draw);
       analyser.getByteTimeDomainData(buffer);
       const { width, height } = canvas;
@@ -46,8 +65,22 @@ export function WaveformScope({
       ctx.stroke();
     };
 
-    draw();
-    return () => cancelAnimationFrame(frame);
+    const redraw = () => {
+      cancelAnimationFrame(frame);
+      draw();
+    };
+    const observer = new MutationObserver(redraw);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-reduce-motion"],
+    });
+    media.addEventListener("change", redraw);
+    redraw();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      media.removeEventListener("change", redraw);
+    };
   }, [analyser, active]);
 
   return (
@@ -55,7 +88,7 @@ export function WaveformScope({
       ref={canvasRef}
       width={600}
       height={96}
-      aria-label="Waveform oscilloscope"
+      aria-hidden="true"
       className="h-24 w-full rounded-lg border border-border bg-surface-2"
     />
   );

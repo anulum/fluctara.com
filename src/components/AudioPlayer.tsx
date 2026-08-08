@@ -20,17 +20,19 @@ function crossOriginMode(src: string): "anonymous" | undefined {
   return /^https?:\/\//.test(src) ? "anonymous" : undefined;
 }
 
-export function AudioPlayer({
-  src,
-  autoPlay = false,
-  onEnded,
-  onTimeUpdate,
-}: {
+interface AudioPlayerProps {
   src: string | null;
   autoPlay?: boolean;
   onEnded?: () => void;
   onTimeUpdate?: (currentTime: number) => void;
-}) {
+}
+
+function AudioPlayerForSource({
+  src,
+  autoPlay = false,
+  onEnded,
+  onTimeUpdate,
+}: AudioPlayerProps & { src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<AudioGraph | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
@@ -39,6 +41,7 @@ export function AudioPlayer({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [balance, setBalance] = useState(0);
+  const [playbackStatus, setPlaybackStatus] = useState("Playback ready");
 
   const ensureGraph = (): AudioGraph | null => {
     const audio = audioRef.current;
@@ -64,13 +67,18 @@ export function AudioPlayer({
     // AbortError; autoplay policy can reject too. Neither should surface.
     await audio.play().catch(() => undefined);
   };
-  const pause = () => audioRef.current?.pause();
+  const pause = () => {
+    audioRef.current?.pause();
+    setPlaybackStatus("Playback paused");
+  };
   const stop = () => {
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
       audio.currentTime = 0;
     }
+    setCurrentTime(0);
+    setPlaybackStatus("Playback stopped");
   };
   const seek = (time: number) => {
     if (audioRef.current) audioRef.current.currentTime = time;
@@ -88,14 +96,12 @@ export function AudioPlayer({
   };
 
   useEffect(() => {
-    if (src && autoPlay) void play();
+    if (autoPlay) void play();
     // Autoplay must fire on a new source only, not when transport state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
   useEffect(() => () => graphRef.current?.dispose(), []);
-
-  if (!src) return null;
 
   return (
     <div className="rounded-xl border border-border bg-surface p-4">
@@ -103,10 +109,14 @@ export function AudioPlayer({
         ref={audioRef}
         src={src}
         crossOrigin={crossOriginMode(src)}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          setPlaybackStatus("Playback started");
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => {
           setPlaying(false);
+          setPlaybackStatus("Playback complete");
           onEnded?.();
         }}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
@@ -117,20 +127,23 @@ export function AudioPlayer({
         }}
       />
 
+      <p className="sr-only" aria-live="polite" role="status">
+        {playbackStatus}
+      </p>
       <WaveformScope analyser={analyser} active={playing} />
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           onClick={() => (playing ? pause() : void play())}
           aria-label={playing ? "Pause" : "Play"}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white"
         >
           {playing ? "⏸" : "▶"}
         </button>
         <button
           onClick={stop}
           aria-label="Stop"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:text-foreground"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:text-foreground"
         >
           ■
         </button>
@@ -145,7 +158,7 @@ export function AudioPlayer({
           value={Math.min(currentTime, duration || 0)}
           onChange={(e) => seek(Number(e.target.value))}
           aria-label="Seek"
-          className="flex-1 accent-accent"
+          className="min-w-32 flex-1 accent-accent"
         />
       </div>
 
@@ -183,4 +196,10 @@ export function AudioPlayer({
       </div>
     </div>
   );
+}
+
+/** Render transport, level, balance, status, and decorative waveform controls. */
+export function AudioPlayer(props: AudioPlayerProps) {
+  if (!props.src) return null;
+  return <AudioPlayerForSource key={props.src} {...props} src={props.src} />;
 }

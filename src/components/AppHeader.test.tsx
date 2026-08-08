@@ -164,6 +164,41 @@ describe("AppHeader", () => {
     HTMLElement.prototype.scrollBy = originalScrollBy;
   });
 
+  it("uses instant navigation scrolling when reduced motion is active", async () => {
+    const user = userEvent.setup();
+    const scrollBy = vi.fn();
+    const originalScrollBy = HTMLElement.prototype.scrollBy;
+    HTMLElement.prototype.scrollBy = scrollBy;
+    document.documentElement.dataset.reduceMotion = "true";
+
+    render(<AppHeader />);
+    await user.click(screen.getByRole("button", { name: "Scroll navigation right" }));
+    expect(scrollBy).toHaveBeenCalledWith({ left: 280, behavior: "auto" });
+
+    document.documentElement.removeAttribute("data-reduce-motion");
+    HTMLElement.prototype.scrollBy = originalScrollBy;
+  });
+
+  it("provides a skip link that focuses the route main region", async () => {
+    const frame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        callback(0);
+        return 1;
+      });
+    render(
+      <>
+        <AppHeader />
+        <main>Page content</main>
+      </>,
+    );
+    await userEvent.setup().click(screen.getByRole("link", { name: "Skip to main content" }));
+    const main = screen.getByRole("main");
+    expect(main).toHaveAttribute("id", "main-content");
+    expect(main).toHaveFocus();
+    frame.mockRestore();
+  });
+
   it("localizes the navigation scroll controls", () => {
     localStorage.setItem("fluctara_language", "sk");
     render(<AppHeader />);

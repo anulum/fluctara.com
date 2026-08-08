@@ -9,6 +9,7 @@
 const FUNCTIONAL_KEYS = [
   "fluctara-theme",
   "fluctara_language",
+  "fluctara_accessibility",
   "fluctara_user",
   "fluctara_token",
 ] as const;

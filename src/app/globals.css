@@ -16,6 +16,7 @@
   --muted: #8a94ad;
   --accent: #5b8cff;
   --accent-2: #9d7bff;
+  --accent-foreground: #07101f;
   color-scheme: dark;
 }
 
@@ -31,6 +32,7 @@
   --muted: #5a647d;
   --accent: #3056d8;
   --accent-2: #6f3ee0;
+  --accent-foreground: #ffffff;
   color-scheme: light;
 }
 
@@ -43,6 +45,7 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-2: var(--accent-2);
+  --color-accent-foreground: var(--accent-foreground);
   --font-sans: ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Roboto Mono", monospace;
 }
@@ -51,6 +54,111 @@ html,
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+main {
+  scroll-margin-top: 1rem;
+}
+
+button,
+select,
+input[type="range"] {
+  min-block-size: 44px;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 1rem;
+  z-index: 1000;
+  min-block-size: 44px;
+  padding: 0.75rem 1rem;
+  transform: translateY(-120%);
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+[data-high-contrast="true"] {
+  --background: #000000;
+  --surface: #0b0b0b;
+  --surface-2: #171717;
+  --border: #d7d7d7;
+  --foreground: #ffffff;
+  --muted: #e5e5e5;
+  --accent: #78a2ff;
+  --accent-2: #c4a7ff;
+  --accent-foreground: #000000;
+}
+
+[data-theme="light"][data-high-contrast="true"] {
+  --background: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f2f2f2;
+  --border: #202020;
+  --foreground: #000000;
+  --muted: #303030;
+  --accent: #173fae;
+  --accent-2: #5721b8;
+  --accent-foreground: #ffffff;
+}
+
+/* Existing accent controls use Tailwind's white-text utility. Accent text must
+   remain light enough on dark surfaces, so controls use a separate foreground
+   token instead of darkening the shared accent and breaking text contrast. */
+.bg-accent.text-white,
+.from-accent.text-white {
+  color: var(--accent-foreground);
+}
+
+[data-dyslexia-font="true"] body {
+  font-family: Verdana, Arial, sans-serif;
+  letter-spacing: 0.015em;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+
+  button,
+  a,
+  input,
+  select {
+    forced-color-adjust: auto;
+  }
 }
 
 body {

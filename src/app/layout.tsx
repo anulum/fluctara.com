@@ -39,7 +39,7 @@ export const viewport: Viewport = {
 // Applies the persisted colour theme before first paint (no flash of the wrong
 // theme); the html element carries the data-theme attribute this sets, hence
 // suppressHydrationWarning there.
-const THEME_INIT = `try{var t=localStorage.getItem("fluctara-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}`;
+const UI_INIT = `var r=document.documentElement;try{var t=localStorage.getItem("fluctara-theme");if(t)r.setAttribute("data-theme",t);}catch(e){}try{var a=JSON.parse(localStorage.getItem("fluctara_accessibility")||"{}");r.dataset.reduceMotion=a.reducedMotion===true?"true":"false";r.dataset.highContrast=a.highContrast===true?"true":"false";r.dataset.dyslexiaFont=a.dyslexiaFont===true?"true":"false";if(typeof a.fontScale==="number"&&Number.isFinite(a.fontScale)&&a.fontScale>1)r.style.fontSize=Math.min(2,a.fontScale)*100+"%";}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -51,7 +51,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+        <script dangerouslySetInnerHTML={{ __html: UI_INIT }} />
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -100,6 +100,19 @@ describe("AudioPlayer", () => {
     await user.click(screen.getByLabelText("Stop"));
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
     expect(audio.currentTime).toBe(0);
+    expect(screen.getByRole("status")).toHaveTextContent("Playback stopped");
+  });
+
+  it("announces playback state without exposing the decorative waveform", () => {
+    const { rerender } = render(<AudioPlayer src="blob:x" />);
+    const audio = audioEl();
+    expect(screen.getByRole("status")).toHaveTextContent("Playback ready");
+    fireEvent.play(audio);
+    expect(screen.getByRole("status")).toHaveTextContent("Playback started");
+    fireEvent.ended(audio);
+    expect(screen.getByRole("status")).toHaveTextContent("Playback complete");
+    rerender(<AudioPlayer src="blob:y" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Playback ready");
   });
 
   it("routes volume and balance through the graph after play", async () => {
