@@ -1,0 +1,49 @@
+{
+  "schema": "fluctara.web-baseline.v1",
+  "budgets": {
+    "totalBytes": 3145728,
+    "javascriptBytes": 1572864,
+    "cssBytes": 65536,
+    "largestJavascriptBytes": 262144,
+    "routeHtmlBytes": 102400,
+    "browser": {
+      "transferBytes": 750000,
+      "firstContentfulPaintMs": 1500,
+      "loadMs": 2000,
+      "resourceCount": 24,
+      "cumulativeLayoutShift": 0.05
+    }
+  },
+  "securityHeaders": {
+    "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: https://api.fluctara.com; connect-src 'self' https://api.fluctara.com wss://api.fluctara.com; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=(self), payment=(self)",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin"
+  },
+  "cacheControl": {
+    "html": "no-cache, must-revalidate",
+    "serviceWorker": "no-cache, must-revalidate",
+    "immutableAssets": "public, max-age=31536000, immutable",
+    "otherAssets": "public, max-age=3600"
+  },
+  "serviceWorker": {
+    "cachePrefix": "fluctara-shell-",
+    "cacheName": "fluctara-shell-v4",
+    "shellAssets": [
+      "/",
+      "/session",
+      "/app/mobile-pwa",
+      "/manifest.webmanifest",
+      "/icon-fluctara.svg",
+      "/icon-192.png",
+      "/icon-512.png",
+      "/apple-touch-icon.png",
+      "/favicon.ico",
+      "/offline.html"
+    ]
+  }
+}

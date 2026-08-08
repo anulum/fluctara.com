@@ -11,10 +11,13 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "serve:export": "node scripts/static-export-server.mjs",
+    "web:gate": "node scripts/web-baseline-gate.mjs",
+    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs"
   },
   "dependencies": {
-    "next": "16.2.11",
+    "next": "16.3.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -29,7 +32,7 @@
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^4.1.9",
     "eslint": "^9",
-    "eslint-config-next": "16.2.11",
+    "eslint-config-next": "16.3.0",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",

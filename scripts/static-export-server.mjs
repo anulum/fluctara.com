@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Production-like static export server for deterministic web gates.
+
+import { createReadStream, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const defaultRoot = join(projectRoot, "out");
+const defaultPolicy = JSON.parse(
+  readFileSync(join(projectRoot, "config", "web-baseline.json"), "utf8"),
+);
+
+const MIME = new Map([
+  [".css", "text/css; charset=utf-8"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".map", "application/json; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".webmanifest", "application/manifest+json; charset=utf-8"],
+  [".woff", "font/woff"],
+  [".woff2", "font/woff2"],
+]);
+
+function parseArgs(argv) {
+  const values = { host: "127.0.0.1", port: 3100, root: defaultRoot };
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index];
+    if (flag === "--host") values.host = argv[++index];
+    else if (flag === "--port") values.port = Number(argv[++index]);
+    else if (flag === "--root") values.root = resolve(argv[++index]);
+    else throw new Error(`Unknown option: ${flag}`);
+  }
+  if (!Number.isInteger(values.port) || values.port < 1 || values.port > 65535) {
+    throw new Error("--port must be an integer from 1 through 65535");
+  }
+  return values;
+}
+
+function safeCandidates(root, requestPath) {
+  const decoded = decodeURIComponent(requestPath);
+  if (decoded.includes("\0") || decoded.split("/").includes("..")) return [];
+  const route = decoded.replace(/^\/+/, "").replace(/\/+$/, "");
+  const names = route === ""
+    ? ["index.html"]
+    : extname(route)
+      ? [route]
+      : [`${route}.html`, join(route, "index.html")];
+  return names
+    .map((name) => resolve(root, name))
+    .filter((candidate) => candidate === root || candidate.startsWith(`${root}${sep}`));
+}
+
+function locate(root, requestPath) {
+  for (const candidate of safeCandidates(root, requestPath)) {
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // A missing candidate is expected while resolving clean route URLs.
+    }
+  }
+  return null;
+}
+
+function cacheControl(policy, file, requestPath) {
+  if (requestPath === "/sw.js") return policy.cacheControl.serviceWorker;
+  if (extname(file) === ".html") return policy.cacheControl.html;
+  if (requestPath.startsWith("/_next/static/")) return policy.cacheControl.immutableAssets;
+  return policy.cacheControl.otherAssets;
+}
+
+export function createStaticServer({ root = defaultRoot, policy = defaultPolicy } = {}) {
+  const absoluteRoot = isAbsolute(root) ? root : resolve(root);
+  return createServer((request, response) => {
+    let pathname;
+    try {
+      pathname = new URL(request.url ?? "/", "http://static.invalid").pathname;
+    } catch {
+      response.writeHead(400, { "Cache-Control": "no-store" });
+      response.end("Bad request");
+      return;
+    }
+
+    let file;
+    try {
+      file = locate(absoluteRoot, pathname);
+    } catch {
+      response.writeHead(400, { "Cache-Control": "no-store" });
+      response.end("Bad request");
+      return;
+    }
+    if (!file) {
+      response.writeHead(404, {
+        ...policy.securityHeaders,
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8",
+      });
+      response.end("Not found");
+      return;
+    }
+
+    const size = statSync(file).size;
+    const headers = {
+      ...policy.securityHeaders,
+      "Cache-Control": cacheControl(policy, file, pathname),
+      "Content-Length": String(size),
+      "Content-Type": MIME.get(extname(file).toLowerCase()) ?? "application/octet-stream",
+    };
+    if (pathname === "/sw.js") headers["Service-Worker-Allowed"] = "/";
+    response.writeHead(200, headers);
+    if (request.method === "HEAD") response.end();
+    else createReadStream(file).pipe(response);
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const options = parseArgs(process.argv.slice(2));
+  const server = createStaticServer({ root: options.root });
+  server.listen(options.port, options.host, () => {
+    process.stdout.write(
+      `Fluctara static export listening on http://${options.host}:${options.port} from ${relative(projectRoot, options.root)}\n`,
+    );
+  });
+}

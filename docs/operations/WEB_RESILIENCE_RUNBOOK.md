@@ -1,0 +1,142 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+-->
+
+# Fluctara web resilience and recovery runbook
+
+Status: local readiness procedure. This document does not authorize a push,
+deployment, provider change, DNS change, payment operation, or publication.
+
+## Release invariants
+
+- Build with the locked package manager and frozen lockfile.
+- Require `pnpm audit --prod --audit-level moderate`, lint, tests, production
+  build, `pnpm web:gate`, its negative self-test, and Chromium acceptance.
+- Deploy the complete `out/` directory as one immutable release. Never copy
+  individual HTML or `_next/static` files over the active release.
+- Keep `sw.js` and HTML on `no-cache, must-revalidate`; keep content-hashed
+  `_next/static` files immutable for one year. The active service worker caches
+  only the named first-party shell and never API, cross-origin, or Next build
+  requests.
+- Apply the headers in `config/web-baseline.json` at the TLS origin. The static
+  export needs Next's inline bootstrap scripts and styles, so the deployment
+  CSP permits inline script/style but prohibits eval, inline script attributes,
+  framing, plugins, foreign form targets, and unlisted API/WebSocket origins.
+- Authentication remains in secure HTTP-only backend cookies. Browser code may
+  read only the CSRF double-submit value and sends it only on mutating calls.
+  A 401 may cause one cookie refresh and one retry; requests stop after the
+  bounded 15-second client deadline.
+
+## Pre-release gate
+
+1. Resolve the exact candidate commit and record its tree and lockfile hash.
+2. Build in a clean checkout using `pnpm install --frozen-lockfile` and
+   `pnpm build`.
+3. Run the complete release invariants above. Archive the gate JSON, Playwright
+   report, browser version, and dependency audit without credentials.
+4. Verify the candidate contains every HTML-referenced asset and every
+   service-worker shell URL. The negative gate deletes a copied hashed asset and
+   must reject that partial-deploy fixture.
+5. Verify response headers against `config/web-baseline.json` through the
+   intended proxy configuration before switching live traffic.
+6. Obtain the required eligible security review for the exact candidate when
+   authentication, payment, or service-worker code changes. Any path, tree, or
+   hash mismatch invalidates that review.
+
+## Atomic deployment
+
+The operator selects deployment paths appropriate to the host; do not paste
+credentials into commands or evidence.
+
+1. Create a new timestamped release directory beside, not inside, the active
+   release. Copy the complete `out/` tree into it.
+2. Produce and verify a SHA-256 manifest after transfer. Compare file count,
+   total bytes, and the web-gate result with the candidate evidence.
+3. Start a loopback/static-origin preview of that directory. Check `/login`,
+   `/session`, `/membership`, `/offline.html`, `/sw.js`, one hashed JS asset,
+   and an intentionally unknown URL.
+4. Confirm HTML and worker revalidate, hashed assets are immutable, the unknown
+   URL is 404, security headers match policy, and the CSP emits no violations.
+5. Atomically switch the active symlink or equivalent release pointer. Do not
+   delete the previous release or its hashed assets during this window.
+6. Run the same smoke checks through the public TLS origin. Observe error rate,
+   latency, 401/403/429/5xx counts, CSP reports if configured, and service-worker
+   installation for at least one normal monitoring window.
+
+## Browser and service-worker update recovery
+
+- A new worker uses the `fluctara-shell-` namespace and deletes only obsolete
+  caches in that namespace. It must leave other application caches untouched.
+- A failed install does not replace the active worker because the complete shell
+  must cache first. Failed or cross-origin responses are never cached.
+- Keep the previous release available until ordinary clients have revalidated
+  HTML and `sw.js`; old tabs can continue requesting the prior hashed chunks.
+- If a client is stuck, first reload online. If still stuck, use the product's
+  Privacy control to clear first-party offline data and registrations, then
+  reload. Do not instruct users to clear unrelated browser data.
+- Offline navigation to an uncached route returns `/offline.html`; account,
+  payment, and live session data are never represented as fresh while offline.
+
+## Degraded dependency matrix
+
+| Condition | Expected user state | Operator evidence |
+| --- | --- | --- |
+| API is slow | Honest loading status; request ends at 15 seconds | latency and timeout count by request ID |
+| Protocol API returns 5xx | Explicit alert and bounded Retry action | upstream status, request ID, retry result |
+| Payment provider returns 5xx | Upgrade remains unchanged; provider error is visible | checkout endpoint status; no entitlement event |
+| API session expires | One refresh and one retry; then signed-out/error flow | 401 sequence without cookie or token contents |
+| Rate limit is reached | 429 is preserved as an error; no retry loop | rate-limit scope/limit headers and request ID |
+| Browser loses network | Cached shell/offline page only; no stale account claim | worker version, cache name, online transition |
+| Hashed asset is absent | Pre-release gate fails; release is not activated | missing path and candidate manifest |
+| CSP blocks a resource | Release gate or monitoring alert; investigate, do not widen blindly | directive and blocked origin, redacted URL |
+
+## Observability and privacy
+
+- Correlate frontend incident time and route with backend `X-Request-ID`, access
+  logs, status code, and rate-limit headers. Never record cookies, CSRF values,
+  authorization data, checkout URLs, personal payloads, or audio stream tokens.
+- Backend regression anchors include `tests/integration/test_middleware.py`,
+  `tests/integration/test_auth_routes.py`,
+  `tests/integration/test_auth_passkey_routes.py`, and
+  `tests/integration/test_marketplace_vote_abuse.py`.
+- Alert on sustained 5xx, request timeouts, failed checkout creation, elevated
+  401/403/429, CSP violations, and static 404s under `/_next/static/`. A single
+  client retry must not become an automatic retry storm.
+
+## Backup and restore boundary
+
+- The web release is reproducible from the exact commit and lockfile. Retain the
+  previous complete release, its manifest, and its proxy/header configuration as
+  the web rollback anchor.
+- User, auth, billing, and mail databases are backend custody, not browser
+  backup. Before any backend migration, use the separately governed online
+  SQLite backup, integrity check, off-host copy, and restore drill. This web task
+  neither takes nor claims a production database backup.
+- Never back up HTTP-only cookies, browser storage, payment redirects, or signed
+  stream URLs.
+
+## Rollback
+
+1. Stop release changes and preserve failing evidence.
+2. Atomically point the origin back to the previous complete release and its
+   matching header configuration. Keep both hashed-asset trees available.
+3. Verify TLS-origin headers, `/login`, `/offline.html`, `/sw.js`, and a prior
+   hashed chunk. Confirm API and payment traffic were not mutated by the web
+   rollback.
+4. If the worker itself is defective, publish a reviewed fix-forward worker in
+   the same scope; do not delete all browser caches or unregister unrelated
+   service workers.
+5. Record candidate and rollback hashes, timestamps, symptoms, request IDs,
+   checks performed, and the authority that approved the operator action.
+
+## Incident closeout
+
+Close only when the active release is identified, static 404 and 5xx rates are
+normal, API/payment failure handling is truthful, Chromium gates pass against
+the active origin, the recovery anchor is retained, and no credential or
+personal data entered the incident record.

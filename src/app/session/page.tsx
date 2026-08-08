@@ -9,7 +9,7 @@
 // audio is the engine's full multi-phase render scaled to the chosen length.
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, streamSrc, type Protocol, type ProtocolPhase } from "@/lib/api";
@@ -100,8 +100,7 @@ export default function SessionPage() {
 
   useEffect(() => () => requestAbortRef.current?.abort(), []);
 
-  useEffect(() => {
-    if (!user) return;
+  const loadProtocols = useCallback(() => {
     api
       .protocols()
       .then((r) =>
@@ -111,7 +110,18 @@ export default function SessionPage() {
       )
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoadingProtocols(false));
-  }, [user]);
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    loadProtocols();
+  }, [user, loadProtocols]);
+
+  const retryProtocols = () => {
+    setLoadingProtocols(true);
+    setError(null);
+    loadProtocols();
+  };
 
   /**
    * Request a fresh signed stream for `p` at the chosen length and hand it to
@@ -245,9 +255,18 @@ export default function SessionPage() {
         </div>
 
         {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
-            {error}
-          </p>
+          <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+            <span>{error}</span>
+            {!loadingProtocols && protocols.length === 0 && (
+              <button
+                type="button"
+                onClick={retryProtocols}
+                className="min-h-11 rounded-full border border-red-400/50 px-4 text-foreground hover:bg-red-500/10"
+              >
+                Retry protocols
+              </button>
+            )}
+          </div>
         )}
 
         {loadingProtocols ? (

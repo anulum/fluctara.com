@@ -13,13 +13,17 @@ import { API_BASE } from "./config";
 // CSRF token, echoed back in a header on state-changing requests.
 const CSRF_COOKIE = "fl_csrf";
 const CSRF_STORAGE_KEY = "fluctara_csrf";
+/** Maximum wall-clock time for one backend request, including stalled reads. */
+export const API_REQUEST_TIMEOUT_MS = 15_000;
 
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
-  const match = document.cookie.match(
-    new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"),
-  );
-  return match ? decodeURIComponent(match[1]) : null;
+  const prefix = `${name}=`;
+  const pair = document.cookie
+    .split(";")
+    .map((value) => value.trim())
+    .find((value) => value.startsWith(prefix));
+  return pair ? decodeURIComponent(pair.slice(prefix.length)) : null;
 }
 
 function readStoredCsrf(): string | null {
@@ -924,9 +928,35 @@ export function streamSrc(url: string): string {
 // just one rotation.
 let _refreshing: Promise<boolean> | null = null;
 
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const controller = new AbortController();
+  const upstream = init.signal;
+  let timedOut = false;
+  const forwardAbort = () => controller.abort(upstream?.reason);
+  if (upstream?.aborted) forwardAbort();
+  else upstream?.addEventListener("abort", forwardAbort, { once: true });
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_REQUEST_TIMEOUT_MS);
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (timedOut) throw new Error("Request timed out. Please try again.");
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+    upstream?.removeEventListener("abort", forwardAbort);
+  }
+}
+
 async function tryRefresh(): Promise<boolean> {
   if (!_refreshing) {
-    _refreshing = fetch(`${API_BASE}/api/v1/auth/refresh`, {
+    _refreshing = fetchWithTimeout(`${API_BASE}/api/v1/auth/refresh`, {
       method: "POST",
       credentials: "include",
     })
@@ -968,7 +998,7 @@ async function request<T>(
   };
 
   // `credentials: "include"` sends + receives the httpOnly session cookies.
-  let res = await fetch(`${API_BASE}${path}`, {
+  let res = await fetchWithTimeout(`${API_BASE}${path}`, {
     ...init,
     headers: build(),
     credentials: "include",
@@ -977,7 +1007,7 @@ async function request<T>(
   // On an expired access token, rotate once via the refresh cookie and retry.
   if (res.status === 401 && auth && !path.startsWith("/api/v1/auth/")) {
     if (await tryRefresh()) {
-      res = await fetch(`${API_BASE}${path}`, {
+      res = await fetchWithTimeout(`${API_BASE}${path}`, {
         ...init,
         headers: build(),
         credentials: "include",

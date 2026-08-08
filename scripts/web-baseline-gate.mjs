@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Fail-closed static export, supply, cache, and security budget gate.
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, extname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+export function loadConfig() {
+  return JSON.parse(readFileSync(join(projectRoot, "config", "web-baseline.json"), "utf8"));
+}
+
+function walk(root, current = root) {
+  return readdirSync(current, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(current, entry.name);
+    return entry.isDirectory() ? walk(root, path) : [{ path, name: relative(root, path) }];
+  });
+}
+
+function routeCandidates(root, urlPath) {
+  const pathname = decodeURIComponent(urlPath.split(/[?#]/, 1)[0]);
+  const route = pathname.replace(/^\/+/, "").replace(/\/+$/, "");
+  if (route === "") return [join(root, "index.html")];
+  if (extname(route)) return [join(root, route)];
+  return [join(root, `${route}.html`), join(root, route, "index.html")];
+}
+
+function existsRoute(root, urlPath) {
+  return routeCandidates(root, urlPath).some((candidate) => {
+    try {
+      return statSync(candidate).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+function referencedAssets(root, files) {
+  const refs = new Set();
+  const patterns = [
+    /<script\b[^>]*\bsrc=["']([^"']+)["']/gi,
+    /<link\b[^>]*\b(?:href)=["']([^"']+)["']/gi,
+  ];
+  for (const file of files.filter((item) => extname(item.name) === ".html")) {
+    const html = readFileSync(file.path, "utf8");
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0;
+      for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
+        const ref = match[1];
+        if (ref.startsWith("/") && !ref.startsWith("//")) refs.add(ref);
+      }
+    }
+  }
+  return [...refs].filter((ref) => !existsRoute(root, ref));
+}
+
+export function validateSecurityPolicy(config) {
+  const errors = [];
+  const headers = config.securityHeaders ?? {};
+  const requiredHeaders = [
+    "Content-Security-Policy",
+    "Strict-Transport-Security",
+    "X-Content-Type-Options",
+    "X-Frame-Options",
+    "Referrer-Policy",
+    "Permissions-Policy",
+  ];
+  for (const header of requiredHeaders) {
+    if (!headers[header]) errors.push(`missing security header policy: ${header}`);
+  }
+  const csp = headers["Content-Security-Policy"] ?? "";
+  for (const directive of [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "script-src-attr 'none'",
+    "connect-src 'self' https://api.fluctara.com wss://api.fluctara.com",
+  ]) {
+    if (!csp.includes(directive)) errors.push(`CSP missing directive: ${directive}`);
+  }
+  if (csp.includes("'unsafe-eval'")) errors.push("CSP must not permit unsafe-eval");
+  return errors;
+}
+
+export function assessBuild(root = join(projectRoot, "out"), config = loadConfig()) {
+  const files = walk(root);
+  const sized = files.map((file) => ({ ...file, bytes: statSync(file.path).size }));
+  const javascript = sized.filter((file) => extname(file.name) === ".js");
+  const css = sized.filter((file) => extname(file.name) === ".css");
+  const html = sized.filter((file) => extname(file.name) === ".html");
+  const sum = (items) => items.reduce((total, item) => total + item.bytes, 0);
+  const maximum = (items) => Math.max(0, ...items.map((item) => item.bytes));
+  const metrics = {
+    totalBytes: sum(sized),
+    javascriptBytes: sum(javascript),
+    cssBytes: sum(css),
+    largestJavascriptBytes: maximum(javascript),
+    routeHtmlBytes: maximum(html),
+  };
+  const errors = validateSecurityPolicy(config);
+  for (const [metric, actual] of Object.entries(metrics)) {
+    const limit = config.budgets[metric];
+    if (actual > limit) errors.push(`${metric} ${actual} exceeds budget ${limit}`);
+  }
+
+  const missingRefs = referencedAssets(root, files);
+  for (const ref of missingRefs) errors.push(`HTML references missing asset: ${ref}`);
+  for (const asset of config.serviceWorker.shellAssets) {
+    if (!existsRoute(root, asset)) errors.push(`service-worker shell asset missing: ${asset}`);
+  }
+
+  const workerPath = join(root, "sw.js");
+  const worker = readFileSync(workerPath, "utf8");
+  if (!worker.includes(`const CACHE_NAME = "${config.serviceWorker.cacheName}"`)) {
+    errors.push("service-worker cache name differs from baseline policy");
+  }
+  if (!worker.includes(`const CACHE_PREFIX = "${config.serviceWorker.cachePrefix}"`)) {
+    errors.push("service-worker cache prefix differs from baseline policy");
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+  return {
+    schema: config.schema,
+    metrics,
+    budgets: config.budgets,
+    counts: { files: sized.length, html: html.length, javascript: javascript.length, css: css.length },
+    assets: { javascript: javascript.map(({ name, bytes }) => ({ path: name, bytes })) },
+    verified: {
+      localAssetReferences: true,
+      serviceWorkerShell: true,
+      securityPolicy: true,
+    },
+  };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.stdout.write(`${JSON.stringify(assessBuild(), null, 2)}\n`);
+}

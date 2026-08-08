@@ -1,4 +1,5 @@
-const CACHE_NAME = "fluctara-shell-v3";
+const CACHE_PREFIX = "fluctara-shell-";
+const CACHE_NAME = "fluctara-shell-v4";
 const OFFLINE_URL = "/offline.html";
 const SHELL_ASSETS = [
   "/",
@@ -27,7 +28,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -51,34 +56,36 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        .then(async (response) => {
+          if (response && response.ok && response.type === "basic") {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+          }
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
-          return cached || caches.match(OFFLINE_URL);
+          const cache = await caches.open(CACHE_NAME);
+          const cached = await cache.match(request);
+          return cached || cache.match(OFFLINE_URL);
         }),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.open(CACHE_NAME).then((cache) => cache.match(request).then((cached) => {
       if (cached) {
         return cached;
       }
 
-      return fetch(request).then((response) => {
+      return fetch(request).then(async (response) => {
         if (!response || response.status !== 200 || response.type !== "basic") {
           return response;
         }
 
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        await cache.put(request, response.clone());
         return response;
       });
-    }),
+    })),
   );
 });

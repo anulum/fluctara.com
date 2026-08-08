@@ -117,7 +117,7 @@ beforeEach(() => {
   playerMock.onEnded = undefined;
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
-  apiMock.protocols.mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
+  apiMock.protocols.mockReset().mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
   apiMock.getStreamToken.mockResolvedValue({
     token: "t",
     url: "/api/v1/stream/audio?token=t",
@@ -285,6 +285,17 @@ describe("SessionPage", () => {
     apiMock.protocols.mockRejectedValue(new Error("protocols down"));
     render(<SessionPage />);
     expect(await screen.findByText("protocols down")).toBeInTheDocument();
+  });
+
+  it("recovers when a failed protocol request is retried", async () => {
+    apiMock.protocols
+      .mockRejectedValueOnce(new Error("protocols down"))
+      .mockResolvedValueOnce({ protocols: [FOCUS], total: 1 });
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: "Retry protocols" }));
+    expect(await screen.findByText("Deep Focus & Flow")).toBeInTheDocument();
+    expect(apiMock.protocols).toHaveBeenCalledTimes(2);
   });
 
   it("shows an error when audio generation fails", async () => {

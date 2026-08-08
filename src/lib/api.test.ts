@@ -6,7 +6,14 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the typed backend client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, hasHRV, isMfaRequired, readCookie, streamSrc } from "./api";
+import {
+  API_REQUEST_TIMEOUT_MS,
+  api,
+  hasHRV,
+  isMfaRequired,
+  readCookie,
+  streamSrc,
+} from "./api";
 import { API_BASE } from "./config";
 
 function clearCookies() {
@@ -309,6 +316,35 @@ describe("authorised requests", () => {
     expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBeUndefined();
   });
 
+  it("fails a stalled request at the bounded client deadline", async () => {
+    vi.useFakeTimers();
+    global.fetch = vi.fn().mockImplementation((_url, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      }),
+    ) as unknown as typeof fetch;
+    try {
+      const pending = api.protocols();
+      const rejection = expect(pending).rejects.toThrow("Request timed out. Please try again.");
+      await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS);
+      await rejection;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("preserves caller cancellation without misreporting a timeout", async () => {
+    const caller = new AbortController();
+    global.fetch = vi.fn().mockImplementation((_url, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      }),
+    ) as unknown as typeof fetch;
+    const pending = api.getStreamToken("focus", 300, undefined, caller.signal);
+    caller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("rotates once via /auth/refresh and retries on a 401", async () => {
     let call = 0;
     global.fetch = vi.fn().mockImplementation((url: string) => {
@@ -436,7 +472,8 @@ describe("api.getStreamToken", () => {
       controller.signal,
     );
     const init = fn.mock.calls[0][1] as RequestInit;
-    expect(init.signal).toBe(controller.signal);
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.signal?.aborted).toBe(false);
     expect(JSON.parse(init.body as string)).toMatchObject({
       protocol_id: "x",
       duration_s: 60,
