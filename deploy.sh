@@ -58,7 +58,10 @@ echo "==> Backup current live frontend"
 ${SSH} "${HOST}" "tar czf /var/backups/fluctara/frontend-${STAMP}.tgz -C '$(dirname "${TARGET}")' '$(basename "${TARGET}")'" || true
 
 echo "==> rsync out/ -> ${HOST}:${TARGET}/"
-rsync -a --delete -e "${SSH}" out/ "${HOST}:${TARGET}/"
+# Next.js can inherit a restrictive local umask (700 directories, 600 files).
+# Normalize the public static tree explicitly so the unprivileged nginx worker
+# can traverse directories and read assets after every deployment.
+rsync -a --chmod=D755,F644 --delete -e "${SSH}" out/ "${HOST}:${TARGET}/"
 
 echo "==> Verify the live site serves every required route (200, not the soft-404 page)"
 fail=0
