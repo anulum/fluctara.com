@@ -236,6 +236,7 @@ export default function LoginPage() {
                     <input
                       className={inputClass}
                       placeholder="Display name"
+                      autoComplete="name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       required
@@ -245,6 +246,7 @@ export default function LoginPage() {
                     className={inputClass}
                     type="email"
                     placeholder="Email"
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -253,6 +255,7 @@ export default function LoginPage() {
                     className={inputClass}
                     type="password"
                     placeholder="Password (min 8 characters)"
+                    autoComplete={mode === "register" ? "new-password" : "current-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     minLength={8}

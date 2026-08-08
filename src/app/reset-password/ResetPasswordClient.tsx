@@ -96,6 +96,7 @@ export default function ResetPasswordClient({
               <input
                 id="reset-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 className="w-full rounded-lg border border-border bg-surface-2 px-4 py-3 text-foreground placeholder:text-muted outline-none transition-colors focus:border-accent"
@@ -114,6 +115,7 @@ export default function ResetPasswordClient({
                   <input
                     id="reset-password"
                     type="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     className="w-full rounded-lg border border-border bg-surface-2 px-4 py-3 text-foreground placeholder:text-muted outline-none transition-colors focus:border-accent"

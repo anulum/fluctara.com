@@ -34,6 +34,7 @@ describe("ResetPasswordClient", () => {
     const user = userEvent.setup();
 
     render(<ResetPasswordClient initialEmail="" initialToken="" />);
+    expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "email");
     await user.type(screen.getByLabelText("Email"), "r@b.c");
     await user.click(screen.getByRole("button", { name: "Send reset email" }));
 
@@ -48,6 +49,10 @@ describe("ResetPasswordClient", () => {
     const user = userEvent.setup();
 
     render(<ResetPasswordClient initialEmail="r@b.c" initialToken="reset-token-value" />);
+    expect(screen.getByLabelText("New password")).toHaveAttribute(
+      "autocomplete",
+      "new-password",
+    );
     await user.type(screen.getByLabelText("New password"), "newsecret1");
     await user.click(screen.getByRole("button", { name: "Reset password" }));
 

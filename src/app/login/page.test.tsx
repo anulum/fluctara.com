@@ -93,6 +93,11 @@ describe("LoginPage", () => {
       "https://fluctara.com/terms.html",
     );
     expect(screen.getAllByText(/granted access/i)).toHaveLength(2);
+    expect(screen.getByPlaceholderText("Email")).toHaveAttribute("autocomplete", "email");
+    expect(screen.getByPlaceholderText("Password (min 8 characters)")).toHaveAttribute(
+      "autocomplete",
+      "current-password",
+    );
   });
 
   it("signs in and redirects to /session", async () => {
@@ -128,6 +133,11 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />);
     await user.click(screen.getByRole("button", { name: "Create one" }));
+    expect(screen.getByPlaceholderText("Display name")).toHaveAttribute("autocomplete", "name");
+    expect(screen.getByPlaceholderText("Password (min 8 characters)")).toHaveAttribute(
+      "autocomplete",
+      "new-password",
+    );
     await user.type(screen.getByPlaceholderText("Display name"), "Tester");
     await user.type(screen.getByPlaceholderText("Email"), "r@b.c");
     await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
