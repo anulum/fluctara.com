@@ -27,6 +27,7 @@ const NAV = [
   { href: "/closedloop", key: "biofeedback" },
   { href: "/devices", key: "devices" },
   { href: "/membership", key: "membership" },
+  { href: "/library", key: "library" },
   { href: "/rewards", key: "rewards" },
   { href: "/therapy", key: "therapy" },
   { href: "/mood", key: "mood" },

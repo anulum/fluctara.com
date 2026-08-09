@@ -977,11 +977,11 @@ async function tryRefresh(): Promise<boolean> {
   return _refreshing;
 }
 
-async function request<T>(
+async function requestResponse(
   path: string,
   init: RequestInit = {},
   auth = false,
-): Promise<T> {
+): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const mutating = method !== "GET" && method !== "HEAD";
   const build = (): Record<string, string> => {
@@ -1014,6 +1014,23 @@ async function request<T>(
       });
     }
   }
+  return res;
+}
+
+/** Fetch an authenticated non-JSON response with cookie rotation and CSRF guards. */
+export async function authenticatedFetch(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  return requestResponse(path, init, true);
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  auth = false,
+): Promise<T> {
+  const res = await requestResponse(path, init, auth);
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -1036,6 +1053,14 @@ async function request<T>(
   const body = (await res.json()) as T;
   rememberCsrf(body);
   return body;
+}
+
+/** Request authenticated JSON without adding domain methods to the shared API object. */
+export async function authenticatedJson<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  return request<T>(path, init, true);
 }
 
 export const api = {
