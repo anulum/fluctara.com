@@ -954,6 +954,58 @@ describe("privacy authority client", () => {
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
   });
+
+  it("uses the owner sovereignty routes for inspection, correction, deletion, export, and erasure", async () => {
+    const inspect = mockFetch({
+      status: 200,
+      json: async () => ({ schema_version: "fluctara.user-sovereignty.v1" }),
+    });
+    expect((await api.privacySovereignty()).schema_version).toBe("fluctara.user-sovereignty.v1");
+    expect(String(inspect.mock.calls[0][0])).toContain("/api/v1/privacy/sovereignty");
+
+    const correction = mockFetch({ status: 201, json: async () => ({ revision: 2 }) });
+    await api.appendBodyProfileRevision({
+      idempotency_key: "correction-1",
+      expected_revision: 1,
+      schema_version: "profile-v1",
+      notice_version: "notice-v1",
+      purpose_id: "PUR-PERSONALISE",
+      fields: [
+        {
+          field_id: "FLD-AUD-BINAURAL",
+          state: "value",
+          value: "low",
+          provenance: "self_report",
+          confidence: "declared",
+          effective_at: "2026-08-11T10:00:00Z",
+          correction_of_revision: 1,
+        },
+      ],
+    });
+    expect(String(correction.mock.calls[0][0])).toContain("/api/v1/body-profile/revisions");
+
+    const deletion = mockFetch({ status: 200, json: async () => ({ deletion: { revision: 2 } }) });
+    await api.deletePrivacyFields({
+      domain: "body_profile",
+      idempotency_key: "delete-1",
+      expected_revision: 1,
+      field_ids: ["FLD-AUD-BINAURAL"],
+    });
+    expect(String(deletion.mock.calls[0][0])).toContain("/field-deletions");
+    expect((deletion.mock.calls[0][1] as RequestInit).method).toBe("POST");
+
+    const portable = mockFetch({ status: 200, blob: async () => new Blob(["portable"]) });
+    expect((await api.downloadPrivacyExport("human")).size).toBeGreaterThan(0);
+    expect(String(portable.mock.calls[0][0])).toContain("format=human");
+
+    const erase = mockFetch({
+      status: 200,
+      json: async () => ({ receipt: { status: "completed" } }),
+    });
+    expect((await api.deletePrivacyAccount("erase-1")).receipt.status).toBe("completed");
+    expect(String(erase.mock.calls[0][0])).toContain("idempotency_key=erase-1");
+    expect((erase.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
+  });
 });
 
 describe("streamSrc", () => {

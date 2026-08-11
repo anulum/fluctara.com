@@ -141,6 +141,165 @@ export interface PrivacyConsentInput {
   source?: PrivacyDecisionSource;
   duration_days?: number;
 }
+export type PersonalValueState = "value" | "unknown" | "prefer_not_to_say" | "cleared";
+export interface SovereigntyProfileField {
+  field_id: string;
+  path: string;
+  state: PersonalValueState;
+  value: unknown | null;
+  provenance: string;
+  measurement_method: string | null;
+  confidence: string;
+  effective_at: string;
+  expires_at: string | null;
+  correction_of_revision: number | null;
+  category: string;
+  explanation: string;
+  minimisation: string;
+  allowed_values: unknown[];
+  max_freshness_hours: number;
+}
+export interface SovereigntyProfileRevision {
+  profile_id: string;
+  revision: number;
+  schema_version: string;
+  notice_version: string;
+  purpose_id: string;
+  fields: SovereigntyProfileField[];
+  created_at: string;
+  previous_digest: string | null;
+  digest: string;
+}
+export interface SovereigntyContextField {
+  field_id: string;
+  path: string;
+  purpose_id: string;
+  state: PersonalValueState | "unavailable";
+  value: unknown | null;
+  source: string;
+  quality: string;
+  observed_at: string;
+  expires_at: string;
+  uncertainty: number | null;
+  method: string | null;
+  frame_id: string | null;
+  explanation: string;
+  required_for_readiness: boolean;
+}
+export interface SovereigntyContextEvent {
+  context_id: string;
+  event_id: string;
+  revision: number;
+  schema_version: string;
+  notice_version: string;
+  fields: SovereigntyContextField[];
+  created_at: string;
+  expires_at: string;
+  previous_digest: string | null;
+  digest: string;
+}
+export interface FieldDeletionTombstone {
+  tombstone_id: string;
+  domain: "body_profile" | "context_profile";
+  field_ids: string[];
+  redacted_records: number;
+  previous_revision: number;
+  resulting_revision: number;
+  prior_digest: string;
+  resulting_digest: string;
+  created_at: string;
+}
+export interface SovereigntySnapshot {
+  schema_version: string;
+  body_and_sensory_profile: {
+    profile_id: string;
+    current_revision: number;
+    revisions: SovereigntyProfileRevision[];
+  } | null;
+  context_profile: {
+    context_id: string;
+    current_revision: number;
+    events: SovereigntyContextEvent[];
+    snapshot: {
+      context_id: string;
+      revision: number;
+      as_of: string;
+      fields: SovereigntyContextField[];
+      missing_field_ids: string[];
+      expired_field_ids: string[];
+    };
+  } | null;
+  field_deletion_tombstones: FieldDeletionTombstone[];
+  consent_decisions: PrivacyDecision[];
+  derived_data_lineage: Array<{
+    consumer: string;
+    sources: Array<{ domain: string; revision: number | null }>;
+    persistence: string;
+    reset_consequence: string;
+    external_copy_boundary: string;
+  }>;
+  deletion_boundaries: Array<{ surface: string; effect: string }>;
+}
+export interface ProfileRevisionInput {
+  idempotency_key: string;
+  expected_revision: number;
+  schema_version: string;
+  notice_version: string;
+  purpose_id: string;
+  fields: Array<{
+    field_id: string;
+    state: PersonalValueState;
+    value?: unknown;
+    provenance: string;
+    measurement_method?: string | null;
+    confidence: string;
+    effective_at: string;
+    expires_at?: string | null;
+    correction_of_revision?: number | null;
+  }>;
+}
+export interface FieldDeletionInput {
+  domain: "body_profile" | "context_profile";
+  idempotency_key: string;
+  expected_revision: number;
+  field_ids: string[];
+}
+export interface FieldDeletionResponse {
+  deletion: {
+    tombstone_id: string;
+    deleted_field_ids: string[];
+    redacted_revisions?: number;
+    redacted_events?: number;
+    previous_revision: number;
+    revision: number;
+    prior_digest: string;
+    digest: string;
+    created_at: string;
+  };
+  compiler_reset: {
+    required: true;
+    reason: string;
+    consequence: string;
+    external_copy_boundary: string;
+  };
+}
+export interface RightsComponentReceipt {
+  component_id: string;
+  component_status: "completed" | "retained" | "delayed" | "failed" | "not_applicable";
+  action_code: string;
+  record_count: number;
+  next_review_at?: string | null;
+  exception_code?: string | null;
+}
+export interface RightsOperationResponse {
+  job: { job_id: string; operation: string; status: string };
+  receipt: {
+    status: string;
+    receipt_digest: string;
+    components: RightsComponentReceipt[];
+  };
+  artifacts: Record<string, unknown>;
+}
 export interface MailUnsubscribeResponse {
   unsubscribed: true;
   purpose: OptionalMailPurpose;
@@ -1055,6 +1214,12 @@ async function request<T>(
   return body;
 }
 
+async function requestBlob(path: string): Promise<Blob> {
+  const res = await requestResponse(path, {}, true);
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  return res.blob();
+}
+
 /** Request authenticated JSON without adding domain methods to the shared API object. */
 export async function authenticatedJson<T>(
   path: string,
@@ -1124,6 +1289,35 @@ export const api = {
     request<{ withdrawn: boolean }>(
       `/api/v1/privacy/consent/withdraw/${encodeURIComponent(purpose)}`,
       { method: "POST" },
+      true,
+    ),
+
+  privacySovereignty: () =>
+    request<SovereigntySnapshot>("/api/v1/privacy/sovereignty", {}, true),
+
+  deletePrivacyFields: (body: FieldDeletionInput) =>
+    request<FieldDeletionResponse>(
+      "/api/v1/privacy/sovereignty/field-deletions",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  appendBodyProfileRevision: (body: ProfileRevisionInput) =>
+    request<SovereigntyProfileRevision>(
+      "/api/v1/body-profile/revisions",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  downloadPrivacyExport: (format: "machine" | "human") =>
+    requestBlob(
+      `/api/v1/privacy/sovereignty/export?format=${format}&idempotency_key=web-${format}-${Date.now()}`,
+    ),
+
+  deletePrivacyAccount: (idempotencyKey: string) =>
+    request<RightsOperationResponse>(
+      `/api/v1/privacy/data?idempotency_key=${encodeURIComponent(idempotencyKey)}`,
+      { method: "DELETE" },
       true,
     ),
 

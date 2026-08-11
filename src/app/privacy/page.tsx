@@ -11,7 +11,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
-import { api, type PrivacyDecision, type PrivacyRegion, type PrivacyRegistry } from "@/lib/api";
+import {
+  api,
+  type PrivacyDecision,
+  type PrivacyRegion,
+  type PrivacyRegistry,
+  type RightsOperationResponse,
+  type SovereigntyProfileField,
+  type SovereigntySnapshot,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   clearAllBrowserData,
@@ -37,13 +45,41 @@ function decisionLabel(decision: PrivacyDecision | undefined): string {
   return decision.granted ? "Allowed" : "Not allowed";
 }
 
+function visibleValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return "No value retained";
+  return JSON.stringify(value);
+}
+
+function requestKey(prefix: string): string {
+  return `${prefix}-${Date.now()}`;
+}
+
+function selectedCorrection(
+  field: SovereigntyProfileField,
+  corrections: Record<string, string>,
+): string {
+  const current = typeof field.value === "string" ? field.value : null;
+  return (
+    corrections[field.field_id] ??
+    (current !== null && field.allowed_values.includes(current)
+      ? current
+      : String(field.allowed_values[0] ?? ""))
+  );
+}
+
 export default function PrivacyPage() {
   const { user, hydrated, logout } = useAuth();
   const router = useRouter();
   const [registry, setRegistry] = useState<PrivacyRegistry | null>(null);
   const [decisions, setDecisions] = useState<PrivacyDecision[]>([]);
+  const [sovereignty, setSovereignty] = useState<SovereigntySnapshot | null>(null);
   const [region, setRegion] = useState<PrivacyRegion>("unknown");
   const [busyPurpose, setBusyPurpose] = useState<string | null>(null);
+  const [busyRight, setBusyRight] = useState<string | null>(null);
+  const [corrections, setCorrections] = useState<Record<string, string>>({});
+  const [accountConfirmation, setAccountConfirmation] = useState("");
+  const [erasure, setErasure] = useState<RightsOperationResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const gpc = globalPrivacyControlEnabled();
@@ -54,9 +90,10 @@ export default function PrivacyPage() {
 
   const fetchPrivacyState = useCallback(async () => {
     if (!user) return null;
-    const [nextRegistry, current] = await Promise.all([
+    const [nextRegistry, current, personal] = await Promise.all([
       api.privacyRegistry(),
       api.privacyConsents(),
+      api.privacySovereignty(),
     ]);
     let nextDecisions = current;
     if (gpc) {
@@ -87,7 +124,7 @@ export default function PrivacyPage() {
         nextDecisions = [...updated.values()];
       }
     }
-    return { registry: nextRegistry, decisions: nextDecisions };
+    return { registry: nextRegistry, decisions: nextDecisions, sovereignty: personal };
   }, [gpc, region, user]);
 
   const load = useCallback(async () => {
@@ -97,6 +134,7 @@ export default function PrivacyPage() {
       setError(null);
       setRegistry(nextState.registry);
       setDecisions(nextState.decisions);
+      setSovereignty(nextState.sovereignty);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load privacy controls");
     }
@@ -110,6 +148,7 @@ export default function PrivacyPage() {
         setError(null);
         setRegistry(nextState.registry);
         setDecisions(nextState.decisions);
+        setSovereignty(nextState.sovereignty);
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
@@ -172,6 +211,116 @@ export default function PrivacyPage() {
     logout();
     await clearAllBrowserData();
     router.replace("/login");
+  };
+
+  const latestProfile = sovereignty?.body_and_sensory_profile?.revisions.at(-1) ?? null;
+
+  const correctProfileField = async (field: SovereigntyProfileField) => {
+    if (!latestProfile) return;
+    const value = selectedCorrection(field, corrections);
+    if (!field.allowed_values.includes(value)) {
+      setError("Choose one of the reviewed values before saving a correction.");
+      return;
+    }
+    setBusyRight(`correct:${field.field_id}`);
+    setError(null);
+    setMessage(null);
+    try {
+      const effective = new Date();
+      const expires = new Date(
+        effective.getTime() + field.max_freshness_hours * 60 * 60 * 1000,
+      );
+      await api.appendBodyProfileRevision({
+        idempotency_key: requestKey(`correct-${field.field_id}`),
+        expected_revision: latestProfile.revision,
+        schema_version: latestProfile.schema_version,
+        notice_version: latestProfile.notice_version,
+        purpose_id: latestProfile.purpose_id,
+        fields: [
+          {
+            field_id: field.field_id,
+            state: "value",
+            value,
+            provenance: field.provenance,
+            measurement_method: field.measurement_method,
+            confidence: field.confidence,
+            effective_at: effective.toISOString(),
+            expires_at: expires.toISOString(),
+            correction_of_revision: latestProfile.revision,
+          },
+        ],
+      });
+      await load();
+      setMessage(`${field.field_id} was corrected in a new profile revision.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save the correction");
+    } finally {
+      setBusyRight(null);
+    }
+  };
+
+  const deleteField = async (
+    domain: "body_profile" | "context_profile",
+    fieldId: string,
+    revision: number,
+  ) => {
+    setBusyRight(`delete:${domain}:${fieldId}`);
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await api.deletePrivacyFields({
+        domain,
+        idempotency_key: requestKey(`delete-${fieldId}`),
+        expected_revision: revision,
+        field_ids: [fieldId],
+      });
+      await load();
+      setMessage(
+        `${fieldId} was removed from retained ${domain.replace("_", " ")} records. ${result.compiler_reset.consequence}`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not delete the selected field");
+    } finally {
+      setBusyRight(null);
+    }
+  };
+
+  const downloadExport = async (format: "machine" | "human") => {
+    setBusyRight(`export:${format}`);
+    setError(null);
+    try {
+      const blob = await api.downloadPrivacyExport(format);
+      const href = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = href;
+      anchor.download = `fluctara-personal-data.${format === "machine" ? "json" : "txt"}`;
+      anchor.click();
+      URL.revokeObjectURL(href);
+      setMessage(`${format === "machine" ? "Machine-readable" : "Human-readable"} export downloaded.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not export personal data");
+    } finally {
+      setBusyRight(null);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (accountConfirmation !== "DELETE MY ACCOUNT") return;
+    setBusyRight("delete-account");
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await api.deletePrivacyAccount(requestKey("erase-account"));
+      await clearAllBrowserData();
+      setErasure(result);
+      setMessage(
+        "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries.",
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not delete the account data");
+    } finally {
+      setBusyRight(null);
+    }
   };
 
   if (!hydrated || !user) {
@@ -274,6 +423,154 @@ export default function PrivacyPage() {
               </article>
             );
           })}
+        </section>
+
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5" aria-labelledby="personal-data-heading">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="personal-data-heading" className="text-lg font-semibold">Your profile and context data</h2>
+              <p className="mt-1 text-sm text-muted">
+                Inspect each retained value, where it came from, and why Fluctara uses it.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busyRight !== null} onClick={() => void downloadExport("machine")} className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-40">
+                Download machine JSON
+              </button>
+              <button type="button" disabled={busyRight !== null} onClick={() => void downloadExport("human")} className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-40">
+                Download readable text
+              </button>
+            </div>
+          </div>
+
+          <h3 className="mt-6 font-semibold">Body and sensory profile</h3>
+          {!latestProfile ? (
+            <p className="mt-2 text-sm text-muted">No body or sensory profile is retained.</p>
+          ) : (
+            <div className="mt-3 space-y-3">
+              {latestProfile.fields.map((field) => (
+                <article key={field.field_id} className="rounded-lg border border-border bg-surface-2 p-4">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <h4 className="font-medium">{field.path}</h4>
+                      <p className="text-xs text-muted">{field.field_id} · source {field.provenance} · confidence {field.confidence}</p>
+                    </div>
+                    <span className="text-sm">{visibleValue(field.value)}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-muted">{field.explanation}</p>
+                  <p className="mt-1 text-xs text-muted">Data minimisation: {field.minimisation}</p>
+                  <div className="mt-3 flex flex-wrap items-end gap-2">
+                    {field.allowed_values.length > 0 && (
+                      <label className="text-xs">
+                        Correct value
+                        <select
+                          aria-label={`Correct ${field.field_id}`}
+                          value={selectedCorrection(field, corrections)}
+                          onChange={(event) => setCorrections((current) => ({ ...current, [field.field_id]: event.target.value }))}
+                          className="mt-1 block rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                        >
+                          {field.allowed_values.map((value) => <option key={String(value)} value={String(value)}>{String(value)}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <button type="button" disabled={busyRight !== null || field.allowed_values.length === 0} onClick={() => void correctProfileField(field)} className="rounded-full border border-accent/50 px-4 py-2 text-sm disabled:opacity-40">
+                      Save correction
+                    </button>
+                    <button type="button" disabled={busyRight !== null} onClick={() => void deleteField("body_profile", field.field_id, latestProfile.revision)} className="rounded-full border border-red-500/40 px-4 py-2 text-sm text-red-400 disabled:opacity-40">
+                      Delete this field
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <h3 className="mt-6 font-semibold">Short-lived context</h3>
+          {!sovereignty?.context_profile ? (
+            <p className="mt-2 text-sm text-muted">No current context profile is retained.</p>
+          ) : sovereignty.context_profile.snapshot.fields.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">No live context values are retained.</p>
+          ) : (
+            <div className="mt-3 space-y-3">
+              {sovereignty.context_profile.snapshot.fields.map((field) => (
+                <article key={field.field_id} className="rounded-lg border border-border bg-surface-2 p-4">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <h4 className="font-medium">{field.path}</h4>
+                      <p className="text-xs text-muted">{field.field_id} · source {field.source} · quality {field.quality}</p>
+                    </div>
+                    <span className="text-sm">{visibleValue(field.value)}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-muted">{field.explanation}</p>
+                  <button type="button" disabled={busyRight !== null} onClick={() => void deleteField("context_profile", field.field_id, sovereignty.context_profile!.current_revision)} className="mt-3 rounded-full border border-red-500/40 px-4 py-2 text-sm text-red-400 disabled:opacity-40">
+                    Delete this field
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {(sovereignty?.field_deletion_tombstones.length ?? 0) > 0 && (
+            <details className="mt-5 text-sm">
+              <summary className="cursor-pointer font-medium">Deletion evidence</summary>
+              <ul className="mt-2 space-y-2 text-muted">
+                {sovereignty!.field_deletion_tombstones.map((item) => (
+                  <li key={item.tombstone_id}>{item.domain}: {item.field_ids.join(", ")} · revision {item.previous_revision} → {item.resulting_revision}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5" aria-labelledby="deletion-boundaries-heading">
+          <h2 id="deletion-boundaries-heading" className="text-lg font-semibold">What corrections and deletion change</h2>
+          <p className="mt-2 text-sm text-muted">
+            A correction or field deletion advances the source revision. Any earlier compiler request becomes stale and must be rebuilt. Previously downloaded or delivered packages cannot be remotely retracted.
+          </p>
+          {(sovereignty?.derived_data_lineage ?? []).map((lineage) => (
+            <div key={lineage.consumer} className="mt-4 rounded-lg border border-border bg-surface-2 p-4 text-sm">
+              <p className="font-medium">Derived consumer: {lineage.consumer.replaceAll("_", " ")}</p>
+              <p className="mt-1 text-muted">
+                Sources: {lineage.sources.map((source) => `${source.domain} revision ${source.revision ?? "none"}`).join("; ")}.
+              </p>
+              <p className="mt-1 text-muted">{lineage.reset_consequence}</p>
+            </div>
+          ))}
+          <ul className="mt-4 space-y-3 text-sm text-muted">
+            {(sovereignty?.deletion_boundaries ?? []).map((boundary) => (
+              <li key={boundary.surface}><span className="font-medium text-foreground">{boundary.surface.replaceAll("_", " ")}:</span> {boundary.effect}</li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="mt-6 rounded-xl border border-red-500/30 bg-surface p-5" aria-labelledby="account-deletion-heading">
+          <h2 id="account-deletion-heading" className="text-lg font-semibold">Delete account data</h2>
+          {!erasure ? (
+            <>
+              <p className="mt-2 text-sm text-muted">
+                This starts a receipt-backed deletion across active Fluctara stores. It does not claim to erase every backup or copy already downloaded or held externally.
+              </p>
+              <label className="mt-4 block text-sm" htmlFor="account-delete-confirmation">
+                Type <strong>DELETE MY ACCOUNT</strong> to continue
+              </label>
+              <input id="account-delete-confirmation" value={accountConfirmation} onChange={(event) => setAccountConfirmation(event.target.value)} className="mt-2 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" autoComplete="off" />
+              <button type="button" disabled={accountConfirmation !== "DELETE MY ACCOUNT" || busyRight !== null} onClick={() => void deleteAccount()} className="mt-3 rounded-full border border-red-500/50 px-4 py-2 text-sm text-red-400 disabled:opacity-40">
+                Delete account from active stores
+              </button>
+            </>
+          ) : (
+            <div className="mt-4">
+              <p className="text-sm">Receipt status: {erasure.receipt.status}</p>
+              <ul className="mt-3 space-y-2 text-sm text-muted">
+                {erasure.receipt.components.map((component) => (
+                  <li key={component.component_id}>{component.component_id}: {component.component_status.replaceAll("_", " ")} ({component.action_code})</li>
+                ))}
+              </ul>
+              <button type="button" onClick={() => void clearAndSignOut()} className="mt-4 rounded-full border border-border px-4 py-2 text-sm">
+                Finish: sign out and clear this browser
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="mt-6 rounded-xl border border-border bg-surface p-5">
