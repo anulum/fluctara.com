@@ -141,7 +141,9 @@ export interface PrivacyConsentInput {
   source?: PrivacyDecisionSource;
   duration_days?: number;
 }
+/** Storage state for a personal field, kept distinct from its optional value. */
 export type PersonalValueState = "value" | "unknown" | "prefer_not_to_say" | "cleared";
+/** One owner-visible body or sensory field with provenance and minimisation rules. */
 export interface SovereigntyProfileField {
   field_id: string;
   path: string;
@@ -159,6 +161,7 @@ export interface SovereigntyProfileField {
   allowed_values: unknown[];
   max_freshness_hours: number;
 }
+/** Immutable body or sensory profile revision in the retained digest chain. */
 export interface SovereigntyProfileRevision {
   profile_id: string;
   revision: number;
@@ -170,6 +173,7 @@ export interface SovereigntyProfileRevision {
   previous_digest: string | null;
   digest: string;
 }
+/** One transient context field with source, freshness, quality, and uncertainty. */
 export interface SovereigntyContextField {
   field_id: string;
   path: string;
@@ -186,6 +190,7 @@ export interface SovereigntyContextField {
   explanation: string;
   required_for_readiness: boolean;
 }
+/** Immutable transient-context event in the retained digest chain. */
 export interface SovereigntyContextEvent {
   context_id: string;
   event_id: string;
@@ -198,6 +203,7 @@ export interface SovereigntyContextEvent {
   previous_digest: string | null;
   digest: string;
 }
+/** Value-free evidence that selected fields were redacted from retained records. */
 export interface FieldDeletionTombstone {
   tombstone_id: string;
   domain: "body_profile" | "context_profile";
@@ -209,6 +215,7 @@ export interface FieldDeletionTombstone {
   resulting_digest: string;
   created_at: string;
 }
+/** Owner-visible projection of personal stores, lineage, consent, and deletion limits. */
 export interface SovereigntySnapshot {
   schema_version: string;
   body_and_sensory_profile: {
@@ -240,6 +247,7 @@ export interface SovereigntySnapshot {
   }>;
   deletion_boundaries: Array<{ surface: string; effect: string }>;
 }
+/** Optimistic-concurrency input for appending a corrected profile revision. */
 export interface ProfileRevisionInput {
   idempotency_key: string;
   expected_revision: number;
@@ -258,12 +266,14 @@ export interface ProfileRevisionInput {
     correction_of_revision?: number | null;
   }>;
 }
+/** Owner-scoped request to redact selected profile or context fields. */
 export interface FieldDeletionInput {
   domain: "body_profile" | "context_profile";
   idempotency_key: string;
   expected_revision: number;
   field_ids: string[];
 }
+/** Field-redaction result and the resulting compiler-reset obligation. */
 export interface FieldDeletionResponse {
   deletion: {
     tombstone_id: string;
@@ -283,6 +293,7 @@ export interface FieldDeletionResponse {
     external_copy_boundary: string;
   };
 }
+/** Value-free status for one component of a privacy-rights operation. */
 export interface RightsComponentReceipt {
   component_id: string;
   component_status: "completed" | "retained" | "delayed" | "failed" | "not_applicable";
@@ -291,6 +302,7 @@ export interface RightsComponentReceipt {
   next_review_at?: string | null;
   exception_code?: string | null;
 }
+/** Durable privacy-rights job result, component receipt, and bounded artefacts. */
 export interface RightsOperationResponse {
   job: { job_id: string; operation: string; status: string };
   receipt: {
