@@ -12,7 +12,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { api, streamSrc, type Protocol, type ProtocolPhase } from "@/lib/api";
+import {
+  api,
+  streamSrc,
+  type CapabilityDescriptor,
+  type ConstraintCandidateSummary,
+  type DeliveryEventInput,
+  type DeliveryReceipt,
+  type PersonalConstraintResult,
+  type Protocol,
+  type ProtocolPhase,
+  type QualificationClaim,
+  type ReadinessInputs,
+  type SovereigntySnapshot,
+} from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
 import { AudioPlayer } from "@/components/AudioPlayer";
@@ -23,6 +36,186 @@ const SESSION_LENGTHS = [2, 5, 10] as const;
 const DEFAULT_LENGTH = 5;
 
 type SessionLength = number | "full";
+
+/** Conservative user-facing state derived from all live preflight authorities. */
+export type PreflightKind =
+  | "healthy"
+  | "degraded"
+  | "disconnected"
+  | "unsafe"
+  | "unqualified"
+  | "unavailable"
+  | "no_device";
+
+/** Display text and compile authority for one exact preflight projection. */
+export interface PreflightAssessment {
+  kind: PreflightKind;
+  title: string;
+  detail: string;
+  canCompile: boolean;
+}
+
+interface PreflightEvidence {
+  candidate: ConstraintCandidateSummary | null;
+  capability: CapabilityDescriptor | null;
+  qualification: QualificationClaim | null;
+  sovereignty: SovereigntySnapshot | null;
+  readiness: ReadinessInputs | null;
+  now?: number;
+}
+
+/** Collapse live authorities into one conservative, user-facing preflight state. */
+export function assessPreflight({
+  candidate,
+  capability,
+  qualification,
+  sovereignty,
+  readiness,
+  now = Date.now(),
+}: PreflightEvidence): PreflightAssessment {
+  if (!candidate) {
+    return {
+      kind: "no_device",
+      title: "No compiled setup available",
+      detail: "Use no-device mode below while an approved setup is registered.",
+      canCompile: false,
+    };
+  }
+  if (!sovereignty?.body_and_sensory_profile || !sovereignty.context_profile || !readiness) {
+    return {
+      kind: "unavailable",
+      title: "Live setup data unavailable",
+      detail: "A current profile and short-lived context check are required before compiling.",
+      canCompile: false,
+    };
+  }
+  const context = sovereignty.context_profile;
+  const expired = readiness.fields.some((field) => Date.parse(field.expires_at) <= now);
+  if (
+    readiness.revision !== context.current_revision ||
+    expired ||
+    readiness.state === "insufficient"
+  ) {
+    return {
+      kind: "unavailable",
+      title: "Live setup data is stale or incomplete",
+      detail: "Refresh the context check. Stale readings are never shown as live.",
+      canCompile: false,
+    };
+  }
+  if (readiness.state === "blocked") {
+    return {
+      kind: "unsafe",
+      title: "Do not start this setup",
+      detail: "A stop, contraindication, or not-ready response is active.",
+      canCompile: false,
+    };
+  }
+  if (!capability) {
+    return {
+      kind: "no_device",
+      title: "Device not found",
+      detail: "The registered setup is not connected. No-device mode remains available.",
+      canCompile: false,
+    };
+  }
+  if (
+    !qualification ||
+    (qualification.expires_at && Date.parse(qualification.expires_at) <= now)
+  ) {
+    return {
+      kind: "unqualified",
+      title: "Setup is not qualified",
+      detail: "This exact device and programme combination cannot be used.",
+      canCompile: false,
+    };
+  }
+  if (!new Set(["qualified", "limited"]).has(qualification.status)) {
+    return {
+      kind: "unqualified",
+      title: "Setup is not qualified",
+      detail: `Qualification is ${qualification.status.replaceAll("_", " ")}.`,
+      canCompile: false,
+    };
+  }
+  if (
+    capability.state === "disconnected" ||
+    capability.state === "permission_lost" ||
+    capability.state === "firmware_drift" ||
+    capability.state === "unavailable"
+  ) {
+    return {
+      kind: "disconnected",
+      title: "Device is not ready",
+      detail: `Device state is ${capability.state.replaceAll("_", " ")}.`,
+      canCompile: false,
+    };
+  }
+  if (
+    capability.state === "degraded" ||
+    readiness.state === "caution" ||
+    qualification.status === "limited"
+  ) {
+    return {
+      kind: "degraded",
+      title: "Ready with limits",
+      detail: "Compilation will stay inside the available route and declared limits.",
+      canCompile: true,
+    };
+  }
+  return {
+    kind: "healthy",
+    title: "Ready to compile",
+    detail: "Profile, live context, device capability, and qualification are current.",
+    canCompile: true,
+  };
+}
+
+function deliveryTime(ticks = Date.now()) {
+  return {
+    schema: "fluctara.scientific-time.v1" as const,
+    role: "utc_wall" as const,
+    origin: "wall_clock_observed" as const,
+    domain_id: "browser.wall-clock.ms" as const,
+    epoch_id: "unix" as const,
+    ticks,
+    sequence: null,
+    uncertainty_ns: 1_000_000,
+  };
+}
+
+function eventIdentity(prefix: string): string {
+  const suffix = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+  return `${prefix.slice(0, 80)}-${suffix}`.slice(0, 128);
+}
+
+function deliveryEvent(
+  checkpoint: "compiled" | "delivered" | "stopped",
+  channelId: string,
+  deviceId: string,
+  eventId: string,
+  ticks = Date.now(),
+): DeliveryEventInput {
+  const declared = checkpoint === "compiled";
+  return {
+    event_id: eventId,
+    idempotency_key: eventId,
+    channel_id: channelId,
+    device_ref: deviceId,
+    checkpoint,
+    availability: declared ? "declared" : "observed",
+    observation_layer: declared ? "compiler" : "executor",
+    observed_at: deliveryTime(ticks),
+    clock_alignment: {
+      state: "unaligned",
+      correction_ref: null,
+      residual_uncertainty_ns: 1_000_000,
+    },
+    reason_code: checkpoint === "stopped" ? "user_local_stop" : null,
+    delivery_fraction: checkpoint === "delivered" ? 1 : null,
+    metadata: { browser_local_executor: !declared },
+  };
+}
 
 /** Resolve the chosen length to actual minutes for a given protocol. */
 function sessionMinutes(protocol: Protocol, length: SessionLength): number {
@@ -91,6 +284,22 @@ export default function SessionPage() {
   const [generating, setGenerating] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [candidates, setCandidates] = useState<ConstraintCandidateSummary[]>([]);
+  const [capabilities, setCapabilities] = useState<CapabilityDescriptor[]>([]);
+  const [qualifications, setQualifications] = useState<Record<string, QualificationClaim>>(
+    {},
+  );
+  const [sovereignty, setSovereignty] = useState<SovereigntySnapshot | null>(null);
+  const [readiness, setReadiness] = useState<ReadinessInputs | null>(null);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
+  const [cockpitLoading, setCockpitLoading] = useState(true);
+  const [cockpitError, setCockpitError] = useState<string | null>(null);
+  const [compiling, setCompiling] = useState(false);
+  const [compiled, setCompiled] = useState<PersonalConstraintResult | null>(null);
+  const [compiledSrc, setCompiledSrc] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<DeliveryReceipt | null>(null);
+  const [deliveryStatus, setDeliveryStatus] = useState("Not started");
+  const [receiptError, setReceiptError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
   const requestAbortRef = useRef<AbortController | null>(null);
 
@@ -116,6 +325,69 @@ export default function SessionPage() {
     if (!user) return;
     loadProtocols();
   }, [user, loadProtocols]);
+
+  const loadCockpit = useCallback(async () => {
+    try {
+      const [nextCandidates, nextCapabilities, nextSovereignty] = await Promise.all([
+        api.constraintCandidates(),
+        api.capabilities(),
+        api.privacySovereignty(),
+      ]);
+      const claimEntries = await Promise.all(
+        nextCandidates.map(async (candidate) => {
+          try {
+            return [
+              candidate.qualification_id,
+              await api.qualification(candidate.qualification_id),
+            ] as const;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const nextQualifications = Object.fromEntries(
+        claimEntries.filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+      );
+      let nextReadiness: ReadinessInputs | null = null;
+      const contextRevision = nextSovereignty.context_profile?.current_revision;
+      if (contextRevision) {
+        try {
+          nextReadiness = await api.readinessInputs(contextRevision);
+        } catch {
+          nextReadiness = null;
+        }
+      }
+      setCandidates(nextCandidates);
+      setCapabilities(nextCapabilities);
+      setQualifications(nextQualifications);
+      setSovereignty(nextSovereignty);
+      setReadiness(nextReadiness);
+      setSelectedCandidateId((current) =>
+        current && nextCandidates.some((candidate) => candidate.candidate_id === current)
+          ? current
+          : (nextCandidates[0]?.candidate_id ?? null),
+      );
+    } catch (cause) {
+      setCockpitError(cause instanceof Error ? cause.message : "Preflight is unavailable");
+      setCandidates([]);
+      setCapabilities([]);
+      setQualifications({});
+      setSovereignty(null);
+      setReadiness(null);
+    } finally {
+      setCockpitLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) void Promise.resolve().then(loadCockpit);
+  }, [user, loadCockpit]);
+
+  const refreshCockpit = () => {
+    setCockpitLoading(true);
+    setCockpitError(null);
+    void loadCockpit();
+  };
 
   const retryProtocols = () => {
     setLoadingProtocols(true);
@@ -164,6 +436,181 @@ export default function SessionPage() {
     setElapsed(0);
   };
 
+  const selectedCandidate =
+    candidates.find((candidate) => candidate.candidate_id === selectedCandidateId) ?? null;
+  const selectedCapability =
+    capabilities.find((item) => item.descriptor_id === selectedCandidate?.device_id) ?? null;
+  const selectedQualification = selectedCandidate
+    ? (qualifications[selectedCandidate.qualification_id] ?? null)
+    : null;
+  const preflight = assessPreflight({
+    candidate: selectedCandidate,
+    capability: selectedCapability,
+    qualification: selectedQualification,
+    sovereignty,
+    readiness,
+  });
+
+  const appendCheckpoint = async (
+    currentReceipt: DeliveryReceipt,
+    result: PersonalConstraintResult,
+    checkpoint: "delivered" | "stopped",
+  ) => {
+    let nextReceipt = currentReceipt;
+    for (const channel of result.compilation.ir.channels) {
+      nextReceipt = await api.appendDeliveryEvent(
+        nextReceipt.receipt_id,
+        deliveryEvent(
+          checkpoint,
+          channel.channel_id,
+          result.capability_id,
+          eventIdentity(`${checkpoint}-${channel.channel_id}`),
+        ),
+      );
+    }
+    setReceipt(nextReceipt);
+    return nextReceipt;
+  };
+
+  const compileSession = async () => {
+    if (
+      !preflight.canCompile ||
+      !selectedCandidate ||
+      !sovereignty?.body_and_sensory_profile ||
+      !sovereignty.context_profile
+    ) {
+      return;
+    }
+    setCompiling(true);
+    setCockpitError(null);
+    setReceiptError(null);
+    setCompiled(null);
+    setCompiledSrc(null);
+    setReceipt(null);
+    setDeliveryStatus("Compiling current setup…");
+    const compileAt = new Date().toISOString();
+    try {
+      const result = await api.compileRegisteredConstraints({
+        programme_id: selectedCandidate.programme_id,
+        programme_version: selectedCandidate.programme_version,
+        expected_profile_revision:
+          sovereignty.body_and_sensory_profile.current_revision,
+        context_revision: sovereignty.context_profile.current_revision,
+        device_id: selectedCandidate.device_id,
+        compile_at: compileAt,
+        user_stop_active: false,
+        contraindication_refs: [],
+        candidate_ids: [selectedCandidate.candidate_id],
+      });
+      setCompiled(result);
+      try {
+        let nextReceipt = await api.createDeliveryReceipt({
+          idempotency_key: `cockpit-${result.constraint_sha256}`,
+          ir_id: result.compilation.ir.ir_id,
+          ir_digest: `sha256:${result.compilation.ir_sha256}`,
+          expected_channel_ids: result.compilation.ir.channels.map(
+            (channel) => channel.channel_id,
+          ),
+        });
+        const compiledTicks = Date.parse(result.compile_at);
+        for (const [index, channel] of result.compilation.ir.channels.entries()) {
+          const eventId = `compiled-${result.constraint_sha256.slice(0, 16)}-${index}`;
+          nextReceipt = await api.appendDeliveryEvent(
+            nextReceipt.receipt_id,
+            deliveryEvent(
+              "compiled",
+              channel.channel_id,
+              result.capability_id,
+              eventId,
+              compiledTicks,
+            ),
+          );
+        }
+        setReceipt(nextReceipt);
+      } catch {
+        setReceiptError(
+          "The route compiled, but its server receipt could not be created. Delivery will not be confirmed.",
+        );
+      }
+      if (selectedCandidate.playback_template_id) {
+        try {
+          const localProtocol = protocols.find(
+            (item) => item.id === selectedCandidate.playback_template_id,
+          );
+          const playbackProtocol =
+            localProtocol ??
+            (await api.protocols()).protocols.find(
+              (item) => item.id === selectedCandidate.playback_template_id,
+            );
+          if (!playbackProtocol) {
+            throw new Error("Digest-bound local playback is unavailable");
+          }
+          if (
+            !selectedCandidate.playback_template_sha256 ||
+            playbackProtocol.template_sha256 !==
+              selectedCandidate.playback_template_sha256
+          ) {
+            throw new Error("Local playback no longer matches the approved package asset");
+          }
+          const stream = await api.getStreamToken(
+            playbackProtocol.id,
+            Math.max(1, result.duration_ns / 1_000_000_000),
+            { sample_rate: quality.sample_rate, bit_depth: quality.bit_depth },
+          );
+          setCompiledSrc(streamSrc(stream.url));
+          setDeliveryStatus("Compiled and ready. Playback has not started.");
+        } catch (cause) {
+          setCockpitError(
+            cause instanceof Error
+              ? `Compiled, but local playback could not be prepared: ${cause.message}`
+              : "Compiled, but local playback could not be prepared.",
+          );
+          setDeliveryStatus("Compiled; local playback is unavailable.");
+        }
+      } else {
+        setDeliveryStatus("Compiled. This package has no approved local playback binding.");
+      }
+    } catch (cause) {
+      setCockpitError(cause instanceof Error ? cause.message : "Compilation failed");
+      setDeliveryStatus("Compilation unavailable");
+    } finally {
+      setCompiling(false);
+    }
+  };
+
+  const recordLocalPlay = () => {
+    setDeliveryStatus("Playing locally; synchronising delivery receipt…");
+    setReceiptError(null);
+    if (!receipt || !compiled) {
+      setDeliveryStatus("Playing locally; no server receipt is available.");
+      setReceiptError("Local playback is not confirmed by a server receipt.");
+      return;
+    }
+    void appendCheckpoint(receipt, compiled, "delivered")
+      .then((nextReceipt) =>
+        setDeliveryStatus(
+          nextReceipt.reconciliation.status === "complete"
+            ? "Playing locally; delivery receipt reconciled."
+            : "Playing locally; delivery receipt is partial.",
+        ),
+      )
+      .catch(() => {
+        setReceiptError("Playback is local, but its delivery receipt could not be updated.");
+        setDeliveryStatus("Playing locally; delivery is not confirmed by the server.");
+      });
+  };
+
+  const recordLocalStop = () => {
+    setDeliveryStatus("Stopped locally.");
+    setReceiptError(null);
+    if (!receipt || !compiled) return;
+    void appendCheckpoint(receipt, compiled, "stopped")
+      .then(() => setDeliveryStatus("Stopped locally; receipt updated."))
+      .catch(() => {
+        setReceiptError("The session is stopped locally; the receipt update failed.");
+      });
+  };
+
   const selectAndPlay = (p: Protocol) => {
     setSelected(p);
     void loadSession(p, sessionMinutes(p, lengthMin));
@@ -187,12 +634,186 @@ export default function SessionPage() {
       <AppHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <section aria-labelledby="cockpit-title">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 id="cockpit-title" className="text-xl font-semibold">
+                Compiled session cockpit
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm text-muted">
+                Check the live setup, compile only approved routes, and keep local stop
+                available even if the network fails.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={refreshCockpit}
+              disabled={cockpitLoading}
+              className="min-h-11 rounded-full border border-border px-5 text-sm hover:border-accent disabled:opacity-50"
+            >
+              Refresh preflight
+            </button>
+          </div>
+
+          <div className="mt-5 rounded-xl border border-border bg-surface p-5">
+            {cockpitLoading ? (
+              <p role="status" className="text-sm text-muted">
+                Checking profile, live context, device, and qualification…
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-muted">Preflight</p>
+                    <p role="status" className="mt-1 font-medium" data-state={preflight.kind}>
+                      {preflight.title}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">{preflight.detail}</p>
+                  </div>
+                  <span className="rounded-full bg-accent/15 px-3 py-1 text-xs uppercase tracking-wide text-accent">
+                    {preflight.kind.replaceAll("_", " ")}
+                  </span>
+                </div>
+
+                {cockpitError && (
+                  <p role="alert" className="mt-3 text-sm text-red-400">
+                    {cockpitError}
+                  </p>
+                )}
+
+                {candidates.length > 0 && (
+                  <div className="mt-5">
+                    <p id="compiled-setup-label" className="text-xs uppercase tracking-wide text-muted">
+                      Approved setup
+                    </p>
+                    <div role="group" aria-labelledby="compiled-setup-label" className="mt-2 flex flex-wrap gap-2">
+                      {candidates.map((candidate) => (
+                        <button
+                          key={candidate.candidate_id}
+                          type="button"
+                          aria-pressed={candidate.candidate_id === selectedCandidateId}
+                          onClick={() => {
+                            setSelectedCandidateId(candidate.candidate_id);
+                            setCompiled(null);
+                            setCompiledSrc(null);
+                            setReceipt(null);
+                            setDeliveryStatus("Not started");
+                          }}
+                          className="min-h-11 rounded-lg border border-border px-4 text-left text-sm aria-pressed:border-accent aria-pressed:bg-surface-2"
+                        >
+                          {candidate.display_name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-muted">Device</dt>
+                    <dd className="mt-1">
+                      {selectedCapability
+                        ? `${selectedCapability.identity.model_name ?? selectedCapability.descriptor_id} · ${selectedCapability.state}`
+                        : "Not connected"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-muted">Qualification</dt>
+                    <dd className="mt-1">
+                      {selectedQualification?.status.replaceAll("_", " ") ?? "Unavailable"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-muted">Sensor quality</dt>
+                    <dd className="mt-1">
+                      {readiness?.fields.find((field) => field.field_id === "CTX-SENSOR-QUALITY")
+                        ?.value?.toString() ?? "Unavailable"}
+                    </dd>
+                  </div>
+                </dl>
+
+                {selectedQualification?.limitations.length ? (
+                  <p className="mt-4 text-sm text-amber-300">
+                    Limits: {selectedQualification.limitations.join("; ")}
+                  </p>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => void compileSession()}
+                  disabled={!preflight.canCompile || compiling}
+                  className="mt-5 min-h-11 rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {compiling ? "Compiling current setup…" : "Compile current setup"}
+                </button>
+              </>
+            )}
+          </div>
+
+          {compiled && (
+            <div className="mt-5 rounded-xl border border-accent/40 bg-surface p-5">
+              <h2 className="font-medium">Compiled route</h2>
+              <p className="mt-1 text-sm text-muted">
+                {(compiled.duration_ns / 60_000_000_000).toFixed(1)} min · {compiled.modalities.join(", ")}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {compiled.routes.map((route) => (
+                  <li key={route.channel_id}>
+                    {route.modality_id.replaceAll("_", " ")} at {route.site_id.replaceAll("_", " ")}
+                    {route.physical_channel_ids.length
+                      ? ` via ${route.physical_channel_ids.join(", ")}`
+                      : ""}
+                  </li>
+                ))}
+              </ul>
+              {compiled.substitutions.length > 0 && (
+                <p className="mt-3 text-sm">Substitutions: {compiled.substitutions.join(", ")}</p>
+              )}
+              {compiled.warnings.length > 0 && (
+                <p role="alert" className="mt-3 text-sm text-amber-300">
+                  Warnings: {compiled.warnings.join(", ")}
+                </p>
+              )}
+              <p aria-live="polite" className="mt-4 text-sm font-medium">
+                {deliveryStatus}
+              </p>
+              {receipt && (
+                <p className="mt-1 text-xs text-muted">
+                  Receipt {receipt.reconciliation.status} · {receipt.event_count} events
+                </p>
+              )}
+              {receiptError && (
+                <p role="alert" className="mt-2 text-sm text-red-400">
+                  {receiptError}
+                </p>
+              )}
+              {compiledSrc ? (
+                <div className="mt-4">
+                  <AudioPlayer
+                    key={compiledSrc}
+                    src={compiledSrc}
+                    onPlay={recordLocalPlay}
+                    onStop={recordLocalStop}
+                    onEnded={() => setDeliveryStatus("Playback complete locally.")}
+                  />
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-muted">
+                  No digest-bound local player is available for this package. Compilation
+                  does not imply delivery.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="mt-14 border-t border-border pt-8" aria-labelledby="fallback-title">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold">Entrainment protocols</h1>
+            <h2 id="fallback-title" className="text-xl font-semibold">No-device mode</h2>
             <p className="mt-1 text-sm text-muted">
-              Each protocol is rendered by the engine from its own per-phase
-              carrier and beat frequencies.
+              Independent audio remains available without a compiled device route. It is
+              not labelled as compiled or confirmed delivery.
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-4">
@@ -429,6 +1050,7 @@ export default function SessionPage() {
             )}
           </section>
         )}
+        </section>
       </main>
     </div>
   );

@@ -1008,6 +1008,90 @@ describe("privacy authority client", () => {
   });
 });
 
+describe("compiled-session cockpit API", () => {
+  it("loads package-free preflight authorities", async () => {
+    const candidates = mockFetch({ status: 200, json: async () => [] });
+    expect(await api.constraintCandidates()).toEqual([]);
+    expect(String(candidates.mock.calls[0][0])).toContain(
+      "/api/v1/personalization/constraint-candidates",
+    );
+
+    const capabilities = mockFetch({ status: 200, json: async () => [] });
+    expect(await api.capabilities()).toEqual([]);
+    expect(String(capabilities.mock.calls[0][0])).toContain(
+      "/api/v1/capabilities/devices",
+    );
+
+    const readiness = mockFetch({
+      status: 200,
+      json: async () => ({ state: "available", revision: 3 }),
+    });
+    await api.readinessInputs(3);
+    expect(String(readiness.mock.calls[0][0])).toContain(
+      "/api/v1/context-profile/readiness-inputs",
+    );
+    expect(JSON.parse((readiness.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      context_revision: 3,
+      user_stop_active: false,
+      contraindication_refs: [],
+    });
+  });
+
+  it("compiles identities and appends receipt events without package bodies", async () => {
+    const compile = mockFetch({
+      status: 200,
+      json: async () => ({ selected_candidate_id: "candidate.audio" }),
+    });
+    await api.compileRegisteredConstraints({
+      programme_id: "programme.focus",
+      programme_version: "1.0.0",
+      expected_profile_revision: 2,
+      context_revision: 3,
+      device_id: "device.audio.1",
+      compile_at: "2026-08-11T12:00:00Z",
+      user_stop_active: false,
+      contraindication_refs: [],
+      candidate_ids: ["candidate.audio"],
+    });
+    const compileBody = JSON.parse(
+      (compile.mock.calls[0][1] as RequestInit).body as string,
+    );
+    expect(String(compile.mock.calls[0][0])).toContain("/constraint-compile/registered");
+    expect(compileBody.candidate_ids).toEqual(["candidate.audio"]);
+    expect(compileBody).not.toHaveProperty("candidates");
+
+    const receipt = mockFetch({ status: 200, json: async () => ({ receipt_id: "r1" }) });
+    await api.appendDeliveryEvent("r1", {
+      event_id: "event.1",
+      idempotency_key: "event.1",
+      channel_id: "audio.main",
+      device_ref: "device.audio.1",
+      checkpoint: "stopped",
+      availability: "observed",
+      observation_layer: "executor",
+      observed_at: {
+        schema: "fluctara.scientific-time.v1",
+        role: "utc_wall",
+        origin: "wall_clock_observed",
+        domain_id: "browser.wall-clock.ms",
+        epoch_id: "unix",
+        ticks: 1,
+        sequence: null,
+        uncertainty_ns: 1_000_000,
+      },
+      clock_alignment: {
+        state: "unaligned",
+        correction_ref: null,
+        residual_uncertainty_ns: 1_000_000,
+      },
+      reason_code: "user_local_stop",
+      delivery_fraction: null,
+      metadata: { browser_local_executor: true },
+    });
+    expect(String(receipt.mock.calls[0][0])).toContain("/delivery/receipts/r1/events");
+  });
+});
+
 describe("streamSrc", () => {
   it("prefixes a backend-relative stream url with the API base", () => {
     expect(streamSrc("/api/v1/stream/audio?token=t")).toBe(

@@ -74,8 +74,25 @@ async function installApiContract(page: Page) {
         ],
       });
     }
-    if (url.pathname === "/api/v1/protocols") {
+    if (url.pathname === "/api/v1/protocols/templates") {
       return json(route, { protocols: [protocol], total: 1 });
+    }
+    if (url.pathname === "/api/v1/personalization/constraint-candidates") {
+      return json(route, []);
+    }
+    if (url.pathname === "/api/v1/capabilities/devices") {
+      return json(route, []);
+    }
+    if (url.pathname === "/api/v1/privacy/sovereignty") {
+      return json(route, {
+        schema_version: "fluctara.user-sovereignty.v1",
+        body_and_sensory_profile: null,
+        context_profile: null,
+        field_deletion_tombstones: [],
+        consent_decisions: [],
+        derived_data_lineage: [],
+        deletion_boundaries: [],
+      });
     }
     return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
   });
@@ -88,7 +105,10 @@ test.beforeEach(async ({ page }) => {
 
 test("skip navigation, landmarks, and controls remain keyboard accessible", async ({ page }) => {
   await page.goto("/session");
-  await expect(page.getByRole("heading", { level: 1, name: "Entrainment protocols" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Compiled session cockpit" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "No-device mode" })).toBeVisible();
   const main = page.getByRole("main");
   await expect(main).toHaveAttribute("id", "main-content");
 

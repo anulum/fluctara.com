@@ -94,13 +94,15 @@ describe("AudioPlayer", () => {
 
   it("stops by pausing and rewinding", async () => {
     const user = userEvent.setup();
-    render(<AudioPlayer src="blob:x" />);
+    const onStop = vi.fn();
+    render(<AudioPlayer src="blob:x" onStop={onStop} />);
     const audio = audioEl();
     audio.currentTime = 12;
     await user.click(screen.getByLabelText("Stop"));
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
     expect(audio.currentTime).toBe(0);
     expect(screen.getByRole("status")).toHaveTextContent("Playback stopped");
+    expect(onStop).toHaveBeenCalledOnce();
   });
 
   it("announces playback state without exposing the decorative waveform", () => {
@@ -159,6 +161,16 @@ describe("AudioPlayer", () => {
     fireEvent.timeUpdate(audio);
     fireEvent.ended(audio);
     expect(screen.getByLabelText("Play")).toBeInTheDocument();
+  });
+
+  it("reports actual play and pause media events", () => {
+    const onPlay = vi.fn();
+    const onPause = vi.fn();
+    render(<AudioPlayer src="blob:x" onPlay={onPlay} onPause={onPause} />);
+    fireEvent.play(audioEl());
+    fireEvent.pause(audioEl());
+    expect(onPlay).toHaveBeenCalledOnce();
+    expect(onPause).toHaveBeenCalledOnce();
   });
 
   it("seeks, reports time, and signals the end", () => {

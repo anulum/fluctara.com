@@ -136,7 +136,7 @@ test.describe("production web baseline", () => {
       return json(route, { detail: "Not found" }, 404);
     });
     await page.goto("/session");
-    await expect(page.getByRole("status", { name: "" })).toContainText("Loading protocols");
+    await expect(page.getByText("Loading protocols…", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Protocol service temporarily unavailable", { exact: true }),
     ).toBeVisible();

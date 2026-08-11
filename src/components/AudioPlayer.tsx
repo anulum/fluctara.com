@@ -23,6 +23,9 @@ function crossOriginMode(src: string): "anonymous" | undefined {
 interface AudioPlayerProps {
   src: string | null;
   autoPlay?: boolean;
+  onPlay?: () => void;
+  onPause?: () => void;
+  onStop?: () => void;
   onEnded?: () => void;
   onTimeUpdate?: (currentTime: number) => void;
 }
@@ -30,6 +33,9 @@ interface AudioPlayerProps {
 function AudioPlayerForSource({
   src,
   autoPlay = false,
+  onPlay,
+  onPause,
+  onStop,
   onEnded,
   onTimeUpdate,
 }: AudioPlayerProps & { src: string }) {
@@ -79,6 +85,7 @@ function AudioPlayerForSource({
     }
     setCurrentTime(0);
     setPlaybackStatus("Playback stopped");
+    onStop?.();
   };
   const seek = (time: number) => {
     if (audioRef.current) audioRef.current.currentTime = time;
@@ -112,8 +119,12 @@ function AudioPlayerForSource({
         onPlay={() => {
           setPlaying(true);
           setPlaybackStatus("Playback started");
+          onPlay?.();
         }}
-        onPause={() => setPlaying(false)}
+        onPause={() => {
+          setPlaying(false);
+          onPause?.();
+        }}
         onEnded={() => {
           setPlaying(false);
           setPlaybackStatus("Playback complete");

@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Real-browser compiled-session cockpit and local-stop evidence
+
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+const user = { id: "cockpit-e2e", email: "cockpit@fluctara.test", display_name: "Owner" };
+const candidate = {
+  candidate_id: "candidate.audio",
+  display_name: "Calibrated audio",
+  programme_id: "programme.focus",
+  programme_version: "1.0.0",
+  qualification_id: "qualification.audio.1",
+  package_id: "package.audio",
+  package_version: "1.0.0",
+  package_sha256: "a".repeat(64),
+  device_id: "device.audio.1",
+  modality_ids: ["audio_air"],
+  playback_template_id: "focus",
+  playback_template_sha256: "b".repeat(64),
+  created_at: "2026-08-11T12:00:00Z",
+};
+const capability = {
+  descriptor_id: "device.audio.1",
+  revision: 7,
+  observed_at_ns: 1,
+  identity: {
+    runtime_device_id: "device.audio.1",
+    manufacturer: "Local",
+    model_name: "Audio output",
+    firmware_version: "1.0.0",
+    unknown_device: false,
+  },
+  state: "present",
+  authority: "measured",
+  permissions: [],
+  channels: [],
+  degraded_modes: [],
+};
+const qualification = {
+  qualification_id: "qualification.audio.1",
+  version: 3,
+  status: "qualified",
+  limitations: [],
+  expires_at: "2030-01-01T00:00:00Z",
+  target: {
+    device_id: "device.audio.1",
+    site_ids: ["ears"],
+    protocol_id: "package.audio",
+    protocol_version: "1.0.0",
+    measure_ids: [],
+    actuator_ids: ["audio.out"],
+  },
+};
+const field = {
+  field_id: "CTX-SENSOR-QUALITY",
+  path: "context.sensor_quality",
+  purpose_id: "PUR-DEVICE",
+  state: "value",
+  value: "good",
+  source: "device_import",
+  quality: "measured_with_quality",
+  observed_at: "2026-08-11T12:00:00Z",
+  expires_at: "2030-01-01T00:00:00Z",
+  uncertainty: 0.1,
+  method: "local",
+  frame_id: "frame.1",
+  explanation: "Current sensor quality",
+  required_for_readiness: true,
+};
+const sovereignty = {
+  schema_version: "fluctara.user-sovereignty.v1",
+  body_and_sensory_profile: {
+    profile_id: "profile.1",
+    current_revision: 1,
+    revisions: [],
+  },
+  context_profile: {
+    context_id: "context.1",
+    current_revision: 1,
+    events: [],
+    snapshot: {
+      context_id: "context.1",
+      revision: 1,
+      as_of: "2026-08-11T12:00:00Z",
+      fields: [field],
+      missing_field_ids: [],
+      expired_field_ids: [],
+    },
+  },
+  field_deletion_tombstones: [],
+  consent_decisions: [],
+  derived_data_lineage: [],
+  deletion_boundaries: [],
+};
+const readiness = {
+  context_id: "context.1",
+  revision: 1,
+  state: "available",
+  reasons: ["live_context_inputs_available"],
+  fields: [field],
+  missing_field_ids: [],
+  expired_field_ids: [],
+  user_stop_active: false,
+  contraindication_refs: [],
+  score: null,
+};
+const protocol = {
+  id: "focus",
+  template_sha256: "b".repeat(64),
+  name: "Focus",
+  category: "focus",
+  difficulty: "beginner",
+  total_duration_minutes: 5,
+  popularity_score: 100,
+  phases: [
+    {
+      name: "Settle",
+      phase_type: "main",
+      duration_minutes: 5,
+      description: "Settle into the session",
+      frequencies: {
+        carrier_hz: 200,
+        beat_hz: 10,
+        modulation_depth: 0.5,
+        pan_frequency: 0.1,
+        volume: 0.7,
+      },
+      transition_time_seconds: 10,
+    },
+  ],
+};
+const compiled = {
+  schema: "fluctara.personal-constraint-result.v1",
+  selected_candidate_id: "candidate.audio",
+  programme_id: "programme.focus",
+  programme_version: "1.0.0",
+  profile_revision: 1,
+  context_revision: 1,
+  capability_id: "device.audio.1",
+  capability_revision: 7,
+  qualification_id: "qualification.audio.1",
+  qualification_version: 3,
+  compile_at: "2026-08-11T12:01:00Z",
+  constraint_sha256: "c".repeat(64),
+  modalities: ["audio_air"],
+  routes: [
+    {
+      channel_id: "audio.main",
+      modality_id: "audio_air",
+      site_id: "ears",
+      actuator_id: "audio.out",
+      physical_channel_ids: ["left", "right"],
+    },
+  ],
+  duration_ns: 300_000_000_000,
+  substitutions: [],
+  calibration_requirements: [],
+  warnings: [],
+  explanation: [],
+  compilation: {
+    package_sha256: "a".repeat(64),
+    inputs_sha256: "d".repeat(64),
+    ir_sha256: "e".repeat(64),
+    ir: {
+      ir_id: "ir.audio.1",
+      timing: { duration_ns: 300_000_000_000 },
+      channels: [
+        { channel_id: "audio.main", modality_id: "audio_air", site: { site_id: "ears" } },
+      ],
+    },
+  },
+};
+
+async function json(route: Route, value: unknown, status = 200) {
+  await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(value) });
+}
+
+async function installUser(page: Page) {
+  await page.addInitScript((cachedUser) => {
+    window.localStorage.setItem("fluctara_user", JSON.stringify(cachedUser));
+  }, user);
+}
+
+type Mode =
+  | "healthy"
+  | "degraded"
+  | "disconnected"
+  | "unsafe"
+  | "unqualified"
+  | "stale"
+  | "no_device";
+
+async function installCockpitApi(page: Page, currentMode: () => Mode) {
+  let eventCount = 0;
+  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const mode = currentMode();
+    if (path === "/api/v1/auth/me") return json(route, user);
+    if (path === "/api/v1/personalization/constraint-candidates") {
+      return json(route, mode === "no_device" ? [] : [candidate]);
+    }
+    if (path === "/api/v1/capabilities/devices") {
+      const state = mode === "degraded" ? "degraded" : mode === "disconnected" ? "disconnected" : "present";
+      return json(route, [{ ...capability, state }]);
+    }
+    if (path === "/api/v1/privacy/sovereignty") return json(route, sovereignty);
+    if (path === "/api/v1/context-profile/readiness-inputs") {
+      if (mode === "unsafe") return json(route, { ...readiness, state: "blocked" });
+      if (mode === "stale") {
+        return json(route, {
+          ...readiness,
+          fields: [{ ...field, expires_at: "2020-01-01T00:00:00Z" }],
+        });
+      }
+      return json(route, readiness);
+    }
+    if (path === "/api/v1/qualification/claims/qualification.audio.1") {
+      return json(route, mode === "unqualified" ? { ...qualification, status: "revoked" } : qualification);
+    }
+    if (path === "/api/v1/protocols/templates") {
+      return json(route, { protocols: [protocol], total: 1 });
+    }
+    if (path === "/api/v1/personalization/constraint-compile/registered") {
+      const body = request.postDataJSON();
+      expect(body.candidate_ids).toEqual(["candidate.audio"]);
+      expect(body.candidates).toBeUndefined();
+      return json(route, compiled);
+    }
+    if (path === "/api/v1/delivery/receipts" && request.method() === "POST") {
+      return json(route, {
+        receipt_id: "delivery.1",
+        ir_id: "ir.audio.1",
+        ir_digest: `sha256:${"e".repeat(64)}`,
+        expected_channel_ids: ["audio.main"],
+        event_count: 0,
+        events: [],
+        reconciliation: { status: "partial", channels: [] },
+      }, 201);
+    }
+    if (path === "/api/v1/delivery/receipts/delivery.1/events") {
+      const body = request.postDataJSON();
+      if (body.checkpoint === "stopped") {
+        return json(route, { detail: "receipt service offline" }, 503);
+      }
+      eventCount += 1;
+      return json(route, {
+        receipt_id: "delivery.1",
+        ir_id: "ir.audio.1",
+        ir_digest: `sha256:${"e".repeat(64)}`,
+        expected_channel_ids: ["audio.main"],
+        event_count: eventCount,
+        events: [],
+        reconciliation: {
+          status: body.checkpoint === "delivered" ? "complete" : "partial",
+          channels: [],
+        },
+      });
+    }
+    if (path === "/api/v1/stream/tokens") {
+      return json(route, {
+        token: "cockpit",
+        url: "/api/v1/stream/audio?token=cockpit",
+        expires_in: 600,
+        content_type: "audio/wav",
+      });
+    }
+    if (path === "/api/v1/stream/audio") {
+      return route.fulfill({ status: 200, contentType: "audio/wav", body: Buffer.alloc(44) });
+    }
+    return json(route, { detail: "Not found" }, 404);
+  });
+}
+
+test.describe("compiled-session cockpit", () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
+  });
+
+  test("shows every governed preflight state without presenting stale data as live", async ({
+    page,
+  }) => {
+    let mode: Mode = "healthy";
+    await installUser(page);
+    await installCockpitApi(page, () => mode);
+    await page.goto("/session");
+    const state = page.locator("[data-state]");
+    await expect(state).toHaveAttribute("data-state", "healthy");
+    await expect(page.getByRole("button", { name: "Compile current setup" })).toBeEnabled();
+
+    for (const next of [
+      "degraded",
+      "disconnected",
+      "unsafe",
+      "unqualified",
+      "stale",
+      "no_device",
+    ] as const) {
+      mode = next;
+      await page.getByRole("button", { name: "Refresh preflight" }).click();
+      await expect(state).toHaveAttribute(
+        "data-state",
+        next === "stale" ? "unavailable" : next,
+      );
+    }
+    await expect(page.getByRole("heading", { name: "No-device mode" })).toBeVisible();
+    await expect(page.getByText(/not labelled as compiled or confirmed delivery/i)).toBeVisible();
+  });
+
+  test("compiles identities, reconciles observed play, and stops locally during outage", async ({
+    page,
+  }) => {
+    await installUser(page);
+    await installCockpitApi(page, () => "healthy");
+    await page.goto("/session");
+    await page.getByRole("button", { name: "Compile current setup" }).click();
+    await expect(page.getByRole("heading", { name: "Compiled route" })).toBeVisible();
+    await expect(page.getByText(/Playback has not started/)).toBeVisible();
+
+    await page.locator("audio").dispatchEvent("play");
+    await expect(page.getByText(/delivery receipt reconciled/i)).toBeVisible();
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(page.getByText("Stopped locally.")).toBeVisible();
+    await expect(page.getByText(/session is stopped locally; the receipt update failed/i)).toBeVisible();
+  });
+});

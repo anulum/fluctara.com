@@ -365,6 +365,7 @@ export interface ProtocolPhase {
  */
 export interface Protocol {
   id: string;
+  template_sha256?: string;
   name: string;
   category: string;
   difficulty: string;
@@ -385,6 +386,227 @@ export interface StreamToken {
   url: string;
   expires_in: number;
   content_type: string;
+}
+
+/** Package-free compiler option registered under the authenticated owner. */
+export interface ConstraintCandidateSummary {
+  candidate_id: string;
+  display_name: string;
+  programme_id: string;
+  programme_version: string;
+  qualification_id: string;
+  package_id: string;
+  package_version: string;
+  package_sha256: string;
+  device_id: string;
+  modality_ids: string[];
+  playback_template_id: string | null;
+  playback_template_sha256: string | null;
+  created_at: string;
+}
+
+/** Runtime availability states emitted by capability discovery. */
+export type CapabilityState =
+  | "present"
+  | "degraded"
+  | "permission_lost"
+  | "firmware_drift"
+  | "disconnected"
+  | "unavailable";
+
+/** Runtime device facts used by the cockpit preflight. */
+export interface CapabilityDescriptor {
+  descriptor_id: string;
+  revision: number;
+  observed_at_ns: number;
+  identity: {
+    runtime_device_id: string;
+    manufacturer: string | null;
+    model_name: string | null;
+    firmware_version: string | null;
+    unknown_device: boolean;
+  };
+  state: CapabilityState;
+  authority: string;
+  permissions: Array<{
+    permission_id: string;
+    state: "granted" | "denied" | "prompt_required" | "unavailable";
+    scope: string;
+    observed_at_ns: number;
+  }>;
+  channels: Array<{
+    channel_id: string;
+    role: "sensor" | "actuator";
+    modality_id: string;
+    site_ids: string[];
+    qualification_state: string;
+    calibration: {
+      state: "current" | "expired" | "missing" | "not_applicable" | "unknown";
+      calibration_id: string | null;
+      expires_at_ns: number | null;
+    };
+    telemetry: Array<{
+      telemetry_id: string;
+      quantity: string;
+      available: boolean;
+      authority: string;
+    }>;
+    degraded_mode_ids: string[];
+  }>;
+  degraded_modes: Array<{
+    mode_id: string;
+    reason: string;
+    disabled_channel_ids: string[];
+  }>;
+}
+
+/** Latest evidence-backed qualification for one exact setup tuple. */
+export interface QualificationClaim {
+  qualification_id: string;
+  version: number;
+  status:
+    | "draft"
+    | "under_review"
+    | "qualified"
+    | "limited"
+    | "suspended"
+    | "rejected"
+    | "revoked"
+    | "expired";
+  limitations: string[];
+  expires_at: string | null;
+  target: {
+    device_id: string;
+    site_ids: string[];
+    protocol_id: string;
+    protocol_version: string;
+    measure_ids: string[];
+    actuator_ids: string[];
+  };
+}
+
+/** Transparent live context decision without an opaque health score. */
+export interface ReadinessInputs {
+  context_id: string;
+  revision: number;
+  state: "blocked" | "insufficient" | "caution" | "available";
+  reasons: string[];
+  fields: SovereigntyContextField[];
+  missing_field_ids: string[];
+  expired_field_ids: string[];
+  user_stop_active: boolean;
+  contraindication_refs: string[];
+  score: null;
+}
+
+/** Identity-only compiler request; protocol package bodies stay server-side. */
+export interface RegisteredConstraintCompileInput {
+  programme_id: string;
+  programme_version: string;
+  expected_profile_revision: number;
+  context_revision: number;
+  device_id: string;
+  compile_at: string;
+  user_stop_active: boolean;
+  contraindication_refs: string[];
+  candidate_ids: string[];
+}
+
+/** Deterministic compiled route and IR digest returned by personalization. */
+export interface PersonalConstraintResult {
+  schema: "fluctara.personal-constraint-result.v1";
+  selected_candidate_id: string;
+  programme_id: string;
+  programme_version: string;
+  profile_revision: number;
+  context_revision: number;
+  capability_id: string;
+  capability_revision: number;
+  qualification_id: string;
+  qualification_version: number;
+  compile_at: string;
+  constraint_sha256: string;
+  modalities: string[];
+  routes: Array<{
+    channel_id: string;
+    modality_id: string;
+    site_id: string;
+    actuator_id: string | null;
+    physical_channel_ids: string[];
+  }>;
+  duration_ns: number;
+  substitutions: string[];
+  calibration_requirements: string[];
+  warnings: string[];
+  explanation: Array<{ code: string; source: string; detail: string }>;
+  compilation: {
+    package_sha256: string;
+    inputs_sha256: string;
+    ir_sha256: string;
+    ir: {
+      ir_id: string;
+      timing: { duration_ns: number };
+      channels: Array<{
+        channel_id: string;
+        modality_id: string;
+        site: { site_id: string };
+      }>;
+    };
+  };
+}
+
+/** Browser wall-clock observation shaped for the delivery evidence contract. */
+export interface DeliveryTimePoint {
+  schema: "fluctara.scientific-time.v1";
+  role: "utc_wall";
+  origin: "wall_clock_observed";
+  domain_id: "browser.wall-clock.ms";
+  epoch_id: "unix";
+  ticks: number;
+  sequence: null;
+  uncertainty_ns: number;
+}
+
+/** One compiler or local-executor checkpoint appended to a delivery receipt. */
+export interface DeliveryEventInput {
+  event_id: string;
+  idempotency_key: string;
+  channel_id: string;
+  device_ref: string | null;
+  checkpoint: "compiled" | "delivered" | "stopped";
+  availability: "declared" | "observed";
+  observation_layer: "compiler" | "executor";
+  observed_at: DeliveryTimePoint;
+  clock_alignment: {
+    state: "unaligned";
+    correction_ref: null;
+    residual_uncertainty_ns: number;
+  };
+  reason_code: string | null;
+  delivery_fraction: number | null;
+  metadata: Record<string, boolean | number | string>;
+}
+
+/** Owner-scoped delivery receipt with server-side reconciliation state. */
+export interface DeliveryReceipt {
+  receipt_id: string;
+  ir_id: string;
+  ir_digest: string;
+  expected_channel_ids: string[];
+  event_count: number;
+  events: Array<DeliveryEventInput & { sequence: number }>;
+  reconciliation: {
+    status: "complete" | "partial";
+    channels: Array<{
+      channel_id: string;
+      latest_observed_checkpoint: string | null;
+      latest_declared_checkpoint: string | null;
+      delivered_observed: boolean;
+      stopped_observed: boolean;
+      unavailable_checkpoints: string[];
+      complete: boolean;
+    }>;
+  };
 }
 
 /** A saved single-tone sound preset as returned by the backend. */
@@ -1404,6 +1626,70 @@ export const api = {
   protocols: () =>
     request<{ protocols: Protocol[]; total: number }>(
       "/api/v1/protocols/templates",
+      {},
+      true,
+    ),
+
+  constraintCandidates: () =>
+    request<ConstraintCandidateSummary[]>(
+      "/api/v1/personalization/constraint-candidates",
+      {},
+      true,
+    ),
+
+  capabilities: () =>
+    request<CapabilityDescriptor[]>("/api/v1/capabilities/devices", {}, true),
+
+  qualification: (qualificationId: string) =>
+    request<QualificationClaim>(
+      `/api/v1/qualification/claims/${encodeURIComponent(qualificationId)}`,
+      {},
+      true,
+    ),
+
+  readinessInputs: (contextRevision: number, userStopActive = false) =>
+    request<ReadinessInputs>(
+      "/api/v1/context-profile/readiness-inputs",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          context_revision: contextRevision,
+          user_stop_active: userStopActive,
+          contraindication_refs: [],
+        }),
+      },
+      true,
+    ),
+
+  compileRegisteredConstraints: (body: RegisteredConstraintCompileInput) =>
+    request<PersonalConstraintResult>(
+      "/api/v1/personalization/constraint-compile/registered",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  createDeliveryReceipt: (body: {
+    idempotency_key: string;
+    ir_id: string;
+    ir_digest: string;
+    expected_channel_ids: string[];
+  }) =>
+    request<DeliveryReceipt>(
+      "/api/v1/delivery/receipts",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  appendDeliveryEvent: (receiptId: string, event: DeliveryEventInput) =>
+    request<DeliveryReceipt>(
+      `/api/v1/delivery/receipts/${encodeURIComponent(receiptId)}/events`,
+      { method: "POST", body: JSON.stringify(event) },
+      true,
+    ),
+
+  deliveryReceipt: (receiptId: string) =>
+    request<DeliveryReceipt>(
+      `/api/v1/delivery/receipts/${encodeURIComponent(receiptId)}`,
       {},
       true,
     ),

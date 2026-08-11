@@ -8,12 +8,30 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Protocol, ProtocolPhase } from "@/lib/api";
+import type {
+  CapabilityDescriptor,
+  ConstraintCandidateSummary,
+  DeliveryReceipt,
+  PersonalConstraintResult,
+  Protocol,
+  ProtocolPhase,
+  QualificationClaim,
+  ReadinessInputs,
+  SovereigntySnapshot,
+} from "@/lib/api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const apiMock = vi.hoisted(() => ({
   protocols: vi.fn(),
   getStreamToken: vi.fn(),
+  constraintCandidates: vi.fn(),
+  capabilities: vi.fn(),
+  privacySovereignty: vi.fn(),
+  qualification: vi.fn(),
+  readinessInputs: vi.fn(),
+  compileRegisteredConstraints: vi.fn(),
+  createDeliveryReceipt: vi.fn(),
+  appendDeliveryEvent: vi.fn(),
 }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
@@ -26,6 +44,8 @@ const playerMock = vi.hoisted(() => ({
   src: null as string | null,
   onTimeUpdate: undefined as ((t: number) => void) | undefined,
   onEnded: undefined as (() => void) | undefined,
+  onPlay: undefined as (() => void) | undefined,
+  onStop: undefined as (() => void) | undefined,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -38,15 +58,21 @@ vi.mock("@/components/AudioPlayer", () => ({
     src,
     onTimeUpdate,
     onEnded,
+    onPlay,
+    onStop,
   }: {
     src: string | null;
     autoPlay?: boolean;
     onTimeUpdate?: (t: number) => void;
     onEnded?: () => void;
+    onPlay?: () => void;
+    onStop?: () => void;
   }) => {
     playerMock.src = src;
     playerMock.onTimeUpdate = onTimeUpdate;
     playerMock.onEnded = onEnded;
+    playerMock.onPlay = onPlay;
+    playerMock.onStop = onStop;
     return <div data-testid="player">{src}</div>;
   },
 }));
@@ -55,7 +81,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, api: apiMock };
 });
 
-import SessionPage, { activePhaseIndex, fmtClock } from "./page";
+import SessionPage, { activePhaseIndex, assessPreflight, fmtClock } from "./page";
 
 function phase(
   name: string,
@@ -82,6 +108,7 @@ function phase(
 
 const FOCUS: Protocol = {
   id: "deep_focus",
+  template_sha256: "b".repeat(64),
   name: "Deep Focus & Flow",
   category: "focus",
   difficulty: "intermediate",
@@ -104,6 +131,168 @@ const NAP: Protocol = {
   phases: [phase("Drop", 20, 285, 2.5, "Delta")],
 };
 
+const CANDIDATE: ConstraintCandidateSummary = {
+  candidate_id: "candidate.audio",
+  display_name: "Calibrated audio",
+  programme_id: "programme.focus",
+  programme_version: "1.0.0",
+  qualification_id: "qualification.audio.1",
+  package_id: "package.audio",
+  package_version: "1.0.0",
+  package_sha256: "a".repeat(64),
+  device_id: "device.audio.1",
+  modality_ids: ["audio_air"],
+  playback_template_id: "deep_focus",
+  playback_template_sha256: "b".repeat(64),
+  created_at: "2026-08-11T12:00:00Z",
+};
+
+const CAPABILITY: CapabilityDescriptor = {
+  descriptor_id: "device.audio.1",
+  revision: 7,
+  observed_at_ns: 1,
+  identity: {
+    runtime_device_id: "device.audio.1",
+    manufacturer: "Local",
+    model_name: "Audio output",
+    firmware_version: "1.0.0",
+    unknown_device: false,
+  },
+  state: "present",
+  authority: "measured",
+  permissions: [],
+  channels: [],
+  degraded_modes: [],
+};
+
+const QUALIFICATION: QualificationClaim = {
+  qualification_id: "qualification.audio.1",
+  version: 3,
+  status: "qualified",
+  limitations: [],
+  expires_at: "2030-01-01T00:00:00Z",
+  target: {
+    device_id: "device.audio.1",
+    site_ids: ["ears"],
+    protocol_id: "package.audio",
+    protocol_version: "1.0.0",
+    measure_ids: [],
+    actuator_ids: ["audio.out"],
+  },
+};
+
+const LIVE_FIELD = {
+  field_id: "CTX-SENSOR-QUALITY",
+  path: "context.sensor_quality",
+  purpose_id: "PUR-DEVICE",
+  state: "value" as const,
+  value: "good",
+  source: "device_import",
+  quality: "measured_with_quality",
+  observed_at: "2026-08-11T12:00:00Z",
+  expires_at: "2030-01-01T00:00:00Z",
+  uncertainty: 0.1,
+  method: "local",
+  frame_id: "frame.1",
+  explanation: "Current sensor quality",
+  required_for_readiness: true,
+};
+
+const SOVEREIGNTY: SovereigntySnapshot = {
+  schema_version: "fluctara.user-sovereignty.v1",
+  body_and_sensory_profile: {
+    profile_id: "profile.1",
+    current_revision: 1,
+    revisions: [],
+  },
+  context_profile: {
+    context_id: "context.1",
+    current_revision: 1,
+    events: [],
+    snapshot: {
+      context_id: "context.1",
+      revision: 1,
+      as_of: "2026-08-11T12:00:00Z",
+      fields: [LIVE_FIELD],
+      missing_field_ids: [],
+      expired_field_ids: [],
+    },
+  },
+  field_deletion_tombstones: [],
+  consent_decisions: [],
+  derived_data_lineage: [],
+  deletion_boundaries: [],
+};
+
+const READINESS: ReadinessInputs = {
+  context_id: "context.1",
+  revision: 1,
+  state: "available",
+  reasons: ["live_context_inputs_available"],
+  fields: [LIVE_FIELD],
+  missing_field_ids: [],
+  expired_field_ids: [],
+  user_stop_active: false,
+  contraindication_refs: [],
+  score: null,
+};
+
+const COMPILED: PersonalConstraintResult = {
+  schema: "fluctara.personal-constraint-result.v1",
+  selected_candidate_id: "candidate.audio",
+  programme_id: "programme.focus",
+  programme_version: "1.0.0",
+  profile_revision: 1,
+  context_revision: 1,
+  capability_id: "device.audio.1",
+  capability_revision: 7,
+  qualification_id: "qualification.audio.1",
+  qualification_version: 3,
+  compile_at: "2026-08-11T12:01:00Z",
+  constraint_sha256: "c".repeat(64),
+  modalities: ["audio_air"],
+  routes: [
+    {
+      channel_id: "audio.main",
+      modality_id: "audio_air",
+      site_id: "ears",
+      actuator_id: "audio.out",
+      physical_channel_ids: ["left", "right"],
+    },
+  ],
+  duration_ns: 300_000_000_000,
+  substitutions: [],
+  calibration_requirements: [],
+  warnings: [],
+  explanation: [],
+  compilation: {
+    package_sha256: "a".repeat(64),
+    inputs_sha256: "d".repeat(64),
+    ir_sha256: "e".repeat(64),
+    ir: {
+      ir_id: "ir.audio.1",
+      timing: { duration_ns: 300_000_000_000 },
+      channels: [
+        {
+          channel_id: "audio.main",
+          modality_id: "audio_air",
+          site: { site_id: "ears" },
+        },
+      ],
+    },
+  },
+};
+
+const RECEIPT: DeliveryReceipt = {
+  receipt_id: "delivery.1",
+  ir_id: "ir.audio.1",
+  ir_digest: `sha256:${"e".repeat(64)}`,
+  expected_channel_ids: ["audio.main"],
+  event_count: 1,
+  events: [],
+  reconciliation: { status: "partial", channels: [] },
+};
+
 /** Drive the shared player's time callback the way real playback would. */
 function seek(seconds: number) {
   if (!playerMock.onTimeUpdate) throw new Error("player not mounted");
@@ -115,15 +304,32 @@ beforeEach(() => {
   playerMock.src = null;
   playerMock.onTimeUpdate = undefined;
   playerMock.onEnded = undefined;
+  playerMock.onPlay = undefined;
+  playerMock.onStop = undefined;
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   apiMock.protocols.mockReset().mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
-  apiMock.getStreamToken.mockResolvedValue({
+  apiMock.getStreamToken.mockReset().mockResolvedValue({
     token: "t",
     url: "/api/v1/stream/audio?token=t",
     expires_in: 21600,
     content_type: "audio/wav",
   });
+  apiMock.constraintCandidates.mockReset().mockResolvedValue([]);
+  apiMock.capabilities.mockReset().mockResolvedValue([]);
+  apiMock.privacySovereignty.mockReset().mockResolvedValue({
+    ...SOVEREIGNTY,
+    body_and_sensory_profile: null,
+    context_profile: null,
+  });
+  apiMock.qualification.mockReset().mockResolvedValue(QUALIFICATION);
+  apiMock.readinessInputs.mockReset().mockResolvedValue(READINESS);
+  apiMock.compileRegisteredConstraints.mockReset().mockResolvedValue(COMPILED);
+  apiMock.createDeliveryReceipt.mockReset().mockResolvedValue({
+    ...RECEIPT,
+    event_count: 0,
+  });
+  apiMock.appendDeliveryEvent.mockReset().mockResolvedValue(RECEIPT);
 });
 afterEach(() => {
   cleanup();
@@ -374,6 +580,118 @@ describe("SessionPage", () => {
       expect.any(AbortSignal),
     );
     expect(screen.getByTestId("player")).toBeInTheDocument();
+  });
+
+  it("compiles registered identities, reconciles delivery, and keeps stop local", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    apiMock.appendDeliveryEvent
+      .mockResolvedValueOnce(RECEIPT)
+      .mockRejectedValueOnce(new Error("network down"));
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+    expect(apiMock.compileRegisteredConstraints).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidate_ids: ["candidate.audio"],
+        expected_profile_revision: 1,
+        context_revision: 1,
+      }),
+    );
+    expect(await screen.findByText("Compiled route")).toBeInTheDocument();
+    expect(screen.getByText(/Receipt partial · 1 events/)).toBeInTheDocument();
+
+    act(() => playerMock.onStop?.());
+    expect(screen.getByText("Stopped locally.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("The session is stopped locally; the receipt update failed."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps compilation truth separate when receipt custody is unavailable", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    apiMock.createDeliveryReceipt.mockRejectedValue(new Error("receipt offline"));
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+    expect(await screen.findByText("Compiled route")).toBeInTheDocument();
+    expect(screen.getByText(/route compiled, but its server receipt/i)).toBeInTheDocument();
+    act(() => playerMock.onPlay?.());
+    expect(screen.getByText("Playing locally; no server receipt is available.")).toBeInTheDocument();
+    expect(screen.getByText("Local playback is not confirmed by a server receipt.")).toBeInTheDocument();
+  });
+
+  it("refuses local playback when the catalogue digest drifts", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    apiMock.protocols.mockResolvedValue({
+      protocols: [{ ...FOCUS, template_sha256: "f".repeat(64) }],
+      total: 1,
+    });
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+    expect(await screen.findByText("Compiled route")).toBeInTheDocument();
+    expect(
+      screen.getByText(/local playback no longer matches the approved package asset/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Compiled; local playback is unavailable.")).toBeInTheDocument();
+    expect(apiMock.getStreamToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("assessPreflight", () => {
+  const base = {
+    candidate: CANDIDATE,
+    capability: CAPABILITY,
+    qualification: QUALIFICATION,
+    sovereignty: SOVEREIGNTY,
+    readiness: READINESS,
+    now: Date.parse("2026-08-11T12:00:00Z"),
+  };
+
+  it("distinguishes healthy, degraded, disconnected, unsafe, and unqualified", () => {
+    expect(assessPreflight(base).kind).toBe("healthy");
+    expect(
+      assessPreflight({
+        ...base,
+        capability: { ...CAPABILITY, state: "degraded" },
+      }).kind,
+    ).toBe("degraded");
+    expect(
+      assessPreflight({
+        ...base,
+        capability: { ...CAPABILITY, state: "disconnected" },
+      }).kind,
+    ).toBe("disconnected");
+    expect(
+      assessPreflight({
+        ...base,
+        readiness: { ...READINESS, state: "blocked" },
+      }).kind,
+    ).toBe("unsafe");
+    expect(
+      assessPreflight({
+        ...base,
+        qualification: { ...QUALIFICATION, status: "revoked" },
+      }).kind,
+    ).toBe("unqualified");
+  });
+
+  it("never presents expired context as live", () => {
+    expect(
+      assessPreflight({
+        ...base,
+        now: Date.parse("2031-01-01T00:00:00Z"),
+      }),
+    ).toMatchObject({ kind: "unavailable", canCompile: false });
   });
 });
 
