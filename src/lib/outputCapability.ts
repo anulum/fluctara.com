@@ -7,6 +7,7 @@
 // Fluctara — Consumer output runtime observation
 import type { ConsumerOutputObservation } from "./api";
 
+/** Browser-storage key for the current, expiring consumer-output profile. */
 export const CONSUMER_OUTPUT_PROFILE_KEY = "fluctara_consumer_output_profile_v1";
 
 interface AudioContextObservation {
