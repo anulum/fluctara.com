@@ -10,6 +10,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import {
@@ -25,6 +26,7 @@ import {
   type ProtocolPhase,
   type QualificationClaim,
   type ReadinessInputs,
+  type RegisteredConstraintCompileInput,
   type SovereigntySnapshot,
 } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
@@ -313,6 +315,8 @@ export default function SessionPage() {
   }>({ key: null, graphs: [], state: "ready" });
   const [deliveryStatus, setDeliveryStatus] = useState("Not started");
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
   const requestAbortRef = useRef<AbortController | null>(null);
   const evidenceKey = receipt ? `${receipt.receipt_id}:${receipt.event_count}` : null;
@@ -524,6 +528,8 @@ export default function SessionPage() {
     setCompiling(true);
     setCockpitError(null);
     setReceiptError(null);
+    setHistoryError(null);
+    setHistoryId(null);
     setCompiled(null);
     setCompiledSrc(null);
     setReceipt(null);
@@ -540,7 +546,7 @@ export default function SessionPage() {
       device_id: selectedCandidate.device_id,
     });
     try {
-      const result = await api.compileRegisteredConstraints({
+      const command: RegisteredConstraintCompileInput = {
         programme_id: selectedCandidate.programme_id,
         programme_version: selectedCandidate.programme_version,
         expected_profile_revision:
@@ -551,7 +557,8 @@ export default function SessionPage() {
         user_stop_active: false,
         contraindication_refs: [],
         candidate_ids: [selectedCandidate.candidate_id],
-      });
+      };
+      const result = await api.compileRegisteredConstraints(command);
       setCompiled(result);
       try {
         let nextReceipt = await api.createDeliveryReceipt({
@@ -577,6 +584,20 @@ export default function SessionPage() {
           );
         }
         setReceipt(nextReceipt);
+        try {
+          const history = await api.createSessionHistory({
+            idempotency_key: `cockpit-history-${result.constraint_sha256}`,
+            receipt_id: nextReceipt.receipt_id,
+            command,
+            expected_constraint_sha256: result.constraint_sha256,
+            expected_ir_sha256: result.compilation.ir_sha256,
+          });
+          setHistoryId(history.history_id);
+        } catch {
+          setHistoryError(
+            "The receipt exists, but this session could not be added to history.",
+          );
+        }
       } catch {
         setReceiptError(
           "The route compiled, but its server receipt could not be created. Delivery will not be confirmed.",
@@ -704,6 +725,11 @@ export default function SessionPage() {
               Refresh preflight
             </button>
           </div>
+          <p className="mt-3 text-sm">
+            <Link href="/history" className="text-accent hover:underline">
+              Review session history, comparisons, notes and recovery
+            </Link>
+          </p>
 
           <div className="mt-5 rounded-xl border border-border bg-surface p-5">
             {cockpitLoading ? (
@@ -836,6 +862,19 @@ export default function SessionPage() {
               {receiptError && (
                 <p role="alert" className="mt-2 text-sm text-red-400">
                   {receiptError}
+                </p>
+              )}
+              {historyId && (
+                <p className="mt-2 text-sm">
+                  Saved as an original record. {" "}
+                  <Link href={`/history#${historyId}`} className="text-accent hover:underline">
+                    Open history
+                  </Link>
+                </p>
+              )}
+              {historyError && (
+                <p role="alert" className="mt-2 text-sm text-amber-300">
+                  {historyError}
                 </p>
               )}
               {compiledSrc ? (

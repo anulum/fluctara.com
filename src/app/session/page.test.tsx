@@ -32,6 +32,7 @@ const apiMock = vi.hoisted(() => ({
   compileRegisteredConstraints: vi.fn(),
   createDeliveryReceipt: vi.fn(),
   appendDeliveryEvent: vi.fn(),
+  createSessionHistory: vi.fn(),
   evidenceGraphsForDelivery: vi.fn(),
 }));
 const authState = vi.hoisted(() => ({
@@ -331,6 +332,9 @@ beforeEach(() => {
     event_count: 0,
   });
   apiMock.appendDeliveryEvent.mockReset().mockResolvedValue(RECEIPT);
+  apiMock.createSessionHistory.mockReset().mockResolvedValue({
+    history_id: "history.1",
+  });
   apiMock.evidenceGraphsForDelivery.mockReset().mockResolvedValue([]);
 });
 afterEach(() => {
@@ -604,6 +608,14 @@ describe("SessionPage", () => {
     );
     expect(await screen.findByText("Compiled route")).toBeInTheDocument();
     expect(screen.getByText(/Receipt partial · 1 events/)).toBeInTheDocument();
+    expect(await screen.findByText(/Saved as an original record/)).toBeInTheDocument();
+    expect(apiMock.createSessionHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        receipt_id: "delivery.1",
+        expected_constraint_sha256: COMPILED.constraint_sha256,
+        expected_ir_sha256: COMPILED.compilation.ir_sha256,
+      }),
+    );
     expect(screen.getByRole("heading", { name: "What happened" })).toBeInTheDocument();
     expect(screen.getByText(/No evidence graph currently links this receipt/)).toBeInTheDocument();
     expect(screen.getByText(/1 server-custodied checkpoint is not included/)).toBeInTheDocument();
@@ -630,6 +642,22 @@ describe("SessionPage", () => {
     act(() => playerMock.onPlay?.());
     expect(screen.getByText("Playing locally; no server receipt is available.")).toBeInTheDocument();
     expect(screen.getByText("Local playback is not confirmed by a server receipt.")).toBeInTheDocument();
+  });
+
+  it("keeps receipt custody separate when history retention is unavailable", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    apiMock.createSessionHistory.mockRejectedValue(new Error("history unavailable"));
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+    expect(await screen.findByText("Compiled route")).toBeInTheDocument();
+    expect(screen.getByText(/Receipt partial · 1 events/)).toBeInTheDocument();
+    expect(
+      screen.getByText("The receipt exists, but this session could not be added to history."),
+    ).toBeInTheDocument();
   });
 
   it("refuses local playback when the catalogue digest drifts", async () => {

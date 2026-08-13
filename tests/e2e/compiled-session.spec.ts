@@ -286,6 +286,14 @@ async function installCockpitApi(page: Page, currentMode: () => Mode) {
         },
       });
     }
+    if (path === "/api/v1/session-history" && request.method() === "POST") {
+      const body = request.postDataJSON();
+      expect(body.receipt_id).toBe("delivery.1");
+      expect(body.expected_constraint_sha256).toBe(compiled.constraint_sha256);
+      expect(body.expected_ir_sha256).toBe(compiled.compilation.ir_sha256);
+      expect(body.command.candidate_ids).toEqual(["candidate.audio"]);
+      return json(route, { history_id: "history.1" }, 201);
+    }
     if (path === "/api/v1/evidence-graphs") {
       const url = new URL(request.url());
       expect(url.searchParams.get("object_kind")).toBe("delivery_receipt");
@@ -350,6 +358,11 @@ test.describe("compiled-session cockpit", () => {
     await page.goto("/session");
     await page.getByRole("button", { name: "Compile current setup" }).click();
     await expect(page.getByRole("heading", { name: "Compiled route" })).toBeVisible();
+    await expect(page.getByText(/Saved as an original record/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open history" })).toHaveAttribute(
+      "href",
+      "/history#history.1",
+    );
     await expect(page.getByText(/Playback has not started/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Session evidence timeline" })).toBeVisible();

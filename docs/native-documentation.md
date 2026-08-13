@@ -43,3 +43,19 @@ digest lineage, receipt checkpoints, and evidence summaries while omitting raw
 profile/context values, evidence-object metadata, and the graph subject
 pseudonym. Both the screen and export state that delivery evidence cannot infer
 an outcome or prove benefit.
+
+## Session history and recovery boundary
+
+`SessionHistoryPanel` presents encrypted server-retained originals separately
+from reconstructions. A reconstruction rechecks current programme, profile,
+context, capability, qualification, privacy, and receipt authorities; the UI
+never treats it as physical replay and never starts playback automatically.
+
+Comparisons are descriptive only and explicitly reject causal or efficacy
+inference. User observations and corrections are append-only server revisions.
+Network-failed observations may enter a device-local queue, but disappear from
+that queue only after a durable `applied` or `replayed` acknowledgement. Delete
+requires explicit confirmation, redacts history-owned encrypted content, and
+states that source authorities and delivery receipts have separate retention
+controls. Export includes active records, correction chains, value-free
+tombstones, and the same scientific limitations.

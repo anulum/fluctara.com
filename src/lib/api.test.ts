@@ -55,6 +55,63 @@ describe("readCookie", () => {
   });
 });
 
+describe("api session history", () => {
+  it("uses the owner-scoped history routes and preserves mutation concurrency fields", async () => {
+    const list = mockFetch({
+      status: 200,
+      json: async () => ({ items: [], next_cursor: null }),
+    });
+    await api.sessionHistory("opaque cursor", 7);
+    expect(list).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/session-history?limit=7&cursor=opaque+cursor"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+
+    const annotate = mockFetch({ status: 200, json: async () => ({ history_id: "history.1" }) });
+    await api.annotateSessionHistory("history/1", 4, {
+      idempotency_key: "note.1",
+      kind: "note",
+      summary: "Observed change",
+      observed_at: "2026-08-12T12:00:00Z",
+    });
+    expect(annotate).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/session-history/history%2F1/annotations?expected_revision=4"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+
+    const remove = mockFetch({ status: 200, json: async () => ({ deleted: true }) });
+    await api.deleteSessionHistory("history.1", 5, "delete.1");
+    const init = remove.mock.calls[0][1] as RequestInit;
+    expect(init.method).toBe("DELETE");
+    expect(JSON.parse(init.body as string)).toEqual({
+      idempotency_key: "delete.1",
+      expected_revision: 5,
+    });
+  });
+
+  it("separates reconstruction and comparison endpoints from physical playback", async () => {
+    const compare = mockFetch({
+      status: 200,
+      json: async () => ({ conclusion: "comparison_only_no_causal_inference" }),
+    });
+    await api.compareSessionHistory("left", "right");
+    expect(compare).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/session-history/compare?left=left&right=right"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+
+    const replay = mockFetch({
+      status: 200,
+      json: async () => ({ data_label: "reconstructed", execution_started: false }),
+    });
+    await api.replaySessionHistory("history.1");
+    expect(replay).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/session-history/history.1/replay"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
+});
+
 describe("api.login / register", () => {
   it("posts credentials and returns the auth payload", async () => {
     const fn = mockFetch({
