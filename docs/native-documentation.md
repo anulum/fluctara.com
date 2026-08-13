@@ -59,3 +59,32 @@ requires explicit confirmation, redacts history-owned encrypted content, and
 states that source authorities and delivery receipts have separate retention
 controls. Export includes active records, correction chains, value-free
 tombstones, and the same scientific limitations.
+
+## Consumer-output compatibility boundary
+
+`observeConsumerOutput` inspects only facts the browser exposes for the active
+route: enumeration/permission state, current `AudioContext` sample rate,
+maximum channel count, and latency when available. Raw output device ids and
+labels are used only to create a local SHA-256 route fingerprint and are never
+sent to the backend. Broad headphones, speakers, Bluetooth, DAC, and future
+device classes are optional user reports, not model-based inference.
+
+`ConsumerOutputPanel` sends the observation to the authenticated, owner-scoped
+profile service and renders the resulting `adapted`, `conservative`, or
+`blocked` state. It retests on browser `devicechange`, clears stale profile
+facts after a failed retest, and makes the server's reason codes and binaural
+eligibility visible. Unknown, hidden, denied, unsupported, contradictory, and
+disconnected routes remain conservative or blocked.
+
+The validated profile is stored device-locally only until its server deadline.
+The session screen locks render requests to that profile's sample rate and bit
+depth; a disconnected profile blocks local playback. Missing, expired, or
+malformed local state is removed and shown as a 44.1 kHz/16-bit conservative
+fallback with a linkable retest instruction, never as detected compatibility.
+
+Optional compatibility feedback requires a fresh explicit checkbox action. A
+report is bound to the current build and profile revision, can record negative
+or adverse outcomes, and can be corrected or deleted through optimistic,
+idempotent API operations. This is software compatibility evidence only: the
+browser cannot verify the physical transducer, amplifier, acoustic exposure,
+or user volume, and the UI makes that limitation visible.

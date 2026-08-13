@@ -460,6 +460,66 @@ export interface CapabilityDescriptor {
   }>;
 }
 
+/** Privacy-minimised runtime facts for one current consumer-audio route. */
+export interface ConsumerOutputObservation {
+  observation_id: string;
+  route_fingerprint: string;
+  build_id: string;
+  observed_at_ms: number;
+  route_state: "active" | "disconnected" | "unknown";
+  permission: "granted" | "denied" | "prompt_required" | "unavailable";
+  route_kind: "headphones" | "speakers" | "bluetooth" | "dac" | "browser" | "other" | "unknown";
+  route_kind_authority: "measured" | "platform_reported" | "user_reported" | "unavailable";
+  sample_rate_hz: number | null;
+  max_channel_count: number | null;
+  output_latency_s: number | null;
+  platform_family: string | null;
+  browser_family: string | null;
+}
+
+/** Server-validated render limits for one exact consumer-output observation. */
+export interface ConsumerOutputProfile {
+  schema_version: "fluctara.consumer-output-profile.v1";
+  profile_id: string;
+  revision: number;
+  observation: ConsumerOutputObservation;
+  adaptation_state: "adapted" | "conservative" | "blocked";
+  playback_allowed: boolean;
+  binaural_eligible: boolean;
+  render_sample_rate_hz: number | null;
+  render_bit_depth: 16 | 24 | null;
+  render_channel_count: 1 | 2 | null;
+  reason_codes: string[];
+  retest_after_ms: number;
+  physical_output_unverified: true;
+  user_amplification_uncontrolled: true;
+}
+
+/** Voluntary tester report linked to an exact build and output-profile revision. */
+export interface ConsumerOutputFeedbackInput {
+  schema_version: "fluctara.consumer-output-feedback.v1";
+  idempotency_key: string;
+  profile_id: string;
+  profile_revision: number;
+  build_id: string;
+  tested_at_ms: number;
+  outcome: "compatible" | "degraded" | "incompatible" | "adverse" | "unknown";
+  stage: "discovery" | "render" | "playback" | "route_change";
+  voluntary_consent: true;
+  summary: string | null;
+}
+
+/** Owner-visible report with retained user corrections. */
+export interface ConsumerOutputFeedback {
+  feedback_id: string;
+  current_revision: number;
+  revisions: Array<{
+    revision: number;
+    corrected_at_ms: number;
+    feedback: ConsumerOutputFeedbackInput;
+  }>;
+}
+
 /** Latest evidence-backed qualification for one exact setup tuple. */
 export interface QualificationClaim {
   qualification_id: string;
@@ -2060,6 +2120,65 @@ export const api = {
     request<{ status: string }>(
       "/api/v1/devices/disconnect",
       { method: "POST", body: JSON.stringify({ device_id: deviceId }) },
+      true,
+    ),
+
+  /** Validate and version one current browser audio-output observation. */
+  recordConsumerOutput: (body: ConsumerOutputObservation) =>
+    request<ConsumerOutputProfile>(
+      "/api/v1/capabilities/consumer-output/profiles",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** Store one explicitly voluntary compatibility or adverse report. */
+  createConsumerOutputFeedback: (body: ConsumerOutputFeedbackInput) =>
+    request<ConsumerOutputFeedback>(
+      "/api/v1/capabilities/consumer-output/feedback",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** Correct a report under optimistic revision control without hiding history. */
+  correctConsumerOutputFeedback: (
+    feedbackId: string,
+    expectedRevision: number,
+    idempotencyKey: string,
+    replacement: ConsumerOutputFeedbackInput,
+  ) =>
+    request<ConsumerOutputFeedback>(
+      `/api/v1/capabilities/consumer-output/feedback/${encodeURIComponent(feedbackId)}/corrections`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          idempotency_key: idempotencyKey,
+          expected_revision: expectedRevision,
+          replacement,
+        }),
+      },
+      true,
+    ),
+
+  /** Erase owner feedback content, leaving only a value-free server tombstone. */
+  deleteConsumerOutputFeedback: (
+    feedbackId: string,
+    expectedRevision: number,
+    idempotencyKey: string,
+  ) =>
+    request<{
+      feedback_id: string;
+      deleted: true;
+      deleted_revision: number;
+      deleted_at_ms: number;
+    }>(
+      `/api/v1/capabilities/consumer-output/feedback/${encodeURIComponent(feedbackId)}`,
+      {
+        method: "DELETE",
+        body: JSON.stringify({
+          idempotency_key: idempotencyKey,
+          expected_revision: expectedRevision,
+        }),
+      },
       true,
     ),
 

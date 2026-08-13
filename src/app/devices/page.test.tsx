@@ -30,6 +30,9 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/components/ConsumerOutputPanel", () => ({
+  ConsumerOutputPanel: () => <section>Consumer audio output</section>,
+}));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
 
 import DevicesPage from "./page";
@@ -86,6 +89,7 @@ describe("DevicesPage", () => {
     expect(await screen.findByRole("button", { name: /Synthetic EEG/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Muse 2/ })).toBeInTheDocument();
     expect(screen.getByText("No devices connected.")).toBeInTheDocument();
+    expect(screen.getByText("Consumer audio output")).toBeInTheDocument();
   });
 
   it("shows a frequency input for a synthetic EEG and connects it", async () => {

@@ -18,6 +18,7 @@ import {
   streamSrc,
   type CapabilityDescriptor,
   type ConstraintCandidateSummary,
+  type ConsumerOutputProfile,
   type DeliveryEventInput,
   type DeliveryReceipt,
   type EvidenceGraphEnvelope,
@@ -37,6 +38,7 @@ import {
   type CompileRequestSnapshot,
 } from "@/components/DeliveryExplanation";
 import { QUALITY_PRESETS, type Quality } from "@/lib/generators";
+import { readConsumerOutputProfile } from "@/lib/outputCapability";
 
 /** Fixed (time-compressed) session lengths in minutes; "full" = natural length. */
 const SESSION_LENGTHS = [2, 5, 10] as const;
@@ -287,6 +289,7 @@ export default function SessionPage() {
   const [selected, setSelected] = useState<Protocol | null>(null);
   const [lengthMin, setLengthMin] = useState<SessionLength>(DEFAULT_LENGTH);
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
+  const [outputProfile, setOutputProfile] = useState<ConsumerOutputProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
@@ -327,6 +330,24 @@ export default function SessionPage() {
     : evidenceLookup.key === evidenceKey
       ? evidenceLookup.state
       : "loading";
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const stored = readConsumerOutputProfile();
+      setOutputProfile(stored);
+      if (!stored?.playback_allowed || !stored.render_sample_rate_hz || !stored.render_bit_depth) {
+        setQuality(QUALITY_PRESETS[0]);
+        return;
+      }
+      const adapted = QUALITY_PRESETS.find(
+        (candidate) =>
+          candidate.sample_rate === stored.render_sample_rate_hz &&
+          candidate.bit_depth === stored.render_bit_depth,
+      );
+      setQuality(adapted ?? QUALITY_PRESETS[0]);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -445,6 +466,10 @@ export default function SessionPage() {
    * arrives, so swapping protocols never flashes an empty player.
    */
   const loadSession = async (p: Protocol, minutes: number) => {
+    if (outputProfile?.playback_allowed === false) {
+      setError("Playback is blocked because the last detected audio route disconnected.");
+      return;
+    }
     requestAbortRef.current?.abort();
     const controller = new AbortController();
     requestAbortRef.current = controller;
@@ -603,7 +628,15 @@ export default function SessionPage() {
           "The route compiled, but its server receipt could not be created. Delivery will not be confirmed.",
         );
       }
-      if (selectedCandidate.playback_template_id) {
+      if (
+        selectedCandidate.playback_template_id &&
+        outputProfile?.playback_allowed === false
+      ) {
+        setCockpitError(
+          "Compiled, but local playback is blocked because the last detected audio route disconnected.",
+        );
+        setDeliveryStatus("Compiled; local playback is blocked pending output retest.");
+      } else if (selectedCandidate.playback_template_id) {
         try {
           const localProtocol = protocols.find(
             (item) => item.id === selectedCandidate.playback_template_id,
@@ -726,7 +759,10 @@ export default function SessionPage() {
             </button>
           </div>
           <p className="mt-3 text-sm">
-            <Link href="/history" className="text-accent hover:underline">
+            <Link
+              href="/history"
+              className="inline-flex min-h-11 items-center text-accent hover:underline"
+            >
               Review session history, comparisons, notes and recovery
             </Link>
           </p>
@@ -958,13 +994,14 @@ export default function SessionPage() {
               <select
                 id="quality-select"
                 value={quality.label}
+                disabled={outputProfile !== null}
                 onChange={(e) =>
                   setQuality(
                     QUALITY_PRESETS.find((q) => q.label === e.target.value) ??
                       QUALITY_PRESETS[0],
                   )
                 }
-                className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground"
+                className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground disabled:opacity-60"
               >
                 {QUALITY_PRESETS.map((q) => (
                   <option key={q.label} value={q.label}>
@@ -975,6 +1012,11 @@ export default function SessionPage() {
               </select>
             </div>
           </div>
+          <p className="mt-3 text-xs text-muted">
+            {outputProfile
+              ? `Output profile ${outputProfile.adaptation_state} · revision ${outputProfile.revision}. Physical output and amplifier volume remain unverified.`
+              : "No current output profile. Standard 44.1 kHz / 16-bit conservative rendering is used; retest output on the Devices page."}
+          </p>
         </div>
 
         {error && (

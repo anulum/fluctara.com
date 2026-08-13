@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
 import {
   api,
   type DeviceCatalogEntry,
@@ -236,6 +237,7 @@ export default function DevicesPage() {
             </ul>
           )}
         </section>
+        <ConsumerOutputPanel />
       </main>
     </div>
   );

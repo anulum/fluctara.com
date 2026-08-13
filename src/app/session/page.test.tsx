@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the session screen (protocol picker + multi-phase player)
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -302,6 +302,7 @@ function seek(seconds: number) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   router.replace.mockReset();
   playerMock.src = null;
   playerMock.onTimeUpdate = undefined;
@@ -380,6 +381,59 @@ describe("SessionPage", () => {
     );
     // At t=0 the first phase is active; the player shows it with the clock.
     expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
+  });
+
+  it("locks rendering to a current consumer-output adaptation profile", async () => {
+    localStorage.setItem(
+      "fluctara_consumer_output_profile_v1",
+      JSON.stringify({
+        schema_version: "fluctara.consumer-output-profile.v1",
+        profile_id: "output.current",
+        revision: 4,
+        adaptation_state: "adapted",
+        playback_allowed: true,
+        render_sample_rate_hz: 48000,
+        render_bit_depth: 24,
+        retest_after_ms: Date.now() + 300000,
+      }),
+    );
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    const quality = await screen.findByLabelText("Quality");
+    await waitFor(() => expect(quality).toHaveValue("High"));
+    expect(quality).toBeDisabled();
+    expect(screen.getByText(/Output profile adapted · revision 4/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith(
+      "deep_focus",
+      300,
+      { sample_rate: 48000, bit_depth: 24 },
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("blocks independent playback after a disconnected output profile", async () => {
+    localStorage.setItem(
+      "fluctara_consumer_output_profile_v1",
+      JSON.stringify({
+        schema_version: "fluctara.consumer-output-profile.v1",
+        profile_id: "output.disconnected",
+        revision: 5,
+        adaptation_state: "blocked",
+        playback_allowed: false,
+        render_sample_rate_hz: null,
+        render_bit_depth: null,
+        retest_after_ms: Date.now() + 300000,
+      }),
+    );
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await screen.findByText(/Output profile blocked · revision 5/);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "last detected audio route disconnected",
+    );
+    expect(apiMock.getStreamToken).not.toHaveBeenCalled();
   });
 
   it("parks the clock at full length when playback ends", async () => {

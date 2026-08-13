@@ -55,6 +55,65 @@ describe("readCookie", () => {
   });
 });
 
+describe("api consumer output compatibility", () => {
+  const observation = {
+    observation_id: "obs.1",
+    route_fingerprint: "a".repeat(64),
+    build_id: "web.test",
+    observed_at_ms: 123,
+    route_state: "active" as const,
+    permission: "granted" as const,
+    route_kind: "browser" as const,
+    route_kind_authority: "platform_reported" as const,
+    sample_rate_hz: 48_000,
+    max_channel_count: 2,
+    output_latency_s: 0.01,
+    platform_family: "linux",
+    browser_family: "chrome",
+  };
+
+  it("posts privacy-minimised observations and optimistic feedback mutations", async () => {
+    const record = mockFetch({ status: 200, json: async () => ({ profile_id: "output.1" }) });
+    await api.recordConsumerOutput(observation);
+    expect(record).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/capabilities/consumer-output/profiles"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+
+    const report = {
+      schema_version: "fluctara.consumer-output-feedback.v1" as const,
+      idempotency_key: "feedback.create.1",
+      profile_id: "output.1",
+      profile_revision: 3,
+      build_id: "web.test",
+      tested_at_ms: 124,
+      outcome: "adverse" as const,
+      stage: "playback" as const,
+      voluntary_consent: true as const,
+      summary: "Stopped",
+    };
+    const correct = mockFetch({ status: 200, json: async () => ({ current_revision: 4 }) });
+    await api.correctConsumerOutputFeedback("feedback/1", 3, "correct.4", report);
+    const correctionInit = correct.mock.calls[0][1] as RequestInit;
+    expect(correct.mock.calls[0][0]).toContain("feedback%2F1/corrections");
+    expect(JSON.parse(correctionInit.body as string)).toEqual({
+      idempotency_key: "correct.4",
+      expected_revision: 3,
+      replacement: report,
+    });
+
+    const remove = mockFetch({ status: 200, json: async () => ({ deleted: true }) });
+    await api.deleteConsumerOutputFeedback("feedback/1", 4, "delete.4");
+    const deletionInit = remove.mock.calls[0][1] as RequestInit;
+    expect(remove.mock.calls[0][0]).toContain("feedback%2F1");
+    expect(deletionInit.method).toBe("DELETE");
+    expect(JSON.parse(deletionInit.body as string)).toEqual({
+      idempotency_key: "delete.4",
+      expected_revision: 4,
+    });
+  });
+});
+
 describe("api session history", () => {
   it("uses the owner-scoped history routes and preserves mutation concurrency fields", async () => {
     const list = mockFetch({
