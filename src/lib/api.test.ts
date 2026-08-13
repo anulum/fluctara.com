@@ -1090,6 +1090,16 @@ describe("compiled-session cockpit API", () => {
     });
     expect(String(receipt.mock.calls[0][0])).toContain("/delivery/receipts/r1/events");
   });
+
+  it("queries owner-scoped evidence linked to an exact delivery receipt", async () => {
+    const evidence = mockFetch({ status: 200, json: async () => [] });
+    expect(await api.evidenceGraphsForDelivery("delivery/1")).toEqual([]);
+    const url = String(evidence.mock.calls[0][0]);
+    expect(url).toContain("/api/v1/evidence-graphs?");
+    expect(url).toContain("object_kind=delivery_receipt");
+    expect(url).toContain("object_id=delivery%2F1");
+    expect(url).toContain("limit=20");
+  });
 });
 
 describe("streamSrc", () => {

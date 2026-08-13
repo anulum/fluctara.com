@@ -19,6 +19,7 @@ import {
   type ConstraintCandidateSummary,
   type DeliveryEventInput,
   type DeliveryReceipt,
+  type EvidenceGraphEnvelope,
   type PersonalConstraintResult,
   type Protocol,
   type ProtocolPhase,
@@ -29,6 +30,10 @@ import {
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import {
+  DeliveryExplanation,
+  type CompileRequestSnapshot,
+} from "@/components/DeliveryExplanation";
 import { QUALITY_PRESETS, type Quality } from "@/lib/generators";
 
 /** Fixed (time-compressed) session lengths in minutes; "full" = natural length. */
@@ -298,10 +303,26 @@ export default function SessionPage() {
   const [compiled, setCompiled] = useState<PersonalConstraintResult | null>(null);
   const [compiledSrc, setCompiledSrc] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<DeliveryReceipt | null>(null);
+  const [compileRequest, setCompileRequest] = useState<CompileRequestSnapshot | null>(
+    null,
+  );
+  const [evidenceLookup, setEvidenceLookup] = useState<{
+    key: string | null;
+    graphs: EvidenceGraphEnvelope[];
+    state: "ready" | "unavailable";
+  }>({ key: null, graphs: [], state: "ready" });
   const [deliveryStatus, setDeliveryStatus] = useState("Not started");
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
   const requestAbortRef = useRef<AbortController | null>(null);
+  const evidenceKey = receipt ? `${receipt.receipt_id}:${receipt.event_count}` : null;
+  const evidenceGraphs =
+    evidenceLookup.key === evidenceKey ? evidenceLookup.graphs : [];
+  const evidenceState = !evidenceKey
+    ? "ready"
+    : evidenceLookup.key === evidenceKey
+      ? evidenceLookup.state
+      : "loading";
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -382,6 +403,25 @@ export default function SessionPage() {
   useEffect(() => {
     if (user) void Promise.resolve().then(loadCockpit);
   }, [user, loadCockpit]);
+
+  useEffect(() => {
+    const receiptId = receipt?.receipt_id;
+    if (!receiptId || !evidenceKey) return;
+    let current = true;
+    api
+      .evidenceGraphsForDelivery(receiptId)
+      .then((graphs) => {
+        if (!current) return;
+        setEvidenceLookup({ key: evidenceKey, graphs, state: "ready" });
+      })
+      .catch(() => {
+        if (!current) return;
+        setEvidenceLookup({ key: evidenceKey, graphs: [], state: "unavailable" });
+      });
+    return () => {
+      current = false;
+    };
+  }, [evidenceKey, receipt?.receipt_id]);
 
   const refreshCockpit = () => {
     setCockpitLoading(true);
@@ -489,6 +529,16 @@ export default function SessionPage() {
     setReceipt(null);
     setDeliveryStatus("Compiling current setup…");
     const compileAt = new Date().toISOString();
+    setCompileRequest({
+      requested_at: compileAt,
+      candidate_id: selectedCandidate.candidate_id,
+      candidate_display_name: selectedCandidate.display_name,
+      programme_id: selectedCandidate.programme_id,
+      programme_version: selectedCandidate.programme_version,
+      profile_revision: sovereignty.body_and_sensory_profile.current_revision,
+      context_revision: sovereignty.context_profile.current_revision,
+      device_id: selectedCandidate.device_id,
+    });
     try {
       const result = await api.compileRegisteredConstraints({
         programme_id: selectedCandidate.programme_id,
@@ -697,6 +747,7 @@ export default function SessionPage() {
                             setCompiled(null);
                             setCompiledSrc(null);
                             setReceipt(null);
+                            setCompileRequest(null);
                             setDeliveryStatus("Not started");
                           }}
                           className="min-h-11 rounded-lg border border-border px-4 text-left text-sm aria-pressed:border-accent aria-pressed:bg-surface-2"
@@ -727,7 +778,7 @@ export default function SessionPage() {
                     <dt className="text-xs uppercase tracking-wide text-muted">Sensor quality</dt>
                     <dd className="mt-1">
                       {readiness?.fields.find((field) => field.field_id === "CTX-SENSOR-QUALITY")
-                        ?.value?.toString() ?? "Unavailable"}
+                        ?.quality.replaceAll("_", " ") ?? "Unavailable"}
                     </dd>
                   </div>
                 </dl>
@@ -802,6 +853,18 @@ export default function SessionPage() {
                   No digest-bound local player is available for this package. Compilation
                   does not imply delivery.
                 </p>
+              )}
+              {compileRequest && selectedCandidate && (
+                <DeliveryExplanation
+                  request={compileRequest}
+                  qualification={selectedQualification}
+                  readiness={readiness}
+                  compiled={compiled}
+                  receipt={receipt}
+                  receiptError={receiptError}
+                  evidenceGraphs={evidenceGraphs}
+                  evidenceState={evidenceState}
+                />
               )}
             </div>
           )}

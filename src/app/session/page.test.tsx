@@ -32,6 +32,7 @@ const apiMock = vi.hoisted(() => ({
   compileRegisteredConstraints: vi.fn(),
   createDeliveryReceipt: vi.fn(),
   appendDeliveryEvent: vi.fn(),
+  evidenceGraphsForDelivery: vi.fn(),
 }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
@@ -330,6 +331,7 @@ beforeEach(() => {
     event_count: 0,
   });
   apiMock.appendDeliveryEvent.mockReset().mockResolvedValue(RECEIPT);
+  apiMock.evidenceGraphsForDelivery.mockReset().mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -602,6 +604,10 @@ describe("SessionPage", () => {
     );
     expect(await screen.findByText("Compiled route")).toBeInTheDocument();
     expect(screen.getByText(/Receipt partial · 1 events/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What happened" })).toBeInTheDocument();
+    expect(screen.getByText(/No evidence graph currently links this receipt/)).toBeInTheDocument();
+    expect(screen.getByText(/1 server-custodied checkpoint is not included/)).toBeInTheDocument();
+    expect(apiMock.evidenceGraphsForDelivery).toHaveBeenCalledWith("delivery.1");
 
     act(() => playerMock.onStop?.());
     expect(screen.getByText("Stopped locally.")).toBeInTheDocument();

@@ -609,6 +609,48 @@ export interface DeliveryReceipt {
   };
 }
 
+/** Privacy-bounded state of one exact evidence object. */
+export type EvidenceObjectState = "present" | "missing" | "withdrawn";
+
+/** Latest owner-scoped evidence graph revision returned by the backend. */
+export interface EvidenceGraphEnvelope {
+  graph: {
+    schema: "fluctara.evidence-graph.v1";
+    graph_id: string;
+    revision: number;
+    subject_ref: string;
+    purpose_id: string;
+    recorded_at: string;
+    previous_revision_digest: string | null;
+    correction_reason: string | null;
+    causal_conclusion: "not_inferred";
+    objects: Array<{
+      object_id: string;
+      kind: string;
+      version: string;
+      state: EvidenceObjectState;
+      digest: string | null;
+      recorded_at: string;
+      metadata: Record<string, boolean | number | string>;
+    }>;
+    relations: Array<{
+      relation_id: string;
+      source_object_id: string;
+      target_object_id: string;
+      relation_type: string;
+    }>;
+  };
+  revision_digest: string;
+  summary: {
+    graph_id: string;
+    revision: number;
+    causal_conclusion: "not_inferred";
+    missing_object_ids: string[];
+    withdrawn_object_ids: string[];
+    contradictory_claim_ids: string[];
+  };
+}
+
 /** A saved single-tone sound preset as returned by the backend. */
 export interface Preset {
   preset_id: string;
@@ -1693,6 +1735,20 @@ export const api = {
       {},
       true,
     ),
+
+  /** Query latest owned evidence graphs that explicitly reference one receipt. */
+  evidenceGraphsForDelivery: (receiptId: string) => {
+    const params = new URLSearchParams({
+      object_kind: "delivery_receipt",
+      object_id: receiptId,
+      limit: "20",
+    });
+    return request<EvidenceGraphEnvelope[]>(
+      `/api/v1/evidence-graphs?${params.toString()}`,
+      {},
+      true,
+    );
+  },
 
   /**
    * Request a signed URL for a full multi-phase protocol session. The later

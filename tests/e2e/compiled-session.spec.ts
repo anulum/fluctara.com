@@ -175,6 +175,30 @@ const compiled = {
     },
   },
 };
+const linkedEvidence = {
+  graph: {
+    schema: "fluctara.evidence-graph.v1",
+    graph_id: "graph.delivery.1",
+    revision: 2,
+    subject_ref: "subject:0123456789abcdef0123456789abcdef",
+    purpose_id: "self-regulation-session",
+    recorded_at: "2026-08-11T12:03:00Z",
+    previous_revision_digest: `sha256:${"1".repeat(64)}`,
+    correction_reason: "outcome_withdrawn",
+    causal_conclusion: "not_inferred",
+    objects: [],
+    relations: [],
+  },
+  revision_digest: `sha256:${"2".repeat(64)}`,
+  summary: {
+    graph_id: "graph.delivery.1",
+    revision: 2,
+    causal_conclusion: "not_inferred",
+    missing_object_ids: ["measure.1"],
+    withdrawn_object_ids: ["outcome.1"],
+    contradictory_claim_ids: ["claim.1"],
+  },
+};
 
 async function json(route: Route, value: unknown, status = 200) {
   await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(value) });
@@ -262,6 +286,12 @@ async function installCockpitApi(page: Page, currentMode: () => Mode) {
         },
       });
     }
+    if (path === "/api/v1/evidence-graphs") {
+      const url = new URL(request.url());
+      expect(url.searchParams.get("object_kind")).toBe("delivery_receipt");
+      expect(url.searchParams.get("object_id")).toBe("delivery.1");
+      return json(route, [linkedEvidence]);
+    }
     if (path === "/api/v1/stream/tokens") {
       return json(route, {
         token: "cockpit",
@@ -321,6 +351,11 @@ test.describe("compiled-session cockpit", () => {
     await page.getByRole("button", { name: "Compile current setup" }).click();
     await expect(page.getByRole("heading", { name: "Compiled route" })).toBeVisible();
     await expect(page.getByText(/Playback has not started/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Session evidence timeline" })).toBeVisible();
+    await expect(page.getByText(/corrected: outcome withdrawn/i)).toBeVisible();
+    await expect(page.getByText(/Missing 1 · withdrawn 1 · contradictory claims 1/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export this record" })).toBeVisible();
 
     await page.locator("audio").dispatchEvent("play");
     await expect(page.getByText(/delivery receipt reconciled/i)).toBeVisible();

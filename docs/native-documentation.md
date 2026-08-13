@@ -26,3 +26,20 @@ marketing claims.
 The frontend gate generates no publishable API bundle. The production build and
 documentation checks remain local/CI artifacts unless a separate reviewed
 publication workflow explicitly takes custody of them.
+
+## Delivery explanation boundary
+
+The compiled-session experience keeps three states separate: what the owner
+requested, what the server compiled, and what the browser/server receipt
+actually observed. `DeliveryExplanation` consumes identity/version references,
+the compiler explanation, the delivery receipt, and any owner-scoped evidence
+graph linked to that receipt. A missing receipt or graph is rendered as missing
+evidence; it is never upgraded into confirmed delivery or an outcome.
+
+The default view shows status, categorical sensor confidence, route changes,
+safety interventions, and correction/withdrawal counts. Raw profile and context
+field values are not rendered. The explicit JSON export retains version and
+digest lineage, receipt checkpoints, and evidence summaries while omitting raw
+profile/context values, evidence-object metadata, and the graph subject
+pseudonym. Both the screen and export state that delivery evidence cannot infer
+an outcome or prove benefit.
