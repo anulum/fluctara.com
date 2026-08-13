@@ -13,8 +13,10 @@ import type {
   VisualTransferPoint,
 } from "./api";
 
+/** Capability modalities that may carry calibrated visual-dose commands. */
 export const VISUAL_MODALITIES = new Set(["visual_display", "optical_emitter"]);
 
+/** One compiled visual channel emitted by the multimodal compiler contract. */
 export type VisualIrChannel = PersonalConstraintResult["compilation"]["ir"]["channels"][number];
 
 /** Conservative visual-executor decision for one exact compiled setup. */
