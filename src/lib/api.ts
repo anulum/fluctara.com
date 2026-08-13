@@ -460,6 +460,54 @@ export interface CapabilityDescriptor {
   }>;
 }
 
+/** One instrument-measured browser-drive point for an exact display setup. */
+export interface VisualTransferPoint {
+  drive: number;
+  luminance_cd_m2: number;
+  cie_x: number;
+  cie_y: number;
+}
+
+/** Immutable optical-metrology revision accepted only for a qualified display. */
+export interface VisualCalibrationProfile {
+  schema: "fluctara.visual-calibration-profile.v1";
+  revision: number;
+  profile_sha256: string;
+  input: {
+    idempotency_key: string;
+    profile_id: string;
+    expected_revision: number;
+    display_id: string;
+    display_fingerprint: string;
+    capability_revision: number;
+    qualification_id: string;
+    qualification_version: number;
+    calibration_id: string;
+    instrument_id: string;
+    instrument_calibration_ref: string;
+    measured_at: string;
+    expires_at: string;
+    transfer: VisualTransferPoint[];
+    geometry: {
+      viewing_distance_m: number;
+      horizontal_field_deg: number;
+      vertical_field_deg: number;
+      ambient_illuminance_lx: number;
+    };
+    refresh: {
+      minimum_hz: number;
+      maximum_hz: number;
+      variable_refresh: boolean;
+    };
+    uncertainty: {
+      luminance_percent: number;
+      chromaticity_xy: number;
+      timing_ms: number;
+      coverage_factor: number;
+    };
+  };
+}
+
 /** Privacy-minimised runtime facts for one current consumer-audio route. */
 export interface ConsumerOutputObservation {
   observation_id: string;
@@ -609,7 +657,41 @@ export interface PersonalConstraintResult {
       channels: Array<{
         channel_id: string;
         modality_id: string;
+        emitted_energy_modality_id: string | null;
         site: { site_id: string };
+        delivery_mode: "live_output" | "non_actuating_artifact";
+        qualification_state:
+          | "qualified_output"
+          | "constrained_output"
+          | "unqualified_output"
+          | "passive_read_only";
+        route: {
+          device_profile_id: string;
+          setup_profile_id: string;
+          actuator_id: string;
+          physical_channel_ids: string[];
+          calibration_ref: string;
+        } | null;
+        command_ttl_ns: number | null;
+        stop_group_id: string;
+        safety_policy_ref_ids: string[];
+        limits: Array<{
+          limit_id: string;
+          quantity_id: string;
+          unit_ucum: string;
+          minimum: number | null;
+          maximum: number | null;
+          certainty: string;
+          policy_ref_id: string;
+          source_refs: string[];
+        }>;
+        segments: Array<{
+          segment_id: string;
+          offset_ns: number;
+          duration_ns: number;
+          quantity_id: string;
+          target: { value: number; unit_ucum: string };
+        }>;
       }>;
     };
   };
@@ -1839,6 +1921,13 @@ export const api = {
 
   capabilities: () =>
     request<CapabilityDescriptor[]>("/api/v1/capabilities/devices", {}, true),
+
+  visualCalibrations: () =>
+    request<VisualCalibrationProfile[]>(
+      "/api/v1/capabilities/visual-calibrations",
+      {},
+      true,
+    ),
 
   qualification: (qualificationId: string) =>
     request<QualificationClaim>(

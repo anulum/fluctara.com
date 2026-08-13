@@ -233,6 +233,7 @@ async function installCockpitApi(page: Page, currentMode: () => Mode) {
       const state = mode === "degraded" ? "degraded" : mode === "disconnected" ? "disconnected" : "present";
       return json(route, [{ ...capability, state }]);
     }
+    if (path === "/api/v1/capabilities/visual-calibrations") return json(route, []);
     if (path === "/api/v1/privacy/sovereignty") return json(route, sovereignty);
     if (path === "/api/v1/context-profile/readiness-inputs") {
       if (mode === "unsafe") return json(route, { ...readiness, state: "blocked" });

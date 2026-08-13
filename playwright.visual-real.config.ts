@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Cross-repository real-stack visual runtime evidence
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests/e2e",
+  testMatch: "**/visual-dose.real.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  reporter: "list",
+  outputDir: "output/playwright/visual-real-results",
+  use: {
+    baseURL: "http://127.0.0.1:3100",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    {
+      name: "chromium-real-stack",
+      use: {
+        ...devices["Desktop Chrome"],
+        bypassCSP: true,
+        viewport: { width: 1440, height: 1000 },
+      },
+    },
+  ],
+  webServer: [
+    {
+      command:
+        "../FLUCTARA/.venv/bin/python ../FLUCTARA/tests/e2e/serve_visual_runtime.py --state $PWD/output/visual-real-state.json",
+      url: "http://127.0.0.1:8766/health",
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command:
+        "NEXT_PUBLIC_API_BASE=http://127.0.0.1:8766 pnpm build && pnpm serve:export --host 127.0.0.1 --port 3100",
+      url: "http://127.0.0.1:3100/session",
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
+});

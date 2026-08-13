@@ -29,6 +29,7 @@ import {
   type ReadinessInputs,
   type RegisteredConstraintCompileInput,
   type SovereigntySnapshot,
+  type VisualCalibrationProfile,
 } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
@@ -39,6 +40,8 @@ import {
 } from "@/components/DeliveryExplanation";
 import { QUALITY_PRESETS, type Quality } from "@/lib/generators";
 import { readConsumerOutputProfile } from "@/lib/outputCapability";
+import { VisualDoseRuntime } from "@/components/VisualDoseRuntime";
+import type { VisualDoseEvidence } from "@/lib/visual-dose";
 
 /** Fixed (time-compressed) session lengths in minutes; "full" = natural length. */
 const SESSION_LENGTHS = [2, 5, 10] as const;
@@ -204,6 +207,8 @@ function deliveryEvent(
   deviceId: string,
   eventId: string,
   ticks = Date.now(),
+  metadata: Record<string, boolean | number | string> = {},
+  reasonCode: string | null = null,
 ): DeliveryEventInput {
   const declared = checkpoint === "compiled";
   return {
@@ -220,9 +225,9 @@ function deliveryEvent(
       correction_ref: null,
       residual_uncertainty_ns: 1_000_000,
     },
-    reason_code: checkpoint === "stopped" ? "user_local_stop" : null,
+    reason_code: checkpoint === "stopped" ? (reasonCode ?? "user_local_stop") : null,
     delivery_fraction: checkpoint === "delivered" ? 1 : null,
-    metadata: { browser_local_executor: !declared },
+    metadata: { browser_local_executor: !declared, ...metadata },
   };
 }
 
@@ -296,6 +301,9 @@ export default function SessionPage() {
   const [elapsed, setElapsed] = useState(0);
   const [candidates, setCandidates] = useState<ConstraintCandidateSummary[]>([]);
   const [capabilities, setCapabilities] = useState<CapabilityDescriptor[]>([]);
+  const [visualCalibrations, setVisualCalibrations] = useState<
+    VisualCalibrationProfile[]
+  >([]);
   const [qualifications, setQualifications] = useState<Record<string, QualificationClaim>>(
     {},
   );
@@ -374,10 +382,11 @@ export default function SessionPage() {
 
   const loadCockpit = useCallback(async () => {
     try {
-      const [nextCandidates, nextCapabilities, nextSovereignty] = await Promise.all([
+      const [nextCandidates, nextCapabilities, nextSovereignty, nextVisualCalibrations] = await Promise.all([
         api.constraintCandidates(),
         api.capabilities(),
         api.privacySovereignty(),
+        api.visualCalibrations().catch(() => []),
       ]);
       const claimEntries = await Promise.all(
         nextCandidates.map(async (candidate) => {
@@ -405,6 +414,7 @@ export default function SessionPage() {
       }
       setCandidates(nextCandidates);
       setCapabilities(nextCapabilities);
+      setVisualCalibrations(nextVisualCalibrations);
       setQualifications(nextQualifications);
       setSovereignty(nextSovereignty);
       setReadiness(nextReadiness);
@@ -417,6 +427,7 @@ export default function SessionPage() {
       setCockpitError(cause instanceof Error ? cause.message : "Preflight is unavailable");
       setCandidates([]);
       setCapabilities([]);
+      setVisualCalibrations([]);
       setQualifications({});
       setSovereignty(null);
       setReadiness(null);
@@ -524,9 +535,15 @@ export default function SessionPage() {
     currentReceipt: DeliveryReceipt,
     result: PersonalConstraintResult,
     checkpoint: "delivered" | "stopped",
+    channelIds?: ReadonlySet<string>,
+    metadata: Record<string, boolean | number | string> = {},
+    reasonCode: string | null = null,
   ) => {
     let nextReceipt = currentReceipt;
-    for (const channel of result.compilation.ir.channels) {
+    const channels = result.compilation.ir.channels.filter(
+      (channel) => !channelIds || channelIds.has(channel.channel_id),
+    );
+    for (const channel of channels) {
       nextReceipt = await api.appendDeliveryEvent(
         nextReceipt.receipt_id,
         deliveryEvent(
@@ -534,6 +551,9 @@ export default function SessionPage() {
           channel.channel_id,
           result.capability_id,
           eventIdentity(`${checkpoint}-${channel.channel_id}`),
+          Date.now(),
+          metadata,
+          reasonCode,
         ),
       );
     }
@@ -690,7 +710,12 @@ export default function SessionPage() {
       setReceiptError("Local playback is not confirmed by a server receipt.");
       return;
     }
-    void appendCheckpoint(receipt, compiled, "delivered")
+    const audioChannels = new Set(
+      compiled.compilation.ir.channels
+        .filter((channel) => channel.modality_id.startsWith("audio_"))
+        .map((channel) => channel.channel_id),
+    );
+    void appendCheckpoint(receipt, compiled, "delivered", audioChannels)
       .then((nextReceipt) =>
         setDeliveryStatus(
           nextReceipt.reconciliation.status === "complete"
@@ -708,11 +733,77 @@ export default function SessionPage() {
     setDeliveryStatus("Stopped locally.");
     setReceiptError(null);
     if (!receipt || !compiled) return;
-    void appendCheckpoint(receipt, compiled, "stopped")
+    const audioChannels = new Set(
+      compiled.compilation.ir.channels
+        .filter((channel) => channel.modality_id.startsWith("audio_"))
+        .map((channel) => channel.channel_id),
+    );
+    void appendCheckpoint(receipt, compiled, "stopped", audioChannels)
       .then(() => setDeliveryStatus("Stopped locally; receipt updated."))
       .catch(() => {
         setReceiptError("The session is stopped locally; the receipt update failed.");
       });
+  };
+
+  const visualMetadata = (
+    evidence: VisualDoseEvidence | null,
+  ): Record<string, boolean | number | string> =>
+    evidence
+      ? {
+          visual_profile_sha256: evidence.profile_sha256,
+          visual_calibration_id: evidence.calibration_id,
+          visual_observed_refresh_hz: evidence.observed_refresh_hz,
+          visual_frame_count: evidence.frame_count,
+          visual_dropped_frames: evidence.dropped_frames,
+          visual_vrr_observed: evidence.variable_refresh_observed,
+          visual_max_frame_interval_ms: evidence.maximum_frame_interval_ms,
+          visual_viewing_distance_m: evidence.viewing_distance_m,
+          visual_horizontal_field_deg: evidence.horizontal_field_deg,
+          visual_vertical_field_deg: evidence.vertical_field_deg,
+          visual_ambient_illuminance_lx: evidence.ambient_illuminance_lx,
+          visual_luminance_uncertainty_percent: evidence.luminance_uncertainty_percent,
+          visual_timing_uncertainty_ms: evidence.timing_uncertainty_ms,
+          visual_browser_timing_host_observed: true,
+          visual_efficacy_unverified: true,
+        }
+      : { visual_browser_timing_unavailable: true };
+
+  const recordVisualDelivered = async (
+    channelId: string,
+    evidence: VisualDoseEvidence,
+  ) => {
+    if (!receipt || !compiled) return;
+    try {
+      await appendCheckpoint(
+        receipt,
+        compiled,
+        "delivered",
+        new Set([channelId]),
+        visualMetadata(evidence),
+      );
+    } catch {
+      setReceiptError("Visual output ran locally, but its delivery receipt could not be updated.");
+    }
+  };
+
+  const recordVisualStopped = async (
+    channelId: string,
+    evidence: VisualDoseEvidence | null,
+    reason: string,
+  ) => {
+    if (!receipt || !compiled) return;
+    try {
+      await appendCheckpoint(
+        receipt,
+        compiled,
+        "stopped",
+        new Set([channelId]),
+        { ...visualMetadata(evidence), visual_stop_detail: reason.slice(0, 256) },
+        "visual.local_stop",
+      );
+    } catch {
+      setReceiptError("Visual output stopped locally, but its stop receipt could not be updated.");
+    }
   };
 
   const selectAndPlay = (p: Protocol) => {
@@ -928,6 +1019,18 @@ export default function SessionPage() {
                   No digest-bound local player is available for this package. Compilation
                   does not imply delivery.
                 </p>
+              )}
+              {compiled.modalities.some((modality) =>
+                ["visual_display", "optical_emitter"].includes(modality),
+              ) && (
+                <VisualDoseRuntime
+                  result={compiled}
+                  capability={selectedCapability}
+                  qualification={selectedQualification}
+                  profiles={visualCalibrations}
+                  onDelivered={recordVisualDelivered}
+                  onStopped={recordVisualStopped}
+                />
               )}
               {compileRequest && selectedCandidate && (
                 <DeliveryExplanation

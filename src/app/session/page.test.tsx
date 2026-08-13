@@ -26,6 +26,7 @@ const apiMock = vi.hoisted(() => ({
   getStreamToken: vi.fn(),
   constraintCandidates: vi.fn(),
   capabilities: vi.fn(),
+  visualCalibrations: vi.fn(),
   privacySovereignty: vi.fn(),
   qualification: vi.fn(),
   readinessInputs: vi.fn(),
@@ -278,7 +279,22 @@ const COMPILED: PersonalConstraintResult = {
         {
           channel_id: "audio.main",
           modality_id: "audio_air",
+          emitted_energy_modality_id: null,
           site: { site_id: "ears" },
+          delivery_mode: "live_output",
+          qualification_state: "qualified_output",
+          route: {
+            device_profile_id: "device.audio.1",
+            setup_profile_id: "setup.audio.1",
+            actuator_id: "audio.out",
+            physical_channel_ids: ["left", "right"],
+            calibration_ref: "cal.audio.1",
+          },
+          command_ttl_ns: null,
+          stop_group_id: "audio",
+          safety_policy_ref_ids: [],
+          limits: [],
+          segments: [],
         },
       ],
     },
@@ -320,6 +336,7 @@ beforeEach(() => {
   });
   apiMock.constraintCandidates.mockReset().mockResolvedValue([]);
   apiMock.capabilities.mockReset().mockResolvedValue([]);
+  apiMock.visualCalibrations.mockReset().mockResolvedValue([]);
   apiMock.privacySovereignty.mockReset().mockResolvedValue({
     ...SOVEREIGNTY,
     body_and_sensory_profile: null,
