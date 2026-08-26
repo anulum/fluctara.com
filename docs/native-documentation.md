@@ -27,6 +27,24 @@ The frontend gate generates no publishable API bundle. The production build and
 documentation checks remain local/CI artifacts unless a separate reviewed
 publication workflow explicitly takes custody of them.
 
+## Calibration-first onboarding boundary
+
+The onboarding route is progressive and optional. Its interrupted draft stays
+in first-party browser storage and is included in functional-data cleanup. No
+answer reaches the backend until the owner explicitly grants optional
+personalisation and chooses **Save calibration**.
+
+Saved comfort and accessibility answers are projected onto the existing
+allowlisted, encrypted Body and Sensory Profile fields. Unknown and
+prefer-not-to-answer remain value-free states; unsupported tactile output and
+the current-device answer are not persisted. Goals select an immediate preset
+from the value-free server catalogue but are also not stored because there is no
+reviewed selectively revocable goal field. The returned profile revision digest
+is the calibration receipt and the UI shows the exact before/after diff.
+The completion state routes to existing correction/export controls and can
+withdraw personalisation plus request exact-field deletion against the receipt
+revision. This setup is not a hearing, vision, neurological, or medical test.
+
 ## Delivery explanation boundary
 
 The compiled-session experience keeps three states separate: what the owner

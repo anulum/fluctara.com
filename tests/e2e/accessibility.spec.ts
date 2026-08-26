@@ -83,6 +83,12 @@ async function installApiContract(page: Page) {
     if (url.pathname === "/api/v1/capabilities/devices") {
       return json(route, []);
     }
+    if (url.pathname === "/api/v1/onboarding/goals") {
+      return json(route, { goals: { focus: "focus_attention" } });
+    }
+    if (url.pathname === "/api/v1/privacy/registry") {
+      return json(route, { purpose_registry_version: "2026-07-30.1" });
+    }
     if (url.pathname === "/api/v1/privacy/sovereignty") {
       return json(route, {
         schema_version: "fluctara.user-sovereignty.v1",
@@ -92,6 +98,29 @@ async function installApiContract(page: Page) {
         consent_decisions: [],
         derived_data_lineage: [],
         deletion_boundaries: [],
+      });
+    }
+    if (url.pathname === "/api/v1/privacy/consent") {
+      return json(route, { purpose_id: "PUR-PERSONALISE", state: "granted" });
+    }
+    if (url.pathname === "/api/v1/body-profile/revisions") {
+      return json(route, {
+        profile_id: "profile-e2e",
+        revision: 1,
+        schema_version: "fluctara.body-sensory-profile.v1",
+        notice_version: "2026-07-30.1",
+        purpose_id: "PUR-PERSONALISE",
+        fields: [
+          {
+            field_id: "FLD-AUD-BINAURAL",
+            path: "auditory.binaural_tolerance",
+            state: "unknown",
+            value: null,
+          },
+        ],
+        created_at: "2026-08-26T06:00:00Z",
+        previous_digest: null,
+        digest: "a".repeat(64),
       });
     }
     return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
@@ -230,4 +259,33 @@ test("session and language routes reflow without page-level horizontal overflow"
     });
     expect(overflow, `${path} page overflow: ${JSON.stringify(offenders)}`).toBeLessThanOrEqual(1);
   }
+});
+
+test("calibration onboarding remains optional, keyboard operable, and mobile-safe", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/onboarding");
+  await expect(page.getByRole("heading", { name: "Your setup, at your pace" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip onboarding" })).toBeVisible();
+  await expect(page.getByText(/not a hearing, vision, neurological, or medical test/i)).toBeVisible();
+
+  for (let step = 0; step < 7; step += 1) {
+    const next = page.getByRole("button", { name: "Continue" });
+    await next.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(page.getByRole("heading", { name: "Review before saving" })).toBeVisible();
+  await expect(page.getByText(/current device answer.*not added/i)).toBeVisible();
+  const save = page.getByRole("button", { name: "Save calibration" });
+  await expect(save).toBeDisabled();
+  await page.getByLabel("Save personalisation choices").check();
+  await save.click();
+  await expect(page.getByText("Calibration saved")).toBeVisible();
+  await expect(page.getByText("Calibration receipt · revision 1")).toBeVisible();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
 });
