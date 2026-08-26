@@ -4,7 +4,7 @@ This Next.js app is the current Fluctara product frontend source of truth.
 
 - Build new product UI work here.
 - Use `../FLUCTARA.COM` only as the legacy SvelteKit reference surface.
-- The app currently has no git remote; commits stay local until a remote is explicitly configured.
+- The canonical upstream is `github.com/anulum/fluctara.com`; publication and deployment remain separately authorised release actions.
 - The live preview target is `https://fluctara.46.62.242.10.nip.io`.
 
 ## Getting Started

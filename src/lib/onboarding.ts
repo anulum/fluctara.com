@@ -12,9 +12,12 @@ import type {
   SovereigntyProfileField,
 } from "./api";
 
+/** Browser-storage key for the unsubmitted calibration draft. */
 export const ONBOARDING_DRAFT_KEY = "fluctara_onboarding_draft_v1";
+/** Sovereignty-profile contract emitted by calibration onboarding. */
 export const PROFILE_SCHEMA_VERSION = "fluctara.body-sensory-profile.v1";
 
+/** Ordered accessible steps in the calibration-first journey. */
 export const ONBOARDING_STEPS = [
   "welcome",
   "audio",
@@ -26,9 +29,12 @@ export const ONBOARDING_STEPS = [
   "review",
 ] as const;
 
+/** Stable identifier for one onboarding step. */
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+/** A declared answer or the explicit decision not to disclose it. */
 export type AnswerState<T extends string> = T | "prefer_not_to_say";
 
+/** Versioned local calibration state before owner submission. */
 export interface OnboardingDraft {
   version: 1;
   id: string;
@@ -47,6 +53,7 @@ export interface OnboardingDraft {
   consent: boolean;
 }
 
+/** Human-readable change between stored and proposed profile fields. */
 export interface ProfileDiffEntry {
   fieldId: string;
   label: string;
@@ -89,6 +96,7 @@ function isChoice(value: unknown, choices: readonly string[]): value is string {
   return typeof value === "string" && choices.includes(value);
 }
 
+/** Create a conservative calibration draft with no inferred preferences. */
 export function newOnboardingDraft(id: string): OnboardingDraft {
   return {
     version: 1,
@@ -109,6 +117,7 @@ export function newOnboardingDraft(id: string): OnboardingDraft {
   };
 }
 
+/** Validate unknown browser data against the complete draft contract. */
 export function isOnboardingDraft(value: unknown): value is OnboardingDraft {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<OnboardingDraft>;
@@ -137,6 +146,7 @@ export function isOnboardingDraft(value: unknown): value is OnboardingDraft {
   );
 }
 
+/** Load a valid local draft, returning null for absence or malformed data. */
 export function loadOnboardingDraft(storage: Storage): OnboardingDraft | null {
   const raw = storage.getItem(ONBOARDING_DRAFT_KEY);
   if (raw === null) return null;
@@ -148,14 +158,17 @@ export function loadOnboardingDraft(storage: Storage): OnboardingDraft | null {
   }
 }
 
+/** Persist a validated caller-owned calibration draft in browser storage. */
 export function saveOnboardingDraft(storage: Storage, draft: OnboardingDraft): void {
   storage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
 }
 
+/** Remove the local calibration draft after submission or owner cancellation. */
 export function clearOnboardingDraft(storage: Storage): void {
   storage.removeItem(ONBOARDING_DRAFT_KEY);
 }
 
+/** Return a new goal selection with the requested goal toggled. */
 export function toggleGoal(goals: string[], goal: string): string[] {
   return goals.includes(goal) ? goals.filter((item) => item !== goal) : [...goals, goal];
 }
@@ -183,6 +196,7 @@ function projections(draft: OnboardingDraft): FieldProjection[] {
   return values;
 }
 
+/** Project a reviewed calibration draft into a versioned profile revision. */
 export function buildProfileRevision(
   draft: OnboardingDraft,
   previous: readonly SovereigntyProfileField[],
@@ -222,6 +236,7 @@ function displayField(field: Pick<SovereigntyProfileField, "state" | "value"> | 
   return String(field.value);
 }
 
+/** Describe only profile fields whose displayed owner-visible value changed. */
 export function profileDiff(
   before: readonly SovereigntyProfileField[],
   after: readonly SovereigntyProfileField[],
@@ -237,6 +252,7 @@ export function profileDiff(
     }));
 }
 
+/** Select the primary-goal preset or the conservative relaxation fallback. */
 export function recommendPreset(catalogue: Record<string, string>, goals: string[]): string {
   const primary = goals[0];
   return primary === undefined ? "deep_relaxation" : (catalogue[primary] ?? "deep_relaxation");

@@ -258,7 +258,7 @@ export default function CosmosPage() {
           </p>
           <Link
             href="/cosmos/lab"
-            className="mt-5 inline-flex min-h-11 items-center rounded-lg border border-dashed border-violet-400/60 bg-violet-400/10 px-4 text-sm font-semibold text-violet-200 hover:bg-violet-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+            className="mt-5 inline-flex min-h-11 items-center rounded-lg border border-dashed border-accent/60 bg-accent/10 px-4 text-sm font-semibold text-accent hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Open the private Experimental Lab
           </Link>

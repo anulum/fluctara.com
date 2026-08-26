@@ -7,6 +7,7 @@
 // Fluctara — Accountable claim lifecycle API client
 import { authenticatedJson } from "./api";
 
+/** Evidence maturity assigned by the accountable claim lifecycle. */
 export type ClaimStage =
   | "cultural"
   | "speculative"
@@ -16,20 +17,24 @@ export type ClaimStage =
   | "replicated"
   | "product_supported";
 
+/** Immutable source class that constrains a claim's permitted uses. */
 export type ClaimOrigin = "cultural_record" | "experimental_lab" | "evidence_review";
 
+/** Public-use boundary requested for a governed claim. */
 export type ClaimIntendedUse =
   | "cultural_context"
   | "exploratory_hypothesis"
   | "evidence_statement"
   | "product_claim";
 
+/** Exact Evidence Graph revision bound to a claim revision. */
 export interface ClaimEvidenceReference {
   graph_id: string;
   graph_revision: number;
   graph_sha256: string;
 }
 
+/** Immutable authenticated revision returned by the claim authority. */
 export interface ClaimLifecycleRevision {
   schema: "fluctara.claim-lifecycle.v1";
   claim_id: string;
@@ -57,6 +62,7 @@ export interface ClaimLifecycleRevision {
   integrity_mac: string;
 }
 
+/** Owner-authored input for creating the first claim revision. */
 export interface ClaimSubmissionRequest {
   idempotency_key: string;
   statement: string;
@@ -68,6 +74,7 @@ export interface ClaimSubmissionRequest {
   expires_at: string;
 }
 
+/** Accountable-human review input for a maturity transition. */
 export interface ClaimPromotionRequest {
   expected_revision: number;
   target_stage: ClaimStage;
@@ -77,6 +84,7 @@ export interface ClaimPromotionRequest {
   reviewer_kind: "accountable_human";
 }
 
+/** Owner-authored replacement statement and evidence for a correction. */
 export interface ClaimCorrectionRequest {
   expected_revision: number;
   statement: string;

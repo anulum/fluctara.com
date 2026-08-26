@@ -190,11 +190,21 @@ test("keyboard, layers, URL state, offline fallback, and visual baseline", async
   await expect(page.getByText(/Offline. The currently loaded J2000 snapshot/)).toBeVisible();
   await page.context().setOffline(false);
   if (testInfo.project.name === "chromium") {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const skipLink = page.locator(".skip-link");
+    await expect(skipLink).not.toBeFocused();
+    expect(
+      await skipLink.evaluate((element) => element.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual(0);
     await expect(page.locator("main")).toHaveScreenshot("cosmic-observatory.png", {
       animations: "disabled",
       maxDiffPixelRatio: 0.01,
     });
     await page.getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.getByRole("link", { name: "Open the private Experimental Lab" })).toHaveCSS(
+      "color",
+      "rgb(48, 86, 216)",
+    );
     await expect(page.locator("main")).toHaveScreenshot("cosmic-observatory-light.png", {
       animations: "disabled",
       maxDiffPixelRatio: 0.01,

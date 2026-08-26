@@ -44,8 +44,8 @@ jobs:
       - name: Prove undocumented fixture fails
         run: pnpm docs:check --self-test
 
-      - name: Test
-        run: pnpm test
+      - name: Test and measure branch coverage
+        run: pnpm test:cov
 
       - name: Build
         run: pnpm build
