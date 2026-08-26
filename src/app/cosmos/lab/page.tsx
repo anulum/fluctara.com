@@ -194,9 +194,14 @@ export default function CosmicLabPage() {
             cannot become products, programmes or efficacy claims without a separate human review
             and promotion workflow.
           </p>
-          <Link href="/cosmos" className="mt-4 inline-flex min-h-11 items-center text-sm text-accent hover:underline">
-            ← Return to the COSMIC observatory
-          </Link>
+          <div className="mt-4 flex flex-wrap gap-4 text-sm">
+            <Link href="/cosmos" className="inline-flex min-h-11 items-center text-accent hover:underline">
+              ← Return to the COSMIC observatory
+            </Link>
+            <Link href="/evidence/claims" className="inline-flex min-h-11 items-center text-accent hover:underline">
+              Read the separate claim-review boundary
+            </Link>
+          </div>
         </header>
 
         <div className="mt-6 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm text-amber-100">

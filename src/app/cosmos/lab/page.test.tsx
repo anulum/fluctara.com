@@ -136,6 +136,10 @@ describe("CosmicLabPage", () => {
     expect(screen.getByRole("heading", { name: "Build a traceable question, not a claim" })).toBeInTheDocument();
     expect(await screen.findByText("No private explorations yet.")).toBeInTheDocument();
     expect(screen.getByText(/Public\/community sharing is disabled/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Read the separate claim-review boundary" })).toHaveAttribute(
+      "href",
+      "/evidence/claims",
+    );
     unmount();
 
     labApi.list.mockRejectedValueOnce("offline");
