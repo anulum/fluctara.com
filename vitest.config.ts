@@ -27,6 +27,12 @@ export default defineConfig({
       reporter: ["text", "text-summary"],
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/app/layout.tsx"],
+      thresholds: {
+        statements: 90.84,
+        branches: 84.83,
+        functions: 90.98,
+        lines: 92.43,
+      },
     },
   },
 });
