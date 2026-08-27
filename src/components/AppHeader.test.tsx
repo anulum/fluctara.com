@@ -54,6 +54,10 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Session" })).not.toHaveAttribute(
       "aria-current",
     );
+    expect(screen.getByRole("link", { name: "Experiments" })).toHaveAttribute(
+      "href",
+      "/experiments",
+    );
     expect(screen.getByRole("link", { name: "Mixer" })).toHaveAttribute(
       "href",
       "/mixer",
@@ -229,6 +233,10 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Sedenie" })).toHaveAttribute(
       "href",
       "/session",
+    );
+    expect(screen.getByRole("link", { name: "Experimenty" })).toHaveAttribute(
+      "href",
+      "/experiments",
     );
     expect(screen.getByRole("button", { name: "Odhlásiť" })).toBeInTheDocument();
   });

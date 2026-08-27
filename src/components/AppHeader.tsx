@@ -18,6 +18,7 @@ const NAV = [
   { href: "/onboarding", key: "setup" },
   { href: "/discover", key: "discover" },
   { href: "/session", key: "session" },
+  { href: "/experiments", key: "experiments" },
   { href: "/studio", key: "studio" },
   { href: "/mixer", key: "mixer" },
   { href: "/plans", key: "plans" },
