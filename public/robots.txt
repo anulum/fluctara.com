@@ -1,0 +1,10 @@
+# app.fluctara.com is the Fluctara application surface, not a search destination.
+# Crawling stays permitted on purpose: every response from this host also carries
+# `X-Robots-Tag: noindex, nofollow` and every document carries the equivalent
+# meta directive. A blanket `Disallow: /` would hide those directives from the
+# crawler, and a URL linked from fluctara.com could then still be indexed as a
+# bare URL. Allowing the fetch is what makes the exclusion effective.
+#
+# The public, indexable surface is https://fluctara.com/ and its sitemap.
+User-agent: *
+Allow: /

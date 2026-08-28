@@ -17,6 +17,13 @@ export const metadata: Metadata = {
   description: "Adaptive audio entrainment instrument",
   applicationName: "Fluctara",
   manifest: "/manifest.webmanifest",
+  // app.fluctara.com is the working application, not a search destination. Its
+  // routes are client-rendered shells behind an account, and several of them
+  // (verify-email, reset-password, unsubscribe, mail/preferences) are addressed
+  // from transactional email and must never surface in a result page. The
+  // indexable public surface is fluctara.com; `public/robots.txt` and the
+  // host's `X-Robots-Tag` header state the same rule at the other two layers.
+  robots: { index: false, follow: false, nocache: true },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
