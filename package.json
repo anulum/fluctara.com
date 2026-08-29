@@ -17,7 +17,7 @@
     "test:e2e:visual-real": "playwright test --config playwright.visual-real.config.ts",
     "serve:export": "node scripts/static-export-server.mjs",
     "web:gate": "node scripts/web-baseline-gate.mjs",
-    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.test.mjs scripts/activate-static-release.test.mjs"
+    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.node-test.mjs scripts/activate-static-release.node-test.mjs"
   },
   "dependencies": {
     "geist": "1.7.2",
