@@ -20,9 +20,10 @@ deployment, provider change, DNS change, payment operation, or publication.
 - Deploy the complete `out/` directory as one immutable release. Never copy
   individual HTML or `_next/static` files over the active release.
 - Keep `sw.js` and HTML on `no-cache, must-revalidate`; keep content-hashed
-  `_next/static` files immutable for one year. The active service worker caches
-  only the named first-party shell and never API, cross-origin, or Next build
-  requests.
+  `_next/static` files immutable for one year. The build finalizer gives each
+  complete export a content-derived `fluctara-shell-<build-id>` cache and an
+  exact precache manifest that includes its routes, route data, and Next build
+  assets. API, cross-origin, and unlisted first-party requests are never cached.
 - Apply the headers in `config/web-baseline.json` at the TLS origin. The static
   export needs Next's inline bootstrap scripts and styles, so the deployment
   CSP permits inline script/style but prohibits eval, inline script attributes,
@@ -53,8 +54,9 @@ deployment, provider change, DNS change, payment operation, or publication.
 The operator selects deployment paths appropriate to the host; do not paste
 credentials into commands or evidence.
 
-1. Create a new timestamped release directory beside, not inside, the active
-   release. Copy the complete `out/` tree into it.
+1. `deploy.sh` creates a new timestamped directory under
+   `<active-path>-releases`, beside rather than inside the active release, and
+   copies the complete `out/` tree into it.
 2. Produce and verify a SHA-256 manifest after transfer. Compare file count,
    total bytes, and the web-gate result with the candidate evidence.
 3. Start a loopback/static-origin preview of that directory. Check `/login`,
@@ -62,11 +64,17 @@ credentials into commands or evidence.
    and an intentionally unknown URL.
 4. Confirm HTML and worker revalidate, hashed assets are immutable, the unknown
    URL is 404, security headers match policy, and the CSP emits no violations.
-5. Atomically switch the active symlink or equivalent release pointer. Do not
-   delete the previous release or its hashed assets during this window.
+5. The activation helper copies non-conflicting `_next/static` assets from the
+   previous release into the candidate, removes inherited assets older than the
+   configured retention window (30 days by default), and atomically switches
+   the active symlink. It never edits the active tree in place.
 6. Run the same smoke checks through the public TLS origin. Observe error rate,
    latency, 401/403/429/5xx counts, CSP reports if configured, and service-worker
    installation for at least one normal monitoring window.
+7. Only after public route, worker, and hashed-asset checks pass, prune governed
+   timestamped release directories beyond the configured count. Keep the prior
+   release as the explicit rollback pointer; legacy migration anchors are not
+   pruned automatically.
 
 ## Browser and service-worker update recovery
 
@@ -74,6 +82,9 @@ credentials into commands or evidence.
   caches in that namespace. It must leave other application caches untouched.
 - A failed install does not replace the active worker because the complete shell
   must cache first. Failed or cross-origin responses are never cached.
+- Registration uses `updateViaCache: none`, so a revalidating `sw.js` cannot be
+  paired with stale imported worker code. Runtime requests never append entries
+  to the build manifest, keeping cache growth bounded.
 - Keep the previous release available until ordinary clients have revalidated
   HTML and `sw.js`; old tabs can continue requesting the prior hashed chunks.
 - If a client is stuck, first reload online. If still stuck, use the product's

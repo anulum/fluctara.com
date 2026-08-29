@@ -62,6 +62,14 @@ describe("Providers", () => {
     });
   });
 
+  it("keeps the provider boundary available when preference refresh fails", async () => {
+    authState.user = { id: "1" };
+    apiMock.getPreferenceProfile.mockRejectedValue(new TypeError("offline"));
+    render(<Providers>offline preferences</Providers>);
+    expect(await screen.findByText("offline preferences")).toBeInTheDocument();
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledOnce());
+  });
+
   it("renders its children", () => {
     render(
       <Providers>
@@ -92,7 +100,28 @@ describe("Providers", () => {
     );
 
     expect(await screen.findByText("pwa shell")).toBeInTheDocument();
-    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/" });
+    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", updateViaCache: "none" });
+
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: originalServiceWorker,
+    });
+    Object.defineProperty(window, "isSecureContext", {
+      configurable: true,
+      value: originalIsSecureContext,
+    });
+  });
+
+  it("keeps rendering when service-worker registration is rejected", async () => {
+    const register = vi.fn().mockRejectedValue(new TypeError("registration unavailable"));
+    const originalServiceWorker = navigator.serviceWorker;
+    const originalIsSecureContext = window.isSecureContext;
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register } });
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+
+    render(<Providers>registration fallback</Providers>);
+    expect(await screen.findByText("registration fallback")).toBeInTheDocument();
+    await vi.waitFor(() => expect(register).toHaveBeenCalledOnce());
 
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,

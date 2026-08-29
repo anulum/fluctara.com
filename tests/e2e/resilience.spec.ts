@@ -194,10 +194,52 @@ test.describe("production web baseline", () => {
     await page.goto("/session");
     await page.evaluate(() => navigator.serviceWorker.ready);
     const cacheNames = await page.evaluate(() => caches.keys());
-    expect(cacheNames).toContain(policy.serviceWorker.cacheName);
-    await context.setOffline(true);
-    await page.goto("/route-not-in-shell", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Fluctara is offline" })).toBeVisible();
-    await context.setOffline(false);
+    expect(cacheNames.some((name) => name.startsWith(policy.serviceWorker.cachePrefix))).toBe(true);
+    try {
+      await context.setOffline(true);
+      await page.goto("/route-not-in-shell", { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: "Fluctara is offline" })).toBeVisible();
+    } finally {
+      await context.setOffline(false);
+    }
+  });
+
+  test("installed application cold-boots offline without the browser HTTP cache", async ({ page, context }) => {
+    await installUser(page);
+    await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v1/auth/me") return json(route, user);
+      if (path === "/api/v1/protocols/templates") return json(route, { protocols: [protocol], total: 1 });
+      return json(route, { detail: "Not found" }, 404);
+    });
+    await page.goto("/session");
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise<void>((resolve) => {
+          navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true });
+        });
+      }
+    });
+
+    const failedBuildRequests: string[] = [];
+    page.on("requestfailed", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/_next/static/")) {
+        failedBuildRequests.push(request.url());
+      }
+    });
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Network.enable");
+    await devtools.send("Network.clearBrowserCache");
+
+    try {
+      await context.setOffline(true);
+      await page.goto("/session", { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: "Compiled session cockpit" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Focus/ })).toBeVisible();
+      expect(failedBuildRequests).toEqual([]);
+    } finally {
+      await context.setOffline(false);
+    }
   });
 });

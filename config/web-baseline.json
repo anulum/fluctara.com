@@ -32,7 +32,6 @@
   },
   "serviceWorker": {
     "cachePrefix": "fluctara-shell-",
-    "cacheName": "fluctara-shell-v4",
     "shellAssets": [
       "/",
       "/session",

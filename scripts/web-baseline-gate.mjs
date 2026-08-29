@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { collectPrecacheAssets } from "./finalize-service-worker.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -90,6 +91,13 @@ export function validateSecurityPolicy(config) {
   return errors;
 }
 
+export function parseServiceWorkerManifest(worker) {
+  const cacheName = worker.match(/const CACHE_NAME = "([^"]+)";/)?.[1];
+  const manifest = worker.match(/const PRECACHE_ASSETS = (\[[\s\S]*?\]);/)?.[1];
+  if (!cacheName || !manifest) throw new Error("service-worker build manifest is missing");
+  return { cacheName, assets: JSON.parse(manifest) };
+}
+
 export function assessBuild(root = join(projectRoot, "out"), config = loadConfig()) {
   const files = walk(root);
   const sized = files.map((file) => ({ ...file, bytes: statSync(file.path).size }));
@@ -119,11 +127,30 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
 
   const workerPath = join(root, "sw.js");
   const worker = readFileSync(workerPath, "utf8");
-  if (!worker.includes(`const CACHE_NAME = "${config.serviceWorker.cacheName}"`)) {
-    errors.push("service-worker cache name differs from baseline policy");
-  }
   if (!worker.includes(`const CACHE_PREFIX = "${config.serviceWorker.cachePrefix}"`)) {
     errors.push("service-worker cache prefix differs from baseline policy");
+  }
+  let workerManifest = { cacheName: "", assets: [] };
+  try {
+    workerManifest = parseServiceWorkerManifest(worker);
+    const escapedPrefix = config.serviceWorker.cachePrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`^${escapedPrefix}[a-f0-9]{16}$`).test(workerManifest.cacheName)) {
+      errors.push("service-worker cache name is not build-specific");
+    }
+    const manifestAssets = new Set(workerManifest.assets);
+    const expectedAssets = collectPrecacheAssets(root);
+    const expectedAssetSet = new Set(expectedAssets);
+    for (const asset of expectedAssets) {
+      if (!manifestAssets.has(asset)) errors.push(`service-worker precache missing exported asset: ${asset}`);
+    }
+    for (const asset of manifestAssets) {
+      if (!expectedAssetSet.has(asset)) errors.push(`service-worker precache references missing asset: ${asset}`);
+    }
+    if (manifestAssets.size !== workerManifest.assets.length) {
+      errors.push("service-worker precache contains duplicate assets");
+    }
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
   }
   if (errors.length) throw new Error(errors.join("\n"));
   return {
@@ -134,7 +161,10 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
     assets: { javascript: javascript.map(({ name, bytes }) => ({ path: name, bytes })) },
     verified: {
       localAssetReferences: true,
-      serviceWorkerShell: true,
+      serviceWorkerShell: {
+        cacheName: workerManifest.cacheName,
+        precacheAssets: workerManifest.assets.length,
+      },
       securityPolicy: true,
     },
   };

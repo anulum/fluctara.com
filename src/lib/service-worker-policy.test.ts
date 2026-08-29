@@ -11,13 +11,19 @@ import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 const serviceWorkerSource = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
+const finalizedServiceWorkerSource = serviceWorkerSource
+  .replace("fluctara-shell-build-placeholder", "fluctara-shell-0123456789abcdef")
+  .replace(
+    'const PRECACHE_ASSETS = ["/offline.html"];',
+    'const PRECACHE_ASSETS = ["/", "/session", "/offline.html", "/_next/static/chunks/session.js"];',
+  );
 
 type WorkerEvent = {
   request: { method: string; mode: string; url: string };
   respondWith: (value: Promise<unknown>) => void;
 };
 
-function loadWorker() {
+function loadWorker(source = finalizedServiceWorkerSource) {
   const listeners = new Map<string, EventListener>();
   const cache = { addAll: vi.fn(), match: vi.fn(), put: vi.fn() };
   const context = {
@@ -35,7 +41,7 @@ function loadWorker() {
       addEventListener: (type: string, listener: EventListener) => listeners.set(type, listener),
     },
   };
-  vm.runInNewContext(serviceWorkerSource, context);
+  vm.runInNewContext(source, context);
   return { cache, context, listeners };
 }
 
@@ -55,7 +61,7 @@ function fetchEvent(url: string, mode = "cors") {
 describe("service worker cache policy", () => {
   it("uses the governed cache namespace", () => {
     expect(serviceWorkerSource).toContain('const CACHE_PREFIX = "fluctara-shell-"');
-    expect(serviceWorkerSource).toContain('const CACHE_NAME = "fluctara-shell-v4"');
+    expect(serviceWorkerSource).toContain('const CACHE_NAME = "fluctara-shell-build-placeholder"');
   });
 
   it("pre-caches the complete shell before activating", async () => {
@@ -68,7 +74,9 @@ describe("service worker cache policy", () => {
       },
     } as unknown as Event);
     await completion;
-    expect(cache.addAll).toHaveBeenCalledWith(expect.arrayContaining(["/", "/session", "/offline.html"]));
+    expect(cache.addAll).toHaveBeenCalledWith(
+      expect.arrayContaining(["/", "/session", "/offline.html", "/_next/static/chunks/session.js"]),
+    );
     expect(context.self.skipWaiting).toHaveBeenCalledOnce();
   });
 
@@ -76,7 +84,7 @@ describe("service worker cache policy", () => {
     const { context, listeners } = loadWorker();
     context.caches.keys.mockResolvedValue([
       "fluctara-shell-v2",
-      "fluctara-shell-v4",
+      "fluctara-shell-0123456789abcdef",
       "another-product-cache",
     ]);
     context.caches.delete.mockResolvedValue(true);
@@ -92,19 +100,32 @@ describe("service worker cache policy", () => {
     expect(context.self.clients.claim).toHaveBeenCalledOnce();
   });
 
-  it("lets API, cross-origin, and Next build requests bypass runtime caching", () => {
+  it("leaves API, cross-origin, and unlisted same-origin requests outside worker caching", () => {
     const { listeners } = loadWorker();
     const handler = listeners.get("fetch") as unknown as (event: WorkerEvent) => void;
     for (const url of [
       "https://app.fluctara.com/api/v1/auth/me",
-      "https://app.fluctara.com/_next/static/chunks/session.js",
       "https://api.fluctara.com/api/v1/protocols",
+      "https://app.fluctara.com/unlisted-image.png",
     ]) {
       const { event } = fetchEvent(url);
       const respondWith = vi.spyOn(event, "respondWith");
       handler(event);
       expect(respondWith).not.toHaveBeenCalled();
     }
+  });
+
+  it("serves a precached Next build request without growing the cache", async () => {
+    const { cache, listeners } = loadWorker();
+    const cached = { status: 200 };
+    cache.match.mockResolvedValue(cached);
+    const { event, response } = fetchEvent(
+      "https://app.fluctara.com/_next/static/chunks/session.js?cache-bust=1",
+    );
+    (listeners.get("fetch") as unknown as (value: WorkerEvent) => void)(event);
+    expect(await response()).toBe(cached);
+    expect(cache.match).toHaveBeenCalledWith(event.request, { ignoreSearch: true });
+    expect(cache.put).not.toHaveBeenCalled();
   });
 
   it("does not cache an unsuccessful navigation response", async () => {
@@ -125,6 +146,7 @@ describe("service worker cache policy", () => {
     const { event, response } = fetchEvent("https://app.fluctara.com/uncached", "navigate");
     (listeners.get("fetch") as unknown as (value: WorkerEvent) => void)(event);
     expect(await response()).toBe(offline);
+    expect(cache.match).toHaveBeenNthCalledWith(1, "/uncached", { ignoreSearch: true });
     expect(cache.match).toHaveBeenNthCalledWith(2, "/offline.html");
   });
 });

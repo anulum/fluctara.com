@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Real-filesystem tests for deterministic offline build finalization.
+
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { collectPrecacheAssets, finalizeServiceWorker } from "./finalize-service-worker.mjs";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "fluctara-worker-"));
+  mkdirSync(join(root, "_next", "static", "chunks"), { recursive: true });
+  writeFileSync(join(root, "index.html"), "home");
+  writeFileSync(join(root, "session.html"), "session");
+  writeFileSync(join(root, "session.txt"), "route-data");
+  writeFileSync(join(root, "offline.html"), "offline");
+  writeFileSync(join(root, "_next", "static", "chunks", "app.js"), "bootstrap");
+  cpSync(join(projectRoot, "public", "sw.js"), join(root, "sw.js"));
+  return root;
+}
+
+test("finalization covers the exported route, route data, and hashed bootstrap", () => {
+  const root = fixture();
+  try {
+    assert.deepEqual(collectPrecacheAssets(root), [
+      "/",
+      "/_next/static/chunks/app.js",
+      "/offline.html",
+      "/session",
+      "/session.txt",
+    ]);
+    const result = finalizeServiceWorker(root);
+    const worker = readFileSync(join(root, "sw.js"), "utf8");
+    assert.match(result.cacheName, /^fluctara-shell-[a-f0-9]{16}$/);
+    assert.equal(result.assets, 5);
+    assert.ok(worker.includes(`const CACHE_NAME = "${result.cacheName}"`));
+    assert.ok(worker.includes('"/_next/static/chunks/app.js"'));
+    assert.ok(!worker.includes("build-placeholder"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("content changes produce a different cache namespace", () => {
+  const root = fixture();
+  try {
+    const first = finalizeServiceWorker(root).cacheName;
+    cpSync(join(projectRoot, "public", "sw.js"), join(root, "sw.js"));
+    writeFileSync(join(root, "session.txt"), "new-route-data");
+    const second = finalizeServiceWorker(root).cacheName;
+    assert.notEqual(first, second);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an already-finalized worker fails closed", () => {
+  const root = fixture();
+  try {
+    finalizeServiceWorker(root);
+    assert.throws(() => finalizeServiceWorker(root), /template placeholders are missing/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

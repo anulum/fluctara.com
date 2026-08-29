@@ -43,7 +43,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+    void navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .catch(() => undefined);
   }, []);
 
   return <>{children}</>;

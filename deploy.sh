@@ -5,14 +5,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Product frontend build + deploy to app.fluctara.com
-#
-# One vetted command for the otherwise-manual build+rsync. Its purpose is to make
-# frontend/backend drift impossible: it refuses to deploy a build that is missing
-# any route the backend links to from transactional email (verify-email,
-# reset-password, unsubscribe, mail/preferences). On 2026-06-29 the live frontend
-# was 3 days behind and lacked /verify-email, so real verification links 404'd —
-# this guard would have aborted that deploy.
+# Fluctara — Verified atomic frontend release deployment to app.fluctara.com.
 set -euo pipefail
 
 API_BASE="${NEXT_PUBLIC_API_BASE:-https://api.fluctara.com}"
@@ -20,65 +13,115 @@ APP_URL="${FLUCTARA_APP_URL:-https://app.fluctara.com}"
 HOST="${FLUCTARA_FRONTEND_HOST:-root@46.62.242.10}"
 SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/id_ed25519_hetzner}"
 TARGET="${FLUCTARA_FRONTEND_DIR:-/opt/fluctara-next}"
-
-# Routes the backend references in transactional email or core navigation.
-# Keep in sync with the backend's email templates: a missing route here is a
-# drift bug that breaks real users, so the deploy aborts rather than ships it.
+ASSET_RETENTION_DAYS="${FLUCTARA_FRONTEND_ASSET_RETENTION_DAYS:-30}"
+RELEASE_RETENTION_COUNT="${FLUCTARA_FRONTEND_RELEASE_RETENTION_COUNT:-5}"
 REQUIRED_ROUTES=(verify-email reset-password unsubscribe mail/preferences login membership session)
 
 cd "$(dirname "$0")"
-SSH="ssh -i ${SSH_KEY} -o BatchMode=yes -o ConnectTimeout=15"
+SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+RELEASE_ROOT="${TARGET}-releases"
+RELEASE="${RELEASE_ROOT}/${STAMP}"
+HELPER="scripts/activate-static-release.sh"
+MANIFEST="$(mktemp)"
+trap 'rm -f -- "${MANIFEST}"' EXIT
 
-echo "==> Build (NEXT_PUBLIC_API_BASE=${API_BASE})"
+remote_command() {
+    local command="$1"
+    shift
+    local argument quoted
+    for argument in "$@"; do
+        printf -v quoted '%q' "${argument}"
+        command+=" ${quoted}"
+    done
+    "${SSH[@]}" "${HOST}" "${command}"
+}
+
+remote_helper() {
+    local command="bash -s --"
+    local argument quoted
+    for argument in "$@"; do
+        printf -v quoted '%q' "${argument}"
+        command+=" ${quoted}"
+    done
+    "${SSH[@]}" "${HOST}" "${command}" < "${HELPER}"
+}
+
+echo "==> Build and finalize offline manifest (NEXT_PUBLIC_API_BASE=${API_BASE})"
 NEXT_PUBLIC_API_BASE="${API_BASE}" pnpm run build
 
-echo "==> Guard: every backend-linked route is present in out/"
+echo "==> Guard exported routes, assets, service worker, budgets, and policy"
+pnpm web:gate
 missing=0
-for r in "${REQUIRED_ROUTES[@]}"; do
-    if [ -e "out/${r}.html" ] || [ -e "out/${r}/index.html" ] || [ -d "out/${r}" ]; then
-        echo "    ok: /${r}"
+for route in "${REQUIRED_ROUTES[@]}"; do
+    if [[ -e "out/${route}.html" || -e "out/${route}/index.html" ]]; then
+        echo "    ok: /${route}"
     else
-        echo "    MISSING: /${r}" >&2
+        echo "    MISSING: /${route}" >&2
         missing=1
     fi
 done
-[ "${missing}" -eq 0 ] || {
-    echo "ABORT: build is missing routes the backend links to — fix before deploying." >&2
+[[ "${missing}" -eq 0 ]] || {
+    echo "ABORT: build is missing routes referenced by the backend." >&2
     exit 1
 }
-
-echo "==> Guard: production API base is baked into the bundle"
 grep -rq "${API_BASE}" out/_next/static/ || {
     echo "ABORT: ${API_BASE} not found in build output." >&2
     exit 1
 }
 
-echo "==> Backup current live frontend"
-${SSH} "${HOST}" "tar czf /var/backups/fluctara/frontend-${STAMP}.tgz -C '$(dirname "${TARGET}")' '$(basename "${TARGET}")'" || true
-
-echo "==> rsync out/ -> ${HOST}:${TARGET}/"
-# Next.js can inherit a restrictive local umask (700 directories, 600 files).
-# Normalize the public static tree explicitly so the unprivileged nginx worker
-# can traverse directories and read assets after every deployment.
-rsync -a --chmod=D755,F644 --delete -e "${SSH}" out/ "${HOST}:${TARGET}/"
-
-echo "==> Verify the live site serves every required route (200, not the soft-404 page)"
-fail=0
-for r in "${REQUIRED_ROUTES[@]}"; do
-    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "${APP_URL}/${r}")"
-    title="$(curl -s --max-time 12 "${APP_URL}/${r}" | grep -oiE '<title>[^<]*</title>' | head -1 || true)"
-    if [ "${code}" = "200" ] && ! printf '%s' "${title}" | grep -qi "could not be found"; then
-        echo "    ok: /${r} (${code})"
-    else
-        echo "    FAIL: /${r} (${code} ${title})" >&2
-        fail=1
-    fi
-done
-[ "${fail}" -eq 0 ] || {
-    echo "DEPLOY VERIFICATION FAILED. Rollback:" >&2
-    echo "  ${SSH} ${HOST} \"tar xzf /var/backups/fluctara/frontend-${STAMP}.tgz -C $(dirname "${TARGET}")\"" >&2
+echo "==> Transfer immutable candidate ${STAMP}"
+remote_command "mkdir -p" "${RELEASE}"
+printf -v RSYNC_SSH 'ssh -i %q -o BatchMode=yes -o ConnectTimeout=15' "${SSH_KEY}"
+rsync -a --chmod=D755,F644 --delete --protect-args -e "${RSYNC_SSH}" \
+    out/ "${HOST}:${RELEASE}/"
+(cd out && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "${MANIFEST}"
+printf -v release_quoted '%q' "${RELEASE}"
+diff -u "${MANIFEST}" <(
+    "${SSH[@]}" "${HOST}" "cd ${release_quoted} && find . -type f -print0 | sort -z | xargs -0 sha256sum"
+) || {
+    echo "ABORT: transferred release differs from the local candidate." >&2
     exit 1
 }
 
-echo "==> Frontend deployed and verified (${STAMP}). Rollback backup: frontend-${STAMP}.tgz"
+echo "==> Atomically activate candidate and retain recent hashed assets"
+activation="$(remote_helper activate "${TARGET}" "${RELEASE}" "${ASSET_RETENTION_DAYS}")"
+printf '%s\n' "${activation}"
+previous="$(printf '%s\n' "${activation}" | sed -n 's/^PREVIOUS_RELEASE=//p')"
+
+echo "==> Verify public routes, worker, and a hashed asset"
+fail=0
+for route in "${REQUIRED_ROUTES[@]}"; do
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "${APP_URL}/${route}" || true)"
+    title="$(curl -sS --max-time 12 "${APP_URL}/${route}" 2>/dev/null | grep -oiE '<title>[^<]*</title>' | head -1 || true)"
+    if [[ "${code}" = "200" ]] && ! printf '%s' "${title}" | grep -qi "could not be found"; then
+        echo "    ok: /${route} (${code})"
+    else
+        echo "    FAIL: /${route} (${code} ${title})" >&2
+        fail=1
+    fi
+done
+hashed_asset="$(find out/_next/static -type f -print -quit | sed 's#^out##')"
+for asset in "/sw.js" "${hashed_asset}"; do
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "${APP_URL}${asset}" || true)"
+    if [[ "${code}" = "200" ]]; then
+        echo "    ok: ${asset} (${code})"
+    else
+        echo "    FAIL: ${asset} (${code})" >&2
+        fail=1
+    fi
+done
+
+if [[ "${fail}" -ne 0 ]]; then
+    if [[ -n "${previous}" ]]; then
+        echo "DEPLOY VERIFICATION FAILED: atomically restoring ${previous}." >&2
+        remote_helper rollback "${TARGET}" "${previous}"
+    else
+        echo "DEPLOY VERIFICATION FAILED: no previous release pointer exists." >&2
+    fi
+    exit 1
+fi
+
+echo "==> Prune only superseded governed release directories"
+remote_helper prune "${TARGET}" "${RELEASE_RETENTION_COUNT}" "${previous}"
+echo "==> Frontend ${STAMP} is active and verified; rollback pointer: ${previous}"
