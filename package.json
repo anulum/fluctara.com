@@ -17,7 +17,9 @@
     "test:e2e:visual-real": "playwright test --config playwright.visual-real.config.ts",
     "serve:export": "node scripts/static-export-server.mjs",
     "web:gate": "node scripts/web-baseline-gate.mjs",
-    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.node-test.mjs scripts/activate-static-release.node-test.mjs"
+    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.node-test.mjs scripts/activate-static-release.node-test.mjs scripts/verify-live-web-headers.node-test.mjs",
+    "web:headers:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/verify-live-web-headers.mjs scripts/verify-live-web-headers.node-test.mjs",
+    "web:headers:verify": "node scripts/verify-live-web-headers.mjs https://app.fluctara.com"
   },
   "dependencies": {
     "geist": "1.7.2",

@@ -32,6 +32,11 @@ deployment, provider change, DNS change, payment operation, or publication.
   read only the CSRF double-submit value and sends it only on mutating calls.
   A 401 may cause one cookie refresh and one retry; requests stop after the
   bounded 15-second client deadline.
+- Treat `operations/nginx/app.fluctara.com.conf` and
+  `operations/nginx/fluctara-security-headers.conf` as the reviewed production
+  proxy policy. Nginx does not inherit parent `add_header` directives into a
+  location that declares its own header, so every cache-policy location
+  explicitly includes the governed security-header snippet.
 
 ## Pre-release gate
 
@@ -44,7 +49,10 @@ deployment, provider change, DNS change, payment operation, or publication.
    service-worker shell URL. The negative gate deletes a copied hashed asset and
    must reject that partial-deploy fixture.
 5. Verify response headers against `config/web-baseline.json` through the
-   intended proxy configuration before switching live traffic.
+   intended proxy configuration before switching live traffic. After the TLS
+   origin is reachable, run `pnpm web:headers:verify`; it checks HTML, the
+   worker and its scope, the manifest MIME type, one live hashed asset, a 404,
+   and the API boundary.
 6. Obtain the required eligible security review for the exact candidate when
    authentication, payment, or service-worker code changes. Any path, tree, or
    hash mismatch invalidates that review.
