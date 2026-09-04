@@ -15,6 +15,9 @@ const native = nativeDelivery(fixtures[0].source);
 const modules = new Map([
   ["/tests/ambient/browser", "tests/ambient/browser.ts"],
   ["/tests/ambient/browser-controller", "tests/ambient/browser-controller.ts"],
+  ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
+  ["/src/lib/session-output", "src/lib/session-output.ts"],
+  ["/src/lib/channel-route", "src/lib/channel-route.ts"],
   ...["api", "packet", "contracts", "stream", "controller", "queue"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
   ["/src/lib/api", "src/lib/api.ts"], ["/src/lib/config", "src/lib/config.ts"],
 ]);
