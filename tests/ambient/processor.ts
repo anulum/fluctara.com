@@ -6,13 +6,14 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Execute the shipped processor in an audio-thread host
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createContext, runInContext } from "node:vm";
 
 /** Host shim only; the actual public worklet performs every PCM operation. */
 export function processor(rate: number) {
   const reports: unknown[] = [];
   interface Processor {
-    receive(message: unknown): void;
+    port: { onmessage(event: { data: unknown }): void };
     process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean;
   }
   let instance: Processor;
@@ -21,10 +22,11 @@ export function processor(rate: number) {
     AudioWorkletProcessor: class { port = { postMessage: (message: unknown) => reports.push(message), onmessage: null }; },
     registerProcessor: (_name: string, Constructor: new () => Processor) => { instance = new Constructor(); },
   });
-  runInContext(readFileSync("public/ambient-worklet.js", "utf8"), host);
+  const workletPath = resolve("public/ambient-worklet.js");
+  runInContext(readFileSync(workletPath, "utf8"), host, { filename: workletPath });
   return {
     reports,
-    send: (message: unknown) => instance.receive(structuredClone(message)),
+    send: (message: unknown) => instance.port.onmessage({ data: structuredClone(message) }),
     render(frames: number) {
       const output = new Float32Array(frames);
       for (let offset = 0; offset < frames; offset += 128) {

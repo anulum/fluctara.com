@@ -18,9 +18,9 @@ from fluctara.contracts.ambient_playback import AmbientChunkRequest
 
 
 def write_stream_packets(path: Path) -> None:
-    """Write four real two-second intervals as length-prefixed native packets."""
+    """Write six real two-second intervals as length-prefixed native packets."""
     with path.open("wb") as output:
-        for index in range(4):
+        for index in range(6):
             packet = render_ambient_chunk(
                 AmbientChunkRequest(
                     schema_version="fluctara.ambient-chunk-request.v1",

@@ -50,3 +50,19 @@ it("fades on missing native interval and recovers at current content without rep
   expect(recovered.subarray(882, 88200 - 882)).toEqual(chunks[3].pcm.subarray(882, 88200 - 882));
   expect(recovered.some((value) => value !== 0)).toBe(true);
 });
+
+it("keeps nonfinite port data out of audio even if a sender bypasses packet validation", async () => {
+  const chunks = await nativeStreamChunks();
+  const damaged = chunks[0].pcm.slice();
+  damaged[1024] = NaN;
+  const host = processor(44100);
+  host.send({ type: "reset", generation: 1, startFrame: 0, endFrame: 8 * 44100 });
+  host.send({ type: "chunk", generation: 1, startFrame: 0, pcm: damaged });
+  host.send({ type: "chunk", generation: 1, startFrame: 88200, pcm: chunks[1].pcm });
+  host.send({ type: "arm", generation: 1, contextFrame: 0, contentFrame: 0 });
+  const output = host.render(8192);
+  expect(output.every(Number.isFinite)).toBe(true);
+  expect(output.subarray(0, 1024).some((sample) => sample !== 0)).toBe(true);
+  expect(output.subarray(1024 + 882).every((sample) => sample === 0)).toBe(true);
+  expect(host.reports.some((report) => Number((report as { underrunFrames?: number }).underrunFrames) > 0)).toBe(true);
+});

@@ -10,7 +10,7 @@ import type { AmbientHeader, AmbientRequest } from "../../src/lib/ambient/contra
 import { parseAmbientPacket } from "../../src/lib/ambient/packet";
 import { nativePackets } from "./fixtures";
 
-/** Load genuine eight-second source coverage in four bounded wire intervals. */
+/** Load genuine twelve-second source coverage in six bounded wire intervals. */
 export async function nativeStreamChunks() {
   const bytes = readFileSync("tests/ambient/native-stream.bin");
   const chunks = [];
