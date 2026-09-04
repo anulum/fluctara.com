@@ -74,6 +74,9 @@ class AmbientProcessor extends AudioWorkletProcessor {
       const frame = this.origin + currentFrame + i - this.anchor;
       let value = 0;
       let supplied = false;
+      if (!this.stopped && this.starved && currentFrame + i >= this.anchor && frame < this.end) {
+        this.underruns++;
+      }
       if (!this.stopped && !this.starved && currentFrame + i >= this.anchor && frame < this.end) {
         while (this.blocks.length && frame >= this.blocks[0].startFrame + this.blocks[0].pcm.length) this.blocks.shift();
         const block = this.blocks[0];

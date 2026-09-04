@@ -17,6 +17,27 @@ from fluctara.audio.ambient_chunks import render_ambient_chunk
 from fluctara.contracts.ambient_playback import AmbientChunkRequest
 
 
+def write_stream_packets(path: Path) -> None:
+    """Write four real two-second intervals as length-prefixed native packets."""
+    with path.open("wb") as output:
+        for index in range(4):
+            packet = render_ambient_chunk(
+                AmbientChunkRequest(
+                    schema_version="fluctara.ambient-chunk-request.v1",
+                    source_id="procedural-gentle-rain",
+                    source_version="1.0.0",
+                    sample_rate_hz=44100,
+                    start_frame=index * 88200,
+                    frame_count=88200,
+                    request_id=f"stream-{index}",
+                    playback_epoch=2,
+                    selection_revision=3,
+                )
+            )
+            output.write(struct.pack("<I", len(packet)))
+            output.write(packet)
+
+
 def main() -> None:
     """Write short real native packets, including exact source-window endings."""
     records = []
@@ -56,4 +77,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[2] == "--stream":
+        write_stream_packets(Path(sys.argv[1]))
+    else:
+        main()
