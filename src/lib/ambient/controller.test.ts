@@ -161,3 +161,20 @@ it("ends without arming when the source window expires during delivery", async (
   expect(h.states.some((state) => state.state === "playing")).toBe(false);
   h.controller.dispose();
 });
+
+it("reports an actionable bed error after non-Error transport retries are exhausted", async () => {
+  vi.useFakeTimers();
+  const h = setup();
+  const fetch = vi.fn().mockRejectedValue("transport unavailable");
+  vi.stubGlobal("fetch", fetch);
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  await vi.advanceTimersByTimeAsync(3500);
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(h.states.at(-1)).toMatchObject({
+    state: "error", message: "Ambient delivery failed. Select the source again.", reservedBytes: 0,
+  });
+  expect(h.messages.some((message) => message.type === "arm" || message.type === "chunk")).toBe(false);
+  expect(h.context.state).toBe("running");
+  expect(vi.getTimerCount()).toBe(0);
+  h.controller.dispose();
+});

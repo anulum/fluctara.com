@@ -142,3 +142,28 @@ it("recovers a missed worklet anchor instead of reporting a silent playing state
   const output = host.render(4096);
   expect(output.subarray(1500)).toEqual(server.pcm.subarray(512 + 1500, 512 + 4096));
 });
+
+it("discards an expired preparation buffer and fetches current content without replay", async () => {
+  const base = server.requests.length;
+  host = await controllerHost();
+  host.controller.start(server.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
+  await vi.waitFor(() => expect(server.requests.length).toBe(base + 2));
+  for (let interval = 0; interval < 4; interval++) {
+    expect(host.render(2 * 44100).every((sample) => sample === 0)).toBe(true);
+    const index = server.requests.findIndex(({ request }, offset) =>
+      offset >= base && request.start_frame === interval * 88200);
+    expect(index).toBeGreaterThanOrEqual(base);
+    server.respond(index);
+    await vi.waitFor(() => expect(host.messages.filter((message) => message.type === "chunk").length).toBe(interval + 1));
+    expect(host.states.some((state) => state.state === "playing")).toBe(false);
+  }
+  expect(server.requests.length).toBe(base + 4);
+  expect(host.render(5000).every((sample) => sample === 0)).toBe(true);
+  await vi.waitFor(() => expect(server.requests.length).toBe(base + 6));
+  const reset = host.messages.filter((message) => message.type === "reset").at(-1)!;
+  expect(Number(reset.startFrame)).toBeGreaterThanOrEqual(8 * 44100);
+  expect(server.requests.slice(base + 4).map(({ request }) => request.start_frame).sort((a, b) => a - b))
+    .toEqual([Number(reset.startFrame), Number(reset.startFrame) + 88200]);
+  expect(host.messages.some((message) => message.type === "arm")).toBe(false);
+  expect(host.states.every((state) => state.pendingRequests <= 2 && state.reservedBytes <= 4 * 88200 * 4)).toBe(true);
+});
