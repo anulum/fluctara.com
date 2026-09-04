@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Ambient controller transport and PCM lifecycle tests
+import { afterEach, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { nativePackets } from "../../../tests/ambient/fixtures";
+import { processor } from "../../../tests/ambient/processor";
+import { AmbientController } from "./controller";
+import type { AmbientStatus } from "./controller";
+
+const fixture = nativePackets[0];
+function setup() {
+  vi.stubGlobal("crypto", webcrypto);
+  const context = Object.assign(new EventTarget(), { sampleRate: 44100, currentTime: 0, state: "running" });
+  const host = processor(44100);
+  const messages: Record<string, unknown>[] = [];
+  const port = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    postMessage(message: Record<string, unknown>, transfer: Transferable[] = []) {
+      messages.push(message);
+      const count = host.reports.length;
+      host.send(structuredClone(message, { transfer }));
+      for (const data of host.reports.slice(count)) port.onmessage?.(new MessageEvent("message", { data }));
+    },
+    close: vi.fn(),
+  };
+  const node = { port, disconnect: vi.fn() };
+  const states: AmbientStatus[] = [];
+  const controller = new AmbientController(context as unknown as AudioContext, node as unknown as AudioWorkletNode, (state) => states.push(state));
+  return { context, host, port, node, states, controller, messages };
+}
+
+function correlatedResponse(init: RequestInit): Response {
+  const length = new DataView(fixture.packet).getUint32(0, true);
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(fixture.packet, 4, length)));
+  const request = JSON.parse(String(init.body));
+  expect(request.start_frame).toBe(fixture.request.start_frame);
+  expect(request.frame_count).toBe(fixture.request.frame_count);
+  header.request_id = request.request_id;
+  const encoded = new TextEncoder().encode(JSON.stringify(header));
+  const packet = new Uint8Array(4 + encoded.length + fixture.request.frame_count * 4);
+  new DataView(packet.buffer).setUint32(0, encoded.length, true);
+  packet.set(encoded, 4);
+  packet.set(new Uint8Array(fixture.packet, length + 4), encoded.length + 4);
+  return new Response(packet, { headers: { "Content-Type": "application/octet-stream" } });
+}
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+it("takes actual native HTTP PCM through controller custody to the shipped processor", async () => {
+  const h = setup();
+  vi.stubGlobal("fetch", vi.fn((_url, init) => Promise.resolve(correlatedResponse(init))));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  await vi.waitFor(() => expect(h.states.some((state) => state.state === "playing")).toBe(true));
+  const output = h.host.render(8192);
+  expect(output.some((value) => value !== 0)).toBe(true);
+  expect(output.every(Number.isFinite)).toBe(true);
+  expect(output.slice(4096).every((value) => value === 0)).toBe(true);
+  for (const data of h.host.reports) h.port.onmessage?.(new MessageEvent("message", { data }));
+  expect(h.states.at(-1)?.state).toBe("ended");
+  h.controller.dispose();
+  h.controller.dispose();
+  expect(h.node.disconnect).toHaveBeenCalledTimes(1);
+  expect(h.node.port.close).toHaveBeenCalledTimes(1);
+  expect(() => h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 })).toThrow(/disposed/);
+});
+
+it("limits outstanding requests across rapid switches and aborts obsolete delivery", async () => {
+  const h = setup();
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal("fetch", vi.fn((_url, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    const signal = init.signal!;
+    signals.push(signal);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  })));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
+  expect(signals.length).toBe(2);
+  h.controller.start(fixture.source, 2, 4, { contextFrame: 0, contentFrame: 100 });
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
+  await vi.waitFor(() => expect(signals.length).toBe(4));
+  expect(signals.filter((signal) => !signal.aborted).length).toBe(2);
+  h.controller.stop();
+  await vi.waitFor(() => expect(signals.every((signal) => signal.aborted)).toBe(true));
+  expect(h.messages.some((message) => message.type === "chunk")).toBe(false);
+  expect(h.states.at(-1)?.reservedBytes).toBe(0);
+  h.controller.dispose();
+});
+
+it("reports terminal errors without carrier commands and re-arms after context suspension", async () => {
+  const h = setup();
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(null, { status: 410 }))));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"));
+  expect(h.states.at(-1)?.message).toContain("410");
+  h.context.state = "suspended";
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
+  h.context.dispatchEvent(new Event("statechange"));
+  expect(h.states.at(-1)?.state).toBe("interrupted");
+  h.context.state = "running";
+  h.context.dispatchEvent(new Event("statechange"));
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
+  h.context.state = "closed";
+  h.context.dispatchEvent(new Event("statechange"));
+  expect(h.states.at(-1)?.state).toBe("stopped");
+  h.controller.dispose();
+});
+
+it("rejects unsupported rates/anchors/windows and ends immediately beyond the source window", () => {
+  expect(() => new AmbientController({ sampleRate: 96000 } as AudioContext, {} as AudioWorkletNode, () => {})).toThrow(/sample rate/);
+  const h = setup();
+  expect(() => h.controller.start(fixture.source, 2, 3, { contextFrame: -1, contentFrame: 0 })).toThrow(/anchor/);
+  expect(() => h.controller.start({ ...fixture.source, approved_use_window_seconds: -1 }, 2, 3, { contextFrame: 0, contentFrame: 0 })).toThrow(/window/);
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 1800 * 44100 });
+  expect(h.states.at(-1)?.state).toBe("ended");
+  h.controller.dispose();
+});

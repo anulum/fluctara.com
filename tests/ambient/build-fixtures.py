@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Native ambient wire fixture generator
+"""Run with the FLUCTARA backend project venv to regenerate browser fixtures."""
+
+import base64
+import json
+import struct
+import sys
+from pathlib import Path
+
+from fluctara.audio.ambient_chunks import render_ambient_chunk
+from fluctara.contracts.ambient_playback import AmbientChunkRequest
+
+
+def main() -> None:
+    """Write short real native packets, including exact source-window endings."""
+    records = []
+    for rate in (44100, 48000):
+        for kind in ("rain", "forest", "stream", "ocean", "wind", "fire", "night"):
+            request = AmbientChunkRequest(
+                schema_version="fluctara.ambient-chunk-request.v1",
+                source_id=f"procedural-gentle-{kind}",
+                source_version="1.0.0",
+                sample_rate_hz=rate,
+                start_frame=1800 * rate - 2048,
+                frame_count=2048,
+                request_id=f"fixture-{kind}-{rate}",
+                playback_epoch=2,
+                selection_revision=3,
+            )
+            packet = render_ambient_chunk(request)
+            length = struct.unpack_from("<I", packet)[0]
+            header = json.loads(packet[4 : 4 + length])
+            source_keys = (
+                "source_id",
+                "source_version",
+                "kind",
+                "seed",
+                "generator_version",
+                "approved_use_window_seconds",
+                "source_manifest_sha256",
+            )
+            records.append(
+                {
+                    "request": request.model_dump(),
+                    "source": {key: header[key] for key in source_keys},
+                    "packet": base64.b64encode(packet).decode("ascii"),
+                }
+            )
+    Path(sys.argv[1]).write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

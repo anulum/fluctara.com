@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Bounded ambient prefetch and transport lifecycle
+
+import { fetchAmbientChunk } from "./api";
+import { isFrame, validateAmbientRequest } from "./contracts";
+import type { AmbientRate, AmbientRequest, AmbientSource } from "./contracts";
+import { AmbientQueue } from "./queue";
+
+/** Player-owned correspondence between context and content, in sample frames. */
+export interface AmbientAnchor { contextFrame: number; contentFrame: number }
+/** Bed state only; never a command to pause or alter the carrier. */
+export interface AmbientStatus {
+  state: "buffering" | "playing" | "interrupted" | "ended" | "stopped" | "error";
+  message?: string;
+  reservedBytes: number;
+  pendingRequests: number;
+}
+
+/** Own one bounded bed on an existing context; caller owns connection and gain policy. */
+export class AmbientController {
+  private generation = 0;
+  private pending = new Set<AbortController>();
+  private queue?: AmbientQueue;
+  private request?: AmbientRequest;
+  private source?: AmbientSource;
+  private anchor: AmbientAnchor = { contextFrame: 0, contentFrame: 0 };
+  private armed = false;
+  private arming = false;
+  private active = false;
+  private disposed = false;
+  private underruns = 0;
+  private endFrame = 0;
+  private readonly rate: AmbientRate;
+
+  constructor(private readonly context: AudioContext, private readonly node: AudioWorkletNode,
+    private readonly observe: (status: AmbientStatus) => void) {
+    if (context.sampleRate !== 44100 && context.sampleRate !== 48000) throw new Error("Unsupported ambient sample rate");
+    this.rate = context.sampleRate;
+    node.port.onmessage = ({ data }: MessageEvent<unknown>) => this.progress(data);
+    context.addEventListener("statechange", this.contextChanged);
+  }
+
+  /** Start or replace bed custody; source changes leave the player epoch untouched. */
+  start(source: AmbientSource, epoch: number, revision: number, anchor: AmbientAnchor): void {
+    if (this.disposed) throw new Error("Ambient controller is disposed");
+    if (!isFrame(anchor.contextFrame) || !isFrame(anchor.contentFrame)) throw new Error("Invalid ambient anchor");
+    const request: AmbientRequest = {
+      schema_version: "fluctara.ambient-chunk-request.v1", source_id: source.source_id,
+      source_version: source.source_version, sample_rate_hz: this.rate,
+      start_frame: anchor.contentFrame, frame_count: 2 * this.rate, request_id: "initial",
+      playback_epoch: epoch, selection_revision: revision,
+    };
+    validateAmbientRequest(request);
+    if (!isFrame(source.approved_use_window_seconds * this.rate) || source.approved_use_window_seconds <= 0) {
+      throw new Error("Invalid ambient source window");
+    }
+    this.anchor = { ...anchor };
+    this.source = { ...source };
+    this.request = request;
+    this.endFrame = source.approved_use_window_seconds * this.rate;
+    this.active = true;
+    this.reset();
+  }
+
+  private frame(contextFrame = Math.ceil(this.context.currentTime * this.rate)): number {
+    return Math.min(this.endFrame, Math.max(this.anchor.contentFrame,
+      this.anchor.contentFrame + contextFrame - this.anchor.contextFrame));
+  }
+
+  private reset(): void {
+    for (const controller of this.pending) controller.abort();
+    this.generation++;
+    this.armed = false;
+    this.arming = false;
+    this.underruns = 0;
+    const start = this.frame();
+    this.queue = new AmbientQueue({ ...this.request!, start_frame: start });
+    this.node.port.postMessage({ type: "reset", generation: this.generation, startFrame: start, endFrame: this.endFrame });
+    if (start >= this.endFrame) { this.active = false; this.report("ended"); return; }
+    this.report("buffering");
+    this.fill();
+  }
+
+  private fill(): void {
+    if (!this.active || this.context.state !== "running") return;
+    const queue = this.queue!;
+    while (this.pending.size < 2 && queue.size < 4 && queue.endFrame < this.endFrame) {
+      const request = { ...this.request!, start_frame: queue.endFrame,
+        frame_count: Math.min(2 * this.rate, this.endFrame - queue.endFrame), request_id: crypto.randomUUID() };
+      if (!queue.reserve(request)) break;
+      const controller = new AbortController();
+      this.pending.add(controller);
+      const generation = this.generation;
+      void fetchAmbientChunk(request, this.source!, controller.signal).then((chunk) => {
+        if (!this.active || generation !== this.generation || !queue.accept(chunk)) return;
+        for (const ready of queue.chunks()) {
+          if (ready.pcm.byteLength === 0) continue;
+          this.node.port.postMessage({ type: "chunk", generation, startFrame: ready.header.start_frame, pcm: ready.pcm }, [ready.pcm.buffer]);
+        }
+        this.arm();
+      }).catch((error: unknown) => {
+        if (!this.active || generation !== this.generation || controller.signal.aborted) return;
+        this.halt();
+        this.report("error", error instanceof Error ? error.message : "Ambient delivery failed. Select the source again.");
+      }).finally(() => {
+        this.pending.delete(controller);
+        this.fill();
+      });
+    }
+  }
+
+  private arm(): void {
+    if (this.armed || this.arming || this.context.state !== "running") return;
+    const contextFrame = Math.max(this.anchor.contextFrame, Math.ceil(this.context.currentTime * this.rate) + 256);
+    const contentFrame = this.frame(contextFrame);
+    if (contentFrame >= this.endFrame) { this.halt(); this.report("ended"); return; }
+    if (this.queue!.readyFrames(contentFrame) < Math.min(4 * this.rate, this.endFrame - contentFrame)) return;
+    this.arming = true;
+    this.node.port.postMessage({ type: "arm", generation: this.generation, contextFrame, contentFrame });
+  }
+
+  private progress(data: unknown): void {
+    if (!this.active || typeof data !== "object" || data === null) return;
+    const message = data as Record<string, unknown>;
+    if (message.generation !== this.generation) return;
+    if (message.type === "late") { this.reset(); return; }
+    if (message.type === "armed") {
+      this.armed = true;
+      this.arming = false;
+      this.report("playing");
+      return;
+    }
+    if (message.type !== "progress" ||
+        !isFrame(message.contentFrame) || !isFrame(message.underrunFrames)) return;
+    if (message.ended === true && message.contentFrame >= this.endFrame) {
+      this.halt(); this.report("ended"); return;
+    }
+    if (this.armed) {
+      if (message.underrunFrames > this.underruns) { this.reset(); return; }
+      this.underruns = message.underrunFrames;
+      this.queue!.consume(message.contentFrame);
+    } else if (this.queue!.endFrame <= this.frame() && this.pending.size === 0) {
+      this.reset(); return;
+    }
+    this.arm();
+    this.fill();
+  }
+
+  private readonly contextChanged = (): void => {
+    if (!this.active) return;
+    if (this.context.state === "closed") { this.stop(); return; }
+    if (this.context.state !== "running") {
+      for (const controller of this.pending) controller.abort();
+      this.generation++;
+      this.report("interrupted");
+    } else this.reset();
+  };
+
+  private halt(): void {
+    this.active = false;
+    this.generation++;
+    for (const controller of this.pending) controller.abort();
+    this.queue = undefined;
+    this.node.port.postMessage({ type: "reset", generation: this.generation, startFrame: 0, endFrame: 0 });
+  }
+
+  /** Cancel delivery and fade only the bed; the caller's context stays open. */
+  stop(): void { this.halt(); this.report("stopped"); }
+
+  /** Release listeners and the bed node without touching other sources. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.stop();
+    this.disposed = true;
+    this.context.removeEventListener("statechange", this.contextChanged);
+    this.node.port.onmessage = null;
+    this.node.port.postMessage({ type: "stop" });
+    this.node.disconnect();
+    this.node.port.close();
+  }
+
+  private report(state: AmbientStatus["state"], message?: string): void {
+    this.observe({ state, message, reservedBytes: this.queue?.reservedBytes ?? 0, pendingRequests: this.pending.size });
+  }
+}
