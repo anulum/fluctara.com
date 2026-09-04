@@ -118,3 +118,46 @@ it("rejects unsupported rates/anchors/windows and ends immediately beyond the so
   expect(h.states.at(-1)?.state).toBe("ended");
   h.controller.dispose();
 });
+
+it("ignores malformed and obsolete port reports and inactive context events", () => {
+  const h = setup();
+  h.context.state = "suspended";
+  h.context.dispatchEvent(new Event("statechange"));
+  expect(h.states).toEqual([]);
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
+  const generation = h.messages.at(-1)!.generation;
+  const states = h.states.slice();
+  const messages = h.messages.slice();
+  for (const data of [null, "progress", { type: "late", generation: -1 },
+    { type: "unknown", generation },
+    { type: "progress", generation, contentFrame: -1, underrunFrames: 0 },
+    { type: "progress", generation, contentFrame: 0, underrunFrames: NaN }]) {
+    h.port.onmessage?.(new MessageEvent("message", { data }));
+  }
+  expect(h.states).toEqual(states);
+  expect(h.messages).toEqual(messages);
+  h.controller.stop();
+  const stoppedStates = h.states.slice();
+  h.context.state = "running";
+  h.context.dispatchEvent(new Event("statechange"));
+  h.port.onmessage?.(new MessageEvent("message", { data: { type: "late", generation } }));
+  expect(h.states).toEqual(stoppedStates);
+  h.controller.dispose();
+});
+
+it("ends without arming when the source window expires during delivery", async () => {
+  const h = setup();
+  let deliver: (() => void) | undefined;
+  vi.stubGlobal("fetch", vi.fn((_url, init: RequestInit) => new Promise<Response>((resolve) => {
+    deliver = () => resolve(correlatedResponse(init));
+  })));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  h.context.currentTime = 1;
+  expect(deliver).toBeTypeOf("function");
+  deliver!();
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("ended"));
+  expect(h.messages.some((message) => message.type === "arm")).toBe(false);
+  expect(h.states.at(-1)?.reservedBytes).toBe(0);
+  expect(h.states.some((state) => state.state === "playing")).toBe(false);
+  h.controller.dispose();
+});

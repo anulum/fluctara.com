@@ -120,3 +120,49 @@ it("refuses oversized or mislabeled bodies before PCM allocation grows", async (
     await expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal)).rejects.toThrow(/integrity/);
   }
 });
+
+it.each([404, 410, 422, 200])("preserves refusal when HTTP %s body cancellation rejects", async (status) => {
+  vi.useFakeTimers();
+  const fetch = vi.fn(() => Promise.resolve(new Response(new ReadableStream({
+    cancel() { return Promise.reject(new Error("body cleanup failed")); },
+  }), { status, headers: { "Content-Type": "text/plain" } })));
+  vi.stubGlobal("fetch", fetch);
+  const result = expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal))
+    .rejects.toThrow(status === 200 ? /integrity/ : `HTTP ${status}`);
+  await vi.advanceTimersByTimeAsync(3500);
+  await result;
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("retains cancellation custody when the underlying reader's cancel hook rejects", async () => {
+  vi.useFakeTimers();
+  const cancelled = vi.fn(() => Promise.reject(new Error("cleanup failed")));
+  const body = new ReadableStream({ cancel: cancelled });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "application/octet-stream" } })));
+  const controller = new AbortController();
+  const reason = new Error("owner stopped playback");
+  const result = expect(fetchAmbientChunk(fixture.request, fixture.source, controller.signal)).rejects.toBe(reason);
+  await vi.advanceTimersByTimeAsync(1);
+  controller.abort(reason);
+  await result;
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  expect(body.locked).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("releases errored readers without replacing the transport failure", async () => {
+  vi.useFakeTimers();
+  const reason = new Error("body transport failed");
+  const bodies: ReadableStream[] = [];
+  vi.stubGlobal("fetch", vi.fn(() => {
+    const body = new ReadableStream({ start(controller) { controller.error(reason); } });
+    bodies.push(body);
+    return Promise.resolve(new Response(body, { headers: { "Content-Type": "application/octet-stream" } }));
+  }));
+  const result = expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal)).rejects.toBe(reason);
+  await vi.advanceTimersByTimeAsync(3500);
+  await result;
+  expect(bodies.length).toBe(4);
+  expect(bodies.every((body) => !body.locked)).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});

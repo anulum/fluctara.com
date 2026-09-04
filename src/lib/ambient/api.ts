@@ -28,7 +28,7 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
 async function readPacket(response: Response, signal: AbortSignal): Promise<ArrayBuffer> {
   if (response.headers.get("Content-Type")?.split(";")[0].trim() !== "application/octet-stream" ||
       Number(response.headers.get("Content-Length")) > MAX_PACKET_BYTES || !response.body) {
-    await response.body?.cancel();
+    await response.body?.cancel().catch(() => undefined);
     throw new AmbientIntegrityError();
   }
   const reader = response.body.getReader();
@@ -72,7 +72,7 @@ export async function fetchAmbientChunk(
       });
       controller.signal.throwIfAborted();
       if (!response.ok) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => undefined);
         if (response.status !== 503 && response.status !== 429) throw new AmbientHttpError(response.status);
         if (response.status === 429) {
           const value = response.headers.get("Retry-After");
