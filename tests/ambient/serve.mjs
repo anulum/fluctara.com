@@ -8,18 +8,36 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { nativeDelivery } from "./native-http.mjs";
 
 const fixtures = JSON.parse(readFileSync("tests/ambient/native-packets.json", "utf8"));
+const native = nativeDelivery(fixtures[0].source);
 const modules = new Map([
   ["/tests/ambient/browser", "tests/ambient/browser.ts"],
-  ...["api", "packet", "contracts", "stream"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
+  ["/tests/ambient/browser-controller", "tests/ambient/browser-controller.ts"],
+  ...["api", "packet", "contracts", "stream", "controller", "queue"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
   ["/src/lib/api", "src/lib/api.ts"], ["/src/lib/config", "src/lib/config.ts"],
 ]);
 const server = createServer(async (request, response) => {
   response.setHeader("Cache-Control", "no-store");
   if (request.url === "/") {
     response.setHeader("Content-Type", "text/html");
-    response.end('<title>Ambient PCM verification</title><h1>Ambient PCM verification</h1><script>window.process={env:{NEXT_PUBLIC_API_BASE:location.origin}}</script><script type="module" src="/tests/ambient/browser"></script>');
+    response.end('<title>Ambient PCM verification</title><h1>Ambient PCM verification</h1><script>window.process={env:{NEXT_PUBLIC_API_BASE:location.origin}}</script><script type="module" src="/tests/ambient/browser"></script><script type="module" src="/tests/ambient/browser-controller"></script>');
+  } else if (request.url === "/native-reference") {
+    response.setHeader("Content-Type", "application/octet-stream");
+    response.end(native.pcm);
+  } else if (request.url === "/native-release" && request.method === "POST") {
+    native.release();
+    response.end("released");
+  } else if (request.url === "/native-reset" && request.method === "POST") {
+    native.reset();
+    response.end("reset");
+  } else if (request.url === "/native-status") {
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify(native.requests));
+  } else if (request.url === "/capture-worklet.js") {
+    response.setHeader("Content-Type", "text/javascript");
+    response.end(readFileSync("tests/ambient/capture-worklet.js"));
   } else if (request.url === "/fixtures") {
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify(fixtures.map(({ request, source }) => ({ request, source }))));
@@ -30,7 +48,7 @@ const server = createServer(async (request, response) => {
       const input = JSON.parse(body);
       const fixture = fixtures.find(({ request }) => Object.keys(input).length === Object.keys(request).length &&
         Object.entries(request).every(([key, value]) => input[key] === value));
-      if (!fixture) { response.writeHead(422).end(); return; }
+      if (!fixture) { native.accept(input, response); return; }
       response.setHeader("Content-Type", "application/octet-stream");
       response.end(Buffer.from(fixture.packet, "base64"));
     } catch { response.writeHead(422).end(); }
