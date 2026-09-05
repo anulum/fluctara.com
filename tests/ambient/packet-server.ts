@@ -19,9 +19,14 @@ export async function packetServer() {
   const pcm = new Float32Array(chunks.length * 2 * 44100);
   for (const chunk of chunks) pcm.set(chunk.pcm, chunk.header.start_frame);
   const requests: { request: AmbientRequest; response: ServerResponse }[] = [];
+  const catalogueRequests: ServerResponse[] = [];
   const source = nativePackets[0].source;
   const server = createServer(async (incoming, response) => {
     try {
+      if (incoming.method === "GET" && incoming.url === `/api/v1/audio/soundscape-library/${source.source_id}/versions/${source.source_version}`) {
+        catalogueRequests.push(response);
+        return;
+      }
       if (incoming.method !== "POST" || incoming.url !== "/api/v1/audio/ambient/chunks") {
         response.writeHead(404).end(); return;
       }
@@ -39,7 +44,15 @@ export async function packetServer() {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No loopback server address");
   return {
-    url: `http://127.0.0.1:${address.port}`, requests, source, pcm,
+    url: `http://127.0.0.1:${address.port}`, requests, catalogueRequests, source, pcm,
+    respondCatalogue(index: number, lifecycle = "active", status = 200) {
+      catalogueRequests[index].writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify({
+        schema_version: "fluctara.soundscape-library.v1", lifecycle, source_class: "procedural_synthetic",
+        source_id: source.source_id, version: source.source_version, kind: source.kind,
+        seed: Number(source.seed), generator_algorithm: source.generator_version,
+        approved_use_window_seconds: source.approved_use_window_seconds,
+      }));
+    },
     respond(index: number) {
       const { request, response } = requests[index];
       const end = request.start_frame + request.frame_count;

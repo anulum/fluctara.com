@@ -10,6 +10,7 @@ import { fetchAmbientChunk } from "./api";
 import { isFrame, validateAmbientRequest } from "./contracts";
 import type { AmbientRate, AmbientRequest, AmbientSource } from "./contracts";
 import { AmbientQueue } from "./queue";
+import { revalidateAmbientSource } from "./source";
 
 /** Player-owned correspondence between context and content, in sample frames. */
 export interface AmbientAnchor { contextFrame: number; contentFrame: number }
@@ -29,6 +30,7 @@ export interface AmbientStatus {
 export class AmbientController {
   private generation = 0;
   private pending = new Set<AbortController>();
+  private revalidation?: AbortController;
   private queue?: AmbientQueue;
   private request?: AmbientRequest;
   private source?: AmbientSource;
@@ -79,6 +81,7 @@ export class AmbientController {
   }
 
   private reset(): void {
+    this.revalidation?.abort();
     for (const controller of this.pending) controller.abort();
     this.generation++;
     this.armed = false;
@@ -90,6 +93,32 @@ export class AmbientController {
     if (start >= this.endFrame) { this.active = false; this.report("ended"); return; }
     this.report("buffering");
     this.fill();
+  }
+
+  /**
+   * Recheck current catalogue custody without resetting valid queued PCM.
+   * False means failed or obsolete; failure stops only the current bed.
+   * The player must await this before resuming a suspended context. Success is
+   * source freshness only, not carrier qualification or permission to mix.
+   */
+  async revalidateSource(): Promise<boolean> {
+    if (!this.active) return false;
+    this.revalidation?.abort();
+    const controller = new AbortController();
+    this.revalidation = controller;
+    const generation = this.generation;
+    try {
+      await revalidateAmbientSource(this.source!, controller.signal);
+      return this.active && generation === this.generation && !controller.signal.aborted;
+    } catch (error: unknown) {
+      if (this.active && generation === this.generation && !controller.signal.aborted) {
+        this.halt();
+        this.report("error", error instanceof Error ? error.message : "Ambient source revalidation failed. Select the source again.");
+      }
+      return false;
+    } finally {
+      if (this.revalidation === controller) this.revalidation = undefined;
+    }
   }
 
   private fill(): void {
@@ -167,6 +196,7 @@ export class AmbientController {
     }
     if (this.context.state !== "running") {
       this.suspension = "invalidated";
+      this.revalidation?.abort();
       for (const controller of this.pending) controller.abort();
       this.generation++;
       this.report("interrupted");
@@ -182,6 +212,7 @@ export class AmbientController {
   };
 
   private halt(): void {
+    this.revalidation?.abort();
     this.active = false;
     this.suspension = "none";
     this.generation++;
