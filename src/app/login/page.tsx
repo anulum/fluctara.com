@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import styles from "./login.module.css";
 
 function LoginWaveformBackground() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -41,9 +42,11 @@ function LoginWaveformBackground() {
       const w = canvas.offsetWidth;
       const h = canvas.offsetHeight;
       ctx.clearRect(0, 0, w, h);
+      const accent = getComputedStyle(canvas).getPropertyValue("--accent").trim();
       for (const wave of waves) {
         ctx.beginPath();
-        ctx.strokeStyle = `rgba(91, 140, 255, ${wave.alpha})`;
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = wave.alpha;
         ctx.lineWidth = 1.5;
         for (let x = 0; x <= w; x += 2) {
           const y = h / 2 + Math.sin(x * wave.freq + tick * wave.speed) * h * wave.amp;
@@ -123,15 +126,15 @@ export default function LoginPage() {
     "w-full rounded-lg border border-border bg-surface-2 px-4 py-3 text-foreground placeholder:text-muted outline-none focus:border-accent transition-colors";
 
   return (
-    <div className="relative flex-1 overflow-hidden">
+    <div className={`${styles.page} relative flex-1 overflow-hidden`}>
       <LoginWaveformBackground />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_520px_at_18%_16%,rgba(91,140,255,0.18),transparent),radial-gradient(760px_460px_at_84%_22%,rgba(157,123,255,0.14),transparent),linear-gradient(180deg,rgba(10,14,26,0.42),var(--background)_88%)]" />
+      <div className={`${styles.wash} pointer-events-none absolute inset-0`} />
 
       <div className="relative z-10 flex min-h-full flex-col px-4 py-5 sm:px-6 lg:px-10">
         <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
           <a
             href="https://fluctara.com/"
-            className="text-lg font-semibold tracking-tight text-foreground"
+            className={`${styles.wordmark} text-base text-foreground`}
           >
             Fluctara
           </a>
@@ -171,7 +174,7 @@ export default function LoginPage() {
             >
               Back to fluctara.com
             </a>
-            <h1 className="mt-8 max-w-xl bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-5xl font-semibold tracking-tight text-transparent sm:text-6xl">
+            <h1 className={`${styles.wordmark} mt-8 max-w-xl text-4xl text-foreground sm:text-6xl`}>
               Fluctara
             </h1>
             <p className="mt-4 text-xl text-foreground">Adaptive audio entrainment instrument</p>
@@ -343,6 +346,21 @@ export default function LoginPage() {
               Contact support
             </a>
           </nav>
+          <p className="flex w-full flex-wrap items-center gap-2 pt-3 text-[0.65rem] uppercase tracking-[0.08em]">
+            <span>Swiss technology</span>{" "}
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 32 32"
+              aria-hidden="true"
+              focusable="false"
+              className="shrink-0"
+            >
+              <path fill="#da291c" d="M0 0h32v32H0z" />
+              <path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" />
+            </svg>{" "}
+            <span>Engineered in Switzerland</span>
+          </p>
         </footer>
       </div>
     </div>
