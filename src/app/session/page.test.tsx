@@ -84,7 +84,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, api: apiMock };
 });
 
-import SessionPage, { activePhaseIndex, assessPreflight, fmtClock } from "./page";
+import SessionPage from "./page";
+import { activePhaseIndex, assessPreflight, fmtClock } from "@/lib/session-projection";
 
 function phase(
   name: string,

@@ -157,6 +157,7 @@ test.describe("production web baseline", () => {
               level: 0,
               monthly: 0,
               yearly: 0,
+              currency: "chf",
               limits: { sessions_per_week: 3, max_duration_min: 20, device_integrations: 0, history_days: 7, expert_mode: false },
             },
             {
@@ -164,7 +165,8 @@ test.describe("production web baseline", () => {
               level: 1,
               monthly: 9.99,
               yearly: 99.99,
-              limits: { sessions_per_week: 999, max_duration_min: 60, device_integrations: 3, history_days: 90, expert_mode: true },
+              currency: "chf",
+              limits: { sessions_per_week: null, max_duration_min: 60, device_integrations: 3, history_days: 90, expert_mode: true },
             },
           ],
         });

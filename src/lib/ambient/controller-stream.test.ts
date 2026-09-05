@@ -128,7 +128,13 @@ it("recovers a missed worklet anchor instead of reporting a silent playing state
   server.respond(base);
   server.respond(base + 1);
   await vi.waitFor(() => expect(server.requests.length).toBe(base + 4));
-  server.respond(base + 2);
+  // Concurrent HTTP requests can arrive in either order. Deliver the fourth
+  // interval first, then the third interval required to arm contiguous PCM.
+  const interval = (frame: number) => server.requests.findIndex(
+    ({ request }, index) => index >= base && request.start_frame === frame,
+  );
+  server.respond(interval(3 * 88200));
+  server.respond(interval(2 * 88200));
   await vi.waitFor(() => expect(host.messages.some((message) => message.type === "arm")).toBe(true));
   expect(host.states.at(-1)?.state).toBe("buffering");
   expect(host.render(512).every((sample) => sample === 0)).toBe(true);

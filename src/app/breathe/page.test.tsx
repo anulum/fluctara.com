@@ -9,7 +9,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BreathPattern } from "@/lib/api";
-import BreathePage, { phasesOf } from "./page";
+import BreathePage from "./page";
+import { phasesOf } from "@/lib/breath-phases";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({

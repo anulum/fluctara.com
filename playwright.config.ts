@@ -20,6 +20,8 @@ export default defineConfig({
   snapshotPathTemplate: "{testDir}/__screenshots__/{arg}-{projectName}-{platform}{ext}",
   use: {
     baseURL: "http://127.0.0.1:3100",
+    // Use the full Chromium renderer; headless shell crashes between contexts.
+    channel: "chromium",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -12,25 +12,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { phasesOf } from "@/lib/breath-phases";
 import { AppHeader } from "@/components/AppHeader";
 import { api, type BreathPattern } from "@/lib/api";
-
-interface Phase {
-  label: string;
-  secs: number;
-  /** Circle target at the end of this phase: 1 = fully expanded, 0 = contracted. */
-  target: number;
-}
-
-/** Expand a pattern into its ordered non-zero phases. */
-export function phasesOf(p: BreathPattern): Phase[] {
-  const phases: Phase[] = [];
-  if (p.inhale > 0) phases.push({ label: "Breathe in", secs: p.inhale, target: 1 });
-  if (p.hold_in > 0) phases.push({ label: "Hold", secs: p.hold_in, target: 1 });
-  if (p.exhale > 0) phases.push({ label: "Breathe out", secs: p.exhale, target: 0 });
-  if (p.hold_out > 0) phases.push({ label: "Hold", secs: p.hold_out, target: 0 });
-  return phases;
-}
 
 export default function BreathePage() {
   const { user, hydrated } = useAuth();

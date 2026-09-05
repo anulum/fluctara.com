@@ -33,6 +33,10 @@ npm run test:cov
 npm run build
 ```
 
+Browser tests use full Chromium in headless mode (`channel: "chromium"`).
+Visual references must be reviewed with that renderer; the standalone headless
+shell has different rendering and has crashed while recycling test contexts.
+
 The [native documentation contract](docs/native-documentation.md) requires
 JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
@@ -43,7 +47,8 @@ Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for e
 
 ## Deployment
 
-`pnpm build` exports the app, compacts whitespace in the three audio worklets,
+`pnpm build` uses the Webpack production bundler to keep the complete export
+within the existing JavaScript and total-byte budgets, compacts whitespace in the three audio worklets,
 then finalises the service-worker manifest from the resulting bytes. Worklet
 source files and their licence notices are retained; identifier mangling and
 syntax optimisation are disabled. `pnpm web:gate:self-test` includes exact PCM
