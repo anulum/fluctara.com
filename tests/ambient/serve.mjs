@@ -16,6 +16,8 @@ const modules = new Map([
   ["/tests/ambient/browser", "tests/ambient/browser.ts"],
   ["/tests/ambient/browser-controller", "tests/ambient/browser-controller.ts"],
   ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
+  ["/tests/ambient/carrier-mix.browser", "tests/ambient/carrier-mix.browser.ts"],
+  ...["tonal-stream", "tonal-phase", "scene-render", "generators"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
   ...["api", "packet", "contracts", "stream", "controller", "queue"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
@@ -55,9 +57,9 @@ const server = createServer(async (request, response) => {
       response.setHeader("Content-Type", "application/octet-stream");
       response.end(Buffer.from(fixture.packet, "base64"));
     } catch { response.writeHead(422).end(); }
-  } else if (request.url === "/ambient-worklet.js") {
+  } else if (request.url === "/ambient-worklet.js" || request.url === "/tonal-worklet.js") {
     response.setHeader("Content-Type", "text/javascript");
-    response.end(readFileSync("public/ambient-worklet.js"));
+    response.end(readFileSync(`public${request.url}`));
   } else if (modules.has(request.url)) {
     response.setHeader("Content-Type", "text/javascript");
     response.end(ts.transpileModule(readFileSync(modules.get(request.url), "utf8"), {

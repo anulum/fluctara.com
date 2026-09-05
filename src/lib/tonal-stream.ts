@@ -11,7 +11,7 @@ import type { OscillatorPhase, TonalSceneBody } from "./tonal-phase";
 import { ratesForBody } from "./tonal-phase";
 
 const ISOCHRONIC_EDGE_SAMPLES = 220;
-const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
+const moduleLoads = new WeakMap<BaseAudioContext, Promise<void>>();
 
 interface TonalProcessorConfig {
   kind: "stereo-sine" | "isochronic";
@@ -23,7 +23,7 @@ interface TonalProcessorConfig {
   edgeSamples: number;
 }
 
-async function loadModule(context: AudioContext): Promise<void> {
+async function loadModule(context: BaseAudioContext): Promise<void> {
   if (!context.audioWorklet) {
     throw new Error("AudioWorklet is required for continuous tonal audio");
   }
@@ -36,7 +36,7 @@ async function loadModule(context: AudioContext): Promise<void> {
 }
 
 /** Load the tonal worklet before selecting an audio-timeline start anchor. */
-export async function prepareTonalStream(context: AudioContext): Promise<void> {
+export async function prepareTonalStream(context: BaseAudioContext): Promise<void> {
   await loadModule(context);
 }
 
@@ -51,9 +51,9 @@ function processorConfig(body: TonalSceneBody): TonalProcessorConfig {
   };
 }
 
-/** Create a bounded tonal voice; phase starts only when the sample frame is armed. */
+/** Create a voice in the caller's live or offline context; phase begins at the armed frame. */
 export async function createTonalStreamSource(
-  context: AudioContext,
+  context: BaseAudioContext,
   body: TonalSceneBody,
   initialPhase: OscillatorPhase,
 ): Promise<StoppableAudioSource> {
