@@ -21,7 +21,11 @@ export interface AmbientStatus {
   pendingRequests: number;
 }
 
-/** Own one bounded bed on an existing context; caller owns connection and gain policy. */
+/**
+ * Own one bounded bed on an existing context; caller owns connection and gain policy.
+ * Suspension preserves queued PCM and bounded in-flight fetches on the frozen clock.
+ * Device interruption invalidates delivery; source replacement and stop still abort it.
+ */
 export class AmbientController {
   private generation = 0;
   private pending = new Set<AbortController>();
@@ -33,6 +37,7 @@ export class AmbientController {
   private arming = false;
   private active = false;
   private disposed = false;
+  private suspension: "none" | "retained" | "invalidated" = "none";
   private underruns = 0;
   private endFrame = 0;
   private readonly rate: AmbientRate;
@@ -63,6 +68,7 @@ export class AmbientController {
     this.source = { ...source };
     this.request = request;
     this.endFrame = source.approved_use_window_seconds * this.rate;
+    this.suspension = this.context.state === "suspended" ? "retained" : "none";
     this.active = true;
     this.reset();
   }
@@ -154,15 +160,30 @@ export class AmbientController {
   private readonly contextChanged = (): void => {
     if (!this.active) return;
     if (this.context.state === "closed") { this.stop(); return; }
+    if (this.context.state === "suspended") {
+      if (this.suspension !== "invalidated") this.suspension = "retained";
+      this.report("interrupted");
+      return;
+    }
     if (this.context.state !== "running") {
+      this.suspension = "invalidated";
       for (const controller of this.pending) controller.abort();
       this.generation++;
       this.report("interrupted");
-    } else this.reset();
+    } else if (this.suspension === "retained") {
+      this.suspension = "none";
+      this.report(this.armed ? "playing" : "buffering");
+      this.arm();
+      this.fill();
+    } else {
+      this.suspension = "none";
+      this.reset();
+    }
   };
 
   private halt(): void {
     this.active = false;
+    this.suspension = "none";
     this.generation++;
     for (const controller of this.pending) controller.abort();
     this.queue = undefined;

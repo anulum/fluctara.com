@@ -15,6 +15,7 @@ const native = nativeDelivery(fixtures[0].source);
 const modules = new Map([
   ["/tests/ambient/browser", "tests/ambient/browser.ts"],
   ["/tests/ambient/browser-controller", "tests/ambient/browser-controller.ts"],
+  ["/tests/ambient/browser-pause", "tests/ambient/browser-pause.ts"],
   ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
   ["/tests/ambient/carrier-mix.browser", "tests/ambient/carrier-mix.browser.ts"],
   ["/tests/ambient/carrier-qualification.browser", "tests/ambient/carrier-qualification.browser.ts"],

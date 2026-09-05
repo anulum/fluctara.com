@@ -96,7 +96,7 @@ it("recovers after an actual underrun using current frames and rejects cancelled
   expect(host.states.every((state) => state.pendingRequests <= 2)).toBe(true);
 });
 
-it("releases real pending HTTP responses across 100 suspend/resume/stop cycles", async () => {
+it("retains pending HTTP through pause and releases it on stop across 100 cycles", async () => {
   host = await controllerHost();
   for (let cycle = 0; cycle < 100; cycle++) {
     const base = server.requests.length;
@@ -105,10 +105,12 @@ it("releases real pending HTTP responses across 100 suspend/resume/stop cycles",
     host.context.state = "suspended";
     host.context.dispatchEvent(new Event("statechange"));
     expect(host.states.at(-1)?.state).toBe("interrupted");
-    await vi.waitFor(() => expect(server.requests.slice(base).every(({ response }) => response.destroyed)).toBe(true), { interval: 1 });
+    expect(server.requests.slice(base).every(({ response }) => !response.destroyed)).toBe(true);
+    const resetCount = host.messages.filter((message) => message.type === "reset").length;
     host.context.state = "running";
     host.context.dispatchEvent(new Event("statechange"));
-    await vi.waitFor(() => expect(server.requests.length).toBe(base + 4), { interval: 1 });
+    expect(server.requests.length).toBe(base + 2);
+    expect(host.messages.filter((message) => message.type === "reset")).toHaveLength(resetCount);
     host.controller.stop();
     await vi.waitFor(() => expect(server.requests.slice(base).every(({ response }) => response.destroyed)).toBe(true), { interval: 1 });
     expect(host.states.at(-1)).toMatchObject({ state: "stopped", reservedBytes: 0 });

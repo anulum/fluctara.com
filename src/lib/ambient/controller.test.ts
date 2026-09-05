@@ -178,3 +178,77 @@ it("reports an actionable bed error after non-Error transport retries are exhaus
   expect(vi.getTimerCount()).toBe(0);
   h.controller.dispose();
 });
+
+it("preserves buffered PCM and its cursor across a stopped audio clock", async () => {
+  const paused = setup();
+  const continuous = setup();
+  const fetch = vi.fn((_url, init: RequestInit) => Promise.resolve(correlatedResponse(init)));
+  vi.stubGlobal("fetch", fetch);
+  for (const h of [paused, continuous]) {
+    h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+    await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("playing"));
+    h.host.render(768);
+    h.context.currentTime = 768 / 44100;
+  }
+  const messageCount = paused.messages.length;
+  const reservedBytes = paused.states.at(-1)!.reservedBytes;
+  paused.context.state = "suspended";
+  paused.context.dispatchEvent(new Event("statechange"));
+  expect(paused.states.at(-1)).toMatchObject({ state: "interrupted", reservedBytes });
+  paused.context.state = "running";
+  paused.context.dispatchEvent(new Event("statechange"));
+  expect(paused.states.at(-1)?.state).toBe("playing");
+  expect(paused.messages).toHaveLength(messageCount);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(paused.host.render(512)).toEqual(continuous.host.render(512));
+  paused.controller.dispose();
+  continuous.controller.dispose();
+});
+
+it("accepts bounded pending PCM while paused without aborting its identity", async () => {
+  const h = setup();
+  let deliver: (() => void) | undefined;
+  let signal: AbortSignal | null | undefined;
+  vi.stubGlobal("fetch", vi.fn((_url, init: RequestInit) => new Promise<Response>((resolve) => {
+    signal = init.signal;
+    deliver = () => resolve(correlatedResponse(init));
+  })));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  h.context.state = "suspended";
+  h.context.dispatchEvent(new Event("statechange"));
+  expect(signal?.aborted).toBe(false);
+  deliver!();
+  await vi.waitFor(() => expect(h.messages.some((message) => message.type === "chunk")).toBe(true));
+  expect(h.messages.some((message) => message.type === "arm")).toBe(false);
+  h.context.state = "running";
+  h.context.dispatchEvent(new Event("statechange"));
+  expect(h.messages.filter((message) => message.type === "reset")).toHaveLength(1);
+  expect(h.states.at(-1)?.state).toBe("playing");
+  expect(h.host.render(1024).some((sample) => sample !== 0)).toBe(true);
+  h.controller.dispose();
+});
+
+it.each([false, true])("does not revive interrupted data when subsequently suspended: %s", async (suspendAfter) => {
+  const h = setup();
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal("fetch", vi.fn((_url, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    const signal = init.signal!;
+    signals.push(signal);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  })));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  h.context.state = "suspended";
+  h.context.dispatchEvent(new Event("statechange"));
+  h.context.state = "interrupted";
+  h.context.dispatchEvent(new Event("statechange"));
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
+  if (suspendAfter) {
+    h.context.state = "suspended";
+    h.context.dispatchEvent(new Event("statechange"));
+  }
+  h.context.state = "running";
+  h.context.dispatchEvent(new Event("statechange"));
+  await vi.waitFor(() => expect(signals.some((signal) => !signal.aborted)).toBe(true));
+  expect(h.messages.filter((message) => message.type === "reset")).toHaveLength(2);
+  h.controller.dispose();
+});
