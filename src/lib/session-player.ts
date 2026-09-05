@@ -64,6 +64,8 @@ export const SEEK_RECEIPT_VERSION = "fluctara.seek-receipt.v1" as const;
 /** Injectable seams; every field defaults to the real browser implementation. */
 export interface SessionPlayerDeps {
   contextFactory?: () => AudioContext;
+  /** Optional post-route sink in the same context; omitted uses physical output. */
+  outputNode?: AudioNode;
   /** @deprecated Session playback is procedural; retained for caller compatibility. */
   render?: (body: SceneBody, quality: RenderQuality) => Promise<Blob>;
   /** @deprecated Session playback no longer decodes finite tonal buffers. */
@@ -206,6 +208,7 @@ export function createSessionPlayer(
 ): SessionPlayer {
   const intervalMs = deps.intervalMs ?? DEFAULT_TICK_MS;
   const makeContext = deps.contextFactory ?? defaultContextFactory;
+  const outputNode = deps.outputNode;
   const makeNoiseSource = deps.noiseSource ?? createNoiseStreamSource;
   const prepareNoise = deps.prepareNoise ?? prepareNoiseStream;
   const makeTonalSource = deps.tonalSource ?? createTonalStreamSource;
@@ -636,7 +639,7 @@ export function createSessionPlayer(
     applyRouteGraph(nextRoute, route, applyAtS, 0);
     nextMaster.connect(nextRoute.splitter);
     nextRoute.merger.connect(nextAnalyser);
-    nextAnalyser.connect(context!.destination);
+    nextAnalyser.connect(outputNode ?? context!.destination);
   }
 
   function stop(): void {
@@ -665,6 +668,9 @@ export function createSessionPlayer(
     context = context && context.state !== "closed" ? context : makeContext();
     phaseCycles = [];
     try {
+      if (outputNode && outputNode.context !== context) {
+        throw new Error("session output must belong to the player audio context");
+      }
       if (context.state === "suspended") await context.resume();
       await prepareAssets();
       if (token !== generation) return;

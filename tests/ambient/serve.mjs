@@ -19,6 +19,9 @@ const modules = new Map([
   ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
   ["/tests/ambient/carrier-mix.browser", "tests/ambient/carrier-mix.browser.ts"],
   ["/tests/ambient/carrier-qualification.browser", "tests/ambient/carrier-qualification.browser.ts"],
+  ["/tests/ambient/session-plan.browser", "tests/ambient/session-plan.browser.ts"],
+  ["/tests/ambient/session-plan-acceptance.browser", "tests/ambient/session-plan-acceptance.browser.ts"],
+  ...["session-player", "session-timeline", "noise-stream", "crossfade"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
@@ -42,6 +45,9 @@ const server = createServer(async (request, response) => {
   } else if (request.url === "/native-status") {
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify(native.requests));
+  } else if (request.url === "/plan-capture-worklet.js") {
+    response.setHeader("Content-Type", "text/javascript");
+    response.end(readFileSync("tests/ambient/plan-capture-worklet.js"));
   } else if (request.url === "/capture-worklet.js") {
     response.setHeader("Content-Type", "text/javascript");
     response.end(readFileSync("tests/ambient/capture-worklet.js"));
