@@ -12,6 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { ListeningAllowance } from "@/components/ListeningAllowance";
+import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
 import { bandForBeat } from "@/lib/bands";
 import { getBuiltInPlan, PLAN_CATALOGUE, type Scene } from "@/lib/session-plans";
 import {
@@ -45,6 +47,7 @@ function sceneTag(scene: Scene): string {
 
 export default function PlansPage() {
   const { user, hydrated } = useAuth();
+  const listening = useMemo(() => new ListeningClient(user?.id), [user?.id]);
   const router = useRouter();
   const [planId, setPlanId] = useState(PLAN_CATALOGUE[0].id);
   const [running, setRunning] = useState(false);
@@ -54,6 +57,10 @@ export default function PlansPage() {
   const [balance, setBalance] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const playerRef = useRef<SessionPlayer | null>(null);
+  const generationRef = useRef(0);
+  const startingRef = useRef(false);
+  const intentRef = useRef<string | null>(null);
+  const leaseRef = useRef<ListeningLease | null>(null);
 
   const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
   const totalMs = plan ? totalPlanDurationMs(plan) : 0;
@@ -63,11 +70,17 @@ export default function PlansPage() {
   }, [hydrated, user, router]);
 
   const teardown = useCallback(() => {
+    generationRef.current += 1;
+    startingRef.current = false;
+    intentRef.current = null;
+    const lease = leaseRef.current;
+    leaseRef.current = null;
+    if (lease) void lease.cancel().catch(() => undefined);
     playerRef.current?.dispose();
     playerRef.current = null;
   }, []);
 
-  useEffect(() => () => teardown(), [teardown]);
+  useEffect(() => () => teardown(), [teardown, listening]);
 
   const stop = useCallback(() => {
     teardown();
@@ -77,13 +90,23 @@ export default function PlansPage() {
   }, [teardown]);
 
   const start = useCallback(async () => {
-    if (!plan) return;
+    if (!plan || startingRef.current || playerRef.current) return;
     setError(null);
-    teardown();
+    startingRef.current = true;
+    setRunning(true);
+    const generation = generationRef.current;
+    intentRef.current ??= crypto.randomUUID();
     try {
+      const lease = await listening.local(intentRef.current, plan.id, totalMs / 1000);
+      if (generation !== generationRef.current) {
+        void lease.cancel().catch(() => undefined);
+        return;
+      }
+      leaseRef.current = lease;
       const player = createSessionPlayer(plan, {
         onPosition: setPosition,
         onEnded: () => {
+          teardown();
           setRunning(false);
           setPaused(false);
           setPosition(null);
@@ -92,13 +115,19 @@ export default function PlansPage() {
       player.setVolume(volume);
       player.setPan(balance);
       playerRef.current = player;
-      setRunning(true);
       await player.start();
+      if (generation !== generationRef.current) return;
+      void lease.started().catch(() => undefined);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start the session");
-      stop();
+      if (generation === generationRef.current) {
+        setError(e instanceof Error ? e.message : "Could not start the session");
+        if (leaseRef.current) stop();
+        else setRunning(false); // Retain the intent after an uncertain network response.
+      }
+    } finally {
+      if (generation === generationRef.current) startingRef.current = false;
     }
-  }, [plan, volume, balance, teardown, stop]);
+  }, [plan, totalMs, listening, volume, balance, teardown, stop]);
 
   const onVolume = useCallback((v: number) => {
     setVolume(v);
@@ -170,6 +199,7 @@ export default function PlansPage() {
 
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Session plans</h2>
+        <ListeningAllowance key={user.id} client={listening} />
         <p className="mt-1 text-sm text-muted">
           Pre-baked arrangements of scenes — warmup, peak band, taper — stitched
           together with constant-power crossfades so the frequency never jumps.

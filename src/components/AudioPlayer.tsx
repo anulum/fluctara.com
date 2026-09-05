@@ -20,8 +20,16 @@ function crossOriginMode(src: string): "anonymous" | undefined {
   return /^https?:\/\//.test(src) ? "anonymous" : undefined;
 }
 
+/** Activated source and its account-bound start/cancellation transitions. */
+export interface PreparedAudio {
+  src: string;
+  started: () => Promise<void>;
+  cancel: () => Promise<void>;
+}
+
 interface AudioPlayerProps {
   src: string | null;
+  prepareSource?: (intent: string) => Promise<PreparedAudio>;
   autoPlay?: boolean;
   onPlay?: () => void;
   onPause?: () => void;
@@ -33,6 +41,7 @@ interface AudioPlayerProps {
 function AudioPlayerForSource({
   src,
   autoPlay = false,
+  prepareSource,
   onPlay,
   onPause,
   onStop,
@@ -41,6 +50,13 @@ function AudioPlayerForSource({
 }: AudioPlayerProps & { src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<AudioGraph | null>(null);
+  const preparedRef = useRef<PreparedAudio | null>(null);
+  const intentRef = useRef<string | null>(null);
+  const generationRef = useRef(0);
+  const pendingRef = useRef(false);
+  const confirmedRef = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -65,13 +81,56 @@ function AudioPlayerForSource({
 
   const play = async () => {
     const audio = audioRef.current;
-    if (!audio) return;
-    const graph = ensureGraph();
-    if (graph) await graph.resume();
-    else audio.volume = volume;
-    // A new source while playing aborts the pending play() with a benign
-    // AbortError; autoplay policy can reject too. Neither should surface.
-    await audio.play().catch(() => undefined);
+    if (!audio || pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    setError(null);
+    const generation = generationRef.current;
+    try {
+      const graph = ensureGraph();
+      if (graph) await graph.resume();
+      else audio.volume = volume;
+      if (generation !== generationRef.current) return;
+      if (prepareSource && !preparedRef.current) {
+        intentRef.current ??= crypto.randomUUID();
+        const prepared = await prepareSource(intentRef.current);
+        if (generation !== generationRef.current) {
+          void prepared.cancel().catch(() => undefined);
+          return;
+        }
+        preparedRef.current = prepared;
+        audio.src = prepared.src;
+      }
+      await audio.play();
+      if (generation !== generationRef.current) return;
+      if (!confirmedRef.current && preparedRef.current) {
+        confirmedRef.current = true;
+        // Playback is already running; acknowledgement failure must not stop it.
+        void preparedRef.current.started().catch(() => undefined);
+      }
+    } catch (failure) {
+      if (generation === generationRef.current) {
+        if (preparedRef.current && !confirmedRef.current) releaseSource();
+        setError(failure instanceof Error ? failure.message : "Could not start audio");
+        setPlaybackStatus("Playback could not start. Try Play again.");
+      }
+    } finally {
+      if (generation === generationRef.current) {
+        pendingRef.current = false;
+        setPending(false);
+      }
+    }
+  };
+  const releaseSource = () => {
+    generationRef.current += 1;
+    pendingRef.current = false;
+    setPending(false);
+    const prepared = preparedRef.current;
+    preparedRef.current = null;
+    intentRef.current = null;
+    confirmedRef.current = false;
+    if (prepared) void prepared.cancel().catch(() => undefined);
+    if (prepareSource) audioRef.current?.removeAttribute("src");
   };
   const pause = () => {
     audioRef.current?.pause();
@@ -83,6 +142,8 @@ function AudioPlayerForSource({
       audio.pause();
       audio.currentTime = 0;
     }
+    releaseSource();
+    setPlaying(false);
     setCurrentTime(0);
     setPlaybackStatus("Playback stopped");
     onStop?.();
@@ -103,18 +164,27 @@ function AudioPlayerForSource({
   };
 
   useEffect(() => {
-    if (autoPlay) void play();
+    let active = true;
+    queueMicrotask(() => {
+      if (active && autoPlay) void play();
+    });
+    return () => { active = false; };
     // Autoplay must fire on a new source only, not when transport state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
-  useEffect(() => () => graphRef.current?.dispose(), []);
+  useEffect(() => () => {
+    generationRef.current += 1;
+    const prepared = preparedRef.current;
+    if (prepared) void prepared.cancel().catch(() => undefined);
+    graphRef.current?.dispose();
+  }, []);
 
   return (
     <div className="rounded-xl border border-border bg-surface p-4">
       <audio
         ref={audioRef}
-        src={src}
+        src={prepareSource ? undefined : src}
         crossOrigin={crossOriginMode(src)}
         onPlay={() => {
           setPlaying(true);
@@ -126,6 +196,7 @@ function AudioPlayerForSource({
           onPause?.();
         }}
         onEnded={() => {
+          releaseSource();
           setPlaying(false);
           setPlaybackStatus("Playback complete");
           onEnded?.();
@@ -138,6 +209,8 @@ function AudioPlayerForSource({
         }}
       />
 
+      {error && <p role="alert" className="mb-3 text-sm text-red-400">{error}</p>}
+
       <p className="sr-only" aria-live="polite" role="status">
         {playbackStatus}
       </p>
@@ -147,6 +220,7 @@ function AudioPlayerForSource({
         <button
           onClick={() => (playing ? pause() : void play())}
           aria-label={playing ? "Pause" : "Play"}
+          disabled={pending}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white"
         >
           {playing ? "⏸" : "▶"}

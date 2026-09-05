@@ -9,7 +9,9 @@
 // audio is the engine's full multi-phase render scaled to the chosen length.
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ListeningClient } from "@/lib/listening-client";
+import { ListeningAllowance } from "@/components/ListeningAllowance";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -288,6 +290,7 @@ export function activePhaseIndex(
 
 export default function SessionPage() {
   const { user, hydrated } = useAuth();
+  const listening = useMemo(() => new ListeningClient(user?.id), [user?.id]);
   const router = useRouter();
   const [protocols, setProtocols] = useState<Protocol[]>([]);
   const [loadingProtocols, setLoadingProtocols] = useState(true);
@@ -829,6 +832,7 @@ export default function SessionPage() {
       <AppHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <ListeningAllowance key={user.id} client={listening} />
         <section aria-labelledby="cockpit-title">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -1007,8 +1011,9 @@ export default function SessionPage() {
               {compiledSrc ? (
                 <div className="mt-4">
                   <AudioPlayer
-                    key={compiledSrc}
+                    key={`${user.id}:${compiledSrc}`}
                     src={compiledSrc}
+                    prepareSource={(intent) => listening.stream(intent, compiledSrc)}
                     onPlay={recordLocalPlay}
                     onStop={recordLocalStop}
                     onEnded={() => setDeliveryStatus("Playback complete locally.")}
@@ -1287,8 +1292,9 @@ export default function SessionPage() {
             {src && (
               <div className="mt-4">
                 <AudioPlayer
-                  key={src}
+                  key={`${user.id}:${src}`}
                   src={src}
+                  prepareSource={(intent) => listening.stream(intent, src)}
                   autoPlay
                   onTimeUpdate={setElapsed}
                   onEnded={() => setElapsed(totalSeconds)}

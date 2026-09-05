@@ -69,6 +69,17 @@ function position(sceneIndex: number, totalElapsedMs: number): PlanPosition {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    const path = String(_url);
+    if (path.endsWith("/admissions") && init?.method === "POST") {
+      return Response.json({ admission_id: "plan-admission" });
+    }
+    return Response.json({
+      policy: { tier: "FREE", max_duration_s: 1200, sessions_per_week: 3,
+        offline_allowed: false, valid_until: null },
+      usage: { used: 0, limit: 3, remaining: 3, resets_at: "2026-09-07T00:00:00Z" },
+    });
+  }));
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
@@ -83,7 +94,7 @@ beforeEach(() => {
   playerMock.deps = null;
   playerMock.created = 0;
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("PlansPage", () => {
   it("redirects to /login when there is no user", () => {

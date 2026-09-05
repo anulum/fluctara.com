@@ -5,7 +5,8 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the shared audio player
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -187,4 +188,64 @@ describe("AudioPlayer", () => {
     fireEvent.ended(audio);
     expect(onEnded).toHaveBeenCalled();
   });
+});
+
+
+it("deduplicates pending Play and cancels late admission after Stop", async () => {
+  const lease = { src:"blob:admitted", started:vi.fn().mockResolvedValue(undefined), cancel:vi.fn().mockResolvedValue(undefined) };
+  let resolve!: (value: typeof lease) => void;
+  const prepare = vi.fn(() => new Promise<typeof lease>(r => {resolve=r;}));
+  render(<AudioPlayer src="/prepared" prepareSource={prepare} />);
+  fireEvent.click(screen.getByLabelText("Play"));
+  fireEvent.click(screen.getByLabelText("Play"));
+  await waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByLabelText("Stop"));
+  await act(async () => { resolve(lease); });
+  expect(lease.cancel).toHaveBeenCalledOnce();
+  expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  expect(lease.started).not.toHaveBeenCalled();
+});
+
+it("reuses the intent after an uncertain admission response", async () => {
+  const lease = { src:"blob:admitted", started:vi.fn().mockResolvedValue(undefined), cancel:vi.fn().mockResolvedValue(undefined) };
+  const prepare = vi.fn().mockRejectedValueOnce(new Error("network")).mockResolvedValue(lease);
+  render(<AudioPlayer src="/prepared" prepareSource={prepare} />);
+  fireEvent.click(screen.getByLabelText("Play"));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByLabelText("Play"));
+  await waitFor(() => expect(lease.started).toHaveBeenCalledOnce());
+  expect(prepare.mock.calls[0][0]).toBe(prepare.mock.calls[1][0]);
+  fireEvent.play(audioEl());
+  fireEvent.click(screen.getByLabelText("Pause"));
+  fireEvent.pause(audioEl());
+  fireEvent.click(screen.getByLabelText("Play"));
+  await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2));
+  expect(prepare).toHaveBeenCalledTimes(2);
+  expect(lease.started).toHaveBeenCalledOnce();
+});
+
+it("refunds failed media startup and releases stale sources on unmount", async () => {
+  const lease = { src:"blob:admitted", started:vi.fn().mockResolvedValue(undefined), cancel:vi.fn().mockResolvedValue(undefined) };
+  const prepare = vi.fn().mockResolvedValue(lease);
+  vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new Error("audio refused"));
+  const view = render(<AudioPlayer src="/prepared" prepareSource={prepare} />);
+  fireEvent.click(screen.getByLabelText("Play"));
+  await screen.findByRole("alert");
+  expect(lease.cancel).toHaveBeenCalledOnce();
+  expect(lease.started).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Play"));
+  await waitFor(() => expect(lease.started).toHaveBeenCalledOnce());
+  expect(prepare.mock.calls[0][0]).not.toBe(prepare.mock.calls[1][0]);
+  view.unmount();
+  expect(lease.cancel).toHaveBeenCalledTimes(2);
+});
+
+
+it("autoplays once through Strict Mode effect replay", async () => {
+  const lease = { src:"blob:admitted", started:vi.fn().mockResolvedValue(undefined), cancel:vi.fn().mockResolvedValue(undefined) };
+  const prepare = vi.fn().mockResolvedValue(lease);
+  render(<StrictMode><AudioPlayer src="/prepared" prepareSource={prepare} autoPlay /></StrictMode>);
+  await waitFor(() => expect(lease.started).toHaveBeenCalledOnce());
+  expect(prepare).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("Play")).not.toBeDisabled();
 });
