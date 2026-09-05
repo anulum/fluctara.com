@@ -43,6 +43,13 @@ Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for e
 
 ## Deployment
 
+`pnpm build` exports the app, compacts whitespace in the three audio worklets,
+then finalises the service-worker manifest from the resulting bytes. Worklet
+source files and their licence notices are retained; identifier mangling and
+syntax optimisation are disabled. `pnpm web:gate:self-test` includes exact PCM
+and message parity checks between original and packaged processors. The web
+budget includes these worklets; packaging does not exclude them from the gate.
+
 `app.fluctara.com` is a static export served from Hetzner. **Always deploy with
 the script** — it builds with the production API base and refuses to ship a
 build that is missing any route the backend links to from email (verify-email,

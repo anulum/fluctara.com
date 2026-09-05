@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Export packaging and original-versus-shipped worklet parity
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createContext, runInContext } from "node:vm";
+import { finalizeServiceWorker } from "./finalize-service-worker.mjs";
+import { minifyAudioWorklets } from "./minify-audio-worklets.mjs";
+
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const script = join(project, "scripts/minify-audio-worklets.mjs");
+const names = ["ambient-worklet.js", "noise-worklet.js", "tonal-worklet.js"];
+const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
+
+function fixture(t) {
+  const directory = mkdtempSync(join(tmpdir(), "fluctara-worklet-export-"));
+  const root = join(directory, "out");
+  mkdirSync(root);
+  for (const name of names) cpSync(join(project, "public", name), join(root, name));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return { root, directory };
+}
+
+test("compacts actual worklets deterministically, retaining notices and source files", async (t) => {
+  const { root } = fixture(t);
+  const metrics = await minifyAudioWorklets(root);
+  assert.equal(metrics.length, 3);
+  let saved = 0;
+  for (const { name, beforeBytes, afterBytes } of metrics) {
+    const source = originals.get(name);
+    const output = readFileSync(join(root, name), "utf8");
+    assert.equal(readFileSync(join(project, "public", name), "utf8"), source);
+    assert.equal(beforeBytes, Buffer.byteLength(source));
+    assert.equal(afterBytes, Buffer.byteLength(output));
+    assert.equal(output.split("\n").slice(0, 7).join("\n"), source.split("\n").slice(0, 7).join("\n"));
+    assert.ok(afterBytes < beforeBytes);
+    saved += beforeBytes - afterBytes;
+  }
+  assert.ok(saved > 694, `Expected to remove the measured 694-byte excess, saved ${saved}`);
+  const first = names.map((name) => readFileSync(join(root, name), "utf8"));
+  await minifyAudioWorklets(root);
+  assert.deepEqual(names.map((name) => readFileSync(join(root, name), "utf8")), first);
+  t.diagnostic(JSON.stringify({ metrics, savedBytes: saved }));
+});
+
+test("service-worker content identity includes the final compacted bytes", async (t) => {
+  const { root } = fixture(t);
+  const template = join(project, "public/sw.js");
+  cpSync(template, join(root, "sw.js"));
+  const before = finalizeServiceWorker(root);
+  await minifyAudioWorklets(root);
+  cpSync(template, join(root, "sw.js"));
+  const after = finalizeServiceWorker(root);
+  assert.notEqual(after.buildId, before.buildId);
+  assert.equal(after.assets, 3);
+  const manifest = readFileSync(join(root, "sw.js"), "utf8");
+  for (const name of names) assert.ok(manifest.includes(`"/${name}"`));
+  const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
+  assert.equal(commands.postbuild, "node scripts/minify-audio-worklets.mjs && node scripts/finalize-service-worker.mjs");
+  assert.ok(commands["web:gate:self-test"].includes("scripts/minify-audio-worklets.node-test.mjs"));
+});
+
+for (const [label, invalidate, expected] of [
+  ["missing file", (path) => unlinkSync(path), /ENOENT/],
+  ["symlink", (path) => { unlinkSync(path); symlinkSync(join(project, "public/tonal-worklet.js"), path); }, /regular file/],
+  ["missing notice", (path) => writeFileSync(path, "registerProcessor('missing', class {});"), /notice/],
+  ["wrong licence", (path) => writeFileSync(path, originals.get("tonal-worklet.js").replace("AGPL-3.0-or-later", "unknown")), /notice/],
+  ["incomplete notice", (path) => writeFileSync(path, originals.get("tonal-worklet.js").replace("// Commercial license available", "")), /notice/],
+  ["malformed syntax", (path) => writeFileSync(path, `${originals.get("tonal-worklet.js")}\nfunction {`), /Transform failed/],
+]) {
+  test(`refuses ${label} before modifying any preceding worklet`, async (t) => {
+    const { root } = fixture(t);
+    invalidate(join(root, "tonal-worklet.js"));
+    await assert.rejects(minifyAudioWorklets(root), expected);
+    for (const name of names.slice(0, 2)) assert.equal(readFileSync(join(root, name), "utf8"), originals.get(name));
+  });
+}
+
+test("real CLI handles explicit and default export paths; import performs no write", (t) => {
+  for (const explicit of [true, false]) {
+    const { root, directory } = fixture(t);
+    const args = explicit ? [script, root] : [script];
+    const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
+    assert.equal(result.length, 3);
+    assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
+  }
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
+  assert.equal(output, "");
+});
+
+function host(source, rate, options) {
+  let Constructor;
+  let registration;
+  const reports = [];
+  const context = createContext({
+    Float32Array, currentFrame: 0, sampleRate: rate,
+    AudioWorkletProcessor: class { port = { postMessage: (message) => reports.push(structuredClone(message)) }; },
+    registerProcessor: (name, type) => { registration = name; Constructor = type; },
+  });
+  runInContext(source, context);
+  const instance = new Constructor({ processorOptions: options });
+  return {
+    registration, reports,
+    send(data) { instance.port.onmessage({ data: structuredClone(data) }); },
+    render(frames) {
+      const output = [new Float32Array(frames), new Float32Array(frames)];
+      const running = [];
+      for (let offset = 0; offset < frames; offset += 128) {
+        const block = output.map(() => new Float32Array(Math.min(128, frames - offset)));
+        running.push(instance.process([], [block]));
+        for (let channel = 0; channel < 2; channel++) output[channel].set(block[channel], offset);
+        context.currentFrame += block[0].length;
+      }
+      return { output, running };
+    },
+  };
+}
+
+test("shipped and original processors produce identical PCM, messages and stop behaviour", async (t) => {
+  const { root } = fixture(t);
+  await minifyAudioWorklets(root);
+  const packets = JSON.parse(readFileSync(join(project, "tests/ambient/native-packets.json"), "utf8"));
+  let cases = 0;
+  for (const rate of [44100, 48000]) {
+    const scenarios = [];
+    for (const kind of ["binaural", "isochronic"]) {
+      for (const pulseHz of [0.1, 1.6, 100]) scenarios.push({ name: "tonal-worklet.js", options: {
+        config: { kind, leftHz: 237.25, rightHz: 237.25 + pulseHz, pulseHz, amplitude: 0.31, dutyCycle: 0.63, edgeSamples: 240 },
+        initialPhase: { leftRad: 2.3, rightRad: 0.4, pulseRad: 1.7 }, startFrame: 128,
+      } });
+    }
+    for (const color of ["white", "pink", "brown", "blue", "violet"]) {
+      scenarios.push({ name: "noise-worklet.js", options: { color, amplitude: 0.27, seed: 12345 } });
+    }
+    for (const packet of packets.filter(({ request }) => request.sample_rate_hz === rate)) {
+      const bytes = Buffer.from(packet.packet, "base64");
+      const offset = 4 + bytes.readUInt32LE(0);
+      const pcm = new Float32Array(packet.request.frame_count);
+      for (let frame = 0; frame < pcm.length; frame++) pcm[frame] = bytes.readFloatLE(offset + frame * 4);
+      scenarios.push({ name: "ambient-worklet.js", options: {}, pcm, start: packet.request.start_frame });
+    }
+    for (const { name, options, pcm, start } of scenarios) {
+      const pair = [host(originals.get(name), rate, options), host(readFileSync(join(root, name), "utf8"), rate, options)];
+      assert.equal(pair[0].registration, pair[1].registration);
+      for (const processor of pair) {
+        if (pcm) {
+          processor.send({ type: "reset", generation: 1, startFrame: start, endFrame: start + pcm.length });
+          processor.send({ type: "chunk", generation: 1, startFrame: start, pcm });
+          processor.send({ type: "arm", generation: 1, contextFrame: 128, contentFrame: start });
+        } else processor.send({ type: "arm", startFrame: 128 });
+      }
+      const capture = pair.map((processor) => processor.render(1024));
+      assert.deepEqual(capture[0], capture[1]);
+      assert.ok(capture[0].output.some((channel) => channel.some((sample) => sample !== 0)));
+      for (const processor of pair) processor.send({ type: "stop" });
+      assert.deepEqual(pair[0].render(4096), pair[1].render(4096));
+      assert.deepEqual(pair[0].reports, pair[1].reports);
+      cases++;
+    }
+  }
+  assert.equal(cases, 36);
+});
