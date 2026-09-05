@@ -986,6 +986,8 @@ export interface MembershipTier {
   level: number;
   monthly: number;
   yearly: number;
+  /** ISO 4217 currency for both major-unit prices; absent on older servers. */
+  currency?: string;
   limits: {
     sessions_per_week: number;
     max_duration_min: number;

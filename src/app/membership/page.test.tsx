@@ -45,6 +45,7 @@ function tier(name: string, level: number, monthly: number, yearly: number): Mem
     level,
     monthly,
     yearly,
+    currency: "chf",
     limits: {
       sessions_per_week: monthly > 0 ? 999 : 3,
       max_duration_min: 20 + level * 40,
@@ -98,6 +99,29 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MembershipPage", () => {
+  it("formats the currency returned by the catalogue", async () => {
+    apiMock.membershipTiers.mockResolvedValue({
+      tiers: TIERS.tiers.map((t) => ({ ...t, currency: "eur" })),
+    });
+    render(<MembershipPage />);
+    expect(await screen.findByText("EUR 9.99/mo")).toBeInTheDocument();
+    expect(screen.queryByText("CHF 9.99/mo")).not.toBeInTheDocument();
+  });
+
+  it.each([undefined, "", "CHF-invalid"])(
+    "blocks an upgrade when the catalogue currency is %s",
+    async (currency) => {
+      apiMock.membershipTiers.mockResolvedValue({
+        tiers: TIERS.tiers.map((t) => ({ ...t, currency })),
+      });
+      render(<MembershipPage />);
+      expect(await screen.findAllByText("Price unavailable")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+      expect(apiMock.createCheckout).not.toHaveBeenCalled();
+    },
+  );
+
   it("redirects to /login when there is no user", () => {
     authState.user = null;
     render(<MembershipPage />);

@@ -29,7 +29,8 @@ function price(tier: MembershipTier, interval: "monthly" | "yearly"): string {
   const amount = interval === "monthly" ? tier.monthly : tier.yearly;
   // A zero price on a higher tier (enterprise) means bespoke pricing, not free.
   if (amount === 0) return tier.level === 0 ? "Free" : "Custom";
-  return `CHF ${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
+  if (!tier.currency || !/^[a-z]{3}$/i.test(tier.currency)) return "Price unavailable";
+  return `${tier.currency.toUpperCase()} ${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
 }
 
 export default function MembershipPage() {
@@ -200,7 +201,7 @@ export default function MembershipPage() {
                   paid && (
                     <button
                       onClick={() => void upgrade(t.tier)}
-                      disabled={busy === t.tier}
+                      disabled={busy === t.tier || price(t, interval) === "Price unavailable"}
                       className="mt-4 w-full rounded-full bg-gradient-to-r from-accent to-accent-2 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                     >
                       {busy === t.tier ? "Starting…" : `Upgrade to ${t.tier}`}
