@@ -17,6 +17,7 @@ const modules = new Map([
   ["/tests/ambient/browser-controller", "tests/ambient/browser-controller.ts"],
   ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
   ["/tests/ambient/carrier-mix.browser", "tests/ambient/carrier-mix.browser.ts"],
+  ["/tests/ambient/carrier-qualification.browser", "tests/ambient/carrier-qualification.browser.ts"],
   ...["tonal-stream", "tonal-phase", "scene-render", "generators"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
