@@ -989,10 +989,12 @@ export interface MembershipTier {
   /** ISO 4217 currency for both major-unit prices; absent on older servers. */
   currency?: string;
   limits: {
-    sessions_per_week: number;
+    /** Null means no commercial cap; missing data is not unlimited. */
+    sessions_per_week: number | null;
     max_duration_min: number;
-    device_integrations: number;
-    history_days: number;
+    device_integrations: number | null;
+    /** Visible history window, not a data-retention or deletion policy. */
+    history_days: number | null;
     expert_mode: boolean;
   };
 }

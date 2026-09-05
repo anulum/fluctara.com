@@ -21,8 +21,11 @@ import {
   type Subscription,
 } from "@/lib/api";
 
-function limit(n: number): string {
-  return n >= 999 ? "Unlimited" : String(n);
+function limit(n: number | null): string {
+  if (n === null) return "Unlimited";
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0
+    ? String(n)
+    : "Unavailable";
 }
 
 function price(tier: MembershipTier, interval: "monthly" | "yearly"): string {
@@ -190,7 +193,11 @@ export default function MembershipPage() {
                   <li>{limit(t.limits.sessions_per_week)} sessions/week</li>
                   <li>{t.limits.max_duration_min} min max</li>
                   <li>{limit(t.limits.device_integrations)} devices</li>
-                  <li>{limit(t.limits.history_days)} days history</li>
+                  <li>
+                    {t.limits.history_days === null
+                      ? "Unlimited history"
+                      : `${limit(t.limits.history_days)} days history`}
+                  </li>
                   <li>{t.limits.expert_mode ? "Expert mode" : "Guided only"}</li>
                 </ul>
                 {isCurrent ? (

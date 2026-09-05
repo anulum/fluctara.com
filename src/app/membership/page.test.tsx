@@ -47,11 +47,11 @@ function tier(name: string, level: number, monthly: number, yearly: number): Mem
     yearly,
     currency: "chf",
     limits: {
-      sessions_per_week: monthly > 0 ? 999 : 3,
-      max_duration_min: 20 + level * 40,
-      device_integrations: level * 3,
-      history_days: monthly > 0 ? 90 : 7,
-      expert_mode: monthly > 0,
+      sessions_per_week: [3, null, null, 999][level],
+      max_duration_min: [20, 60, 120, 999][level],
+      device_integrations: [0, 3, null, 999][level],
+      history_days: [7, 90, null, 9999][level],
+      expert_mode: level > 0,
     },
   };
 }
@@ -99,6 +99,58 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MembershipPage", () => {
+  it("distinguishes unlimited allowances from high finite caps", async () => {
+    apiMock.membershipTiers.mockResolvedValue({
+      tiers: [{
+        ...TIERS.tiers[2],
+        limits: {
+          sessions_per_week: null,
+          max_duration_min: 120,
+          device_integrations: 999,
+          history_days: 9999,
+          expert_mode: true,
+        },
+      }],
+    });
+    render(<MembershipPage />);
+    expect(await screen.findByText("Unlimited sessions/week")).toBeInTheDocument();
+    expect(screen.getByText("999 devices")).toBeInTheDocument();
+    expect(screen.getByText("9999 days history")).toBeInTheDocument();
+  });
+
+  it("renders explicitly unlimited devices and history", async () => {
+    apiMock.membershipTiers.mockResolvedValue({
+      tiers: [{
+        ...TIERS.tiers[2],
+        limits: {
+          sessions_per_week: null,
+          max_duration_min: 120,
+          device_integrations: null,
+          history_days: null,
+          expert_mode: true,
+        },
+      }],
+    });
+    render(<MembershipPage />);
+    expect(await screen.findByText("Unlimited devices")).toBeInTheDocument();
+    expect(screen.getByText("Unlimited history")).toBeInTheDocument();
+  });
+
+  it.each([undefined, -1, 1.5, "999", Number.NaN, Number.POSITIVE_INFINITY])(
+    "does not treat invalid allowance %s as unlimited",
+    async (allowance) => {
+      apiMock.membershipTiers.mockResolvedValue({
+        tiers: [{
+          ...TIERS.tiers[1],
+          limits: { ...TIERS.tiers[1].limits, sessions_per_week: allowance },
+        }],
+      });
+      render(<MembershipPage />);
+      expect(await screen.findByText("Unavailable sessions/week")).toBeInTheDocument();
+      expect(screen.queryByText("Unlimited sessions/week")).not.toBeInTheDocument();
+    },
+  );
+
   it("formats the currency returned by the catalogue", async () => {
     apiMock.membershipTiers.mockResolvedValue({
       tiers: TIERS.tiers.map((t) => ({ ...t, currency: "eur" })),
