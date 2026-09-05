@@ -19,10 +19,10 @@ const modules = new Map([
   ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
   ["/tests/ambient/carrier-mix.browser", "tests/ambient/carrier-mix.browser.ts"],
   ["/tests/ambient/carrier-qualification.browser", "tests/ambient/carrier-qualification.browser.ts"],
-  ...["tonal-stream", "tonal-phase", "scene-render", "generators"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
+  ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
-  ...["api", "packet", "contracts", "stream", "controller", "queue"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
+  ...["api", "packet", "contracts", "stream", "controller", "queue", "source"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
   ["/src/lib/api", "src/lib/api.ts"], ["/src/lib/config", "src/lib/config.ts"],
 ]);
 const server = createServer(async (request, response) => {

@@ -6,22 +6,44 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Actual browser carrier input for native interval qualification
 import type { BinauralScene, IsochronicScene } from "../../src/lib/session-plans";
+import { validateScene } from "../../src/lib/session-plans";
+import type { OscillatorPhase } from "../../src/lib/tonal-phase";
 import { createTonalStreamSource } from "../../src/lib/tonal-stream";
 
-/** Capture two seconds before output routing; no physical audio or native tone substitution. */
-export async function captureQualificationCarrier(rate: 44100 | 48000, mode: "binaural" | "isochronic") {
-  const frames = 2 * rate;
-  const context = new OfflineAudioContext(2, frames, rate);
+/** Capture before routing; an explicit cycle frequency selects bounded v2 measurement. */
+export async function captureQualificationCarrier(rate: 44100 | 48000, mode: "binaural" | "isochronic", cycleHz?: number) {
+  const frequency = cycleHz ?? 10;
+  if ((rate !== 44100 && rate !== 48000) || (mode !== "binaural" && mode !== "isochronic") ||
+      !Number.isFinite(frequency) || frequency < 0.1 || frequency > 100) throw new Error("Invalid carrier capture parameters");
   const body: BinauralScene | IsochronicScene = mode === "binaural"
-    ? { type: "binaural", carrierHz: 400, beatHz: 10, amplitude: 0.2 }
-    : { type: "isochronic", carrierHz: 400, pulseHz: 10, amplitude: 0.2, dutyCycle: 0.37 };
-  const source = await createTonalStreamSource(context, body, { leftRad: 0.7, rightRad: 1.1, pulseRad: 0.3 });
-  source.connect(context.destination);
-  if (!source.start) throw new Error("Tonal source must support frame-anchored start");
-  source.start(0);
-  const rendered = await context.startRendering();
-  source.stop();
-  source.disconnect();
+    ? { type: "binaural", carrierHz: 400, beatHz: frequency, amplitude: 0.2 }
+    : { type: "isochronic", carrierHz: 400, pulseHz: frequency, amplitude: 0.2, dutyCycle: 0.37 };
+  const capture = await captureQualificationScene(rate, body, { leftRad: 0.7, rightRad: 1.1, pulseRad: 0.3 });
+  if (cycleHz === undefined) capture.request.schema_version = "fluctara.ambient-qualification-request.v1";
+  return capture;
+}
+
+/** Measure a stationary custom scene, not a routed plan or a runtime permission. */
+export async function captureQualificationScene(rate: 44100 | 48000, inputBody: BinauralScene | IsochronicScene, inputPhase: OscillatorPhase) {
+  const body = { ...inputBody };
+  const phase = { ...inputPhase };
+  if ((rate !== 44100 && rate !== 48000) || (body.type !== "binaural" && body.type !== "isochronic") ||
+      ![phase.leftRad, phase.rightRad, phase.pulseRad].every(Number.isFinite)) throw new Error("Invalid scene capture parameters");
+  validateScene({ id: "measurement", label: "Carrier measurement", durationMs: 1, transitionInMs: 0, transitionCurve: "linear", body });
+  const frequency = body.type === "binaural" ? body.beatHz : body.pulseHz;
+  const frames = Math.ceil(Math.max(2, 4 / frequency) * rate);
+  const context = new OfflineAudioContext(2, frames, rate);
+  const source = await createTonalStreamSource(context, body, phase);
+  let rendered: AudioBuffer;
+  try {
+    source.connect(context.destination);
+    if (!source.start) throw new Error("Tonal source must support frame-anchored start");
+    source.start(0);
+    rendered = await context.startRendering();
+  } finally {
+    source.stop();
+    source.disconnect();
+  }
   const pcm = new ArrayBuffer(frames * 2 * 4);
   const bytes = new DataView(pcm);
   for (let channel = 0; channel < 2; channel++) {
@@ -33,14 +55,15 @@ export async function captureQualificationCarrier(rate: 44100 | 48000, mode: "bi
   const carrierHash = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
   return {
     pcm,
+    metadata: { body, phase, sampleRateHz: rate, frameCount: frames, carrierPcmSha256: carrierHash },
     request: {
-      schema_version: "fluctara.ambient-qualification-request.v1",
+      schema_version: "fluctara.ambient-qualification-request.v2",
       source_id: "procedural-gentle-rain", source_version: "1.0.0",
       sample_rate_hz: rate, start_frame: 12345, frame_count: frames,
-      request_id: `browser-${mode}-${rate}`, playback_epoch: 0, selection_revision: 0,
-      carrier_pcm_sha256: carrierHash, carrier_kind: mode, carrier_hz: 400,
-      secondary_carrier_hz: mode === "binaural" ? 410 : null,
-      modulation_hz: mode === "isochronic" ? 10 : null, bed_gain_db: -36,
+      request_id: `browser-${body.type}-${rate}`, playback_epoch: 0, selection_revision: 0,
+      carrier_pcm_sha256: carrierHash, carrier_kind: body.type, carrier_hz: body.carrierHz,
+      secondary_carrier_hz: body.type === "binaural" ? body.carrierHz + frequency : null,
+      modulation_hz: body.type === "isochronic" ? frequency : null, bed_gain_db: -36,
     },
   };
 }
