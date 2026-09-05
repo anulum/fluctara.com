@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the membership / billing screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MembershipTier } from "@/lib/api";
@@ -248,6 +248,8 @@ describe("MembershipPage", () => {
       expect(await screen.findByText("Live polar billing")).toBeInTheDocument();
       expect(window.location.href).toBe("https://buy.polar.sh/checkout");
       expect(apiMock.completeCheckout).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
     } finally {
       Object.defineProperty(window, "location", { value: original, writable: true });
     }
@@ -309,4 +311,83 @@ describe("MembershipPage", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
     expect(await screen.findByText("Could not cancel")).toBeInTheDocument();
   });
+});
+
+
+describe("membership operation admission", () => {
+  it("shows unavailable membership and retries without inventing Free", async () => {
+    apiMock.billingSubscription.mockRejectedValueOnce(new Error("Membership verification unavailable"));
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Membership verification unavailable");
+    expect(screen.getByText("Membership unavailable")).toBeInTheDocument();
+    expect(screen.getAllByText("Current plan")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+    apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(apiMock.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("blocks all competing purchases and interval changes until checkout fails", async () => {
+    let reject!: (reason: Error) => void;
+    apiMock.createCheckout.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+    const pro = screen.getByRole("button", { name: "Upgrade to pro" });
+    expect(pro).toBeDisabled();
+    expect(screen.getByRole("button", { name: "yearly" })).toBeDisabled();
+    await user.click(pro);
+    expect(apiMock.createCheckout).toHaveBeenCalledTimes(1);
+    await act(async () => reject(new Error("Try again")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+    expect(pro).toBeEnabled();
+    await user.click(pro);
+    expect(apiMock.createCheckout).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks an upgrade while cancellation waits", async () => {
+    apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+    let resolve!: () => void;
+    apiMock.cancelSubscription.mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+    const user = userEvent.setup();
+    render(<MembershipPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+    expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+    await act(async () => resolve());
+    expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeEnabled();
+  });
+});
+
+
+it("drops the previous account's membership when the signed-in account changes", async () => {
+  apiMock.billingSubscription.mockResolvedValueOnce(ACTIVE);
+  const { rerender } = render(<MembershipPage />);
+  expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeEnabled();
+  let resolve!: (value: { tier: string; status: string }) => void;
+  apiMock.billingSubscription.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  authState.user = { id: "2", email: "second@fluctara.test", display_name: "Second" };
+  rerender(<MembershipPage />);
+  expect(screen.getByText("Checking membership…")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+  await act(async () => resolve({ tier: "FREE", status: "none" }));
+  expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeEnabled();
+});
+
+
+it("does not continue a delayed checkout after the account signs out", async () => {
+  let resolve!: (value: { session_id: string; url: string }) => void;
+  apiMock.createCheckout.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  const user = userEvent.setup();
+  const { rerender } = render(<MembershipPage />);
+  await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+  authState.user = null;
+  rerender(<MembershipPage />);
+  await act(async () => resolve({ session_id: "old-account", url: "/billing/success?demo=true" }));
+  expect(apiMock.completeCheckout).not.toHaveBeenCalled();
+  expect(router.replace).toHaveBeenCalledWith("/login");
 });

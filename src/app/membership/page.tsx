@@ -9,7 +9,7 @@
 // past invoices. This is the revenue surface the session limits depend on.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -40,26 +40,42 @@ export default function MembershipPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
 
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+  return <MembershipContent key={user.id} />;
+}
+
+function MembershipContent() {
   const [tiers, setTiers] = useState<MembershipTier[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [live, setLive] = useState(false);
   const [provider, setProvider] = useState("demo");
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
+  const operationRef = useRef(false);
+  const activeRef = useRef(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
-  const refresh = useCallback(() => {
-    return Promise.all([api.billingSubscription(), api.billingInvoices()])
-      .then(([s, inv]) => {
-        setSubscription(s);
-        setInvoices(inv.invoices);
-      })
-      .catch(() => {});
+  const refresh = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const [s, inv] = await Promise.all([api.billingSubscription(), api.billingInvoices()]);
+      setSubscription(s);
+      setInvoices(inv.invoices);
+      setStatus("ready");
+    } catch (failure) {
+      setStatus("error");
+      throw failure;
+    }
   }, []);
 
   const load = useCallback(() => {
@@ -70,56 +86,66 @@ export default function MembershipPage() {
         setProvider(m.provider ?? m.mode);
         return refresh();
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load plans"));
+      .catch((e) => {
+        setStatus("error");
+        setError(e instanceof Error ? e.message : "Could not load membership");
+      });
   }, [refresh]);
 
   useEffect(() => {
-    if (user) load();
-  }, [user, load]);
+    activeRef.current = true;
+    load();
+    return () => { activeRef.current = false; };
+  }, [load]);
 
-  const currentTier = (subscription?.tier ?? "FREE").toLowerCase();
-  const isActive = subscription?.status === "active";
+  const currentTier = status === "ready" ? subscription?.tier.toLowerCase() : null;
+  const isActive = status === "ready" && subscription?.status === "active";
   const isGrantedAccess = subscription?.source === "granted_access";
 
   const upgrade = useCallback(
     async (tierName: string) => {
+      if (operationRef.current || status !== "ready") return;
+      operationRef.current = true;
+      let redirecting = false;
       setError(null);
       setBusy(tierName);
       try {
         const session = await api.createCheckout(tierName.toUpperCase(), interval);
+        if (!activeRef.current) return;
         if (live) {
           window.location.href = streamSrc(session.url);
+          redirecting = true;
           return;
         }
         await api.completeCheckout(session.session_id);
-        await refresh();
+        if (activeRef.current) await refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not start checkout");
       } finally {
-        setBusy(null);
+        if (!redirecting) {
+          operationRef.current = false;
+          setBusy(null);
+        }
       }
     },
-    [interval, live, refresh],
+    [interval, live, refresh, status],
   );
 
   const cancel = useCallback(async () => {
+    if (operationRef.current || status !== "ready") return;
+    operationRef.current = true;
     setError(null);
     setBusy("cancel");
     try {
       await api.cancelSubscription();
-      await refresh();
+      if (activeRef.current) await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not cancel");
     } finally {
+      operationRef.current = false;
       setBusy(null);
     }
-  }, [refresh]);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
+  }, [refresh, status]);
 
   return (
     <div className="flex-1">
@@ -136,8 +162,8 @@ export default function MembershipPage() {
           <div>
             <p className="text-sm text-muted">Current plan</p>
             <p className="font-mono text-lg uppercase">
-              {currentTier}
-              {isGrantedAccess
+              {currentTier ?? (status === "loading" ? "Checking membership…" : "Membership unavailable")}
+              {status === "ready" && isGrantedAccess
                 ? " · granted access"
                 : isActive && subscription?.current_period_end
                 ? ` · renews ${subscription.current_period_end.slice(0, 10)}`
@@ -147,7 +173,7 @@ export default function MembershipPage() {
           {isActive && !isGrantedAccess && (
             <button
               onClick={() => void cancel()}
-              disabled={busy === "cancel"}
+              disabled={busy !== null}
               className="rounded-full border border-border px-4 py-1.5 text-sm text-muted hover:text-foreground disabled:opacity-50"
             >
               {busy === "cancel" ? "Cancelling…" : "Cancel subscription"}
@@ -156,9 +182,19 @@ export default function MembershipPage() {
         </div>
 
         {error && (
-          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
             {error}
           </p>
+        )}
+
+        {status === "error" && (
+          <button
+            onClick={() => { setError(null); setStatus("loading"); load(); }}
+            disabled={busy !== null}
+            className="mt-3 rounded-full border border-border px-4 py-2 text-sm"
+          >
+            Retry
+          </button>
         )}
 
         <div className="mt-6 inline-flex rounded-full border border-border p-1 text-sm">
@@ -167,6 +203,7 @@ export default function MembershipPage() {
               key={iv}
               onClick={() => setInterval(iv)}
               aria-pressed={interval === iv}
+              disabled={busy !== null}
               className={`rounded-full px-4 py-1 capitalize transition-colors ${
                 interval === iv ? "bg-accent text-white" : "text-muted hover:text-foreground"
               }`}
@@ -208,7 +245,7 @@ export default function MembershipPage() {
                   paid && (
                     <button
                       onClick={() => void upgrade(t.tier)}
-                      disabled={busy === t.tier || price(t, interval) === "Price unavailable"}
+                      disabled={status !== "ready" || busy !== null || price(t, interval) === "Price unavailable"}
                       className="mt-4 w-full rounded-full bg-gradient-to-r from-accent to-accent-2 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                     >
                       {busy === t.tier ? "Starting…" : `Upgrade to ${t.tier}`}
