@@ -9,27 +9,11 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { nativeDelivery } from "./native-http.mjs";
+import { HARNESS_MODULES } from "./harness-modules.mjs";
 
 const fixtures = JSON.parse(readFileSync("tests/ambient/native-packets.json", "utf8"));
 const native = nativeDelivery(fixtures[0].source);
-const modules = new Map([
-  ["/tests/ambient/browser", "tests/ambient/browser.ts"],
-  ["/tests/ambient/browser-controller", "tests/ambient/browser-controller.ts"],
-  ["/tests/ambient/browser-pause", "tests/ambient/browser-pause.ts"],
-  ["/tests/ambient/session-output.browser", "tests/ambient/session-output.browser.ts"],
-  ["/tests/ambient/carrier-mix.browser", "tests/ambient/carrier-mix.browser.ts"],
-  ["/tests/ambient/carrier-qualification.browser", "tests/ambient/carrier-qualification.browser.ts"],
-  ["/tests/ambient/session-plan.browser", "tests/ambient/session-plan.browser.ts"],
-  ["/tests/ambient/session-plan-acceptance.browser", "tests/ambient/session-plan-acceptance.browser.ts"],
-  ["/tests/ambient/session-stems.browser", "tests/ambient/session-stems.browser.ts"],
-  ["/tests/ambient/stem-sum", "tests/ambient/stem-sum.ts"],
-  ...["session-player", "session-timeline", "noise-stream", "crossfade"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
-  ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
-  ["/src/lib/session-output", "src/lib/session-output.ts"],
-  ["/src/lib/channel-route", "src/lib/channel-route.ts"],
-  ...["api", "packet", "contracts", "stream", "controller", "queue", "source", "plan-window"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
-  ["/src/lib/api", "src/lib/api.ts"], ["/src/lib/config", "src/lib/config.ts"],
-]);
+const modules = HARNESS_MODULES;
 const server = createServer(async (request, response) => {
   response.setHeader("Cache-Control", "no-store");
   if (request.url === "/") {
