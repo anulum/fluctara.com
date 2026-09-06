@@ -28,7 +28,8 @@ import {
   type PhaseCursor,
 } from "../tonal-phase";
 import { sceneOffsets, totalPlanDurationMs } from "../session-timeline";
-import type { SessionPlan } from "../session-plans";
+import type { NoiseScene, SessionPlan } from "../session-plans";
+import type { CrossfadeCurve } from "../crossfade";
 import type { ChannelRouteReceipt } from "../channel-route";
 
 /** Schema identifier of the window this module emits. */
@@ -99,6 +100,36 @@ interface SceneOccurrence {
   };
 }
 
+/** One scene body, keyed as the backend contract's discriminated union reads it. */
+type PlanWindowBody =
+  | { type: "binaural"; carrier_hz: number; beat_hz: number; amplitude: number }
+  | {
+      type: "isochronic";
+      carrier_hz: number;
+      pulse_hz: number;
+      amplitude: number;
+      duty_cycle: number;
+    }
+  | { type: "solfeggio"; frequency_hz: number; amplitude: number }
+  | { type: "noise"; color: NoiseScene["color"]; amplitude: number };
+
+/**
+ * One scene of the plan this window was produced from.
+ *
+ * `transition_curve` is deliberately `CrossfadeCurve` and not a second literal
+ * union written out here: this field is a straight copy of `scene.transitionCurve`,
+ * so restating its members would only create a copy able to drift from the
+ * original. The backend contract carried such a copy and it did drift — it named
+ * a curve nothing can schedule and dropped two a scene may be authored with.
+ */
+interface PlanWindowScene {
+  scene_id: string;
+  duration_ms: number;
+  transition_in_ms: number;
+  transition_curve: CrossfadeCurve;
+  body: PlanWindowBody;
+}
+
 /** The window document, keyed as the backend contract reads it. */
 export interface AmbientPlanWindow {
   schema_version: typeof PLAN_WINDOW_VERSION;
@@ -109,7 +140,7 @@ export interface AmbientPlanWindow {
   frame_count: number;
   master_volume: number;
   worklet_identity: string;
-  scenes: unknown[];
+  scenes: PlanWindowScene[];
   occurrences: SceneOccurrence[];
   route: {
     mode: ChannelRouteReceipt["route"]["mode"];
@@ -309,7 +340,7 @@ export function derivePlanWindow(input: PlanWindowInput): AmbientPlanWindow {
 }
 
 /** Re-key one scene body into the contract's snake-case discriminated union. */
-function planWindowBody(body: SessionPlan["scenes"][number]["body"]): unknown {
+function planWindowBody(body: SessionPlan["scenes"][number]["body"]): PlanWindowBody {
   switch (body.type) {
     case "binaural":
       return {
