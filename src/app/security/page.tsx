@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, type MFAEnroll } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
+import { PasskeyControls } from "@/components/PasskeyControls";
 
 type Stage = "idle" | "enrolling" | "recovery";
 
@@ -134,8 +135,8 @@ export default function SecurityPage() {
       <main className="mx-auto max-w-xl px-6 py-8">
         <h2 className="text-xl font-semibold">Security</h2>
         <p className="mt-1 text-sm text-muted">
-          Two-factor authentication adds a one-time code from an authenticator app
-          on top of your password.
+          A passkey replaces your password with your device&apos;s own unlock.
+          Two-factor authentication adds a one-time code on top of a password.
         </p>
 
         {error && (
@@ -233,6 +234,8 @@ export default function SecurityPage() {
             </div>
           )}
         </section>
+
+        <PasskeyControls />
 
         <section className="mt-4 rounded-xl border border-border bg-surface p-5">
           <h3 className="text-sm font-semibold">Account sessions</h3>

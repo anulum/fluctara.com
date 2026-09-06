@@ -14,7 +14,15 @@ const apiMock = vi.hoisted(() => ({
   register: vi.fn(),
   logout: vi.fn(),
   logoutAll: vi.fn(),
+  passkeyAuthenticationOptions: vi.fn(),
+  passkeyAuthenticationVerify: vi.fn(),
 }));
+const webauthn = vi.hoisted(() => ({ assertPasskey: vi.fn() }));
+
+vi.mock("./webauthn", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./webauthn")>();
+  return { ...actual, assertPasskey: webauthn.assertPasskey };
+});
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
@@ -32,6 +40,9 @@ beforeEach(() => {
   apiMock.register.mockReset();
   apiMock.logout.mockReset().mockResolvedValue({ status: "logged_out" });
   apiMock.logoutAll.mockReset().mockResolvedValue({ status: "logged_out_all" });
+  apiMock.passkeyAuthenticationOptions.mockReset();
+  apiMock.passkeyAuthenticationVerify.mockReset();
+  webauthn.assertPasskey.mockReset();
 });
 
 async function loadUseAuth() {
@@ -105,5 +116,78 @@ describe("useAuth", () => {
     const { result } = renderHook(() => useAuth());
     await waitFor(() => expect(result.current.user?.id).toBe("1"));
     expect(result.current.hydrated).toBe(true);
+  });
+});
+
+describe("signing in with a passkey", () => {
+  it("runs the ceremony and adopts the session it returns", async () => {
+    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
+      ceremony_token: "token-1", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockResolvedValue({ id: "cred" });
+    apiMock.passkeyAuthenticationVerify.mockResolvedValue({ user: USER });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await act(async () => {
+      await result.current.signInWithPasskey("a@b.c");
+    });
+    expect(apiMock.passkeyAuthenticationOptions).toHaveBeenCalledWith("a@b.c");
+    expect(webauthn.assertPasskey).toHaveBeenCalledWith({ challenge: "Y2g" });
+    // The token that opened the ceremony is the token that closes it.
+    expect(apiMock.passkeyAuthenticationVerify).toHaveBeenCalledWith("token-1", { id: "cred" });
+    await waitFor(() => expect(result.current.user).toEqual(USER));
+  });
+
+  it("needs no second factor, because user verification already was one", async () => {
+    // The server issues the session as fully authenticated, so there is no
+    // `mfaRequired` to hand back and no code for the caller to collect.
+    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
+      ceremony_token: "t", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockResolvedValue({ id: "cred" });
+    apiMock.passkeyAuthenticationVerify.mockResolvedValue({ user: USER });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    const outcome = await act(async () => result.current.signInWithPasskey());
+    expect(outcome).toBeUndefined();
+    await waitFor(() => expect(result.current.user).toEqual(USER));
+  });
+
+  it("omits the hint when no email was given", async () => {
+    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
+      ceremony_token: "t", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockResolvedValue({ id: "cred" });
+    apiMock.passkeyAuthenticationVerify.mockResolvedValue({ user: USER });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await act(async () => {
+      await result.current.signInWithPasskey();
+    });
+    expect(apiMock.passkeyAuthenticationOptions).toHaveBeenCalledWith(undefined);
+  });
+
+  it("leaves the caller signed out when the authenticator refuses", async () => {
+    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
+      ceremony_token: "t", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockRejectedValue(new Error("cancelled"));
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await expect(result.current.signInWithPasskey()).rejects.toThrow("cancelled");
+    expect(apiMock.passkeyAuthenticationVerify).not.toHaveBeenCalled();
+    expect(result.current.user).toBeNull();
+  });
+
+  it("leaves the caller signed out when the server rejects the assertion", async () => {
+    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
+      ceremony_token: "t", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockResolvedValue({ id: "cred" });
+    apiMock.passkeyAuthenticationVerify.mockRejectedValue(new Error("Invalid passkey authentication"));
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await expect(result.current.signInWithPasskey()).rejects.toThrow("Invalid passkey");
+    expect(result.current.user).toBeNull();
   });
 });

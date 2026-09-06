@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   API_REQUEST_TIMEOUT_MS,
   api,
+  csrfToken,
   hasHRV,
   isMfaRequired,
   readCookie,
@@ -1227,5 +1228,100 @@ describe("streamSrc", () => {
 
   it("keeps provider checkout URLs absolute", () => {
     expect(streamSrc("https://buy.polar.sh/checkout")).toBe("https://buy.polar.sh/checkout");
+  });
+});
+
+describe("api passkeys", () => {
+  it("lists the account's passkeys", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ passkeys: [] }) });
+    expect((await api.passkeys()).passkeys).toEqual([]);
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/passkeys"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("sends the password proof only in the options request", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ ceremony_token: "t", options: { challenge: "Y2g" } }),
+    });
+    const ceremony = await api.passkeyRegistrationOptions("correct-horse");
+    expect(ceremony.ceremony_token).toBe("t");
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/auth/passkeys/registration/options");
+    expect(JSON.parse(String(init.body))).toEqual({ password: "correct-horse" });
+  });
+
+  it("returns the attestation with the token that authorised it", async () => {
+    const fn = mockFetch({
+      status: 201,
+      json: async () => ({ registered: true, credential_id: "Y3JlZA" }),
+    });
+    const result = await api.passkeyRegistrationVerify("token-1", { id: "cred" }, "Phone");
+    expect(result.registered).toBe(true);
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/auth/passkeys/registration/verify");
+    expect(JSON.parse(String(init.body))).toEqual({
+      ceremony_token: "token-1", credential: { id: "cred" }, label: "Phone",
+    });
+  });
+
+  it("sends an empty body when no account hint was given", async () => {
+    // The hint is optional and the server answers identically either way; an
+    // absent hint must not become the string "undefined" on the wire.
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ ceremony_token: "t", options: { challenge: "Y2g" } }),
+    });
+    await api.passkeyAuthenticationOptions();
+    expect(JSON.parse(String((fn.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({});
+  });
+
+  it("carries the account hint when one was given", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ ceremony_token: "t", options: { challenge: "Y2g" } }),
+    });
+    await api.passkeyAuthenticationOptions("a@b.c");
+    expect(JSON.parse(String((fn.mock.calls[0] as [string, RequestInit])[1].body)))
+      .toEqual({ email: "a@b.c" });
+  });
+
+  it("exchanges an assertion for the ordinary session", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ token: "t", csrf: "c", user: { id: "1", email: "a@b.c", display_name: "A" } }),
+    });
+    const res = await api.passkeyAuthenticationVerify("token-1", { id: "cred" });
+    expect(res.user.id).toBe("1");
+    expect(fn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/passkeys/authentication/verify"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("adopts the CSRF token from a passwordless session, as a password login does", async () => {
+    // The token arrives in the response body and is stored by the shared request
+    // path. A passkey sign-in that bypassed it would leave every later
+    // state-changing call without the header the server requires.
+    mockFetch({
+      status: 200,
+      json: async () => ({
+        token: "t", csrf: "csrf-from-passkey",
+        user: { id: "1", email: "a@b.c", display_name: "A" },
+      }),
+    });
+    await api.passkeyAuthenticationVerify("token-1", { id: "cred" });
+    expect(csrfToken()).toBe("csrf-from-passkey");
+  });
+
+  it("escapes a credential identifier into the path", async () => {
+    // Identifiers are base64url and contain no reserved characters, but the path
+    // is built by interpolation and must not become injectable if that changes.
+    const fn = mockFetch({ status: 200, json: async () => ({ deleted: true }) });
+    await api.passkeyDelete("a/b?c");
+    expect((fn.mock.calls[0] as [string, RequestInit])[0])
+      .toContain("/api/v1/auth/passkeys/a%2Fb%3Fc");
   });
 });

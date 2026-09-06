@@ -7,10 +7,11 @@
 // Fluctara — Login / register screen
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { passkeysSupported } from "@/lib/webauthn";
 import styles from "./login.module.css";
 
 function LoginWaveformBackground() {
@@ -79,7 +80,7 @@ function LoginWaveformBackground() {
 }
 
 export default function LoginPage() {
-  const { login, register, verifyMfa } = useAuth();
+  const { login, register, verifyMfa, signInWithPasskey } = useAuth();
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register" | "mfa">("login");
   const [email, setEmail] = useState("");
@@ -117,6 +118,31 @@ export default function LoginPage() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // A platform fact with a different answer on the server; read the way the auth
+  // context reads its own, so no cascading render and no hydration mismatch.
+  const passkeysAvailable = useSyncExternalStore(
+    () => () => {},
+    passkeysSupported,
+    () => false,
+  );
+
+  const signInWithAPasskey = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      // The email is a hint only. Sent empty, the browser offers whichever
+      // passkey it holds for this site, and the server's answer is the same
+      // either way — so a stranger learns nothing about who has an account.
+      await signInWithPasskey(email.trim() === "" ? undefined : email.trim());
+      router.replace("/session");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey sign-in failed");
     } finally {
       setBusy(false);
     }
@@ -290,6 +316,23 @@ export default function LoginPage() {
                       ? "Create account"
                       : "Verify"}
               </button>
+
+              {mode === "login" && passkeysAvailable && (
+                <>
+                  <p className="text-center text-xs uppercase tracking-wide text-muted">or</p>
+                  <button
+                    type="button"
+                    onClick={() => void signInWithAPasskey()}
+                    disabled={busy}
+                    className="w-full rounded-lg border border-border px-4 py-3 font-medium transition-colors hover:border-accent disabled:opacity-50"
+                  >
+                    {busy ? "Please wait…" : "Sign in with a passkey"}
+                  </button>
+                  <p className="text-center text-xs text-muted">
+                    Uses your device&apos;s unlock. No password, and no code to type.
+                  </p>
+                </>
+              )}
 
               {mode === "mfa" ? (
                 <p className="text-center text-sm text-muted">

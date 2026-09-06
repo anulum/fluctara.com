@@ -20,6 +20,11 @@ const apiMock = vi.hoisted(() => ({
   mfaEnroll: vi.fn(),
   mfaEnable: vi.fn(),
   mfaDisable: vi.fn(),
+  // The page also renders the passkey section, which reads its own list.
+  passkeys: vi.fn(),
+  passkeyRegistrationOptions: vi.fn(),
+  passkeyRegistrationVerify: vi.fn(),
+  passkeyDelete: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -43,6 +48,9 @@ beforeEach(() => {
   Object.values(apiMock).forEach((f) => {
     f.mockReset();
   });
+  // The passkey section is part of this page now; its own behaviour is covered
+  // in PasskeyControls.test.tsx, and here it only needs a list to render from.
+  apiMock.passkeys.mockResolvedValue({ passkeys: [] });
 });
 afterEach(() => cleanup());
 
@@ -107,5 +115,14 @@ describe("SecurityPage", () => {
     await waitFor(() =>
       expect(screen.getByText("Rust engine not available")).toBeInTheDocument(),
     );
+  });
+});
+
+describe("the passkey section", () => {
+  it("is on the page, so the account has one place for its credentials", async () => {
+    apiMock.mfaStatus.mockResolvedValue({ enabled: false });
+    render(<SecurityPage />);
+    expect(await screen.findByRole("heading", { name: "Passkeys" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Two-factor/ })).toBeInTheDocument();
   });
 });

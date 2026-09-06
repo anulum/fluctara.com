@@ -7,6 +7,9 @@
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { API_BASE } from "./config";
+import type {
+  AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
+} from "./webauthn";
 
 // Auth is carried by httpOnly cookies set by the backend (not readable by JS, so
 // XSS cannot steal the session). The only auth value JS touches is the readable
@@ -60,6 +63,23 @@ export interface AuthResponse {
   csrf: string;
   user: User;
 }
+/** One registered passkey, as the account portal lists it. */
+export interface PasskeySummary {
+  credential_id: string;
+  label: string;
+  device_type: string;
+  backed_up: boolean;
+  transports: string[];
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/** A server-issued ceremony: its one-shot token and the browser's options. */
+export interface PasskeyCeremony<TOptions> {
+  ceremony_token: string;
+  options: TOptions;
+}
+
 export interface RegistrationResponse {
   verification_required: true;
   user: User;
@@ -1900,6 +1920,60 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ code }),
     }),
+
+  /** List the caller's passkeys. No public-key material is returned. */
+  passkeys: () => request<{ passkeys: PasskeySummary[] }>("/api/v1/auth/passkeys", {}, true),
+
+  /**
+   * Begin registering a passkey. The password is a fresh proof of possession,
+   * required by the server before a new account credential may be added; it is
+   * sent once, for this ceremony, and never stored by the client.
+   */
+  passkeyRegistrationOptions: (password: string) =>
+    request<PasskeyCeremony<RegistrationOptionsJson>>(
+      "/api/v1/auth/passkeys/registration/options",
+      { method: "POST", body: JSON.stringify({ password }) },
+      true,
+    ),
+
+  /** Hand the authenticator's attestation back with the token that authorised it. */
+  passkeyRegistrationVerify: (
+    ceremony_token: string,
+    credential: CredentialJson,
+    label: string,
+  ) =>
+    request<{ registered: boolean; credential_id: string }>(
+      "/api/v1/auth/passkeys/registration/verify",
+      { method: "POST", body: JSON.stringify({ ceremony_token, credential, label }) },
+      true,
+    ),
+
+  /**
+   * Begin a passwordless sign-in.
+   *
+   * The email is a hint only. The server answers identically whether or not an
+   * account exists, so a caller learns nothing about who is registered from it.
+   */
+  passkeyAuthenticationOptions: (email?: string) =>
+    request<PasskeyCeremony<AuthenticationOptionsJson>>(
+      "/api/v1/auth/passkeys/authentication/options",
+      { method: "POST", body: JSON.stringify(email ? { email } : {}) },
+    ),
+
+  /** Hand the assertion back; a valid one issues the ordinary session. */
+  passkeyAuthenticationVerify: (ceremony_token: string, credential: CredentialJson) =>
+    request<AuthResponse>("/api/v1/auth/passkeys/authentication/verify", {
+      method: "POST",
+      body: JSON.stringify({ ceremony_token, credential }),
+    }),
+
+  /** Remove one of the caller's own passkeys. */
+  passkeyDelete: (credentialId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/v1/auth/passkeys/${encodeURIComponent(credentialId)}`,
+      { method: "DELETE" },
+      true,
+    ),
 
   /** Turn TOTP off (requires a current code). */
   mfaDisable: (code: string) =>

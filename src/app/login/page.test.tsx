@@ -14,7 +14,14 @@ const authApi = vi.hoisted(() => ({
   login: vi.fn(),
   register: vi.fn(),
   verifyMfa: vi.fn(),
+  signInWithPasskey: vi.fn(),
 }));
+const webauthn = vi.hoisted(() => ({ passkeysSupported: vi.fn(() => true) }));
+
+vi.mock("@/lib/webauthn", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/webauthn")>();
+  return { ...actual, passkeysSupported: webauthn.passkeysSupported };
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
@@ -23,6 +30,7 @@ vi.mock("@/lib/auth", () => ({
     login: authApi.login,
     register: authApi.register,
     verifyMfa: authApi.verifyMfa,
+    signInWithPasskey: authApi.signInWithPasskey,
     logout: vi.fn(),
   }),
 }));
@@ -34,6 +42,8 @@ beforeEach(() => {
   authApi.login.mockReset();
   authApi.register.mockReset();
   authApi.verifyMfa.mockReset();
+  authApi.signInWithPasskey.mockReset();
+  webauthn.passkeysSupported.mockReturnValue(true);
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
@@ -176,5 +186,69 @@ describe("LoginPage", () => {
     await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
+  });
+});
+
+describe("signing in with a passkey", () => {
+  it("offers the control where the browser supports it", async () => {
+    render(<LoginPage />);
+    expect(await screen.findByRole("button", { name: "Sign in with a passkey" }))
+      .toBeInTheDocument();
+  });
+
+  it("offers nothing where the browser does not", () => {
+    webauthn.passkeysSupported.mockReturnValue(false);
+    render(<LoginPage />);
+    expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
+  });
+
+  it("passes the typed email as a hint and continues to the session", async () => {
+    const user = userEvent.setup();
+    authApi.signInWithPasskey.mockResolvedValue(undefined);
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    await user.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    expect(authApi.signInWithPasskey).toHaveBeenCalledWith("a@b.c");
+    expect(router.replace).toHaveBeenCalledWith("/session");
+  });
+
+  it("sends no hint when the field is empty", async () => {
+    // A discoverable-credential ceremony. The server answers identically either
+    // way, so nothing here tells a stranger who has an account.
+    const user = userEvent.setup();
+    authApi.signInWithPasskey.mockResolvedValue(undefined);
+    render(<LoginPage />);
+    await user.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    expect(authApi.signInWithPasskey).toHaveBeenCalledWith(undefined);
+  });
+
+  it("stays on the page and reports a refusal", async () => {
+    const user = userEvent.setup();
+    authApi.signInWithPasskey.mockRejectedValue(new Error("Passkey sign-in was cancelled or refused."));
+    render(<LoginPage />);
+    await user.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByText("Passkey sign-in was cancelled or refused.")).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("reports something thrown that is not an error", async () => {
+    const user = userEvent.setup();
+    authApi.signInWithPasskey.mockRejectedValue("nope");
+    render(<LoginPage />);
+    await user.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByText("Passkey sign-in failed")).toBeInTheDocument();
+  });
+});
+
+describe("rendering on the server", () => {
+  it("offers no passkey control in markup the browser has not touched", async () => {
+    // The server has no WebAuthn API. Its snapshot must say so whatever the
+    // client would answer, or hydration finds two different trees — and this is
+    // the only place that snapshot runs.
+    webauthn.passkeysSupported.mockReturnValue(true);
+    const { renderToString } = await import("react-dom/server");
+    const markup = renderToString(<LoginPage />);
+    expect(markup).toContain("Sign in");
+    expect(markup).not.toContain("Sign in with a passkey");
   });
 });

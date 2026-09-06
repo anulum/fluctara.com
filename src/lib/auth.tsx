@@ -11,6 +11,7 @@
 
 import { useSyncExternalStore } from "react";
 import { api, isMfaRequired, type User } from "./api";
+import { assertPasskey } from "./webauthn";
 
 // A non-secret cache of the user object for instant first paint; the actual
 // session lives in the httpOnly cookie and is confirmed by /me on load.
@@ -107,6 +108,15 @@ export interface AuthApi {
   ) => Promise<{ verificationRequired: boolean }>;
   /** Complete a second-factor login with a TOTP or recovery code. */
   verifyMfa: (code: string) => Promise<void>;
+  /**
+   * Sign in with a passkey, with no password and no second-factor step.
+   *
+   * The authenticator's user verification is the second factor, and the server
+   * issues the session as fully authenticated, so there is no `mfaRequired` here
+   * to hand back. The email is a hint the server may use to narrow the ceremony;
+   * omitting it runs a discoverable-credential sign-in.
+   */
+  signInWithPasskey: (email?: string) => Promise<void>;
   logout: () => void;
   /** Revoke all refresh sessions for this account, then clear the local UI. */
   logoutAll: () => Promise<void>;
@@ -126,6 +136,12 @@ export function useAuth(): AuthApi {
     },
     verifyMfa: async (code) => {
       const res = await api.mfaVerify(code);
+      setUser(res.user);
+    },
+    signInWithPasskey: async (email) => {
+      const ceremony = await api.passkeyAuthenticationOptions(email);
+      const credential = await assertPasskey(ceremony.options);
+      const res = await api.passkeyAuthenticationVerify(ceremony.ceremony_token, credential);
       setUser(res.user);
     },
     register: async (email, password, displayName) => {
