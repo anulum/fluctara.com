@@ -282,3 +282,118 @@ describe("the transport rows the adapter owns", () => {
     await expect(adapter.prepareForResume()).resolves.toBe(false);
   });
 });
+
+
+describe("the remaining transport rows", () => {
+  it("replaces the source with a ramp and rearms custody", async () => {
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    const forest = { ...source, source_id: "procedural-forest", kind: "forest" as const };
+
+    await adapter.replaceSource(
+      config({ source: forest, gainDb: -24 }),
+      master,
+      { contextFrame: 48_000, contentFrame: 24_000 },
+      0,
+      3,
+    );
+
+    // Ramped to silence before custody changed, rather than cut.
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 4.25);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(started).toHaveBeenLastCalledWith(forest, 0, 3, {
+      contextFrame: 48_000,
+      contentFrame: 24_000,
+    });
+    expect(adapter.sourceId).toBe("procedural-forest");
+  });
+
+  it("refuses a replacement configuration it could not honour", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    await expect(
+      adapter.replaceSource(config({ gainDb: 12 }), master, {
+        contextFrame: 0,
+        contentFrame: 0,
+      }, 0, 0),
+    ).rejects.toThrow(AmbientConfigError);
+  });
+
+  it("leaves the bed alone while the route preserves channel identity", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    adapter.routeChanged(true);
+    expect(stopped).not.toHaveBeenCalled();
+    expect(adapter.attached).toBe(true);
+  });
+
+  it("drops the bed rather than let a route remap it silently", async () => {
+    // The bed joins at the master, upstream of the route, so a route that sums
+    // or swaps channels remaps it too. Without a qualification covering the new
+    // route the honest answer is to drop it and say why.
+    const observed: string[] = [];
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), (status) =>
+      observed.push(`${status.state}:${status.message ?? ""}`),
+    );
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    adapter.routeChanged(false);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(adapter.attached).toBe(false);
+    expect(observed.at(-1)).toContain("channel identity");
+  });
+
+  it("says nothing about a route when there is no bed to drop", () => {
+    const { context } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {
+      throw new Error("nothing should be reported");
+    });
+    expect(() => adapter.routeChanged(false)).not.toThrow();
+  });
+
+  it("does not replace a source after disposal", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    adapter.dispose();
+    await adapter.replaceSource(
+      config({ source: { ...source, source_id: "procedural-forest" } }),
+      master,
+      { contextFrame: 0, contentFrame: 0 },
+      0,
+      1,
+    );
+    expect(adapter.sourceId).toBe("procedural-gentle-rain");
+    expect(started).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces a source that was never attached without touching a gain", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    const forest = { ...source, source_id: "procedural-forest" };
+    await adapter.replaceSource(
+      config({ source: forest }),
+      master,
+      { contextFrame: 0, contentFrame: 0 },
+      0,
+      1,
+    );
+    expect(adapter.sourceId).toBe("procedural-forest");
+    expect(started).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a context at a rate the bed stream cannot serve", async () => {
+    // A device change can hand the player a new context at an unsupported rate.
+    // Refusing keeps the carrier's own output-change policy in charge.
+    const { master } = fakeContext();
+    const odd = { currentTime: 0, sampleRate: 96_000, createGain: () => fakeGain() };
+    const adapter = createBedAdapter(odd as unknown as AudioContext, config(), () => {});
+    await expect(
+      adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0),
+    ).rejects.toThrow(/Unsupported ambient sample rate/);
+    expect(adapter.attached).toBe(false);
+  });
+});

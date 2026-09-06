@@ -265,6 +265,41 @@ describe("createSessionPlayer", () => {
     player.dispose();
   });
 
+  it("enables a bed part-way through a session that started without one", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
+
+    player.setAmbient(planWithBed().ambient ?? null);
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
+
+  it("switches a bed off without disturbing the carrier", async () => {
+    const h = harness();
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    await player.start();
+    player.setAmbient(null);
+
+    expect(player.isPlaying).toBe(true);
+    expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
+    player.dispose();
+  });
+
+  it("remembers a bed chosen before the session starts", async () => {
+    // setAmbient before start replaces what the plan carried, so a session can
+    // be configured and then begun rather than only reconfigured mid-flight.
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    player.setAmbient(planWithBed().ambient ?? null);
+    await player.start();
+
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    player.dispose();
+  });
+
   it("prepares every asset before arming the complete first cycle", async () => {
     const h = harness();
     const player = createSessionPlayer(twoScenePlan(), h.deps);

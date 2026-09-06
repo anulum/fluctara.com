@@ -14,8 +14,12 @@ import {
   type ChannelRouteReceipt,
   type ChannelRouteV1,
 } from "./channel-route";
-import { createBedAdapter, type BedAdapter } from "./ambient/bed-adapter";
-import type { AmbientStatus } from "./ambient/controller";
+import {
+  createBedAdapter,
+  type AmbientPlanConfigV1,
+  type BedAdapter,
+} from "./ambient/bed-adapter";
+import type { AmbientAnchor, AmbientStatus } from "./ambient/controller";
 import {
   complementaryFadeGain,
   fadeCurveTable,
@@ -148,6 +152,14 @@ export interface SessionPlayer {
   setVolume(volume: number): void;
   setPan(pan: number): ChannelRouteReceipt;
   setChannelRoute(route: ChannelRouteV1): ChannelRouteReceipt;
+  /**
+   * Enable, replace or switch off the ambient bed while the session runs.
+   *
+   * Null switches it off. A configuration with a new source replaces the bed
+   * with a ramp; one differing only in level ramps the level. The carrier's
+   * phase and epoch are untouched throughout: a bed is never a transport event.
+   */
+  setAmbient(config: AmbientPlanConfigV1 | null): void;
   getChannelRoute(): ChannelRouteV1;
   getPosition(): PlanPosition | null;
   getWaveform(): Float32Array | null;
@@ -249,6 +261,7 @@ export function createSessionPlayer(
 
   let context: AudioContext | null = null;
   let bed: BedAdapter | null = null;
+  let ambientConfig: AmbientPlanConfigV1 | null = plan.ambient ?? null;
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
   let routeGraph: RouteGraph | null = null;
@@ -737,8 +750,8 @@ export function createSessionPlayer(
       // Default off: a plan without a configuration builds no ambient node at
       // all. Attachment is deliberately not awaited — loading the bed worklet
       // must never delay the carrier, and a failure only silences the bed.
-      if (plan.ambient) {
-        const adapter = createBedAdapter(context, plan.ambient, (status) =>
+      if (ambientConfig) {
+        const adapter = createBedAdapter(context, ambientConfig, (status) =>
           deps.onAmbientStatus?.(status),
         );
         bed = adapter;
@@ -957,8 +970,52 @@ export function createSessionPlayer(
       appliedAtFrame = Math.round(context.currentTime * context.sampleRate);
     }
     const receipt = channelRouteReceipt(route, transportEpoch, appliedAtFrame);
+    // A route that stops preserving channel identity remaps the bed as well,
+    // and the bed may not be silently remapped.
+    bed?.routeChanged(receipt.preservesChannelIdentity);
     deps.onRouteReceipt?.(receipt);
     return receipt;
+  }
+
+  function currentBedAnchor(): AmbientAnchor | null {
+    if (!context || !master) return null;
+    const elapsed = elapsedMs();
+    return {
+      contextFrame: Math.round(context.currentTime * context.sampleRate),
+      contentFrame: Math.round((elapsed * context.sampleRate) / 1_000),
+    };
+  }
+
+  function setAmbient(config: AmbientPlanConfigV1 | null): void {
+    ambientConfig = config;
+    if (!playing || !context || !master) return;
+    if (!config) {
+      bed?.stop();
+      bed = null;
+      return;
+    }
+    const anchor = currentBedAnchor();
+    if (!anchor) return;
+    if (!bed) {
+      // Enable during play: prepare at the current content frame and fade in.
+      // Not awaited, for the same reason attachment at start is not.
+      const adapter = createBedAdapter(context, config, (status) =>
+        deps.onAmbientStatus?.(status),
+      );
+      bed = adapter;
+      void adapter
+        .attach(master, anchor, transportEpoch, 0)
+        .catch(() => adapter.stop());
+      return;
+    }
+    const adapter = bed;
+    if (config.source.source_id === adapter.sourceId) {
+      adapter.setLevel(config.gainDb);
+      return;
+    }
+    void adapter
+      .replaceSource(config, master, anchor, transportEpoch, 0)
+      .catch(() => adapter.stop());
   }
 
   function setPan(pan: number): ChannelRouteReceipt {
@@ -1000,6 +1057,7 @@ export function createSessionPlayer(
     setVolume,
     setPan,
     setChannelRoute,
+    setAmbient,
     getChannelRoute: () => ({ ...route }),
     getPosition,
     getWaveform,

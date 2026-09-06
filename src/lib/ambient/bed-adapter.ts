@@ -27,6 +27,9 @@ export const MIN_BED_GAIN_DB = -60;
 /** Ramp used when the bed's level changes while it is playing. */
 export const LEVEL_RAMP_S = 0.25;
 
+/** Rates the ambient stream and the tonal engine both support. */
+export const SUPPORTED_BED_RATES: readonly number[] = [44_100, 48_000];
+
 /** Versioned, optional ambient configuration carried on a plan. */
 export interface AmbientPlanConfigV1 {
   version: typeof PLAN_AMBIENT_VERSION;
@@ -78,6 +81,8 @@ export function validateAmbientPlanConfig(config: AmbientPlanConfigV1): void {
 export interface BedAdapter {
   /** True once the bed is connected and its controller has custody. */
   readonly attached: boolean;
+  /** The source this bed is currently configured for. */
+  readonly sourceId: string;
   /**
    * Build the bed and join it to `master`.
    *
@@ -96,6 +101,27 @@ export interface BedAdapter {
   reanchor(master: GainNode, anchor: AmbientAnchor, epoch: number, revision: number): Promise<void>;
   /** Ramp the bed to a new attenuation without disturbing its custody. */
   setLevel(gainDb: number, rampS?: number): void;
+  /**
+   * Replace the bed's source, ramping down before custody changes and back up
+   * once the new one is armed. The carrier's phase and epoch are untouched: a
+   * source change is not a transport event.
+   */
+  replaceSource(
+    next: AmbientPlanConfigV1,
+    master: GainNode,
+    anchor: AmbientAnchor,
+    epoch: number,
+    revision: number,
+  ): Promise<void>;
+  /**
+   * Reject the bed when the output route stops preserving channel identity.
+   *
+   * The bed joins at the master, upstream of the route, so a route that sums or
+   * swaps channels remaps it as well. The card forbids a silent remap, and
+   * without a qualification covering the new route the only honest answer is to
+   * drop the bed and say so.
+   */
+  routeChanged(preservesChannelIdentity: boolean): void;
   /**
    * Revalidate source custody before a suspended context is resumed.
    *
@@ -141,6 +167,9 @@ export function createBedAdapter(
     get attached(): boolean {
       return controller !== undefined;
     },
+    get sourceId(): string {
+      return config.source.source_id;
+    },
     async attach(
       master: GainNode,
       anchor: AmbientAnchor,
@@ -148,6 +177,12 @@ export function createBedAdapter(
       revision: number,
     ): Promise<void> {
       if (disposed || controller) return;
+      if (!SUPPORTED_BED_RATES.includes(context.sampleRate)) {
+        // A device change can hand the player a context at a rate the bed
+        // stream cannot serve. Refusing here keeps the carrier's own
+        // output-change policy in charge and never rearms a bed silently.
+        throw new AmbientConfigError("Unsupported ambient sample rate");
+      }
       const stream = await createAmbientStream(context);
       // The player may have stopped while the worklet was loading. Building the
       // rest now would leave a bed attached to a graph nobody is using.
@@ -185,6 +220,38 @@ export function createBedAdapter(
       gain.gain.cancelScheduledValues(now);
       gain.gain.setValueAtTime(gain.gain.value, now);
       gain.gain.linearRampToValueAtTime(target, now + rampS);
+    },
+    async replaceSource(
+      next: AmbientPlanConfigV1,
+      master: GainNode,
+      anchor: AmbientAnchor,
+      epoch: number,
+      revision: number,
+    ): Promise<void> {
+      if (disposed) return;
+      validateAmbientPlanConfig(next);
+      if (gain) {
+        const now = context.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(0, now + LEVEL_RAMP_S);
+      }
+      controller?.stop();
+      release();
+      config = next;
+      await this.attach(master, anchor, epoch, revision);
+    },
+    routeChanged(preservesChannelIdentity: boolean): void {
+      if (preservesChannelIdentity || !controller) return;
+      observe({
+        state: "stopped",
+        message:
+          "The bed was dropped because the output route no longer preserves channel identity.",
+        reservedBytes: 0,
+        pendingRequests: 0,
+      });
+      controller.stop();
+      release();
     },
     async prepareForResume(): Promise<boolean> {
       if (!controller) return false;
