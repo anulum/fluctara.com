@@ -25,7 +25,7 @@ const modules = new Map([
   ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
-  ...["api", "packet", "contracts", "stream", "controller", "queue", "source"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
+  ...["api", "packet", "contracts", "stream", "controller", "queue", "source", "plan-window"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
   ["/src/lib/api", "src/lib/api.ts"], ["/src/lib/config", "src/lib/config.ts"],
 ]);
 const server = createServer(async (request, response) => {
