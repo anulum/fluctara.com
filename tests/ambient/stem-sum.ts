@@ -28,6 +28,14 @@ export interface StemCaptureResult {
   route: { mode: string; pan: number; preservesChannelIdentity: boolean };
   complete: { left: number[]; right: number[] };
   stems: StemWindow[];
+  /**
+   * The ambient bed's own output, before the master bus, when one was playing.
+   *
+   * Absent means no bed was attached for this capture — which is a different
+   * statement from a bed that was attached and silent, and `bedRms` tells the
+   * two apart.
+   */
+  bed?: { left: number[]; right: number[] };
 }
 
 /** What the sum of the stems does and does not account for. */
@@ -38,6 +46,15 @@ export interface StemSumReport {
   overlappingFrames: number;
   /** RMS of the complete capture, so a pass on silence is visible as one. */
   completeRms: number;
+  /**
+   * RMS of the bed, or null when no bed was captured.
+   *
+   * Reported for the same reason as `completeRms`: a decomposition that agrees
+   * because the bed contributed nothing has proved nothing about the bed, and
+   * this lane has already recorded one margin that was vacuous for exactly that
+   * reason.
+   */
+  bedRms: number | null;
 }
 
 /**
@@ -50,7 +67,13 @@ export interface StemSumReport {
  *
  * `overlappingFrames` is reported because a sum that agrees only where one scene
  * sounds alone has proved nothing about the crossfade, which is where a
- * component decomposition is most likely to be wrong.
+ * component decomposition is most likely to be wrong. It counts scenes only: a
+ * bed sounds throughout and would otherwise make every frame look like an
+ * overlap.
+ *
+ * When a bed is present it joins the sum as one more component, so the relation
+ * checked is `complete = masterVolume * (Σ scenes + bed)`. Rearranged, that is
+ * the card's own comparison: the complete capture minus the bed is the carrier.
  *
  * @throws when the route does not preserve channel identity, or when the capture
  * lengths disagree.
@@ -68,9 +91,14 @@ export function stemSumError(result: StemCaptureResult): StemSumReport {
       throw new Error("Stem and complete captures disagree on length");
     }
   }
+  if (result.bed !== undefined &&
+      (result.bed.left.length !== frames || result.bed.right.length !== frames)) {
+    throw new Error("Stem and complete captures disagree on length");
+  }
   const channels = ["left", "right"] as const;
   const worst = { left: { maxAbsError: 0, atFrame: -1 }, right: { maxAbsError: 0, atFrame: -1 } };
   let energy = 0;
+  let bedEnergy = 0;
   let overlappingFrames = 0;
   for (let frame = 0; frame < frames; frame++) {
     let sounding = 0;
@@ -81,17 +109,20 @@ export function stemSumError(result: StemCaptureResult): StemSumReport {
     for (const channel of channels) {
       let total = 0;
       for (const stem of result.stems) total += stem[channel][frame];
+      if (result.bed !== undefined) total += result.bed[channel][frame];
       const error = Math.abs(result.complete[channel][frame] - result.masterVolume * total);
       if (error > worst[channel].maxAbsError) {
         worst[channel] = { maxAbsError: error, atFrame: frame };
       }
     }
     energy += result.complete.left[frame] * result.complete.left[frame];
+    if (result.bed !== undefined) bedEnergy += result.bed.left[frame] * result.bed.left[frame];
   }
   return {
     left: worst.left,
     right: worst.right,
     overlappingFrames,
     completeRms: Math.sqrt(energy / frames),
+    bedRms: result.bed === undefined ? null : Math.sqrt(bedEnergy / frames),
   };
 }

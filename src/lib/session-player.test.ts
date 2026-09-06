@@ -20,6 +20,19 @@ import {
 } from "./ambient/headroom";
 import type { AmbientStatus } from "./ambient/controller";
 
+// Only the controller is stubbed. The ambient worklet load stays real, so the
+// tests that assert a failing load leaves the carrier alone keep asserting it;
+// this merely lets the one test that needs an attached bed reach one without
+// opening a network connection.
+vi.mock("./ambient/controller", () => ({
+  AmbientController: class {
+    start = vi.fn();
+    stop = vi.fn();
+    dispose = vi.fn();
+    revalidateSource = vi.fn(async () => true);
+  },
+}));
+
 class FakeParam {
   value = 0;
   setValueAtTime = vi.fn();
@@ -422,6 +435,39 @@ describe("createSessionPlayer", () => {
     expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
     expect(player.isPlaying).toBe(true);
     player.dispose();
+  });
+
+  it("reports the bed's own gain node once the bed is attached", async () => {
+    // The bed's counterpart to onSceneArmed, and the only player test in which a
+    // bed actually attaches: every other one leaves the worklet load rejecting,
+    // which is deliberate but means the attached path was never exercised here.
+    const workletNodes: { connect: ReturnType<typeof vi.fn> }[] = [];
+    const original = Reflect.get(globalThis, "AudioWorkletNode");
+    Reflect.set(globalThis, "AudioWorkletNode", class {
+      port = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+      connect = vi.fn();
+      disconnect = vi.fn();
+      constructor() { workletNodes.push(this); }
+    });
+    try {
+      const attached: unknown[] = [];
+      const h = harness({ onBedAttached: (gain) => attached.push(gain) });
+      h.ctx.audioWorklet.addModule = vi.fn().mockResolvedValue(undefined);
+      const player = createSessionPlayer(planWithBed(), h.deps);
+      await player.start();
+      // Attachment is not awaited by the player, so let its microtasks run.
+      // Timers are faked in this file, so drive them rather than sleeping.
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+      expect(attached).toHaveLength(1);
+      // The reported node is a gain the worklet feeds, not the worklet itself.
+      expect(workletNodes[0].connect).toHaveBeenCalledWith(attached[0]);
+      expect(player.isPlaying).toBe(true);
+      player.dispose();
+    } finally {
+      Reflect.set(globalThis, "AudioWorkletNode", original);
+    }
   });
 
   it("remembers a bed chosen before the session starts", async () => {

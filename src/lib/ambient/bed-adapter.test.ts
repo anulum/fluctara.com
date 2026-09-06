@@ -153,6 +153,29 @@ describe("createBedAdapter", () => {
     });
   });
 
+  it("reports the bed's own gain node once it is joined to the master", async () => {
+    // The bed's counterpart to onSceneArmed. Evidence has to be captured on the
+    // same run as the whole it is compared against, and the reported node is the
+    // bed alone, before the master bus.
+    const { context, master, gain } = fakeContext();
+    const attached: GainNode[] = [];
+    const adapter = createBedAdapter(context, config(), () => {}, (node) => attached.push(node));
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    expect(attached).toEqual([gain]);
+    // Reported after the master connection, so an observer never sees a node
+    // that is not yet carrying the bed.
+    expect(gain.connect).toHaveBeenCalledWith(master);
+  });
+
+  it("attaches identically when nobody is observing the bed", async () => {
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config({ gainDb: -20 }), () => {});
+    await adapter.attach(master, { contextFrame: 2_400, contentFrame: 0 }, 3, 1);
+    expect(adapter.attached).toBe(true);
+    expect(gain.connect).toHaveBeenCalledWith(master);
+    expect(gain.gain.value).toBeCloseTo(0.1, 10);
+  });
+
   it("attaches once, however many times it is asked", async () => {
     const { context, master } = fakeContext();
     const adapter = createBedAdapter(context, config(), () => {});

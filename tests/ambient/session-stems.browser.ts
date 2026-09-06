@@ -18,6 +18,7 @@
 
 import { createSessionPlayer } from "../../src/lib/session-player";
 import { validateScene, type SessionPlan } from "../../src/lib/session-plans";
+import type { BedAdmission } from "../../src/lib/ambient/headroom";
 import type { ChannelRouteReceipt } from "../../src/lib/channel-route";
 import type { StemCaptureResult } from "./stem-sum";
 
@@ -82,6 +83,16 @@ export async function captureSessionStems(
   const stems: StemCapture[] = [];
   const routes: ChannelRouteReceipt[] = [];
   let complete: AudioWorkletNode | undefined;
+  // A plan carrying a bed is only captured once the bed is actually connected:
+  // attachment is asynchronous and deliberately not awaited by the player, so
+  // opening the window on `start()` alone would capture a run without one and
+  // report agreement that the bed never took part in.
+  const expectsBed = plan.ambient !== undefined;
+  let bedSink: AudioWorkletNode | undefined;
+  let bedWindow: Promise<CapturedWindow> | undefined;
+  const admissions: BedAdmission[] = [];
+  let announceBed: () => void = () => undefined;
+  const bedAttached = new Promise<void>((resolve) => { announceBed = resolve; });
   try {
     await context.audioWorklet.addModule("/plan-capture-worklet.js");
     const makeSink = (): AudioWorkletNode => {
@@ -98,6 +109,17 @@ export async function captureSessionStems(
       contextFactory: () => context,
       outputNode: complete,
       onRouteReceipt: (receipt) => routes.push(receipt),
+      onAmbientAdmission: (admission) => admissions.push(admission),
+      onBedAttached: (gain) => {
+        const sink = makeSink();
+        // An extra destination on the bed's own gain, before the master. What
+        // the master receives is unchanged; a node may feed both.
+        gain.connect(sink);
+        bedSink = sink;
+        bedWindow = captureWindow(sink);
+        void bedWindow.catch(() => undefined);
+        announceBed();
+      },
       onSceneArmed: ({ index, cycle, gain }) => {
         const sink = makeSink();
         // An extra destination on the scene's gain. The master still receives
@@ -109,11 +131,25 @@ export async function captureSessionStems(
       },
     });
     await player.start();
+    if (expectsBed) {
+      const refused = admissions.find((admission) => admission.outcome === "refused");
+      if (refused !== undefined) {
+        // Fail with the policy's own words rather than waiting for a bed that
+        // was never going to attach.
+        throw new Error(`Ambient bed refused: ${refused.reason}`);
+      }
+      await Promise.race([
+        bedAttached,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Ambient bed never attached")), 20_000)),
+      ]);
+    }
 
     const startFrame = Math.ceil((context.currentTime + ARM_LEAD_S) * rate);
     const request = { start: startFrame, frames };
     complete.port.postMessage(request);
     for (const stem of stems) stem.sink.port.postMessage(request);
+    bedSink?.port.postMessage(request);
 
     const settled = new Promise<never>((_, reject) => {
       deadline = setTimeout(
@@ -121,11 +157,15 @@ export async function captureSessionStems(
         (frames / rate) * 1_000 + 20_000,
       );
     });
-    const [completed, ...captured] = await Promise.race([
-      Promise.all([completeWindow, ...stems.map((stem) => stem.window)]),
+    const [completed, bedCaptured, ...captured] = await Promise.race([
+      Promise.all([
+        completeWindow,
+        bedWindow ?? Promise.resolve(undefined),
+        ...stems.map((stem) => stem.window),
+      ]),
       settled,
     ]);
-    for (const window of [completed, ...captured]) {
+    for (const window of [completed, ...(bedCaptured ? [bedCaptured] : []), ...captured]) {
       if (window.count !== frames || window.left.length !== frames ||
           !window.left.every(Number.isFinite) || !window.right.every(Number.isFinite)) {
         throw new Error("Incomplete stem capture");
@@ -144,6 +184,9 @@ export async function captureSessionStems(
         preservesChannelIdentity: applied.preservesChannelIdentity,
       },
       complete: { left: Array.from(completed.left), right: Array.from(completed.right) },
+      bed: bedCaptured === undefined
+        ? undefined
+        : { left: Array.from(bedCaptured.left), right: Array.from(bedCaptured.right) },
       stems: captured.map((window, position) => ({
         index: stems[position].index,
         cycle: stems[position].cycle,
@@ -155,6 +198,8 @@ export async function captureSessionStems(
     clearTimeout(deadline);
     player?.dispose();
     for (const stem of stems) { stem.sink.disconnect(); stem.sink.port.close(); }
+    bedSink?.disconnect();
+    bedSink?.port.close();
     complete?.disconnect();
     complete?.port.close();
     if (context.state !== "closed") await context.close();

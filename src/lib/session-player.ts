@@ -108,6 +108,14 @@ export interface SessionPlayerDeps {
   /** Bed state only; it is never a command to alter the carrier. */
   onAmbientStatus?: (status: AmbientStatus) => void;
   /**
+   * Evidence seam: the bed's own gain node, once it is connected to the master.
+   *
+   * The bed's counterpart to {@link onSceneArmed}, and reported for the same
+   * reason: a decomposition has to be captured on the same run as the whole it
+   * is compared against, not on a second rendering of the same plan.
+   */
+  onBedAttached?: (gain: GainNode) => void;
+  /**
    * What the peak policy decided about the bed, and why.
    *
    * Reported for every outcome, not only refusals, so the reason a bed is
@@ -1022,8 +1030,11 @@ export function createSessionPlayer(
     audioContext: AudioContext,
   ): BedAdapter | null {
     try {
-      return createBedAdapter(audioContext, config, (status) =>
-        deps.onAmbientStatus?.(status),
+      return createBedAdapter(
+        audioContext,
+        config,
+        (status) => deps.onAmbientStatus?.(status),
+        (gain) => deps.onBedAttached?.(gain),
       );
     } catch (error) {
       if (!(error instanceof AmbientConfigError)) throw error;

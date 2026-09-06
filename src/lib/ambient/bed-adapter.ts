@@ -146,6 +146,7 @@ export function createBedAdapter(
   context: AudioContext,
   initial: AmbientPlanConfigV1,
   observe: (status: AmbientStatus) => void,
+  onAttached?: (gain: GainNode) => void,
 ): BedAdapter {
   validateAmbientPlanConfig(initial);
   let config = initial;
@@ -195,6 +196,11 @@ export function createBedAdapter(
       gain.gain.value = 10 ** (config.gainDb / 20);
       node.connect(gain);
       gain.connect(master);
+      // Evidence seam, the bed's counterpart to onSceneArmed: the reported node
+      // is the bed's own gain, before the master bus. Connecting a sink to it
+      // observes the bed alone and the master still receives exactly what it
+      // received before, because a node may feed more than one destination.
+      onAttached?.(gain);
       controller = new AmbientController(context, node, observe);
       controller.start(config.source, epoch, revision, anchor);
     },

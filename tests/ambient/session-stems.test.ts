@@ -89,3 +89,57 @@ describe("stemSumError", () => {
     expect(() => stemSumError(raggedComplete)).toThrow(/disagree on length/);
   });
 });
+
+/** The same capture with a bed included in the whole, as the graph sums it. */
+function withBed(bedLeft: number[], bedRight: number[]): StemCaptureResult {
+  const base = result();
+  const master = base.masterVolume;
+  return {
+    ...base,
+    bed: { left: bedLeft, right: bedRight },
+    complete: {
+      left: [0, 1, 2].map((frame) =>
+        master * (base.stems[0].left[frame] + base.stems[1].left[frame] + bedLeft[frame])),
+      right: [0, 1, 2].map((frame) =>
+        master * (base.stems[0].right[frame] + base.stems[1].right[frame] + bedRight[frame])),
+    },
+  };
+}
+
+describe("stemSumError with a bed", () => {
+  it("accounts for the bed as one more component of the whole", () => {
+    const report = stemSumError(withBed([0.2, 0.3, 0.25], [0.1, 0.15, 0.2]));
+    expect(report.left.maxAbsError).toBe(0);
+    expect(report.right.maxAbsError).toBe(0);
+  });
+
+  it("finds the whole unaccounted for when the bed is left out of the sum", () => {
+    // The complete capture contains the bed; dropping it must not still pass.
+    const captured = withBed([0.2, 0.3, 0.25], [0.1, 0.15, 0.2]);
+    const report = stemSumError({ ...captured, bed: undefined });
+    expect(report.left.maxAbsError).toBeCloseTo(0.7 * 0.3, 10);
+    expect(report.bedRms).toBeNull();
+  });
+
+  it("reports the bed's level, so agreement against a silent bed is visible", () => {
+    // This lane has already recorded one margin that was vacuous because the
+    // bed contributed nothing; a null-vs-zero distinction is the guard.
+    const silent = stemSumError(withBed([0, 0, 0], [0, 0, 0]));
+    expect(silent.bedRms).toBe(0);
+    const sounding = stemSumError(withBed([0.2, 0.3, 0.25], [0.1, 0.15, 0.2]));
+    expect(sounding.bedRms).toBeGreaterThan(0);
+  });
+
+  it("does not let a bed sounding throughout look like a scene overlap", () => {
+    // overlappingFrames must stay a statement about the carrier's crossfade.
+    expect(stemSumError(withBed([0.2, 0.3, 0.25], [0.1, 0.15, 0.2])).overlappingFrames).toBe(1);
+  });
+
+  it("refuses a bed capture whose length disagrees with the window", () => {
+    const captured = withBed([0.2, 0.3, 0.25], [0.1, 0.15, 0.2]);
+    expect(() => stemSumError({ ...captured, bed: { left: [0.2, 0.3], right: [0.1, 0.15, 0.2] } }))
+      .toThrow("disagree on length");
+    expect(() => stemSumError({ ...captured, bed: { left: [0.2, 0.3, 0.25], right: [0.1] } }))
+      .toThrow("disagree on length");
+  });
+});
