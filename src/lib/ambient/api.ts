@@ -8,7 +8,7 @@
 
 import { authenticatedFetch } from "../api";
 import { MAX_PACKET_BYTES, validateAmbientRequest } from "./contracts";
-import type { AmbientChunk, AmbientRequest, AmbientSource } from "./contracts";
+import type { AmbientAnyRequest, AmbientChunk, AmbientSource } from "./contracts";
 import { AmbientIntegrityError, parseAmbientPacket } from "./packet";
 
 /** Non-transient HTTP refusal; exposed without server response bodies or credentials. */
@@ -55,7 +55,7 @@ async function readPacket(response: Response, signal: AbortSignal): Promise<Arra
 
 /** Fetch with existing CSRF/session rotation, bounded reads and three transient retries. */
 export async function fetchAmbientChunk(
-  request: AmbientRequest, source: AmbientSource, signal: AbortSignal,
+  request: AmbientAnyRequest, source: AmbientSource, signal: AbortSignal,
 ): Promise<AmbientChunk> {
   validateAmbientRequest(request);
   const backoff = [500, 1000, 2000];

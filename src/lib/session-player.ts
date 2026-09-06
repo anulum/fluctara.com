@@ -22,6 +22,7 @@ import {
   type BedAdapter,
 } from "./ambient/bed-adapter";
 import { admitBed, type BedAdmission } from "./ambient/headroom";
+import { carrierOf } from "./ambient/carrier";
 import type { AmbientAnchor, AmbientConsumption, AmbientStatus } from "./ambient/controller";
 import {
   complementaryFadeGain,
@@ -1040,11 +1041,16 @@ export function createSessionPlayer(
     audioContext: AudioContext,
   ): BedAdapter | null {
     try {
+      // The carrier goes with the bed. The policy above runs here too, and
+      // reaches the same verdict, but a client is free not to run it — so the
+      // level the bed actually plays at is the one the server derives from this
+      // declaration and returns with the audio.
       return createBedAdapter(
         audioContext,
         config,
         (status) => deps.onAmbientStatus?.(status),
         (gain) => deps.onBedAttached?.(gain),
+        carrierOf(plan),
       );
     } catch (error) {
       if (!(error instanceof AmbientConfigError)) throw error;

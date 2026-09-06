@@ -8,7 +8,21 @@
 
 import { fetchAmbientChunk } from "./api";
 import { isFrame, validateAmbientRequest } from "./contracts";
-import type { AmbientRate, AmbientRequest, AmbientSource } from "./contracts";
+import type { AmbientAnyHeader, AmbientAnyRequest, AmbientRate, AmbientSource } from "./contracts";
+import type { WireCarrier } from "./carrier";
+
+/**
+ * What a bed asks the server to decide, and what the server decides it against.
+ *
+ * Supplied by the caller that owns gain policy, because this class deliberately
+ * knows nothing of plans. Its presence is what makes a custody use the v2 request:
+ * without it there is no carrier to declare, so there is nothing for a server to
+ * enforce a level against and the older request is the honest one to send.
+ */
+export interface BedAdmissionRequest {
+  carrier: WireCarrier;
+  requestedGainDb: number;
+}
 import { AmbientQueue } from "./queue";
 import { revalidateAmbientSource } from "./source";
 
@@ -63,7 +77,10 @@ export class AmbientController {
   private pending = new Set<AbortController>();
   private revalidation?: AbortController;
   private queue?: AmbientQueue;
-  private request?: AmbientRequest;
+  private request?: AmbientAnyRequest;
+  // `number | undefined` rather than optional: this is cleared on every reset,
+  // and assigning undefined to an optional property is not the same thing.
+  private admittedGainDb: number | undefined;
   private source?: AmbientSource;
   private anchor: AmbientAnchor = { contextFrame: 0, contentFrame: 0 };
   private armed = false;
@@ -76,7 +93,8 @@ export class AmbientController {
   private readonly rate: AmbientRate;
 
   constructor(private readonly context: AudioContext, private readonly node: AudioWorkletNode,
-    private readonly observe: (status: AmbientStatus) => void) {
+    private readonly observe: (status: AmbientStatus) => void,
+    private readonly admitted?: (gainDb: number) => void) {
     if (context.sampleRate !== 44100 && context.sampleRate !== 48000) throw new Error("Unsupported ambient sample rate");
     this.rate = context.sampleRate;
     node.port.onmessage = ({ data }: MessageEvent<unknown>) => this.progress(data);
@@ -107,16 +125,27 @@ export class AmbientController {
     };
   }
 
-  /** Start or replace bed custody; source changes leave the player epoch untouched. */
-  start(source: AmbientSource, epoch: number, revision: number, anchor: AmbientAnchor): void {
+  /**
+   * Start or replace bed custody; source changes leave the player epoch untouched.
+   *
+   * Passing `bed` declares the carrier this bed will play under, which makes the
+   * server decide the level rather than take the plan's word for it. The level it
+   * grants arrives with the first chunk and is reported through `admitted`.
+   */
+  start(source: AmbientSource, epoch: number, revision: number, anchor: AmbientAnchor,
+    bed?: BedAdmissionRequest): void {
     if (this.disposed) throw new Error("Ambient controller is disposed");
     if (!isFrame(anchor.contextFrame) || !isFrame(anchor.contentFrame)) throw new Error("Invalid ambient anchor");
-    const request: AmbientRequest = {
-      schema_version: "fluctara.ambient-chunk-request.v1", source_id: source.source_id,
+    const interval = {
+      source_id: source.source_id,
       source_version: source.source_version, sample_rate_hz: this.rate,
       start_frame: anchor.contentFrame, frame_count: 2 * this.rate, request_id: "initial",
       playback_epoch: epoch, selection_revision: revision,
     };
+    const request: AmbientAnyRequest = bed === undefined
+      ? { schema_version: "fluctara.ambient-chunk-request.v1", ...interval }
+      : { schema_version: "fluctara.ambient-chunk-request.v2", ...interval,
+          carrier: bed.carrier, bed_gain_db: bed.requestedGainDb };
     validateAmbientRequest(request);
     if (!isFrame(source.approved_use_window_seconds * this.rate) || source.approved_use_window_seconds <= 0) {
       throw new Error("Invalid ambient source window");
@@ -124,6 +153,7 @@ export class AmbientController {
     this.anchor = { ...anchor };
     this.source = { ...source };
     this.request = request;
+    this.admittedGainDb = undefined;
     this.endFrame = source.approved_use_window_seconds * this.rate;
     this.suspension = this.context.state === "suspended" ? "retained" : "none";
     this.active = true;
@@ -176,6 +206,31 @@ export class AmbientController {
     }
   }
 
+  /**
+   * Adopt the level the server admitted this bed at, once per custody.
+   *
+   * Called before the PCM is handed to the worklet, so a level the server lowered
+   * is in force before the first sample it applies to is audible rather than
+   * shortly after. A v1 header carries no level and there is nothing to adopt.
+   *
+   * Every chunk of one custody is decided against the same declared carrier, so
+   * they must all name the same level. One that does not means the answers are
+   * not coming from one policy, and a bed whose level is in question is stopped
+   * rather than played at whichever number arrived first.
+   */
+  private adopt(header: AmbientAnyHeader): boolean {
+    if (header.schema_version !== "fluctara.ambient-chunk.v2") return true;
+    if (this.admittedGainDb === undefined) {
+      this.admittedGainDb = header.admitted_bed_gain_db;
+      this.admitted?.(header.admitted_bed_gain_db);
+      return true;
+    }
+    if (this.admittedGainDb === header.admitted_bed_gain_db) return true;
+    this.halt();
+    this.report("error", "Ambient bed level changed mid-session. Select the source again.");
+    return false;
+  }
+
   private fill(): void {
     if (!this.active || this.context.state !== "running") return;
     const queue = this.queue!;
@@ -188,6 +243,10 @@ export class AmbientController {
       const generation = this.generation;
       void fetchAmbientChunk(request, this.source!, controller.signal).then((chunk) => {
         if (!this.active || generation !== this.generation || !queue.accept(chunk)) return;
+        // After the queue has taken the chunk and before the worklet is given
+        // any of it: a level is only adopted from a chunk this custody actually
+        // holds, and it is in force before the first sample it applies to.
+        if (!this.adopt(chunk.header)) return;
         for (const ready of queue.chunks()) {
           if (ready.pcm.byteLength === 0) continue;
           this.node.port.postMessage({ type: "chunk", generation, startFrame: ready.header.start_frame, pcm: ready.pcm }, [ready.pcm.buffer]);

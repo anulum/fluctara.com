@@ -33,8 +33,17 @@ const streamNode = { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: n
 vi.mock("./stream", () => ({
   createAmbientStream: vi.fn(async () => streamNode),
 }));
+/** Callbacks the adapter handed each constructed controller, in order. */
+const admittedCallbacks: ((gainDb: number) => void)[] = [];
+
 vi.mock("./controller", () => ({
   AmbientController: class {
+    constructor(
+      _context: unknown, _node: unknown, _observe: unknown,
+      admitted?: (gainDb: number) => void,
+    ) {
+      if (admitted) admittedCallbacks.push(admitted);
+    }
     start = started;
     stop = stopped;
     dispose = disposed;
@@ -157,7 +166,7 @@ describe("createBedAdapter", () => {
     expect(started).toHaveBeenCalledWith(source, 3, 1, {
       contextFrame: 2_400,
       contentFrame: 0,
-    });
+    }, undefined);
   });
 
   it("reports the bed's own gain node once it is joined to the master", async () => {
@@ -258,7 +267,7 @@ describe("the transport rows the adapter owns", () => {
     expect(started).toHaveBeenLastCalledWith(source, 4, 2, {
       contextFrame: 96_000,
       contentFrame: 52_800,
-    });
+    }, undefined);
     expect(adapter.attached).toBe(true);
   });
 
@@ -347,7 +356,7 @@ describe("the remaining transport rows", () => {
     expect(started).toHaveBeenLastCalledWith(forest, 0, 3, {
       contextFrame: 48_000,
       contentFrame: 24_000,
-    });
+    }, undefined);
     expect(adapter.sourceId).toBe("procedural-forest");
   });
 
@@ -473,7 +482,7 @@ describe("pending bed lifecycle", () => {
     expect(started).toHaveBeenCalledTimes(1);
     expect(started).toHaveBeenCalledWith(source, 1, 2, {
       contextFrame: 48_000, contentFrame: 24_000,
-    });
+    }, undefined);
   });
 
   it("does not restore custody after stop during resume validation", async () => {
@@ -538,5 +547,66 @@ describe("obsolete loads and fade cancellation", () => {
       adapter.dispose();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the level the server admits", () => {
+  /** A carrier of one tonal scene, as the player would declare it. */
+  const carrier = {
+    loop: false,
+    scenes: [{
+      duration_ms: 60_000, transition_in_ms: 2_000,
+      transition_curve: "raised-cosine" as const,
+      body: { type: "binaural" as const, carrier_hz: 200, beat_hz: 10, amplitude: 0.3 },
+    }],
+  };
+
+  beforeEach(() => { admittedCallbacks.length = 0; });
+
+  it("declares the carrier and the level the plan asked for", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {}, undefined, carrier);
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 3, 1);
+    expect(started).toHaveBeenCalledWith(source, 3, 1,
+      { contextFrame: 0, contentFrame: 0 }, { carrier, requestedGainDb: -30 });
+    adapter.dispose();
+  });
+
+  it("declares nothing when the player supplies no carrier", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 3, 1);
+    expect(started).toHaveBeenLastCalledWith(source, 3, 1,
+      { contextFrame: 0, contentFrame: 0 }, undefined);
+    adapter.dispose();
+  });
+
+  it("moves the bed to the admitted level without disturbing custody", async () => {
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {}, undefined, carrier);
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 3, 1);
+    admittedCallbacks[0](-42);
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+      10 ** (-42 / 20), context.currentTime + 0.25);
+    // The plan's own level is untouched: a bed clamped under this carrier must
+    // ask for its own level again under the next, not inherit the reduction.
+    expect(stopped).not.toHaveBeenCalled();
+    adapter.dispose();
+  });
+
+  it("ignores an admission that arrives after its custody was replaced", async () => {
+    // The peer-reviewed failure class: an answer to a question the live bed did
+    // not ask must not move its gain. Routing this through `setLevel` would be
+    // worse still — that invalidates fades and would make an attach obsolete on
+    // its own answer.
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {}, undefined, carrier);
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 3, 1);
+    const obsolete = admittedCallbacks[0];
+    await adapter.reanchor(master, { contextFrame: 48_000, contentFrame: 24_000 }, 4, 2);
+    vi.mocked(gain.gain.linearRampToValueAtTime).mockClear();
+    obsolete(-42);
+    expect(gain.gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+    adapter.dispose();
   });
 });

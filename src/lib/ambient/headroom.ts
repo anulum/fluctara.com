@@ -76,7 +76,7 @@ export function scenePeak(body: SceneBody): number {
 export interface CarrierPeak {
   /** Worst-case summed sample peak of the carrier alone, per channel. */
   linear: number;
-  /** Offset from the session's audio start at which that peak occurs. */
+  /** Earliest offset from the session's audio start at which that peak occurs. */
   atSeconds: number;
   /** How many scene occurrences are audible at that instant. */
   overlappingScenes: number;
@@ -194,7 +194,12 @@ export function carrierWorstCasePeak(plan: SessionPlan): CarrierPeak {
   let linear = 0;
   let atSeconds = 0;
   let overlappingScenes = 0;
-  for (const t of knots) {
+  // Sorted so a tie is resolved by the earliest instant rather than by insertion
+  // order. Several knots can reach the same maximum — a plan whose scenes carry
+  // equal amplitudes reaches it once per boundary — and without an ordering the
+  // instant reported would depend on the order the knots happened to be built in,
+  // which is not a property of the schedule.
+  for (const t of [...knots].sort((a, b) => a - b)) {
     let sum = 0;
     let overlapping = 0;
     for (const occurrence of occurrences) {

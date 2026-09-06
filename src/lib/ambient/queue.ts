@@ -6,21 +6,21 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Bounded contiguous ambient interval custody
 
-import { isFrame, validateAmbientRequest } from "./contracts";
-import type { AmbientChunk, AmbientRequest } from "./contracts";
+import { isFrame, REQUEST_ONLY_FIELDS, validateAmbientRequest } from "./contracts";
+import type { AmbientAnyRequest, AmbientChunk } from "./contracts";
 
 /** Four interval slots include pending, decoded and transferred worklet ownership. */
 export class AmbientQueue {
-  private readonly slots = new Map<number, { request: AmbientRequest; chunk?: AmbientChunk }>();
+  private readonly slots = new Map<number, { request: AmbientAnyRequest; chunk?: AmbientChunk }>();
   private consumed: number;
-  constructor(private readonly identity: AmbientRequest) {
+  constructor(private readonly identity: AmbientAnyRequest) {
     validateAmbientRequest(identity);
     this.identity = { ...identity };
     this.consumed = identity.start_frame;
   }
 
   /** Reserve only the next contiguous interval, before issuing a fetch. */
-  reserve(request: AmbientRequest): boolean {
+  reserve(request: AmbientAnyRequest): boolean {
     validateAmbientRequest(request);
     if (this.slots.size === 4 || request.start_frame !== this.endFrame ||
         request.source_id !== this.identity.source_id || request.source_version !== this.identity.source_version ||
@@ -35,7 +35,7 @@ export class AmbientQueue {
   accept(chunk: AmbientChunk): boolean {
     const slot = this.slots.get(chunk.header.start_frame);
     if (!slot || slot.chunk || chunk.header.start_frame < this.consumed ||
-        Object.entries(slot.request).some(([key, value]) => key !== "schema_version" &&
+        Object.entries(slot.request).some(([key, value]) => !REQUEST_ONLY_FIELDS.includes(key) &&
           chunk.header[key as keyof typeof chunk.header] !== value)) return false;
     slot.chunk = chunk;
     return true;
