@@ -84,6 +84,31 @@ export interface SessionPlayerDeps {
   onEnded?: () => void;
   onSeekReceipt?: (receipt: SeekReceipt) => void;
   onRouteReceipt?: (receipt: ChannelRouteReceipt) => void;
+  /**
+   * Evidence seam: called once per armed scene, after its gain is connected to
+   * the master bus and before its source is due to start. Connecting a sink to
+   * the reported gain observes that scene alone without altering what reaches
+   * the master, because a node may feed more than one destination.
+   *
+   * It exists so carrier-preservation evidence can compare component stems
+   * against the complete output the same run produced, rather than against a
+   * second rendering of the same plan.
+   */
+  onSceneArmed?: (scene: ArmedScene) => void;
+}
+
+/** One armed scene: where to observe it, and the exact times it is scheduled for. */
+export interface ArmedScene {
+  index: number;
+  cycle: number;
+  /** The scene's own gain, before the master bus. */
+  gain: GainNode;
+  /** Context time the fade-in begins. */
+  startS: number;
+  /** Context time the scene reaches full gain; its fade-out begins here. */
+  boundaryS: number;
+  /** Context time the source stops, after any fade-out. */
+  stopAtS: number;
 }
 
 /** Browser-reported output latency components. */
@@ -353,6 +378,14 @@ export function createSessionPlayer(
     }
     item.source.connect(item.gain);
     item.gain.connect(master!);
+    deps.onSceneArmed?.({
+      index: item.index,
+      cycle: item.cycle,
+      gain: item.gain,
+      startS,
+      boundaryS,
+      stopAtS,
+    });
     item.startSource(startS);
     item.stopSource(stopAtS);
   }

@@ -7,7 +7,11 @@
 // Fluctara — Audio-clock session-player tests.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scene, type SessionPlan } from "./session-plans";
-import { createSessionPlayer, type SessionPlayerDeps } from "./session-player";
+import {
+  createSessionPlayer,
+  type ArmedScene,
+  type SessionPlayerDeps,
+} from "./session-player";
 import { CHANNEL_ROUTE_VERSION } from "./channel-route";
 
 class FakeParam {
@@ -159,6 +163,46 @@ afterEach(() => {
 });
 
 describe("createSessionPlayer", () => {
+  it("reports each armed scene at the gain a sink can observe it on", async () => {
+    // Carrier-preservation evidence has to compare component stems against the
+    // complete output of the SAME run. That needs a tap on each scene's own
+    // gain, which is the only place a scene exists alone before the master bus.
+    const armed: ArmedScene[] = [];
+    const h = harness({ onSceneArmed: (scene) => armed.push(scene) });
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+
+    expect(armed.map((item) => item.index)).toEqual([0, 1]);
+    expect(armed.map((item) => item.cycle)).toEqual([0, 0]);
+    // Same anchor the sources are started on: 0.05 s and 1.05 s.
+    expect(armed[0].startS).toBeCloseTo(0.05, 9);
+    expect(armed[0].boundaryS).toBeCloseTo(1.05, 9);
+    // The first scene fades out over the SECOND scene's 200 ms entry transition.
+    expect(armed[0].stopAtS).toBeCloseTo(1.25, 9);
+    expect(armed[1].startS).toBeCloseTo(1.05, 9);
+    expect(armed[1].boundaryS).toBeCloseTo(2.05, 9);
+    // The last scene of a non-looping plan is silenced at its boundary.
+    expect(armed[1].stopAtS).toBeCloseTo(2.05, 9);
+
+    for (const item of armed) {
+      const gain = item.gain as unknown as { connect: ReturnType<typeof vi.fn> };
+      expect(h.ctx.gains).toContain(item.gain as never);
+      expect(gain.connect).toHaveBeenCalled();
+    }
+  });
+
+  it("arms scenes identically when nothing is observing", async () => {
+    // The seam must be inert: a run without an observer has to schedule the same
+    // sources at the same times as the run above.
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+
+    expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
+    expect(h.continuous[0].start).toHaveBeenCalledWith(1.05);
+    expect(player.isPlaying).toBe(true);
+  });
+
   it("prepares every asset before arming the complete first cycle", async () => {
     const h = harness();
     const player = createSessionPlayer(twoScenePlan(), h.deps);

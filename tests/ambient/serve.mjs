@@ -21,6 +21,8 @@ const modules = new Map([
   ["/tests/ambient/carrier-qualification.browser", "tests/ambient/carrier-qualification.browser.ts"],
   ["/tests/ambient/session-plan.browser", "tests/ambient/session-plan.browser.ts"],
   ["/tests/ambient/session-plan-acceptance.browser", "tests/ambient/session-plan-acceptance.browser.ts"],
+  ["/tests/ambient/session-stems.browser", "tests/ambient/session-stems.browser.ts"],
+  ["/tests/ambient/stem-sum", "tests/ambient/stem-sum.ts"],
   ...["session-player", "session-timeline", "noise-stream", "crossfade"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
