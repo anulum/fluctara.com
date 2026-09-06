@@ -93,7 +93,8 @@ export interface BedAdapter {
    *
    * Deliberately not awaited by the player: loading the worklet is asynchronous
    * and the carrier must never wait for it. A rejection here silences the bed
-   * and leaves the carrier untouched.
+   * and leaves the carrier untouched. Concurrent calls share one attachment;
+   * Stop, seek and source replacement invalidate earlier pending loads.
    */
   attach(master: GainNode, anchor: AmbientAnchor, epoch: number, revision: number): Promise<void>;
   /**
@@ -108,7 +109,8 @@ export interface BedAdapter {
   setLevel(gainDb: number, rampS?: number): void;
   /**
    * Replace the bed's source, ramping down before custody changes and back up
-   * once the new one is armed. The carrier's phase and epoch are untouched: a
+   * once the new one connects. Stop and newer selections cancel the transition.
+   * The carrier's phase and epoch are untouched: a
    * source change is not a transport event.
    */
   replaceSource(
@@ -143,7 +145,7 @@ export interface BedAdapter {
    * so a caller that needs it after a stop must read it before.
    */
   consumption(): AmbientConsumption | null;
-  /** Silence and release the bed; the carrier keeps playing. */
+  /** Cancel pending loads and fades, then release the bed; the carrier keeps playing. */
   stop(): void;
   /** Release every owned node and listener. */
   dispose(): void;
@@ -167,14 +169,38 @@ export function createBedAdapter(
   let node: AudioWorkletNode | undefined;
   let controller: AmbientController | undefined;
   let disposed = false;
+  let generation = 0;
+  let attaching = false;
+  let cancelFade: (() => void) | undefined;
 
   function release(): void {
+    generation += 1;
+    cancelFade?.();
+    attaching = false;
     controller?.dispose();
     controller = undefined;
     node?.disconnect();
     node = undefined;
     gain?.disconnect();
     gain = undefined;
+  }
+
+  /** Wait on the audio clock; Stop or a superseding transition releases the wait. */
+  function finishFade(endTime: number): Promise<void> {
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = () => {
+        clearTimeout(timer);
+        if (cancelFade === finish) cancelFade = undefined;
+        resolve();
+      };
+      const check = () => {
+        if (context.state !== "running" || context.currentTime >= endTime) finish();
+        else timer = setTimeout(check, Math.max(10, (endTime - context.currentTime) * 1000));
+      };
+      cancelFade = finish;
+      check();
+    });
   }
 
   return {
@@ -190,23 +216,37 @@ export function createBedAdapter(
       epoch: number,
       revision: number,
     ): Promise<void> {
-      if (disposed || controller) return;
+      if (disposed || controller || attaching) return;
       if (!SUPPORTED_BED_RATES.includes(context.sampleRate)) {
         // A device change can hand the player a context at a rate the bed
         // stream cannot serve. Refusing here keeps the carrier's own
         // output-change policy in charge and never rearms a bed silently.
         throw new AmbientConfigError("Unsupported ambient sample rate");
       }
-      const stream = await createAmbientStream(context);
+      const request = generation;
+      attaching = true;
+      let stream: AudioWorkletNode;
+      try {
+        stream = await createAmbientStream(context);
+      } catch (error) {
+        // An obsolete load must not stop a replacement through the caller's catch.
+        if (request !== generation) return;
+        throw error;
+      } finally {
+        if (request === generation) attaching = false;
+      }
       // The player may have stopped while the worklet was loading. Building the
       // rest now would leave a bed attached to a graph nobody is using.
-      if (disposed) {
+      if (disposed || request !== generation) {
         stream.disconnect();
         return;
       }
       node = stream;
       gain = context.createGain();
-      gain.gain.value = 10 ** (config.gainDb / 20);
+      const target = 10 ** (config.gainDb / 20);
+      gain.gain.value = target;
+      gain.gain.setValueAtTime(0, context.currentTime);
+      gain.gain.linearRampToValueAtTime(target, context.currentTime + LEVEL_RAMP_S);
       node.connect(gain);
       gain.connect(master);
       // Evidence seam, the bed's counterpart to onSceneArmed: the reported node
@@ -232,6 +272,10 @@ export function createBedAdapter(
     },
     setLevel(gainDb: number, rampS = LEVEL_RAMP_S): void {
       validateBedGain(gainDb);
+      if (cancelFade) {
+        generation += 1;
+        cancelFade();
+      }
       config = { ...config, gainDb };
       if (!gain) return;
       const target = 10 ** (gainDb / 20);
@@ -249,11 +293,16 @@ export function createBedAdapter(
     ): Promise<void> {
       if (disposed) return;
       validateAmbientPlanConfig(next);
+      generation += 1;
+      cancelFade?.();
+      const request = generation;
       if (gain) {
         const now = context.currentTime;
         gain.gain.cancelScheduledValues(now);
         gain.gain.setValueAtTime(gain.gain.value, now);
         gain.gain.linearRampToValueAtTime(0, now + LEVEL_RAMP_S);
+        await finishFade(now + LEVEL_RAMP_S);
+        if (request !== generation) return;
       }
       controller?.stop();
       release();
@@ -264,7 +313,7 @@ export function createBedAdapter(
       return controller?.consumption() ?? null;
     },
     routeChanged(preservesChannelIdentity: boolean): void {
-      if (preservesChannelIdentity || !controller) return;
+      if (preservesChannelIdentity || (!controller && !attaching)) return;
       observe({
         state: "stopped",
         message:
@@ -272,14 +321,17 @@ export function createBedAdapter(
         reservedBytes: 0,
         pendingRequests: 0,
       });
-      controller.stop();
+      controller?.stop();
       release();
     },
     async prepareForResume(): Promise<boolean> {
       if (!controller) return false;
-      const fresh = await controller.revalidateSource();
+      const current = controller;
+      const request = generation;
+      const fresh = await current.revalidateSource();
+      if (request !== generation || current !== controller) return false;
       if (!fresh) {
-        controller.stop();
+        current.stop();
         release();
       }
       return fresh;

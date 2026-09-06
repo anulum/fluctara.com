@@ -475,6 +475,21 @@ describe("createSessionPlayer", () => {
     }
   });
 
+  it("keeps Stop authoritative while resume awaits bed validation", async () => {
+    const h = harness();
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    await player.start();
+    await vi.advanceTimersByTimeAsync(0);
+    await player.pause();
+    h.ctx.resume.mockClear();
+    const resuming = player.resume();
+    player.stop();
+    await expect(resuming).resolves.toBeUndefined();
+    expect(h.ctx.resume).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(false);
+    player.dispose();
+  });
+
   it("reports what the bed played, and nothing when there is no bed", async () => {
     // A3 asks for runtime consumed-frame evidence separately from source and
     // probe qualification. A plan without a bed has none to report, which is a

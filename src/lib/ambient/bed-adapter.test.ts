@@ -17,6 +17,7 @@ import {
   type AmbientPlanConfigV1,
 } from "./bed-adapter";
 import type { AmbientSource } from "./contracts";
+import { createAmbientStream } from "./stream";
 
 const started = vi.fn();
 const stopped = vi.fn();
@@ -436,5 +437,106 @@ describe("the remaining transport rows", () => {
       adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0),
     ).rejects.toThrow(/Unsupported ambient sample rate/);
     expect(adapter.attached).toBe(false);
+  });
+});
+
+
+describe("pending bed lifecycle", () => {
+  it.each(["stop", "dispose", "route"] as const)("cancels loading on %s", async (action) => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    const loading = adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    if (action === "route") adapter.routeChanged(false);
+    else adapter[action]();
+    await loading;
+    expect(adapter.attached).toBe(false);
+    expect(started).not.toHaveBeenCalled();
+    expect(streamNode.disconnect).toHaveBeenCalled();
+  });
+
+  it("coalesces concurrent attachment requests", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await Promise.all([
+      adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0),
+      adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0),
+    ]);
+    expect(started).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps only the latest seek while loading", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    const loading = adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    const seeking = adapter.reanchor(master, { contextFrame: 48_000, contentFrame: 24_000 }, 1, 2);
+    await Promise.all([loading, seeking]);
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(started).toHaveBeenCalledWith(source, 1, 2, {
+      contextFrame: 48_000, contentFrame: 24_000,
+    });
+  });
+
+  it("does not restore custody after stop during resume validation", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    const resuming = adapter.prepareForResume();
+    adapter.stop();
+    await expect(resuming).resolves.toBe(false);
+    expect(adapter.attached).toBe(false);
+  });
+});
+
+
+describe("obsolete loads and fade cancellation", () => {
+  it("ignores an obsolete load rejection without stopping its replacement", async () => {
+    const { context, master } = fakeContext();
+    let reject!: (error: Error) => void;
+    vi.mocked(createAmbientStream).mockImplementationOnce(() =>
+      new Promise((_, fail) => { reject = fail; }));
+    const adapter = createBedAdapter(context, config(), () => {});
+    const first = adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0)
+      .catch(() => adapter.stop());
+    await adapter.reanchor(master, { contextFrame: 0, contentFrame: 24_000 }, 1, 1);
+    reject(new Error("obsolete load"));
+    await first;
+    expect(adapter.attached).toBe(true);
+    expect(stopped).not.toHaveBeenCalled();
+    adapter.dispose();
+  });
+
+  it("allows retry after a current worklet load failure", async () => {
+    const { context, master } = fakeContext();
+    vi.mocked(createAmbientStream).mockRejectedValueOnce(new Error("load failed"));
+    const adapter = createBedAdapter(context, config(), () => {});
+    await expect(adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0))
+      .rejects.toThrow("load failed");
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    expect(adapter.attached).toBe(true);
+    adapter.dispose();
+  });
+
+  it.each(["complete", "stop", "level", "replace"] as const)("handles %s during the fade", async (action) => {
+    vi.useFakeTimers();
+    const { context, master } = fakeContext();
+    Object.defineProperty(context, "state", { value: "running" });
+    Object.defineProperty(context, "currentTime", { get: () => Date.now() / 1000 });
+    const adapter = createBedAdapter(context, config(), () => {});
+    const anchor = { contextFrame: 0, contentFrame: 0 };
+    try {
+      await adapter.attach(master, anchor, 0, 0);
+      const replacing = adapter.replaceSource(config({ source: { ...source, source_id: "forest" } }), master, anchor, 0, 1);
+      let latest: Promise<void> | undefined;
+      if (action === "stop") adapter.stop();
+      else if (action === "level") adapter.setLevel(-24);
+      else if (action === "replace") latest = adapter.replaceSource(config({ source: { ...source, source_id: "wind" } }), master, anchor, 0, 2);
+      await vi.advanceTimersByTimeAsync(300);
+      await Promise.all([replacing, latest]);
+      expect(adapter.attached).toBe(action !== "stop");
+      expect(adapter.sourceId).toBe(action === "complete" ? "forest" : action === "replace" ? "wind" : source.source_id);
+    } finally {
+      adapter.dispose();
+      vi.useRealTimers();
+    }
   });
 });

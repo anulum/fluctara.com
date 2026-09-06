@@ -824,9 +824,12 @@ export function createSessionPlayer(
     // suspended context resumes: a bed whose catalogue entry was withdrawn
     // while paused must not come back. A stale bed drops itself here; the
     // carrier resumes either way.
+    const token = generation;
+    const audioContext = context;
     if (bed) await bed.prepareForResume().catch(() => false);
-    await context.resume();
-    if (playing) paused = false;
+    if (token !== generation || context !== audioContext || !playing) return;
+    await audioContext.resume();
+    if (token === generation && playing) paused = false;
   }
 
   function quantizedSeek(requestedMs: number): {
