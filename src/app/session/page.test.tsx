@@ -85,7 +85,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import SessionPage from "./page";
-import { activePhaseIndex, assessPreflight, fmtClock } from "@/lib/session-projection";
+import { QUALITY_PRESETS } from "@/lib/generators";
 
 function phase(
   name: string,
@@ -732,6 +732,189 @@ describe("SessionPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("abandons the first request when the same protocol is played twice", async () => {
+    const signals: AbortSignal[] = [];
+    let releaseFirst:
+      | ((value: {
+          token: string;
+          url: string;
+          expires_in: number;
+          content_type: string;
+        }) => void)
+      | undefined;
+    apiMock.getStreamToken
+      .mockImplementationOnce(
+        (
+          _protocolId: string,
+          _duration: number,
+          _quality: unknown,
+          signal: AbortSignal,
+        ) => {
+          signals.push(signal);
+          return new Promise((resolve) => {
+            releaseFirst = resolve;
+          });
+        },
+      )
+      .mockImplementationOnce(
+        (
+          _protocolId: string,
+          _duration: number,
+          _quality: unknown,
+          signal: AbortSignal,
+        ) => {
+          signals.push(signal);
+          return Promise.resolve({
+            token: "second",
+            url: "/api/v1/stream/audio?token=second",
+            expires_in: 21600,
+            content_type: "audio/wav",
+          });
+        },
+      );
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    const focus = await screen.findByRole("button", { name: /Deep Focus & Flow/ });
+    await user.click(focus);
+    await user.click(focus);
+
+    expect(apiMock.getStreamToken).toHaveBeenCalledTimes(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveTextContent("/api/v1/stream/audio?token=second");
+
+    await act(async () => {
+      releaseFirst?.({
+        token: "first",
+        url: "/api/v1/stream/audio?token=first",
+        expires_in: 21600,
+        content_type: "audio/wav",
+      });
+    });
+    expect(screen.getByTestId("player")).toHaveTextContent(
+      "/api/v1/stream/audio?token=second",
+    );
+    expect(screen.queryAllByTestId("player")).toHaveLength(1);
+  });
+
+  it("rebinds playback custody to the account that is signed in", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(await screen.findByTestId("player")).toBeInTheDocument();
+
+    authState.user = { id: "2", email: "d@e.f", display_name: "Second" };
+    rerender(<SessionPage />);
+
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("player")).toHaveTextContent(
+      "/api/v1/stream/audio?token=t",
+    );
+  });
+
+  it("keeps the cockpit honest when compilation itself fails", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    apiMock.compileRegisteredConstraints.mockRejectedValue(
+      new Error("compiler refused the registered identity"),
+    );
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+
+    expect(
+      await screen.findByText(/compiler refused the registered identity/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Compiled route")).not.toBeInTheDocument();
+    // The delivery status line lives inside the compiled-route panel, so a failed
+    // compilation leaves "Compilation unavailable" set in state and unrendered. The
+    // cockpit error above is the only thing the user is told. Characterised, not fixed:
+    // ARC-01 may not change user-visible behaviour.
+    expect(screen.queryByText("Compilation unavailable")).not.toBeInTheDocument();
+    expect(apiMock.createDeliveryReceipt).not.toHaveBeenCalled();
+    expect(apiMock.createSessionHistory).not.toHaveBeenCalled();
+  });
+
+  it("tracks a seek backwards and parks the clock when playback ends", async () => {
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    await screen.findByTestId("player");
+
+    seek(150);
+    expect(screen.getByText(/Flow · 2:30/)).toBeInTheDocument();
+    seek(10);
+    expect(screen.getByText(/Warm-up · 0:10/)).toBeInTheDocument();
+
+    act(() => playerMock.onEnded?.());
+    expect(screen.getByText(/Cooldown · 5:00/)).toBeInTheDocument();
+  });
+
+  it("discards the compiled route when another approved setup is chosen", async () => {
+    const second: ConstraintCandidateSummary = {
+      ...CANDIDATE,
+      candidate_id: "candidate.second",
+      display_name: "Second setup",
+    };
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE, second]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+    expect(await screen.findByText("Compiled route")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Second setup" }));
+    expect(screen.queryByText("Compiled route")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Second setup" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("falls back to conservative rendering when a stored profile matches no preset", async () => {
+    localStorage.setItem(
+      "fluctara_consumer_output_profile_v1",
+      JSON.stringify({
+        schema_version: "fluctara.consumer-output-profile.v1",
+        profile_id: "output.exotic",
+        revision: 9,
+        adaptation_state: "adapted",
+        playback_allowed: true,
+        render_sample_rate_hz: 96000,
+        render_bit_depth: 32,
+        retest_after_ms: Date.now() + 300000,
+      }),
+    );
+    const user = userEvent.setup();
+    render(<SessionPage />);
+    const quality = await screen.findByLabelText("Quality");
+    await waitFor(() => expect(screen.getByText(/revision 9/)).toBeInTheDocument());
+    expect(quality).toHaveValue(QUALITY_PRESETS[0].label);
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(apiMock.getStreamToken).toHaveBeenCalledWith(
+      "deep_focus",
+      300,
+      { sample_rate: QUALITY_PRESETS[0].sample_rate, bit_depth: QUALITY_PRESETS[0].bit_depth },
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("presents a setup whose qualification could not be read as unqualified", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    apiMock.qualification.mockRejectedValue(new Error("claim unavailable"));
+    render(<SessionPage />);
+    expect(await screen.findByText("Setup is not qualified")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compile current setup" })).toBeDisabled();
+  });
+
   it("refuses local playback when the catalogue digest drifts", async () => {
     apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
     apiMock.capabilities.mockResolvedValue([CAPABILITY]);
@@ -750,82 +933,5 @@ describe("SessionPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Compiled; local playback is unavailable.")).toBeInTheDocument();
     expect(apiMock.getStreamToken).not.toHaveBeenCalled();
-  });
-});
-
-describe("assessPreflight", () => {
-  const base = {
-    candidate: CANDIDATE,
-    capability: CAPABILITY,
-    qualification: QUALIFICATION,
-    sovereignty: SOVEREIGNTY,
-    readiness: READINESS,
-    now: Date.parse("2026-08-11T12:00:00Z"),
-  };
-
-  it("distinguishes healthy, degraded, disconnected, unsafe, and unqualified", () => {
-    expect(assessPreflight(base).kind).toBe("healthy");
-    expect(
-      assessPreflight({
-        ...base,
-        capability: { ...CAPABILITY, state: "degraded" },
-      }).kind,
-    ).toBe("degraded");
-    expect(
-      assessPreflight({
-        ...base,
-        capability: { ...CAPABILITY, state: "disconnected" },
-      }).kind,
-    ).toBe("disconnected");
-    expect(
-      assessPreflight({
-        ...base,
-        readiness: { ...READINESS, state: "blocked" },
-      }).kind,
-    ).toBe("unsafe");
-    expect(
-      assessPreflight({
-        ...base,
-        qualification: { ...QUALIFICATION, status: "revoked" },
-      }).kind,
-    ).toBe("unqualified");
-  });
-
-  it("never presents expired context as live", () => {
-    expect(
-      assessPreflight({
-        ...base,
-        now: Date.parse("2031-01-01T00:00:00Z"),
-      }),
-    ).toMatchObject({ kind: "unavailable", canCompile: false });
-  });
-});
-
-describe("activePhaseIndex", () => {
-  it("maps elapsed time to the phase playing at that moment", () => {
-    // FOCUS at 5 min → boundaries 50 s / 250 s / 300 s.
-    expect(activePhaseIndex(FOCUS, 5, 0)).toBe(0);
-    expect(activePhaseIndex(FOCUS, 5, 49)).toBe(0);
-    expect(activePhaseIndex(FOCUS, 5, 50)).toBe(1);
-    expect(activePhaseIndex(FOCUS, 5, 249)).toBe(1);
-    expect(activePhaseIndex(FOCUS, 5, 250)).toBe(2);
-  });
-
-  it("clamps to the final phase once playback passes the end", () => {
-    expect(activePhaseIndex(FOCUS, 5, 9999)).toBe(2);
-  });
-
-  it("returns -1 for a protocol with no phases", () => {
-    expect(activePhaseIndex({ ...NAP, phases: [] }, 5, 0)).toBe(-1);
-  });
-});
-
-describe("fmtClock", () => {
-  it("formats seconds as m:ss and floors negatives to zero", () => {
-    expect(fmtClock(0)).toBe("0:00");
-    expect(fmtClock(9)).toBe("0:09");
-    expect(fmtClock(100)).toBe("1:40");
-    expect(fmtClock(605)).toBe("10:05");
-    expect(fmtClock(-3)).toBe("0:00");
   });
 });

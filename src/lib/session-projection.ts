@@ -178,3 +178,48 @@ export function activePhaseIndex(
   return protocol.phases.length - 1;
 }
 
+/** Fixed time-compressed session lengths offered beside the natural length, in minutes. */
+export const SESSION_LENGTHS = [2, 5, 10] as const;
+
+/** Length preselected when a session screen first opens, in minutes. */
+export const DEFAULT_LENGTH = 5;
+
+/** A chosen session length: compressed minutes, or the protocol's natural length. */
+export type SessionLength = number | "full";
+
+/**
+ * Resolve a chosen length to the minutes a protocol will actually render.
+ *
+ * @param protocol Protocol whose natural length applies when nothing is compressed.
+ * @param length Chosen length in minutes, or `"full"` for the natural length.
+ * @returns Duration in minutes to request from the render engine.
+ */
+export function sessionMinutes(protocol: Protocol, length: SessionLength): number {
+  return length === "full" ? protocol.total_duration_minutes : length;
+}
+
+/**
+ * Pick the phase that best represents a protocol's intent: its longest phase.
+ *
+ * Ties resolve to the earlier phase, so the choice is stable across renders.
+ *
+ * @param protocol Protocol to summarise.
+ * @returns The longest phase, or null when the protocol declares no phases.
+ */
+export function targetPhase(protocol: Protocol): ProtocolPhase | null {
+  if (protocol.phases.length === 0) return null;
+  return protocol.phases.reduce((a, b) => (b.duration_minutes > a.duration_minutes ? b : a));
+}
+
+/**
+ * Format a duration in minutes for display beside a phase or protocol.
+ *
+ * Durations under a minute read in seconds; whole minutes carry no decimal.
+ *
+ * @param minutes Duration in minutes.
+ * @returns A short human-readable duration such as `"45 s"`, `"5 min"` or `"2.5 min"`.
+ */
+export function fmtMinutes(minutes: number): string {
+  if (minutes < 1) return `${Math.round(minutes * 60)} s`;
+  return `${minutes % 1 === 0 ? minutes : minutes.toFixed(1)} min`;
+}
