@@ -30,6 +30,11 @@ vi.mock("./ambient/controller", () => ({
     stop = vi.fn();
     dispose = vi.fn();
     revalidateSource = vi.fn(async () => true);
+    consumption = vi.fn(() => ({
+      sourceId: "procedural-gentle-rain", sourceVersion: "1.0.0", sampleRateHz: 48_000,
+      startFrame: 0, consumedFrame: 9_600, consumedFrames: 9_600,
+      approvedFrames: 86_400_000, remainingApprovedFrames: 86_390_400,
+    }));
   },
 }));
 
@@ -464,6 +469,40 @@ describe("createSessionPlayer", () => {
       // The reported node is a gain the worklet feeds, not the worklet itself.
       expect(workletNodes[0].connect).toHaveBeenCalledWith(attached[0]);
       expect(player.isPlaying).toBe(true);
+      player.dispose();
+    } finally {
+      Reflect.set(globalThis, "AudioWorkletNode", original);
+    }
+  });
+
+  it("reports what the bed played, and nothing when there is no bed", async () => {
+    // A3 asks for runtime consumed-frame evidence separately from source and
+    // probe qualification. A plan without a bed has none to report, which is a
+    // different answer from zero.
+    const plain = harness();
+    const carrierOnly = createSessionPlayer(twoScenePlan(), plain.deps);
+    await carrierOnly.start();
+    expect(carrierOnly.ambientConsumption()).toBeNull();
+    carrierOnly.dispose();
+
+    const original = Reflect.get(globalThis, "AudioWorkletNode");
+    Reflect.set(globalThis, "AudioWorkletNode", class {
+      port = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+      connect = vi.fn();
+      disconnect = vi.fn();
+    });
+    try {
+      const h = harness();
+      h.ctx.audioWorklet.addModule = vi.fn().mockResolvedValue(undefined);
+      const player = createSessionPlayer(planWithBed(), h.deps);
+      await player.start();
+      await vi.advanceTimersByTimeAsync(0);
+
+      const consumed = player.ambientConsumption();
+      expect(consumed?.consumedFrames).toBe(9_600);
+      expect(consumed?.sourceId).toBe("procedural-gentle-rain");
+      player.setAmbient(null);
+      expect(player.ambientConsumption()).toBeNull();
       player.dispose();
     } finally {
       Reflect.set(globalThis, "AudioWorkletNode", original);

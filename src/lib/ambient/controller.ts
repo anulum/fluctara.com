@@ -15,6 +15,37 @@ import { revalidateAmbientSource } from "./source";
 /** Player-owned correspondence between context and content, in sample frames. */
 export interface AmbientAnchor { contextFrame: number; contentFrame: number }
 /** Bed state only; never a command to pause or alter the carrier. */
+/**
+ * What a session actually played from one ambient source.
+ *
+ * Separate from status on purpose: status says how delivery is going, this says
+ * how much audio was *heard*. The two differ whenever fetching runs ahead of
+ * playback, which it always does, and only the second can be held against the
+ * catalogue's approved use window.
+ */
+export interface AmbientConsumption {
+  sourceId: string;
+  sourceVersion: string;
+  sampleRateHz: AmbientRate;
+  /** Content frame custody began at. */
+  startFrame: number;
+  /** Latest content frame the worklet reported reaching. */
+  consumedFrame: number;
+  /** Frames played, from worklet progress — never from what was fetched. */
+  consumedFrames: number;
+  /** Frames the catalogue approves for this source at this rate. */
+  approvedFrames: number;
+  /**
+   * Approved frames still unplayed.
+   *
+   * There is deliberately no "within the window" flag here. Delivery is bounded
+   * by the same window — `fill` reserves nothing at or beyond `approvedFrames` —
+   * so such a flag could never read false, and a check that cannot fail is worse
+   * than no check: it implies an enforcement that lives somewhere else.
+   */
+  remainingApprovedFrames: number;
+}
+
 export interface AmbientStatus {
   state: "buffering" | "playing" | "interrupted" | "ended" | "stopped" | "error";
   message?: string;
@@ -50,6 +81,30 @@ export class AmbientController {
     this.rate = context.sampleRate;
     node.port.onmessage = ({ data }: MessageEvent<unknown>) => this.progress(data);
     context.addEventListener("statechange", this.contextChanged);
+  }
+
+  /**
+   * What this custody has played so far, or null when it holds none.
+   *
+   * A3 requires runtime consumed-frame evidence to be recorded separately from
+   * source and probe qualification. This is that evidence, and it deliberately
+   * reports the worklet's own progress rather than delivery: a session that
+   * fetched four seconds and played one consumed one.
+   */
+  consumption(): AmbientConsumption | null {
+    if (this.queue === undefined || this.source === undefined) return null;
+    const consumedFrame = this.queue.consumedFrame;
+    const startFrame = this.queue.startFrame;
+    return {
+      sourceId: this.source.source_id,
+      sourceVersion: this.source.source_version,
+      sampleRateHz: this.rate,
+      startFrame,
+      consumedFrame,
+      consumedFrames: consumedFrame - startFrame,
+      approvedFrames: this.endFrame,
+      remainingApprovedFrames: this.endFrame - (consumedFrame - startFrame),
+    };
   }
 
   /** Start or replace bed custody; source changes leave the player epoch untouched. */

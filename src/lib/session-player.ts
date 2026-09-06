@@ -22,7 +22,7 @@ import {
   type BedAdapter,
 } from "./ambient/bed-adapter";
 import { admitBed, type BedAdmission } from "./ambient/headroom";
-import type { AmbientAnchor, AmbientStatus } from "./ambient/controller";
+import type { AmbientAnchor, AmbientConsumption, AmbientStatus } from "./ambient/controller";
 import {
   complementaryFadeGain,
   fadeCurveTable,
@@ -180,6 +180,13 @@ export interface SessionPlayer {
    * phase and epoch are untouched throughout: a bed is never a transport event.
    */
   setAmbient(config: AmbientPlanConfigV1 | null): void;
+  /**
+   * What the ambient bed has played this session, or null when there is none.
+   *
+   * Read from the bed's own custody, so it reports frames the worklet reached
+   * rather than frames fetched, and it goes away with the bed it describes.
+   */
+  ambientConsumption(): AmbientConsumption | null;
   getChannelRoute(): ChannelRouteV1;
   getPosition(): PlanPosition | null;
   getWaveform(): Float32Array | null;
@@ -1126,6 +1133,7 @@ export function createSessionPlayer(
     setPan,
     setChannelRoute,
     setAmbient,
+    ambientConsumption: () => bed?.consumption() ?? null,
     getChannelRoute: () => ({ ...route }),
     getPosition,
     getWaveform,

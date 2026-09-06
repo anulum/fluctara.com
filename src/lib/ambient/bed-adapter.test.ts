@@ -22,6 +22,11 @@ const started = vi.fn();
 const stopped = vi.fn();
 const disposed = vi.fn();
 const revalidated = vi.fn(async () => true);
+const consumption = vi.fn(() => ({
+  sourceId: "procedural-gentle-rain", sourceVersion: "1.0.0", sampleRateHz: 48_000 as const,
+  startFrame: 0, consumedFrame: 4_800, consumedFrames: 4_800,
+  approvedFrames: 86_400_000, remainingApprovedFrames: 86_395_200,
+}));
 const streamNode = { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: null } };
 
 vi.mock("./stream", () => ({
@@ -33,6 +38,7 @@ vi.mock("./controller", () => ({
     stop = stopped;
     dispose = disposed;
     revalidateSource = revalidated;
+    consumption = consumption;
   },
 }));
 
@@ -174,6 +180,18 @@ describe("createBedAdapter", () => {
     expect(adapter.attached).toBe(true);
     expect(gain.connect).toHaveBeenCalledWith(master);
     expect(gain.gain.value).toBeCloseTo(0.1, 10);
+  });
+
+  it("has no consumption to report until it holds custody", async () => {
+    // Evidence about a bed that does not exist would be a fabrication, and a
+    // stale number after a stop would be worse than none.
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    expect(adapter.consumption()).toBeNull();
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    expect(adapter.consumption()?.consumedFrames).toBe(4_800);
+    adapter.stop();
+    expect(adapter.consumption()).toBeNull();
   });
 
   it("attaches once, however many times it is asked", async () => {

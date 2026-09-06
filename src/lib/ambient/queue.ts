@@ -71,6 +71,15 @@ export class AmbientQueue {
     }
   }
 
+  /** Content frame custody began at. */
+  get startFrame(): number { return this.identity.start_frame; }
+  /**
+   * Latest content frame the worklet reported reaching.
+   *
+   * Advanced only by {@link consume}, which the controller drives from worklet
+   * progress, so this is where playback got to — not how far fetching ran ahead.
+   */
+  get consumedFrame(): number { return this.consumed; }
   /** Frame immediately after all reserved content. */
   get endFrame(): number {
     let end = this.consumed;

@@ -14,7 +14,12 @@
 // through the same master and route the carrier does rather than acquiring a
 // second output path of its own.
 
-import { AmbientController, type AmbientAnchor, type AmbientStatus } from "./controller";
+import {
+  AmbientController,
+  type AmbientAnchor,
+  type AmbientConsumption,
+  type AmbientStatus,
+} from "./controller";
 import { createAmbientStream } from "./stream";
 import type { AmbientSource } from "./contracts";
 
@@ -130,6 +135,14 @@ export interface BedAdapter {
    * is gone; the carrier resumes either way.
    */
   prepareForResume(): Promise<boolean>;
+  /**
+   * What the bed has played, or null when it holds no custody.
+   *
+   * Consumed-frame evidence the card asks to be recorded separately from source
+   * and probe qualification; it survives no longer than the custody it describes,
+   * so a caller that needs it after a stop must read it before.
+   */
+  consumption(): AmbientConsumption | null;
   /** Silence and release the bed; the carrier keeps playing. */
   stop(): void;
   /** Release every owned node and listener. */
@@ -246,6 +259,9 @@ export function createBedAdapter(
       release();
       config = next;
       await this.attach(master, anchor, epoch, revision);
+    },
+    consumption(): AmbientConsumption | null {
+      return controller?.consumption() ?? null;
     },
     routeChanged(preservesChannelIdentity: boolean): void {
       if (preservesChannelIdentity || !controller) return;

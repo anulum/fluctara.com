@@ -252,3 +252,54 @@ it.each([false, true])("does not revive interrupted data when subsequently suspe
   expect(h.messages.filter((message) => message.type === "reset")).toHaveLength(2);
   h.controller.dispose();
 });
+
+it("records what was played, not what was fetched", async () => {
+  // A3 asks for runtime consumed-frame evidence recorded separately from source
+  // and probe qualification. Fetching always runs ahead of playback, so the two
+  // numbers differ and only the played one can be held against the approved
+  // use window.
+  const h = setup();
+  expect(h.controller.consumption()).toBeNull();
+
+  vi.stubGlobal("fetch", vi.fn((_url, init) => Promise.resolve(correlatedResponse(init))));
+  const start = fixture.request.start_frame;
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: start });
+  await vi.waitFor(() => expect(h.states.some((state) => state.state === "playing")).toBe(true));
+
+  const beforePlayback = h.controller.consumption();
+  expect(beforePlayback).not.toBeNull();
+  expect(beforePlayback!.sourceId).toBe(fixture.source.source_id);
+  expect(beforePlayback!.sourceVersion).toBe(fixture.source.source_version);
+  expect(beforePlayback!.sampleRateHz).toBe(44_100);
+  expect(beforePlayback!.startFrame).toBe(start);
+  expect(beforePlayback!.consumedFrames).toBe(0);
+  expect(beforePlayback!.approvedFrames).toBe(
+    fixture.source.approved_use_window_seconds * 44_100,
+  );
+  expect(beforePlayback!.remainingApprovedFrames).toBe(beforePlayback!.approvedFrames);
+
+  // Bytes are already reserved at this point; nothing has been played.
+  expect(h.states.at(-1)!.reservedBytes).toBeGreaterThan(0);
+
+  h.host.render(4096);
+  for (const data of h.host.reports) h.port.onmessage?.(new MessageEvent("message", { data }));
+
+  const afterPlayback = h.controller.consumption();
+  expect(afterPlayback!.consumedFrames).toBeGreaterThan(0);
+  expect(afterPlayback!.consumedFrame).toBe(start + afterPlayback!.consumedFrames);
+  expect(afterPlayback!.remainingApprovedFrames).toBe(
+    afterPlayback!.approvedFrames - afterPlayback!.consumedFrames,
+  );
+  expect(afterPlayback!.remainingApprovedFrames).toBeLessThan(afterPlayback!.approvedFrames);
+  h.controller.dispose();
+});
+
+it("loses the evidence with the custody it describes", () => {
+  // Consumption is a statement about a bed that exists. Once the bed is gone
+  // there is nothing to report, and reporting a stale number would be worse.
+  const h = setup();
+  expect(h.controller.consumption()).toBeNull();
+  h.controller.stop();
+  expect(h.controller.consumption()).toBeNull();
+  h.controller.dispose();
+});
