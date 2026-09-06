@@ -14,6 +14,8 @@ import {
   type ChannelRouteReceipt,
   type ChannelRouteV1,
 } from "./channel-route";
+import { createBedAdapter, type BedAdapter } from "./ambient/bed-adapter";
+import type { AmbientStatus } from "./ambient/controller";
 import {
   complementaryFadeGain,
   fadeCurveTable,
@@ -95,6 +97,8 @@ export interface SessionPlayerDeps {
    * second rendering of the same plan.
    */
   onSceneArmed?: (scene: ArmedScene) => void;
+  /** Bed state only; it is never a command to alter the carrier. */
+  onAmbientStatus?: (status: AmbientStatus) => void;
 }
 
 /** One armed scene: where to observe it, and the exact times it is scheduled for. */
@@ -244,6 +248,7 @@ export function createSessionPlayer(
   const bodies = plan.scenes.map((item) => item.body);
 
   let context: AudioContext | null = null;
+  let bed: BedAdapter | null = null;
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
   let routeGraph: RouteGraph | null = null;
@@ -652,6 +657,12 @@ export function createSessionPlayer(
   }
 
   function teardownGraph(withRamp: boolean, rampS = STOP_RAMP_S): void {
+    // The bed joined the master this is about to tear down, so it goes with it.
+    // A seek reaches here too: the bed falls silent and the carrier is
+    // untouched, which is the honest behaviour until the transport table gives
+    // it a way to re-anchor.
+    bed?.stop();
+    bed = null;
     const graph = detachGraph();
     if (withRamp && context && graph.master && context.state === "running") {
       const time = context.currentTime;
@@ -724,6 +735,26 @@ export function createSessionPlayer(
       transportFloorMs = 0;
       connectOutputGraph(master, analyser, routeGraph, context.currentTime);
       for (const item of firstCycle) armScene(item, audioStartS);
+      // Default off: a plan without a configuration builds no ambient node at
+      // all. Attachment is deliberately not awaited — loading the bed worklet
+      // must never delay the carrier, and a failure only silences the bed.
+      if (plan.ambient) {
+        const adapter = createBedAdapter(context, plan.ambient, (status) =>
+          deps.onAmbientStatus?.(status),
+        );
+        bed = adapter;
+        void adapter
+          .attach(
+            master,
+            {
+              contextFrame: Math.round(audioStartS * context.sampleRate),
+              contentFrame: 0,
+            },
+            transportEpoch,
+            0,
+          )
+          .catch(() => adapter.stop());
+      }
       scheduled.push(...firstCycle);
       nextCycle = 1;
       transportEpoch += 1;
@@ -878,6 +909,8 @@ export function createSessionPlayer(
 
   function dispose(): void {
     stop();
+    bed?.dispose();
+    bed = null;
     if (context && context.state !== "closed") void context.close();
     context = null;
     phaseCycles = [];

@@ -61,6 +61,9 @@ class FakeContext {
   outputLatency = 0.02;
   state: AudioContextState = "running";
   destination = {};
+  // Present so the ambient adapter's worklet load can be observed. It rejects,
+  // which is the point: an ambient failure must not touch the carrier.
+  audioWorklet = { addModule: vi.fn().mockRejectedValue(new Error("no worklet here")) };
   gains: FakeGain[] = [];
   sources: FakeSource[] = [];
   analysers: FakeAnalyser[] = [];
@@ -201,6 +204,46 @@ describe("createSessionPlayer", () => {
     expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
     expect(h.continuous[0].start).toHaveBeenCalledWith(1.05);
     expect(player.isPlaying).toBe(true);
+  });
+
+  it("builds no bed for a plan that does not ask for one", async () => {
+    // Default off, and observable: nothing loads the ambient worklet at all.
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(true);
+  });
+
+  it("keeps the carrier intact when the bed cannot attach", async () => {
+    // Attachment is not awaited and its failure is caught, so the scenes are
+    // armed at the same times whether or not a bed ever appears.
+    const h = harness();
+    const withBed: SessionPlan = {
+      ...twoScenePlan(),
+      ambient: {
+        version: "fluctara.plan-ambient.v1",
+        gainDb: -30,
+        source: {
+          source_id: "procedural-gentle-rain",
+          source_version: "1.0.0",
+          kind: "rain",
+          seed: "42",
+          generator_version: "1.0.0",
+          approved_use_window_seconds: 1_800,
+          source_manifest_sha256: "a".repeat(64),
+        },
+      },
+    };
+    const player = createSessionPlayer(withBed, h.deps);
+    await player.start();
+
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    expect(player.isPlaying).toBe(true);
+    expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
+    expect(h.continuous[0].start).toHaveBeenCalledWith(1.05);
+    player.dispose();
   });
 
   it("prepares every asset before arming the complete first cycle", async () => {

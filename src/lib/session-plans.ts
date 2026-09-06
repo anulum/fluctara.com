@@ -15,6 +15,7 @@
 
 import type { CrossfadeCurve } from "./crossfade";
 import type { ChannelRouteV1 } from "./channel-route";
+import type { AmbientPlanConfigV1 } from "./ambient/bed-adapter";
 
 export type SceneType = "binaural" | "isochronic" | "solfeggio" | "noise";
 
@@ -70,6 +71,12 @@ export interface SessionPlan {
   masterVolume: number;
   /** Versioned output routing; omitted means identity-preserving stereo. */
   outputRoute?: ChannelRouteV1;
+  /**
+   * Versioned ambient bed. Omitted means off, which is the default for every
+   * plan authored before this field existed and for every plan that does not
+   * ask for a bed: no node is created and the graph is exactly what it was.
+   */
+  ambient?: AmbientPlanConfigV1;
 }
 
 export const DEFAULT_MASTER_VOLUME = 0.8;
