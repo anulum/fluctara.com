@@ -107,3 +107,24 @@ export function fadeCurveTable(
   }
   return table;
 }
+
+/**
+ * Shortest fade a scene boundary may schedule, in seconds.
+ *
+ * A zero-length `setValueCurveAtTime` is not a fade at all, and a step between
+ * two running oscillators clicks. The floor lives here beside the curves rather
+ * than in the player because anything reconstructing the scheduled envelope —
+ * the peak-headroom policy does — has to apply the same floor to agree with it.
+ */
+export const MIN_FADE_S = 0.02;
+
+/**
+ * Map a requested curve to the one a boundary actually schedules.
+ *
+ * "hold" means "do not fade in", which is honest at a session's start but at a
+ * boundary between two running scenes it is a step, and a step clicks. Boundary
+ * scheduling therefore substitutes the linear pair.
+ */
+export function audibleCurve(curve: CrossfadeCurve): CrossfadeCurve {
+  return curve === "hold" ? "linear" : curve;
+}

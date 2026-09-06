@@ -15,14 +15,19 @@ import {
   type ChannelRouteV1,
 } from "./channel-route";
 import {
+  AmbientConfigError,
+  MIN_BED_GAIN_DB,
   createBedAdapter,
   type AmbientPlanConfigV1,
   type BedAdapter,
 } from "./ambient/bed-adapter";
+import { admitBed, type BedAdmission } from "./ambient/headroom";
 import type { AmbientAnchor, AmbientStatus } from "./ambient/controller";
 import {
   complementaryFadeGain,
   fadeCurveTable,
+  MIN_FADE_S,
+  audibleCurve,
   fadeGain,
   type CrossfadeCurve,
 } from "./crossfade";
@@ -56,7 +61,6 @@ import {
 } from "./session-output";
 
 const DEFAULT_TICK_MS = 100;
-const MIN_FADE_S = 0.02;
 const START_LEAD_S = 0.05;
 const LOOP_LOOKAHEAD_S = 1;
 const CLEANUP_TAIL_S = 0.06;
@@ -103,6 +107,14 @@ export interface SessionPlayerDeps {
   onSceneArmed?: (scene: ArmedScene) => void;
   /** Bed state only; it is never a command to alter the carrier. */
   onAmbientStatus?: (status: AmbientStatus) => void;
+  /**
+   * What the peak policy decided about the bed, and why.
+   *
+   * Reported for every outcome, not only refusals, so the reason a bed is
+   * quieter than its plan asked for is visible rather than inferred. The
+   * carrier is never an outcome here: it is not lowered to admit a bed.
+   */
+  onAmbientAdmission?: (admission: BedAdmission) => void;
 }
 
 /** One armed scene: where to observe it, and the exact times it is scheduled for. */
@@ -219,10 +231,6 @@ function finiteLatency(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
     : null;
-}
-
-function audibleCurve(curve: CrossfadeCurve): CrossfadeCurve {
-  return curve === "hold" ? "linear" : curve;
 }
 
 function partialFadeCurve(
@@ -750,10 +758,13 @@ export function createSessionPlayer(
       // Default off: a plan without a configuration builds no ambient node at
       // all. Attachment is deliberately not awaited — loading the bed worklet
       // must never delay the carrier, and a failure only silences the bed.
-      if (ambientConfig) {
-        const adapter = createBedAdapter(context, ambientConfig, (status) =>
-          deps.onAmbientStatus?.(status),
-        );
+      const startingAdmission = ambientConfig ? admitAmbient(ambientConfig) : null;
+      const startingBed =
+        ambientConfig && startingAdmission && startingAdmission.outcome !== "refused"
+          ? buildBed({ ...ambientConfig, gainDb: startingAdmission.gainDb }, context)
+          : null;
+      if (startingBed) {
+        const adapter = startingBed;
         bed = adapter;
         void adapter
           .attach(
@@ -986,6 +997,46 @@ export function createSessionPlayer(
     };
   }
 
+  /**
+   * Run the bed through the peak policy and announce what it decided.
+   *
+   * AUD-009 caps the carrier's peak plus the bed's. The card forbids lowering
+   * the carrier to make a bed fit, so the bed takes only the headroom the
+   * plan's own worst case leaves, and gives up the rest.
+   */
+  function admitAmbient(config: AmbientPlanConfigV1): BedAdmission {
+    const admission = admitBed(plan, config.gainDb, MIN_BED_GAIN_DB);
+    deps.onAmbientAdmission?.(admission);
+    return admission;
+  }
+
+  /**
+   * Build a bed for an already-admitted configuration, or none.
+   *
+   * A malformed configuration ends here having built no ambient node: failing
+   * ambient validation must never change the tones, and throwing out of this
+   * path would have taken the carrier's start with it.
+   */
+  function buildBed(
+    config: AmbientPlanConfigV1,
+    audioContext: AudioContext,
+  ): BedAdapter | null {
+    try {
+      return createBedAdapter(audioContext, config, (status) =>
+        deps.onAmbientStatus?.(status),
+      );
+    } catch (error) {
+      if (!(error instanceof AmbientConfigError)) throw error;
+      deps.onAmbientStatus?.({
+        state: "error",
+        message: error.message,
+        reservedBytes: 0,
+        pendingRequests: 0,
+      });
+      return null;
+    }
+  }
+
   function setAmbient(config: AmbientPlanConfigV1 | null): void {
     ambientConfig = config;
     if (!playing || !context || !master) return;
@@ -996,12 +1047,18 @@ export function createSessionPlayer(
     }
     const anchor = currentBedAnchor();
     if (!anchor) return;
+    // A level or source change is admitted on the same terms as the first bed;
+    // otherwise setAmbient would be a way around the ceiling. Refusal turns on
+    // the plan's own peak, which cannot change while the plan plays, so a
+    // refused plan has no bed standing here to take down.
+    const admission = admitAmbient(config);
+    if (admission.outcome === "refused") return;
+    const admitted = { ...config, gainDb: admission.gainDb };
     if (!bed) {
       // Enable during play: prepare at the current content frame and fade in.
       // Not awaited, for the same reason attachment at start is not.
-      const adapter = createBedAdapter(context, config, (status) =>
-        deps.onAmbientStatus?.(status),
-      );
+      const adapter = buildBed(admitted, context);
+      if (!adapter) return;
       bed = adapter;
       void adapter
         .attach(master, anchor, transportEpoch, 0)
@@ -1010,11 +1067,11 @@ export function createSessionPlayer(
     }
     const adapter = bed;
     if (config.source.source_id === adapter.sourceId) {
-      adapter.setLevel(config.gainDb);
+      adapter.setLevel(admission.gainDb);
       return;
     }
     void adapter
-      .replaceSource(config, master, anchor, transportEpoch, 0)
+      .replaceSource(admitted, master, anchor, transportEpoch, 0)
       .catch(() => adapter.stop());
   }
 

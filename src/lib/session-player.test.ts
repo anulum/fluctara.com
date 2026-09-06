@@ -13,6 +13,12 @@ import {
   type SessionPlayerDeps,
 } from "./session-player";
 import { CHANNEL_ROUTE_VERSION } from "./channel-route";
+import {
+  PEAK_SUM_CEILING_LINEAR,
+  maxAdmissibleBedGainDb,
+  type BedAdmission,
+} from "./ambient/headroom";
+import type { AmbientStatus } from "./ambient/controller";
 
 class FakeParam {
   value = 0;
@@ -284,6 +290,101 @@ describe("createSessionPlayer", () => {
     player.setAmbient(null);
 
     expect(player.isPlaying).toBe(true);
+    expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
+    player.dispose();
+  });
+
+  it("clamps a bed that asks for more headroom than the carrier leaves", async () => {
+    // The plan's own crossfade peak fixes how loud a bed may be. Asking for 0 dB
+    // does not get 0 dB; it gets the ceiling, and the reason says so.
+    const plan = planWithBed();
+    plan.ambient = { ...plan.ambient!, gainDb: 0 };
+    const admissions: BedAdmission[] = [];
+    const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
+    const player = createSessionPlayer(plan, h.deps);
+    await player.start();
+
+    expect(admissions).toHaveLength(1);
+    const admission = admissions[0];
+    if (admission.outcome !== "clamped") throw new Error("expected a clamp");
+    expect(admission.requestedGainDb).toBe(0);
+    expect(admission.gainDb).toBe(maxAdmissibleBedGainDb(plan));
+    expect(admission.carrierPeakLinear + 10 ** (admission.gainDb / 20)).toBeLessThanOrEqual(
+      PEAK_SUM_CEILING_LINEAR + 1e-12,
+    );
+    // Clamped, not silenced: the bed is still built and attached.
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
+
+  it("builds no ambient node at all when the carrier leaves no headroom", async () => {
+    // Two loud scenes crossing in quadrature already reach the ceiling, so the
+    // bed loses — never the carrier, which arms exactly as it would alone.
+    const plan = planWithBed();
+    plan.scenes = [
+      scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 100 }),
+      scene("b", "B", { type: "binaural", carrierHz: 200, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
+    ];
+    const admissions: BedAdmission[] = [];
+    const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
+    const player = createSessionPlayer(plan, h.deps);
+    await player.start();
+
+    expect(admissions[0].outcome).toBe("refused");
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(true);
+    expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
+    player.dispose();
+  });
+
+  it("puts a mid-session level change through the same policy", async () => {
+    // Otherwise setAmbient would be a way around the ceiling the plan enforced
+    // when the session started.
+    const admissions: BedAdmission[] = [];
+    const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    await player.start();
+    expect(admissions[0].outcome).toBe("admitted");
+
+    player.setAmbient({ ...planWithBed().ambient!, gainDb: 0 });
+    expect(admissions).toHaveLength(2);
+    expect(admissions[1].outcome).toBe("clamped");
+    player.dispose();
+  });
+
+  it("refuses a bed enabled mid-session under a carrier with no headroom", async () => {
+    const plan = twoScenePlan();
+    plan.scenes = [
+      scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 100 }),
+      scene("b", "B", { type: "binaural", carrierHz: 200, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
+    ];
+    const admissions: BedAdmission[] = [];
+    const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
+    const player = createSessionPlayer(plan, h.deps);
+    await player.start();
+
+    player.setAmbient(planWithBed().ambient ?? null);
+    expect(admissions[0].outcome).toBe("refused");
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
+
+  it("silences a malformed bed without disturbing the carrier", async () => {
+    // A3 requires malformed ambient data to fail ambient validation and nothing
+    // else. Before the policy landed this threw out of start and took the
+    // carrier with it.
+    const plan = planWithBed();
+    plan.ambient = { ...plan.ambient!, version: "fluctara.plan-ambient.v9" as never };
+    const statuses: AmbientStatus[] = [];
+    const h = harness({ onAmbientStatus: (s) => statuses.push(s) });
+    const player = createSessionPlayer(plan, h.deps);
+    await player.start();
+
+    expect(player.isPlaying).toBe(true);
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
+    expect(statuses[0].state).toBe("error");
     expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
     player.dispose();
   });
