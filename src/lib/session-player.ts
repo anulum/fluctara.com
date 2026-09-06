@@ -658,9 +658,8 @@ export function createSessionPlayer(
 
   function teardownGraph(withRamp: boolean, rampS = STOP_RAMP_S): void {
     // The bed joined the master this is about to tear down, so it goes with it.
-    // A seek reaches here too: the bed falls silent and the carrier is
-    // untouched, which is the honest behaviour until the transport table gives
-    // it a way to re-anchor.
+    // Only stop reaches here; a seek detaches its graph directly and re-anchors
+    // the bed onto the master it builds instead.
     bed?.stop();
     bed = null;
     const graph = detachGraph();
@@ -782,6 +781,11 @@ export function createSessionPlayer(
 
   async function resume(): Promise<void> {
     if (!playing || !paused || !context || context.state === "closed") return;
+    // The controller's contract requires custody to be revalidated before a
+    // suspended context resumes: a bed whose catalogue entry was withdrawn
+    // while paused must not come back. A stale bed drops itself here; the
+    // carrier resumes either way.
+    if (bed) await bed.prepareForResume().catch(() => false);
     await context.resume();
     if (playing) paused = false;
   }
@@ -847,6 +851,24 @@ export function createSessionPlayer(
       audioStartS = anchorS - absoluteMs / 1_000;
       transportFloorMs = absoluteMs;
       connectOutputGraph(nextMaster, nextAnalyser, nextRoute, context.currentTime);
+      // Seek row of the transport table: the old bed is aborted and flushed and
+      // a new one is anchored on the master just built, at the content frame the
+      // session is now at. Not awaited — the carrier may resume before the bed
+      // is ready, and a failure only silences the bed.
+      if (bed) {
+        const adapter = bed;
+        void adapter
+          .reanchor(
+            nextMaster,
+            {
+              contextFrame: Math.round(anchorS * context.sampleRate),
+              contentFrame: Math.round((absoluteMs * context.sampleRate) / 1_000),
+            },
+            transportEpoch,
+            0,
+          )
+          .catch(() => adapter.stop());
+      }
       scheduled = occurrences.map(({ item }) => item);
       pendingScenes = [];
       for (const occurrence of occurrences) {

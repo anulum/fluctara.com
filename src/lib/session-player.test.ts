@@ -120,6 +120,25 @@ function twoScenePlan(loop = false): SessionPlan {
   };
 }
 
+function planWithBed(): SessionPlan {
+  return {
+    ...twoScenePlan(),
+    ambient: {
+      version: "fluctara.plan-ambient.v1",
+      gainDb: -30,
+      source: {
+        source_id: "procedural-gentle-rain",
+        source_version: "1.0.0",
+        kind: "rain",
+        seed: "42",
+        generator_version: "1.0.0",
+        approved_use_window_seconds: 1_800,
+        source_manifest_sha256: "a".repeat(64),
+      },
+    },
+  };
+}
+
 interface Harness {
   ctx: FakeContext;
   render: ReturnType<typeof vi.fn>;
@@ -220,29 +239,29 @@ describe("createSessionPlayer", () => {
     // Attachment is not awaited and its failure is caught, so the scenes are
     // armed at the same times whether or not a bed ever appears.
     const h = harness();
-    const withBed: SessionPlan = {
-      ...twoScenePlan(),
-      ambient: {
-        version: "fluctara.plan-ambient.v1",
-        gainDb: -30,
-        source: {
-          source_id: "procedural-gentle-rain",
-          source_version: "1.0.0",
-          kind: "rain",
-          seed: "42",
-          generator_version: "1.0.0",
-          approved_use_window_seconds: 1_800,
-          source_manifest_sha256: "a".repeat(64),
-        },
-      },
-    };
-    const player = createSessionPlayer(withBed, h.deps);
+    const player = createSessionPlayer(planWithBed(), h.deps);
     await player.start();
 
     expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
     expect(player.isPlaying).toBe(true);
     expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
     expect(h.continuous[0].start).toHaveBeenCalledWith(1.05);
+    player.dispose();
+  });
+
+  it("re-anchors the bed on a seek instead of leaving it on the discarded master", async () => {
+    // A seek detaches its graph directly and never reaches teardownGraph, so a
+    // bed stopped only there would stay connected to a master the player has
+    // thrown away. Re-attachment is observable: the bed worklet is requested
+    // again for the master the seek just built.
+    const h = harness();
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    await player.start();
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledTimes(1);
+
+    await player.seek(500);
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledTimes(2);
+    expect(player.isPlaying).toBe(true);
     player.dispose();
   });
 

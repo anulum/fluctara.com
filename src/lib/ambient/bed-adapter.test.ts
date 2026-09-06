@@ -21,6 +21,7 @@ import type { AmbientSource } from "./contracts";
 const started = vi.fn();
 const stopped = vi.fn();
 const disposed = vi.fn();
+const revalidated = vi.fn(async () => true);
 const streamNode = { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: null } };
 
 vi.mock("./stream", () => ({
@@ -31,6 +32,7 @@ vi.mock("./controller", () => ({
     start = started;
     stop = stopped;
     dispose = disposed;
+    revalidateSource = revalidated;
   },
 }));
 
@@ -48,11 +50,35 @@ function config(overrides: Partial<AmbientPlanConfigV1> = {}): AmbientPlanConfig
   return { version: PLAN_AMBIENT_VERSION, source, gainDb: -30, ...overrides };
 }
 
+function fakeGain() {
+  return {
+    gain: {
+      value: 1,
+      cancelScheduledValues: vi.fn(),
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+    },
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+  };
+}
+
 function fakeContext() {
-  const gain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
+  const gains: ReturnType<typeof fakeGain>[] = [];
+  const gain = fakeGain();
+  gains.push(gain);
   return {
     gain,
-    context: { createGain: () => gain, sampleRate: 48_000 } as unknown as AudioContext,
+    gains,
+    context: {
+      currentTime: 4,
+      sampleRate: 48_000,
+      createGain: () => {
+        const next = gains.length === 1 ? gains[0] : fakeGain();
+        if (gains.length > 1 || gains[0] !== next) gains.push(next);
+        return next;
+      },
+    } as unknown as AudioContext,
     master: { connect: vi.fn(), disconnect: vi.fn() } as unknown as GainNode,
   };
 }
@@ -63,6 +89,8 @@ beforeEach(() => {
   disposed.mockClear();
   streamNode.connect.mockClear();
   streamNode.disconnect.mockClear();
+  revalidated.mockClear();
+  revalidated.mockResolvedValue(true);
 });
 
 describe("validateAmbientPlanConfig", () => {
@@ -168,5 +196,89 @@ describe("createBedAdapter", () => {
     expect(stopped).not.toHaveBeenCalled();
     expect(disposed).toHaveBeenCalledTimes(1);
     expect(adapter.attached).toBe(false);
+  });
+});
+
+
+describe("the transport rows the adapter owns", () => {
+  it("re-anchors onto a new master at a new content frame", async () => {
+    // The seek row: abort and flush the old bed, then anchor a new one on the
+    // master the player just built. The previous step left this to a teardown
+    // path a seek never reaches, so the bed stayed attached to a discarded
+    // master; this is the correction.
+    const { context, master } = fakeContext();
+    const nextMaster = { connect: vi.fn(), disconnect: vi.fn() } as unknown as GainNode;
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    await adapter.reanchor(nextMaster, { contextFrame: 96_000, contentFrame: 52_800 }, 4, 2);
+
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(started).toHaveBeenLastCalledWith(source, 4, 2, {
+      contextFrame: 96_000,
+      contentFrame: 52_800,
+    });
+    expect(adapter.attached).toBe(true);
+  });
+
+  it("does not re-anchor after disposal", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    adapter.dispose();
+    await adapter.reanchor(master, { contextFrame: 0, contentFrame: 0 }, 1, 1);
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it("ramps to a new attenuation without disturbing custody", async () => {
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config({ gainDb: -30 }), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    adapter.setLevel(-12);
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+      expect.closeTo(10 ** (-12 / 20), 10),
+      4.25,
+    );
+    expect(stopped).not.toHaveBeenCalled();
+    expect(adapter.attached).toBe(true);
+  });
+
+  it("refuses a level that is not an attenuation", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    expect(() => adapter.setLevel(3)).toThrow(AmbientConfigError);
+  });
+
+  it("remembers a level set before it was attached", async () => {
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config({ gainDb: -30 }), () => {});
+    adapter.setLevel(-24);
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    expect(gain.gain.value).toBeCloseTo(10 ** (-24 / 20), 10);
+  });
+
+  it("revalidates custody before a resume and keeps a fresh bed", async () => {
+    const { context, master } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    await expect(adapter.prepareForResume()).resolves.toBe(true);
+    expect(adapter.attached).toBe(true);
+    expect(stopped).not.toHaveBeenCalled();
+  });
+
+  it("drops a bed whose custody no longer holds", async () => {
+    // A source withdrawn while paused must not come back on resume.
+    const { context, master } = fakeContext();
+    revalidated.mockResolvedValue(false);
+    const adapter = createBedAdapter(context, config(), () => {});
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
+    await expect(adapter.prepareForResume()).resolves.toBe(false);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(adapter.attached).toBe(false);
+  });
+
+  it("reports no custody to revalidate when nothing is attached", async () => {
+    const { context } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {});
+    await expect(adapter.prepareForResume()).resolves.toBe(false);
   });
 });

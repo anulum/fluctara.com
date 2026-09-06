@@ -24,6 +24,9 @@ export const PLAN_AMBIENT_VERSION = "fluctara.plan-ambient.v1" as const;
 /** Quietest bed the configuration may ask for before it is simply off. */
 export const MIN_BED_GAIN_DB = -60;
 
+/** Ramp used when the bed's level changes while it is playing. */
+export const LEVEL_RAMP_S = 0.25;
+
 /** Versioned, optional ambient configuration carried on a plan. */
 export interface AmbientPlanConfigV1 {
   version: typeof PLAN_AMBIENT_VERSION;
@@ -40,6 +43,18 @@ export interface AmbientPlanConfigV1 {
 export class AmbientConfigError extends Error {}
 
 /**
+ * Check a bed level on its own.
+ *
+ * @throws AmbientConfigError when the level is not a finite attenuation within
+ * the range a bed may occupy.
+ */
+export function validateBedGain(gainDb: number): void {
+  if (!Number.isFinite(gainDb) || gainDb > 0 || gainDb < MIN_BED_GAIN_DB) {
+    throw new AmbientConfigError("Ambient bed gain must be an attenuation");
+  }
+}
+
+/**
  * Check a plan's ambient configuration before any node is created.
  *
  * @throws AmbientConfigError when the version is unknown, the gain is not an
@@ -49,9 +64,7 @@ export function validateAmbientPlanConfig(config: AmbientPlanConfigV1): void {
   if (config.version !== PLAN_AMBIENT_VERSION) {
     throw new AmbientConfigError("Unknown ambient configuration version");
   }
-  if (!Number.isFinite(config.gainDb) || config.gainDb > 0 || config.gainDb < MIN_BED_GAIN_DB) {
-    throw new AmbientConfigError("Ambient bed gain must be an attenuation");
-  }
+  validateBedGain(config.gainDb);
   const source = config.source;
   if (!source || typeof source.source_id !== "string" || source.source_id.length === 0 ||
       typeof source.source_version !== "string" || source.source_version.length === 0 ||
@@ -73,6 +86,24 @@ export interface BedAdapter {
    * and leaves the carrier untouched.
    */
   attach(master: GainNode, anchor: AmbientAnchor, epoch: number, revision: number): Promise<void>;
+  /**
+   * Move the bed to a new master and restart its custody at a new content
+   * frame. This is the seek row of the transport table: the old bed is aborted
+   * and flushed, and the carrier may resume before the new one is ready.
+   *
+   * Not awaited by the player, for the same reason `attach` is not.
+   */
+  reanchor(master: GainNode, anchor: AmbientAnchor, epoch: number, revision: number): Promise<void>;
+  /** Ramp the bed to a new attenuation without disturbing its custody. */
+  setLevel(gainDb: number, rampS?: number): void;
+  /**
+   * Revalidate source custody before a suspended context is resumed.
+   *
+   * The controller's own contract requires this: resuming without it can carry
+   * a bed whose catalogue entry has since been withdrawn. False means the bed
+   * is gone; the carrier resumes either way.
+   */
+  prepareForResume(): Promise<boolean>;
   /** Silence and release the bed; the carrier keeps playing. */
   stop(): void;
   /** Release every owned node and listener. */
@@ -87,10 +118,11 @@ export interface BedAdapter {
  */
 export function createBedAdapter(
   context: AudioContext,
-  config: AmbientPlanConfigV1,
+  initial: AmbientPlanConfigV1,
   observe: (status: AmbientStatus) => void,
 ): BedAdapter {
-  validateAmbientPlanConfig(config);
+  validateAmbientPlanConfig(initial);
+  let config = initial;
   let gain: GainNode | undefined;
   let node: AudioWorkletNode | undefined;
   let controller: AmbientController | undefined;
@@ -130,6 +162,38 @@ export function createBedAdapter(
       gain.connect(master);
       controller = new AmbientController(context, node, observe);
       controller.start(config.source, epoch, revision, anchor);
+    },
+    async reanchor(
+      master: GainNode,
+      anchor: AmbientAnchor,
+      epoch: number,
+      revision: number,
+    ): Promise<void> {
+      if (disposed) return;
+      // Abort and flush before anything new is built: the old bed is anchored to
+      // a content frame nobody is at any more, and to a master about to go.
+      controller?.stop();
+      release();
+      await this.attach(master, anchor, epoch, revision);
+    },
+    setLevel(gainDb: number, rampS = LEVEL_RAMP_S): void {
+      validateBedGain(gainDb);
+      config = { ...config, gainDb };
+      if (!gain) return;
+      const target = 10 ** (gainDb / 20);
+      const now = context.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(target, now + rampS);
+    },
+    async prepareForResume(): Promise<boolean> {
+      if (!controller) return false;
+      const fresh = await controller.revalidateSource();
+      if (!fresh) {
+        controller.stop();
+        release();
+      }
+      return fresh;
     },
     stop(): void {
       controller?.stop();
