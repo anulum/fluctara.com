@@ -211,6 +211,26 @@ describe("admitBed", () => {
     expect(decision.headroomLinear).toBeGreaterThan(0);
   });
 
+  it("refuses a carrier holding a scene type no probe describes", () => {
+    // Headroom is ample here; scope is what refuses it, and the reason names
+    // the scene rather than asserting that something is unsupported.
+    const noisy = makePlan([
+      makeScene(0.2, 60_000, 250),
+      {
+        id: "hiss",
+        label: "Hiss",
+        durationMs: 60_000,
+        transitionInMs: 250,
+        transitionCurve: "raised-cosine",
+        body: { type: "noise", color: "white", amplitude: 0.2 },
+      },
+    ]);
+    const decision = admitBed(noisy, -40, MIN_GAIN_DB);
+    if (decision.outcome !== "refused") throw new Error("expected a refusal");
+    expect(decision.reason).toContain("hiss");
+    expect(decision.headroomLinear).toBeGreaterThan(0);
+  });
+
   it("never lowers the carrier to make a bed fit", () => {
     const plan = makePlan([makeScene(0.5, 60_000, 250)]);
     const before = JSON.stringify(plan);
@@ -250,16 +270,22 @@ describe("the shipped catalogue", () => {
     }
   });
 
-  it("leaves the remaining plans room for a bed", () => {
-    for (const { id, peak } of peaks) {
-      if (peak > PEAK_SUM_CEILING_LINEAR) continue;
-      const plan = Object.values(BUILT_IN_PLANS)
-        .map((factory) => factory())
-        .find((candidate) => candidate.id === id)!;
-      const ceiling = maxAdmissibleBedGainDb(plan);
-      expect(ceiling).not.toBeNull();
-      expect(ceiling!).toBeLessThan(0);
-      expect(admitBed(plan, -40, MIN_GAIN_DB).outcome).toBe("admitted");
+  it("admits a bed under exactly one plan today, and says why not for the rest", () => {
+    // Written out rather than derived, so a change to any plan has to be seen.
+    const outcomes = Object.values(BUILT_IN_PLANS)
+      .map((factory) => factory())
+      .map((plan) => [plan.id, admitBed(plan, -40, MIN_GAIN_DB)] as const);
+    const byId = Object.fromEntries(outcomes);
+
+    expect(byId["breath-pacer-5"].outcome).toBe("admitted");
+    // Out of qualification scope: its taper is noise, which has no probe.
+    expect(byId["gamma-focus-30"].outcome).toBe("refused");
+    expect(byId["gamma-focus-30"].outcome === "refused" && byId["gamma-focus-30"].reason)
+      .toContain("no probe");
+    // Out of headroom: the carrier alone reaches the ceiling.
+    for (const id of ["alpha-focus-20", "theta-meditation-40"]) {
+      expect(byId[id].outcome).toBe("refused");
+      expect(byId[id].outcome === "refused" && byId[id].reason).toContain("no room");
     }
   });
 });

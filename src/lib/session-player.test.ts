@@ -126,9 +126,23 @@ function twoScenePlan(loop = false): SessionPlan {
   };
 }
 
-function planWithBed(): SessionPlan {
+/**
+ * A carrier a bed may legally play under: every scene type is one the bed can
+ * be qualified against. `twoScenePlan` ends on noise, which disables the bed.
+ */
+function tonalTwoScenePlan(): SessionPlan {
   return {
     ...twoScenePlan(),
+    scenes: [
+      scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.6 }, { durationMs: 1_000, transitionInMs: 100 }),
+      scene("b", "B", { type: "isochronic", carrierHz: 300, pulseHz: 10, amplitude: 0.3, dutyCycle: 0.5 }, { durationMs: 1_000, transitionInMs: 200 }),
+    ],
+  };
+}
+
+function planWithBed(): SessionPlan {
+  return {
+    ...tonalTwoScenePlan(),
     ambient: {
       version: "fluctara.plan-ambient.v1",
       gainDb: -30,
@@ -251,7 +265,7 @@ describe("createSessionPlayer", () => {
     expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
     expect(player.isPlaying).toBe(true);
     expect(h.tonal[0].start).toHaveBeenCalledWith(0.05);
-    expect(h.continuous[0].start).toHaveBeenCalledWith(1.05);
+    expect(h.tonal[1].start).toHaveBeenCalledWith(1.05);
     player.dispose();
   });
 
@@ -273,7 +287,7 @@ describe("createSessionPlayer", () => {
 
   it("enables a bed part-way through a session that started without one", async () => {
     const h = harness();
-    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    const player = createSessionPlayer(tonalTwoScenePlan(), h.deps);
     await player.start();
     expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
 
@@ -354,7 +368,7 @@ describe("createSessionPlayer", () => {
   });
 
   it("refuses a bed enabled mid-session under a carrier with no headroom", async () => {
-    const plan = twoScenePlan();
+    const plan = tonalTwoScenePlan();
     plan.scenes = [
       scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 100 }),
       scene("b", "B", { type: "binaural", carrierHz: 200, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
@@ -389,11 +403,32 @@ describe("createSessionPlayer", () => {
     player.dispose();
   });
 
+  it("builds no bed under a carrier holding a scene type no probe describes", async () => {
+    // The card starts the bed's scope at binaural and isochronic and requires an
+    // unsupported scene type to disable the bed rather than borrow a probe that
+    // does not describe it. twoScenePlan ends on noise, so its bed is refused
+    // even though its carrier leaves plenty of headroom.
+    const plan = { ...twoScenePlan(), ambient: planWithBed().ambient };
+    const admissions: BedAdmission[] = [];
+    const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
+    const player = createSessionPlayer(plan, h.deps);
+    await player.start();
+
+    expect(admissions).toHaveLength(1);
+    const admission = admissions[0];
+    if (admission.outcome !== "refused") throw new Error("expected a refusal");
+    expect(admission.reason).toContain("no probe");
+    expect(admission.headroomLinear).toBeGreaterThan(0);
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
+
   it("remembers a bed chosen before the session starts", async () => {
     // setAmbient before start replaces what the plan carried, so a session can
     // be configured and then begun rather than only reconfigured mid-flight.
     const h = harness();
-    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    const player = createSessionPlayer(tonalTwoScenePlan(), h.deps);
     player.setAmbient(planWithBed().ambient ?? null);
     await player.start();
 

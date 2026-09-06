@@ -20,6 +20,7 @@ import type { CrossfadeCurve } from "../crossfade";
 import { MIN_FADE_S, audibleCurve, fadeCurveTable } from "../crossfade";
 import type { SceneBody, SessionPlan } from "../session-plans";
 import { sceneOffsets, totalPlanDurationMs } from "../session-timeline";
+import { unqualifiableScenes } from "./bed-scope";
 
 /**
  * Ceiling for the summed peak, mirroring `ambient_policy.qualify_ambient_interval`.
@@ -263,6 +264,18 @@ export function admitBed(
   const carrier = carrierWorstCasePeak(plan);
   const headroomLinear = PEAK_SUM_CEILING_LINEAR - carrier.linear;
   const shared = { carrierPeakLinear: carrier.linear, headroomLinear };
+  // Scope before level: a bed under a carrier that cannot be qualified is
+  // refused however much headroom is going spare.
+  const unqualifiable = unqualifiableScenes(plan);
+  if (unqualifiable.length > 0) {
+    return {
+      outcome: "refused",
+      reason:
+        `No bed under ${unqualifiable.join(", ")}: the scene type has no probe ` +
+        `to qualify a bed against`,
+      ...shared,
+    };
+  }
   const ceiling = maxAdmissibleBedGainDb(plan);
   if (ceiling === null || ceiling < minGainDb) {
     return {
