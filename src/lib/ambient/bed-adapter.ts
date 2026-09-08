@@ -30,8 +30,6 @@ export { MIN_BED_GAIN_DB };
 /** Schema identifier for a plan's ambient configuration. */
 export const PLAN_AMBIENT_VERSION = "fluctara.plan-ambient.v1" as const;
 
-/** Quietest bed the configuration may ask for before it is simply off. */
-
 /** Ramp used when the bed's level changes while it is playing. */
 export const LEVEL_RAMP_S = 0.25;
 
@@ -108,7 +106,10 @@ export interface BedAdapter {
    * Not awaited by the player, for the same reason `attach` is not.
    */
   reanchor(master: GainNode, anchor: AmbientAnchor, epoch: number, revision: number): Promise<void>;
-  /** Ramp the bed to a new attenuation without disturbing its custody. */
+  /**
+   * Ramp within the current custody's admitted ceiling. Before v2 admission,
+   * remember the requested level while keeping the bed silent.
+   */
   setLevel(gainDb: number, rampS?: number): void;
   /**
    * Replace the bed's source, ramping down before custody changes and back up
@@ -182,6 +183,7 @@ export function createBedAdapter(
   let controller: AmbientController | undefined;
   let disposed = false;
   let generation = 0;
+  let admittedGainDb: number | undefined;
 
   /**
    * Move the bed's gain to a level, without touching custody or configuration.
@@ -208,6 +210,7 @@ export function createBedAdapter(
     attaching = false;
     controller?.dispose();
     controller = undefined;
+    admittedGainDb = undefined;
     node?.disconnect();
     node = undefined;
     gain?.disconnect();
@@ -272,7 +275,7 @@ export function createBedAdapter(
       }
       node = stream;
       gain = context.createGain();
-      const target = 10 ** (config.gainDb / 20);
+      const target = carrier === undefined ? 10 ** (config.gainDb / 20) : 0;
       gain.gain.value = target;
       gain.gain.setValueAtTime(0, context.currentTime);
       gain.gain.linearRampToValueAtTime(target, context.currentTime + LEVEL_RAMP_S);
@@ -283,19 +286,14 @@ export function createBedAdapter(
       // observes the bed alone and the master still receives exactly what it
       // received before, because a node may feed more than one destination.
       onAttached?.(gain);
-      // The bed is built at the level the plan asked for, but nothing is audible
-      // yet: the queue is empty and the worklet emits silence until the first
-      // chunk arrives. That chunk carries the level the server admitted, and it
-      // is applied before its PCM reaches the worklet — so a level the server
-      // lowered is never briefly heard at the level that was asked for.
-      controller = new AmbientController(context, node, observe, (gainDb) => {
-        // Deliberately not `setLevel`: that is the caller's entry point and it
-        // invalidates any fade in flight by bumping the generation, which would
-        // make this attach — the very one that asked the question — obsolete on
-        // its own answer. This only moves the gain, and only while the custody
-        // that was granted the level is still the live one.
-        if (request === generation) rampTo(gainDb, LEVEL_RAMP_S);
+      // A v2 bed stays silent until admission. A downward ramp from the
+      // requested level would exceed the admitted bound for its first samples.
+      const activeController = new AmbientController(context, node, observe, (gainDb) => {
+        if (controller !== activeController) return;
+        admittedGainDb = gainDb;
+        if (!cancelFade) rampTo(Math.min(config.gainDb, gainDb), LEVEL_RAMP_S);
       });
+      controller = activeController;
       controller.start(config.source, epoch, revision, anchor,
         carrier === undefined ? undefined : { carrier, requestedGainDb: config.gainDb });
     },
@@ -319,7 +317,8 @@ export function createBedAdapter(
         cancelFade();
       }
       config = { ...config, gainDb };
-      rampTo(gainDb, rampS);
+      if (carrier !== undefined && admittedGainDb === undefined) return;
+      rampTo(Math.min(gainDb, admittedGainDb ?? gainDb), rampS);
     },
     async replaceSource(
       next: AmbientPlanConfigV1,

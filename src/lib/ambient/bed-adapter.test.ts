@@ -594,6 +594,19 @@ describe("the level the server admits", () => {
     adapter.dispose();
   });
 
+  it("keeps v2 muted until admission and caps subsequent level increases", async () => {
+    const { context, master, gain } = fakeContext();
+    const adapter = createBedAdapter(context, config(), () => {}, undefined, carrier);
+    await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 3, 1);
+    expect(gain.gain.value).toBe(0);
+    adapter.setLevel(-12);
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime + 0.25);
+    admittedCallbacks[0](-42);
+    adapter.setLevel(-6);
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(10 ** (-42 / 20), context.currentTime + 0.25);
+    adapter.dispose();
+  });
+
   it("ignores an admission that arrives after its custody was replaced", async () => {
     // The peer-reviewed failure class: an answer to a question the live bed did
     // not ask must not move its gain. Routing this through `setLevel` would be

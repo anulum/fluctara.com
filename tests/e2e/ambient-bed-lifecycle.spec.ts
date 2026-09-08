@@ -10,11 +10,15 @@ import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import { createServer, type Server } from "node:http";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 
 let server: Server;
 let origin: string;
 let workletRequested: () => void;
 let workletRelease: Promise<void>;
+let admittedPayload: Buffer | undefined;
+let grantRelease = Promise.resolve();
+let releaseGrant = () => {};
 
 test.beforeAll(async () => {
   const bundle = await build({
@@ -39,6 +43,31 @@ test.beforeAll(async () => {
     } else if (request.url === "/tonal-worklet.js") {
       response.setHeader("Content-Type", "text/javascript");
       response.end(tonal);
+    } else if (request.url === "/grant-admission") {
+      releaseGrant();
+      response.end("released");
+    } else if (request.url === "/api-test/api/v1/audio/ambient/chunks" && admittedPayload) {
+      let body = "";
+      for await (const part of request) body += part;
+      const input = JSON.parse(body);
+      const { carrier, bed_gain_db, ...identity } = input;
+      void carrier;
+      void bed_gain_db;
+      const pcm = Buffer.alloc(input.frame_count * 4);
+      for (let offset = 0; offset < pcm.length; offset += 4) {
+        admittedPayload.copy(pcm, offset, offset % admittedPayload.length, offset % admittedPayload.length + 4);
+      }
+      const header = Buffer.from(JSON.stringify({ ...identity,
+        schema_version: "fluctara.ambient-chunk.v2", channels: 1, encoding: "f32le",
+        kind: "rain", seed: "42", generator_version: "1.0.0",
+        approved_use_window_seconds: 1_800, source_manifest_sha256: "a".repeat(64),
+        admitted_bed_gain_db: -42, pcm_sha256: createHash("sha256").update(pcm).digest("hex"),
+      }));
+      const prefix = Buffer.alloc(4);
+      prefix.writeUInt32LE(header.length);
+      await grantRelease;
+      response.setHeader("Content-Type", "application/octet-stream");
+      response.end(Buffer.concat([prefix, header, pcm]));
     } else {
       response.setHeader("Content-Type", "text/html");
       response.end("<title>Ambient lifecycle</title>");
@@ -202,4 +231,65 @@ test("session Stop wins over a pending resume with a real ambient adapter", asyn
   });
   expect(result.playing).toBe(false);
   expect(result.state).not.toBe("running");
+});
+
+
+/** Exercise gain admission through HTTP, the real decoder/controller and AudioWorklet.
+ * Repeated native fixture samples are transport test input, not source qualification.
+ */
+test("delayed admission never starts or raises a bed above the server ceiling", async ({ page }) => {
+  const fixtures = JSON.parse(await readFile("tests/ambient/native-packets.json", "utf8"));
+  const packet = Buffer.from(fixtures[0].packet, "base64");
+  admittedPayload = packet.subarray(4 + packet.readUInt32LE(0));
+  grantRelease = new Promise((resolve) => { releaseGrant = resolve; });
+  workletRequested = () => {};
+  workletRelease = Promise.resolve();
+  await page.goto(origin);
+  try {
+    const result = await page.evaluate(async () => {
+      const { createBedAdapter, PLAN_AMBIENT_VERSION } = await import(
+        /* webpackIgnore: true */ `${location.origin}/bed.js`
+      );
+      const context = new AudioContext({ sampleRate: 48_000 });
+      const master = context.createGain();
+      master.gain.value = 0;
+      master.connect(context.destination);
+      let gain: GainNode;
+      let resolvePlaying!: () => void;
+      const playing = new Promise<void>((resolve) => { resolvePlaying = resolve; });
+      const adapter = createBedAdapter(context, {
+        version: PLAN_AMBIENT_VERSION, gainDb: -12,
+        source: { source_id: "procedural-gentle-rain", source_version: "1.0.0",
+          kind: "rain", seed: "42", generator_version: "1.0.0",
+          approved_use_window_seconds: 1_800, source_manifest_sha256: "a".repeat(64) },
+      }, (status: { state: string }) => { if (status.state === "playing") resolvePlaying(); },
+      (node: GainNode) => { gain = node; }, {
+        loop: false, scenes: [{ duration_ms: 60_000, transition_in_ms: 0,
+          transition_curve: "linear", body: { type: "binaural", carrier_hz: 200,
+            beat_hz: 10, amplitude: 0.3 } }],
+      });
+      try {
+        await adapter.attach(master, { contextFrame: Math.round(context.currentTime * 48_000), contentFrame: 0 }, 0, 0);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const beforeGrant = gain!.gain.value;
+        await fetch("/grant-admission", { method: "POST" });
+        await playing;
+        const atStart = gain!.gain.value;
+        adapter.setLevel(-6, 0);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return { beforeGrant, atStart, afterRaise: gain!.gain.value };
+      } finally {
+        adapter.dispose();
+        master.disconnect();
+        await context.close();
+      }
+    });
+    const ceiling = 10 ** (-42 / 20) + 1e-8;
+    expect(result.beforeGrant).toBe(0);
+    expect(result.atStart).toBeLessThanOrEqual(ceiling);
+    expect(result.afterRaise).toBeLessThanOrEqual(ceiling);
+  } finally {
+    releaseGrant();
+    admittedPayload = undefined;
+  }
 });
