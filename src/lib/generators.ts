@@ -6,10 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio generator catalogue + client
 //
-// A declarative spec of every working /api/v1/audio/* generator and its full
-// parameter surface (ranges/defaults mirror the backend Pydantic models). The
-// same spec drives the Studio form controls and the request body, so every
-// option the engine exposes is reachable. The "generative" endpoint is omitted
+// Editor labels and defaults for the six supported Studio generators. Studio
+// loads authoritative parameter bounds from the authenticated server catalogue.
+// Other API surfaces are not implied to be exposed here. The "generative" endpoint is omitted
 // deliberately: its backend default points at a missing ONNX model and 404s.
 import { API_BASE } from "./config";
 import { csrfToken } from "./api";
@@ -187,10 +186,13 @@ export function defaultParams(spec: GeneratorSpec): Record<string, number | stri
 /**
  * POST a generator request to its `/api/v1/audio/*` endpoint and return the
  * rendered audio bytes (WAV or, for multichannel, a ZIP of channel WAVs).
+ * The optional signal cancels local waiting, not server computation. HTTP or
+ * transport failure rejects without fabricating audio.
  */
 export async function generateAudio(
   endpoint: string,
   body: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<Blob> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const csrf = csrfToken();
@@ -200,6 +202,7 @@ export async function generateAudio(
     headers,
     body: JSON.stringify(body),
     credentials: "include",
+    signal,
   });
   if (!res.ok) throw new Error(`Audio generation failed (${res.status})`);
   return res.blob();

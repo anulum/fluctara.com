@@ -1,0 +1,393 @@
+{
+  "schema_version": "audio-generators.v1",
+  "generators": {
+    "binaural": {
+      "properties": {
+        "carrier_hz": {
+          "default": 400.0,
+          "maximum": 20000.0,
+          "minimum": 20.0,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "beat_hz": {
+          "default": 10.0,
+          "maximum": 100.0,
+          "minimum": 0.1,
+          "title": "Beat Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "default": 0.8,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "phase_offset": {
+          "default": 0.0,
+          "title": "Phase Offset",
+          "type": "number"
+        },
+        "duration_s": {
+          "default": 5.0,
+          "maximum": 3600.0,
+          "minimum": 0.1,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate": {
+          "default": 44100,
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "bit_depth": {
+          "default": 16,
+          "enum": [
+            16,
+            24,
+            32
+          ],
+          "title": "Bit Depth",
+          "type": "integer"
+        }
+      },
+      "title": "BinauralRequest",
+      "type": "object"
+    },
+    "isochronic": {
+      "properties": {
+        "carrier_hz": {
+          "default": 340.0,
+          "maximum": 20000.0,
+          "minimum": 20.0,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "pulse_hz": {
+          "default": 40.0,
+          "maximum": 100.0,
+          "minimum": 0.1,
+          "title": "Pulse Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "default": 0.6,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "duty_cycle": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Duty Cycle",
+          "type": "number"
+        },
+        "edge_samples": {
+          "default": 220,
+          "maximum": 4410,
+          "minimum": 0,
+          "title": "Edge Samples",
+          "type": "integer"
+        },
+        "duration_s": {
+          "default": 5.0,
+          "maximum": 3600.0,
+          "minimum": 0.1,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate": {
+          "default": 44100,
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "bit_depth": {
+          "default": 16,
+          "enum": [
+            16,
+            24,
+            32
+          ],
+          "title": "Bit Depth",
+          "type": "integer"
+        }
+      },
+      "title": "IsochronicRequest",
+      "type": "object"
+    },
+    "noise": {
+      "properties": {
+        "color": {
+          "default": "pink",
+          "enum": [
+            "white",
+            "pink",
+            "brown",
+            "blue",
+            "violet"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "amplitude": {
+          "default": 0.3,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "duration_s": {
+          "default": 5.0,
+          "maximum": 3600.0,
+          "minimum": 0.1,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate": {
+          "default": 44100,
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "bit_depth": {
+          "default": 16,
+          "enum": [
+            16,
+            24,
+            32
+          ],
+          "title": "Bit Depth",
+          "type": "integer"
+        },
+        "seed": {
+          "default": 42,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "title": "NoiseRequest",
+      "type": "object"
+    },
+    "chaos": {
+      "properties": {
+        "attractor_type": {
+          "default": "lorenz",
+          "title": "Attractor Type",
+          "type": "string"
+        },
+        "dt": {
+          "default": 0.01,
+          "maximum": 1.0,
+          "minimum": 0.0001,
+          "title": "Dt",
+          "type": "number"
+        },
+        "initial_state": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Initial State"
+        },
+        "duration_s": {
+          "default": 5.0,
+          "maximum": 3600.0,
+          "minimum": 0.1,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate": {
+          "default": 44100,
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "bit_depth": {
+          "default": 16,
+          "enum": [
+            16,
+            24,
+            32
+          ],
+          "title": "Bit Depth",
+          "type": "integer"
+        }
+      },
+      "title": "ChaosRequest",
+      "type": "object"
+    },
+    "binaural/chaos": {
+      "properties": {
+        "carrier_hz": {
+          "default": 400.0,
+          "maximum": 20000.0,
+          "minimum": 20.0,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "beat_hz": {
+          "default": 10.0,
+          "maximum": 100.0,
+          "minimum": 0.1,
+          "title": "Beat Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "default": 0.8,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "phase_offset": {
+          "default": 0.0,
+          "title": "Phase Offset",
+          "type": "number"
+        },
+        "chaos_type": {
+          "default": "lorenz",
+          "title": "Chaos Type",
+          "type": "string"
+        },
+        "chaos_intensity": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Chaos Intensity",
+          "type": "number"
+        },
+        "duration_s": {
+          "default": 5.0,
+          "maximum": 3600.0,
+          "minimum": 0.1,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate": {
+          "default": 44100,
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "bit_depth": {
+          "default": 16,
+          "enum": [
+            16,
+            24,
+            32
+          ],
+          "title": "Bit Depth",
+          "type": "integer"
+        }
+      },
+      "title": "BinauralChaosRequest",
+      "type": "object"
+    },
+    "isochronic/chaos": {
+      "properties": {
+        "carrier_hz": {
+          "default": 340.0,
+          "maximum": 20000.0,
+          "minimum": 20.0,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "pulse_hz": {
+          "default": 40.0,
+          "maximum": 100.0,
+          "minimum": 0.1,
+          "title": "Pulse Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "default": 0.6,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "duty_cycle": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Duty Cycle",
+          "type": "number"
+        },
+        "edge_samples": {
+          "default": 220,
+          "maximum": 4410,
+          "minimum": 0,
+          "title": "Edge Samples",
+          "type": "integer"
+        },
+        "chaos_type": {
+          "default": "lorenz",
+          "title": "Chaos Type",
+          "type": "string"
+        },
+        "chaos_intensity": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Chaos Intensity",
+          "type": "number"
+        },
+        "duration_s": {
+          "default": 5.0,
+          "maximum": 3600.0,
+          "minimum": 0.1,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate": {
+          "default": 44100,
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "bit_depth": {
+          "default": 16,
+          "enum": [
+            16,
+            24,
+            32
+          ],
+          "title": "Bit Depth",
+          "type": "integer"
+        }
+      },
+      "title": "IsochronicChaosRequest",
+      "type": "object"
+    }
+  }
+}

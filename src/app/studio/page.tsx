@@ -7,205 +7,24 @@
 // Fluctara — Audio studio: configure and render any engine generator
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
-import { AudioPlayer } from "@/components/AudioPlayer";
-import {
-  GENERATORS,
-  QUALITY_PRESETS,
-  defaultParams,
-  generateAudio,
-  type GeneratorSpec,
-  type Quality,
-} from "@/lib/generators";
+import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 
+/** Keep each authenticated account's ephemeral Studio state in its own mounted workspace. */
 export default function StudioPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
-  const [gen, setGen] = useState<GeneratorSpec>(GENERATORS[0]);
-  const [values, setValues] = useState<Record<string, number | string>>(() =>
-    defaultParams(GENERATORS[0]),
-  );
-  const [durationS, setDurationS] = useState(30);
-  const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
-  const [src, setSrc] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const urlRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
-  const selectGenerator = (g: GeneratorSpec) => {
-    setGen(g);
-    setValues(defaultParams(g));
-    setError(null);
-  };
-
-  const setParam = (key: string, value: number | string) =>
-    setValues((v) => ({ ...v, [key]: value }));
-
-  const generate = async () => {
-    setError(null);
-    setGenerating(true);
-    try {
-      const blob = await generateAudio(gen.endpoint, {
-        ...values,
-        duration_s: durationS,
-        sample_rate: quality.sample_rate,
-        bit_depth: quality.bit_depth,
-      });
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      const url = URL.createObjectURL(blob);
-      urlRef.current = url;
-      setSrc(url);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Generation failed");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  useEffect(
-    () => () => {
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    },
-    [],
-  );
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
-
-  return (
-    <div className="flex-1">
-      <AppHeader />
-
-      <main className="mx-auto max-w-3xl px-6 py-8">
-        <h2 className="text-xl font-semibold">Audio studio</h2>
-        <p className="mt-1 text-sm text-muted">
-          Render raw entrainment audio from the engine — every generator and
-          parameter the backend exposes.
-        </p>
-
-        <div className="mt-6 flex flex-wrap gap-2">
-          {GENERATORS.map((g) => (
-            <button
-              key={g.id}
-              onClick={() => selectGenerator(g)}
-              aria-pressed={gen.id === g.id}
-              className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-                gen.id === g.id
-                  ? "border-accent bg-surface-2 text-foreground"
-                  : "border-border bg-surface text-muted hover:text-foreground"
-              }`}
-            >
-              {g.label}
-            </button>
-          ))}
-        </div>
-
-        <p className="mt-3 text-sm text-muted">{gen.description}</p>
-
-        {error && (
-          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
-            {error}
-          </p>
-        )}
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          {gen.params.map((p) => (
-            <label key={p.key} className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">
-                {p.label}
-                {p.kind === "number" && p.unit ? ` (${p.unit})` : ""}
-              </span>
-              {p.kind === "select" ? (
-                <select
-                  value={String(values[p.key])}
-                  onChange={(e) => setParam(p.key, e.target.value)}
-                  className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground"
-                >
-                  {p.options.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="number"
-                  value={Number(values[p.key])}
-                  min={p.min}
-                  max={p.max}
-                  step={p.step}
-                  onChange={(e) =>
-                    setParam(p.key, e.target.value === "" ? 0 : Number(e.target.value))
-                  }
-                  className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground"
-                />
-              )}
-            </label>
-          ))}
-        </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Duration (s)</span>
-            <input
-              type="number"
-              min={1}
-              max={3600}
-              step={1}
-              value={durationS}
-              onChange={(e) =>
-                setDurationS(e.target.value === "" ? 1 : Number(e.target.value))
-              }
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Quality</span>
-            <select
-              value={quality.label}
-              onChange={(e) =>
-                setQuality(
-                  QUALITY_PRESETS.find((q) => q.label === e.target.value) ??
-                    QUALITY_PRESETS[0],
-                )
-              }
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground"
-            >
-              {QUALITY_PRESETS.map((q) => (
-                <option key={q.label} value={q.label}>
-                  {q.label} · {(q.sample_rate / 1000).toFixed(1)} kHz / {q.bit_depth}-bit
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="mt-8">
-          <button
-            onClick={() => void generate()}
-            disabled={generating}
-            className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {generating ? "Generating…" : "Generate"}
-          </button>
-        </div>
-
-        {src && (
-          <div className="mt-6">
-            <AudioPlayer src={src} autoPlay />
-          </div>
-        )}
-      </main>
-    </div>
-  );
+  useEffect(() => { if (hydrated && !user) router.replace("/login"); }, [hydrated, user, router]);
+  if (!hydrated || !user) return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  return <div className="flex-1">
+    <AppHeader />
+    <main className="mx-auto max-w-3xl px-6 py-8">
+      <h2 className="text-xl font-semibold">Audio studio</h2>
+      <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
+      <StudioWorkspace key={user.id} />
+    </main>
+  </div>;
 }

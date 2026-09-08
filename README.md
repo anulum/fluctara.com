@@ -55,6 +55,29 @@ refresh the shared projection; unavailable membership disables new purchases and
 provides retry. Plans already covered by effective membership are not offered as
 upgrades. Bought programme files retain their separate purchase authorization.
 
+## Studio
+
+The authenticated `/studio` workspace exposes six existing audio generators.
+It loads the actual backend request constraints from
+`GET /api/v1/audio/generators` (`audio-generators.v1`) before enabling Generate.
+An unavailable or incompatible catalogue offers an explicit retry. Deploy the
+backend catalogue before this frontend; the previous frontend remains a
+rollback option without a database migration.
+
+Changing the editor does not relabel a completed or pending render. Results
+retain original parameters, a request revision and a configuration SHA-256.
+Returned stereo PCM or IEEE float WAV headers, frame count and requested format are checked
+before an explicit Play or Download WAV becomes available. These are raw
+generated files, not mastered ambient programmes. A failed attempt retains the
+previous valid result. Cancel stops waiting and discards late responses; server
+computation and existing generation accounting may already have occurred.
+Drafts and results are ephemeral; navigation or an account change releases
+their audio URLs. Studio adds no new membership mapping or purchase rights.
+
+The browser regression tests in `tests/e2e/studio.spec.ts` use a short native
+WAV with recorded provenance in `tests/fixtures/STUDIO.md`. Live API validation
+is also necessary when qualifying server model or media-format changes.
+
 ## Deployment
 
 `pnpm build` uses the Webpack production bundler to keep the complete export
