@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { useMembershipAccess } from "@/components/MembershipAccessProvider";
 import {
   api,
   streamSrc,
@@ -53,6 +54,7 @@ export default function MembershipPage() {
 }
 
 function MembershipContent() {
+  const access = useMembershipAccess();
   const [tiers, setTiers] = useState<MembershipTier[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -98,13 +100,16 @@ function MembershipContent() {
     return () => { activeRef.current = false; };
   }, [load]);
 
-  const currentTier = status === "ready" ? subscription?.tier.toLowerCase() : null;
+  const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
+  const canPurchase = status === "ready" && access.status === "ready";
+  const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
   const isActive = status === "ready" && subscription?.status === "active";
   const isGrantedAccess = subscription?.source === "granted_access";
+  const periodEnded = Boolean(subscription?.current_period_end && Date.parse(subscription.current_period_end) <= Date.now());
 
   const upgrade = useCallback(
     async (tierName: string) => {
-      if (operationRef.current || status !== "ready") return;
+      if (operationRef.current || !canPurchase) return;
       operationRef.current = true;
       let redirecting = false;
       setError(null);
@@ -118,7 +123,7 @@ function MembershipContent() {
           return;
         }
         await api.completeCheckout(session.session_id);
-        if (activeRef.current) await refresh();
+        if (activeRef.current) { access.refresh?.(); await refresh(); }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not start checkout");
       } finally {
@@ -128,7 +133,7 @@ function MembershipContent() {
         }
       }
     },
-    [interval, live, refresh, status],
+    [interval, live, refresh, canPurchase, access],
   );
 
   const cancel = useCallback(async () => {
@@ -138,14 +143,14 @@ function MembershipContent() {
     setBusy("cancel");
     try {
       await api.cancelSubscription();
-      if (activeRef.current) await refresh();
+      if (activeRef.current) { access.refresh?.(); await refresh(); }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not cancel");
     } finally {
       operationRef.current = false;
       setBusy(null);
     }
-  }, [refresh, status]);
+  }, [refresh, status, access]);
 
   return (
     <div className="flex-1">
@@ -162,13 +167,17 @@ function MembershipContent() {
           <div>
             <p className="text-sm text-muted">Current plan</p>
             <p className="font-mono text-lg uppercase">
-              {currentTier ?? (status === "loading" ? "Checking membership…" : "Membership unavailable")}
-              {status === "ready" && isGrantedAccess
-                ? " · granted access"
-                : isActive && subscription?.current_period_end
-                ? ` · renews ${subscription.current_period_end.slice(0, 10)}`
-                : ""}
+              {currentTier ?? (access.status === "loading" ? "Checking membership…" : "Membership unavailable")}
             </p>
+            {status === "ready" && subscription && subscription.status !== "none" && (
+              <p className="mt-1 text-sm text-muted">
+                {isGrantedAccess ? "Operator granted access" : `Paid subscription: ${subscription.tier}`}
+                {!isGrantedAccess && ` · ${subscription.status}`}
+                {!isGrantedAccess && subscription.current_period_end
+                  ? ` · ${periodEnded ? "period ended" : isActive ? "renews" : "period ends"} ${subscription.current_period_end.slice(0, 10)}`
+                  : ""}
+              </p>
+            )}
           </div>
           {isActive && !isGrantedAccess && (
             <button
@@ -187,9 +196,9 @@ function MembershipContent() {
           </p>
         )}
 
-        {status === "error" && (
+        {(status === "error" || access.status === "error") && (
           <button
-            onClick={() => { setError(null); setStatus("loading"); load(); }}
+            onClick={() => { access.refresh?.(); setError(null); setStatus("loading"); load(); }}
             disabled={busy !== null}
             className="mt-3 rounded-full border border-border px-4 py-2 text-sm"
           >
@@ -242,10 +251,10 @@ function MembershipContent() {
                     Current plan
                   </p>
                 ) : (
-                  paid && (
+                  paid && (currentLevel === undefined || t.level > currentLevel) && (
                     <button
                       onClick={() => void upgrade(t.tier)}
-                      disabled={status !== "ready" || busy !== null || price(t, interval) === "Price unavailable"}
+                      disabled={!canPurchase || busy !== null || price(t, interval) === "Price unavailable"}
                       className="mt-4 w-full rounded-full bg-gradient-to-r from-accent to-accent-2 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                     >
                       {busy === t.tier ? "Starting…" : `Upgrade to ${t.tier}`}

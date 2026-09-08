@@ -45,6 +45,16 @@ keeping architecture and production-path examples in their canonical sources.
 
 Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for every new product screen. Do not fabricate data to close parity gaps; render honest empty or unavailable states when the backend does not expose a real engine yet.
 
+## Membership and billing
+
+The membership page and navigation share the caller-bound `/api/v1/membership/access`
+projection. Current plan includes valid operator grants and paid entitlements.
+The paid subscription is displayed separately so its renewal and cancellation
+remain available when a higher grant supplies access. Completed billing actions
+refresh the shared projection; unavailable membership disables new purchases and
+provides retry. Plans already covered by effective membership are not offered as
+upgrades. Bought programme files retain their separate purchase authorization.
+
 ## Deployment
 
 `pnpm build` uses the Webpack production bundler to keep the complete export

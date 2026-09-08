@@ -12,11 +12,16 @@ async function json(route: Route, body: unknown, status = 200) {
 }
 
 async function installMembership(page: Page, unavailable = false) {
-  const state = { unavailable, checkouts: [] as unknown[], release: () => {} };
+  const state = { tier: "FREE", subscription: { tier: "FREE", status: "none" } as Record<string, string>, unavailable, checkouts: [] as unknown[], release: () => {} };
   await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/me") {
       return json(route, { id: "membership-e2e", email: "membership@fluctara.test", display_name: "Member" });
+    }
+    if (path === "/api/v1/membership/access") {
+      return state.unavailable ? json(route, { detail: "Membership verification unavailable" }, 503)
+        : json(route, { schema_version: "membership-access.v1", user_id: "membership-e2e", tier: state.tier,
+          listening: { tier: state.tier, max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null }, features: {} });
     }
     if (path === "/api/v1/membership/tiers") {
       return json(route, { tiers: ["free", "premium", "pro"].map((tier, level) => ({
@@ -29,7 +34,7 @@ async function installMembership(page: Page, unavailable = false) {
     if (path === "/api/v1/billing/subscription") {
       return state.unavailable
         ? json(route, { detail: "Membership verification unavailable" }, 503)
-        : json(route, { tier: "FREE", status: "none" });
+        : json(route, state.subscription);
     }
     if (path === "/api/v1/billing/checkout/session") {
       state.checkouts.push(route.request().postDataJSON());
@@ -49,7 +54,7 @@ test("membership outage is visible and keyboard retry restores verified state", 
   await expect(page.getByText("Current plan", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Upgrade to premium" })).toBeDisabled();
   state.unavailable = false;
-  await page.getByRole("button", { name: "Retry" }).focus();
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("Current plan", { exact: true })).toHaveCount(2);
@@ -70,4 +75,18 @@ test("one pending purchase disables competing plans and unlocks after failure", 
   state.release();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Payment provider unavailable");
   await expect(page.getByRole("button", { name: "Upgrade to pro" })).toBeEnabled();
+});
+
+
+test("effective Pro access keeps its independent Premium subscription visible", async ({ page }) => {
+  const state = await installMembership(page);
+  state.tier = "PRO";
+  state.subscription = { tier: "PREMIUM", status: "active", current_period_end: "2099-01-01T00:00:00Z" };
+  await page.goto("/membership");
+  await expect(page.getByRole("link", { name: "Your membership", exact: true })).toHaveText("PRO");
+  await expect(page.locator("main p.uppercase")).toHaveText("pro");
+  await expect(page.getByText(/Paid subscription: PREMIUM/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel subscription" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Upgrade to pro" })).toHaveCount(0);
+  expect(state.checkouts).toEqual([]);
 });

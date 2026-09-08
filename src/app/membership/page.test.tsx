@@ -17,6 +17,12 @@ const authState = vi.hoisted(() => ({
     | null,
   hydrated: true,
 }));
+const membership = vi.hoisted(() => ({
+  value: { tier: "FREE" },
+  status: "ready",
+  refresh: vi.fn(),
+}));
+vi.mock("@/components/MembershipAccessProvider", () => ({ useMembershipAccess: () => membership }));
 const apiMock = vi.hoisted(() => ({
   membershipTiers: vi.fn(),
   billingMode: vi.fn(),
@@ -67,7 +73,7 @@ const ACTIVE = {
   tier: "PREMIUM",
   status: "active",
   interval: "monthly",
-  current_period_end: "2026-07-22T11:00:00+00:00",
+  current_period_end: "2099-07-22T11:00:00+00:00",
   subscription_id: "sub1",
 };
 const GRANTED = {
@@ -79,6 +85,9 @@ const GRANTED = {
 };
 
 beforeEach(() => {
+  membership.value = { tier: "FREE" };
+  membership.status = "ready";
+  membership.refresh.mockReset();
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
@@ -225,7 +234,7 @@ describe("MembershipPage", () => {
     expect(apiMock.createCheckout).toHaveBeenCalledWith("PREMIUM", "monthly");
     expect(apiMock.completeCheckout).toHaveBeenCalledWith("s1");
     expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
-    expect(screen.getByText(/renews 2026-07-22/)).toBeInTheDocument();
+    expect(screen.getByText(/renews 2099-07-22/)).toBeInTheDocument();
     expect(screen.getByText("CHF 9.99")).toBeInTheDocument();
   });
 
@@ -320,8 +329,8 @@ describe("membership operation admission", () => {
     const user = userEvent.setup();
     render(<MembershipPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Membership verification unavailable");
-    expect(screen.getByText("Membership unavailable")).toBeInTheDocument();
-    expect(screen.getAllByText("Current plan")).toHaveLength(1);
+    expect(screen.getByText("free", { selector: "p.uppercase" })).toBeInTheDocument();
+    expect(screen.getAllByText("Current plan")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
     apiMock.billingSubscription.mockResolvedValue(ACTIVE);
@@ -369,11 +378,13 @@ it("drops the previous account's membership when the signed-in account changes",
   expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeEnabled();
   let resolve!: (value: { tier: string; status: string }) => void;
   apiMock.billingSubscription.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  membership.status = "loading";
   authState.user = { id: "2", email: "second@fluctara.test", display_name: "Second" };
   rerender(<MembershipPage />);
   expect(screen.getByText("Checking membership…")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+  membership.status = "ready";
   await act(async () => resolve({ tier: "FREE", status: "none" }));
   expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeEnabled();
 });
@@ -390,4 +401,36 @@ it("does not continue a delayed checkout after the account signs out", async () 
   await act(async () => resolve({ session_id: "old-account", url: "/billing/success?demo=true" }));
   expect(apiMock.completeCheckout).not.toHaveBeenCalled();
   expect(router.replace).toHaveBeenCalledWith("/login");
+});
+
+
+it("shows the effective grant while retaining the lower paid cancellation", async () => {
+  membership.value = { tier: "PRO" };
+  apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+  render(<MembershipPage />);
+  expect(await screen.findByText("pro", { selector: "p.uppercase" })).toBeInTheDocument();
+  expect(screen.getByText(/Paid subscription: PREMIUM/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cancel subscription" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Upgrade to pro" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Upgrade to premium" })).not.toBeInTheDocument();
+});
+
+it("never enables checkout from an unavailable effective membership", async () => {
+  membership.status = "error";
+  apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+  render(<MembershipPage />);
+  expect(await screen.findByText("Membership unavailable")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+  expect(membership.refresh).toHaveBeenCalledOnce();
+  expect(apiMock.createCheckout).not.toHaveBeenCalled();
+});
+
+
+it("keeps an expired paid record distinct from effective Free access", async () => {
+  apiMock.billingSubscription.mockResolvedValue({ ...ACTIVE, current_period_end: "2000-01-01T00:00:00Z" });
+  render(<MembershipPage />);
+  expect(await screen.findByText(/period ended 2000-01-01/)).toBeInTheDocument();
+  expect(screen.getByText("free", { selector: "p.uppercase" })).toBeInTheDocument();
+  expect(screen.queryByText(/renews 2000/)).not.toBeInTheDocument();
 });
