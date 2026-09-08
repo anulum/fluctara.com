@@ -20,7 +20,9 @@ import type { WireCarrier } from "./carrier";
  * enforce a level against and the older request is the honest one to send.
  */
 export interface BedAdmissionRequest {
+  /** Declared carrier schedule used for admission. */
   carrier: WireCarrier;
+  /** Requested bed gain in decibels before server reduction. */
   requestedGainDb: number;
 }
 import { AmbientQueue } from "./queue";

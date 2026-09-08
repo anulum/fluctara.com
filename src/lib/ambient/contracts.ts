@@ -52,8 +52,11 @@ export interface AmbientRequest {
  * number the bed plays at.
  */
 export interface AmbientRequestV2 extends Omit<AmbientRequest, "schema_version"> {
+  /** Discriminator for carrier-aware admission requests. */
   schema_version: "fluctara.ambient-chunk-request.v2";
+  /** Declared carrier schedule against which the server bounds the bed. */
   carrier: WireCarrier;
+  /** Requested bed level in decibels, subject to server reduction. */
   bed_gain_db: number;
 }
 
@@ -86,7 +89,9 @@ export interface AmbientHeader extends AmbientSource, Omit<AmbientRequest, "sche
  * ever agreed to.
  */
 export interface AmbientHeaderV2 extends Omit<AmbientHeader, "schema_version"> {
+  /** Discriminator for a chunk carrying a server-admitted gain. */
   schema_version: "fluctara.ambient-chunk.v2";
+  /** Maximum bed gain in decibels authorised for this carrier. */
   admitted_bed_gain_db: number;
 }
 

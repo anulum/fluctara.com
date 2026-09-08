@@ -66,8 +66,8 @@ export function PasskeyControls(): React.JSX.Element {
 
   // The first load is written out rather than calling `refresh`, so the response
   // is bound to a mount: a list that arrives after this component has gone
-  // updates nothing. `refresh` itself is only ever called from a user action,
-  // where that cannot happen.
+  // updates nothing. User actions call `refresh` separately; leaving this page
+  // during an action can also unmount the component.
   useEffect(() => {
     let active = true;
     api

@@ -87,9 +87,9 @@
     "src/lib/ambient/api.ts": 1,
     "src/lib/ambient/bed-adapter.ts": 2,
     "src/lib/ambient/bed-scope.ts": 0,
-    "src/lib/ambient/carrier.ts": 21,
-    "src/lib/ambient/contracts.ts": 64,
-    "src/lib/ambient/controller.ts": 12,
+    "src/lib/ambient/carrier.ts": 0,
+    "src/lib/ambient/contracts.ts": 59,
+    "src/lib/ambient/controller.ts": 10,
     "src/lib/ambient/headroom.ts": 14,
     "src/lib/ambient/packet.ts": 0,
     "src/lib/ambient/plan-window.ts": 47,
@@ -138,14 +138,14 @@
     "src/lib/tonal-phase.ts": 15,
     "src/lib/tonal-stream.ts": 0,
     "src/lib/visual-dose.ts": 23,
-    "src/lib/webauthn.ts": 26
+    "src/lib/webauthn.ts": 0
   },
   "measuredWith": {
     "typedoc": "0.28.20",
     "typescript": "5.9.3",
     "node": "v22.23.1",
-    "sourceRevision": "1cc89f4b02ac4c02614f6a4714a4c5b48870fb98",
-    "sourceManifestSha256": "a4e1802cd98f2aab0fc45d6d5cee78476978a6847e4f21abe666c62285ebc760",
+    "sourceRevision": "efb573d190533129f6c3774379bd7c7b962bfccb",
+    "sourceManifestSha256": "3a8e88347c4fd9b8eec386b0a86f7b4bd4283ad1349c8df8a73cf7fe99e8b0a7",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

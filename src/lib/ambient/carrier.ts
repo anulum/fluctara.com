@@ -17,16 +17,44 @@ import type { NoiseScene, SceneBody, SessionPlan } from "../session-plans";
 
 /** One scene body, keyed as the backend contracts' discriminated union reads it. */
 export type WireSceneBody =
-  | { type: "binaural"; carrier_hz: number; beat_hz: number; amplitude: number }
   | {
-      type: "isochronic";
+      /** Stereo beat carrier. */
+      type: "binaural";
+      /** Left-channel carrier frequency in hertz; the right channel adds beat_hz. */
       carrier_hz: number;
-      pulse_hz: number;
+      /** Frequency difference between ears in hertz. */
+      beat_hz: number;
+      /** Linear signal amplitude before scene crossfades. */
       amplitude: number;
+    }
+  | {
+      /** Pulsed carrier. */
+      type: "isochronic";
+      /** Carrier frequency in hertz. */
+      carrier_hz: number;
+      /** Pulse repetition rate in hertz. */
+      pulse_hz: number;
+      /** Linear signal amplitude before scene crossfades. */
+      amplitude: number;
+      /** Fraction of each pulse period spent on. */
       duty_cycle: number;
     }
-  | { type: "solfeggio"; frequency_hz: number; amplitude: number }
-  | { type: "noise"; color: NoiseScene["color"]; amplitude: number };
+  | {
+      /** Single-frequency scene rendered by the player's solfeggio oscillator. */
+      type: "solfeggio";
+      /** Oscillator frequency in hertz. */
+      frequency_hz: number;
+      /** Linear signal amplitude before scene crossfades. */
+      amplitude: number;
+    }
+  | {
+      /** Coloured-noise scene. */
+      type: "noise";
+      /** Noise spectrum selected by the scene. */
+      color: NoiseScene["color"];
+      /** Linear signal amplitude before scene crossfades. */
+      amplitude: number;
+    };
 
 /**
  * One scene of the carrier, keyed as the backend contracts read it.
@@ -38,15 +66,21 @@ export type WireSceneBody =
  * named a curve nothing can schedule and dropped two a scene may be authored with.
  */
 export interface WireScene {
+  /** Scene duration in milliseconds, including its entry transition. */
   duration_ms: number;
+  /** Overlap with the preceding scene in milliseconds. */
   transition_in_ms: number;
+  /** Player curve used for the entry crossfade. */
   transition_curve: CrossfadeCurve;
+  /** Signal generator parameters for this scene. */
   body: WireSceneBody;
 }
 
 /** The whole carrier schedule, as a bed's admission is decided against it. */
 export interface WireCarrier {
+  /** Ordered carrier scenes used by the server peak walk. */
   scenes: WireScene[];
+  /** Whether the schedule repeats after its last scene. */
   loop: boolean;
 }
 

@@ -64,43 +64,75 @@ export function toBase64Url(buffer: ArrayBuffer): string {
 
 /** One credential the server already knows about, as its options list it. */
 interface CredentialDescriptorJson {
+  /** Credential identifier encoded as unpadded base64url. */
   id: string;
+  /** Credential kind supplied by the server; WebAuthn uses public-key. */
   type: string;
+  /** Authenticator transport hints, if recorded at registration. */
   transports?: string[];
 }
 
-/**
- * Registration options exactly as the server serialises them.
- *
- * Written out rather than left open with an index signature: the fields are what
- * `options_to_json` emits, and stating them lets the compiler check that what is
- * handed to the browser is a complete creation request rather than a cast that
- * happens to have the right shape today.
- */
+/** Registration options serialised by the server and converted to browser buffers. */
 export interface RegistrationOptionsJson {
-  rp: { id: string; name: string };
-  user: { id: string; name: string; displayName: string };
+  /** Relying party whose origin the authenticator will bind to. */
+  rp: {
+    /** Relying-party domain, without scheme or port. */
+    id: string;
+    /** Human-readable relying-party name. */
+    name: string;
+  };
+  /** Account handle and labels presented during credential creation. */
+  user: {
+    /** Opaque account handle encoded as unpadded base64url. */
+    id: string;
+    /** Account name used to distinguish credentials. */
+    name: string;
+    /** Human-readable account label. */
+    displayName: string;
+  };
+  /** Single-use server challenge encoded as unpadded base64url. */
   challenge: string;
-  pubKeyCredParams: { type: "public-key"; alg: number }[];
+  /** Allowed credential types and COSE signature algorithms, in preference order. */
+  pubKeyCredParams: {
+    /** WebAuthn public-key credential kind. */
+    type: "public-key";
+    /** COSE algorithm identifier accepted by the server. */
+    alg: number;
+  }[];
+  /** Suggested ceremony timeout in milliseconds. */
   timeout?: number;
+  /** Existing credentials that must not be registered again. */
   excludeCredentials?: CredentialDescriptorJson[];
+  /** Server constraints on credential storage and local user verification. */
   authenticatorSelection?: {
+    /** Restrict to a platform or cross-platform authenticator when present. */
     authenticatorAttachment?: AuthenticatorAttachment;
+    /** Preference or requirement for a discoverable credential. */
     residentKey?: ResidentKeyRequirement;
+    /** Legacy equivalent of requiring a discoverable credential. */
     requireResidentKey?: boolean;
+    /** Required, preferred or discouraged authenticator-side user verification. */
     userVerification?: UserVerificationRequirement;
   };
+  /** Requested attestation conveyance; omitted means the browser default. */
   attestation?: AttestationConveyancePreference;
+  /** Browser UI hints; these do not replace server verification policy. */
   hints?: string[];
 }
 
 /** Authentication options exactly as the server serialises them. */
 export interface AuthenticationOptionsJson {
+  /** Single-use server challenge encoded as unpadded base64url. */
   challenge: string;
+  /** Suggested ceremony timeout in milliseconds. */
   timeout?: number;
+  /** Relying-party domain for the assertion. */
   rpId?: string;
+  /** Credentials allowed by this account-bound ceremony. */
   allowCredentials?: CredentialDescriptorJson[];
+  /** Authenticator-side user-verification requirement. */
   userVerification?: UserVerificationRequirement;
+  /** Browser UI hints; these confer no authentication authority. */
   hints?: string[];
 }
 
