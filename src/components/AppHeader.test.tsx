@@ -42,6 +42,7 @@ describe("AppHeader", () => {
   it("renders every nav link and marks the active route", () => {
     nav.pathname = "/studio";
     render(<AppHeader />);
+    document.querySelectorAll("details").forEach((element) => { element.open = true; });
     expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Fluctara" })).toHaveAttribute(
       "href",
@@ -54,7 +55,7 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Session" })).not.toHaveAttribute(
       "aria-current",
     );
-    expect(screen.getByRole("link", { name: "Experiments" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Experiments/ })).toHaveAttribute(
       "href",
       "/experiments",
     );
@@ -78,11 +79,11 @@ describe("AppHeader", () => {
       "href",
       "/sound-presets",
     );
-    expect(screen.getByRole("link", { name: "Biofeedback" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Biofeedback/ })).toHaveAttribute(
       "href",
       "/closedloop",
     );
-    expect(screen.getByRole("link", { name: "Devices" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Devices/ })).toHaveAttribute(
       "href",
       "/devices",
     );
@@ -110,7 +111,7 @@ describe("AppHeader", () => {
       "href",
       "/generator",
     );
-    expect(screen.getByRole("link", { name: "Gamma" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Gamma/ })).toHaveAttribute(
       "href",
       "/gamma",
     );
@@ -151,36 +152,14 @@ describe("AppHeader", () => {
     expect(authState.logout).toHaveBeenCalledTimes(1);
   });
 
-  it("scrolls the navigation rail with desktop arrow controls", async () => {
+  it("groups tools into keyboard-operable disclosure menus", async () => {
     nav.pathname = "/session";
-    const user = userEvent.setup();
-    const scrollBy = vi.fn();
-    const originalScrollBy = HTMLElement.prototype.scrollBy;
-    HTMLElement.prototype.scrollBy = scrollBy;
-
     render(<AppHeader />);
-    await user.click(screen.getByRole("button", { name: "Scroll navigation right" }));
-    await user.click(screen.getByRole("button", { name: "Scroll navigation left" }));
-
-    expect(scrollBy).toHaveBeenNthCalledWith(1, { left: 280, behavior: "smooth" });
-    expect(scrollBy).toHaveBeenNthCalledWith(2, { left: -280, behavior: "smooth" });
-
-    HTMLElement.prototype.scrollBy = originalScrollBy;
-  });
-
-  it("uses instant navigation scrolling when reduced motion is active", async () => {
-    const user = userEvent.setup();
-    const scrollBy = vi.fn();
-    const originalScrollBy = HTMLElement.prototype.scrollBy;
-    HTMLElement.prototype.scrollBy = scrollBy;
-    document.documentElement.dataset.reduceMotion = "true";
-
-    render(<AppHeader />);
-    await user.click(screen.getByRole("button", { name: "Scroll navigation right" }));
-    expect(scrollBy).toHaveBeenCalledWith({ left: 280, behavior: "auto" });
-
-    document.documentElement.removeAttribute("data-reduce-motion");
-    HTMLElement.prototype.scrollBy = originalScrollBy;
+    const group = screen.getByText("Create & explore");
+    expect(group.closest("details")).not.toHaveAttribute("open");
+    await userEvent.setup().click(group);
+    expect(group.closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("link", { name: "Studio" })).toBeVisible();
   });
 
   it("provides a skip link that focuses the route main region", async () => {
@@ -203,21 +182,11 @@ describe("AppHeader", () => {
     frame.mockRestore();
   });
 
-  it("localizes the navigation scroll controls", () => {
-    localStorage.setItem("fluctara_language", "sk");
-    render(<AppHeader />);
-    expect(
-      screen.getByRole("button", { name: "Posunúť navigáciu doprava" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Posunúť navigáciu doľava" }),
-    ).toBeInTheDocument();
-  });
-
   it("renders Slovak navigation and account actions when Slovak is selected", () => {
     localStorage.setItem("fluctara_language", "sk");
     nav.pathname = "/language";
     render(<AppHeader />);
+    document.querySelectorAll("details").forEach((element) => { element.open = true; });
     expect(screen.getByRole("link", { name: "Jazyk" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -234,7 +203,7 @@ describe("AppHeader", () => {
       "href",
       "/session",
     );
-    expect(screen.getByRole("link", { name: "Experimenty" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Experimenty/ })).toHaveAttribute(
       "href",
       "/experiments",
     );

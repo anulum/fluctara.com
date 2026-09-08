@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
+import type { MembershipAccess } from "./membership-access";
 import { API_BASE } from "./config";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
@@ -2361,7 +2362,10 @@ export const api = {
       true,
     ),
 
-  /** The caller's current subscription. */
+  /** Resolve the authenticated caller's current membership catalogue eligibility. */
+  membershipAccess: () =>
+    request<MembershipAccess>("/api/v1/membership/access", { cache: "no-store" }, true),
+  /** The caller's current subscription record, which may differ from effective grant rights. */
   billingSubscription: () =>
     request<Subscription>("/api/v1/billing/subscription", {}, true),
 

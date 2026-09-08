@@ -14,6 +14,7 @@ const authState = vi.hoisted(() => ({
 }));
 const apiMock = vi.hoisted(() => ({
   getPreferenceProfile: vi.fn(),
+  membershipAccess: vi.fn().mockRejectedValue(new Error("membership offline")),
 }));
 
 vi.mock("@/lib/auth", () => ({

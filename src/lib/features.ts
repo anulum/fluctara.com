@@ -4,14 +4,12 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Feature registry. The single source of truth for which surfaces are
-// live (real backend, real data) versus prepared-but-locked ("Coming soon").
-// A surface is only ever "live" once it genuinely works end-to-end with real
-// data — no fabricated or empty data is shown to users. Locked surfaces advertise
-// the roadmap honestly and flip to "live" as the backend foundation unlocks them.
+// Fluctara — Shared route catalogue and product availability labels
 
-export type FeatureStatus = "live" | "coming_soon";
+/** Product presentation, independent of an account's membership. */
+export type FeatureStatus = "available" | "preview" | "lab" | "unavailable";
 
+/** One discoverable destination or explicitly unavailable planned capability. */
 export interface Feature {
   /** Stable key. */
   key: string;
@@ -21,69 +19,84 @@ export interface Feature {
   category: string;
   /** One-line description of what it does / will do. */
   description: string;
-  /** Route for a live feature; omitted for coming-soon. */
+  /** Existing destination; omitted for unavailable features. */
   href?: string;
+  /** Product maturity; does not certify the user's device or provider. */
   status: FeatureStatus;
-  /** For coming-soon: what it is blocked on (shown subtly to set expectations). */
+  /** Localised primary navigation key; omitted for discovery-only entries. */
+  navKey?: string;
+  /** Header disclosure group; membership never removes purchased library access. */
+  navGroup?: "listen" | "create" | "practice" | "account";
+  /** Existing compatibility routes that retain the canonical active marker. */
+  aliases?: readonly string[];
+  /** Existing catalogue requirement; not a new route-level access restriction. */
+  membershipFeature?: string;
+  /** Required implementation or setup for unavailable features. */
   blockedOn?: string;
 }
 
+/** Shared menu and discovery catalogue; source presence alone is not release proof. */
 export const FEATURES: Feature[] = [
-  // ── Practice — the core entrainment experience (all live) ──────────────
-  { key: "session", label: "Session", category: "Practice", status: "live", href: "/session", description: "Play an adaptive entrainment session with live phase and frequency." },
-  { key: "studio", label: "Studio", category: "Practice", status: "live", href: "/studio", description: "Craft tones, mixes and multichannel generators." },
-  { key: "mixer", label: "Mixer", category: "Practice", status: "live", href: "/mixer", description: "Layer and balance multiple channels." },
-  { key: "plans", label: "Plans", category: "Practice", status: "live", href: "/plans", description: "Multi-stage session plans with constant-power crossfades." },
-  { key: "breathe", label: "Breathe", category: "Practice", status: "live", href: "/breathe", description: "Visual paced-breathing guide on real pattern timings." },
-  { key: "generator", label: "Generator", category: "Practice", status: "live", href: "/generator", description: "Generate a staged protocol blueprint for a goal." },
-  { key: "gamma", label: "Gamma (GENUS)", category: "Practice", status: "live", href: "/gamma", description: "The 40 Hz GENUS gamma protocol, contraindications and research." },
+  // ── Practice — listening tools and previews ──────────────
+  { key: "session", navGroup: "listen", label: "Session", category: "Practice", status: "preview", href: "/session", navKey: "session", description: "Play an adaptive entrainment session with live phase and frequency." },
+  { key: "studio", navGroup: "create", label: "Studio", category: "Practice", status: "preview", href: "/studio", navKey: "studio", description: "Craft tones, mixes and multichannel generators." },
+  { key: "mixer", navGroup: "create", label: "Mixer", category: "Practice", status: "preview", href: "/mixer", navKey: "mixer", description: "Layer and balance multiple channels." },
+  { key: "plans", navGroup: "listen", label: "Plans", category: "Practice", status: "preview", href: "/plans", navKey: "plans", description: "Multi-stage session plans with constant-power crossfades." },
+  { key: "breathe", navGroup: "practice", label: "Breathe", category: "Practice", status: "available", href: "/breathe", navKey: "breathe", description: "Visual paced-breathing guide on real pattern timings." },
+  { key: "generator", navGroup: "create", label: "Generator", category: "Practice", status: "preview", href: "/generator", navKey: "generate", description: "Generate a staged protocol blueprint for a goal." },
+  { key: "gamma", navGroup: "practice", label: "Gamma (GENUS)", category: "Practice", status: "lab", href: "/gamma", navKey: "gamma", description: "The 40 Hz GENUS gamma protocol, contraindications and research." },
 
   // ── Wellness — tracking and guidance ──────────────────────────────────
-  { key: "therapy", label: "Therapy library", category: "Wellness", status: "live", href: "/therapy", description: "Evidence-based CBT/DBT/ACT exercises and assessments." },
-  { key: "mood", label: "Mood journal", category: "Wellness", status: "live", href: "/mood", description: "Log mood, energy, anxiety and sleep; weekly summary." },
-  { key: "closedloop", label: "Biofeedback", category: "Wellness", status: "live", href: "/closedloop", description: "Closed-loop HRV adaptation during a session." },
-  { key: "ai_coach", label: "AI coach", category: "Wellness", status: "coming_soon", description: "Conversational guidance that adapts your protocol to how you respond.", blockedOn: "language model integration" },
-  { key: "predictive", label: "Wellness forecast", category: "Wellness", status: "coming_soon", description: "Forecast mood, sleep and HRV trends from your history.", blockedOn: "accumulated personal history" },
-  { key: "voice", label: "Voice check-in", category: "Wellness", status: "coming_soon", description: "Acoustic voice biomarkers as a low-effort state measure.", blockedOn: "acoustic analysis (real DSP)" },
+  { key: "therapy", navGroup: "practice", label: "Therapy library", category: "Wellness", status: "preview", href: "/therapy", navKey: "therapy", description: "Evidence-based CBT/DBT/ACT exercises and assessments." },
+  { key: "mood", navGroup: "practice", label: "Mood journal", category: "Wellness", status: "preview", href: "/mood", navKey: "mood", description: "Log mood, energy, anxiety and sleep; weekly summary." },
+  { key: "closedloop", navGroup: "practice", membershipFeature: "tab:biofeedback", label: "Biofeedback", category: "Wellness", status: "lab", href: "/closedloop", navKey: "biofeedback", description: "Closed-loop HRV adaptation during a session." },
+  { key: "ai_coach", label: "AI coach", category: "Wellness", status: "unavailable", description: "Conversational guidance that adapts your protocol to how you respond.", blockedOn: "language model integration" },
+  { key: "predictive", label: "Wellness forecast", category: "Wellness", status: "unavailable", description: "Forecast mood, sleep and HRV trends from your history.", blockedOn: "accumulated personal history" },
+  { key: "voice", label: "Voice check-in", category: "Wellness", status: "unavailable", description: "Acoustic voice biomarkers as a low-effort state measure.", blockedOn: "acoustic analysis (real DSP)" },
 
   // ── Insight — progress and context ────────────────────────────────────
-  { key: "evs", label: "EVS dashboard", category: "Insight", status: "live", href: "/evs", description: "Live Entrainment Verification Score — proof the brain is tracking the target, with an A–F session grade." },
-  { key: "biometrics", label: "Biometrics", category: "Insight", status: "live", href: "/biometrics", description: "Live HRV (RMSSD/SDNN/LF·HF) and EEG band powers, peak frequency and artifact detection." },
-  { key: "theta_gamma", label: "Theta–gamma", category: "Insight", status: "live", href: "/theta-gamma", description: "Measure real phase-amplitude coupling — the memory-binding mechanism — across named modes." },
-  { key: "rewards", label: "Rewards", category: "Insight", status: "live", href: "/rewards", description: "Level, XP, streak and the global leaderboard." },
-  { key: "space", label: "Space weather", category: "Insight", status: "live", href: "/spaceweather", description: "Geomagnetic and Schumann conditions plus an entrainment outlook." },
-  { key: "analytics", label: "Analytics", category: "Insight", status: "live", href: "/analytics", description: "Real practice metrics, trends, goals and insights from your recorded sessions." },
-  { key: "history", label: "Session history", category: "Insight", status: "live", href: "/sessions-history", description: "Your past sessions with an EVS replay of any captured telemetry." },
-  { key: "scpn", label: "SCPN physics core", category: "Insight", status: "live", href: "/scpn", description: "Drive the live UPDE engine — sixteen coupled layers, the coherence order parameter and SEC." },
-  { key: "cosmic", label: "COSMIC observatory", category: "Insight", status: "live", href: "/cosmos", description: "An accessible ecliptic sky wheel with shareable time/location context, typed evidence layers, source custody, uncertainty, offline fallback and explicit unavailable-provider states." },
+  { key: "evs", label: "EVS dashboard", category: "Insight", status: "lab", href: "/evs", description: "Inspect experimental entrainment metrics from captured EEG; scores do not establish a clinical benefit or prove entrainment." },
+  { key: "biometrics", label: "Biometrics", category: "Insight", status: "lab", href: "/biometrics", description: "Live HRV (RMSSD/SDNN/LF·HF) and EEG band powers, peak frequency and artifact detection." },
+  { key: "theta_gamma", label: "Theta–gamma", category: "Insight", status: "lab", href: "/theta-gamma", description: "Inspect phase-amplitude coupling metrics from supplied signals; a metric does not establish memory improvement." },
+  { key: "rewards", navGroup: "practice", label: "Rewards", category: "Insight", status: "preview", href: "/rewards", navKey: "rewards", description: "Level, XP, streak and the global leaderboard." },
+  { key: "space", navGroup: "create", label: "Space weather", category: "Insight", status: "preview", href: "/spaceweather", navKey: "space", description: "Geomagnetic and Schumann conditions plus an entrainment outlook." },
+  { key: "analytics", membershipFeature: "tab:analytics", label: "Analytics", category: "Insight", status: "preview", href: "/analytics", description: "Real practice metrics, trends, goals and insights from your recorded sessions." },
+  { key: "history", label: "Session history", category: "Insight", status: "preview", href: "/sessions-history", description: "Your past sessions with an EVS replay of any captured telemetry." },
+  { key: "scpn", membershipFeature: "scpn_live_bridge", label: "SCPN physics core", category: "Insight", status: "lab", href: "/scpn", description: "Drive the live UPDE engine — sixteen coupled layers, the coherence order parameter and SEC." },
+  { key: "cosmic", navGroup: "create", label: "COSMIC observatory", category: "Insight", status: "preview", href: "/cosmos", navKey: "cosmos", description: "An accessible ecliptic sky wheel with shareable time/location context, typed evidence layers, source custody, uncertainty, offline fallback and explicit unavailable-provider states." },
 
   // ── Devices — biosignal sources ───────────────────────────────────────
-  { key: "devices", label: "Devices", category: "Devices", status: "live", href: "/devices", description: "Connect EEG / HR devices or a synthetic source." },
-  { key: "wearables", label: "Wearables", category: "Devices", status: "coming_soon", description: "Sync Oura, WHOOP, Apple Watch and more via a unified API.", blockedOn: "wearable provider integrations" },
-  { key: "fnirs", label: "fNIRS brain imaging", category: "Devices", status: "coming_soon", description: "Mendi-style fNIRS neurofeedback.", blockedOn: "real fNIRS device integration" },
-  { key: "cgm", label: "Glucose (CGM)", category: "Devices", status: "coming_soon", description: "Continuous glucose context for metabolic protocols.", blockedOn: "CGM provider integration" },
+  { key: "devices", navGroup: "practice", membershipFeature: "device_integration", label: "Devices", category: "Devices", status: "lab", href: "/devices", navKey: "devices", description: "Connect EEG / HR devices or a synthetic source." },
+  { key: "wearables", label: "Wearables", category: "Devices", status: "unavailable", description: "Sync Oura, WHOOP, Apple Watch and more via a unified API.", blockedOn: "wearable provider integrations" },
+  { key: "fnirs", label: "fNIRS brain imaging", category: "Devices", status: "unavailable", description: "Mendi-style fNIRS neurofeedback.", blockedOn: "real fNIRS device integration" },
+  { key: "cgm", label: "Glucose (CGM)", category: "Devices", status: "unavailable", description: "Continuous glucose context for metabolic protocols.", blockedOn: "CGM provider integration" },
 
   // ── Community ─────────────────────────────────────────────────────────
-  { key: "community", label: "Community", category: "Community", status: "coming_soon", description: "Follow others, join group sessions and challenges.", blockedOn: "a member base" },
-  { key: "marketplace", label: "Marketplace", category: "Community", status: "coming_soon", description: "Discover and share protocols.", blockedOn: "curated protocol content" },
+  { key: "community", label: "Community", category: "Community", status: "unavailable", description: "Follow others, join group sessions and challenges.", blockedOn: "a member base" },
+  { key: "marketplace", label: "Marketplace", category: "Community", status: "unavailable", description: "Discover and share protocols.", blockedOn: "curated protocol content" },
 
   // ── Immersive ─────────────────────────────────────────────────────────
-  { key: "webxr", label: "VR / WebXR", category: "Immersive", status: "coming_soon", description: "Immersive VR session environments.", blockedOn: "WebXR scene build" },
-  { key: "spatial", label: "Spatial audio", category: "Immersive", status: "coming_soon", description: "3D spatialised entrainment audio.", blockedOn: "spatial render pipeline" },
+  { key: "webxr", label: "VR / WebXR", category: "Immersive", status: "unavailable", description: "Immersive VR session environments.", blockedOn: "WebXR scene build" },
+  { key: "spatial", label: "Spatial audio", category: "Immersive", status: "unavailable", description: "3D spatialised entrainment audio.", blockedOn: "spatial render pipeline" },
+
+  { key: "library", navGroup: "listen", label: "Purchased library", category: "Account", status: "available", href: "/library", navKey: "library", description: "Access your independently purchased products." },
+  { key: "experiments", navGroup: "create", label: "Experiments", category: "Insight", status: "lab", href: "/experiments", navKey: "experiments", description: "Build and inspect personal study protocols and observations." },
+  { key: "discover", navGroup: "create", label: "Discover", category: "Account", status: "available", href: "/discover", navKey: "discover", description: "Explore available tools, previews and research features." },
+  { key: "setup", navGroup: "account", label: "Setup", category: "Account", status: "available", href: "/onboarding", navKey: "setup", description: "Set up your account and listening preferences." },
 
   // ── Account ───────────────────────────────────────────────────────────
   // `profiles` is a stable registry/telemetry key; only the product term and
   // canonical route change. `/profiles` remains a compatibility route.
-  { key: "profiles", label: "Sound presets", category: "Account", status: "live", href: "/sound-presets", description: "Save, preview and remove custom tone presets." },
-  { key: "membership", label: "Membership", category: "Account", status: "live", href: "/membership", description: "Compare tiers, upgrade and manage billing." },
-  { key: "language", label: "Language & access", category: "Account", status: "live", href: "/language", description: "Interface language and accessibility preferences." },
-  { key: "security", label: "Security (2FA)", category: "Account", status: "live", href: "/security", description: "Enable TOTP two-factor authentication and manage recovery codes." },
-  { key: "mail", label: "Mail preferences", category: "Account", status: "live", href: "/mail/preferences", description: "Manage optional mail consent and required account notices." },
-  { key: "privacy", label: "Privacy & data", category: "Account", status: "live", href: "/privacy", description: "Manage optional processing and clear first-party browser data." },
+  { key: "profiles", navGroup: "create", label: "Sound presets", category: "Account", status: "available", href: "/sound-presets", navKey: "profiles", aliases: ["/profiles"], description: "Save, preview and remove custom tone presets." },
+  { key: "membership", navGroup: "account", label: "Membership", category: "Account", status: "available", href: "/membership", navKey: "membership", description: "Compare tiers, upgrade and manage billing." },
+  { key: "language", navGroup: "account", label: "Language & access", category: "Account", status: "available", href: "/language", navKey: "language", description: "Interface language and accessibility preferences." },
+  { key: "security", navGroup: "account", label: "Security (2FA)", category: "Account", status: "available", href: "/security", navKey: "security", description: "Enable TOTP two-factor authentication and manage recovery codes." },
+  { key: "mail", navGroup: "account", label: "Mail preferences", category: "Account", status: "available", href: "/mail/preferences", navKey: "mail", description: "Manage optional mail consent and required account notices." },
+  { key: "privacy", navGroup: "account", label: "Privacy & data", category: "Account", status: "available", href: "/privacy", navKey: "privacy", description: "Manage optional processing and clear first-party browser data." },
 
   // ── Clinical & research ───────────────────────────────────────────────
-  { key: "clinical", label: "Clinical validation", category: "Clinical & research", status: "coming_soon", description: "Outcome tracking and real-world-evidence reporting.", blockedOn: "a consented outcome cohort" },
-  { key: "sdk", label: "Developer SDK", category: "Clinical & research", status: "coming_soon", description: "White-label SDK and API access for partners.", blockedOn: "partner programme" },
+  { key: "clinical", label: "Clinical validation", category: "Clinical & research", status: "unavailable", description: "Outcome tracking and real-world-evidence reporting.", blockedOn: "a consented outcome cohort" },
+  { key: "sdk", label: "Developer SDK", category: "Clinical & research", status: "unavailable", description: "White-label SDK and API access for partners.", blockedOn: "partner programme" },
 ];
 
 /** Features grouped by category, preserving declaration order. */
@@ -100,5 +113,8 @@ export function featuresByCategory(): { category: string; items: Feature[] }[] {
   return order.map((category) => ({ category, items: map.get(category)! }));
 }
 
-export const LIVE_COUNT = FEATURES.filter((f) => f.status === "live").length;
-export const COMING_SOON_COUNT = FEATURES.filter((f) => f.status === "coming_soon").length;
+/** Number of planned capabilities without a runnable destination. */
+export const UNAVAILABLE_COUNT = FEATURES.filter((f) => f.status === "unavailable").length;
+
+/** Header entries come from the same registry as Discover. */
+export const NAVIGATION = FEATURES.filter((feature) => feature.navKey && feature.href);

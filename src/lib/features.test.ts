@@ -5,18 +5,20 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the feature registry
+import { existsSync } from "node:fs";
+import { messagesFor } from "./i18n";
 import { describe, expect, it } from "vitest";
 import {
-  COMING_SOON_COUNT,
+  UNAVAILABLE_COUNT,
   FEATURES,
-  LIVE_COUNT,
+  NAVIGATION,
   featuresByCategory,
 } from "./features";
 
 describe("feature registry", () => {
   it("gives every live feature a route and no coming-soon feature one", () => {
     for (const f of FEATURES) {
-      if (f.status === "live") {
+      if (f.status !== "unavailable") {
         expect(f.href, `${f.key} live must have href`).toBeTruthy();
       } else {
         expect(f.href, `${f.key} coming-soon must not have href`).toBeUndefined();
@@ -25,7 +27,7 @@ describe("feature registry", () => {
   });
 
   it("never shows placeholder data: coming-soon features explain what they need", () => {
-    for (const f of FEATURES.filter((x) => x.status === "coming_soon")) {
+    for (const f of FEATURES.filter((x) => x.status === "unavailable")) {
       expect(f.blockedOn, `${f.key} should state its blocker`).toBeTruthy();
     }
   });
@@ -36,14 +38,14 @@ describe("feature registry", () => {
   });
 
   it("counts live and coming-soon consistently", () => {
-    expect(LIVE_COUNT + COMING_SOON_COUNT).toBe(FEATURES.length);
-    expect(LIVE_COUNT).toBeGreaterThan(0);
-    expect(COMING_SOON_COUNT).toBeGreaterThan(0);
+    expect(FEATURES.filter((f) => f.status !== "unavailable").length + UNAVAILABLE_COUNT).toBe(FEATURES.length);
+    expect(NAVIGATION.length).toBeGreaterThan(0);
+    expect(UNAVAILABLE_COUNT).toBeGreaterThan(0);
   });
 
   it("groups by category preserving first-seen order", () => {
     const groups = featuresByCategory();
-    expect(groups[0].category).toBe("Practice");
+    expect(groups[0].category).toBe(FEATURES[0].category);
     // Every feature appears exactly once across the groups.
     const flat = groups.flatMap((g) => g.items);
     expect(flat).toHaveLength(FEATURES.length);
@@ -53,7 +55,7 @@ describe("feature registry", () => {
   });
 
   it("keeps each live href pointing at an in-app route", () => {
-    for (const f of FEATURES.filter((x) => x.status === "live")) {
+    for (const f of FEATURES.filter((x) => x.status !== "unavailable")) {
       expect(f.href!.startsWith("/")).toBe(true);
     }
   });
@@ -70,8 +72,24 @@ describe("feature registry", () => {
     expect(FEATURES.find((feature) => feature.key === "privacy")).toMatchObject({
       label: "Privacy & data",
       category: "Account",
-      status: "live",
+      status: "available",
       href: "/privacy",
     });
+  });
+});
+
+
+describe("navigation route parity", () => {
+  it("resolves every advertised route and compatibility alias to a real page", () => {
+    for (const feature of FEATURES) {
+      for (const route of [feature.href, ...(feature.aliases ?? [])]) {
+        if (route) expect(existsSync(`src/app${route}/page.tsx`), route).toBe(true);
+      }
+    }
+    expect(new Set(NAVIGATION.map((entry) => entry.navKey)).size).toBe(NAVIGATION.length);
+    for (const entry of NAVIGATION) {
+      expect(["listen", "create", "practice", "account"]).toContain(entry.navGroup);
+      for (const language of ["en", "sk"]) expect(messagesFor(language).app.nav[entry.navKey!]).toBeTruthy();
+    }
   });
 });

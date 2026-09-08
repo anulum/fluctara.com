@@ -7,7 +7,7 @@
 // Fluctara — Tests for the discover (capability map) screen
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COMING_SOON_COUNT, LIVE_COUNT } from "@/lib/features";
+import { UNAVAILABLE_COUNT, FEATURES } from "@/lib/features";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -61,22 +61,22 @@ describe("DiscoverPage", () => {
     expect(screen.queryByRole("link", { name: /AI coach/ })).not.toBeInTheDocument();
   });
 
-  it("labels every locked feature 'Coming soon' with its blocker", () => {
+  it("labels every unavailable feature with its blocker", () => {
     render(<DiscoverPage />);
-    expect(screen.getAllByText("Coming soon").length).toBe(COMING_SOON_COUNT);
+    expect(screen.getAllByText("Unavailable").length).toBe(UNAVAILABLE_COUNT);
     // The AI coach card states what it needs.
     expect(screen.getByText(/language model integration/)).toBeInTheDocument();
   });
 
-  it("marks each live feature with a Live badge", () => {
+  it("labels experimental features as lab rather than asserting live readiness", () => {
     render(<DiscoverPage />);
-    expect(screen.getAllByText("Live").length).toBe(LIVE_COUNT);
+    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Lab · setup required").length).toBe(FEATURES.filter((f) => f.status === "lab").length);
   });
 
-  it("summarises the live and coming-soon counts", () => {
+  it("does not promise that upgrading activates unavailable capabilities", () => {
     render(<DiscoverPage />);
-    expect(screen.getByText(`${LIVE_COUNT} live`)).toBeInTheDocument();
-    expect(screen.getByText(`${COMING_SOON_COUNT} coming soon`)).toBeInTheDocument();
+    expect(screen.getByText(/upgrading does not activate them/)).toBeInTheDocument();
   });
 
   it("groups features under category headings", () => {

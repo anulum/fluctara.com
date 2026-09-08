@@ -4,10 +4,10 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Client provider boundary (placeholder for cross-cutting providers
-// such as a query client; auth is read via a standalone external store).
+// Fluctara — Shared account, accessibility and service-worker lifecycle
 "use client";
 
+import { MembershipAccessProvider } from "./MembershipAccessProvider";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -48,5 +48,5 @@ export function Providers({ children }: { children: React.ReactNode }) {
       .catch(() => undefined);
   }, []);
 
-  return <>{children}</>;
+  return <MembershipAccessProvider>{children}</MembershipAccessProvider>;
 }

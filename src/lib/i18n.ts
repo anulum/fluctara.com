@@ -57,6 +57,10 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       themeLight: "Switch to light theme",
       themeDark: "Switch to dark theme",
       nav: {
+        group_listen: "Listen",
+        group_create: "Create & explore",
+        group_practice: "Practice & lab",
+        group_account: "Account",
         setup: "Setup",
         discover: "Discover",
         session: "Session",
@@ -113,6 +117,10 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       themeLight: "Prepnúť na svetlý vzhľad",
       themeDark: "Prepnúť na tmavý vzhľad",
       nav: {
+        group_listen: "Počúvanie",
+        group_create: "Tvorba a objavovanie",
+        group_practice: "Cvičenia a laboratórium",
+        group_account: "Účet",
         setup: "Nastavenie",
         discover: "Prehľad",
         session: "Sedenie",

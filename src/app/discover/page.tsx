@@ -4,19 +4,17 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Discover: the full capability map. Live features link through;
-// prepared-but-not-yet-real features show honestly as locked "Coming soon" so no
-// fabricated or empty data ever reaches a user.
+// Fluctara — Discover shared destinations and explicit availability states
 "use client";
 
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { FeatureAvailability } from "@/components/FeatureAvailability";
 import { AppHeader } from "@/components/AppHeader";
 import {
-  COMING_SOON_COUNT,
-  LIVE_COUNT,
+  UNAVAILABLE_COUNT,
   featuresByCategory,
   type Feature,
 } from "@/lib/features";
@@ -30,10 +28,11 @@ function LiveCard({ f }: { f: Feature }) {
       <div className="flex items-center justify-between">
         <p className="font-medium">{f.label}</p>
         <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-400">
-          Live
+          {f.status === "lab" ? "Lab · setup required" : f.status === "preview" ? "Preview" : "Available"}
         </span>
       </div>
       <p className="mt-1 text-xs text-muted">{f.description}</p>
+      <FeatureAvailability feature={f} />
     </Link>
   );
 }
@@ -56,7 +55,7 @@ function LockedCard({ f }: { f: Feature }) {
               strokeLinejoin="round"
             />
           </svg>
-          Coming soon
+          Unavailable
         </span>
       </div>
       <p className="mt-1 text-xs text-muted">{f.description}</p>
@@ -89,9 +88,9 @@ export default function DiscoverPage() {
       <main className="mx-auto max-w-4xl px-6 py-8">
         <h2 className="text-xl font-semibold">Discover</h2>
         <p className="mt-1 text-sm text-muted">
-          Everything Fluctara is building. <span className="text-foreground">{LIVE_COUNT} live</span>{" "}
-          now; <span className="text-foreground">{COMING_SOON_COUNT} coming soon</span> — shown
-          locked rather than with placeholder data.
+          Listening, account tools and experimental workspaces. Preview and lab labels
+          describe the tool, independently of your membership. {UNAVAILABLE_COUNT} planned
+          capabilities are unavailable; upgrading does not activate them.
         </p>
 
         <div className="mt-6 space-y-8">
@@ -102,7 +101,7 @@ export default function DiscoverPage() {
               </h3>
               <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((f) =>
-                  f.status === "live" ? (
+                  f.status !== "unavailable" ? (
                     <LiveCard key={f.key} f={f} />
                   ) : (
                     <LockedCard key={f.key} f={f} />
