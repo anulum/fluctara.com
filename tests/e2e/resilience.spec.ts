@@ -149,6 +149,13 @@ test.describe("production web baseline", () => {
     await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v1/auth/me") return json(route, user);
+      if (path === "/api/v1/membership/access") {
+        return json(route, {
+          schema_version: "membership-access.v1", user_id: user.id, tier: "FREE",
+          listening: { tier: "FREE", max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null },
+          features: {},
+        });
+      }
       if (path === "/api/v1/membership/tiers") {
         return json(route, {
           tiers: [

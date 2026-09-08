@@ -107,11 +107,11 @@ test.describe("consumer output compatibility", () => {
     await page.getByLabel("Compatibility notes").fill("Stopped playback after audible crackle");
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Submit feedback" }).click();
-    await expect(page.getByRole("status")).toContainText("Saved revision 1");
+    await expect(page.getByRole("region", { name: "Consumer audio output" }).getByRole("status")).toContainText("Saved revision 1");
 
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Save correction" }).click();
-    await expect(page.getByRole("status")).toContainText("Saved revision 2");
+    await expect(page.getByRole("region", { name: "Consumer audio output" }).getByRole("status")).toContainText("Saved revision 2");
     await page.getByRole("button", { name: "Delete my report" }).click();
     await expect(page.getByRole("button", { name: "Submit feedback" })).toBeVisible();
   });
