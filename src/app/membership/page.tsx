@@ -57,6 +57,7 @@ function MembershipContent() {
   const access = useMembershipAccess();
   const [tiers, setTiers] = useState<MembershipTier[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [periodEnded, setPeriodEnded] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [live, setLive] = useState(false);
   const [provider, setProvider] = useState("demo");
@@ -72,6 +73,7 @@ function MembershipContent() {
     try {
       const [s, inv] = await Promise.all([api.billingSubscription(), api.billingInvoices()]);
       setSubscription(s);
+      setPeriodEnded(Boolean(s.current_period_end && Date.parse(s.current_period_end) <= Date.now()));
       setInvoices(inv.invoices);
       setStatus("ready");
     } catch (failure) {
@@ -105,7 +107,6 @@ function MembershipContent() {
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
   const isActive = status === "ready" && subscription?.status === "active";
   const isGrantedAccess = subscription?.source === "granted_access";
-  const periodEnded = Boolean(subscription?.current_period_end && Date.parse(subscription.current_period_end) <= Date.now());
 
   const upgrade = useCallback(
     async (tierName: string) => {
