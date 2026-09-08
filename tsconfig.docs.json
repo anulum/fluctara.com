@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "scripts/**/*.mjs",
+    "public/**/*.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.test.*",
+    "**/*.node-test.*"
+  ]
+}

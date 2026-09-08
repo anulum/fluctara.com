@@ -50,6 +50,12 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Enforce native documentation ceilings
+        run: pnpm docs:audit
+
+      - name: Calibrate native documentation ratchet
+        run: pnpm docs:audit:test
+
       - name: Enforce web baseline
         run: pnpm web:gate
 
