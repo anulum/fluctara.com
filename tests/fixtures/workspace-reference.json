@@ -1,0 +1,15 @@
+{
+  "schema_version": "fluctara.workspace-inspection.v1",
+  "reference": {
+    "schema_version": "fluctara.workspace-reference.v1",
+    "kind": "source",
+    "authority": "soundscape",
+    "id": "procedural-gentle-rain",
+    "version": "1.0.0",
+    "sha256": "860354977930bd2447e6895f5d5ce17fb99b85651bb74f40d21fb4ed8ad099de"
+  },
+  "lifecycle": "active",
+  "artifact": "procedural_source",
+  "duration_ns": "1800000000000",
+  "execution_authorised": false
+}

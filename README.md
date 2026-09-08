@@ -78,6 +78,17 @@ The browser regression tests in `tests/e2e/studio.spec.ts` use a short native
 WAV with recorded provenance in `tests/fixtures/STUDIO.md`. Live API validation
 is also necessary when qualifying server model or media-format changes.
 
+## Workspace reference client
+
+`src/lib/workspace-reference-client.ts` discovers and resolves exact versioned
+references through existing authenticated transport. The adjacent contract parser
+checks authority, artifact, lifecycle, original hash and decimal nanosecond units;
+it refuses substituted identities and unknown schemas. Source, COSMIC Lab project
+and retained original IR references preserve their distinct custody owners.
+Resolving an IR reference grants neither playback nor a downloadable audio file.
+No shared reference cache or new project persistence is introduced. Older APIs
+remain available during rollback; unavailable resolver routes must remain explicit.
+
 ## Deployment
 
 `pnpm build` uses the Webpack production bundler to keep the complete export
