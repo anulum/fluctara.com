@@ -148,23 +148,17 @@ describe("signing in with a passkey", () => {
     apiMock.passkeyAuthenticationVerify.mockResolvedValue({ user: USER });
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    const outcome = await act(async () => result.current.signInWithPasskey());
+    const outcome = await act(async () => result.current.signInWithPasskey("a@b.c"));
     expect(outcome).toBeUndefined();
     await waitFor(() => expect(result.current.user).toEqual(USER));
   });
 
-  it("omits the hint when no email was given", async () => {
-    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
-      ceremony_token: "t", options: { challenge: "Y2g" },
-    });
-    webauthn.assertPasskey.mockResolvedValue({ id: "cred" });
-    apiMock.passkeyAuthenticationVerify.mockResolvedValue({ user: USER });
+  it("rejects an empty email before opening a ceremony", async () => {
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    await act(async () => {
-      await result.current.signInWithPasskey();
-    });
-    expect(apiMock.passkeyAuthenticationOptions).toHaveBeenCalledWith(undefined);
+    await expect(result.current.signInWithPasskey("  ")).rejects.toThrow("Enter your email");
+    expect(apiMock.passkeyAuthenticationOptions).not.toHaveBeenCalled();
+    expect(webauthn.assertPasskey).not.toHaveBeenCalled();
   });
 
   it("leaves the caller signed out when the authenticator refuses", async () => {
@@ -174,7 +168,7 @@ describe("signing in with a passkey", () => {
     webauthn.assertPasskey.mockRejectedValue(new Error("cancelled"));
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    await expect(result.current.signInWithPasskey()).rejects.toThrow("cancelled");
+    await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("cancelled");
     expect(apiMock.passkeyAuthenticationVerify).not.toHaveBeenCalled();
     expect(result.current.user).toBeNull();
   });
@@ -187,7 +181,7 @@ describe("signing in with a passkey", () => {
     apiMock.passkeyAuthenticationVerify.mockRejectedValue(new Error("Invalid passkey authentication"));
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    await expect(result.current.signInWithPasskey()).rejects.toThrow("Invalid passkey");
+    await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("Invalid passkey");
     expect(result.current.user).toBeNull();
   });
 });

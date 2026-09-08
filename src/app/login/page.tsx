@@ -136,10 +136,8 @@ export default function LoginPage() {
     setNotice(null);
     setBusy(true);
     try {
-      // The email is a hint only. Sent empty, the browser offers whichever
-      // passkey it holds for this site, and the server's answer is the same
-      // either way — so a stranger learns nothing about who has an account.
-      await signInWithPasskey(email.trim() === "" ? undefined : email.trim());
+      // The server binds this ceremony to the account identified by email.
+      await signInWithPasskey(email.trim());
       router.replace("/session");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey sign-in failed");
@@ -329,7 +327,7 @@ export default function LoginPage() {
                     {busy ? "Please wait…" : "Sign in with a passkey"}
                   </button>
                   <p className="text-center text-xs text-muted">
-                    Uses your device&apos;s unlock. No password, and no code to type.
+                    Enter your email, then use your device&apos;s unlock. No password needed.
                   </p>
                 </>
               )}

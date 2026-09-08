@@ -212,14 +212,14 @@ describe("signing in with a passkey", () => {
     expect(router.replace).toHaveBeenCalledWith("/session");
   });
 
-  it("sends no hint when the field is empty", async () => {
-    // A discoverable-credential ceremony. The server answers identically either
-    // way, so nothing here tells a stranger who has an account.
+  it("explains that the email is required", async () => {
     const user = userEvent.setup();
-    authApi.signInWithPasskey.mockResolvedValue(undefined);
+    authApi.signInWithPasskey.mockRejectedValue(new Error("Enter your email to sign in with a passkey."));
     render(<LoginPage />);
     await user.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
-    expect(authApi.signInWithPasskey).toHaveBeenCalledWith(undefined);
+    expect(authApi.signInWithPasskey).toHaveBeenCalledWith("");
+    expect(await screen.findByText("Enter your email to sign in with a passkey.")).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("stays on the page and reports a refusal", async () => {

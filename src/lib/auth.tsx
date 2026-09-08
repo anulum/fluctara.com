@@ -113,10 +113,10 @@ export interface AuthApi {
    *
    * The authenticator's user verification is the second factor, and the server
    * issues the session as fully authenticated, so there is no `mfaRequired` here
-   * to hand back. The email is a hint the server may use to narrow the ceremony;
-   * omitting it runs a discoverable-credential sign-in.
+   * to hand back. The email binds the ceremony to the account; the current
+   * server does not support signing in without an account identifier.
    */
-  signInWithPasskey: (email?: string) => Promise<void>;
+  signInWithPasskey: (email: string) => Promise<void>;
   logout: () => void;
   /** Revoke all refresh sessions for this account, then clear the local UI. */
   logoutAll: () => Promise<void>;
@@ -139,7 +139,9 @@ export function useAuth(): AuthApi {
       setUser(res.user);
     },
     signInWithPasskey: async (email) => {
-      const ceremony = await api.passkeyAuthenticationOptions(email);
+      const accountEmail = email.trim();
+      if (!accountEmail) throw new Error("Enter your email to sign in with a passkey.");
+      const ceremony = await api.passkeyAuthenticationOptions(accountEmail);
       const credential = await assertPasskey(ceremony.options);
       const res = await api.passkeyAuthenticationVerify(ceremony.ceremony_token, credential);
       setUser(res.user);
