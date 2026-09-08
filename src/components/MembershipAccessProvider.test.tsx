@@ -108,4 +108,13 @@ describe("membership provider lifecycle", () => {
     await waitFor(() => expect(screen.getByText("ready:FREE")).toBeInTheDocument(), { timeout: 4000 });
     expect(request).toHaveBeenCalledTimes(2);
   });
+  it("refreshes a lifetime grant at the server policy freshness boundary", async () => {
+    const expiring = { ...projection(), refresh_after: new Date(Date.now() + 1200).toISOString() };
+    const request = vi.spyOn(api, "membershipAccess").mockResolvedValueOnce(expiring).mockRejectedValue(new Error("Policy unavailable"));
+    render(<MembershipAccessProvider><Account /></MembershipAccessProvider>);
+    expect(await screen.findByText("ready:PRO")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("error:unknown")).toBeInTheDocument(), { timeout: 3000 });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
 });

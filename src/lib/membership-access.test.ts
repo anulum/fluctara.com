@@ -23,6 +23,13 @@ describe("membership access wire boundary", () => {
     expect(validateMembershipAccess(paid, "owner")).toBe(paid);
   });
   it.each([
+    { refresh_after: "invalid" }, { refresh_after: "2000-01-01T00:00:00Z" },
+    { listening: { ...valid.listening, max_duration_s: -1 } },
+    { listening: { ...valid.listening, max_duration_s: "7200" } },
+    { listening: { ...valid.listening, sessions_per_week: -1 } },
+    { listening: { ...valid.listening, sessions_per_week: 1.5 } },
+    { listening: { ...valid.listening, offline_allowed: "true" } },
+    { features: { expert_mode: { feature: "expert_mode", minimum_tier: "ENTERPRISE", eligible: true } } },
     { schema_version: "unknown" }, { user_id: "other" }, { tier: "GOLD" },
     { listening: { ...valid.listening, tier: "FREE" } },
     { listening: { ...valid.listening, valid_until: "2000-01-01T00:00:00Z" } },

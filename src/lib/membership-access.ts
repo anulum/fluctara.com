@@ -40,6 +40,8 @@ export interface MembershipAccess {
     /** UTC membership boundary; null for an indefinite grant or free policy. */
     valid_until: string | null;
   };
+  /** Server-bounded display freshness, independent of subscription expiry. */
+  refresh_after?: string;
   /** Known catalogue identifiers only; a missing entry is unknown. */
   features: Record<string, FeatureEligibility>;
 }
@@ -49,10 +51,15 @@ export function validateMembershipAccess(value: MembershipAccess, userId: string
   const tiers: readonly string[] = ["FREE", "PREMIUM", "PRO", "ENTERPRISE"];
   if (value.schema_version !== "membership-access.v1" || value.user_id !== userId ||
       !tiers.includes(value.tier) || value.listening?.tier !== value.tier ||
+      !Number.isFinite(value.listening.max_duration_s) || value.listening.max_duration_s <= 0 ||
+      (value.listening.sessions_per_week !== null && (!Number.isSafeInteger(value.listening.sessions_per_week) || value.listening.sessions_per_week < 0)) ||
+      typeof value.listening.offline_allowed !== "boolean" ||
       !value.features || typeof value.features !== "object" || Array.isArray(value.features) ||
+      (value.refresh_after !== undefined && (!Number.isFinite(Date.parse(value.refresh_after)) || Date.parse(value.refresh_after) <= Date.now())) ||
       (value.listening.valid_until !== null && (!Number.isFinite(Date.parse(value.listening.valid_until)) || Date.parse(value.listening.valid_until) <= Date.now())) ||
       Object.entries(value.features).some(([key, decision]) => !decision || decision.feature !== key ||
-        !tiers.includes(decision.minimum_tier) || typeof decision.eligible !== "boolean")) {
+        !tiers.includes(decision.minimum_tier) || typeof decision.eligible !== "boolean" ||
+        decision.eligible !== (tiers.indexOf(value.tier) >= tiers.indexOf(decision.minimum_tier)))) {
     throw new Error("Membership could not be verified.");
   }
   return value;

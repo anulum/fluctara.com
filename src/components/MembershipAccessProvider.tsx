@@ -66,9 +66,10 @@ export function MembershipAccessProvider({ children }: { children: React.ReactNo
   }, [load, refresh, pathname, userId]);
 
   useEffect(() => {
-    const expiry = state.value?.listening.valid_until;
-    if (!expiry || state.userId !== userId) return;
-    const delay = Date.parse(expiry) - Date.now();
+    const boundaries = [state.value?.listening.valid_until, state.value?.refresh_after]
+      .filter((value): value is string => Boolean(value)).map(Date.parse);
+    if (!boundaries.length || state.userId !== userId) return;
+    const delay = Math.min(...boundaries) - Date.now();
     const timer = window.setTimeout(refresh, Math.min(2_147_483_647, Math.max(0, delay)));
     return () => window.clearTimeout(timer);
   }, [state.value, state.userId, userId, refresh]);
