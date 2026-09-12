@@ -24,7 +24,7 @@ export function RenderResult({ src, request, audio }: {
     <details className="mt-4 text-sm">
       <summary className="cursor-pointer">Original render settings</summary>
       <dl className="mt-2 grid grid-cols-2 gap-2">
-        {Object.entries(request.body).map(([key, value]) => <div key={key}><dt className="text-muted">{key}</dt><dd>{value}</dd></div>)}
+        {Object.entries(request.body).map(([key, value]) => <div key={key}><dt className="text-muted">{key}</dt><dd>{Array.isArray(value) ? JSON.stringify(value) : value}</dd></div>)}
       </dl>
       <p className="mt-3 break-all text-xs text-muted">Configuration SHA-256: {request.digest}</p>
     </details>

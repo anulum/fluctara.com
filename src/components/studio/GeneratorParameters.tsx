@@ -23,7 +23,7 @@ export function GeneratorParameters({ generator, values, constraints, onChange }
         {parameter.kind === "select" ? <select value={String(values[parameter.key])}
           onChange={(event) => onChange(parameter.key, event.target.value)}
           className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground">
-          {parameter.options.map((value) => <option key={value} value={value}>{value}</option>)}
+          {(field?.enum??parameter.options).map((value) => <option key={value} value={value}>{value}</option>)}
         </select> : <input type="number" required value={values[parameter.key]}
           min={field?.minimum} max={field?.maximum} step={field?.type === "integer" ? 1 : "any"}
           onChange={(event) => onChange(parameter.key, event.target.value)}

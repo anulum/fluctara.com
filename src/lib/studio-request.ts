@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Studio request provenance and returned audio inspection
+import type { StudioParameter } from "./studio-projects";
 import { API_BASE } from "./config";
 import { GENERATORS, type GeneratorSpec, type Quality } from "./generators";
 
@@ -25,14 +26,14 @@ export type GeneratorConstraints = Readonly<Record<string, Readonly<Record<strin
 
 /** Frozen render intent; changing the editor cannot relabel this result. */
 export interface StudioRequest {
-  /** Monotonic attempt number within this mounted account workspace. */
+  /** Saved project revision or transient render attempt, fixed by its owning workspace. */
   revision: number;
   /** Human-readable generator name frozen at submission. */
   generator: string;
   /** Known relative generator route under /api/v1/audio/. */
   endpoint: string;
-  /** Effective scalar render parameters, using server field names and units. */
-  body: Readonly<Record<string, number | string>>;
+  /** Effective render parameters, including any exact chaos initial-state coordinates. */
+  body: Readonly<Record<string, StudioParameter>>;
   /** SHA-256 of sorted effective parameters plus endpoint, excluding attempt number. */
   digest: string;
 }
@@ -80,18 +81,16 @@ export async function loadGeneratorConstraints(signal: AbortSignal): Promise<Gen
   return Object.freeze(result);
 }
 
-/** Validate draft strings against server bounds and hash the canonical submitted configuration. */
-export async function prepareStudioRequest(
+/** Validate every scalar editor field against the server catalogue without hashing or rendering.
+ * Returns a new normalized scalar body; callers retain ownership of their original draft.
+ */
+export function validateStudioParameters(
   generator: GeneratorSpec,
-  values: Readonly<Record<string, number | string>>,
-  duration: string,
-  quality: Quality,
+  input: Readonly<Record<string, number | string>>,
   constraints: GeneratorConstraints,
-  revision: number,
-): Promise<StudioRequest> {
+): Record<string, number | string> {
   const fields = constraints[generator.endpoint];
   if (!fields) throw new Error("Generator settings are unavailable.");
-  const input = { ...values, duration_s: duration, sample_rate: quality.sample_rate, bit_depth: quality.bit_depth };
   const body: Record<string, number | string> = {};
   for (const key of Object.keys(fields).sort()) {
     const field = fields[key];
@@ -108,6 +107,19 @@ export async function prepareStudioRequest(
     }
     body[key] = value;
   }
+  return body;
+}
+
+/** Validate draft strings against server bounds and hash the canonical submitted configuration. */
+export async function prepareStudioRequest(
+  generator: GeneratorSpec,
+  values: Readonly<Record<string, number | string>>,
+  duration: string,
+  quality: Quality,
+  constraints: GeneratorConstraints,
+  revision: number,
+): Promise<StudioRequest> {
+  const body = validateStudioParameters(generator, { ...values, duration_s: duration, sample_rate: quality.sample_rate, bit_depth: quality.bit_depth }, constraints);
   const bytes = new TextEncoder().encode(JSON.stringify({ endpoint: generator.endpoint, body }));
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) => v.toString(16).padStart(2, "0")).join("");
   return Object.freeze({ revision, generator: generator.label, endpoint: generator.endpoint, body: Object.freeze(body), digest });
