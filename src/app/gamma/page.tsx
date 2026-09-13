@@ -10,6 +10,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -80,6 +81,9 @@ export default function GammaPage() {
                 {protocol.duration_min} min · {protocol.modality.replace(/_/g, " + ")}
               </p>
               <p className="mt-3 text-sm text-muted">{protocol.description}</p>
+              <Link href="/protocol-audio#gamma" className="mt-3 inline-block text-sm font-medium underline">
+                Render 40 Hz gamma audio
+              </Link>
             </section>
 
             {protocol.contraindications.length > 0 && (

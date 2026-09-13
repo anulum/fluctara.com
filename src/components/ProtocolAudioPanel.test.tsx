@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for one protocol's render panel
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const info = vi.hoisted(() => ({ fetchProtocolInfo: vi.fn() }));
+const generation = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), owners: [] as (string | undefined)[] }));
+const mixer = vi.hoisted(() => ({ downloadBlob: vi.fn() }));
+
+vi.mock("@/lib/protocol-audio", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/protocol-audio")>()),
+  fetchProtocolInfo: info.fetchProtocolInfo,
+}));
+vi.mock("@/lib/audio-generation", () => ({
+  AudioGeneration: class {
+    constructor(owner?: string) {
+      generation.owners.push(owner);
+    }
+    generate = generation.generate;
+    cancel = generation.cancel;
+  },
+}));
+vi.mock("@/lib/mixer", () => ({ downloadBlob: mixer.downloadBlob }));
+vi.mock("@/components/AudioPlayer", () => ({
+  AudioPlayer: ({ src }: { src: string }) => <div data-testid="rendered-audio">{src}</div>,
+}));
+
+import { ProtocolAudioPanel } from "./ProtocolAudioPanel";
+
+const number = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const renderButton = () => screen.getByRole("button", { name: /^Render \d+ min WAV$/ });
+
+let urls = 0;
+beforeEach(() => {
+  info.fetchProtocolInfo.mockReset().mockResolvedValue({ references: [], contraindications: [] });
+  generation.generate.mockReset();
+  generation.cancel.mockReset();
+  generation.owners = [];
+  mixer.downloadBlob.mockReset();
+  urls = 0;
+  URL.createObjectURL = vi.fn(() => `blob:protocol-${++urls}`);
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => cleanup());
+
+describe("ProtocolAudioPanel details", () => {
+  it("shows the server's name, suggested length, contraindications and references", async () => {
+    info.fetchProtocolInfo.mockResolvedValueOnce({
+      name: "40Hz Gamma Stimulation",
+      durationMinutes: 60,
+      references: ["Iaccarino et al., Nature 2016", "Martorell et al., Cell 2019"],
+      contraindications: ["Photosensitive epilepsy", "Severe hearing impairment"],
+    });
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    expect(await screen.findByText("40Hz Gamma Stimulation · suggested 60 min")).toBeInTheDocument();
+    expect(screen.getByText("Do not use if you have")).toBeInTheDocument();
+    expect(screen.getByText("Severe hearing impairment")).toBeInTheDocument();
+    expect(screen.getByText("Cited: Iaccarino et al., Nature 2016; Martorell et al., Cell 2019")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "40 Hz gamma" })).toBeInTheDocument();
+    expect(info.fetchProtocolInfo).toHaveBeenCalledWith("gamma");
+    expect(generation.owners).toEqual(["owner-1"]);
+  });
+
+  it("shows only what the server provides and says when details are unavailable", async () => {
+    info.fetchProtocolInfo.mockResolvedValueOnce({ name: "HRV Coherence Training", references: [], contraindications: [] });
+    const { unmount } = render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
+    expect(await screen.findByText("HRV Coherence Training")).toBeInTheDocument();
+    expect(screen.queryByText("Do not use if you have")).toBeNull();
+    expect(screen.queryByText(/^Cited:/)).toBeNull();
+    unmount();
+    info.fetchProtocolInfo.mockRejectedValueOnce(new Error("down"));
+    render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    expect(await screen.findByText("Protocol details are unavailable right now.")).toBeInTheDocument();
+  });
+
+  it("ignores details that arrive after the panel is gone", async () => {
+    let answer!: (value: unknown) => void;
+    let refuse!: (reason: unknown) => void;
+    info.fetchProtocolInfo
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
+    const error = vi.spyOn(console, "error");
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />).unmount();
+    render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />).unmount();
+    await act(async () => {
+      answer({ name: "late", references: [], contraindications: [] });
+      refuse(new Error("late"));
+    });
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe("ProtocolAudioPanel form", () => {
+  it("edits gamma parameters and asks for headphones only with the binaural layer", async () => {
+    generation.generate.mockResolvedValueOnce(new Blob(["wav"]));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    expect(screen.getByText(/Headphones required/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Binaural layer/ }));
+    expect(screen.queryByText(/Headphones required/)).toBeNull();
+    fireEvent.change(number(/Carrier/), { target: { value: "300" } });
+    fireEvent.change(number(/Modulation depth/), { target: { value: "0.5" } });
+    fireEvent.change(number(/Duration/), { target: { value: "2" } });
+    await act(async () => fireEvent.click(renderButton()));
+    expect(generation.generate).toHaveBeenCalledWith(
+      "/api/v1/protocols/gamma/generate",
+      { duration_s: 120, carrier_frequency: 300, modulation_depth: 0.5, include_binaural: false },
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+  });
+
+  it("keeps the duration between 1 and 60 whole minutes", () => {
+    render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
+    for (const [typed, kept] of [["0", "1"], ["75", "60"], ["x", "1"], ["7.6", "8"]]) {
+      fireEvent.change(number(/Duration/), { target: { value: typed } });
+      expect(number(/Duration/).value).toBe(kept);
+    }
+  });
+
+  it("disables the notch width for sounds without a notch and refuses a notch reaching 0 Hz", async () => {
+    render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    expect(number(/Notch width/)).toBeEnabled();
+    fireEvent.click(screen.getByRole("radio", { name: /Masking/ }));
+    expect(number(/Notch width/)).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: /Notched noise/ }));
+    fireEvent.change(number(/Tinnitus frequency/), { target: { value: "250" } });
+    fireEvent.change(number(/Notch width/), { target: { value: "600" } });
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByRole("alert")).toHaveTextContent("The notch must stay above 0 Hz");
+    expect(generation.generate).not.toHaveBeenCalled();
+    fireEvent.change(number(/Notch width/), { target: { value: "" } });
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByRole("alert")).toHaveTextContent("Notch width must be between 50 and 2000 Hz");
+  });
+});
+
+describe("ProtocolAudioPanel rendering", () => {
+  it("shows queue progress, then offers the file for playback and download", async () => {
+    let finish!: (blob: Blob) => void;
+    generation.generate.mockImplementationOnce((_path, _body, _signal, onProgress) => {
+      onProgress({ operation: "b".repeat(32), state: "running", queuedAhead: null });
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    const { unmount } = render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    fireEvent.click(screen.getByRole("radio", { name: /Brown noise/ }));
+    fireEvent.click(renderButton());
+    expect(await screen.findByRole("status")).toHaveTextContent("Rendering on the server");
+    expect(screen.getByRole("button", { name: "Rendering…" })).toBeDisabled();
+    const blob = new Blob(["wav"]);
+    await act(async () => finish(blob));
+    expect(screen.getByTestId("rendered-audio")).toHaveTextContent("blob:protocol-1");
+    expect(screen.getByText("protocol_tinnitus_neuromodulation_600s.wav")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download WAV" }));
+    expect(mixer.downloadBlob).toHaveBeenCalledWith(blob, "protocol_tinnitus_neuromodulation_600s.wav");
+    generation.generate.mockResolvedValueOnce(new Blob(["again"]));
+    await act(async () => fireEvent.click(renderButton()));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protocol-1");
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protocol-2");
+    expect(generation.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("reports failures and stays quiet when the user stops waiting", async () => {
+    generation.generate.mockRejectedValueOnce(new Error("Audio generation failed (503)")).mockRejectedValueOnce("odd");
+    render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByRole("alert")).toHaveTextContent("Audio generation failed (503)");
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByRole("alert")).toHaveTextContent("The render failed.");
+    generation.generate.mockImplementationOnce((_path, _body, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")))));
+    await act(async () => fireEvent.click(renderButton()));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Stop waiting" })));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(renderButton()).toBeEnabled();
+  });
+
+  it("explains settings that cannot be rendered even when the check throws a non-Error", async () => {
+    const protocol = await import("@/lib/protocol-audio");
+    const spy = vi.spyOn(protocol, "protocolRenderRequest");
+    render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
+    spy.mockImplementationOnce(() => { throw "bad"; });
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByRole("alert")).toHaveTextContent("These settings cannot be rendered.");
+  });
+});

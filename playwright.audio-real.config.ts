@@ -9,7 +9,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: ["audio-generation.real.spec.ts", "audio-resources.real.spec.ts", "AudioResources.real.spec.ts", "audio-queue.real.spec.ts"],
+  testMatch: ["audio-generation.real.spec.ts", "audio-resources.real.spec.ts", "AudioResources.real.spec.ts", "audio-queue.real.spec.ts", "protocol-audio.real.spec.ts"],
   fullyParallel: false, workers: 1, forbidOnly: true, retries: 0,
   timeout: 60_000, reporter: "list", outputDir: "output/playwright/audio-real-results",
   use: { ...devices["Desktop Chrome"], channel: "chromium", baseURL: "https://app.fluctara.com",

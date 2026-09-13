@@ -55,6 +55,18 @@ confirm its process has stopped before removing a leftover state file and retryi
   dispatcher render it once; the page then offers the WAV and capacity shows one
   consumed unit. The control files are removed on fixture shutdown and hold no
   credentials.
+- `protocol-audio.real.spec.ts` first plays the shipped `vagal-worklet.js` in an
+  unrouted Chromium context from the loopback export origin and checks a 440 Hz left
+  ear and a 441 Hz right ear. Chromium does not pass AudioWorklet module requests
+  through Playwright routing, so the signed-in pages under the routed first-party
+  hostnames cannot load a worklet; the player's live controls are covered by the
+  component tests. Signed in as the `protocols` fixture account, it then sets a
+  440 Hz carrier with binaural delivery on `/vagus`, renders one minute through `/api/v1/protocols/vagus/generate`, downloads the
+  WAV and checks that the left ear is 440 Hz and the right ear 441 Hz. On
+  `/protocol-audio` it checks the gamma contraindications served by the API, that a
+  tinnitus notch reaching 0 Hz is refused in the browser without a request, and that a
+  one-minute HRV pacer render is identical in both channels, sits near 400 Hz at the
+  middle of a breath and consumes one unit.
 
 The ordinary browser suite excludes `*.real.spec.ts`; this command runs the
 cross-repository native tests explicitly. These tests use synthetic digital audio,

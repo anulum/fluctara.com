@@ -71,6 +71,7 @@ describe("GammaPage", () => {
     expect(screen.getByText("Face Name")).toBeInTheDocument();
     expect(screen.getByText("Digit Span Forward")).toBeInTheDocument();
     expect(screen.getByText(/Iaccarino et al\. \(2016\)/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Render 40 Hz gamma audio" })).toHaveAttribute("href", "/protocol-audio#gamma");
   });
 
   it("surfaces a load failure", async () => {
