@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Membership recovery and competing-operation admission in the production export
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { capabilityProjection } from "./capability-projection";
 
 async function json(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -18,10 +19,10 @@ async function installMembership(page: Page, unavailable = false) {
     if (path === "/api/v1/auth/me") {
       return json(route, { id: "membership-e2e", email: "membership@fluctara.test", display_name: "Member" });
     }
-    if (path === "/api/v1/membership/access") {
+    if (path === "/api/v1/membership/capabilities") {
       return state.unavailable ? json(route, { detail: "Membership verification unavailable" }, 503)
-        : json(route, { schema_version: "membership-access.v1", user_id: "membership-e2e", tier: state.tier,
-          listening: { tier: state.tier, max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null }, features: {} });
+        : json(route, capabilityProjection("membership-e2e",
+          { tier: state.tier, max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null }));
     }
     if (path === "/api/v1/membership/tiers") {
       return json(route, { tiers: ["free", "premium", "pro"].map((tier, level) => ({

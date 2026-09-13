@@ -16,7 +16,7 @@ test("membership outage preserves grouped navigation and purchased library acces
     requests.push(path);
     if (path === "/api/v1/auth/me") {
       await route.fulfill({ json: { id: "navigation-user", email: "navigation@example.test", display_name: "Listener" } });
-    } else if (path === "/api/v1/membership/access") {
+    } else if (path === "/api/v1/membership/capabilities") {
       await route.fulfill({ status: 503, json: { detail: "Membership temporarily unavailable" } });
     } else {
       await route.abort();
@@ -27,7 +27,7 @@ test("membership outage preserves grouped navigation and purchased library acces
   const retry = page.getByRole("button", { name: "Retry membership", exact: true });
   await expect(retry).toBeVisible();
   await retry.click();
-  await expect.poll(() => requests.filter((path) => path === "/api/v1/membership/access").length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => requests.filter((path) => path === "/api/v1/membership/capabilities").length).toBeGreaterThanOrEqual(2);
   const nav = page.getByRole("navigation", { name: "Primary" });
   for (const summary of await nav.locator("summary").all()) {
     if (await summary.locator("..").getAttribute("open") === null) await summary.click();
@@ -48,7 +48,7 @@ test("an expired session clears cached identity before membership discovery", as
     localStorage.setItem("fluctara_user", JSON.stringify({ id: "expired-user", email: "expired@example.test", display_name: "Expired" }));
   });
   await page.route("https://api.fluctara.com/**", async (route) => {
-    if (route.request().url().includes("/membership/access")) membershipRequests.push(route.request().url());
+    if (route.request().url().includes("/membership/")) membershipRequests.push(route.request().url());
     await route.fulfill({ status: 401, json: { detail: "Not authenticated" } });
   });
   await page.goto("/discover");

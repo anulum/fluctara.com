@@ -7,6 +7,7 @@
 // Fluctara — Browser Studio provenance and explicit playback
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { capabilityProjection } from "./capability-projection";
 
 const schemas = readFileSync("tests/fixtures/studio-generators.json", "utf8");
 const wav = readFileSync("tests/fixtures/studio-binaural.wav");
@@ -17,10 +18,8 @@ async function prepare(page: Page, render: (route: Route) => Promise<void>) {
   await page.route("https://api.fluctara.com/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/me") return route.fulfill({ json: user });
-    if (path === "/api/v1/membership/access") return route.fulfill({ json: {
-      schema_version: "membership-access.v1", user_id: user.id, tier: "FREE",
-      listening: { tier: "FREE", max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null }, features: {},
-    } });
+    if (path === "/api/v1/membership/capabilities") return route.fulfill({ json: capabilityProjection(user.id,
+      { tier: "FREE", max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null }) });
     if (path === "/api/v1/audio/generators") return route.fulfill({ contentType: "application/json", body: schemas });
     // The page's capacity and retained-result panel reads these; only generator POSTs are renders.
     if (path === "/api/v1/audio/usage") return route.fulfill({ json: {
