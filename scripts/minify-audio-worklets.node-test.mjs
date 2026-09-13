@@ -19,7 +19,7 @@ import { minifyAudioWorklets } from "./minify-audio-worklets.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
-const names = ["ambient-worklet.js", "noise-worklet.js", "tonal-worklet.js"];
+const names = ["ambient-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
 const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
 
 function fixture(t) {
@@ -34,7 +34,7 @@ function fixture(t) {
 test("compacts actual worklets deterministically, retaining notices and source files", async (t) => {
   const { root } = fixture(t);
   const metrics = await minifyAudioWorklets(root);
-  assert.equal(metrics.length, 3);
+  assert.equal(metrics.length, 4);
   let saved = 0;
   for (const { name, beforeBytes, afterBytes } of metrics) {
     const source = originals.get(name);
@@ -62,7 +62,7 @@ test("service-worker content identity includes the final compacted bytes", async
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 3);
+  assert.equal(after.assets, 4);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"/${name}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
@@ -91,7 +91,7 @@ test("real CLI handles explicit and default export paths; import performs no wri
     const { root, directory } = fixture(t);
     const args = explicit ? [script, root] : [script];
     const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
-    assert.equal(result.length, 3);
+    assert.equal(result.length, 4);
     assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
   }
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
@@ -139,6 +139,14 @@ test("shipped and original processors produce identical PCM, messages and stop b
         initialPhase: { leftRad: 2.3, rightRad: 0.4, pulseRad: 1.7 }, startFrame: 128,
       } });
     }
+    for (const [mode, delivery, carrierHz] of [
+      ["ssp_inspired", "binaural", 100], ["low_frequency", "amplitude_modulation", 600],
+      ["anti_stress", "binaural", 432], ["anti_inflammatory", "amplitude_modulation", 257],
+    ]) {
+      scenarios.push({ name: "vagal-worklet.js", options: {
+        voice: { mode, delivery, carrierHz, intensity: 0.43 }, clockFrame: rate * 2 - 256, fadeSeconds: 0.004,
+      } });
+    }
     for (const color of ["white", "pink", "brown", "blue", "violet"]) {
       scenarios.push({ name: "noise-worklet.js", options: { color, amplitude: 0.27, seed: 12345 } });
     }
@@ -168,5 +176,5 @@ test("shipped and original processors produce identical PCM, messages and stop b
       cases++;
     }
   }
-  assert.equal(cases, 36);
+  assert.equal(cases, 44);
 });

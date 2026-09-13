@@ -58,6 +58,20 @@ it("retains the exact request after storage acknowledgement fails following rece
   expect(sessionStorage.getItem("fluctara_audio_intents_v1")).toBeNull();
 });
 
+it("sends an absolute generator path unchanged under the same retained identity", async () => {
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockImplementation(async () => new Response(wav, { headers: { "Content-Type": "audio/wav" } }));
+  vi.stubGlobal("fetch", fetch);
+  const generation = new AudioGeneration("owner");
+  const vagus = { duration_s: 60, mode: "low_frequency", carrier_hz: 432, delivery: "binaural", intensity: 0.5 };
+  await expect(generation.generate("/api/v1/protocols/vagus/generate", vagus)).rejects.toThrow("Failed to fetch");
+  const recovered = await generation.generate("/api/v1/protocols/vagus/generate", vagus);
+  expect(new Uint8Array(await recovered.arrayBuffer())).toEqual(wav);
+  expect(String(fetch.mock.calls[1][0])).toMatch(/\/api\/v1\/protocols\/vagus\/generate$/);
+  expect(new Headers((fetch.mock.calls[1][1] as RequestInit).headers).get("Idempotency-Key"))
+    .toBe(new Headers((fetch.mock.calls[0][1] as RequestInit).headers).get("Idempotency-Key"));
+});
+
 it("refuses non-finite parameters before identity, storage or transport", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);

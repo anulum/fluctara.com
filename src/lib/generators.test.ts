@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the audio generator catalogue + client
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GENERATORS, defaultParams, generateAudio } from "./generators";
+import { GENERATORS, defaultParams, generateAudio, generateQueuedAudio } from "./generators";
 
 function mockFetch(status: number) {
   const fn = vi.fn().mockResolvedValue({
@@ -99,5 +99,12 @@ describe("generateAudio", () => {
   it("throws when generation fails", async () => {
     mockFetch(500);
     await expect(generateAudio("chaos", {})).rejects.toThrow("500");
+  });
+  it("posts a queued generator outside the audio prefix to its own path", async () => {
+    const fn = mockFetch(200);
+    await generateQueuedAudio("/api/v1/protocols/vagus/generate", { carrier_hz: 432 }, undefined, "vagal-intent");
+    expect(fn.mock.calls[0][0]).toMatch(/\/api\/v1\/protocols\/vagus\/generate$/);
+    const init = fn.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe("vagal-intent");
   });
 });

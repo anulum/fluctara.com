@@ -44,6 +44,7 @@ export const FEATURES: Feature[] = [
   { key: "plans", navGroup: "listen", label: "Plans", category: "Practice", status: "preview", href: "/plans", navKey: "plans", description: "Multi-stage session plans with constant-power crossfades." },
   { key: "breathe", navGroup: "practice", label: "Breathe", category: "Practice", status: "available", href: "/breathe", navKey: "breathe", description: "Visual paced-breathing guide on real pattern timings." },
   { key: "generator", navGroup: "create", label: "Generator", category: "Practice", status: "preview", href: "/generator", navKey: "generate", description: "Generate a staged protocol blueprint for a goal." },
+  { key: "vagus", navGroup: "practice", label: "Vagal rhythms", category: "Practice", status: "lab", href: "/vagus", navKey: "vagus", description: "Play a vagal rhythm live on an adjustable 100–600 Hz carrier, amplitude-modulated or binaural, and render it as a WAV." },
   { key: "gamma", navGroup: "practice", label: "Gamma (GENUS)", category: "Practice", status: "lab", href: "/gamma", navKey: "gamma", description: "The 40 Hz GENUS gamma protocol, contraindications and research." },
 
   // ── Wellness — tracking and guidance ──────────────────────────────────

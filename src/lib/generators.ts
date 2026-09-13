@@ -202,6 +202,23 @@ export async function generateAudio(
   owner?: string,
   onProgress?: (progress: AudioRenderProgress) => void,
 ): Promise<Blob> {
+  return generateQueuedAudio(`/api/v1/audio/${endpoint}`, body, signal, intent, owner, onProgress);
+}
+
+/**
+ * Send one identified request to any queued audio generator path, such as
+ * `/api/v1/protocols/vagus/generate`, under the same contract as {@link generateAudio}.
+ *
+ * @param path Absolute API path of a generator that answers 200, 202 or a refusal.
+ */
+export async function generateQueuedAudio(
+  path: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+  intent: string = crypto.randomUUID(),
+  owner?: string,
+  onProgress?: (progress: AudioRenderProgress) => void,
+): Promise<Blob> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Idempotency-Key": intent,
@@ -209,7 +226,7 @@ export async function generateAudio(
   const csrf = csrfToken();
   if (owner) headers["X-Fluctara-Account-ID"] = owner;
   if (csrf) headers["X-CSRF-Token"] = csrf;
-  const res = await fetch(`${API_BASE}/api/v1/audio/${endpoint}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers,
     body: JSON.stringify(body),

@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio generation intent lifetime
-import { AudioGenerationError, generateAudio, type AudioRenderProgress } from "./generators";
+import { AudioGenerationError, generateAudio, generateQueuedAudio, type AudioRenderProgress } from "./generators";
 import { audioIntentEpoch, audioIntentFingerprint, retainAudioIntent, releaseAudioIntent } from "./audio-intents";
 
 interface Attempt {
@@ -42,6 +42,9 @@ export class AudioGeneration {
    *
    * `onProgress` receives queued and running states of a render the server accepted
    * but has not finished; stopping keeps the identity so a later Generate reconnects.
+   *
+   * @param endpoint A generator under `/api/v1/audio/` such as `mix`, or the absolute path of
+   *   another queued generator such as `/api/v1/protocols/vagus/generate`.
    */
   async generate(
     endpoint: string,
@@ -77,7 +80,9 @@ export class AudioGeneration {
       }
       // Snapshot exactly what formed the identity, so later editor mutations cannot change it.
       const snapshot: { body: Record<string, unknown> } = JSON.parse(key);
-      const blob = await generateAudio(endpoint, snapshot.body, controller.signal, attempt.intent, this.owner, onProgress);
+      const blob = endpoint.startsWith("/")
+        ? await generateQueuedAudio(endpoint, snapshot.body, controller.signal, attempt.intent, this.owner, onProgress)
+        : await generateAudio(endpoint, snapshot.body, controller.signal, attempt.intent, this.owner, onProgress);
       controller.signal.throwIfAborted();
       if (fingerprint) releaseAudioIntent(fingerprint, attempt.intent);
       this.attempts.delete(key);
