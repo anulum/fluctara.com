@@ -22,7 +22,13 @@ async function prepare(page: Page, render: (route: Route) => Promise<void>) {
       listening: { tier: "FREE", max_duration_s: 1200, sessions_per_week: 3, offline_allowed: false, valid_until: null }, features: {},
     } });
     if (path === "/api/v1/audio/generators") return route.fulfill({ contentType: "application/json", body: schemas });
-    if (path.startsWith("/api/v1/audio/")) return render(route);
+    // The page's capacity and retained-result panel reads these; only generator POSTs are renders.
+    if (path === "/api/v1/audio/usage") return route.fulfill({ json: {
+      scope: "technical-audio-operations.v1", tier: "FREE", limit: 100, remaining: 100, reserved: 0, running: 0,
+      completed: 0, window_start: null, resets_at: null,
+    } });
+    if (path === "/api/v1/audio/operations") return route.fulfill({ json: { operations: [], next_cursor: null } });
+    if (path.startsWith("/api/v1/audio/") && route.request().method() === "POST") return render(route);
     return route.fulfill({ status: 404, json: { detail: "Not used by this scenario" } });
   });
   await page.goto("/studio");
@@ -61,7 +67,8 @@ test("refuses empty input and recovers from render failure without automatic pla
   expect(calls).toBe(0);
   await page.getByLabel("Carrier (Hz)").fill("400");
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "503" })).toBeVisible();
+  // The server's stated reason is shown instead of a bare status code.
+  await expect(page.getByRole("alert").filter({ hasText: "Render unavailable" })).toBeVisible();
   await page.getByRole("button", { name: "Generate", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Result: Binaural/ })).toBeVisible();
   await expect(page.locator("audio")).toHaveJSProperty("paused", true);
