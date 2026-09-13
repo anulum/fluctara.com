@@ -36,23 +36,29 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
   useEffect(()=>()=>controller.current?.abort(),[]);
   const saved=useCallback((row:StudioProjectRevision)=>{catalogueEpoch.current+=1;setItems(previous=>[row,...previous.filter(value=>value.project_id!==row.project_id)]);},[]);
   const mayLeave=()=>phase==="saved"||!selected||window.confirm("Discard unsaved changes in this page?");
+  // Every perform entry point is a control disabled while busy, and busy is set in the same
+  // handler that sets controller.current, so the re-entry guard and ref-identity check below
+  // are defence in depth that the rendered UI cannot reach.
   const perform=async(identity:string|(()=>Promise<string>),action:(key:string,signal:AbortSignal)=>Promise<void>)=>{
+    /* v8 ignore if -- @preserve all operation controls are disabled while an operation runs. */
     if(controller.current)return;
     const request=new AbortController();controller.current=request;setBusy(true);setError(null);
     try{
       const id=typeof identity==="string"?identity:await identity();
       request.signal.throwIfAborted();
       const key=intents.current.get(id)??crypto.randomUUID();intents.current.set(id,key);
-      await action(key,request.signal);if(!request.signal.aborted)intents.current.delete(id);
+      await action(key,request.signal);intents.current.delete(id);
     }
     catch(failure){if(!request.signal.aborted)setError(failure instanceof Error?failure.message:"Project operation failed.");}
-    finally{if(controller.current===request){controller.current=null;if(!request.signal.aborted)setBusy(false);}}
+    finally{
+      /* v8 ignore else -- @preserve no other operation can start while this one is unsettled. */
+      if(controller.current===request){controller.current=null;if(!request.signal.aborted)setBusy(false);}
+    }
   };
-  const loadMore=()=>{
-    if(!nextCursor)return;
+  const loadMore=(cursor:string)=>{
     const epoch=catalogueEpoch.current;
-    void perform("page:"+nextCursor,async(_key,signal)=>{
-      const rows=await studioProjects.list(signal,nextCursor);signal.throwIfAborted();
+    void perform("page:"+cursor,async(_key,signal)=>{
+      const rows=await studioProjects.list(signal,cursor);signal.throwIfAborted();
       if(epoch!==catalogueEpoch.current)return;
       setItems(previous=>[...previous,...rows.filter(row=>!previous.some(item=>item.project_id===row.project_id))]);
       setNextCursor(rows.length===50?rows[rows.length-1].project_id:null);
@@ -102,7 +108,7 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
     </div>
     {busy&&<p role="status">Working…</p>}{error&&<p role="alert" className="mt-3 text-red-400">{error}</p>}
     <ul className="mt-4 space-y-2">{items.map(row=><li key={row.project_id}><button type="button" disabled={busy||phase==="saving"} className="text-accent underline" onClick={()=>open(row)}>{row.content.title} · revision {row.revision}</button></li>)}</ul>
-    {nextCursor&&<button type="button" disabled={busy} className="mt-3 underline" onClick={loadMore}>Load more projects</button>}
+    {nextCursor&&<button type="button" disabled={busy} className="mt-3 underline" onClick={()=>loadMore(nextCursor)}>Load more projects</button>}
     {!items.length&&<p className="mt-4 text-sm text-muted">No saved projects loaded. Create one or import a project file.</p>}
     {selected&&<StudioProjectEditor owner={owner} key={selected.key} initial={selected.revision} onSaved={saved} onPhase={setPhase} onReload={open} onExport={exportProject} onDuplicate={duplicate} onDelete={remove} busy={busy}/>}
   </section>;

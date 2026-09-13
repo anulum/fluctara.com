@@ -238,6 +238,23 @@ describe("Studio request lifecycle", () => {
     expect(screen.getByRole("heading", { name: /revision 3/ })).toBeVisible();
   });
 
+  it("discards audio whose inspection finishes after the request was cancelled", async () => {
+    await openStudio();
+    const blob = studioAudio();
+    const bytes = await blob.arrayBuffer();
+    let finish!: () => void;
+    vi.spyOn(blob, "arrayBuffer").mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(bytes); }));
+    const response = new Response();
+    vi.spyOn(response, "blob").mockResolvedValueOnce(blob);
+    transport.mockResolvedValueOnce(response);
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(finish).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
+    await act(async () => { finish(); });
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: /Result:/ })).not.toBeInTheDocument();
+  });
+
   it("keeps generation disabled on schema failure and recovers through explicit retry", async () => {
     transport.mockResolvedValueOnce(new Response("", { status: 503 }));
     render(<StudioWorkspace />);

@@ -321,3 +321,33 @@ it("ignores a pending page after autosave replaces the catalogue revision", asyn
   expect(screen.getByRole("button", { name: "Renamed while loading · revision 2" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Load more projects" })).toBeEnabled();
 });
+
+/** A response whose body stream fails with a non-Error reason, as a reset connection can. */
+const brokenBody = () => new Response(new ReadableStream({pull(controller){controller.error("connection reset");}}));
+
+it("names a failed catalogue whose response body fails without an error object", async () => {
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(brokenBody());
+  render(<StudioProjectLibrary onDirty={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load projects.");
+});
+
+it("names a failed project operation whose response body fails without an error object", async () => {
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(json([row()])).mockResolvedValueOnce(brokenBody());
+  render(<StudioProjectLibrary onDirty={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "First · revision 1" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Project operation failed.");
+  expect(screen.getByRole("button", { name: "First · revision 1" })).toBeEnabled();
+});
+
+it("keeps offering further pages while each loaded page is full", async () => {
+  const page = (start: number) => Array.from({ length: 50 }, (_, index) => ({ ...row(), project_id: "studio-" + (start + index).toString(16).padStart(32, "0"), content: { ...content, title: `Project ${start + index}` } }));
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(json(page(0))).mockResolvedValueOnce(json(page(50))).mockResolvedValueOnce(json([]));
+  render(<StudioProjectLibrary onDirty={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Load more projects" }));
+  await screen.findByRole("button", { name: "Project 99 · revision 1" });
+  fireEvent.click(screen.getByRole("button", { name: "Load more projects" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Load more projects" })).not.toBeInTheDocument());
+  const calls = vi.mocked(authenticatedFetch).mock.calls;
+  expect(calls[2][0]).toContain("?before=studio-" + (99).toString(16).padStart(32, "0"));
+  expect(screen.getAllByRole("listitem")).toHaveLength(100);
+});

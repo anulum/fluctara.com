@@ -12,8 +12,28 @@ import { StudioProjectError, studioProjects, type StudioProjectContent, type Stu
 /** Explicit states distinguish a local draft, active write and a recoverable failed write. */
 export type StudioSavePhase = "new" | "dirty" | "saving" | "saved" | "error" | "offline" | "conflict";
 
+/** Draft, save state and actions of one mounted Studio project. */
+export interface StudioProjectState {
+  /** Current local draft, including edits not yet saved. */
+  draft: StudioProjectContent;
+  /** Latest revision the server confirmed, or null before the first save. */
+  committed: StudioProjectRevision | null;
+  /** Save lifecycle of the draft. */
+  phase: StudioSavePhase;
+  /** User-facing reason for the last validation or save failure, or null. */
+  error: string | null;
+  /** Whether an earlier draft can be restored. */
+  canUndo: boolean;
+  /** Replace the draft and schedule an automatic save. */
+  change: (next: StudioProjectContent) => void;
+  /** Restore the previous draft from the bounded undo history. */
+  undo: () => void;
+  /** Validate and save the draft now; resolves to the confirmed revision or null when refused. */
+  save: () => Promise<StudioProjectRevision | null>;
+}
+
 /** Own one mounted project's edits, immutable retry intent and bounded undo history. */
-export function useStudioProject(content: StudioProjectContent, initial: StudioProjectRevision | null = null, validate?: (draft: StudioProjectContent) => string | null) {
+export function useStudioProject(content: StudioProjectContent, initial: StudioProjectRevision | null = null, validate?: (draft: StudioProjectContent) => string | null): StudioProjectState {
   const [draft, setDraft] = useState(content);
   const [committed, setCommitted] = useState(initial);
   const [phase, setPhase] = useState<StudioSavePhase>(initial ? "saved" : "new");

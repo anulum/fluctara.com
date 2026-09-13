@@ -24,3 +24,13 @@ it("offers an explicit audition and request-named download", async () => {
   expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Download WAV" })).toHaveAttribute("download", `fluctara-binaural-${request.digest.slice(0, 12)}.wav`);
 });
+
+/** Array settings such as a saved chaos initial state are shown as exact JSON, not joined text. */
+it("shows array render settings as JSON", async () => {
+  const chaos = GENERATORS.find((generator) => generator.endpoint === "chaos")!;
+  const constraints = await loadGeneratorConstraints(new AbortController().signal);
+  const prepared = await prepareStudioRequest(chaos, defaultParams(chaos), "0.1", QUALITY_PRESETS[0], constraints, 2);
+  const request = { ...prepared, body: { ...prepared.body, initial_state: [0.1, -2, 3.25] as const } };
+  render(<RenderResult src="blob:fixture" request={request} audio={await inspectStudioAudio(studioAudio(), request)} />);
+  expect(screen.getByText("initial_state").nextElementSibling).toHaveTextContent("[0.1,-2,3.25]");
+});

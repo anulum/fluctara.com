@@ -62,6 +62,7 @@ export function StudioWorkspace({ owner }: { owner?: string } = {}) {
       const blob = await generation.generate(request.endpoint, request.body, attempt.signal, (progress) => {
         if (!attempt.signal.aborted) setStatus(`${renderProgressMessage(progress)} · ${request.generator} · revision ${request.revision}`);
       });
+      /* v8 ignore if -- @preserve AudioGeneration.generate rechecks the aborted signal before returning, and cancellation comes from a click or unmount task that cannot run between its return and this continuation. */
       if (attempt.signal.aborted) return;
       const audio = await inspectStudioAudio(blob, request);
       if (attempt.signal.aborted) return;
@@ -100,7 +101,9 @@ export function StudioWorkspace({ owner }: { owner?: string } = {}) {
             max={constraints?.[generator.endpoint].duration_s.maximum} onChange={(event) => setDuration(event.target.value)}
             className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground" /></label>
         <label className="flex flex-col gap-1 text-sm"><span className="text-muted">Quality</span>
-          <select value={quality.label} onChange={(event) => { const value = QUALITY_PRESETS.find((q) => q.label === event.target.value); if (value) setQuality(value); }}
+          <select value={quality.label} onChange={(event) => { const value = QUALITY_PRESETS.find((q) => q.label === event.target.value);
+            /* v8 ignore else -- @preserve the select offers only QUALITY_PRESETS labels. */
+            if (value) setQuality(value); }}
             className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground">
             {QUALITY_PRESETS.map((value) => <option key={value.label} value={value.label}>{value.label} · {value.sample_rate / 1000} kHz / {value.bit_depth}-bit</option>)}
           </select></label>

@@ -16,8 +16,44 @@ export function studioAudio(): Blob {
   return new NodeBlob([readFileSync("tests/fixtures/studio-binaural.wav")], { type: "audio/wav" }) as unknown as Blob;
 }
 
+/** One request field of a generator in the authenticated catalogue response. */
+export interface GeneratorSchemaProperty {
+  /** JSON Schema type: `number`, `integer` or `string`. */
+  type?: string;
+  /** Value the generator uses when the field is omitted; null when it has no default. */
+  default?: number | string | null;
+  /** Inclusive lower bound for numeric fields. */
+  minimum?: number;
+  /** Inclusive upper bound for numeric fields. */
+  maximum?: number;
+  /** Permitted values for enumerated fields. */
+  enum?: readonly (number | string)[];
+  /** Human-readable field name. */
+  title?: string;
+  /** Alternative schemas, such as an optional three-coordinate array. */
+  anyOf?: readonly unknown[];
+}
+
+/** Request schema of one generator in the catalogue response. */
+export interface GeneratorSchema {
+  /** Request fields keyed by parameter name. */
+  properties: Record<string, GeneratorSchemaProperty>;
+  /** Request model name. */
+  title?: string;
+  /** JSON Schema type of the request, `object`. */
+  type?: string;
+}
+
+/** Catalogue response recorded from `GET /api/v1/audio/generators`. */
+export interface GeneratorSchemaDocument {
+  /** Catalogue contract version. */
+  schema_version: string;
+  /** Generator schemas keyed by endpoint path. */
+  generators: Record<string, GeneratorSchema>;
+}
+
 /** Provide a mutable copy for deliberate malformed-schema transport scenarios. */
-export function studioSchemas() { return structuredClone(schemas); }
+export function studioSchemas(): GeneratorSchemaDocument { return structuredClone(schemas) as GeneratorSchemaDocument; }
 
 /** Install only the HTTP boundary; validation, hashing, PCM parsing and components remain real. */
 export function studioTransport() {

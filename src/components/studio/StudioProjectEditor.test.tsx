@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { studioSchemas, studioTransport } from "./test-fixtures";
 import { StudioProjectEditor } from "./StudioProjectEditor";
-import { studioProjects, type StudioProjectRevision } from "@/lib/studio-projects";
+import { StudioProjectError, studioProjects, type StudioProjectRevision } from "@/lib/studio-projects";
 vi.mock("@/lib/studio-projects",async(original)=>({...await original<typeof import("@/lib/studio-projects")>(),studioProjects:{save:vi.fn()}}));
 beforeEach(()=>{studioTransport();});
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();});
@@ -166,4 +166,57 @@ it("locks all draft inputs and Undo during replacement and restores the retained
   expect(screen.getByLabelText("Project title")).toHaveValue("Retained draft");
   fireEvent.click(screen.getByRole("button", { name: "Undo edit" }));
   expect(screen.getByLabelText("Project title")).toHaveValue(initial.content.title);
+});
+
+/** A response whose body stream fails with a non-Error reason, as a reset connection can. */
+const brokenBody=()=>new Response(new ReadableStream({pull(controller){controller.error("connection reset");}}));
+
+it("names unavailable generator settings when their response body fails without an error object",async()=>{
+  const transport=studioTransport();
+  transport.mockImplementationOnce(async()=>brokenBody());
+  render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Generator settings are unavailable.");
+  expect(screen.getByRole("button",{name:"Retry settings"})).toBeVisible();
+});
+
+it("shows saving, then an offline retry that keeps the draft, and reloads the committed revision",async()=>{
+  vi.useFakeTimers();const props=callbacks();
+  let fail!:(reason:unknown)=>void;
+  vi.mocked(studioProjects.save).mockImplementationOnce(()=>new Promise((_resolve,reject)=>{fail=reject;}));
+  const online=vi.spyOn(navigator,"onLine","get").mockReturnValue(false);
+  render(<StudioProjectEditor initial={initial} {...props}/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Offline edit"}});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
+  expect(screen.getByRole("status")).toHaveTextContent("Saving…");
+  await act(async()=>{fail(new TypeError("Failed to fetch"));});
+  expect(screen.getByRole("status")).toHaveTextContent("Offline — draft retained in this page");
+  expect(screen.getByRole("button",{name:"Retry save"})).toBeEnabled();
+  expect(screen.getByLabelText("Project title")).toHaveValue("Offline edit");
+  fireEvent.click(screen.getByRole("button",{name:"Reload saved project"}));
+  expect(props.onReload).toHaveBeenCalledWith(initial);
+  online.mockRestore();
+});
+
+it("shows the normalised coordinates once the field loses focus",async()=>{
+  const chaos={...initial,content:{...initial.content,settings:{...initial.content.settings,generator:"chaos",parameters:{duration_s:0.1,sample_rate:44100,bit_depth:16,dt:0.01,attractor_type:"lorenz",initial_state:[0.1,-2,3.25] as const}}}};
+  render(<StudioProjectEditor initial={chaos} {...callbacks()}/>);
+  const input=screen.getByLabelText("Initial state (x, y, z)");
+  fireEvent.change(input,{target:{value:"1,2,3"}});
+  expect(input).toHaveValue("1,2,3");
+  fireEvent.blur(input);
+  expect(input).toHaveValue("1, 2, 3");
+});
+
+it("reports a conflicting save and keeps the draft until the user reloads or keeps it",async()=>{
+  vi.useFakeTimers();
+  vi.mocked(studioProjects.save).mockRejectedValueOnce(new StudioProjectError(409));
+  render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Edited elsewhere"}});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
+  expect(screen.getByRole("status")).toHaveTextContent("Conflict — reload or keep your draft");
+  expect(screen.getByRole("alert")).toHaveTextContent("This project changed elsewhere. Reload it before saving.");
+  expect(screen.getByRole("button",{name:"Save project"})).toBeDisabled();
+  expect(screen.getByLabelText("Project title")).toHaveValue("Edited elsewhere");
 });

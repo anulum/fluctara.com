@@ -14,42 +14,61 @@ export type StudioParameter = number | string | readonly [number, number, number
 
 /** Saved portable settings; backend models remain authoritative for renderer bounds. */
 export interface StudioSettings {
+  /** Generator catalogue contract the settings were written against. */
   readonly generator_schema: "audio-generators.v1";
+  /** Generator endpoint, one of the Studio generators. */
   readonly generator: string;
+  /** Request parameters keyed by name, including duration, sample rate and bit depth. */
   readonly parameters: Readonly<Record<string, StudioParameter>>;
 }
 
 /** Versioned project content, independent of owner and mutable head. */
 export interface StudioProjectContent {
+  /** Project content contract version. */
   readonly schema_version: "fluctara.studio-project.v1";
+  /** Title shown in the project library. */
   readonly title: string;
+  /** Generator and its saved parameters. */
   readonly settings: StudioSettings;
+  /** Pinned workspace sources the project links to; linking does not authorise rendering them. */
   readonly source_refs: readonly WorkspaceReference[];
 }
 
 /** One server-committed revision; an attempt number never substitutes for revision. */
 export interface StudioProjectRevision {
+  /** Server-assigned project identifier, `studio-` followed by 32 hex digits. */
   readonly project_id: string;
+  /** Positive revision number the server committed. */
   readonly revision: number;
+  /** Content exactly as committed in this revision. */
   readonly content: StudioProjectContent;
+  /** SHA-256 of the committed canonical content. */
   readonly sha256: string;
 }
 
 /** Exact serialized UTF-8 content is retained to avoid cross-language number formatting. */
 export interface PortableStudioProject {
+  /** Portable export contract version. */
   readonly schema_version: "fluctara.studio-export.v1";
+  /** Exact serialised project content. */
   readonly content_json: string;
+  /** SHA-256 of `content_json` as UTF-8 bytes. */
   readonly sha256: string;
 }
 
 /** Preserve HTTP status for conflict, authentication and unavailable-storage UI states. */
 export class StudioProjectError extends Error {
-  constructor(readonly status: number) {
+  /** HTTP status the project route returned. */
+  readonly status: number;
+
+  /** @param status HTTP status the project route returned. */
+  constructor(status: number) {
     super(status === 409 ? "This project changed elsewhere. Reload it before saving."
       : status === 503 ? "Project storage is unavailable. Your draft is still here."
       : status === 401 ? "Sign in again to access your projects."
       : status === 404 ? "This project is no longer available."
       : `Project request failed (${status}).`);
+    this.status = status;
   }
 }
 
@@ -139,24 +158,30 @@ async function request(path: string, method: string, signal: AbortSignal, body?:
 
 /** Use one shared authentication transport and caller-owned retry keys for all project requests. */
 export const studioProjects = {
+  /** Read one page of the account's projects, newest first, optionally before a project identifier. */
   list: async (signal: AbortSignal, before?: string): Promise<StudioProjectRevision[]> => {
     const value = await request(before ? "?before=" + encodeURIComponent(before) : "", "GET", signal);
     if (!Array.isArray(value)) throw new Error("Invalid project library.");
     return value.map(parseStudioProjectRevision);
   },
+  /** Read the current revision of one project. */
   read: async (id: string, signal: AbortSignal): Promise<StudioProjectRevision> =>
     parseStudioProjectRevision(await request("/" + encodeURIComponent(id), "GET", signal)),
+  /** Create a project, or save a new revision of `previous` only if it is still the latest. */
   save: async (content: StudioProjectContent, key: string, previous: StudioProjectRevision | null,
     signal: AbortSignal): Promise<StudioProjectRevision> => parseStudioProjectRevision(await request(
       previous ? "/" + encodeURIComponent(previous.project_id) : "", previous ? "PUT" : "POST", signal,
       { content, idempotency_key: key, ...(previous ? { expected_revision: previous.revision } : {}) })),
+  /** Download the portable export of one committed revision. */
   export: async (revision: StudioProjectRevision, signal: AbortSignal): Promise<PortableStudioProject> => {
     const portable = await parsePortableStudioProject(await request(`/${encodeURIComponent(revision.project_id)}/export?revision=${positive(revision.revision)}`, "GET", signal));
     signal.throwIfAborted();
     return portable;
   },
+  /** Create a project from a verified portable export under a caller-owned retry key. */
   import: async (portable: PortableStudioProject, key: string, signal: AbortSignal): Promise<StudioProjectRevision> =>
     parseStudioProjectRevision(await request("/import", "POST", signal, { portable, idempotency_key: key })),
+  /** Delete a project and all its revisions if `revision` is still the latest. */
   delete: async (revision: StudioProjectRevision, key: string, signal: AbortSignal): Promise<void> => {
     const value = object(await request("/" + encodeURIComponent(revision.project_id), "DELETE", signal,
       { expected_revision: revision.revision, idempotency_key: key }));

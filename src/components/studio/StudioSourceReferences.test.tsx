@@ -60,3 +60,23 @@ it("aborts the previous project inspection and ignores its late response", async
   expect(screen.queryByText(/procedural-gentle-rain/)).not.toBeInTheDocument();
   expect(screen.getByText(/other-source/)).toBeVisible();
 });
+
+it("names an unverifiable source whose response body fails without an error object", async () => {
+  transport.mockResolvedValue(new Response(new ReadableStream({ pull(controller) { controller.error("connection reset"); } })));
+  render(<StudioSourceReferences references={[reference]} />);
+  await screen.findByText("Unavailable or unverified", { exact: true });
+  expect(screen.getByText("Source could not be verified.")).toBeVisible();
+});
+
+it("ignores a rejection that arrives after the inspection was replaced", async () => {
+  transport.mockImplementationOnce((_input, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+  }));
+  transport.mockResolvedValueOnce(new Response(JSON.stringify(fixture)));
+  render(<StudioSourceReferences references={[reference]} />);
+  await waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Check sources again" }));
+  await screen.findByText("Available", { exact: true });
+  expect(transport.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(screen.queryByText("Unavailable or unverified")).not.toBeInTheDocument();
+});

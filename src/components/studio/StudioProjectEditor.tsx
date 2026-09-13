@@ -59,13 +59,18 @@ export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDup
     if(coordinates)return coordinates;
     if(!constraints)return "Load generator settings before saving. Your draft is retained.";
     const selected=GENERATORS.find(value=>value.endpoint===content.settings.generator);
+    /* v8 ignore if -- @preserve drafts start from parsed revisions (parseStudioProjectRevision refuses unknown generators) and the generator select offers only GENERATORS. */
     if(!selected)return "Unsupported generator.";
     const scalars:Record<string,number|string>={};
     for(const [key,value] of Object.entries(content.settings.parameters)){
       if(typeof value==="number"||typeof value==="string")scalars[key]=value;
     }
     try{validateStudioParameters(selected,scalars,constraints);return null;}
-    catch(failure){return failure instanceof Error?failure.message:"Invalid generator settings.";}
+    catch(failure){
+      /* v8 ignore if -- @preserve validateStudioParameters throws only Error instances with a user-facing message. */
+      if(!(failure instanceof Error))return "Invalid generator settings.";
+      return failure.message;
+    }
   },[constraints]);
   const state=useStudioProject(initial?.content??empty,initial,validate);
   const generator=GENERATORS.find(value=>value.endpoint===state.draft.settings.generator)!;

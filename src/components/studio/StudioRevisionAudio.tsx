@@ -26,11 +26,13 @@ export function StudioRevisionAudio({ revision, disabled, owner }: { owner?: str
   const [result, setResult] = useState<{src:string;request:StudioRequest;audio:RenderedAudio;title:string} | null>(null);
   useEffect(()=>()=>{pending.current?.abort();if(url.current) URL.revokeObjectURL(url.current);},[]);
   const render = async()=>{
+    /* v8 ignore if -- @preserve the Generate button is disabled without a revision, when disabled, and while a render is pending. */
     if(!revision || disabled || pending.current) return;
     const controller=new AbortController();pending.current=controller;setBusy(true);setError(null);setProgress(null);
     const saved=structuredClone(revision);
     try {
       const generator=GENERATORS.find(value=>value.endpoint===saved.content.settings.generator);
+      /* v8 ignore if -- @preserve committed revisions are parsed by parseStudioProjectRevision, which refuses unknown generators. */
       if(!generator) throw new Error("This generator is unavailable.");
       const body=Object.fromEntries(Object.keys(saved.content.settings.parameters).sort().map(key=>[key,saved.content.settings.parameters[key]]));
       const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify({endpoint:generator.endpoint,body})));

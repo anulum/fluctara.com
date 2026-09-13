@@ -155,3 +155,11 @@ it.each(["resolve", "reject"])("ignores media inspection %s after Stop while a n
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Generate saved revision" })).toBeEnabled();
 });
+
+it("names a failed render whose audio body fails without an error object", async () => {
+  transport.mockResolvedValueOnce(new Response(new ReadableStream({ pull(controller) { controller.error("connection reset"); } }), { headers: { "Content-Type": "audio/wav" } }));
+  render(<StudioRevisionAudio revision={revision} disabled={false} />);
+  start();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Render failed.");
+  expect(screen.getByRole("button", { name: "Generate saved revision" })).toBeEnabled();
+});
