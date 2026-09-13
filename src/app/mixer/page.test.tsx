@@ -104,11 +104,37 @@ describe("MixerPage", () => {
     expect(await screen.findByTestId("player")).toHaveTextContent("blob:mix");
   });
 
+  it("shows the server queue position while an accepted mix is still rendering", async () => {
+    const user = userEvent.setup();
+    let finish: (blob: Blob) => void = () => undefined;
+    genMock.generateAudio.mockImplementation(
+      (_endpoint, _body, _signal, _intent, _owner, onProgress: (update: unknown) => void) => {
+        onProgress({ operation: "a".repeat(32), state: "queued", queuedAhead: 2 });
+        return new Promise<Blob>((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    render(<MixerPage />);
+    await user.click(screen.getByRole("button", { name: "Render mix" }));
+    expect(await screen.findByText("Queued · 2 renders ahead…")).toHaveAttribute("role", "status");
+    finish(new Blob(["wav"]));
+    expect(await screen.findByTestId("player")).toHaveTextContent("blob:mix");
+    expect(screen.queryByText(/Queued ·/)).not.toBeInTheDocument();
+  });
+
   it("downloads the multichannel ZIP", async () => {
     const user = userEvent.setup();
     render(<MixerPage />);
     await user.click(screen.getByRole("button", { name: "Render channels (ZIP)" }));
-    expect(genMock.generateAudio).toHaveBeenCalledWith("multichannel", expect.anything());
+    expect(genMock.generateAudio).toHaveBeenCalledWith(
+      "multichannel",
+      expect.objectContaining({ carriers: expect.any(Array) }),
+      expect.any(AbortSignal),
+      expect.any(String),
+      "1",
+      expect.any(Function),
+    );
     await vi.waitFor(() =>
       expect(mixerMock.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "multichannel.zip"),
     );

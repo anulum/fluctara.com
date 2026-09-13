@@ -43,3 +43,12 @@ it("clears draft and late results on account change", async () => {
   expect(screen.queryByRole("heading", { name: /Result:/ })).not.toBeInTheDocument();
   expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
+
+/** Saved projects replace the quick-render workspace with the signed-in account's library. */
+it("switches to the saved project library for the signed-in account", async () => {
+  render(<StudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Saved projects" }));
+  expect(await screen.findByLabelText("Import project")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Saved projects" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("button", { name: "Generate" })).not.toBeInTheDocument();
+});

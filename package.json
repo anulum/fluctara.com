@@ -21,7 +21,8 @@
     "web:headers:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/verify-live-web-headers.mjs scripts/verify-live-web-headers.node-test.mjs",
     "web:headers:verify": "node scripts/verify-live-web-headers.mjs https://app.fluctara.com",
     "docs:audit": "node scripts/documentation-audit.mjs",
-    "docs:audit:test": "node --test scripts/documentation-audit.node-test.mjs"
+    "docs:audit:test": "node --test scripts/documentation-audit.node-test.mjs",
+    "test:e2e:audio-real": "playwright test --config playwright.audio-real.config.ts"
   },
   "dependencies": {
     "geist": "1.7.2",

@@ -9,9 +9,10 @@
 // Editor labels and defaults for the six supported Studio generators. Studio
 // loads authoritative parameter bounds from the authenticated server catalogue.
 // Other API surfaces are not implied to be exposed here. The "generative" endpoint is omitted
-// deliberately: its backend default points at a missing ONNX model and 404s.
+// deliberately: a configured, qualified ONNX model is required.
 import { API_BASE } from "./config";
 import { csrfToken } from "./api";
+import { AudioGenerationError, acceptedProgress, failureDetail, followAudioOperation, type AudioRenderProgress } from "./audio-render-queue";
 
 /** A single tunable parameter of a generator. */
 export type ParamSpec =
@@ -183,19 +184,30 @@ export function defaultParams(spec: GeneratorSpec): Record<string, number | stri
   return out;
 }
 
+export { AudioGenerationError } from "./audio-render-queue";
+export type { AudioRenderProgress } from "./audio-render-queue";
+
 /**
- * POST a generator request to its `/api/v1/audio/*` endpoint and return the
- * rendered audio bytes (WAV or, for multichannel, a ZIP of channel WAVs).
- * The optional signal cancels local waiting, not server computation. HTTP or
- * transport failure rejects without fabricating audio.
+ * Send one identified generation request; reuse its intent after uncertain failure.
+ *
+ * A render that finishes within the server's wait returns its bytes directly. An
+ * accepted (202) render is followed until its retained result is ready; `onProgress`
+ * reports queued and running states. Aborting stops local waiting only.
  */
 export async function generateAudio(
   endpoint: string,
   body: Record<string, unknown>,
   signal?: AbortSignal,
+  intent: string = crypto.randomUUID(),
+  owner?: string,
+  onProgress?: (progress: AudioRenderProgress) => void,
 ): Promise<Blob> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Idempotency-Key": intent,
+  };
   const csrf = csrfToken();
+  if (owner) headers["X-Fluctara-Account-ID"] = owner;
   if (csrf) headers["X-CSRF-Token"] = csrf;
   const res = await fetch(`${API_BASE}/api/v1/audio/${endpoint}`, {
     method: "POST",
@@ -204,6 +216,16 @@ export async function generateAudio(
     credentials: "include",
     signal,
   });
-  if (!res.ok) throw new Error(`Audio generation failed (${res.status})`);
+  if (res.status === 202) {
+    const progress = acceptedProgress(await res.json());
+    onProgress?.(progress);
+    return followAudioOperation(progress.operation, { owner, signal, onProgress });
+  }
+  if (!res.ok) {
+    const released = res.headers.get("X-Fluctara-Operation-State") === "released";
+    // A released render's detail is a user-facing reason only when the server recorded one.
+    const reason = !released || res.headers.get("X-Fluctara-Failure-Recorded") === "true" ? await failureDetail(res) : undefined;
+    throw new AudioGenerationError(res.status, released, reason);
+  }
   return res.blob();
 }

@@ -96,11 +96,13 @@ describe("renderScene", () => {
   it("renders a scene through the mapped endpoint and returns the blob", async () => {
     const blob = new Blob(["wav"]);
     generators.generateAudio.mockResolvedValue(blob);
-    const result = await renderScene(binaural);
+    const result = await renderScene(binaural, undefined, "scene-request");
     expect(result).toBe(blob);
     expect(generators.generateAudio).toHaveBeenCalledWith(
       "binaural",
       expect.objectContaining({ carrier_hz: 200, beat_hz: 10 }),
+      undefined,
+      "scene-request",
     );
   });
 });

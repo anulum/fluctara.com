@@ -8,12 +8,15 @@
 // them into per-channel WAVs (multichannel ZIP).
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { renderProgressMessage, type AudioRenderProgress } from "@/lib/audio-render-queue";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { AudioGeneration } from "@/lib/audio-generation";
 import { AppHeader } from "@/components/AppHeader";
+import { AudioResources } from "@/components/AudioResources";
 import { AudioPlayer } from "@/components/AudioPlayer";
-import { generateAudio, QUALITY_PRESETS, type Quality } from "@/lib/generators";
+import { QUALITY_PRESETS, type Quality } from "@/lib/generators";
 import {
   downloadBlob,
   mixBody,
@@ -36,6 +39,8 @@ const TYPE_FIELDS: Record<CarrierType, readonly { key: keyof MixCarrier; label: 
 
 export default function MixerPage() {
   const { user, hydrated } = useAuth();
+  const generation = useMemo(() => new AudioGeneration(user?.id), [user?.id]);
+  useEffect(() => () => generation.cancel(), [generation]);
   const router = useRouter();
   const [carriers, setCarriers] = useState<MixCarrier[]>(() => [
     newCarrier("binaural"),
@@ -45,9 +50,13 @@ export default function MixerPage() {
   const [ramp, setRamp] = useState<number>(MIX_DEFAULTS.ramp_seconds);
   const [durationS, setDurationS] = useState(30);
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
-  const [src, setSrc] = useState<string | null>(null);
+  const [audioResult, setAudioResult] = useState<{ owner: string; src: string } | null>(null);
+  const src = audioResult && audioResult.owner === user?.id ? audioResult.src : null;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"mix" | "zip" | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const reportProgress = (update: AudioRenderProgress) =>
+    setProgress(renderProgressMessage(update));
   const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -76,19 +85,25 @@ export default function MixerPage() {
     bit_depth: quality.bit_depth,
   };
 
-  const renderMix = async () => {
+  const renderMix = async (owner: string) => {
     setError(null);
     setBusy("mix");
     try {
-      const blob = await generateAudio("mix", mixBody(carriers, settings));
+      const blob = await generation.generate(
+        "mix",
+        mixBody(carriers, settings),
+        undefined,
+        reportProgress,
+      );
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
-      setSrc(url);
+      setAudioResult({ owner, src: url });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Mix failed");
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -96,12 +111,18 @@ export default function MixerPage() {
     setError(null);
     setBusy("zip");
     try {
-      const blob = await generateAudio("multichannel", mixBody(carriers, settings));
+      const blob = await generation.generate(
+        "multichannel",
+        mixBody(carriers, settings),
+        undefined,
+        reportProgress,
+      );
       downloadBlob(blob, "multichannel.zip");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Multichannel render failed");
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -117,6 +138,7 @@ export default function MixerPage() {
 
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Mixer</h2>
+        <AudioResources key={user.id} owner={user.id} />
         <p className="mt-1 text-sm text-muted">
           Layer any number of binaural and isochronic carriers into one stereo
           mix, or split every carrier into its own channel as a multichannel ZIP.
@@ -304,7 +326,7 @@ export default function MixerPage() {
 
         <div className="mt-8 flex flex-wrap gap-3">
           <button
-            onClick={() => void renderMix()}
+            onClick={() => void renderMix(user.id)}
             disabled={busy !== null}
             className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
           >
@@ -318,6 +340,11 @@ export default function MixerPage() {
             {busy === "zip" ? "Rendering…" : "Render channels (ZIP)"}
           </button>
         </div>
+        {busy && progress && (
+          <p role="status" className="mt-3 text-sm text-muted">
+            {progress}
+          </p>
+        )}
 
         {src && (
           <div className="mt-6">

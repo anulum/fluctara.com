@@ -138,7 +138,8 @@ export function sceneRenderRequest(
 export function renderScene(
   body: SceneBody,
   quality: RenderQuality = DEFAULT_RENDER_QUALITY,
+  intent?: string,
 ): Promise<Blob> {
   const { endpoint, body: requestBody } = sceneRenderRequest(body, quality);
-  return generateAudio(endpoint, requestBody);
+  return generateAudio(endpoint, requestBody, undefined, intent);
 }

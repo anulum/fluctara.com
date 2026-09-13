@@ -7,14 +7,17 @@
 // Fluctara — Sound Presets: save, preview and delete custom single-tone presets.
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { AudioGeneration } from "@/lib/audio-generation";
 import { api, type Preset } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
+import { AudioResources } from "@/components/AudioResources";
 import { AudioPlayer } from "@/components/AudioPlayer";
-import { generateAudio, QUALITY_PRESETS } from "@/lib/generators";
+import { QUALITY_PRESETS } from "@/lib/generators";
 
 const CATEGORIES = [
   "focus",
@@ -31,6 +34,8 @@ const PREVIEW_SECONDS = 30;
 /** Shared implementation for the canonical and legacy compatibility routes. */
 export default function SoundPresetsPage() {
   const { user, hydrated } = useAuth();
+  const generation = useMemo(() => new AudioGeneration(user?.id), [user?.id]);
+  useEffect(() => () => generation.cancel(), [generation]);
   const router = useRouter();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +47,9 @@ export default function SoundPresetsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState<string | null>(null);
-  const [src, setSrc] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [audioResult, setAudioResult] = useState<{ owner: string; src: string } | null>(null);
+  const src = audioResult && audioResult.owner === user?.id ? audioResult.src : null;
   const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -103,11 +110,11 @@ export default function SoundPresetsPage() {
     }
   };
 
-  const preview = async (preset: Preset) => {
+  const preview = async (preset: Preset, owner: string) => {
     setError(null);
     setPreviewing(preset.preset_id);
     try {
-      const blob = await generateAudio("binaural", {
+      const blob = await generation.generate("binaural", {
         carrier_hz: preset.carrier_frequency,
         beat_hz: preset.beat_frequency,
         amplitude: 0.8,
@@ -115,15 +122,16 @@ export default function SoundPresetsPage() {
         duration_s: PREVIEW_SECONDS,
         sample_rate: QUALITY_PRESETS[0].sample_rate,
         bit_depth: QUALITY_PRESETS[0].bit_depth,
-      });
+      }, undefined, (update) => setProgress(renderProgressMessage(update)));
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
-      setSrc(url);
+      setAudioResult({ owner, src: url });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Preview failed");
     } finally {
       setPreviewing(null);
+      setProgress(null);
     }
   };
 
@@ -139,6 +147,12 @@ export default function SoundPresetsPage() {
 
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Sound presets</h2>
+        <AudioResources key={user.id} owner={user.id} />
+        {previewing && progress && (
+          <p role="status" className="mt-2 text-sm text-muted">
+            {progress}
+          </p>
+        )}
         <p className="mt-1 text-sm text-muted">
           Save your own carrier and beat configurations, audition them, and
           remove the ones you no longer use.
@@ -254,7 +268,7 @@ export default function SoundPresetsPage() {
                     {bandForBeat(p.beat_frequency)}
                   </span>
                   <button
-                    onClick={() => void preview(p)}
+                    onClick={() => void preview(p, user.id)}
                     disabled={previewing !== null}
                     aria-label={`Preview ${p.name}`}
                     className="rounded-lg border border-border px-3 py-1 text-xs text-muted hover:text-foreground disabled:opacity-50"

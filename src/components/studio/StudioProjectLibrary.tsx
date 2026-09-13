@@ -12,7 +12,7 @@ import { StudioProjectEditor } from "./StudioProjectEditor";
 import type { StudioSavePhase } from "./useStudioProject";
 
 /** Account-mounted library with explicit project switching and immutable operation retry keys. */
-export function StudioProjectLibrary({ onDirty }: { onDirty: (dirty: boolean) => void }) {
+export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDirty: (dirty: boolean) => void }) {
   const [items,setItems]=useState<StudioProjectRevision[]>([]);
   const [selected,setSelected]=useState<{revision:StudioProjectRevision|null;key:number}|null>(null);
   const [phase,setPhase]=useState<StudioSavePhase>("saved");
@@ -104,6 +104,6 @@ export function StudioProjectLibrary({ onDirty }: { onDirty: (dirty: boolean) =>
     <ul className="mt-4 space-y-2">{items.map(row=><li key={row.project_id}><button type="button" disabled={busy||phase==="saving"} className="text-accent underline" onClick={()=>open(row)}>{row.content.title} · revision {row.revision}</button></li>)}</ul>
     {nextCursor&&<button type="button" disabled={busy} className="mt-3 underline" onClick={loadMore}>Load more projects</button>}
     {!items.length&&<p className="mt-4 text-sm text-muted">No saved projects loaded. Create one or import a project file.</p>}
-    {selected&&<StudioProjectEditor key={selected.key} initial={selected.revision} onSaved={saved} onPhase={setPhase} onReload={open} onExport={exportProject} onDuplicate={duplicate} onDelete={remove} busy={busy}/>}
+    {selected&&<StudioProjectEditor owner={owner} key={selected.key} initial={selected.revision} onSaved={saved} onPhase={setPhase} onReload={open} onExport={exportProject} onDuplicate={duplicate} onDelete={remove} busy={busy}/>}
   </section>;
 }

@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Real native audio browser integration configuration
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests/e2e",
+  testMatch: ["audio-generation.real.spec.ts", "audio-resources.real.spec.ts", "AudioResources.real.spec.ts", "audio-queue.real.spec.ts"],
+  fullyParallel: false, workers: 1, forbidOnly: true, retries: 0,
+  timeout: 60_000, reporter: "list", outputDir: "output/playwright/audio-real-results",
+  use: { ...devices["Desktop Chrome"], channel: "chromium", baseURL: "https://app.fluctara.com",
+    serviceWorkers: "block", acceptDownloads: true, screenshot: "only-on-failure" },
+  webServer: [
+    { command: "../FLUCTARA/.venv/bin/python ../FLUCTARA/tests/e2e/serve_audio_runtime.py --state $PWD/output/audio-real-state.json",
+      url: "http://127.0.0.1:8767/health", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }, timeout: 120_000 },
+    { command: "pnpm build && pnpm serve:export --host 127.0.0.1 --port 3101",
+      url: "http://127.0.0.1:3101/studio", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }, timeout: 180_000 },
+  ],
+});

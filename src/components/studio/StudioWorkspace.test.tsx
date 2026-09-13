@@ -29,7 +29,71 @@ async function generate() {
   return screen.findByRole("heading", { name: /Result:/ });
 }
 
+
+/** Server operation used by the queued-render transport below. */
+const queuedId = "d".repeat(32);
+
+/**
+ * Answer the render POST with 202 Accepted, hold the first status poll open and
+ * complete the operation with the native WAV fixture once the poll is released.
+ * Response bodies follow the backend queue routes exactly.
+ */
+function queuedTransport(transport: ReturnType<typeof studioTransport>, gateAccepted = false) {
+  const control: { releasePoll: () => void; releaseAccepted: () => void; posts: RequestInit[] } = {
+    releasePoll: () => undefined, releaseAccepted: () => undefined, posts: [],
+  };
+  const poll = new Promise<void>(resolve => { control.releasePoll = resolve; });
+  const accepted = new Promise<void>(resolve => { control.releaseAccepted = resolve; });
+  transport.mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/generators")) return new Response(JSON.stringify(studioSchemas()));
+    if (init?.method === "POST") {
+      control.posts.push(init);
+      const response = Response.json({ operation_id: queuedId, status: "reserved", state: "queued", queued_ahead: 1 }, { status: 202 });
+      if (gateAccepted) {
+        const parsed = await response.clone().json();
+        vi.spyOn(response, "json").mockImplementation(async () => { await accepted; return parsed; });
+      }
+      return response;
+    }
+    if (url.includes(`/operations/${queuedId}?wait=25`)) {
+      await poll;
+      return Response.json({ operation_id: queuedId, state: "completed", queued_ahead: null, failure: null });
+    }
+    if (url.endsWith(`/operations/${queuedId}/result`)) {
+      return new Response(await studioAudio().arrayBuffer(), { headers: { "Content-Type": "audio/wav" } });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  return control;
+}
+
 describe("Studio request lifecycle", () => {
+  it("names the queue position of an accepted render with its revision and account", async () => {
+    const control = queuedTransport(transport);
+    render(<StudioWorkspace owner="account-one" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Duration (s)"), { target: { value: "0.1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    expect(await screen.findByText("Queued · 1 render ahead… · Binaural · revision 1")).toBeVisible();
+    expect(new Headers(control.posts[0].headers).get("X-Fluctara-Account-ID")).toBe("account-one");
+    await act(async () => { control.releasePoll(); });
+    await screen.findByRole("heading", { name: /Result: Binaural · revision 1/ });
+  });
+
+  it("keeps the cancellation notice when an accepted render reports progress after Cancel", async () => {
+    render(<StudioWorkspace owner="account-one" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Duration (s)"), { target: { value: "0.1" } });
+    const control = queuedTransport(transport, true);
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(control.posts).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
+    await act(async () => { control.releaseAccepted(); });
+    expect(screen.queryByText(/Queued ·/)).not.toBeInTheDocument();
+    expect(screen.getByText(/server may still finish/)).toBeVisible();
+  });
+
   it.each(["resolve", "reject"])("discards a late schema %s after navigation", async (outcome) => {
     let finish!: () => void;
     transport.mockImplementationOnce(() => new Promise((resolve, reject) => {

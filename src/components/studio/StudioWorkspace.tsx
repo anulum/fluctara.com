@@ -6,15 +6,19 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Account-scoped Studio render lifecycle
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { GENERATORS, QUALITY_PRESETS, defaultParams, generateAudio, type Quality } from "@/lib/generators";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AudioGeneration } from "@/lib/audio-generation";
+import { renderProgressMessage } from "@/lib/audio-render-queue";
+import { GENERATORS, QUALITY_PRESETS, defaultParams, type Quality } from "@/lib/generators";
 import { inspectStudioAudio, loadGeneratorConstraints, prepareStudioRequest,
   type GeneratorConstraints, type RenderedAudio, type StudioRequest } from "@/lib/studio-request";
 import { GeneratorParameters } from "./GeneratorParameters";
 import { RenderResult } from "./RenderResult";
 
 /** Own one account's draft and cancellable render; late responses have no UI or URL effects. */
-export function StudioWorkspace() {
+export function StudioWorkspace({ owner }: { owner?: string } = {}) {
+  const generation = useMemo(() => new AudioGeneration(owner), [owner]);
+  useEffect(() => () => generation.cancel(), [generation]);
   const [generator, setGenerator] = useState(GENERATORS[0]);
   const [values, setValues] = useState(() => defaultParams(GENERATORS[0]));
   const [duration, setDuration] = useState("30");
@@ -55,7 +59,9 @@ export function StudioWorkspace() {
       const request = await prepareStudioRequest(generator, values, duration, quality, constraints, ++revision.current);
       if (attempt.signal.aborted) return;
       setStatus(`Rendering ${request.generator} · revision ${request.revision}…`);
-      const blob = await generateAudio(request.endpoint, request.body, attempt.signal);
+      const blob = await generation.generate(request.endpoint, request.body, attempt.signal, (progress) => {
+        if (!attempt.signal.aborted) setStatus(`${renderProgressMessage(progress)} · ${request.generator} · revision ${request.revision}`);
+      });
       if (attempt.signal.aborted) return;
       const audio = await inspectStudioAudio(blob, request);
       if (attempt.signal.aborted) return;

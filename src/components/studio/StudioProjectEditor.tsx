@@ -29,7 +29,8 @@ function validateCoordinates(content: StudioProjectContent): string | null {
 }
 
 /** Edit a mounted project without resetting newer drafts when an older save finishes. */
-export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDuplicate, onDelete, onReload, busy }: {
+export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDuplicate, onDelete, onReload, busy, owner }: {
+  owner?:string;
   initial:StudioProjectRevision|null;
   onSaved:(revision:StudioProjectRevision)=>void;
   onPhase:(phase:StudioSavePhase)=>void;
@@ -113,6 +114,6 @@ export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDup
       </>}
     </div>
     <StudioSourceReferences references={state.draft.source_refs}/>
-    <StudioRevisionAudio revision={state.committed} disabled={!ready||state.draft.source_refs.length>0}/>
+    <StudioRevisionAudio owner={owner} revision={state.committed} disabled={!ready||state.draft.source_refs.length>0}/>
   </section>;
 }

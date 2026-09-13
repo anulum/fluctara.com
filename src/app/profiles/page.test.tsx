@@ -157,8 +157,32 @@ describe("SoundPresetsPage", () => {
     expect(genMock.generateAudio).toHaveBeenCalledWith(
       "binaural",
       expect.objectContaining({ carrier_hz: 440, beat_hz: 14, duration_s: 30 }),
+      expect.any(AbortSignal),
+      expect.any(String),
+      "1",
+      expect.any(Function),
     );
     expect(await screen.findByTestId("player")).toHaveTextContent("blob:preview");
+  });
+
+  it("shows that an accepted preview is rendering on the server until its audio arrives", async () => {
+    const user = userEvent.setup();
+    let finish: (blob: Blob) => void = () => undefined;
+    genMock.generateAudio.mockImplementation(
+      (_endpoint, _body, _signal, _intent, _owner, onProgress: (update: unknown) => void) => {
+        onProgress({ operation: "b".repeat(32), state: "running", queuedAhead: null });
+        return new Promise<Blob>((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    render(<SoundPresetsPage />);
+    await screen.findByText("Focus");
+    await user.click(screen.getByRole("button", { name: "Preview Focus" }));
+    expect(await screen.findByText(/^Rendering on the server…/)).toHaveAttribute("role", "status");
+    finish(new Blob(["wav"]));
+    expect(await screen.findByTestId("player")).toHaveTextContent("blob:preview");
+    expect(screen.queryByText(/Rendering on the server/)).not.toBeInTheDocument();
   });
 
   it("revokes the previous preview and cleans up on unmount", async () => {

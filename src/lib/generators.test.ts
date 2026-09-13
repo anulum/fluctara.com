@@ -12,6 +12,7 @@ function mockFetch(status: number) {
   const fn = vi.fn().mockResolvedValue({
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(),
     blob: async () => new Blob(["wav"]),
   });
   global.fetch = fn as unknown as typeof fetch;
