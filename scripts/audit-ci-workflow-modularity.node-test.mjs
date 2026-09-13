@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Calibration of the CI workflow modularity audit
+//
+// Each case copies the repository's real workflows and inventory into a temporary
+// root, breaks exactly one contract and requires the audit to name it. The unmodified
+// copy must pass, so a clean run of the real repository is evidence rather than silence.
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { auditWorkflows, loadInventory, main } from "./audit-ci-workflow-modularity.mjs";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Copy the real workflows and inventory into a temporary repository root. */
+function candidate() {
+  const root = mkdtempSync(join(tmpdir(), "fluctara-ci-modularity-"));
+  mkdirSync(join(root, "config"));
+  cpSync(join(projectRoot, ".github/workflows"), join(root, ".github/workflows"), { recursive: true });
+  cpSync(join(projectRoot, "config/ci-workflow-inventory.json"), join(root, "config/ci-workflow-inventory.json"));
+  return root;
+}
+
+/** Replace text in one copied file, requiring exactly one match. */
+function edit(root, path, before, after) {
+  const file = join(root, path);
+  const text = readFileSync(file, "utf8");
+  assert.equal(text.split(before).length - 1, 1, `${path} must contain the edited text exactly once`);
+  writeFileSync(file, text.replace(before, after));
+}
+
+/** Rewrite the copied inventory through a mutation callback. */
+function inventoryEdit(root, mutate) {
+  const file = join(root, "config/ci-workflow-inventory.json");
+  const inventory = JSON.parse(readFileSync(file, "utf8"));
+  mutate(inventory);
+  writeFileSync(file, JSON.stringify(inventory));
+}
+
+/** Run the audit on a broken copy and require one expected message among its errors. */
+function expectViolation(breakCopy, expected) {
+  const root = candidate();
+  try {
+    breakCopy(root);
+    const errors = auditWorkflows(root);
+    assert.ok(errors.some((error) => expected.test(error)), `expected ${expected} in ${JSON.stringify(errors)}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const CI = ".github/workflows/ci.yml";
+const STATIC = ".github/workflows/ci-static-analysis.yml";
+const PRODUCT = ".github/workflows/ci-product-validation.yml";
+
+test("the repository and an unmodified copy satisfy the contract", (context) => {
+  assert.deepEqual(auditWorkflows(), []);
+  const printed = context.mock.method(console, "log", () => undefined);
+  assert.equal(main(), 0);
+  assert.match(String(printed.mock.calls[0].arguments[0]), /CI workflow modularity passed/);
+  printed.mock.restore();
+  const root = candidate();
+  try {
+    assert.deepEqual(auditWorkflows(root), []);
+    const lines = [];
+    assert.equal(main(root, (line) => lines.push(line)), 0);
+    assert.match(lines[0], /5 reusable categories, 5 exclusively owned jobs, stable required gate "build"/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the former single-job workflow is rejected", () => {
+  const root = mkdtempSync(join(tmpdir(), "fluctara-ci-monolith-"));
+  try {
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    mkdirSync(join(root, "config"));
+    cpSync(join(projectRoot, "config/ci-workflow-inventory.json"), join(root, "config/ci-workflow-inventory.json"));
+    const monolith = execFileSync("git", ["show", "c2806e7:.github/workflows/ci.yml"], { cwd: projectRoot, encoding: "utf8" });
+    writeFileSync(join(root, CI), monolith);
+    assert.deepEqual(auditWorkflows(root), ["physical workflows do not match the versioned inventory"]);
+    const lines = [];
+    assert.equal(main(root, (line) => lines.push(line)), 1);
+    assert.deepEqual(lines, ["physical workflows do not match the versioned inventory"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("inventory schema, limits, identifiers and taxonomy are enforced", () => {
+  expectViolation((root) => inventoryEdit(root, (value) => { value.schema_version = 2; }), /schema is unsupported/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.limits.max_reusable_workflows = 4; }), /reusable workflow count exceeds/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.categories[1].id = "security"; }), /identifiers must be unique/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.categories[0].taxonomy_category = 12; }), /invalid taxonomy category/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.categories[0].taxonomy_category = 0; }), /invalid taxonomy category/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.categories[0].taxonomy_category = 2.5; }), /invalid taxonomy category/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.job_order.pop(); }), /job inventory is incomplete or duplicated/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.job_order.push("unit-coverage"); }), /job inventory is incomplete or duplicated/);
+});
+
+test("workflow files must match the inventory exactly", () => {
+  expectViolation((root) => writeFileSync(join(root, ".github/workflows/deploy.yml"), "name: Deploy\n"), /physical workflows do not match/);
+  expectViolation((root) => rmSync(join(root, STATIC)), /physical workflows do not match/);
+});
+
+test("the coordinator stays a caller with limits, triggers and read-only permission", () => {
+  expectViolation((root) => inventoryEdit(root, (value) => { value.limits.coordinator_max_lines = 10; }), /coordinator line limit/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.limits.coordinator_max_bytes = 100; }), /coordinator byte limit/);
+  expectViolation((root) => edit(root, CI, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n"), /coordinator must keep read-only/);
+  expectViolation((root) => edit(root, CI, "name: CI\n", "name: CI\nenv:\n  MODE: ci\n"), /policy outside its allowed surface/);
+  expectViolation((root) => edit(root, CI, "  pull_request:\n    branches: [main]\n", ""), /coordinator triggers differ/);
+  expectViolation((root) => edit(root, CI, "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\n", ""), /coordinator triggers differ/);
+  expectViolation((root) => edit(root, CI, "  security:\n    uses: ./.github/workflows/ci-security.yml\n", "  audit:\n    uses: ./.github/workflows/ci-security.yml\n"), /coordinator jobs differ/);
+  expectViolation((root) => edit(root, CI, "  security:\n    uses: ./.github/workflows/ci-security.yml\n", ""), /missing the call for security/);
+  expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    uses: ./.github/workflows/ci-security.yml\n    runs-on: ubuntu-latest\n"), /call security contains executable steps/);
+  expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    uses: ./.github/workflows/ci-unit-quality.yml\n"), /call security targets another workflow/);
+  expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    needs: static-analysis\n    uses: ./.github/workflows/ci-security.yml\n"), /call security has incorrect dependencies/);
+  expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    uses: ./actions/local-security\n"), /invalid local reference/);
+});
+
+test("the coordinator without jobs is rejected", () => {
+  expectViolation((root) => {
+    const text = readFileSync(join(root, CI), "utf8");
+    writeFileSync(join(root, CI), text.slice(0, text.indexOf("jobs:")));
+  }, /coordinator is missing the required gate/);
+});
+
+test("reusable workflows expose only their call surface and own their jobs", () => {
+  expectViolation((root) => inventoryEdit(root, (value) => { value.limits.reusable_max_lines = 10; }), /line limit exceeded/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.limits.reusable_max_bytes = 100; }), /byte limit exceeded/);
+  expectViolation((root) => edit(root, STATIC, "on:\n  workflow_call:\n", "on:\n  workflow_call:\n  push:\n"), /expose only workflow_call/);
+  expectViolation((root) => edit(root, STATIC, "on:\n  workflow_call:\n\n", ""), /expose only workflow_call/);
+  expectViolation((root) => edit(root, STATIC, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n"), /must keep read-only contents permission/);
+  expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  lint:\n    name: lint\n"), /job order or ownership differs/);
+  expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  unit-coverage:\n    name: unit-coverage\n"), /owned by more than one workflow/);
+  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-latest\n", "    needs: unit-coverage\n    runs-on: ubuntu-latest\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-latest\n", "    needs: [unit-coverage]\n    runs-on: ubuntu-latest\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => {
+    const text = readFileSync(join(root, STATIC), "utf8");
+    writeFileSync(join(root, STATIC), text.slice(0, text.indexOf("jobs:")));
+  }, /job order or ownership differs/);
+  expectViolation((root) => edit(root, STATIC, "uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e", "uses: actions/setup-node@v4"), /unpinned action actions\/setup-node@v4/);
+});
+
+test("a reusable job without steps is still audited for ownership", () => {
+  const root = candidate();
+  try {
+    edit(root, STATIC, "    runs-on: ubuntu-latest\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
+    const errors = auditWorkflows(root);
+    assert.ok(!errors.some((error) => /unpinned|invalid local/.test(error)), JSON.stringify(errors));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the required gate aggregates every category and fails closed under a stable name", () => {
+  expectViolation((root) => edit(root, CI, "      - product-validation\n    runs-on", "    runs-on"), /does not aggregate every category/);
+  expectViolation((root) => edit(root, CI, "    if: always()\n", ""), /must run with if: always\(\)/);
+  expectViolation((root) => edit(root, CI, "    name: build\n", "    name: required\n"), /check name changed/);
+  expectViolation((root) => edit(root, CI, 'value["result"] != "success"', 'value["result"] == "failure"'), /does not fail closed/);
+  expectViolation((root) => edit(root, CI, "Object.keys(needs).length === 5", "Object.keys(needs).length >= 1"), /does not fail closed/);
+  expectViolation((root) => edit(root, CI, "        env:\n          NEEDS: ${{ toJSON(needs) }}\n", ""), /does not fail closed/);
+  expectViolation((root) => {
+    const text = readFileSync(join(root, CI), "utf8");
+    writeFileSync(join(root, CI), text.slice(0, text.indexOf("    steps:\n", text.indexOf("required-gate:"))));
+  }, /does not fail closed/);
+});
+
+test("a gate that also checks out code still has its fail-closed step recognised", () => {
+  const root = candidate();
+  try {
+    edit(root, CI, "    steps:\n      - name: Require every CI category to succeed\n",
+      "    steps:\n      - name: Checkout\n        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0\n      - name: Require every CI category to succeed\n");
+    assert.deepEqual(auditWorkflows(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the inventory loader reads the committed inventory", () => {
+  const inventory = loadInventory();
+  assert.equal(inventory.required_gate_check_name, "build");
+  assert.deepEqual(inventory.categories.map((category) => category.id), [
+    "security", "static-analysis", "documentation", "unit-quality", "product-validation",
+  ]);
+});

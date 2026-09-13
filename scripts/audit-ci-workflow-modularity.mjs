@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — CI workflow modularity audit
+
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PINNED_ACTION = /^[^@\s]+@[0-9a-f]{40}$/;
+const COORDINATOR_KEYS = new Set(["name", "on", "permissions", "concurrency", "jobs"]);
+const CALLER_KEYS = new Set(["uses", "needs", "with", "secrets", "if", "permissions"]);
+
+/**
+ * Read the versioned workflow ownership inventory.
+ *
+ * @param root Repository root containing `config/ci-workflow-inventory.json`.
+ * @returns The parsed inventory object.
+ */
+export function loadInventory(root = projectRoot) {
+  return JSON.parse(readFileSync(join(root, "config/ci-workflow-inventory.json"), "utf8"));
+}
+
+/** Parse one workflow file, keeping `on` as a mapping key rather than a boolean. */
+function readWorkflow(root, path) {
+  const text = readFileSync(join(root, path), "utf8");
+  return { text, workflow: parse(text, { version: "1.2" }) };
+}
+
+/** Normalise a scalar or list `needs` value. */
+function needsOf(job) {
+  if (job.needs === undefined) return [];
+  return typeof job.needs === "string" ? [job.needs] : job.needs;
+}
+
+/** Report every action reference that is neither local nor pinned to a full commit SHA. */
+function checkPins(path, workflow, errors) {
+  for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+    const references = [job.uses, ...(job.steps ?? []).map((step) => step.uses)].filter((value) => typeof value === "string");
+    for (const reference of references) {
+      if (reference.startsWith("./")) {
+        if (!reference.startsWith("./.github/workflows/")) errors.push(`${path}: job ${jobId} has invalid local reference ${reference}`);
+      } else if (!PINNED_ACTION.test(reference)) {
+        errors.push(`${path}: job ${jobId} has unpinned action ${reference}`);
+      }
+    }
+  }
+}
+
+/**
+ * Check the distributed CI workflows against the versioned inventory.
+ *
+ * Proves that the coordinator only calls reusable workflows and holds one required
+ * gate that fails closed over every category; that every executable job is owned by
+ * exactly one reusable workflow with no cross-category dependency; that reusable
+ * workflows expose only `workflow_call` with read-only permission; that actions are
+ * pinned to full commit SHAs; and that file sizes stay within the recorded limits.
+ *
+ * @param root Repository root to audit.
+ * @param inventory Ownership inventory; read from the repository when omitted.
+ * @returns Deterministic violation messages; empty when the contract holds.
+ */
+export function auditWorkflows(root = projectRoot, inventory = loadInventory(root)) {
+  const errors = [];
+  if (inventory.schema !== "fluctara-app.ci-workflow-inventory.v1" || inventory.schema_version !== 1) {
+    errors.push("CI workflow inventory schema is unsupported");
+    return errors;
+  }
+  const { limits, categories } = inventory;
+  if (categories.length > limits.max_reusable_workflows) errors.push("reusable workflow count exceeds the inventory limit");
+  const categoryIds = categories.map((category) => category.id);
+  if (new Set(categoryIds).size !== categoryIds.length) errors.push("category identifiers must be unique");
+  for (const category of categories) {
+    if (!Number.isInteger(category.taxonomy_category) || category.taxonomy_category < 1 || category.taxonomy_category > 11) {
+      errors.push(`category ${category.id} has an invalid taxonomy category`);
+    }
+  }
+
+  const expectedFiles = new Set([inventory.coordinator, ...categories.map((category) => category.workflow)]);
+  const physicalFiles = new Set(
+    readdirSync(join(root, ".github/workflows")).filter((name) => /\.ya?ml$/.test(name)).map((name) => `.github/workflows/${name}`),
+  );
+  if (expectedFiles.size !== physicalFiles.size || [...expectedFiles].some((path) => !physicalFiles.has(path))) {
+    errors.push("physical workflows do not match the versioned inventory");
+    return errors;
+  }
+
+  const coordinatorFile = readWorkflow(root, inventory.coordinator);
+  const coordinator = coordinatorFile.workflow;
+  if (coordinatorFile.text.split("\n").length > limits.coordinator_max_lines) errors.push("coordinator line limit exceeded");
+  if (Buffer.byteLength(coordinatorFile.text) > limits.coordinator_max_bytes) errors.push("coordinator byte limit exceeded");
+  if (Object.keys(coordinator).some((key) => !COORDINATOR_KEYS.has(key))) errors.push("coordinator contains policy outside its allowed surface");
+  if (JSON.stringify(coordinator.permissions) !== JSON.stringify({ contents: "read" })) errors.push("coordinator must keep read-only contents permission");
+  if (JSON.stringify(Object.keys(coordinator.on ?? {})) !== JSON.stringify(inventory.coordinator_triggers)) {
+    errors.push("coordinator triggers differ from the inventory");
+  }
+  const coordinatorJobs = coordinator.jobs ?? {};
+  const expectedCoordinatorJobs = [...categoryIds, inventory.required_gate].sort();
+  if (JSON.stringify(Object.keys(coordinatorJobs).sort()) !== JSON.stringify(expectedCoordinatorJobs)) {
+    errors.push("coordinator jobs differ from the category calls plus the required gate");
+  }
+  checkPins(inventory.coordinator, coordinator, errors);
+
+  const owners = new Map();
+  for (const category of categories) {
+    const { text, workflow } = readWorkflow(root, category.workflow);
+    if (text.split("\n").length > limits.reusable_max_lines) errors.push(`${category.workflow}: line limit exceeded`);
+    if (Buffer.byteLength(text) > limits.reusable_max_bytes) errors.push(`${category.workflow}: byte limit exceeded`);
+    if (JSON.stringify(Object.keys(workflow.on ?? {})) !== JSON.stringify(["workflow_call"])) {
+      errors.push(`${category.workflow}: reusable workflow must expose only workflow_call`);
+    }
+    if (JSON.stringify(workflow.permissions) !== JSON.stringify({ contents: "read" })) {
+      errors.push(`${category.workflow}: reusable workflow must keep read-only contents permission`);
+    }
+    const jobs = workflow.jobs ?? {};
+    if (JSON.stringify(Object.keys(jobs)) !== JSON.stringify(category.jobs)) {
+      errors.push(`${category.workflow}: job order or ownership differs from the inventory`);
+    }
+    for (const [jobId, job] of Object.entries(jobs)) {
+      if (owners.has(jobId)) errors.push(`job ${jobId} is owned by more than one workflow`);
+      owners.set(jobId, category.id);
+      const external = needsOf(job).filter((name) => !category.jobs.includes(name));
+      if (external.length) errors.push(`${category.workflow}: job ${jobId} depends across categories on ${external.join(", ")}`);
+    }
+    const caller = coordinatorJobs[category.id];
+    if (!caller) {
+      errors.push(`coordinator is missing the call for ${category.id}`);
+    } else {
+      if (Object.keys(caller).some((key) => !CALLER_KEYS.has(key))) errors.push(`coordinator call ${category.id} contains executable steps`);
+      if (caller.uses !== `./${category.workflow}`) errors.push(`coordinator call ${category.id} targets another workflow`);
+      if (JSON.stringify(needsOf(caller)) !== JSON.stringify(category.caller_needs)) errors.push(`coordinator call ${category.id} has incorrect dependencies`);
+    }
+    checkPins(category.workflow, workflow, errors);
+  }
+  const declared = categories.flatMap((category) => category.jobs);
+  if (JSON.stringify([...declared].sort()) !== JSON.stringify([...inventory.job_order].sort()) || declared.length !== inventory.job_order.length) {
+    errors.push("distributed job inventory is incomplete or duplicated");
+  }
+
+  const gate = coordinatorJobs[inventory.required_gate];
+  if (!gate) {
+    errors.push("coordinator is missing the required gate");
+  } else {
+    if (JSON.stringify(needsOf(gate)) !== JSON.stringify(categoryIds)) errors.push("required gate does not aggregate every category exactly once");
+    if (gate.if !== "always()") errors.push("required gate must run with if: always()");
+    if (gate.name !== inventory.required_gate_check_name) errors.push("required gate check name changed");
+    const script = (gate.steps ?? []).map((step) => `${step.run ?? ""} ${JSON.stringify(step.env ?? {})}`).join("\n");
+    if (!script.includes("toJSON(needs)") || !script.includes('value["result"] != "success"') || !script.includes(`=== ${categoryIds.length}`)) {
+      errors.push("required gate does not fail closed over every category result");
+    }
+  }
+  return errors;
+}
+
+/**
+ * Run the audit and report the result.
+ *
+ * @param root Repository root to audit.
+ * @param write Receives each output line.
+ * @returns Process exit status: 0 when the contract holds, otherwise 1.
+ */
+export function main(root = projectRoot, write = (line) => console.log(line)) {
+  const errors = auditWorkflows(root);
+  for (const error of errors) write(error);
+  if (errors.length) return 1;
+  const inventory = loadInventory(root);
+  write(`CI workflow modularity passed: ${inventory.categories.length} reusable categories, ${inventory.job_order.length} exclusively owned jobs, stable required gate "${inventory.required_gate_check_name}"`);
+  return 0;
+}
+
+/* node:coverage disable */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main();
+}
+/* node:coverage enable */

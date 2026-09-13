@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — CI native documentation
+name: CI documentation
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native-documentation:
+    name: native-documentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: "24"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check changed TypeScript public contracts
+        env:
+          NATIVE_DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: pnpm docs:check
+
+      - name: Prove undocumented fixture fails
+        run: pnpm docs:check --self-test
+
+      - name: Enforce native documentation ceilings
+        run: pnpm docs:audit
+
+      - name: Calibrate native documentation ratchet
+        run: pnpm docs:audit:test

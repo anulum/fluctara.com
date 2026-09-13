@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Continuous Integration Coordinator
 name: CI
 
 on:
@@ -10,60 +17,39 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  security:
+    uses: ./.github/workflows/ci-security.yml
+
+  static-analysis:
+    uses: ./.github/workflows/ci-static-analysis.yml
+
+  documentation:
+    uses: ./.github/workflows/ci-documentation.yml
+
+  unit-quality:
+    uses: ./.github/workflows/ci-unit-quality.yml
+
+  product-validation:
+    uses: ./.github/workflows/ci-product-validation.yml
+
+  required-gate:
     name: build
+    needs:
+      - security
+      - static-analysis
+      - documentation
+      - unit-quality
+      - product-validation
     runs-on: ubuntu-latest
+    if: always()
     steps:
-      - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
-        with:
-          node-version: "24"
-
-      - name: Enable Corepack
-        run: corepack enable
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Audit production dependencies
-        run: pnpm audit --prod --audit-level moderate
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Check changed TypeScript public contracts
+      - name: Require every CI category to succeed
         env:
-          NATIVE_DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: pnpm docs:check
-
-      - name: Prove undocumented fixture fails
-        run: pnpm docs:check --self-test
-
-      - name: Test and measure branch coverage
-        run: pnpm test:cov
-
-      - name: Build
-        run: pnpm build
-
-      - name: Enforce native documentation ceilings
-        run: pnpm docs:audit
-
-      - name: Calibrate native documentation ratchet
-        run: pnpm docs:audit:test
-
-      - name: Enforce web baseline
-        run: pnpm web:gate
-
-      - name: Prove web baseline fails closed
-        run: pnpm web:gate:self-test
-
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Browser and visual regression
-        run: pnpm test:e2e
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e '
+            const needs = JSON.parse(process.env.NEEDS);
+            const failed = Object.entries(needs).filter(([, value]) => value["result"] != "success");
+            for (const [name, value] of failed) console.error(`${name}: ${value["result"]}`);
+            process.exit(failed.length === 0 && Object.keys(needs).length === 5 ? 0 : 1);
+          '
