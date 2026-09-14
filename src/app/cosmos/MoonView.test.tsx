@@ -6,11 +6,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the COSMIC Moon view.
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LunationCalendar } from "@/lib/cosmic-sky-api";
-import { SNAPSHOT } from "./sky-fixtures";
+import { SNAPSHOT, deferred } from "./sky-fixtures";
 
 const skyApi = vi.hoisted(() => ({ sky: vi.fn(), lunations: vi.fn() }));
 vi.mock("@/lib/cosmic-sky-api", () => ({ cosmicSkyApi: skyApi }));
@@ -69,6 +69,31 @@ describe("MoonView", () => {
     render(<MoonView onLearn={learn} />);
     await user.click(await screen.findByRole("button", { name: "Learn about this phase" }));
     expect(learn).toHaveBeenCalledWith("lunar_phase:waxing_crescent");
+  });
+
+  it("shows the window chosen last even when an earlier answer is slower", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<MoonView />);
+    await screen.findByRole("heading", { name: "April 2026" });
+    const slow = deferred<LunationCalendar>();
+    const failing = deferred<LunationCalendar>();
+    skyApi.lunations
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ ...CALENDAR, lunations: [] })
+      .mockReturnValueOnce(failing.promise)
+      .mockResolvedValueOnce({ ...CALENDAR, lunations: [] });
+    await user.selectOptions(screen.getByLabelText("Look ahead"), "30");
+    await waitFor(() => expect(skyApi.lunations).toHaveBeenLastCalledWith(expect.any(String), 30));
+    await user.selectOptions(screen.getByLabelText("Look ahead"), "180");
+    expect(await screen.findByText("No principal phase in this window.")).toBeInTheDocument();
+    await act(async () => slow.resolve(CALENDAR));
+    expect(screen.getByText("No principal phase in this window.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Look ahead"), "30");
+    await waitFor(() => expect(skyApi.lunations).toHaveBeenLastCalledWith(expect.any(String), 30));
+    await user.selectOptions(screen.getByLabelText("Look ahead"), "90");
+    await waitFor(() => expect(skyApi.lunations).toHaveBeenLastCalledWith(expect.any(String), 90));
+    await act(async () => failing.reject(new Error("late failure")));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says when a window holds no principal phase", async () => {

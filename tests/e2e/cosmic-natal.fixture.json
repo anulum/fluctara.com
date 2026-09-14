@@ -383,8 +383,9 @@
     "latitude": 48.1486,
     "longitude": 17.1077,
     "house_system": "placidus",
+    "requested_house_system": "placidus",
     "ascendant": 192.96162833546725,
-    "midheaven": 106.286407153457,
+    "midheaven": 106.28640715345699,
     "houses": [
       {
         "number": 1,
@@ -433,7 +434,7 @@
       },
       {
         "number": 10,
-        "cusp": 106.286407153457,
+        "cusp": 106.28640715345699,
         "sign": "cancer"
       },
       {

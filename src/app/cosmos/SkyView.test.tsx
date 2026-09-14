@@ -10,12 +10,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkyQuery } from "@/lib/cosmic-sky-api";
-import { SNAPSHOT } from "./sky-fixtures";
+import { SNAPSHOT, deferred } from "./sky-fixtures";
 
 const skyApi = vi.hoisted(() => ({ sky: vi.fn() }));
 vi.mock("@/lib/cosmic-sky-api", () => ({ cosmicSkyApi: skyApi }));
 
-import { SkyView, availableTimeZones, browserTimeZone } from "./SkyView";
+import { SkyView, availableTimeZones, browserTimeZone, utcMinute } from "./SkyView";
 
 const NOW = Date.UTC(2026, 2, 21, 12, 0);
 
@@ -97,6 +97,50 @@ describe("SkyView", () => {
     await user.click(screen.getByRole("button", { name: "Now" }));
     await waitFor(() => expect(lastQuery().at).toBe("2026-03-21T12:00:00+00:00"));
     expect(screen.getByRole("button", { name: "Now" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps only the newest answer and says which moment is shown", async () => {
+    const user = await renderInUtc();
+    expect(await screen.findByText("Current: 2026-03-21 12:00 UTC")).toBeInTheDocument();
+    const slow = deferred<typeof SNAPSHOT>();
+    const fast = deferred<typeof SNAPSHOT>();
+    skyApi.sky.mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise);
+    await user.click(screen.getByRole("button", { name: "−1 hour" }));
+    await waitFor(() => expect(lastQuery().at).toBe("2026-03-21T11:00:00+00:00"));
+    expect(screen.getByText("Calculating 2026-03-21 11:00 UTC…")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "−1 hour" }));
+    await waitFor(() => expect(lastQuery().at).toBe("2026-03-21T10:00:00+00:00"));
+    await act(async () => fast.resolve({ ...SNAPSHOT, moment: "2026-03-21T10:00:00Z" }));
+    expect(screen.getByRole("img", { name: /^Sky at 2026-03-21 10:00 UTC/ })).toBeInTheDocument();
+    await act(async () => slow.resolve({ ...SNAPSHOT, moment: "2026-03-21T11:00:00Z" }));
+    expect(screen.getByRole("img", { name: /^Sky at 2026-03-21 10:00 UTC/ })).toBeInTheDocument();
+    expect(screen.getByText("Current: 2026-03-21 10:00 UTC")).toBeInTheDocument();
+
+    const older = deferred<typeof SNAPSHOT>();
+    skyApi.sky.mockReturnValueOnce(older.promise).mockRejectedValueOnce(new Error("backend down"));
+    await user.click(screen.getByRole("button", { name: "−1 hour" }));
+    await waitFor(() => expect(lastQuery().at).toBe("2026-03-21T09:00:00+00:00"));
+    await user.click(screen.getByRole("button", { name: "−1 hour" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("backend down");
+    expect(
+      screen.getByText("Showing 2026-03-21 10:00 UTC: the latest request failed."),
+    ).toBeInTheDocument();
+    await act(async () => older.reject(new Error("late")));
+    expect(screen.getByRole("alert")).toHaveTextContent("backend down");
+    expect(utcMinute("2026-03-21T10:00:59Z")).toBe("2026-03-21 10:00 UTC");
+  });
+
+  it("keeps calculating the last valid moment while the entered one is invalid", async () => {
+    const user = await renderInUtc();
+    await screen.findByText("Current: 2026-03-21 12:00 UTC");
+    const pending = deferred<typeof SNAPSHOT>();
+    skyApi.sky.mockReturnValueOnce(pending.promise);
+    await user.click(screen.getByRole("button", { name: "+1 hour" }));
+    await waitFor(() => expect(lastQuery().at).toBe("2026-03-21T13:00:00+00:00"));
+    fireEvent.change(screen.getByLabelText("Date and time"), { target: { value: "" } });
+    expect(await screen.findByText("Calculating the sky…")).toBeInTheDocument();
+    await act(async () => pending.resolve({ ...SNAPSHOT, moment: "2026-03-21T13:00:00Z" }));
+    expect(screen.getByText("Showing 2026-03-21 13:00 UTC: the latest request failed.")).toBeInTheDocument();
   });
 
   it("follows the clock while live", async () => {

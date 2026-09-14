@@ -26,6 +26,7 @@ export const PLACE: ChartPlace = {
   latitude: 48.15,
   longitude: 17.11,
   house_system: "equal",
+  requested_house_system: "equal",
   ascendant: 100,
   midheaven: 10,
   houses: Array.from({ length: 12 }, (_, index) => ({
@@ -45,6 +46,17 @@ export const PLACE: ChartPlace = {
     },
   ],
 };
+
+/** A promise with its resolve and reject exposed, for answers that arrive out of order. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
 
 /** A small but complete snapshot: three bodies, two aspects, a waxing Moon. */
 export const SNAPSHOT: SkySnapshot = {

@@ -7,7 +7,7 @@
 // Fluctara — Moon: the current phase and a calendar of exact new, quarter and full moons.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cosmicSkyApi,
   type LunationCalendar,
@@ -50,8 +50,11 @@ export function MoonView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
   const [now, setNow] = useState<SkySnapshot | null>(null);
   const [calendar, setCalendar] = useState<LunationCalendar | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const latestRequest = useRef(0);
 
   const load = useCallback(async () => {
+    // Changing the window twice quickly must not let the first, slower answer win.
+    const request = ++latestRequest.current;
     setError(null);
     const start = isoWithOffset(Date.now(), 0);
     try {
@@ -59,10 +62,13 @@ export function MoonView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
         cosmicSkyApi.sky({ at: start, includeMinor: false }),
         cosmicSkyApi.lunations(start, days),
       ]);
+      if (request !== latestRequest.current) return;
       setNow(sky);
       setCalendar(lunations);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load the Moon");
+      if (request === latestRequest.current) {
+        setError(reason instanceof Error ? reason.message : "Could not load the Moon");
+      }
     }
   }, [days]);
 

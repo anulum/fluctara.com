@@ -6,11 +6,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the COSMIC natal chart and transits view.
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkySnapshot, TransitsResult } from "@/lib/cosmic-sky-api";
-import { PLACE, SNAPSHOT } from "./sky-fixtures";
+import { PLACE, SNAPSHOT, deferred } from "./sky-fixtures";
 
 const skyApi = vi.hoisted(() => ({ natal: vi.fn(), transits: vi.fn() }));
 vi.mock("@/lib/cosmic-sky-api", () => ({ cosmicSkyApi: skyApi }));
@@ -145,6 +145,32 @@ describe("NatalView", () => {
     expect(items[2]).toHaveTextContent("separating");
     expect(screen.getByText("novile")).toHaveClass("text-muted");
     expect(screen.getByText("JPL ephemeris de421.bsp · arcsecond positions")).toBeInTheDocument();
+  });
+
+  it("keeps the newest transit answer and notes polar houses", async () => {
+    skyApi.natal.mockResolvedValueOnce({
+      ...NATAL,
+      place: { ...PLACE, house_system: "porphyry", requested_house_system: "placidus" },
+    });
+    const user = await fillBirth();
+    await user.click(screen.getByRole("button", { name: "Cast chart" }));
+    expect(await screen.findByRole("note")).toHaveTextContent("Porphyry houses are shown instead");
+    const slow = deferred<TransitsResult>();
+    const failing = deferred<TransitsResult>();
+    skyApi.transits
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ ...TRANSITS, transits: [] })
+      .mockReturnValueOnce(failing.promise)
+      .mockResolvedValueOnce({ ...TRANSITS, transits: [] });
+    await user.click(screen.getByRole("button", { name: "Calculate transits" }));
+    await user.click(screen.getByRole("button", { name: "Calculate transits" }));
+    expect(await screen.findByText("No transit within orb at that moment.")).toBeInTheDocument();
+    await act(async () => slow.resolve(TRANSITS));
+    expect(screen.getByText("No transit within orb at that moment.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Calculate transits" }));
+    await user.click(screen.getByRole("button", { name: "Calculate transits" }));
+    await act(async () => failing.reject(new Error("late failure")));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("reports an empty transit result and transit failures", async () => {

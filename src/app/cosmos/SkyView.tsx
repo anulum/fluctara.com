@@ -7,7 +7,7 @@
 // Fluctara — "Sky now": live chart wheel, positions, aspects, moon and ephemeris provenance.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cosmicSkyApi,
   type ChartBody,
@@ -20,6 +20,7 @@ import {
   BodyTable,
   EphemerisBadge,
   FixedStarList,
+  HouseSystemNote,
   MoonCard,
 } from "./SkyDetails";
 import { LearnLinks } from "./LearnLinks";
@@ -44,6 +45,11 @@ export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
+/** A moment as `YYYY-MM-DD HH:MM UTC`. */
+export function utcMinute(iso: string): string {
+  return `${new Date(iso).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
 /** Controls and panels for the sky at a chosen moment and, optionally, a place. */
 export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
   const [timeZone, setTimeZone] = useState(browserTimeZone);
@@ -59,6 +65,7 @@ export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [geoStatus, setGeoStatus] = useState("");
+  const latestRequest = useRef(0);
 
   const moment = zonedMoment(local, timeZone);
   const momentIso = moment?.iso ?? null;
@@ -81,20 +88,23 @@ export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
       setError("Latitude must be between −90 and 90, longitude between −180 and 180");
       return;
     }
+    // Only the newest request may update the view: an older answer that arrives late is dropped.
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
-      setSnapshot(
-        await cosmicSkyApi.sky({
-          at: momentIso,
-          ...(usePlace ? { latitude: lat, longitude: lon, houseSystem } : {}),
-          includeMinor,
-        }),
-      );
+      const answer = await cosmicSkyApi.sky({
+        at: momentIso,
+        ...(usePlace ? { latitude: lat, longitude: lon, houseSystem } : {}),
+        includeMinor,
+      });
+      if (request === latestRequest.current) setSnapshot(answer);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load the sky");
+      if (request === latestRequest.current) {
+        setError(reason instanceof Error ? reason.message : "Could not load the sky");
+      }
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [momentIso, usePlace, placeValid, lat, lon, houseSystem, includeMinor]);
 
@@ -310,13 +320,21 @@ export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)]">
           <div className={`min-w-0 space-y-3 ${loading ? "opacity-70" : ""}`} aria-busy={loading}>
             <EphemerisBadge ephemeris={snapshot.ephemeris} />
+            <p role="status" className="text-xs text-muted">
+              {loading
+                ? `Calculating ${momentIso ? utcMinute(momentIso) : "the sky"}…`
+                : error
+                  ? `Showing ${utcMinute(snapshot.moment)}: the latest request failed.`
+                  : `Current: ${utcMinute(snapshot.moment)}`}
+            </p>
+            <HouseSystemNote place={snapshot.place} />
             <ChartWheel
               bodies={snapshot.bodies}
               aspects={snapshot.aspects}
               place={snapshot.place}
               selected={selected}
               onSelect={(body) => setSelected((current) => (current === body ? null : body))}
-              title={`Sky at ${new Date(snapshot.moment).toISOString().slice(0, 16).replace("T", " ")} UTC`}
+              title={`Sky at ${utcMinute(snapshot.moment)}`}
             />
           </div>
           <div className="min-w-0 space-y-4">

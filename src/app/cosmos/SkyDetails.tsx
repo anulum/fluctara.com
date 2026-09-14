@@ -8,6 +8,7 @@
 
 import type {
   ChartBody,
+  ChartPlace,
   EphemerisRecord,
   FixedStarContact,
   MoonPhase,
@@ -61,6 +62,18 @@ export function MoonCard({ moon, onLearn }: { moon: MoonPhase; onLearn?: (id: st
         )}
       </div>
     </section>
+  );
+}
+
+/** Says when the chart could not use the requested house system (Placidus within the polar circles). */
+export function HouseSystemNote({ place }: { place: ChartPlace | null }) {
+  if (!place || place.house_system === place.requested_house_system) return null;
+  return (
+    <p role="note" className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+      {humanize(place.requested_house_system)} houses do not exist within the polar circles, where
+      some degrees never rise or set. {humanize(place.house_system)} houses are shown instead, as
+      Swiss Ephemeris does.
+    </p>
   );
 }
 

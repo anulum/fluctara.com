@@ -7,7 +7,7 @@
 // Fluctara — Natal chart and transits from a birth moment, its time zone and a birthplace.
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import {
   cosmicSkyApi,
   type ChartBody,
@@ -21,6 +21,7 @@ import {
   AspectList,
   BodyTable,
   EphemerisBadge,
+  HouseSystemNote,
   FixedStarList,
   MoonCard,
 } from "./SkyDetails";
@@ -66,6 +67,7 @@ export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) 
   const [orbFactor, setOrbFactor] = useState("1");
   const [transits, setTransits] = useState<TransitsResult | null>(null);
   const [transitError, setTransitError] = useState<string | null>(null);
+  const latestTransits = useRef(0);
 
   const birthMoment = zonedMoment(birth, timeZone);
   const selectedBody = chart?.bodies.find((body) => body.body === selected);
@@ -115,13 +117,16 @@ export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) 
       setTransitError("Enter the transit date and time");
       return;
     }
+    // A second calculation started before the first answers replaces it; the older answer is dropped.
+    const request = ++latestTransits.current;
     setTransitError(null);
     try {
-      setTransits(
-        await cosmicSkyApi.transits(chart.moment, transitMoment.iso, Number(orbFactor)),
-      );
+      const answer = await cosmicSkyApi.transits(chart.moment, transitMoment.iso, Number(orbFactor));
+      if (request === latestTransits.current) setTransits(answer);
     } catch (reason) {
-      setTransitError(errorText(reason, "Could not calculate transits"));
+      if (request === latestTransits.current) {
+        setTransitError(errorText(reason, "Could not calculate transits"));
+      }
     }
   };
 
@@ -232,6 +237,7 @@ export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)]">
             <div className="min-w-0 space-y-3">
               <EphemerisBadge ephemeris={chart.ephemeris} />
+              <HouseSystemNote place={chart.place} />
               <ChartWheel
                 bodies={chart.bodies}
                 aspects={chart.aspects}

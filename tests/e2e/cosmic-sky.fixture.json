@@ -329,8 +329,9 @@
     "latitude": 48.1486,
     "longitude": 17.1077,
     "house_system": "placidus",
+    "requested_house_system": "placidus",
     "ascendant": 126.03868089659062,
-    "midheaven": 17.492853473866116,
+    "midheaven": 17.49285347386609,
     "houses": [
       {
         "number": 1,
@@ -349,7 +350,7 @@
       },
       {
         "number": 4,
-        "cusp": 197.49285347386612,
+        "cusp": 197.4928534738661,
         "sign": "libra"
       },
       {
@@ -379,7 +380,7 @@
       },
       {
         "number": 10,
-        "cusp": 17.492853473866116,
+        "cusp": 17.49285347386609,
         "sign": "aries"
       },
       {

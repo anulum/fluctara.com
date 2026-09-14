@@ -10,6 +10,9 @@ import { authenticatedJson } from "./api";
 /** House division offered by the chart routes. */
 export type HouseSystem = "whole_sign" | "equal" | "placidus";
 
+/** House division a chart used: Placidus within the polar circles becomes Porphyry. */
+export type ChartHouseSystem = HouseSystem | "porphyry";
+
 /** Chart bodies in the order the backend returns them. */
 export const CHART_BODIES = [
   "sun",
@@ -88,7 +91,9 @@ export interface ArabicPart {
 export interface ChartPlace {
   latitude: number;
   longitude: number;
-  house_system: HouseSystem;
+  /** The division used; differs from `requested_house_system` only for polar Placidus. */
+  house_system: ChartHouseSystem;
+  requested_house_system: ChartHouseSystem;
   ascendant: number;
   midheaven: number;
   houses: HouseCusp[];

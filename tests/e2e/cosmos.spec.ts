@@ -12,6 +12,10 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 // A real /api/v1/cosmic/sky response (approximate ephemeris) for 2026-03-21 12:00 UTC at
 // Bratislava with Placidus houses.
 const skySnapshot: unknown = JSON.parse(readFileSync("tests/e2e/cosmic-sky.fixture.json", "utf8"));
+// The same route and place one day later, so a date change visibly changes the geometry.
+const skyNextDay: unknown = JSON.parse(
+  readFileSync("tests/e2e/cosmic-sky-next-day.fixture.json", "utf8"),
+);
 // Real responses for a 1990-05-15 16:30 (+02:00) Bratislava Placidus chart and for 90 days of
 // lunations from 2026-03-21 12:00 UTC.
 const natalChart: unknown = JSON.parse(readFileSync("tests/e2e/cosmic-natal.fixture.json", "utf8"));
@@ -167,7 +171,10 @@ async function installApiContract(page: Page) {
       if (layer === "computed_ephemeris") return json(route, { count: 0, records: [] });
       return json(route, { count: 1, records: [catalogueRecord] });
     }
-    if (url.pathname === "/api/v1/cosmic/sky") return json(route, skySnapshot);
+    if (url.pathname === "/api/v1/cosmic/sky") {
+      const nextDay = url.searchParams.get("at")?.startsWith("2026-03-22");
+      return json(route, nextDay ? skyNextDay : skySnapshot);
+    }
     if (url.pathname === "/api/v1/cosmic/natal") return json(route, natalChart);
     if (url.pathname === "/api/v1/cosmic/lunations") return json(route, lunations);
     if (url.pathname === "/api/v1/learn") return json(route, learnLibrary.index);
@@ -270,6 +277,12 @@ test.describe("sky view", () => {
         maxDiffPixelRatio: 0.01,
       });
     }
+    await expect(page.getByText("Current: 2026-03-21 12:00 UTC")).toBeVisible();
+    await page.getByRole("button", { name: "+1 day" }).click();
+    await expect(page.getByRole("img", { name: /Sky at 2026-03-22 12:00 UTC/ })).toBeVisible();
+    await expect(page.getByText("Current: 2026-03-22 12:00 UTC")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Moon, 17°45′ Taurus/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Moon, 3°16′ Taurus/ })).toHaveCount(0);
   });
 });
 

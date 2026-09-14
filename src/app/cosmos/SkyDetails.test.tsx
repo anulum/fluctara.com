@@ -14,10 +14,11 @@ import {
   BodyTable,
   EphemerisBadge,
   FixedStarList,
+  HouseSystemNote,
   MoonCard,
   MoonDisc,
 } from "./SkyDetails";
-import { SNAPSHOT, skyBody } from "./sky-fixtures";
+import { PLACE, SNAPSHOT, skyBody } from "./sky-fixtures";
 
 describe("moon panels", () => {
   it("labels the disc and summarises the phase", () => {
@@ -51,6 +52,23 @@ describe("moon panels", () => {
       />,
     );
     expect(screen.getByText(/· waning$/)).toBeInTheDocument();
+  });
+});
+
+describe("HouseSystemNote", () => {
+  it("speaks only when the chart could not use the requested system", () => {
+    const { container, rerender } = render(<HouseSystemNote place={null} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<HouseSystemNote place={PLACE} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(
+      <HouseSystemNote
+        place={{ ...PLACE, house_system: "porphyry", requested_house_system: "placidus" }}
+      />,
+    );
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Placidus houses do not exist within the polar circles, where some degrees never rise or set. Porphyry houses are shown instead, as Swiss Ephemeris does.",
+    );
   });
 });
 
