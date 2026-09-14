@@ -15,8 +15,14 @@ export const DEFAULT_COSMIC_DATE = "2000-01-01";
 /** Evidence layers enabled in a new COSMIC view. */
 export const DEFAULT_LAYERS: CosmicDataLayer[] = ["astronomical_catalogue"];
 
+/** Observatory views, each a tab of the COSMIC page. */
+export const COSMIC_VIEWS = ["sky", "deep-sky"] as const;
+/** One observatory view. */
+export type CosmicView = (typeof COSMIC_VIEWS)[number];
+
 /** Validated state persisted in a shareable COSMIC URL. */
 export interface CosmicViewState {
+  view: CosmicView;
   body: string | null;
   bodyType: string;
   date: string;
@@ -83,7 +89,9 @@ export function parseCosmicViewState(params: URLSearchParams): CosmicViewState {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get("at") ?? "")
     ? (params.get("at") as string)
     : DEFAULT_COSMIC_DATE;
+  const view = COSMIC_VIEWS.find((candidate) => candidate === params.get("view")) ?? "sky";
   return {
+    view,
     body: params.get("body") || null,
     bodyType: params.get("type") || "all",
     date,
@@ -97,6 +105,7 @@ export function parseCosmicViewState(params: URLSearchParams): CosmicViewState {
 /** Serialise COSMIC controls into a stable, shareable query string. */
 export function serializeCosmicViewState(state: CosmicViewState): string {
   const params = new URLSearchParams();
+  if (state.view !== "sky") params.set("view", state.view);
   if (state.body) params.set("body", state.body);
   if (state.bodyType !== "all") params.set("type", state.bodyType);
   if (state.date !== DEFAULT_COSMIC_DATE) params.set("at", state.date);

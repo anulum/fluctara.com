@@ -1,0 +1,499 @@
+{
+  "moment": "2026-03-21T12:00:00Z",
+  "bodies": [
+    {
+      "body": "sun",
+      "longitude": 0.8845160946005927,
+      "sign": "aries",
+      "degree_in_sign": 0.8845160946005927,
+      "speed": 0.9935221422097129,
+      "retrograde": false,
+      "house": 9,
+      "dignity": "exaltation"
+    },
+    {
+      "body": "moon",
+      "longitude": 33.25913189526698,
+      "sign": "taurus",
+      "degree_in_sign": 3.2591318952669823,
+      "speed": 14.455974766776762,
+      "retrograde": false,
+      "house": 10,
+      "dignity": "exaltation"
+    },
+    {
+      "body": "mercury",
+      "longitude": 338.52054308444946,
+      "sign": "pisces",
+      "degree_in_sign": 8.520543084449457,
+      "speed": 0.06676643839091412,
+      "retrograde": false,
+      "house": 8,
+      "dignity": "detriment"
+    },
+    {
+      "body": "venus",
+      "longitude": 18.684277049449044,
+      "sign": "aries",
+      "degree_in_sign": 18.684277049449044,
+      "speed": 1.2375221669876737,
+      "retrograde": false,
+      "house": 10,
+      "dignity": "detriment"
+    },
+    {
+      "body": "mars",
+      "longitude": 344.87609419881164,
+      "sign": "pisces",
+      "degree_in_sign": 14.876094198811643,
+      "speed": 0.7857677356423665,
+      "retrograde": false,
+      "house": 8,
+      "dignity": "peregrine"
+    },
+    {
+      "body": "jupiter",
+      "longitude": 105.2614480662488,
+      "sign": "cancer",
+      "degree_in_sign": 15.261448066248803,
+      "speed": 0.03343645945642493,
+      "retrograde": false,
+      "house": 12,
+      "dignity": "exaltation"
+    },
+    {
+      "body": "saturn",
+      "longitude": 4.305209213319715,
+      "sign": "aries",
+      "degree_in_sign": 4.305209213319715,
+      "speed": 0.12474597478285432,
+      "retrograde": false,
+      "house": 9,
+      "dignity": "fall"
+    },
+    {
+      "body": "uranus",
+      "longitude": 58.33951032197559,
+      "sign": "taurus",
+      "degree_in_sign": 28.339510321975588,
+      "speed": 0.03696479434984212,
+      "retrograde": false,
+      "house": 11,
+      "dignity": "peregrine"
+    },
+    {
+      "body": "neptune",
+      "longitude": 1.7979968724187845,
+      "sign": "aries",
+      "degree_in_sign": 1.7979968724187845,
+      "speed": 0.03792895960214082,
+      "retrograde": false,
+      "house": 9,
+      "dignity": "peregrine"
+    },
+    {
+      "body": "pluto",
+      "longitude": 305.02272814573325,
+      "sign": "aquarius",
+      "degree_in_sign": 5.022728145733254,
+      "speed": 0.020395290101987484,
+      "retrograde": false,
+      "house": 6,
+      "dignity": "peregrine"
+    },
+    {
+      "body": "north_node",
+      "longitude": 337.9610893740726,
+      "sign": "pisces",
+      "degree_in_sign": 7.961089374072628,
+      "speed": -0.05297189387420076,
+      "retrograde": true,
+      "house": 8,
+      "dignity": null
+    },
+    {
+      "body": "chiron",
+      "longitude": 25.108994442748077,
+      "sign": "aries",
+      "degree_in_sign": 25.108994442748077,
+      "speed": 0.055890693511173595,
+      "retrograde": false,
+      "house": 10,
+      "dignity": null
+    }
+  ],
+  "aspects": [
+    {
+      "body1": "sun",
+      "body2": "saturn",
+      "aspect": "conjunction",
+      "orb": 3.42,
+      "applying": true,
+      "strength": 0.572
+    },
+    {
+      "body1": "sun",
+      "body2": "uranus",
+      "aspect": "sextile",
+      "orb": 2.55,
+      "applying": false,
+      "strength": 0.576
+    },
+    {
+      "body1": "sun",
+      "body2": "neptune",
+      "aspect": "conjunction",
+      "orb": 0.91,
+      "applying": true,
+      "strength": 0.886
+    },
+    {
+      "body1": "sun",
+      "body2": "pluto",
+      "aspect": "sextile",
+      "orb": 4.14,
+      "applying": true,
+      "strength": 0.31
+    },
+    {
+      "body1": "moon",
+      "body2": "mercury",
+      "aspect": "sextile",
+      "orb": 5.26,
+      "applying": true,
+      "strength": 0.123
+    },
+    {
+      "body1": "moon",
+      "body2": "saturn",
+      "aspect": "semisextile",
+      "orb": 1.05,
+      "applying": true,
+      "strength": 0.477
+    },
+    {
+      "body1": "moon",
+      "body2": "neptune",
+      "aspect": "semisextile",
+      "orb": 1.46,
+      "applying": false,
+      "strength": 0.269
+    },
+    {
+      "body1": "moon",
+      "body2": "pluto",
+      "aspect": "square",
+      "orb": 1.76,
+      "applying": true,
+      "strength": 0.748
+    },
+    {
+      "body1": "moon",
+      "body2": "north_node",
+      "aspect": "sextile",
+      "orb": 4.7,
+      "applying": true,
+      "strength": 0.216
+    },
+    {
+      "body1": "mercury",
+      "body2": "mars",
+      "aspect": "conjunction",
+      "orb": 6.36,
+      "applying": false,
+      "strength": 0.206
+    },
+    {
+      "body1": "mercury",
+      "body2": "jupiter",
+      "aspect": "trine",
+      "orb": 6.74,
+      "applying": true,
+      "strength": 0.157
+    },
+    {
+      "body1": "mercury",
+      "body2": "north_node",
+      "aspect": "conjunction",
+      "orb": 0.56,
+      "applying": false,
+      "strength": 0.93
+    },
+    {
+      "body1": "venus",
+      "body2": "jupiter",
+      "aspect": "square",
+      "orb": 3.42,
+      "applying": false,
+      "strength": 0.511
+    },
+    {
+      "body1": "venus",
+      "body2": "chiron",
+      "aspect": "conjunction",
+      "orb": 6.42,
+      "applying": true,
+      "strength": 0.197
+    },
+    {
+      "body1": "mars",
+      "body2": "jupiter",
+      "aspect": "trine",
+      "orb": 0.39,
+      "applying": true,
+      "strength": 0.952
+    },
+    {
+      "body1": "mars",
+      "body2": "north_node",
+      "aspect": "conjunction",
+      "orb": 6.92,
+      "applying": false,
+      "strength": 0.136
+    },
+    {
+      "body1": "jupiter",
+      "body2": "north_node",
+      "aspect": "trine",
+      "orb": 7.3,
+      "applying": false,
+      "strength": 0.087
+    },
+    {
+      "body1": "saturn",
+      "body2": "uranus",
+      "aspect": "sextile",
+      "orb": 5.97,
+      "applying": false,
+      "strength": 0.006
+    },
+    {
+      "body1": "saturn",
+      "body2": "neptune",
+      "aspect": "conjunction",
+      "orb": 2.51,
+      "applying": false,
+      "strength": 0.687
+    },
+    {
+      "body1": "saturn",
+      "body2": "pluto",
+      "aspect": "sextile",
+      "orb": 0.72,
+      "applying": true,
+      "strength": 0.88
+    },
+    {
+      "body1": "uranus",
+      "body2": "neptune",
+      "aspect": "sextile",
+      "orb": 3.46,
+      "applying": false,
+      "strength": 0.424
+    },
+    {
+      "body1": "uranus",
+      "body2": "pluto",
+      "aspect": "trine",
+      "orb": 6.68,
+      "applying": true,
+      "strength": 0.165
+    },
+    {
+      "body1": "neptune",
+      "body2": "pluto",
+      "aspect": "sextile",
+      "orb": 3.22,
+      "applying": true,
+      "strength": 0.463
+    }
+  ],
+  "patterns": [
+    "Grand Trine: mars, jupiter, mercury",
+    "Grand Trine: jupiter, mercury, north_node",
+    "Grand Trine: mars, jupiter, north_node"
+  ],
+  "moon": {
+    "elongation": 32.37461580066639,
+    "illumination": 0.07771738290727043,
+    "phase_name": "waxing_crescent",
+    "waxing": true
+  },
+  "fixed_stars": [
+    {
+      "star": "Sirius",
+      "body": "jupiter",
+      "orb": 0.81,
+      "star_longitude": 104.448,
+      "nature": "Jupiter/Mars",
+      "meaning": "ambition"
+    }
+  ],
+  "place": {
+    "latitude": 48.1486,
+    "longitude": 17.1077,
+    "house_system": "placidus",
+    "ascendant": 126.03868089659062,
+    "midheaven": 17.492853473866116,
+    "houses": [
+      {
+        "number": 1,
+        "cusp": 126.03868089659062,
+        "sign": "leo"
+      },
+      {
+        "number": 2,
+        "cusp": 144.15845506412114,
+        "sign": "leo"
+      },
+      {
+        "number": 3,
+        "cusp": 167.00540531337307,
+        "sign": "virgo"
+      },
+      {
+        "number": 4,
+        "cusp": 197.49285347386612,
+        "sign": "libra"
+      },
+      {
+        "number": 5,
+        "cusp": 236.10936867905892,
+        "sign": "scorpio"
+      },
+      {
+        "number": 6,
+        "cusp": 274.8972266412428,
+        "sign": "capricorn"
+      },
+      {
+        "number": 7,
+        "cusp": 306.0386808965906,
+        "sign": "aquarius"
+      },
+      {
+        "number": 8,
+        "cusp": 324.15845506412114,
+        "sign": "aquarius"
+      },
+      {
+        "number": 9,
+        "cusp": 347.0054053133731,
+        "sign": "pisces"
+      },
+      {
+        "number": 10,
+        "cusp": 17.492853473866116,
+        "sign": "aries"
+      },
+      {
+        "number": 11,
+        "cusp": 56.109368679058925,
+        "sign": "taurus"
+      },
+      {
+        "number": 12,
+        "cusp": 94.89722664124278,
+        "sign": "cancer"
+      }
+    ],
+    "arabic_parts": [
+      {
+        "key": "fortune",
+        "name": "Part of Fortune",
+        "formula": "asc + moon - sun",
+        "longitude": 158.413296697257,
+        "sign": "virgo",
+        "degree_in_sign": 8.41329669725701,
+        "meaning": "body, vitality, material circumstance"
+      },
+      {
+        "key": "spirit",
+        "name": "Part of Spirit",
+        "formula": "asc + sun - moon",
+        "longitude": 93.66406509592423,
+        "sign": "cancer",
+        "degree_in_sign": 3.6640650959242294,
+        "meaning": "mind, intention, vocation"
+      },
+      {
+        "key": "love",
+        "name": "Part of Love",
+        "formula": "asc + venus - sun",
+        "longitude": 143.83844185143906,
+        "sign": "leo",
+        "degree_in_sign": 23.838441851439057,
+        "meaning": "affection, attraction, harmony"
+      },
+      {
+        "key": "marriage",
+        "name": "Part of Marriage",
+        "formula": "asc + desc - venus",
+        "longitude": 53.393084743732175,
+        "sign": "taurus",
+        "degree_in_sign": 23.393084743732175,
+        "meaning": "partnership, union"
+      },
+      {
+        "key": "death",
+        "name": "Part of Death",
+        "formula": "asc + cusp8 - moon",
+        "longitude": 56.93800406544477,
+        "sign": "taurus",
+        "degree_in_sign": 26.938004065444773,
+        "meaning": "endings, transformation"
+      },
+      {
+        "key": "career",
+        "name": "Part of Career",
+        "formula": "asc + saturn - sun",
+        "longitude": 129.45937401530975,
+        "sign": "leo",
+        "degree_in_sign": 9.459374015309749,
+        "meaning": "work, standing, achievement"
+      },
+      {
+        "key": "commerce",
+        "name": "Part of Commerce",
+        "formula": "asc + mercury - sun",
+        "longitude": 103.67470788643948,
+        "sign": "cancer",
+        "degree_in_sign": 13.674707886439478,
+        "meaning": "trade, exchange, negotiation"
+      },
+      {
+        "key": "inheritance",
+        "name": "Part of Inheritance",
+        "formula": "asc + moon - saturn",
+        "longitude": 154.99260357853788,
+        "sign": "virgo",
+        "degree_in_sign": 4.9926035785378815,
+        "meaning": "legacy, inherited resource"
+      },
+      {
+        "key": "sickness",
+        "name": "Part of Sickness",
+        "formula": "asc + mars - saturn",
+        "longitude": 106.60956588208256,
+        "sign": "cancer",
+        "degree_in_sign": 16.609565882082563,
+        "meaning": "affliction, depletion"
+      },
+      {
+        "key": "courage",
+        "name": "Part of Courage",
+        "formula": "asc + mars - sun",
+        "longitude": 110.03025900080166,
+        "sign": "cancer",
+        "degree_in_sign": 20.030259000801664,
+        "meaning": "boldness, initiative, drive"
+      }
+    ]
+  },
+  "ephemeris": {
+    "source": "approximate",
+    "kernel": "",
+    "extrapolated_bodies": []
+  },
+  "disclaimer": "Experimental. Positions are astronomy; signs, houses, aspects, dignities and their meanings are cultural tradition, not evidence-based science. Do not use for clinical decisions."
+}

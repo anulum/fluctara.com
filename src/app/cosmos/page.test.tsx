@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the interactive COSMIC observatory screen.
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -39,6 +39,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("./SkyView", () => ({ SkyView: () => <p>Sky view stub</p> }));
 
 import CosmosPage from "./page";
 
@@ -151,7 +152,7 @@ beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
-  window.history.replaceState(null, "", "/cosmos");
+  window.history.replaceState(null, "", "/cosmos?view=deep-sky");
   Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -200,7 +201,7 @@ describe("CosmosPage", () => {
 
   it("renders the wheel, provider truth, source custody, and table alternative", async () => {
     render(<CosmosPage />);
-    expect(await screen.findByRole("heading", { name: "COSMIC map" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "COSMIC observatory" })).toBeInTheDocument();
     expect(await screen.findByText("1 visible · 44 total")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Interactive ecliptic sky wheel/ })).toBeInTheDocument();
     expect(screen.getByText("No licensed provider is configured.")).toBeInTheDocument();
@@ -244,6 +245,109 @@ describe("CosmosPage", () => {
     render(<CosmosPage />);
     expect(await screen.findByText(/Offline. The currently loaded J2000 snapshot/)).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: /Interactive ecliptic sky wheel/ })).toBeInTheDocument();
+  });
+
+  it("opens on the Sky view without loading the catalogue, and switches tabs", async () => {
+    window.history.replaceState(null, "", "/cosmos");
+    render(<CosmosPage />);
+    expect(await screen.findByText("Sky view stub")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sky" })).toHaveAttribute("aria-current", "page");
+    expect(apiMock.cosmicStatistics).not.toHaveBeenCalled();
+    expect(apiMock.cosmicBodies).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Deep sky" }));
+    expect(await screen.findByText("1 visible · 44 total")).toBeInTheDocument();
+    expect(screen.queryByText("Sky view stub")).toBeNull();
+    await waitFor(() => expect(window.location.search).toContain("view=deep-sky"));
+    await userEvent.click(screen.getByRole("button", { name: "Sky" }));
+    await waitFor(() => expect(window.location.search).not.toContain("view="));
+  });
+
+  it("marks stale and simulated records and falls back to the provenance note", async () => {
+    apiMock.cosmicProvenanceRecords.mockImplementation((layer?: string, subject?: string) => {
+      if (layer === "space_weather_measurement") {
+        return Promise.resolve({
+          count: 1,
+          records: [
+            {
+              ...WEATHER_UNAVAILABLE,
+              freshness: { ...WEATHER_UNAVAILABLE.freshness, availability_reason: null },
+            },
+          ],
+        });
+      }
+      if (subject === "sirius") {
+        return Promise.resolve({
+          count: 2,
+          records: [
+            record({ freshness: { ...record().freshness, availability: "stale" } }),
+            record({
+              record_id: "synthetic:sirius",
+              freshness: { ...record().freshness, availability: "simulated" },
+            }),
+          ],
+        });
+      }
+      return Promise.resolve({ count: 0, records: [] });
+    });
+    render(<CosmosPage />);
+    expect(await screen.findByText("stale")).toHaveClass("text-amber-300");
+    expect(screen.getByText("simulated")).toHaveClass("text-violet-300");
+    expect(screen.getByText("No provider.")).toBeInTheDocument();
+  });
+
+  it("keeps the view controls in the shareable URL and selects from wheel and table", async () => {
+    render(<CosmosPage />);
+    await screen.findByText("1 visible · 44 total");
+    fireEvent.change(screen.getByLabelText("Exploration date"), { target: { value: "2026-01-02" } });
+    fireEvent.change(screen.getByLabelText("Observer latitude"), { target: { value: "48.15" } });
+    fireEvent.change(screen.getByLabelText("Observer longitude"), { target: { value: "17.11" } });
+    fireEvent.change(screen.getByLabelText(/Wheel rotation/), { target: { value: "30" } });
+    await waitFor(() => {
+      expect(window.location.search).toContain("at=2026-01-02");
+      expect(window.location.search).toContain("lat=48.15");
+      expect(window.location.search).toContain("lon=17.11");
+      expect(window.location.search).toContain("rotation=30");
+    });
+    await userEvent.click(screen.getByRole("button", { name: /Sirius.*degrees/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sirius (Alpha Canis Majoris)" }));
+    expect(screen.getByRole("button", { name: "Sirius (Alpha Canis Majoris)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("restores the default layer when every layer is switched off", async () => {
+    render(<CosmosPage />);
+    const catalogue = await screen.findByRole("checkbox", { name: /Astronomical catalogue/ });
+    await userEvent.click(catalogue);
+    expect(catalogue).toBeChecked();
+  });
+
+  it("explains an empty body type and a failed copy", async () => {
+    apiMock.cosmicBodies.mockResolvedValue({ count: 0, bodies: [], disclaimer: "x" });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    render(<CosmosPage />);
+    expect(await screen.findByText(/No catalogue bodies match this view/)).toBeInTheDocument();
+    expect(screen.getByText("Select a plotted body or table row.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Copy view link" }));
+    expect(await screen.findByText(/Copy unavailable/)).toBeInTheDocument();
+  });
+
+  it("tracks connectivity and reports non-error failures", async () => {
+    apiMock.cosmicStatistics.mockRejectedValueOnce("opaque");
+    render(<CosmosPage />);
+    expect(await screen.findByText(/Could not load COSMIC data/)).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(await screen.findByText(/Offline. The currently loaded/)).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(screen.queryByText(/Offline. The currently loaded/)).toBeNull());
   });
 
   it("shows a recoverable load error and retries", async () => {

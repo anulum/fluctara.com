@@ -34,10 +34,11 @@ describe("shareable COSMIC view state", () => {
   it("round-trips typed layers, observer, time, selection, and rotation", () => {
     const state = parseCosmicViewState(
       new URLSearchParams(
-        "body=sirius&type=star&at=2026-07-30&lat=47.37&lon=8.54&rotation=45&layers=astronomical_catalogue,cultural_interpretation",
+        "view=deep-sky&body=sirius&type=star&at=2026-07-30&lat=47.37&lon=8.54&rotation=45&layers=astronomical_catalogue,cultural_interpretation",
       ),
     );
     expect(state).toEqual({
+      view: "deep-sky",
       body: "sirius",
       bodyType: "star",
       date: "2026-07-30",
@@ -54,9 +55,11 @@ describe("shareable COSMIC view state", () => {
   it("fails closed to canonical defaults for hostile or unknown parameters", () => {
     const state = parseCosmicViewState(
       new URLSearchParams(
-        "at=yesterday&lat=NaN&lon=999&rotation=-1&layers=astrology_as_fact,synthetic,synthetic",
+        "view=horoscope&at=yesterday&lat=NaN&lon=999&rotation=-1&layers=astrology_as_fact,synthetic,synthetic",
       ),
     );
+    expect(state.view).toBe("sky");
+    expect(serializeCosmicViewState(state)).not.toContain("view=");
     expect(state.date).toBe(DEFAULT_COSMIC_DATE);
     expect(state.latitude).toBe(0);
     expect(state.longitude).toBe(0);

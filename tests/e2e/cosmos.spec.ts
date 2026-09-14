@@ -6,7 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real-browser COSMIC observatory, accessibility, and visual evidence.
 
+import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
+
+// A real /api/v1/cosmic/sky response (approximate ephemeris) for 2026-03-21 12:00 UTC at
+// Bratislava with Placidus houses.
+const skySnapshot: unknown = JSON.parse(readFileSync("tests/e2e/cosmic-sky.fixture.json", "utf8"));
 
 const body = {
   key: "sirius",
@@ -146,20 +151,10 @@ async function installApiContract(page: Page) {
           ],
         });
       }
-      if (layer === "computed_ephemeris") {
-        return json(route, {
-          count: 1,
-          records: [
-            unavailableRecord(
-              layer,
-              "ephemeris",
-              "Verified constants and intended computation are not approved.",
-            ),
-          ],
-        });
-      }
+      if (layer === "computed_ephemeris") return json(route, { count: 0, records: [] });
       return json(route, { count: 1, records: [catalogueRecord] });
     }
+    if (url.pathname === "/api/v1/cosmic/sky") return json(route, skySnapshot);
     if (url.pathname.endsWith("/catalogue/bodies")) {
       return json(route, { count: 1, bodies: [body], disclaimer: "Experimental" });
     }
@@ -173,8 +168,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("keyboard, layers, URL state, offline fallback, and visual baseline", async ({ page }, testInfo) => {
-  await page.goto("/cosmos?rotation=30&lat=47.37&lon=8.54");
-  await expect(page.getByRole("heading", { name: "COSMIC map" })).toBeVisible();
+  await page.goto("/cosmos?view=deep-sky&rotation=30&lat=47.37&lon=8.54");
+  await expect(page.getByRole("heading", { name: "COSMIC observatory" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Interactive ecliptic sky wheel/ })).toBeVisible();
   await page.getByRole("button", { name: /Sirius .*14.1 degrees Cancer/ }).focus();
   await page.keyboard.press("Enter");
@@ -212,9 +207,45 @@ test("keyboard, layers, URL state, offline fallback, and visual baseline", async
   }
 });
 
+test.describe("sky view", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("chart wheel, houses, positions and provenance, with a visual baseline", async ({ page }, testInfo) => {
+    await page.clock.setFixedTime(new Date("2026-03-21T12:00:00Z"));
+    await page.goto("/cosmos");
+    await expect(page.getByRole("button", { name: "Sky", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.getByRole("checkbox", { name: "Cast for a place" }).check();
+    await page.getByLabel("Latitude").fill("48.1486");
+    await page.getByLabel("Longitude (east positive)").fill("17.1077");
+    await expect(page.getByRole("img", { name: /Sky at 2026-03-21 12:00 UTC/ })).toBeVisible();
+    await expect(page.getByText("ASC", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^Moon, 3°16′ Taurus/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Aspects of the selected body" })).toBeVisible();
+    await expect(page.getByText(/Approximate ephemeris/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Positions" })).toBeVisible();
+    if (testInfo.project.name === "chromium") {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const skipLink = page.locator(".skip-link");
+      await expect(skipLink).not.toBeFocused();
+      await expect
+        .poll(() => skipLink.evaluate((element) => element.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual(0);
+      await expect(page.locator("main")).toHaveScreenshot("cosmic-sky.png", {
+        animations: "disabled",
+        maxDiffPixelRatio: 0.01,
+      });
+    }
+  });
+});
+
 test("small-screen and landscape layouts have no horizontal page overflow", async ({ page }, testInfo) => {
   await page.goto("/cosmos");
-  await expect(page.getByRole("heading", { name: "COSMIC map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "COSMIC observatory" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Sky at 2026-03-21 12:00 UTC/ })).toBeVisible();
   let overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
