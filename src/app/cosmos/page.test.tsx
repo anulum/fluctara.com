@@ -40,6 +40,8 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
 vi.mock("./SkyView", () => ({ SkyView: () => <p>Sky view stub</p> }));
+vi.mock("./NatalView", () => ({ NatalView: () => <p>Natal view stub</p> }));
+vi.mock("./MoonView", () => ({ MoonView: () => <p>Moon view stub</p> }));
 
 import CosmosPage from "./page";
 
@@ -258,6 +260,11 @@ describe("CosmosPage", () => {
     expect(await screen.findByText("1 visible · 44 total")).toBeInTheDocument();
     expect(screen.queryByText("Sky view stub")).toBeNull();
     await waitFor(() => expect(window.location.search).toContain("view=deep-sky"));
+    await userEvent.click(screen.getByRole("button", { name: "Natal chart" }));
+    expect(await screen.findByText("Natal view stub")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Moon" }));
+    expect(await screen.findByText("Moon view stub")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toContain("view=moon"));
     await userEvent.click(screen.getByRole("button", { name: "Sky" }));
     await waitFor(() => expect(window.location.search).not.toContain("view="));
   });

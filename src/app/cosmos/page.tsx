@@ -23,6 +23,8 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { CosmicWheel } from "./CosmicWheel";
+import { MoonView } from "./MoonView";
+import { NatalView } from "./NatalView";
 import { SkyView } from "./SkyView";
 import {
   DEFAULT_COSMIC_DATE,
@@ -35,6 +37,8 @@ import {
 
 const VIEW_TABS: Array<{ key: CosmicView; label: string }> = [
   { key: "sky", label: "Sky" },
+  { key: "natal", label: "Natal chart" },
+  { key: "moon", label: "Moon" },
   { key: "deep-sky", label: "Deep sky" },
 ];
 
@@ -296,6 +300,16 @@ export default function CosmosPage() {
         {urlReady && view.view === "sky" && (
           <div className="mt-6">
             <SkyView />
+          </div>
+        )}
+        {urlReady && view.view === "natal" && (
+          <div className="mt-6">
+            <NatalView />
+          </div>
+        )}
+        {urlReady && view.view === "moon" && (
+          <div className="mt-6">
+            <MoonView />
           </div>
         )}
 

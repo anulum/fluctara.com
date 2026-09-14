@@ -286,3 +286,22 @@ export function zonedMoment(local: string, timeZone: string): ZonedMoment | null
 export function localInputValue(epochMs: number, timeZone: string): string {
   return isoWithOffset(epochMs, zoneOffsetMinutes(epochMs, timeZone)).slice(0, 16);
 }
+
+/** Readable wall-clock date and time of an instant in a time zone, e.g. `Thu, 2 Apr 2026, 04:12`. */
+export function formatMoment(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
+/** Short duration from days: whole hours below a day (at least 1 h), otherwise days to 0.1. */
+export function formatDuration(days: number): string {
+  return days < 1 ? `${Math.max(1, Math.round(days * 24))} h` : `${days.toFixed(1)} d`;
+}

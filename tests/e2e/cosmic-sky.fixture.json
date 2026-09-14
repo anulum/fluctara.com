@@ -308,11 +308,7 @@
       "strength": 0.463
     }
   ],
-  "patterns": [
-    "Grand Trine: mars, jupiter, mercury",
-    "Grand Trine: jupiter, mercury, north_node",
-    "Grand Trine: mars, jupiter, north_node"
-  ],
+  "patterns": [],
   "moon": {
     "elongation": 32.37461580066639,
     "illumination": 0.07771738290727043,

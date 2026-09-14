@@ -16,7 +16,7 @@ export const DEFAULT_COSMIC_DATE = "2000-01-01";
 export const DEFAULT_LAYERS: CosmicDataLayer[] = ["astronomical_catalogue"];
 
 /** Observatory views, each a tab of the COSMIC page. */
-export const COSMIC_VIEWS = ["sky", "deep-sky"] as const;
+export const COSMIC_VIEWS = ["sky", "natal", "moon", "deep-sky"] as const;
 /** One observatory view. */
 export type CosmicView = (typeof COSMIC_VIEWS)[number];
 

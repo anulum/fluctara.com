@@ -12,6 +12,12 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 // A real /api/v1/cosmic/sky response (approximate ephemeris) for 2026-03-21 12:00 UTC at
 // Bratislava with Placidus houses.
 const skySnapshot: unknown = JSON.parse(readFileSync("tests/e2e/cosmic-sky.fixture.json", "utf8"));
+// Real responses for a 1990-05-15 16:30 (+02:00) Bratislava Placidus chart and for 90 days of
+// lunations from 2026-03-21 12:00 UTC.
+const natalChart: unknown = JSON.parse(readFileSync("tests/e2e/cosmic-natal.fixture.json", "utf8"));
+const lunations: unknown = JSON.parse(
+  readFileSync("tests/e2e/cosmic-lunations.fixture.json", "utf8"),
+);
 
 const body = {
   key: "sirius",
@@ -155,6 +161,8 @@ async function installApiContract(page: Page) {
       return json(route, { count: 1, records: [catalogueRecord] });
     }
     if (url.pathname === "/api/v1/cosmic/sky") return json(route, skySnapshot);
+    if (url.pathname === "/api/v1/cosmic/natal") return json(route, natalChart);
+    if (url.pathname === "/api/v1/cosmic/lunations") return json(route, lunations);
     if (url.pathname.endsWith("/catalogue/bodies")) {
       return json(route, { count: 1, bodies: [body], disclaimer: "Experimental" });
     }
@@ -235,6 +243,44 @@ test.describe("sky view", () => {
         .poll(() => skipLink.evaluate((element) => element.getBoundingClientRect().bottom))
         .toBeLessThanOrEqual(0);
       await expect(page.locator("main")).toHaveScreenshot("cosmic-sky.png", {
+        animations: "disabled",
+        maxDiffPixelRatio: 0.01,
+      });
+    }
+  });
+});
+
+test.describe("natal and moon views", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("natal chart from local birth time, with a visual baseline", async ({ page }, testInfo) => {
+    await page.clock.setFixedTime(new Date("2026-03-21T12:00:00Z"));
+    await page.goto("/cosmos?view=natal");
+    await page.getByLabel("Time zone at birth").selectOption("Europe/Bratislava");
+    await page.getByLabel("Birth date and time").fill("1990-05-15T16:30");
+    await page.getByLabel("Latitude").fill("48.1486");
+    await page.getByLabel("Longitude (east positive)").fill("17.1077");
+    await expect(page.getByText("Read as 1990-05-15T16:30:00+02:00")).toBeVisible();
+    await page.getByRole("button", { name: "Cast chart" }).click();
+    await expect(
+      page.getByRole("img", { name: "Natal chart for Tue, 15 May 1990, 16:30 (Europe/Bratislava)" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Arabic Parts" })).toBeVisible();
+    if (testInfo.project.name === "chromium") {
+      await expect(page.locator("main")).toHaveScreenshot("cosmic-natal.png", {
+        animations: "disabled",
+        maxDiffPixelRatio: 0.01,
+      });
+    }
+  });
+
+  test("moon phase and lunation calendar, with a visual baseline", async ({ page }, testInfo) => {
+    await page.clock.setFixedTime(new Date("2026-03-21T12:00:00Z"));
+    await page.goto("/cosmos?view=moon");
+    await expect(page.getByRole("heading", { name: "April 2026" })).toBeVisible();
+    await expect(page.getByText("Waxing crescent")).toBeVisible();
+    if (testInfo.project.name === "chromium") {
+      await expect(page.locator("main")).toHaveScreenshot("cosmic-moon.png", {
         animations: "disabled",
         maxDiffPixelRatio: 0.01,
       });

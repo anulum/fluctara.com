@@ -1,0 +1,60 @@
+{
+  "start": "2026-03-21T12:00:00Z",
+  "end": "2026-06-19T12:00:00Z",
+  "lunations": [
+    {
+      "kind": "first_quarter",
+      "moment": "2026-03-25T19:18:14.918352Z"
+    },
+    {
+      "kind": "full_moon",
+      "moment": "2026-04-02T02:12:30.743519Z"
+    },
+    {
+      "kind": "last_quarter",
+      "moment": "2026-04-10T04:52:20.256632Z"
+    },
+    {
+      "kind": "new_moon",
+      "moment": "2026-04-17T11:52:32.118075Z"
+    },
+    {
+      "kind": "first_quarter",
+      "moment": "2026-04-24T02:32:20.125631Z"
+    },
+    {
+      "kind": "full_moon",
+      "moment": "2026-05-01T17:23:53.519293Z"
+    },
+    {
+      "kind": "last_quarter",
+      "moment": "2026-05-09T21:10:57.721585Z"
+    },
+    {
+      "kind": "new_moon",
+      "moment": "2026-05-16T20:01:38.285450Z"
+    },
+    {
+      "kind": "first_quarter",
+      "moment": "2026-05-23T11:11:29.654110Z"
+    },
+    {
+      "kind": "full_moon",
+      "moment": "2026-05-31T08:45:50.512243Z"
+    },
+    {
+      "kind": "last_quarter",
+      "moment": "2026-06-08T10:00:56.462522Z"
+    },
+    {
+      "kind": "new_moon",
+      "moment": "2026-06-15T02:54:32.253694Z"
+    }
+  ],
+  "ephemeris": {
+    "source": "approximate",
+    "kernel": "",
+    "extrapolated_bodies": []
+  },
+  "disclaimer": "Experimental. Positions are astronomy; signs, houses, aspects, dignities and their meanings are cultural tradition, not evidence-based science. Do not use for clinical decisions."
+}

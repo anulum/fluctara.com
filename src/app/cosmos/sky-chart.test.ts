@@ -12,6 +12,8 @@ import {
   BODY_INFO,
   SIGNS,
   chartPoint,
+  formatDuration,
+  formatMoment,
   formatSpeed,
   formatZodiacal,
   humanize,
@@ -144,5 +146,20 @@ describe("time zones", () => {
 
   it("renders an instant for a datetime-local input", () => {
     expect(localInputValue(Date.UTC(2026, 2, 21, 12), "Asia/Kolkata")).toBe("2026-03-21T17:30");
+  });
+});
+
+describe("formatMoment", () => {
+  it("renders an instant as wall-clock time in a zone", () => {
+    expect(formatMoment("2026-04-02T02:12:30Z", "Europe/Bratislava")).toBe("Thu, 2 Apr 2026, 04:12");
+    expect(formatMoment("2026-04-02T02:12:30Z", "UTC")).toBe("Thu, 2 Apr 2026, 02:12");
+  });
+});
+
+describe("formatDuration", () => {
+  it("uses hours below a day and days above", () => {
+    expect(formatDuration(0.001)).toBe("1 h");
+    expect(formatDuration(0.5)).toBe("12 h");
+    expect(formatDuration(3.26)).toBe("3.3 d");
   });
 });
