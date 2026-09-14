@@ -21,6 +21,7 @@ import {
   downloadBlob,
   mixBody,
   newCarrier,
+  MAX_CARRIERS,
   MIX_DEFAULTS,
   type CarrierType,
   type MixCarrier,
@@ -30,7 +31,7 @@ const CARRIER_TYPES: readonly CarrierType[] = ["binaural", "isochronic"];
 
 /** Per-type numeric fields shown for a carrier row, beyond the shared three. */
 const TYPE_FIELDS: Record<CarrierType, readonly { key: keyof MixCarrier; label: string; min: number; max: number; step: number }[]> = {
-  binaural: [{ key: "phase_offset", label: "Phase", min: -3.14159, max: 3.14159, step: 0.01 }],
+  binaural: [],
   isochronic: [
     { key: "duty_cycle", label: "Duty", min: 0, max: 1, step: 0.05 },
     { key: "edge_samples", label: "Edge", min: 0, max: 4410, step: 1 },
@@ -48,7 +49,8 @@ export default function MixerPage() {
   ]);
   const [master, setMaster] = useState<number>(MIX_DEFAULTS.master_amplitude);
   const [ramp, setRamp] = useState<number>(MIX_DEFAULTS.ramp_seconds);
-  const [durationS, setDurationS] = useState(30);
+  // An emptied duration stays empty while editing and is sent as one second.
+  const [durationS, setDurationS] = useState<number | "">(30);
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
   const [audioResult, setAudioResult] = useState<{ owner: string; src: string } | null>(null);
   const src = audioResult && audioResult.owner === user?.id ? audioResult.src : null;
@@ -73,14 +75,14 @@ export default function MixerPage() {
   const addCarrier = (type: CarrierType) =>
     setCarriers((cs) => [...cs, newCarrier(type)]);
   const removeCarrier = (id: string) =>
-    setCarriers((cs) => (cs.length > 1 ? cs.filter((c) => c.id !== id) : cs));
+    setCarriers((cs) => cs.filter((c) => c.id !== id));
   const patchCarrier = (id: string, patch: Partial<MixCarrier>) =>
     setCarriers((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)));
 
   const settings = {
     master_amplitude: master,
     ramp_seconds: ramp,
-    duration_s: durationS,
+    duration_s: durationS === "" ? 1 : durationS,
     sample_rate: quality.sample_rate,
     bit_depth: quality.bit_depth,
   };
@@ -140,8 +142,9 @@ export default function MixerPage() {
         <h2 className="text-xl font-semibold">Mixer</h2>
         <AudioResources key={user.id} owner={user.id} />
         <p className="mt-1 text-sm text-muted">
-          Layer any number of binaural and isochronic carriers into one stereo
-          mix, or split every carrier into its own channel as a multichannel ZIP.
+          Layer up to {MAX_CARRIERS} binaural and isochronic carriers into one
+          stereo mix, or split every carrier into its own channel as a
+          multichannel ZIP.
         </p>
 
         {error && (
@@ -257,7 +260,8 @@ export default function MixerPage() {
             <button
               key={t}
               onClick={() => addCarrier(t)}
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-muted hover:text-foreground"
+              disabled={carriers.length >= MAX_CARRIERS}
+              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-muted hover:text-foreground disabled:opacity-40"
             >
               + {t}
             </button>
@@ -298,7 +302,7 @@ export default function MixerPage() {
               step={1}
               value={durationS}
               onChange={(e) =>
-                setDurationS(e.target.value === "" ? 1 : Number(e.target.value))
+                setDurationS(e.target.value === "" ? "" : Number(e.target.value))
               }
               className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground"
             />

@@ -7,20 +7,23 @@
 // Fluctara — Multi-carrier mixer model
 //
 // The engine's /api/v1/audio/mix and /audio/multichannel endpoints both take a
-// MixRequest whose `carriers` is an untyped list of dicts, each read field by
-// field (carrier_hz, beat_hz, amplitude, plus phase_offset for binaural or
-// duty_cycle/edge_samples for isochronic). This module gives that list a typed
-// client-side shape, builds the request body the backend expects, and offers a
-// small download helper for the multichannel ZIP.
+// MixRequest whose `carriers` are typed by `type`: every carrier has carrier_hz,
+// beat_hz and amplitude, and an isochronic carrier adds duty_cycle and
+// edge_samples. The mixer starts each carrier at its golden-angle phase, so a
+// carrier has no phase of its own. A request holds at most 32 carriers. This
+// module gives the list a typed client-side shape, builds the request body the
+// backend expects, and offers a small download helper for the multichannel ZIP.
 
 /** The two carrier kinds the mixer supports (mirrors the engine's `type`). */
 export type CarrierType = "binaural" | "isochronic";
 
+/** Most carriers one mix or multichannel request may hold (the server refuses more). */
+export const MAX_CARRIERS = 32;
+
 /**
  * One carrier in the mix. `id` is a client-only stable key for list editing and
- * is never sent to the backend; the per-type fields below mirror the engine's
- * carrier dict (binaural uses `phase_offset`, isochronic `duty_cycle` +
- * `edge_samples`).
+ * is never sent to the backend; `duty_cycle` and `edge_samples` are sent only for
+ * isochronic carriers.
  */
 export interface MixCarrier {
   id: string;
@@ -28,7 +31,6 @@ export interface MixCarrier {
   carrier_hz: number;
   beat_hz: number;
   amplitude: number;
-  phase_offset: number;
   duty_cycle: number;
   edge_samples: number;
 }
@@ -61,7 +63,6 @@ export function newCarrier(type: CarrierType = "binaural"): MixCarrier {
     carrier_hz: isochronic ? 340 : 400,
     beat_hz: isochronic ? 40 : 10,
     amplitude: isochronic ? 0.6 : 0.8,
-    phase_offset: 0,
     duty_cycle: 0.5,
     edge_samples: 220,
   };
@@ -80,7 +81,7 @@ export function carrierPayload(carrier: MixCarrier): Record<string, number | str
   };
   return carrier.type === "isochronic"
     ? { ...base, duty_cycle: carrier.duty_cycle, edge_samples: carrier.edge_samples }
-    : { ...base, phase_offset: carrier.phase_offset };
+    : base;
 }
 
 /** Build the MixRequest body for /audio/mix or /audio/multichannel. */

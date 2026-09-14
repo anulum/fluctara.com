@@ -48,15 +48,16 @@ describe("newCarrier", () => {
 });
 
 describe("carrierPayload", () => {
-  it("emits phase_offset for binaural and omits isochronic fields", () => {
+  it("emits only the shared fields for binaural carriers", () => {
     const payload = carrierPayload(newCarrier("binaural"));
-    expect(payload).toMatchObject({ type: "binaural", carrier_hz: 400, beat_hz: 10, amplitude: 0.8, phase_offset: 0 });
+    expect(payload).toEqual({ type: "binaural", carrier_hz: 400, beat_hz: 10, amplitude: 0.8 });
+    expect(payload).not.toHaveProperty("phase_offset");
     expect(payload).not.toHaveProperty("duty_cycle");
     expect(payload).not.toHaveProperty("edge_samples");
     expect(payload).not.toHaveProperty("id");
   });
 
-  it("emits duty_cycle and edge_samples for isochronic and omits phase_offset", () => {
+  it("emits duty_cycle and edge_samples for isochronic carriers", () => {
     const payload = carrierPayload(newCarrier("isochronic"));
     expect(payload).toMatchObject({ type: "isochronic", duty_cycle: 0.5, edge_samples: 220 });
     expect(payload).not.toHaveProperty("phase_offset");

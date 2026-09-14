@@ -43,7 +43,8 @@ export default function SoundPresetsPage() {
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [beatHz, setBeatHz] = useState(10);
   const [carrierHz, setCarrierHz] = useState(440);
-  const [durationMin, setDurationMin] = useState(20);
+  // An emptied duration stays empty while editing and is saved as one minute.
+  const [durationMin, setDurationMin] = useState<number | "">(20);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState<string | null>(null);
@@ -88,7 +89,7 @@ export default function SoundPresetsPage() {
         name,
         beat_frequency: beatHz,
         carrier_frequency: carrierHz,
-        duration_min: durationMin,
+        duration_min: durationMin === "" ? 1 : durationMin,
         category,
       });
       setName("");
@@ -229,7 +230,7 @@ export default function SoundPresetsPage() {
                 step={1}
                 value={durationMin}
                 onChange={(e) =>
-                  setDurationMin(e.target.value === "" ? 1 : Number(e.target.value))
+                  setDurationMin(e.target.value === "" ? "" : Number(e.target.value))
                 }
                 aria-label="Duration minutes"
                 className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground"

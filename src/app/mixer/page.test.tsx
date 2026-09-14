@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the multi-carrier mixer screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -92,6 +92,32 @@ describe("MixerPage", () => {
     expect(screen.getByRole("button", { name: /Remove carrier/ })).toBeDisabled();
   });
 
+  it("sends a typed duration and falls back to the standard preset for an unknown quality", async () => {
+    const user = userEvent.setup();
+    render(<MixerPage />);
+    const duration = screen.getByLabelText("Duration (s)");
+    await user.clear(duration);
+    await user.type(duration, "90");
+    await user.selectOptions(screen.getByLabelText("Quality"), "Studio");
+    fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "Unknown" } });
+    await user.click(screen.getByRole("button", { name: "Render mix" }));
+    const body = genMock.generateAudio.mock.calls[0][1];
+    expect(body).toMatchObject({ duration_s: 90, sample_rate: 44100, bit_depth: 16 });
+  });
+
+  it("stops adding carriers at the server limit of 32", async () => {
+    const user = userEvent.setup();
+    render(<MixerPage />);
+    const addBinaural = screen.getByRole("button", { name: "+ binaural" });
+    for (let added = 0; added < 30; added += 1) {
+      await user.click(addBinaural);
+    }
+    expect(carrierCount()).toBe(32);
+    expect(addBinaural).toBeDisabled();
+    expect(screen.getByRole("button", { name: "+ isochronic" })).toBeDisabled();
+    expect(screen.getByText(/Layer up to 32 binaural and isochronic carriers/)).toBeInTheDocument();
+  });
+
   it("renders the stereo mix into the player", async () => {
     const user = userEvent.setup();
     render(<MixerPage />);
@@ -176,9 +202,10 @@ describe("MixerPage", () => {
     const amplitude = screen.getByLabelText("Carrier 1 amplitude");
     await user.clear(amplitude);
     await user.type(amplitude, "0.4");
-    const phase = screen.getByLabelText("Carrier 1 Phase");
-    await user.clear(phase);
-    await user.type(phase, "1");
+
+    const duty = screen.getByLabelText("Carrier 2 Duty");
+    await user.clear(duty);
+    await user.type(duty, "0.3");
 
     const master = screen.getByLabelText("Master amplitude");
     await user.clear(master);
@@ -191,7 +218,10 @@ describe("MixerPage", () => {
     await user.click(screen.getByRole("button", { name: "Render mix" }));
     const body = genMock.generateAudio.mock.calls[0][1];
     const first = (body.carriers as Record<string, unknown>[])[0];
-    expect(first).toMatchObject({ carrier_hz: 528, beat_hz: 7, amplitude: 0.4, phase_offset: 1 });
+    expect(first).toEqual({ type: "binaural", carrier_hz: 528, beat_hz: 7, amplitude: 0.4 });
+    const second = (body.carriers as Record<string, unknown>[])[1];
+    expect(second).toMatchObject({ type: "isochronic", duty_cycle: 0.3 });
+    expect(screen.queryByLabelText("Carrier 1 Phase")).not.toBeInTheDocument();
     expect(body).toMatchObject({
       master_amplitude: 0.5,
       ramp_seconds: 4,

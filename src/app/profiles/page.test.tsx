@@ -149,6 +149,20 @@ describe("SoundPresetsPage", () => {
     );
   });
 
+  it("keeps a cleared duration editable so a retyped value is saved as typed", async () => {
+    const user = userEvent.setup();
+    render(<SoundPresetsPage />);
+    await screen.findByText("Focus");
+    await user.type(screen.getByLabelText("Sound preset name"), "Y");
+    const duration = screen.getByLabelText("Duration minutes");
+    await user.clear(duration);
+    await user.type(duration, "45");
+    await user.click(screen.getByRole("button", { name: "Save sound preset" }));
+    expect(apiMock.createPreset).toHaveBeenCalledWith(
+      expect.objectContaining({ duration_min: 45 }),
+    );
+  });
+
   it("previews a sound preset through the shared player", async () => {
     const user = userEvent.setup();
     render(<SoundPresetsPage />);
