@@ -2,6 +2,7 @@
   "schema_version": "audio-generators.v1",
   "generators": {
     "binaural": {
+      "description": "Carrier, beat, level, phase offset and output format of a binaural beat.",
       "properties": {
         "carrier_hz": {
           "default": 400.0,
@@ -58,6 +59,7 @@
       "type": "object"
     },
     "isochronic": {
+      "description": "Carrier, pulse rate, level, duty cycle, edge length and format of an isochronic tone.",
       "properties": {
         "carrier_hz": {
           "default": 340.0,
@@ -123,6 +125,7 @@
       "type": "object"
     },
     "noise": {
+      "description": "Colour, level, seed and output format of a noise bed.",
       "properties": {
         "color": {
           "default": "pink",
@@ -169,6 +172,7 @@
         },
         "seed": {
           "default": 42,
+          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Seed",
           "type": "integer"
@@ -178,9 +182,20 @@
       "type": "object"
     },
     "chaos": {
+      "description": "Attractor, integration step, optional start state and output format of a chaos modulation.",
       "properties": {
         "attractor_type": {
           "default": "lorenz",
+          "enum": [
+            "lorenz",
+            "rossler",
+            "chen",
+            "sprott",
+            "chua",
+            "halvorsen",
+            "thomas",
+            "aizawa"
+          ],
           "title": "Attractor Type",
           "type": "string"
         },
@@ -245,6 +260,7 @@
       "type": "object"
     },
     "binaural/chaos": {
+      "description": "A binaural beat with the attractor and depth of its chaotic level modulation.",
       "properties": {
         "carrier_hz": {
           "default": 400.0,
@@ -274,6 +290,16 @@
         },
         "chaos_type": {
           "default": "lorenz",
+          "enum": [
+            "lorenz",
+            "rossler",
+            "chen",
+            "sprott",
+            "chua",
+            "halvorsen",
+            "thomas",
+            "aizawa"
+          ],
           "title": "Chaos Type",
           "type": "string"
         },
@@ -313,6 +339,7 @@
       "type": "object"
     },
     "isochronic/chaos": {
+      "description": "An isochronic tone with the attractor and depth of its chaotic level modulation.",
       "properties": {
         "carrier_hz": {
           "default": 340.0,
@@ -351,6 +378,16 @@
         },
         "chaos_type": {
           "default": "lorenz",
+          "enum": [
+            "lorenz",
+            "rossler",
+            "chen",
+            "sprott",
+            "chua",
+            "halvorsen",
+            "thomas",
+            "aizawa"
+          ],
           "title": "Chaos Type",
           "type": "string"
         },
