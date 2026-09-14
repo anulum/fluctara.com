@@ -29,7 +29,9 @@ import { SkyView } from "./SkyView";
 import {
   DEFAULT_COSMIC_DATE,
   DEFAULT_LAYERS,
+  formatDistance,
   parseCosmicViewState,
+  physicalFacts,
   serializeCosmicViewState,
   type CosmicView,
   type CosmicViewState,
@@ -510,6 +512,31 @@ export default function CosmosPage() {
                           <dd className="mt-1">Unknown</dd>
                         </div>
                       </dl>
+                      {selected.description && (
+                        <p className="mt-4 text-sm leading-6">{selected.description}</p>
+                      )}
+                      <dl className="mt-4 space-y-2 text-sm">
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-muted">Distance</dt>
+                          <dd className="text-right font-mono">{formatDistance(selected.distance_ly)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-muted">Apparent magnitude</dt>
+                          <dd className="text-right font-mono">
+                            {selected.magnitude === null ? "Not applicable" : selected.magnitude.toFixed(2)}
+                          </dd>
+                        </div>
+                        {physicalFacts(selected.properties).map((fact) => (
+                          <div key={fact.label} className="flex justify-between gap-3">
+                            <dt className="text-muted">{fact.label}</dt>
+                            <dd className="text-right">{fact.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="mt-2 text-xs text-muted">
+                        Catalogue values are legacy compilations whose upstream citations are still
+                        being reconstructed.
+                      </p>
                       {visibleRecords.length === 0 ? (
                         <p className="mt-5 rounded-lg border border-border bg-background p-3 text-sm text-muted">
                           No enabled interpretive layer applies to this body. Its astronomical point
@@ -624,6 +651,28 @@ export default function CosmosPage() {
                   <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Sun in the galaxy</h2>
                   <p className="mt-3 font-mono text-xl">{galactic.distance_from_center_ly.toLocaleString()} ly</p>
                   <p className="mt-1 text-sm text-muted">{galactic.spiral_arm}</p>
+                  <dl className="mt-3 space-y-1 text-xs">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Neighbourhood</dt>
+                      <dd className="text-right">{galactic.local_environment}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Orbital speed</dt>
+                      <dd className="text-right font-mono">{galactic.velocity_around_center_kms} km/s</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Galactic year</dt>
+                      <dd className="text-right font-mono">{galactic.orbital_period_my} million years</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Supercluster</dt>
+                      <dd className="text-right">{galactic.position_in_supercluster}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Moving towards</dt>
+                      <dd className="text-right">{galactic.movement_toward}</dd>
+                    </div>
+                  </dl>
                 </article>
               )}
               <article className="rounded-xl border border-border bg-surface p-5">
@@ -635,6 +684,13 @@ export default function CosmosPage() {
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Pulsar timing references</h2>
                 <p className="mt-3 font-mono text-xl">{metronome.length}</p>
                 <p className="mt-1 text-sm text-muted">0.5–100 Hz display values; no biological effect implied</p>
+                <ul aria-label="Pulsar timing reference frequencies" className="mt-3 flex flex-wrap gap-2">
+                  {metronome.map((frequency) => (
+                    <li key={frequency} className="rounded-full border border-border px-2 py-0.5 font-mono text-xs">
+                      {frequency.toLocaleString("en", { maximumFractionDigits: 3 })} Hz
+                    </li>
+                  ))}
+                </ul>
               </article>
             </section>
           </>

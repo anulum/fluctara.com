@@ -357,6 +357,35 @@ describe("CosmosPage", () => {
     await waitFor(() => expect(screen.queryByText(/Offline. The currently loaded/)).toBeNull());
   });
 
+  it("describes the selected body with physical facts but not cultural annotations", async () => {
+    apiMock.cosmicBodies.mockResolvedValue({
+      count: 1,
+      bodies: [
+        body({
+          key: "vela_pulsar",
+          name: "Vela Pulsar",
+          type: "pulsar",
+          magnitude: null,
+          distance_ly: 936,
+          description: "",
+          properties: { period_ms: 89.328, zodiac_tradition: "4° Virgo" },
+        }),
+      ],
+      disclaimer: "x",
+    });
+    render(<CosmosPage />);
+    expect(await screen.findByText("Rotation period")).toBeInTheDocument();
+    expect(screen.getByText("89.328 ms")).toBeInTheDocument();
+    expect(screen.getByText("936 ly")).toBeInTheDocument();
+    expect(screen.getByText("Not applicable")).toBeInTheDocument();
+    expect(screen.queryByText("4° Virgo")).toBeNull();
+    expect(screen.getByText("Local Bubble")).toBeInTheDocument();
+    expect(screen.getByText("225 million years")).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Pulsar timing reference frequencies" }),
+    ).toHaveTextContent("30.23 Hz");
+  });
+
   it("shows a recoverable load error and retries", async () => {
     apiMock.cosmicStatistics.mockRejectedValueOnce(new Error("catalogue down"));
     render(<CosmosPage />);

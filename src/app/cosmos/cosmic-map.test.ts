@@ -8,8 +8,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  CULTURAL_PROPERTY_KEYS,
   DEFAULT_COSMIC_DATE,
+  formatDistance,
   parseCosmicViewState,
+  physicalFacts,
   projectEcliptic,
   serializeCosmicViewState,
 } from "./cosmic-map";
@@ -67,3 +70,36 @@ describe("shareable COSMIC view state", () => {
     expect(state.layers).toEqual(["synthetic"]);
   });
 });
+
+describe("catalogue presentation helpers", () => {
+  it("formats distances across scales", () => {
+    expect(formatDistance(null)).toBe("Unknown");
+    expect(formatDistance(8.6)).toBe("8.6 ly");
+    expect(formatDistance(26000)).toBe("26,000 ly");
+    expect(formatDistance(2537000)).toBe("2.54 million ly");
+    expect(formatDistance(250_000_000)).toBe("250 million ly");
+    expect(formatDistance(1.2e9)).toBe("1.2 billion ly");
+  });
+
+  it("labels physical properties and leaves cultural annotations out", () => {
+    expect(CULTURAL_PROPERTY_KEYS.has("zodiac_tradition")).toBe(true);
+    expect(
+      physicalFacts({
+        period_ms: 89.328,
+        binary: true,
+        status: "variable",
+        zodiac_tradition: "4° Virgo",
+        nature: ["Mars"],
+        spin_flag: false,
+        new_measure: 12.5,
+      }),
+    ).toEqual([
+      { label: "Rotation period", value: "89.328 ms" },
+      { label: "Binary system", value: "Yes" },
+      { label: "Status", value: "variable" },
+      { label: "Spin flag", value: "No" },
+      { label: "New measure", value: "12.5" },
+    ]);
+  });
+});
+

@@ -117,3 +117,52 @@ export function serializeCosmicViewState(state: CosmicViewState): string {
   }
   return params.toString();
 }
+
+/**
+ * Property keys that carry cultural or astrological annotation. They mirror the backend's
+ * `_CULTURAL_PROPERTY_KEYS` and are shown only through the cultural interpretation layer.
+ */
+export const CULTURAL_PROPERTY_KEYS = new Set([
+  "nature",
+  "royal_star",
+  "watcher",
+  "zodiac_tradition",
+  "name_meaning",
+]);
+
+const PROPERTY_LABELS: Record<string, { label: string; unit?: string }> = {
+  mass_solar: { label: "Mass", unit: "solar masses" },
+  approach_velocity_kms: { label: "Approach velocity", unit: "km/s" },
+  velocity_towards_kms: { label: "Velocity towards it", unit: "km/s" },
+  age_my: { label: "Age", unit: "million years" },
+  period_ms: { label: "Rotation period", unit: "ms" },
+  eclipse_period_days: { label: "Eclipse period", unit: "days" },
+  dominant_galaxy: { label: "Dominant galaxy" },
+  status: { label: "Status" },
+  binary: { label: "Binary system" },
+};
+
+/** Catalogue distance in light years, e.g. `8.6 ly`, `26,000 ly`, `2.54 million ly`. */
+export function formatDistance(lightYears: number | null): string {
+  if (lightYears === null) return "Unknown";
+  if (lightYears >= 1e9) return `${(lightYears / 1e9).toLocaleString("en", { maximumFractionDigits: 2 })} billion ly`;
+  if (lightYears >= 1e6) return `${(lightYears / 1e6).toLocaleString("en", { maximumFractionDigits: 2 })} million ly`;
+  return `${lightYears.toLocaleString("en", { maximumFractionDigits: 1 })} ly`;
+}
+
+/** Physical catalogue properties as labelled values, cultural annotations excluded. */
+export function physicalFacts(properties: Record<string, unknown>): Array<{ label: string; value: string }> {
+  return Object.entries(properties)
+    .filter(([key]) => !CULTURAL_PROPERTY_KEYS.has(key))
+    .map(([key, value]) => {
+      const known = PROPERTY_LABELS[key];
+      const label = known?.label ?? key.replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase());
+      if (typeof value === "boolean") return { label, value: value ? "Yes" : "No" };
+      if (typeof value === "number") {
+        const number = value.toLocaleString("en", { maximumFractionDigits: 3 });
+        return { label, value: known?.unit ? `${number} ${known.unit}` : number };
+      }
+      return { label, value: String(value) };
+    });
+}
+
