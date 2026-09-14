@@ -22,6 +22,7 @@ import {
   FixedStarList,
   MoonCard,
 } from "./SkyDetails";
+import { LearnLinks } from "./LearnLinks";
 import { localInputValue, zonedMoment } from "./sky-chart";
 
 const STEPS: Array<{ label: string; minutes: number }> = [
@@ -44,7 +45,7 @@ export function browserTimeZone(): string {
 }
 
 /** Controls and panels for the sky at a chosen moment and, optionally, a place. */
-export function SkyView() {
+export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
   const [timeZone, setTimeZone] = useState(browserTimeZone);
   const [local, setLocal] = useState(() => localInputValue(Date.now(), browserTimeZone()));
   const [live, setLive] = useState(true);
@@ -109,6 +110,8 @@ export function SkyView() {
     }, 60_000);
     return () => window.clearInterval(timer);
   }, [live, timeZone]);
+
+  const selectedBody = snapshot?.bodies.find((body) => body.body === selected);
 
   const step = (minutes: number) => {
     if (!momentIso) return;
@@ -317,7 +320,7 @@ export function SkyView() {
             />
           </div>
           <div className="min-w-0 space-y-4">
-            <MoonCard moon={snapshot.moon} />
+            <MoonCard moon={snapshot.moon} onLearn={onLearn} />
             <section
               aria-labelledby="aspects-heading"
               className="rounded-2xl border border-border bg-surface p-4"
@@ -328,6 +331,9 @@ export function SkyView() {
               <div className="mt-2">
                 <AspectList aspects={snapshot.aspects} selected={selected} />
               </div>
+              {selectedBody && onLearn && (
+                <LearnLinks body={selectedBody} aspects={snapshot.aspects} onLearn={onLearn} />
+              )}
             </section>
             {snapshot.patterns.length > 0 && (
               <section className="rounded-2xl border border-border bg-surface p-4">

@@ -44,7 +44,7 @@ export function monthLabel(iso: string, timeZone: string): string {
 }
 
 /** Current lunar phase and the lunation calendar from now over a chosen window. */
-export function MoonView() {
+export function MoonView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
   const [timeZone, setTimeZone] = useState(browserTimeZone);
   const [days, setDays] = useState(90);
   const [now, setNow] = useState<SkySnapshot | null>(null);
@@ -135,7 +135,7 @@ export function MoonView() {
         </div>
       )}
 
-      {now && <MoonCard moon={now.moon} />}
+      {now && <MoonCard moon={now.moon} onLearn={onLearn} />}
 
       {calendar && (
         <section aria-labelledby="lunations-heading" className="rounded-2xl border border-border bg-surface p-5">

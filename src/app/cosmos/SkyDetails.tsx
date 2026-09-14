@@ -33,8 +33,8 @@ export function MoonDisc({ moon, size = 96 }: { moon: MoonPhase; size?: number }
   );
 }
 
-/** Card with the lunar phase, elongation and illuminated fraction. */
-export function MoonCard({ moon }: { moon: MoonPhase }) {
+/** Card with the lunar phase, elongation and illuminated fraction, and a Learn link when given. */
+export function MoonCard({ moon, onLearn }: { moon: MoonPhase; onLearn?: (id: string) => void }) {
   return (
     <section
       aria-labelledby="moon-card-heading"
@@ -50,6 +50,15 @@ export function MoonCard({ moon }: { moon: MoonPhase }) {
           {Math.round(moon.illumination * 100)}% lit · {moon.elongation.toFixed(1)}° from the Sun ·{" "}
           {moon.waxing ? "waxing" : "waning"}
         </p>
+        {onLearn && (
+          <button
+            type="button"
+            onClick={() => onLearn(`lunar_phase:${moon.phase_name}`)}
+            className="mt-1 min-h-11 cursor-pointer text-sm text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Learn about this phase
+          </button>
+        )}
       </div>
     </section>
   );

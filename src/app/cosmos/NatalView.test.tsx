@@ -67,9 +67,9 @@ const TRANSITS: TransitsResult = {
   disclaimer: SNAPSHOT.disclaimer,
 };
 
-async function fillBirth() {
+async function fillBirth(onLearn?: (id: string) => void) {
   const user = userEvent.setup();
-  render(<NatalView />);
+  render(<NatalView onLearn={onLearn} />);
   await user.selectOptions(screen.getByLabelText("Time zone at birth"), "Europe/Bratislava");
   fireEvent.change(screen.getByLabelText("Birth date and time"), {
     target: { value: "1990-05-15T16:30" },
@@ -113,6 +113,18 @@ describe("NatalView", () => {
     expect(screen.getByRole("heading", { name: "Aspects of the selected body" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Mars, .*house 11/ }));
     expect(screen.getByRole("heading", { name: "Aspects" })).toBeInTheDocument();
+  });
+
+  it("links the selected natal body to its Learn entries, house included", async () => {
+    const learn = vi.fn();
+    const user = await fillBirth(learn);
+    await user.click(screen.getByRole("button", { name: "Cast chart" }));
+    await user.click(await screen.findByRole("button", { name: /^Mars, .*house 11/ }));
+    const links = screen.getByRole("navigation", { name: "Learn about Mars" });
+    await user.click(within(links).getByRole("button", { name: "House 11" }));
+    expect(learn).toHaveBeenCalledWith("house:11");
+    await user.click(screen.getByRole("button", { name: "Learn about this phase" }));
+    expect(learn).toHaveBeenCalledWith(`lunar_phase:${SNAPSHOT.moon.phase_name}`);
   });
 
   it("calculates transits for the chart, tightest first", async () => {

@@ -42,6 +42,7 @@ describe("shareable COSMIC view state", () => {
     );
     expect(state).toEqual({
       view: "deep-sky",
+      entry: null,
       body: "sirius",
       bodyType: "star",
       date: "2026-07-30",
@@ -53,6 +54,14 @@ describe("shareable COSMIC view state", () => {
     expect(parseCosmicViewState(new URLSearchParams(serializeCosmicViewState(state)))).toEqual(
       state,
     );
+  });
+
+  it("round-trips the Learn view and its entry", () => {
+    const state = parseCosmicViewState(new URLSearchParams("view=learn&entry=lunar_phase:full_moon"));
+    expect(state.view).toBe("learn");
+    expect(state.entry).toBe("lunar_phase:full_moon");
+    expect(serializeCosmicViewState(state)).toBe("view=learn&entry=lunar_phase%3Afull_moon");
+    expect(parseCosmicViewState(new URLSearchParams("view=learn&entry=<script>")).entry).toBeNull();
   });
 
   it("fails closed to canonical defaults for hostile or unknown parameters", () => {

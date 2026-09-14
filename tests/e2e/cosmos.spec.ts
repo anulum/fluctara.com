@@ -18,6 +18,13 @@ const natalChart: unknown = JSON.parse(readFileSync("tests/e2e/cosmic-natal.fixt
 const lunations: unknown = JSON.parse(
   readFileSync("tests/e2e/cosmic-lunations.fixture.json", "utf8"),
 );
+// Real /api/v1/learn responses: the index, every entry summary, and the Leo, Moon and Flower of
+// Life entries.
+const learnLibrary = JSON.parse(readFileSync("tests/e2e/learn.fixture.json", "utf8")) as {
+  index: unknown;
+  entries: { entries: Array<{ topic: string; name: string }> };
+  [id: string]: unknown;
+};
 
 const body = {
   key: "sirius",
@@ -163,6 +170,22 @@ async function installApiContract(page: Page) {
     if (url.pathname === "/api/v1/cosmic/sky") return json(route, skySnapshot);
     if (url.pathname === "/api/v1/cosmic/natal") return json(route, natalChart);
     if (url.pathname === "/api/v1/cosmic/lunations") return json(route, lunations);
+    if (url.pathname === "/api/v1/learn") return json(route, learnLibrary.index);
+    if (url.pathname === "/api/v1/learn/entries") {
+      const topic = url.searchParams.get("topic");
+      const query = (url.searchParams.get("q") ?? "").toLowerCase();
+      return json(route, {
+        ...learnLibrary.entries,
+        entries: learnLibrary.entries.entries.filter(
+          (entry) => (!topic || entry.topic === topic) && entry.name.toLowerCase().includes(query),
+        ),
+      });
+    }
+    if (url.pathname.startsWith("/api/v1/learn/entries/")) {
+      const [topic, key] = url.pathname.split("/").slice(-2);
+      const entry = learnLibrary[`${topic}:${key}`];
+      if (entry) return json(route, entry);
+    }
     if (url.pathname.endsWith("/catalogue/bodies")) {
       return json(route, { count: 1, bodies: [body], disclaimer: "Experimental" });
     }
@@ -285,6 +308,35 @@ test.describe("natal and moon views", () => {
         maxDiffPixelRatio: 0.01,
       });
     }
+  });
+});
+
+test.describe("learn view", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("library overview, an entry with evidence labels, and links from the sky", async ({ page }, testInfo) => {
+    await page.clock.setFixedTime(new Date("2026-03-21T12:00:00Z"));
+    await page.goto("/cosmos?view=learn");
+    await expect(page.getByRole("heading", { name: "How to read the labels" })).toBeVisible();
+    await expect(page.getByText(/Not written yet: North Node, Chiron, Semi-sextile/)).toBeVisible();
+    await page.getByLabel("Search the library").fill("flower");
+    await page.getByRole("list", { name: "Entries" }).getByRole("button", { name: "Flower of Life" }).click();
+    await expect(page).toHaveURL(/view=learn&entry=sacred_geometry%3Aflower_of_life/);
+    await expect(page.getByRole("heading", { name: "Flower of Life" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /What the figure contains/ })).toBeVisible();
+    if (testInfo.project.name === "chromium") {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(page.locator("main")).toHaveScreenshot("cosmic-learn.png", {
+        animations: "disabled",
+        maxDiffPixelRatio: 0.01,
+      });
+    }
+    await page.getByRole("button", { name: "Sky", exact: true }).click();
+    await page.getByRole("button", { name: /^Moon, 3°16′ Taurus/ }).click();
+    await page.getByRole("navigation", { name: "Learn about Moon" }).getByRole("button", { name: "Moon" }).click();
+    await expect(page).toHaveURL(/view=learn&entry=planet%3Amoon/);
+    await expect(page.getByRole("heading", { name: "Moon", exact: true })).toBeVisible();
+    await expect(page.getByText("Changes from the ported compilation (2)")).toBeVisible();
   });
 });
 

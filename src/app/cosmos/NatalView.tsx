@@ -16,6 +16,7 @@ import {
   type TransitsResult,
 } from "@/lib/cosmic-sky-api";
 import { ChartWheel } from "./ChartWheel";
+import { LearnLinks } from "./LearnLinks";
 import {
   AspectList,
   BodyTable,
@@ -49,7 +50,7 @@ function errorText(reason: unknown, fallback: string): string {
 }
 
 /** Birth-data form, natal chart panels and a transit calculator for the same chart. */
-export function NatalView() {
+export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
   const [timeZone, setTimeZone] = useState(browserTimeZone);
   const [birth, setBirth] = useState("");
   const [latitude, setLatitude] = useState("");
@@ -67,6 +68,7 @@ export function NatalView() {
   const [transitError, setTransitError] = useState<string | null>(null);
 
   const birthMoment = zonedMoment(birth, timeZone);
+  const selectedBody = chart?.bodies.find((body) => body.body === selected);
 
   const cast = async (event: FormEvent) => {
     event.preventDefault();
@@ -253,7 +255,7 @@ export function NatalView() {
                   </div>
                 </dl>
               </section>
-              <MoonCard moon={chart.moon} />
+              <MoonCard moon={chart.moon} onLearn={onLearn} />
               <section className="rounded-2xl border border-border bg-surface p-4">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
                   Aspects{selected ? " of the selected body" : ""}
@@ -261,6 +263,9 @@ export function NatalView() {
                 <div className="mt-2">
                   <AspectList aspects={chart.aspects} selected={selected} />
                 </div>
+                {selectedBody && onLearn && (
+                  <LearnLinks body={selectedBody} aspects={chart.aspects} onLearn={onLearn} />
+                )}
               </section>
               {chart.patterns.length > 0 && (
                 <section className="rounded-2xl border border-border bg-surface p-4">

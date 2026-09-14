@@ -37,6 +37,13 @@ describe("moon panels", () => {
     expect(disc).toHaveAttribute("width", "40");
   });
 
+  it("offers the Learn entry of the phase when a handler is given", async () => {
+    const learn = vi.fn();
+    render(<MoonCard moon={SNAPSHOT.moon} onLearn={learn} />);
+    await userEvent.click(screen.getByRole("button", { name: "Learn about this phase" }));
+    expect(learn).toHaveBeenCalledWith("lunar_phase:waxing_crescent");
+  });
+
   it("says waning in the card", () => {
     render(
       <MoonCard

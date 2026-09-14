@@ -1,0 +1,1808 @@
+{
+ "index": {
+  "topics": [
+   {
+    "topic": "planet",
+    "count": 10
+   },
+   {
+    "topic": "sign",
+    "count": 12
+   },
+   {
+    "topic": "house",
+    "count": 12
+   },
+   {
+    "topic": "aspect",
+    "count": 6
+   },
+   {
+    "topic": "lunar_phase",
+    "count": 8
+   },
+   {
+    "topic": "sacred_geometry",
+    "count": 6
+   },
+   {
+    "topic": "rhythm",
+    "count": 4
+   },
+   {
+    "topic": "brain_wave",
+    "count": 5
+   },
+   {
+    "topic": "statistics",
+    "count": 3
+   }
+  ],
+  "evidence": [
+   {
+    "evidence": "astronomy",
+    "description": "Computed from the ephemeris or taken from astronomical references."
+   },
+   {
+    "evidence": "mathematics",
+    "description": "Follows from definitions and can be checked by calculation."
+   },
+   {
+    "evidence": "established_science",
+    "description": "Replicated findings in the cited literature."
+   },
+   {
+    "evidence": "history",
+    "description": "The documented record of artefacts, texts and names."
+   },
+   {
+    "evidence": "contested_research",
+    "description": "Claims that studies dispute or have only begun to test."
+   },
+   {
+    "evidence": "cultural_tradition",
+    "description": "What a historical practice such as astrology holds."
+   },
+   {
+    "evidence": "esoteric_tradition",
+    "description": "What modern esoteric teaching holds."
+   }
+  ],
+  "paths": [
+   {
+    "key": "astrology_fundamentals",
+    "name": "Astrology fundamentals",
+    "description": "The planets, signs, houses and aspects a chart is built from.",
+    "steps": [
+     {
+      "topic": "planet",
+      "key": null
+     },
+     {
+      "topic": "sign",
+      "key": null
+     },
+     {
+      "topic": "house",
+      "key": null
+     },
+     {
+      "topic": "aspect",
+      "key": null
+     }
+    ]
+   },
+   {
+    "key": "sacred_geometry",
+    "name": "Sacred geometry",
+    "description": "The figures of sacred geometry, their teaching and their mathematics.",
+    "steps": [
+     {
+      "topic": "sacred_geometry",
+      "key": "golden_ratio"
+     },
+     {
+      "topic": "sacred_geometry",
+      "key": "fibonacci_spiral"
+     },
+     {
+      "topic": "sacred_geometry",
+      "key": "vesica_piscis"
+     },
+     {
+      "topic": "sacred_geometry",
+      "key": "flower_of_life"
+     }
+    ]
+   },
+   {
+    "key": "brain_waves",
+    "name": "Brain waves and states",
+    "description": "The EEG bands, the states they accompany and what entrainment studies show.",
+    "steps": [
+     {
+      "topic": "brain_wave",
+      "key": "delta"
+     },
+     {
+      "topic": "brain_wave",
+      "key": "theta"
+     },
+     {
+      "topic": "brain_wave",
+      "key": "alpha"
+     },
+     {
+      "topic": "brain_wave",
+      "key": "beta"
+     },
+     {
+      "topic": "brain_wave",
+      "key": "gamma"
+     }
+    ]
+   },
+   {
+    "key": "lunar_cycle",
+    "name": "The lunar cycle",
+    "description": "The Moon in tradition, its phases in the sky and the sign it rules.",
+    "steps": [
+     {
+      "topic": "planet",
+      "key": "moon"
+     },
+     {
+      "topic": "lunar_phase",
+      "key": null
+     },
+     {
+      "topic": "sign",
+      "key": "cancer"
+     }
+    ]
+   },
+   {
+    "key": "correlations",
+    "name": "Understanding correlations",
+    "description": "How relationships between signals are measured and what they do not show.",
+    "steps": [
+     {
+      "topic": "statistics",
+      "key": "correlation"
+     },
+     {
+      "topic": "statistics",
+      "key": "causation"
+     },
+     {
+      "topic": "statistics",
+      "key": "lag"
+     }
+    ]
+   }
+  ],
+  "gaps": [
+   {
+    "topic": "planet",
+    "key": "north_node",
+    "name": "North Node"
+   },
+   {
+    "topic": "planet",
+    "key": "chiron",
+    "name": "Chiron"
+   },
+   {
+    "topic": "aspect",
+    "key": "semisextile",
+    "name": "Semi-sextile"
+   }
+  ],
+  "disclaimer": "Every statement carries its evidence class. Astrology and sacred geometry are reported as cultural and esoteric tradition for reflection and openly exploratory research, not as findings, and nothing here is medical advice."
+ },
+ "entries": {
+  "topic": null,
+  "query": null,
+  "entries": [
+   {
+    "id": "planet:sun",
+    "topic": "planet",
+    "key": "sun",
+    "name": "Sun",
+    "symbol": "☉",
+    "summary": "The Sun represents your core identity, ego and life force: who you are at your most fundamental level. The Sun sign shows how you express yourself, what gives you vitality and your basic approach to life.",
+    "keywords": [
+     "Identity",
+     "Ego",
+     "Vitality",
+     "Self-expression",
+     "Purpose"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:moon",
+    "topic": "planet",
+    "key": "moon",
+    "name": "Moon",
+    "symbol": "☽",
+    "summary": "The Moon represents your emotional nature, instincts and unconscious patterns. It shows how you feel, what you need for emotional security, and your relationship with nurturing, both receiving and giving.",
+    "keywords": [
+     "Emotions",
+     "Instincts",
+     "Nurturing",
+     "Memory",
+     "Security"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:mercury",
+    "topic": "planet",
+    "key": "mercury",
+    "name": "Mercury",
+    "symbol": "☿",
+    "summary": "Mercury governs the mind, communication and how we process information. It rules both how we think and how we express those thoughts to others.",
+    "keywords": [
+     "Communication",
+     "Intellect",
+     "Learning",
+     "Travel",
+     "Commerce"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:venus",
+    "topic": "planet",
+    "key": "venus",
+    "name": "Venus",
+    "symbol": "♀",
+    "summary": "Venus represents love, beauty and what we value. It governs our relationships, aesthetic preferences, and how we attract and appreciate.",
+    "keywords": [
+     "Love",
+     "Beauty",
+     "Harmony",
+     "Values",
+     "Pleasure"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:mars",
+    "topic": "planet",
+    "key": "mars",
+    "name": "Mars",
+    "symbol": "♂",
+    "summary": "Mars represents our drive, energy and how we assert ourselves. It is the planet of action, showing how we pursue what we want and defend what we have.",
+    "keywords": [
+     "Action",
+     "Energy",
+     "Desire",
+     "Courage",
+     "Assertion"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:jupiter",
+    "topic": "planet",
+    "key": "jupiter",
+    "name": "Jupiter",
+    "symbol": "♃",
+    "summary": "Jupiter is the great benefic, representing expansion, growth and good fortune. It shows where we seek meaning and how we grow.",
+    "keywords": [
+     "Expansion",
+     "Wisdom",
+     "Luck",
+     "Growth",
+     "Abundance"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:saturn",
+    "topic": "planet",
+    "key": "saturn",
+    "name": "Saturn",
+    "symbol": "♄",
+    "summary": "Saturn represents structure, discipline and the lessons we must learn. Though sometimes challenging, Saturn ultimately brings mastery and achievement.",
+    "keywords": [
+     "Structure",
+     "Discipline",
+     "Responsibility",
+     "Time",
+     "Mastery"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:uranus",
+    "topic": "planet",
+    "key": "uranus",
+    "name": "Uranus",
+    "symbol": "♅",
+    "summary": "Uranus represents sudden change, innovation and the urge for freedom. It is the planet of awakening and revolution.",
+    "keywords": [
+     "Revolution",
+     "Innovation",
+     "Freedom",
+     "Awakening",
+     "Uniqueness"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:neptune",
+    "topic": "planet",
+    "key": "neptune",
+    "name": "Neptune",
+    "symbol": "♆",
+    "summary": "Neptune represents the dissolving of boundaries, spirituality, and the realm of dreams and imagination. It can bring inspiration or confusion.",
+    "keywords": [
+     "Dreams",
+     "Intuition",
+     "Spirituality",
+     "Illusion",
+     "Compassion"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "planet:pluto",
+    "topic": "planet",
+    "key": "pluto",
+    "name": "Pluto",
+    "symbol": "♇",
+    "summary": "Pluto represents deep transformation, power, and the cycle of death and rebirth. It shows where we must face our shadows and transform.",
+    "keywords": [
+     "Transformation",
+     "Power",
+     "Rebirth",
+     "Depth",
+     "Intensity"
+    ],
+    "evidence": [
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:aries",
+    "topic": "sign",
+    "key": "aries",
+    "name": "Aries",
+    "symbol": "♈",
+    "summary": "Aries is the first sign of the zodiac, representing new beginnings, initiative and the pioneering spirit. As a cardinal fire sign ruled by Mars, Aries energy is bold, direct and action-oriented.",
+    "keywords": [
+     "Initiative",
+     "Courage",
+     "Action",
+     "Independence",
+     "Leadership"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:taurus",
+    "topic": "sign",
+    "key": "taurus",
+    "name": "Taurus",
+    "symbol": "♉",
+    "summary": "Taurus is the builder of the zodiac, representing stability, material security and the pleasures of the senses. As a fixed earth sign ruled by Venus, Taurus energy is grounded, patient and appreciative of beauty.",
+    "keywords": [
+     "Stability",
+     "Sensuality",
+     "Patience",
+     "Values",
+     "Security"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:gemini",
+    "topic": "sign",
+    "key": "gemini",
+    "name": "Gemini",
+    "symbol": "♊",
+    "summary": "Gemini is the communicator of the zodiac, representing curiosity, versatility and the exchange of ideas. As a mutable air sign ruled by Mercury, Gemini energy is quick, adaptable and intellectually stimulating.",
+    "keywords": [
+     "Communication",
+     "Curiosity",
+     "Adaptability",
+     "Duality",
+     "Learning"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:cancer",
+    "topic": "sign",
+    "key": "cancer",
+    "name": "Cancer",
+    "symbol": "♋",
+    "summary": "Cancer is the nurturer of the zodiac, representing emotional depth, home and family, and protective instincts. As a cardinal water sign ruled by the Moon, Cancer energy is sensitive, intuitive and caring.",
+    "keywords": [
+     "Nurturing",
+     "Emotion",
+     "Home",
+     "Protection",
+     "Intuition"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:leo",
+    "topic": "sign",
+    "key": "leo",
+    "name": "Leo",
+    "symbol": "♌",
+    "summary": "Leo is the performer of the zodiac, representing creativity, self-expression and the desire to shine. As a fixed fire sign ruled by the Sun, Leo energy is warm, dramatic and generous.",
+    "keywords": [
+     "Creativity",
+     "Leadership",
+     "Expression",
+     "Generosity",
+     "Pride"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:virgo",
+    "topic": "sign",
+    "key": "virgo",
+    "name": "Virgo",
+    "symbol": "♍",
+    "summary": "Virgo is the analyst of the zodiac, representing discernment, service and the pursuit of perfection. As a mutable earth sign ruled by Mercury, Virgo energy is practical, detail-oriented and helpful.",
+    "keywords": [
+     "Analysis",
+     "Service",
+     "Health",
+     "Perfection",
+     "Practicality"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:libra",
+    "topic": "sign",
+    "key": "libra",
+    "name": "Libra",
+    "symbol": "♎",
+    "summary": "Libra is the diplomat of the zodiac, representing balance, partnership and the pursuit of harmony. As a cardinal air sign ruled by Venus, Libra energy is graceful, relationship-oriented and fair-minded.",
+    "keywords": [
+     "Balance",
+     "Partnership",
+     "Harmony",
+     "Justice",
+     "Beauty"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:scorpio",
+    "topic": "sign",
+    "key": "scorpio",
+    "name": "Scorpio",
+    "symbol": "♏",
+    "summary": "Scorpio is the transformer of the zodiac, representing depth, intensity and the power of regeneration. As a fixed water sign ruled by Pluto, Scorpio energy is passionate, penetrating and transformative.",
+    "keywords": [
+     "Transformation",
+     "Intensity",
+     "Power",
+     "Depth",
+     "Mystery"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:sagittarius",
+    "topic": "sign",
+    "key": "sagittarius",
+    "name": "Sagittarius",
+    "symbol": "♐",
+    "summary": "Sagittarius is the explorer of the zodiac, representing adventure, philosophy and the search for meaning. As a mutable fire sign ruled by Jupiter, Sagittarius energy is expansive, optimistic and freedom-loving.",
+    "keywords": [
+     "Adventure",
+     "Philosophy",
+     "Freedom",
+     "Optimism",
+     "Truth"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:capricorn",
+    "topic": "sign",
+    "key": "capricorn",
+    "name": "Capricorn",
+    "symbol": "♑",
+    "summary": "Capricorn is the achiever of the zodiac, representing ambition, discipline and the climb to success. As a cardinal earth sign ruled by Saturn, Capricorn energy is pragmatic, hardworking and goal-oriented.",
+    "keywords": [
+     "Ambition",
+     "Discipline",
+     "Structure",
+     "Achievement",
+     "Responsibility"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:aquarius",
+    "topic": "sign",
+    "key": "aquarius",
+    "name": "Aquarius",
+    "symbol": "♒",
+    "summary": "Aquarius is the visionary of the zodiac, representing innovation, humanitarianism and the collective future. As a fixed air sign ruled by Uranus, Aquarius energy is progressive, independent and unconventional.",
+    "keywords": [
+     "Innovation",
+     "Humanity",
+     "Independence",
+     "Originality",
+     "Progress"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sign:pisces",
+    "topic": "sign",
+    "key": "pisces",
+    "name": "Pisces",
+    "symbol": "♓",
+    "summary": "Pisces is the mystic of the zodiac, representing intuition, compassion and the dissolution of boundaries. As a mutable water sign ruled by Neptune, Pisces energy is sensitive, imaginative and spiritually attuned.",
+    "keywords": [
+     "Intuition",
+     "Compassion",
+     "Dreams",
+     "Spirituality",
+     "Transcendence"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:1",
+    "topic": "house",
+    "key": "1",
+    "name": "First House (Ascendant)",
+    "symbol": "1",
+    "summary": "The First House, beginning at the ascendant, represents your self-image, physical appearance and how you present yourself to the world: the mask you wear and the first impression you make.",
+    "keywords": [
+     "Self",
+     "Identity",
+     "Appearance",
+     "First Impressions"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:2",
+    "topic": "house",
+    "key": "2",
+    "name": "Second House",
+    "symbol": "2",
+    "summary": "The Second House governs your relationship with money, possessions and what you value. It shows how you earn and spend, and your sense of self-worth.",
+    "keywords": [
+     "Values",
+     "Money",
+     "Possessions",
+     "Self-Worth"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:3",
+    "topic": "house",
+    "key": "3",
+    "name": "Third House",
+    "symbol": "3",
+    "summary": "The Third House rules communication, learning and your immediate environment. It governs how you think, speak and connect with those nearby.",
+    "keywords": [
+     "Communication",
+     "Learning",
+     "Siblings",
+     "Local Environment"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:4",
+    "topic": "house",
+    "key": "4",
+    "name": "Fourth House (IC)",
+    "symbol": "4",
+    "summary": "The Fourth House, at the IC (Imum Coeli), represents your home, family and psychological foundations: your private life and emotional base.",
+    "keywords": [
+     "Home",
+     "Family",
+     "Roots",
+     "Foundation",
+     "Private Life"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:5",
+    "topic": "house",
+    "key": "5",
+    "name": "Fifth House",
+    "symbol": "5",
+    "summary": "The Fifth House governs creativity, romance, children and pleasure. It is where you express yourself joyfully and experience life's pleasures.",
+    "keywords": [
+     "Creativity",
+     "Romance",
+     "Children",
+     "Joy",
+     "Self-Expression"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:6",
+    "topic": "house",
+    "key": "6",
+    "name": "Sixth House",
+    "symbol": "6",
+    "summary": "The Sixth House rules daily work, health and service. It shows how you maintain your health, serve others and handle daily responsibilities.",
+    "keywords": [
+     "Health",
+     "Service",
+     "Daily Routine",
+     "Work",
+     "Improvement"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:7",
+    "topic": "house",
+    "key": "7",
+    "name": "Seventh House (Descendant)",
+    "symbol": "7",
+    "summary": "The Seventh House, at the descendant, represents one-to-one partnerships, marriage and committed relationships. It shows what you seek in others.",
+    "keywords": [
+     "Partnership",
+     "Marriage",
+     "Contracts",
+     "Others"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:8",
+    "topic": "house",
+    "key": "8",
+    "name": "Eighth House",
+    "symbol": "8",
+    "summary": "The Eighth House governs transformation, shared resources, intimacy, and the cycle of death and rebirth. It rules the deeper mysteries of life.",
+    "keywords": [
+     "Transformation",
+     "Shared Resources",
+     "Intimacy",
+     "Death and Rebirth"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:9",
+    "topic": "house",
+    "key": "9",
+    "name": "Ninth House",
+    "symbol": "9",
+    "summary": "The Ninth House rules higher education, philosophy, long-distance travel and the search for meaning. It is where you expand your horizons.",
+    "keywords": [
+     "Philosophy",
+     "Higher Education",
+     "Travel",
+     "Meaning"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:10",
+    "topic": "house",
+    "key": "10",
+    "name": "Tenth House (Midheaven)",
+    "symbol": "10",
+    "summary": "The Tenth House, at the midheaven (MC), represents your career, public image and highest achievements: your legacy and contribution to society.",
+    "keywords": [
+     "Career",
+     "Public Image",
+     "Achievement",
+     "Authority"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:11",
+    "topic": "house",
+    "key": "11",
+    "name": "Eleventh House",
+    "symbol": "11",
+    "summary": "The Eleventh House rules friendships, groups, hopes and your contribution to the collective. It shows your social circle and future vision.",
+    "keywords": [
+     "Friends",
+     "Groups",
+     "Hopes",
+     "Humanity",
+     "Future"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "house:12",
+    "topic": "house",
+    "key": "12",
+    "name": "Twelfth House",
+    "symbol": "12",
+    "summary": "The Twelfth House rules the unconscious, spirituality and hidden realms. It is where we retreat, heal and connect with the transcendent.",
+    "keywords": [
+     "Unconscious",
+     "Spirituality",
+     "Hidden",
+     "Transcendence"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "aspect:conjunction",
+    "topic": "aspect",
+    "key": "conjunction",
+    "name": "Conjunction",
+    "symbol": "☌",
+    "summary": "A conjunction occurs when two planets occupy nearly the same degree of the zodiac. Their energies merge and intensify, for better or worse depending on the planets.",
+    "keywords": [
+     "Blending"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "aspect:opposition",
+    "topic": "aspect",
+    "key": "opposition",
+    "name": "Opposition",
+    "symbol": "☍",
+    "summary": "An opposition occurs when planets are 180 degrees apart, facing each other across the zodiac. This creates tension but also awareness and the potential for balance.",
+    "keywords": [
+     "Awareness"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "aspect:trine",
+    "topic": "aspect",
+    "key": "trine",
+    "name": "Trine",
+    "symbol": "△",
+    "summary": "A trine connects planets 120 degrees apart, usually in signs of the same element. It is treated as the most harmonious aspect, creating natural flow and ease.",
+    "keywords": [
+     "Flow"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "aspect:square",
+    "topic": "aspect",
+    "key": "square",
+    "name": "Square",
+    "symbol": "□",
+    "summary": "A square connects planets 90 degrees apart, creating friction and challenge. It is a dynamic aspect that drives action through tension.",
+    "keywords": [
+     "Tension"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "aspect:sextile",
+    "topic": "aspect",
+    "key": "sextile",
+    "name": "Sextile",
+    "symbol": "⚹",
+    "summary": "A sextile connects planets 60 degrees apart, creating opportunities and potential that must be actively developed.",
+    "keywords": [
+     "Opportunity"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "aspect:quincunx",
+    "topic": "aspect",
+    "key": "quincunx",
+    "name": "Quincunx (Inconjunct)",
+    "symbol": "⚻",
+    "summary": "A quincunx connects planets 150 degrees apart, in signs that share neither element nor modality. It is said to require constant adjustment and adaptation.",
+    "keywords": [
+     "Adjustment"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:new_moon",
+    "topic": "lunar_phase",
+    "key": "new_moon",
+    "name": "New Moon",
+    "symbol": "",
+    "summary": "New beginnings, setting intentions, planting seeds",
+    "keywords": [
+     "Introspective",
+     "potential",
+     "darkness before dawn"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:waxing_crescent",
+    "topic": "lunar_phase",
+    "key": "waxing_crescent",
+    "name": "Waxing Crescent",
+    "symbol": "",
+    "summary": "Taking first steps, building momentum",
+    "keywords": [
+     "Emerging",
+     "hopeful",
+     "gaining clarity"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:first_quarter",
+    "topic": "lunar_phase",
+    "key": "first_quarter",
+    "name": "First Quarter",
+    "symbol": "",
+    "summary": "Challenges and decisions, taking action",
+    "keywords": [
+     "Dynamic",
+     "decisive",
+     "crisis point"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:waxing_gibbous",
+    "topic": "lunar_phase",
+    "key": "waxing_gibbous",
+    "name": "Waxing Gibbous",
+    "symbol": "",
+    "summary": "Refinement, adjustment, almost there",
+    "keywords": [
+     "Analytical",
+     "perfectionist",
+     "anticipation"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:full_moon",
+    "topic": "lunar_phase",
+    "key": "full_moon",
+    "name": "Full Moon",
+    "symbol": "",
+    "summary": "Culmination, illumination, completion",
+    "keywords": [
+     "Heightened emotions",
+     "clarity",
+     "revelation"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:waning_gibbous",
+    "topic": "lunar_phase",
+    "key": "waning_gibbous",
+    "name": "Waning Gibbous (Disseminating)",
+    "symbol": "",
+    "summary": "Sharing wisdom, gratitude, teaching",
+    "keywords": [
+     "Generous",
+     "communicative",
+     "sharing"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:last_quarter",
+    "topic": "lunar_phase",
+    "key": "last_quarter",
+    "name": "Last Quarter",
+    "symbol": "",
+    "summary": "Letting go, releasing, re-evaluation",
+    "keywords": [
+     "Releasing",
+     "reviewing",
+     "crisis of consciousness"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "lunar_phase:waning_crescent",
+    "topic": "lunar_phase",
+    "key": "waning_crescent",
+    "name": "Waning Crescent (Balsamic)",
+    "symbol": "",
+    "summary": "Rest, surrender, preparation for renewal",
+    "keywords": [
+     "Quiet",
+     "reflective",
+     "endings"
+    ],
+    "evidence": [
+     "astronomy",
+     "established_science",
+     "cultural_tradition"
+    ]
+   },
+   {
+    "id": "sacred_geometry:vesica_piscis",
+    "topic": "sacred_geometry",
+    "key": "vesica_piscis",
+    "name": "Vesica Piscis",
+    "symbol": "Two overlapping circles",
+    "summary": "Two circles of the same radius, each centred on the other's circumference. The almond-shaped region they share is the vesica piscis itself.",
+    "keywords": [
+     "Intersection",
+     "Creation",
+     "Square root of 3"
+    ],
+    "evidence": [
+     "mathematics",
+     "history",
+     "esoteric_tradition"
+    ]
+   },
+   {
+    "id": "sacred_geometry:flower_of_life",
+    "topic": "sacred_geometry",
+    "key": "flower_of_life",
+    "name": "Flower of Life",
+    "symbol": "Overlapping circles in a hexagonal pattern",
+    "summary": "Circles of one radius centred on the points of a hexagonal lattice whose spacing equals the radius, so each circle passes through the centres of its six neighbours. The usual figure shows nineteen circles inside a bounding circle.",
+    "keywords": [
+     "Hexagonal lattice",
+     "Interconnection",
+     "Seed of Life"
+    ],
+    "evidence": [
+     "mathematics",
+     "history",
+     "esoteric_tradition"
+    ]
+   },
+   {
+    "id": "sacred_geometry:fibonacci_spiral",
+    "topic": "sacred_geometry",
+    "key": "fibonacci_spiral",
+    "name": "Fibonacci Spiral",
+    "symbol": "Golden spiral",
+    "summary": "Quarter-circles drawn in squares whose sides follow the Fibonacci sequence 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144 …, in which each number is the sum of the two before it. It approximates the golden spiral, a logarithmic spiral that widens by the golden ratio every quarter turn.",
+    "keywords": [
+     "Fibonacci sequence",
+     "Golden ratio",
+     "Growth"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "history",
+     "esoteric_tradition"
+    ]
+   },
+   {
+    "id": "sacred_geometry:torus",
+    "topic": "sacred_geometry",
+    "key": "torus",
+    "name": "Torus",
+    "symbol": "Doughnut-shaped surface",
+    "summary": "The surface traced by a circle of radius r revolving around an axis in its plane at distance R from its centre. With R > r it is a ring doughnut; with R < r it closes into an apple-like spindle torus.",
+    "keywords": [
+     "Surface of revolution",
+     "Energy flow",
+     "Balance"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "esoteric_tradition"
+    ]
+   },
+   {
+    "id": "sacred_geometry:merkaba",
+    "topic": "sacred_geometry",
+    "key": "merkaba",
+    "name": "Merkaba",
+    "symbol": "Star tetrahedron",
+    "summary": "Two regular tetrahedra interpenetrating so that their eight vertices are the corners of a cube: the star tetrahedron, or stella octangula. The region they share is a regular octahedron.",
+    "keywords": [
+     "Star tetrahedron",
+     "Light body",
+     "Integration of opposites"
+    ],
+    "evidence": [
+     "mathematics",
+     "history",
+     "esoteric_tradition"
+    ]
+   },
+   {
+    "id": "sacred_geometry:golden_ratio",
+    "topic": "sacred_geometry",
+    "key": "golden_ratio",
+    "name": "Golden Ratio (Phi)",
+    "symbol": "φ",
+    "summary": "Two quantities a > b are in the golden ratio when a/b = (a + b)/a. That ratio is φ = (1 + √5)/2 ≈ 1.618033988749894848204586834…",
+    "keywords": [
+     "Phi",
+     "Divine proportion",
+     "Fibonacci"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "history",
+     "esoteric_tradition"
+    ]
+   },
+   {
+    "id": "rhythm:circadian",
+    "topic": "rhythm",
+    "key": "circadian",
+    "name": "Circadian Rhythm",
+    "symbol": "~24 h",
+    "summary": "Circadian rhythms are cycles of about 24 hours generated by the body's internal clock and reset each day, mainly by light. They run in the background of sleep and waking, hormone release, body temperature and appetite.",
+    "keywords": [
+     "Body clock",
+     "Light",
+     "Sleep",
+     "Melatonin",
+     "Cortisol"
+    ],
+    "evidence": [
+     "established_science"
+    ]
+   },
+   {
+    "id": "rhythm:ultradian",
+    "topic": "rhythm",
+    "key": "ultradian",
+    "name": "Ultradian Rhythms",
+    "symbol": "< 24 h",
+    "summary": "Ultradian rhythms repeat more than once a day. The clearest is the sleep cycle, in which non-REM and REM sleep alternate roughly every 90 minutes.",
+    "keywords": [
+     "Sleep cycle",
+     "REM",
+     "Rest-activity cycle"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "rhythm:infradian",
+    "topic": "rhythm",
+    "key": "infradian",
+    "name": "Infradian Rhythms",
+    "symbol": "> 24 h",
+    "summary": "Infradian rhythms have periods longer than a day, such as the menstrual cycle and seasonal changes in mood, sleep and activity.",
+    "keywords": [
+     "Menstrual cycle",
+     "Seasons",
+     "Lunar cycle"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "rhythm:schumann_resonance",
+    "topic": "rhythm",
+    "key": "schumann_resonance",
+    "name": "Schumann Resonance",
+    "symbol": "7.83 Hz",
+    "summary": "The Schumann resonances are electromagnetic resonances of the cavity between Earth's surface and the ionosphere, kept ringing by lightning around the world. Schumann predicted them in 1952 and they were first observed in 1960.",
+    "keywords": [
+     "Earth–ionosphere cavity",
+     "Lightning",
+     "Extremely low frequency"
+    ],
+    "evidence": [
+     "mathematics",
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "brain_wave:delta",
+    "topic": "brain_wave",
+    "key": "delta",
+    "name": "Delta Waves",
+    "symbol": "0.5–4 Hz",
+    "summary": "Delta waves are the slowest rhythms of the scalp EEG and dominate deep, dreamless non-REM sleep.",
+    "keywords": [
+     "Deep sleep"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "brain_wave:theta",
+    "topic": "brain_wave",
+    "key": "theta",
+    "name": "Theta Waves",
+    "symbol": "4–8 Hz",
+    "summary": "Theta waves appear in drowsiness and light sleep, in some forms of meditation, and in tasks that engage memory.",
+    "keywords": [
+     "Drowsiness",
+     "meditation",
+     "memory"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "brain_wave:alpha",
+    "topic": "brain_wave",
+    "key": "alpha",
+    "name": "Alpha Waves",
+    "symbol": "8–12 Hz",
+    "summary": "Alpha waves are strongest over the back of the head when a person is awake and relaxed with eyes closed, and they weaken when the eyes open or attention is engaged.",
+    "keywords": [
+     "Relaxed wakefulness"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "brain_wave:beta",
+    "topic": "brain_wave",
+    "key": "beta",
+    "name": "Beta Waves",
+    "symbol": "12–30 Hz",
+    "summary": "Beta waves accompany normal waking activity: concentration, problem-solving and movement.",
+    "keywords": [
+     "Active thinking",
+     "focus"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "brain_wave:gamma",
+    "topic": "brain_wave",
+    "key": "gamma",
+    "name": "Gamma Waves",
+    "symbol": "30–40 Hz",
+    "summary": "Gamma waves are the fastest rhythms routinely analysed in EEG. They accompany focused attention and sensory processing; at the scalp they are weak and easily confused with muscle activity.",
+    "keywords": [
+     "High-level processing"
+    ],
+    "evidence": [
+     "established_science",
+     "contested_research"
+    ]
+   },
+   {
+    "id": "statistics:correlation",
+    "topic": "statistics",
+    "key": "correlation",
+    "name": "Correlation",
+    "symbol": "r",
+    "summary": "Correlation measures how closely two variables move together. Pearson's coefficient r runs from −1 (one rises exactly as the other falls) through 0 (no linear relationship) to +1 (both rise together exactly).",
+    "keywords": [
+     "Pearson",
+     "Association",
+     "Strength",
+     "Direction"
+    ],
+    "evidence": [
+     "mathematics"
+    ]
+   },
+   {
+    "id": "statistics:causation",
+    "topic": "statistics",
+    "key": "causation",
+    "name": "Causation (Granger Causality)",
+    "symbol": "X → Y",
+    "summary": "Causation means one thing brings about another. Granger causality is a weaker, testable idea: a time series X Granger-causes Y when the past of X improves predictions of Y beyond what the past of Y alone provides.",
+    "keywords": [
+     "Prediction",
+     "Time series",
+     "Granger"
+    ],
+    "evidence": [
+     "mathematics"
+    ]
+   },
+   {
+    "id": "statistics:lag",
+    "topic": "statistics",
+    "key": "lag",
+    "name": "Time Lag",
+    "symbol": "Δt",
+    "summary": "A time lag is the delay between a change in one signal and the matching change in another. The lag at which two signals correlate most shows which tends to move first.",
+    "keywords": [
+     "Delay",
+     "Lead",
+     "Cross-correlation"
+    ],
+    "evidence": [
+     "mathematics"
+    ]
+   }
+  ],
+  "disclaimer": "Every statement carries its evidence class. Astrology and sacred geometry are reported as cultural and esoteric tradition for reflection and openly exploratory research, not as findings, and nothing here is medical advice."
+ },
+ "sign:leo": {
+  "id": "sign:leo",
+  "topic": "sign",
+  "key": "leo",
+  "name": "Leo",
+  "symbol": "♌",
+  "summary": "Leo is the performer of the zodiac, representing creativity, self-expression and the desire to shine. As a fixed fire sign ruled by the Sun, Leo energy is warm, dramatic and generous.",
+  "keywords": [
+   "Creativity",
+   "Leadership",
+   "Expression",
+   "Generosity",
+   "Pride"
+  ],
+  "evidence": [
+   "astronomy",
+   "established_science",
+   "cultural_tradition"
+  ],
+  "summary_evidence": "cultural_tradition",
+  "sections": [
+   {
+    "heading": "Leo traits",
+    "evidence": "cultural_tradition",
+    "text": "",
+    "items": [
+     "Creative and expressive",
+     "Warm and generous",
+     "Confident and charismatic",
+     "Natural leaders",
+     "Dramatic and attention-seeking",
+     "Proud and sometimes arrogant",
+     "Loyal and big-hearted"
+    ],
+    "sources": [
+     "ccw_compilation"
+    ]
+   },
+   {
+    "heading": "Shadow",
+    "evidence": "cultural_tradition",
+    "text": "Arrogance, need for constant admiration, drama, stubbornness",
+    "items": [],
+    "sources": [
+     "ccw_compilation"
+    ]
+   },
+   {
+    "heading": "Growth",
+    "evidence": "cultural_tradition",
+    "text": "Humility, sharing the spotlight, authentic confidence",
+    "items": [],
+    "sources": [
+     "ccw_compilation"
+    ]
+   },
+   {
+    "heading": "Signs are not constellations",
+    "evidence": "astronomy",
+    "text": "A tropical sign is a 30° sector of the ecliptic counted from the point where the Sun crosses the celestial equator in March. That point drifts westward against the stars by about 1° every 72 years (the precession of the equinoxes), so the signs no longer line up with the constellations that gave them their names, which are also of unequal size. The dates on which the Sun enters a sign shift by a day or two between years because the calendar year and the tropical year differ in length.",
+    "items": [],
+    "sources": [
+     "meeus_1998",
+     "fluctara_ephemeris"
+    ]
+   },
+   {
+    "heading": "What controlled tests found",
+    "evidence": "established_science",
+    "text": "Controlled tests have not found that chart placements describe people. In a double-blind test, astrologers matched birth charts to personality profiles no better than chance, and more than two thousand people born within minutes of each other were no more alike than unrelated people. The meanings on this page are reported as tradition, for reflection and for FLUCTARA's openly exploratory research, not as descriptions of anyone.",
+    "items": [],
+    "sources": [
+     "carlson_1985",
+     "dean_kelly_2003"
+    ]
+   }
+  ],
+  "facts": [
+   {
+    "label": "Ecliptic longitude",
+    "value": "120°–150° from the equinox of date",
+    "evidence": "astronomy",
+    "sources": [
+     "meeus_1998"
+    ]
+   },
+   {
+    "label": "Sun enters (UTC)",
+    "value": "between 22 July and 23 July in 1950–2050",
+    "evidence": "astronomy",
+    "sources": [
+     "fluctara_ephemeris"
+    ]
+   },
+   {
+    "label": "Element",
+    "value": "fire",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart"
+    ]
+   },
+   {
+    "label": "Modality",
+    "value": "fixed",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart"
+    ]
+   },
+   {
+    "label": "Ruler",
+    "value": "Sun",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart"
+    ]
+   }
+  ],
+  "related": [
+   "planet:sun",
+   "sign:virgo"
+  ],
+  "corrections": [
+   "The compilation's fixed dates “July 23 - August 22” are replaced by the Sun ingress window computed for 1950–2050 in UTC; a local calendar can differ by a day."
+  ],
+  "sources": [
+   {
+    "key": "ccw_compilation",
+    "citation": "CCW educational content compilation (predecessor application), ported 2026-09-14. A secondary summary of popular Western astrology and New Age teaching without primary citations; kept as the voice of the tradition sections.",
+    "url": ""
+   },
+   {
+    "key": "meeus_1998",
+    "citation": "Meeus J. Astronomical Algorithms, 2nd ed. Willmann-Bell; 1998.",
+    "url": ""
+   },
+   {
+    "key": "fluctara_ephemeris",
+    "citation": "Computed with fluctara.cosmic.ephemeris: apparent geocentric longitudes of the true equinox of date from the approximate model validated against JPL Horizons and DE421 (see the Cosmic ephemeris manual page).",
+    "url": ""
+   },
+   {
+    "key": "carlson_1985",
+    "citation": "Carlson S. A double-blind test of astrology. Nature. 1985;318:419–425.",
+    "url": "https://doi.org/10.1038/318419a0"
+   },
+   {
+    "key": "dean_kelly_2003",
+    "citation": "Dean G, Kelly IW. Is astrology relevant to consciousness and psi? Journal of Consciousness Studies. 2003;10(6–7):175–198.",
+    "url": ""
+   },
+   {
+    "key": "fluctara_chart",
+    "citation": "fluctara.cosmic.astrology: rulerships, exaltations, aspect angles and orbs used by every chart the service draws.",
+    "url": ""
+   }
+  ],
+  "disclaimer": "Every statement carries its evidence class. Astrology and sacred geometry are reported as cultural and esoteric tradition for reflection and openly exploratory research, not as findings, and nothing here is medical advice."
+ },
+ "planet:moon": {
+  "id": "planet:moon",
+  "topic": "planet",
+  "key": "moon",
+  "name": "Moon",
+  "symbol": "☽",
+  "summary": "The Moon represents your emotional nature, instincts and unconscious patterns. It shows how you feel, what you need for emotional security, and your relationship with nurturing, both receiving and giving.",
+  "keywords": [
+   "Emotions",
+   "Instincts",
+   "Nurturing",
+   "Memory",
+   "Security"
+  ],
+  "evidence": [
+   "established_science",
+   "cultural_tradition"
+  ],
+  "summary_evidence": "cultural_tradition",
+  "sections": [
+   {
+    "heading": "The Moon governs",
+    "evidence": "cultural_tradition",
+    "text": "",
+    "items": [
+     "Your emotional responses and moods",
+     "Instinctive reactions and habits",
+     "Need for security and comfort",
+     "Relationship with mother and nurturing figures",
+     "Memory and the past",
+     "Your inner child",
+     "How you nurture others"
+    ],
+    "sources": [
+     "ccw_compilation"
+    ]
+   },
+   {
+    "heading": "What controlled tests found",
+    "evidence": "established_science",
+    "text": "Controlled tests have not found that chart placements describe people. In a double-blind test, astrologers matched birth charts to personality profiles no better than chance, and more than two thousand people born within minutes of each other were no more alike than unrelated people. The meanings on this page are reported as tradition, for reflection and for FLUCTARA's openly exploratory research, not as descriptions of anyone.",
+    "items": [],
+    "sources": [
+     "carlson_1985",
+     "dean_kelly_2003"
+    ]
+   }
+  ],
+  "facts": [
+   {
+    "label": "Rules",
+    "value": "Cancer",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart",
+     "lilly_1647"
+    ]
+   },
+   {
+    "label": "Elements of its signs",
+    "value": "water",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart"
+    ]
+   },
+   {
+    "label": "Detriment",
+    "value": "Capricorn",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart"
+    ]
+   },
+   {
+    "label": "Exaltation",
+    "value": "Taurus 3°",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart",
+     "lilly_1647",
+     "ptolemy_tetrabiblos"
+    ]
+   },
+   {
+    "label": "Fall",
+    "value": "Scorpio",
+    "evidence": "cultural_tradition",
+    "sources": [
+     "fluctara_chart"
+    ]
+   }
+  ],
+  "related": [
+   "sign:cancer",
+   "lunar_phase:new_moon",
+   "lunar_phase:first_quarter",
+   "lunar_phase:full_moon",
+   "lunar_phase:last_quarter"
+  ],
+  "corrections": [
+   "The compilation gave each planet an element. Planets have none of their own in the tradition; the values were the elements of the modern domiciles, and the entry now derives and labels them that way.",
+   "The compilation kept the eight lunar phases inside the Moon; they are now entries of their own, each with its elongation range and illuminated fraction."
+  ],
+  "sources": [
+   {
+    "key": "ccw_compilation",
+    "citation": "CCW educational content compilation (predecessor application), ported 2026-09-14. A secondary summary of popular Western astrology and New Age teaching without primary citations; kept as the voice of the tradition sections.",
+    "url": ""
+   },
+   {
+    "key": "carlson_1985",
+    "citation": "Carlson S. A double-blind test of astrology. Nature. 1985;318:419–425.",
+    "url": "https://doi.org/10.1038/318419a0"
+   },
+   {
+    "key": "dean_kelly_2003",
+    "citation": "Dean G, Kelly IW. Is astrology relevant to consciousness and psi? Journal of Consciousness Studies. 2003;10(6–7):175–198.",
+    "url": ""
+   },
+   {
+    "key": "fluctara_chart",
+    "citation": "fluctara.cosmic.astrology: rulerships, exaltations, aspect angles and orbs used by every chart the service draws.",
+    "url": ""
+   },
+   {
+    "key": "lilly_1647",
+    "citation": "Lilly W. Christian Astrology. London; 1647. Table of the essential dignities.",
+    "url": ""
+   },
+   {
+    "key": "ptolemy_tetrabiblos",
+    "citation": "Ptolemy. Tetrabiblos, book I, chapters 17–19. Robbins FE, trans. Loeb Classical Library 435. Harvard University Press; 1940.",
+    "url": ""
+   }
+  ],
+  "disclaimer": "Every statement carries its evidence class. Astrology and sacred geometry are reported as cultural and esoteric tradition for reflection and openly exploratory research, not as findings, and nothing here is medical advice."
+ },
+ "sacred_geometry:flower_of_life": {
+  "id": "sacred_geometry:flower_of_life",
+  "topic": "sacred_geometry",
+  "key": "flower_of_life",
+  "name": "Flower of Life",
+  "symbol": "Overlapping circles in a hexagonal pattern",
+  "summary": "Circles of one radius centred on the points of a hexagonal lattice whose spacing equals the radius, so each circle passes through the centres of its six neighbours. The usual figure shows nineteen circles inside a bounding circle.",
+  "keywords": [
+   "Hexagonal lattice",
+   "Interconnection",
+   "Seed of Life"
+  ],
+  "evidence": [
+   "mathematics",
+   "history",
+   "esoteric_tradition"
+  ],
+  "summary_evidence": "mathematics",
+  "sections": [
+   {
+    "heading": "Significance in esoteric teaching",
+    "evidence": "esoteric_tradition",
+    "text": "The pattern is taught as containing the patterns of creation as they emerged from the “Great Void”.",
+    "items": [
+     "Contains all five Platonic solids",
+     "A blueprint of the universe",
+     "Found in ancient temples worldwide",
+     "Represents the interconnection of all life",
+     "Contains the Tree of Life"
+    ],
+    "sources": [
+     "ccw_compilation",
+     "melchizedek_1999"
+    ]
+   },
+   {
+    "heading": "What the figure contains",
+    "evidence": "mathematics",
+    "text": "The Seed of Life (seven circles) and the vesica piscis lie inside it. Metatron's Cube joins the centres of thirteen circles — a centre and two hexagons at one and two units — which lie on the same lattice but reach twice as far as the nineteen-circle figure. Drawings of the cube, the octahedron and the star tetrahedron can be traced on those thirteen points. The dodecahedron and the icosahedron cannot, along any of their symmetry axes: seen along a three-fold axis the icosahedron's vertices lie at radii in the ratio 1/φ ≈ 0.618 and the dodecahedron's at 1/√2 ≈ 0.707, while the points offer only 1:2; along a five-fold axis the vertices are 72° apart, while the points are 60° apart.",
+    "items": [],
+    "sources": []
+   },
+   {
+    "heading": "History",
+    "evidence": "history",
+    "text": "Grids of overlapping circles are old and widespread. The red-ochre drawings on columns of the Osireion at Abydos are undated, most likely from the early centuries CE, and do not appear in Margaret Murray's 1904 survey of the temple. Leonardo da Vinci studied the pattern's proportions in the Codex Atlanticus. The name “Flower of Life” is modern, from Drunvalo Melchizedek's books.",
+    "items": [],
+    "sources": [
+     "murray_1904",
+     "leonardo_codex_atlanticus",
+     "melchizedek_1999"
+    ]
+   }
+  ],
+  "facts": [],
+  "related": [
+   "sacred_geometry:vesica_piscis",
+   "sacred_geometry:merkaba"
+  ],
+  "corrections": [
+   "The compilation's “In CCW context” paragraph and practical meaning, which read the pattern into a user's biometric data, are left out: FLUCTARA detects no geometric patterns in biometrics.",
+   "“Contains all five Platonic solids” is kept as teaching and checked: two of the five cannot be drawn on Metatron's Cube along their symmetry axes.",
+   "“Found at the Temple of Osiris, Egypt” now gives the dating uncertainty; “Forbidden City, China” and “various ancient sites worldwide” are left out until a documented source is found.",
+   "“Contains Metatron's Cube” is made precise: the Cube's centres lie on the same lattice beyond the nineteen-circle figure."
+  ],
+  "sources": [
+   {
+    "key": "ccw_compilation",
+    "citation": "CCW educational content compilation (predecessor application), ported 2026-09-14. A secondary summary of popular Western astrology and New Age teaching without primary citations; kept as the voice of the tradition sections.",
+    "url": ""
+   },
+   {
+    "key": "melchizedek_1999",
+    "citation": "Melchizedek D. The Ancient Secret of the Flower of Life, volumes 1 (1999) and 2 (2000). Light Technology Publishing.",
+    "url": ""
+   },
+   {
+    "key": "murray_1904",
+    "citation": "Murray MA. The Osireion at Abydos. Bernard Quaritch; 1904.",
+    "url": ""
+   },
+   {
+    "key": "leonardo_codex_atlanticus",
+    "citation": "Leonardo da Vinci. Codex Atlanticus (1478–1519). Biblioteca Ambrosiana, Milan.",
+    "url": ""
+   }
+  ],
+  "disclaimer": "Every statement carries its evidence class. Astrology and sacred geometry are reported as cultural and esoteric tradition for reflection and openly exploratory research, not as findings, and nothing here is medical advice."
+ }
+}

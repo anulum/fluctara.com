@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { CosmicWheel } from "./CosmicWheel";
+import { LearnView } from "./LearnView";
 import { MoonView } from "./MoonView";
 import { NatalView } from "./NatalView";
 import { SkyView } from "./SkyView";
@@ -41,6 +42,7 @@ const VIEW_TABS: Array<{ key: CosmicView; label: string }> = [
   { key: "sky", label: "Sky" },
   { key: "natal", label: "Natal chart" },
   { key: "moon", label: "Moon" },
+  { key: "learn", label: "Learn" },
   { key: "deep-sky", label: "Deep sky" },
 ];
 
@@ -91,6 +93,7 @@ export default function CosmosPage() {
   const router = useRouter();
   const [view, setView] = useState<CosmicViewState>({
     view: "sky",
+    entry: null,
     body: null,
     bodyType: "all",
     date: DEFAULT_COSMIC_DATE,
@@ -218,6 +221,14 @@ export default function CosmosPage() {
     setView((current) => ({ ...current, ...patch }));
   }, []);
 
+  const learn = useCallback(
+    (entry: string) => {
+      updateView({ view: "learn", entry });
+      window.scrollTo({ top: 0 });
+    },
+    [updateView],
+  );
+
   const toggleLayer = useCallback((layer: CosmicDataLayer) => {
     setView((current) => {
       const enabled = current.layers.includes(layer);
@@ -301,17 +312,22 @@ export default function CosmosPage() {
 
         {urlReady && view.view === "sky" && (
           <div className="mt-6">
-            <SkyView />
+            <SkyView onLearn={learn} />
           </div>
         )}
         {urlReady && view.view === "natal" && (
           <div className="mt-6">
-            <NatalView />
+            <NatalView onLearn={learn} />
           </div>
         )}
         {urlReady && view.view === "moon" && (
           <div className="mt-6">
-            <MoonView />
+            <MoonView onLearn={learn} />
+          </div>
+        )}
+        {urlReady && view.view === "learn" && (
+          <div className="mt-6">
+            <LearnView entryId={view.entry} onSelect={(entry) => updateView({ entry })} />
           </div>
         )}
 

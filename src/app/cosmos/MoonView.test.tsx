@@ -63,6 +63,14 @@ describe("MoonView", () => {
     await waitFor(() => expect(skyApi.lunations).toHaveBeenLastCalledWith(expect.any(String), 365));
   });
 
+  it("links the current phase to its Learn entry", async () => {
+    const learn = vi.fn();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<MoonView onLearn={learn} />);
+    await user.click(await screen.findByRole("button", { name: "Learn about this phase" }));
+    expect(learn).toHaveBeenCalledWith("lunar_phase:waxing_crescent");
+  });
+
   it("says when a window holds no principal phase", async () => {
     skyApi.lunations.mockResolvedValueOnce({ ...CALENDAR, lunations: [] });
     render(<MoonView />);

@@ -39,7 +39,26 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
-vi.mock("./SkyView", () => ({ SkyView: () => <p>Sky view stub</p> }));
+vi.mock("./SkyView", () => ({
+  SkyView: ({ onLearn }: { onLearn: (id: string) => void }) => (
+    <div>
+      <p>Sky view stub</p>
+      <button type="button" onClick={() => onLearn("sign:leo")}>
+        Learn from the sky
+      </button>
+    </div>
+  ),
+}));
+vi.mock("./LearnView", () => ({
+  LearnView: ({ entryId, onSelect }: { entryId: string | null; onSelect: (id: string | null) => void }) => (
+    <div>
+      <p>Learn view stub {entryId ?? "overview"}</p>
+      <button type="button" onClick={() => onSelect(null)}>
+        Learn overview
+      </button>
+    </div>
+  ),
+}));
 vi.mock("./NatalView", () => ({ NatalView: () => <p>Natal view stub</p> }));
 vi.mock("./MoonView", () => ({ MoonView: () => <p>Moon view stub</p> }));
 
@@ -267,6 +286,22 @@ describe("CosmosPage", () => {
     await waitFor(() => expect(window.location.search).toContain("view=moon"));
     await userEvent.click(screen.getByRole("button", { name: "Sky" }));
     await waitFor(() => expect(window.location.search).not.toContain("view="));
+  });
+
+  it("opens a Learn entry from another view and returns to the overview", async () => {
+    window.history.replaceState(null, "", "/cosmos");
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    render(<CosmosPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Learn from the sky" }));
+    expect(await screen.findByText("Learn view stub sign:leo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn" })).toHaveAttribute("aria-current", "page");
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    await waitFor(() => expect(window.location.search).toBe("?view=learn&entry=sign%3Aleo"));
+    await userEvent.click(screen.getByRole("button", { name: "Learn overview" }));
+    expect(await screen.findByText("Learn view stub overview")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe("?view=learn"));
+    vi.unstubAllGlobals();
   });
 
   it("marks stale and simulated records and falls back to the provenance note", async () => {

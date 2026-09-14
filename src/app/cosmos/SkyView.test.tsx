@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the COSMIC "Sky" view.
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkyQuery } from "@/lib/cosmic-sky-api";
@@ -23,9 +23,9 @@ function lastQuery(): SkyQuery {
   return skyApi.sky.mock.lastCall?.[0] as SkyQuery;
 }
 
-async function renderInUtc() {
+async function renderInUtc(onLearn?: (id: string) => void) {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  render(<SkyView />);
+  render(<SkyView onLearn={onLearn} />);
   await user.selectOptions(screen.getByLabelText("Time zone"), "UTC");
   await waitFor(() => expect(lastQuery().at).toBe("2026-03-21T12:00:00+00:00"));
   return user;
@@ -64,6 +64,19 @@ describe("SkyView", () => {
     expect(screen.getByRole("heading", { name: "Aspects" })).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: /Mars/ })[1]);
     expect(screen.getByRole("heading", { name: "Aspects of the selected body" })).toBeInTheDocument();
+  });
+
+  it("links the selected body and the phase to their Learn entries", async () => {
+    const learn = vi.fn();
+    const user = await renderInUtc(learn);
+    await user.click(await screen.findByRole("button", { name: "Mars, 0°30′ Leo, retrograde" }));
+    const links = screen.getByRole("navigation", { name: "Learn about Mars" });
+    await user.click(within(links).getByRole("button", { name: "Leo" }));
+    expect(learn).toHaveBeenCalledWith("sign:leo");
+    await user.click(within(links).getByRole("button", { name: "Trine" }));
+    expect(learn).toHaveBeenCalledWith("aspect:trine");
+    await user.click(screen.getByRole("button", { name: "Learn about this phase" }));
+    expect(learn).toHaveBeenCalledWith("lunar_phase:waxing_crescent");
   });
 
   it("steps through time and returns to now", async () => {
