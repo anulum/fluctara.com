@@ -25,6 +25,8 @@ import {
   clearAllBrowserData,
   clearFunctionalBrowserData,
   globalPrivacyControlEnabled,
+  rememberIncompleteCleanup,
+  unclearedStoresNotice,
 } from "@/lib/privacy-controls";
 
 const GPC_PURPOSES = new Set(["PUR-ANALYTICS", "PUR-TELEMETRY"]);
@@ -197,25 +199,24 @@ export default function PrivacyPage() {
 
   const clearFunctional = async () => {
     setError(null);
-    try {
-      const result = await clearFunctionalBrowserData();
-      setMessage(
-        `Cleared ${result.storageKeys.length} local keys, ${result.caches.length} caches and ${result.serviceWorkers} service workers.`,
-      );
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not clear browser data");
-    }
+    setMessage(null);
+    const result = await clearFunctionalBrowserData();
+    const cleared = `Cleared ${result.storageKeys.length} local keys, ${result.caches.length} caches and ${result.serviceWorkers} service workers.`;
+    if (result.failed.length) setError(`${cleared} ${unclearedStoresNotice(result.failed)}`);
+    else setMessage(cleared);
   };
 
   const clearAndSignOut = async () => {
     setError(null);
     try {
       await logout();
-      await clearAllBrowserData();
-      router.replace("/login");
     } catch {
-      setError("Sign out and cleanup could not be confirmed. You may still be signed in. Try again when connected.");
+      setError("Sign out could not be confirmed. You may still be signed in, and nothing was cleared. Try again when connected.");
+      return;
     }
+    // The page redirects once signed out, so an incomplete cleanup is reported on the sign-in page.
+    rememberIncompleteCleanup((await clearAllBrowserData()).failed);
+    router.replace("/login");
   };
 
   const latestProfile = sovereignty?.body_and_sensory_profile?.revisions.at(-1) ?? null;
@@ -316,10 +317,11 @@ export default function PrivacyPage() {
     setMessage(null);
     try {
       const result = await api.deletePrivacyAccount(requestKey("erase-account"));
-      await clearAllBrowserData();
       setErasure(result);
+      const { failed } = await clearAllBrowserData();
       setMessage(
-        "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries.",
+        "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries." +
+          (failed.length ? ` ${unclearedStoresNotice(failed)}` : ""),
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not delete the account data");

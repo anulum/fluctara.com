@@ -84,6 +84,12 @@ generation remains locally so delayed requests cannot restore erased notes.
 coordinate queue changes across tabs; if unavailable, offline writes and sync
 report an error while online observation submission remains available. Clearing
 local notes does not retract observations already sent to the server.
+Each store is cleared on its own, so a store the browser refuses (for example Cache
+Storage) never leaves the others in place, and the page names every store it could
+not clear. After **Sign out & clear**, the sign-in page of the same tab keeps that
+notice until it is dismissed or someone signs in; a sign-out the server did not
+confirm clears nothing. Account deletion reports a completed deletion as completed
+even when this browser could not be fully cleared, and names what remains.
 Encrypted programme
 files remain in Library, where **Remove local copy** removes individual downloads.
 App session cookies and the bounded passwordless purchase-vault cookie have

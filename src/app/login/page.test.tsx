@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the login / register screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,6 +36,10 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import LoginPage from "./page";
+import { rememberIncompleteCleanup } from "@/lib/privacy-controls";
+
+const CLEANUP_NOTICE =
+  "You are signed out. This browser still holds Fluctara data that could not be cleared: offline cache. Remove this site's data in your browser settings.";
 
 beforeEach(() => {
   router.replace.mockReset();
@@ -72,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  sessionStorage.clear();
 });
 
 describe("LoginPage", () => {
@@ -240,6 +245,54 @@ describe("signing in with a passkey", () => {
   });
 });
 
+describe("a sign-out that could not clear this browser", () => {
+  it("names the stores still holding data and lets the person dismiss the notice", async () => {
+    rememberIncompleteCleanup(["offline cache"]);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    expect(screen.getByRole("status")).toHaveTextContent(CLEANUP_NOTICE);
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(CLEANUP_NOTICE)).not.toBeInTheDocument();
+    expect(sessionStorage.getItem("fluctara_cleanup_notice_v1")).toBeNull();
+  });
+
+  it("shows a notice kept after the page opened, as when cleanup finishes after the redirect", () => {
+    render(<LoginPage />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    act(() => rememberIncompleteCleanup(["offline cache"]));
+    expect(screen.getByRole("status")).toHaveTextContent(CLEANUP_NOTICE);
+  });
+
+  it.each(["password", "passkey"] as const)("forgets the notice once a %s sign-in succeeds", async (method) => {
+    rememberIncompleteCleanup(["offline cache"]);
+    authApi.login.mockResolvedValue({ mfaRequired: false });
+    authApi.signInWithPasskey.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    if (method === "password") {
+      await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+    } else {
+      await user.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    }
+    expect(router.replace).toHaveBeenCalledWith("/session");
+    expect(sessionStorage.getItem("fluctara_cleanup_notice_v1")).toBeNull();
+  });
+
+  it("keeps the notice while a sign-in fails", async () => {
+    rememberIncompleteCleanup(["offline cache"]);
+    authApi.login.mockRejectedValue(new Error("Invalid credentials"));
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByPlaceholderText("Email"), "a@b.c");
+    await user.type(screen.getByPlaceholderText("Password (min 8 characters)"), "password1");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Invalid credentials")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(CLEANUP_NOTICE);
+  });
+});
+
 describe("rendering on the server", () => {
   it("offers no passkey control in markup the browser has not touched", async () => {
     // The server has no WebAuthn API. Its snapshot must say so whatever the
@@ -250,5 +303,11 @@ describe("rendering on the server", () => {
     const markup = renderToString(<LoginPage />);
     expect(markup).toContain("Sign in");
     expect(markup).not.toContain("Sign in with a passkey");
+  });
+
+  it("renders no cleanup notice in server markup", async () => {
+    rememberIncompleteCleanup(["offline cache"]);
+    const { renderToString } = await import("react-dom/server");
+    expect(renderToString(<LoginPage />)).not.toContain("could not be cleared");
   });
 });

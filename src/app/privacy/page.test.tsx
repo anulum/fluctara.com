@@ -30,17 +30,23 @@ const browserMock = vi.hoisted(() => ({
   gpc: false,
   clearFunctionalBrowserData: vi.fn(),
   clearAllBrowserData: vi.fn(),
+  rememberIncompleteCleanup: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => authState }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
-vi.mock("@/lib/privacy-controls", () => ({
-  globalPrivacyControlEnabled: () => browserMock.gpc,
-  clearFunctionalBrowserData: browserMock.clearFunctionalBrowserData,
-  clearAllBrowserData: browserMock.clearAllBrowserData,
-}));
+vi.mock("@/lib/privacy-controls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/privacy-controls")>();
+  return {
+    globalPrivacyControlEnabled: () => browserMock.gpc,
+    clearFunctionalBrowserData: browserMock.clearFunctionalBrowserData,
+    clearAllBrowserData: browserMock.clearAllBrowserData,
+    rememberIncompleteCleanup: browserMock.rememberIncompleteCleanup,
+    unclearedStoresNotice: actual.unclearedStoresNotice,
+  };
+});
 
 import PrivacyPage from "./page";
 
@@ -162,12 +168,15 @@ beforeEach(() => {
     storageKeys: ["fluctara-theme"],
     caches: ["fluctara-shell-v3"],
     serviceWorkers: 1,
+    failed: [],
   });
   browserMock.clearAllBrowserData.mockReset().mockResolvedValue({
     storageKeys: ["fluctara_csrf"],
     caches: [],
     serviceWorkers: 0,
+    failed: [],
   });
+  browserMock.rememberIncompleteCleanup.mockReset();
   apiMock.privacyRegistry.mockReset().mockResolvedValue(REGISTRY);
   apiMock.privacyConsents.mockReset().mockResolvedValue([]);
   apiMock.recordPrivacyConsent.mockReset().mockResolvedValue({
@@ -304,7 +313,40 @@ describe("PrivacyPage", () => {
     await user.click(screen.getByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
     expect(authState.logout).toHaveBeenCalledOnce();
     expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
+    expect(browserMock.rememberIncompleteCleanup).toHaveBeenCalledWith([]);
     expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("names the stores a local clearing could not clear instead of reporting success", async () => {
+    browserMock.clearFunctionalBrowserData.mockResolvedValueOnce({
+      storageKeys: ["fluctara-theme"],
+      caches: [],
+      serviceWorkers: 0,
+      failed: ["offline cache", "service workers"],
+    });
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.click(await screen.findByRole("button", { name: "Clear preferences, notes & cache" }));
+    expect(
+      await screen.findByText(
+        "Cleared 1 local keys, 0 caches and 0 service workers. This browser still holds Fluctara data that could not be cleared: offline cache, service workers. Remove this site's data in your browser settings.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("keeps an incomplete cleanup for the sign-in page after a confirmed sign-out", async () => {
+    browserMock.clearAllBrowserData.mockResolvedValueOnce({
+      storageKeys: [],
+      caches: [],
+      serviceWorkers: 0,
+      failed: ["offline cache"],
+    });
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.click(await screen.findByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+    expect(browserMock.rememberIncompleteCleanup).toHaveBeenCalledWith(["offline cache"]);
+    expect(screen.queryByText(/could not be confirmed/)).not.toBeInTheDocument();
   });
 
   it("does not clear local recovery data or redirect after failed logout", async () => {
@@ -312,7 +354,9 @@ describe("PrivacyPage", () => {
     const user = userEvent.setup();
     render(<PrivacyPage />);
     await user.click(await screen.findByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
-    expect(await screen.findByText(/Sign out and cleanup could not be confirmed/)).toBeVisible();
+    expect(
+      await screen.findByText("Sign out could not be confirmed. You may still be signed in, and nothing was cleared. Try again when connected."),
+    ).toBeVisible();
     expect(browserMock.clearAllBrowserData).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalledWith("/login");
   });
@@ -377,5 +421,25 @@ describe("PrivacyPage", () => {
     await user.click(screen.getByRole("button", { name: "Finish: sign out and clear local preferences" }));
     expect(authState.logout).toHaveBeenCalledOnce();
     expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("reports a completed deletion as completed when this browser could not be fully cleared", async () => {
+    browserMock.clearAllBrowserData.mockResolvedValueOnce({
+      storageKeys: [],
+      caches: [],
+      serviceWorkers: 0,
+      failed: ["unsynced notes"],
+    });
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.type(await screen.findByLabelText(/Type DELETE MY ACCOUNT/), "DELETE MY ACCOUNT");
+    await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    expect(
+      await screen.findByText(
+        "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries. This browser still holds Fluctara data that could not be cleared: unsynced notes. Remove this site's data in your browser settings.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText("Could not delete the account data")).not.toBeInTheDocument();
+    expect(await screen.findByText(/CMP-BACKUP: delayed/)).toBeInTheDocument();
   });
 });

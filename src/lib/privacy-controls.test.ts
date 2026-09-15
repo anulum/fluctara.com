@@ -9,10 +9,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearAllBrowserData,
   clearFunctionalBrowserData,
+  dismissIncompleteCleanupNotice,
   globalPrivacyControlEnabled,
+  incompleteCleanupNotice,
+  rememberIncompleteCleanup,
+  subscribeIncompleteCleanupNotice,
+  unclearedStoresNotice,
 } from "./privacy-controls";
 
+function stubWorkingStores(): void {
+  vi.stubGlobal("caches", { keys: vi.fn().mockResolvedValue([]), delete: vi.fn() });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { getRegistrations: vi.fn().mockResolvedValue([]) },
+  });
+}
+
 afterEach(() => {
+  vi.restoreAllMocks();
+  sessionStorage.clear();
   localStorage.clear();
   document.cookie = "fl_csrf=; Max-Age=0; Path=/";
   vi.unstubAllGlobals();
@@ -111,5 +126,131 @@ describe("browser privacy controls", () => {
     expect(result.storageKeys).toContain("fluctara_csrf");
     expect(localStorage.getItem("fluctara_csrf")).toBeNull();
     expect(document.cookie).not.toContain("fl_csrf=");
+  });
+
+  it("clears every other store when the offline cache and service workers refuse", async () => {
+    localStorage.setItem("fluctara-theme", "dark");
+    localStorage.setItem("fluctara.session-history.offline.v2:owner-a", "note");
+    sessionStorage.setItem("fluctara_audio_intents_v1", "{}");
+    vi.stubGlobal("caches", { keys: vi.fn().mockRejectedValue(new Error("SecurityError")), delete: vi.fn() });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { getRegistrations: vi.fn().mockRejectedValue(new Error("InvalidStateError")) },
+    });
+
+    const result = await clearFunctionalBrowserData();
+
+    expect(result.failed).toEqual(["offline cache", "service workers"]);
+    expect(result.caches).toEqual([]);
+    expect(result.serviceWorkers).toBe(0);
+    expect(result.storageKeys).toEqual([
+      "fluctara-theme",
+      "fluctara.session-history.offline.v2:owner-a",
+      "fluctara_audio_intents_v1",
+    ]);
+    expect(localStorage.getItem("fluctara-theme")).toBeNull();
+    expect(localStorage.getItem("fluctara.session-history.offline.v2:owner-a")).toBeNull();
+    expect(sessionStorage.getItem("fluctara_audio_intents_v1")).toBeNull();
+  });
+
+  it("still clears preferences and caches when the notes queue lock fails", async () => {
+    localStorage.setItem("fluctara_language", "sk");
+    const deleteCache = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal("caches", { keys: vi.fn().mockResolvedValue(["fluctara-shell-v3"]), delete: deleteCache });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { getRegistrations: vi.fn().mockResolvedValue([]) },
+    });
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: vi.fn().mockRejectedValue(new Error("lock unavailable")) },
+    });
+    try {
+      const result = await clearFunctionalBrowserData();
+      expect(result.failed).toEqual(["unsynced notes"]);
+      expect(result.storageKeys).toEqual(["fluctara_language"]);
+      expect(result.caches).toEqual(["fluctara-shell-v3"]);
+      expect(deleteCache).toHaveBeenCalledWith("fluctara-shell-v3");
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
+  });
+
+  it("reports every store whose removal the browser refuses during full cleanup", async () => {
+    stubWorkingStores();
+    localStorage.setItem("fluctara-theme", "dark");
+    localStorage.setItem("fluctara_csrf", "csrf-local");
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("storage blocked");
+    });
+
+    const result = await clearAllBrowserData();
+
+    expect(result.failed).toEqual(["preferences", "render IDs", "sign-in security value"]);
+    expect(result.storageKeys).toEqual([]);
+  });
+
+  it("names uncleared stores with the manual remedy", () => {
+    expect(unclearedStoresNotice(["offline cache", "render IDs"])).toBe(
+      "This browser still holds Fluctara data that could not be cleared: offline cache, render IDs. Remove this site's data in your browser settings.",
+    );
+  });
+});
+
+describe("incomplete cleanup notice", () => {
+  it("keeps the uncleared stores for this tab, announces them and forgets them on dismissal", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeIncompleteCleanupNotice(listener);
+    expect(incompleteCleanupNotice()).toBeNull();
+
+    rememberIncompleteCleanup(["service workers", "offline cache"]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(incompleteCleanupNotice()).toBe(
+      "You are signed out. This browser still holds Fluctara data that could not be cleared: offline cache, service workers. Remove this site's data in your browser settings.",
+    );
+
+    dismissIncompleteCleanupNotice();
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(incompleteCleanupNotice()).toBeNull();
+
+    unsubscribe();
+    rememberIncompleteCleanup(["render IDs"]);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps nothing and announces nothing when every store was cleared", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeIncompleteCleanupNotice(listener);
+    rememberIncompleteCleanup([]);
+    expect(sessionStorage.getItem("fluctara_cleanup_notice_v1")).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it.each(["{", "{}", '["not a store"]', "[]", "null"])("shows no notice for the stored value %s", (value) => {
+    sessionStorage.setItem("fluctara_cleanup_notice_v1", value);
+    expect(incompleteCleanupNotice()).toBeNull();
+  });
+
+  it("shows only the known stores of a partly unknown stored list", () => {
+    sessionStorage.setItem("fluctara_cleanup_notice_v1", JSON.stringify(["<b>markup</b>", "preferences", 7]));
+    expect(incompleteCleanupNotice()).toBe(
+      "You are signed out. This browser still holds Fluctara data that could not be cleared: preferences. Remove this site's data in your browser settings.",
+    );
+  });
+
+  it("stays silent when session storage refuses writes, reads or removal", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeIncompleteCleanupNotice(listener);
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    rememberIncompleteCleanup(["preferences"]);
+    setItem.mockRestore();
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    expect(incompleteCleanupNotice()).toBeNull();
+    getItem.mockRestore();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("blocked"); });
+    dismissIncompleteCleanupNotice();
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
   });
 });

@@ -159,7 +159,7 @@
     "src/lib/onboarding.ts": 19,
     "src/lib/outputCapability.ts": 8,
     "src/lib/pac-signal.ts": 1,
-    "src/lib/privacy-controls.ts": 7,
+    "src/lib/privacy-controls.ts": 0,
     "src/lib/protocol-audio.ts": 0,
     "src/lib/scene-render.ts": 5,
     "src/lib/session-catalogue.ts": 14,
@@ -188,8 +188,8 @@
     "typedoc": "0.28.20",
     "typescript": "5.9.3",
     "node": "v22.23.2",
-    "sourceRevision": "7e6c7492dd264fdc76138665993de2caf1c8fed7",
-    "sourceManifestSha256": "af5ce05cc4fd8e4a503a9c6b888fd1fa3b257e0ed029a63d3b4e6722b8360770",
+    "sourceRevision": "c749091b50e5f8a68b016889f7747f4d9367eac6",
+    "sourceManifestSha256": "6b5143439d67d4b1c486858de0fed32bab49253653fab5e19d7c69f5d578b1d2",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

@@ -11,6 +11,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import {
+  dismissIncompleteCleanupNotice,
+  incompleteCleanupNotice,
+  subscribeIncompleteCleanupNotice,
+} from "@/lib/privacy-controls";
 import { passkeysSupported } from "@/lib/webauthn";
 import styles from "./login.module.css";
 
@@ -90,6 +95,17 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Kept by a sign-out whose browser cleanup was incomplete; the privacy page redirected before it could say so.
+  const cleanupNotice = useSyncExternalStore(
+    subscribeIncompleteCleanupNotice,
+    incompleteCleanupNotice,
+    () => null,
+  );
+
+  const enterSession = () => {
+    dismissIncompleteCleanupNotice();
+    router.replace("/session");
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,14 +115,14 @@ export default function LoginPage() {
     try {
       if (mode === "mfa") {
         await verifyMfa(code.trim());
-        router.replace("/session");
+        enterSession();
       } else if (mode === "login") {
         const { mfaRequired } = await login(email, password);
         if (mfaRequired) {
           setMode("mfa");
           return;
         }
-        router.replace("/session");
+        enterSession();
       } else {
         const result = await register(email, password, displayName);
         if (result.verificationRequired) {
@@ -138,7 +154,7 @@ export default function LoginPage() {
     try {
       // The server binds this ceremony to the account identified by email.
       await signInWithPasskey(email.trim());
-      router.replace("/session");
+      enterSession();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey sign-in failed");
     } finally {
@@ -298,6 +314,18 @@ export default function LoginPage() {
                 </>
               )}
 
+              {cleanupNotice && (
+                <div role="status" className="space-y-2 text-sm text-red-400">
+                  <p>{cleanupNotice}</p>
+                  <button
+                    type="button"
+                    onClick={dismissIncompleteCleanupNotice}
+                    className="text-accent hover:underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               {notice && <p className="text-sm text-accent">{notice}</p>}
               {error && <p className="text-sm text-red-400">{error}</p>}
 
