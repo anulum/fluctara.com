@@ -66,7 +66,7 @@
     "src/app/session/page.tsx": 1,
     "src/app/sessions-history/page.tsx": 1,
     "src/app/sound-presets/page.tsx": 0,
-    "src/app/spaceweather/page.tsx": 1,
+    "src/app/spaceweather/page.tsx": 0,
     "src/app/studio/page.tsx": 0,
     "src/app/therapy/page.tsx": 1,
     "src/app/theta-gamma/page.tsx": 1,
@@ -124,7 +124,7 @@
     "src/lib/ambient/queue.ts": 0,
     "src/lib/ambient/source.ts": 0,
     "src/lib/ambient/stream.ts": 0,
-    "src/lib/api.ts": 1244,
+    "src/lib/api.ts": 1225,
     "src/lib/audio-generation.ts": 0,
     "src/lib/audio-graph.ts": 1,
     "src/lib/audio-intents.ts": 0,
@@ -188,8 +188,8 @@
     "typedoc": "0.28.20",
     "typescript": "5.9.3",
     "node": "v22.23.2",
-    "sourceRevision": "f51d7a0c116342d58da6c6c90e86bc974f0a3a13",
-    "sourceManifestSha256": "f0dce41c8b5a93897c9190db9495090fbf78e9a6292ff6107225014ebfaf489b",
+    "sourceRevision": "7e6c7492dd264fdc76138665993de2caf1c8fed7",
+    "sourceManifestSha256": "af5ce05cc4fd8e4a503a9c6b888fd1fa3b257e0ed029a63d3b4e6722b8360770",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

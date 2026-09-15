@@ -27,26 +27,42 @@ vi.mock("@/lib/api", () => ({ api: apiMock }));
 
 import SpaceWeatherPage from "./page";
 
-const DATA: SpaceWeather = {
-  kp: { value: 1.4, timestamp: 1 },
-  solar_wind: { speed_km_s: 384.1, density_cm3: 5.1, temperature_k: 151434 },
-  schumann: { primary_hz: 7.837, amplitude: 0.937, quality: 0.86 },
-  cosmic_ray_flux: 0.93,
-  geomagnetic_activity: "quiet",
-  recommendations: {
-    optimal_score: 0.934,
-    recommended_frequencies: [7.83, 14.1],
-    schumann_quality: 0.986,
-    notes: ["Optimal conditions for deep entrainment"],
-    confidence: 0.855,
+const NOT_MEASURED = {
+  schumann_resonance: "No Schumann resonance measurement feed is connected.",
+  cosmic_ray_flux: "No neutron-monitor or cosmic-ray feed is connected.",
+};
+
+const MEASURED: SpaceWeather = {
+  data_source: "noaa_swpc",
+  kp: { value: 1.33, timestamp: 1_789_478_280, storm_level: null, product: "planetary_k_index_1m estimated_kp" },
+  solar_wind: {
+    speed_km_s: 456.2,
+    density_cm3: 1.32,
+    temperature_k: 150_000,
+    timestamp: 1_789_478_220,
+    spacecraft: "SOLAR1",
   },
+  geomagnetic_activity: "quiet",
+  unavailable_reason: null,
+  not_measured: NOT_MEASURED,
+  basis: "NOAA SWPC",
+};
+
+const UNAVAILABLE: SpaceWeather = {
+  data_source: "unavailable",
+  kp: null,
+  solar_wind: null,
+  geomagnetic_activity: null,
+  unavailable_reason: "The live NOAA SWPC feed is not enabled on this server.",
+  not_measured: NOT_MEASURED,
+  basis: "NOAA SWPC",
 };
 
 beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
-  apiMock.spaceWeatherCurrent.mockReset().mockResolvedValue(DATA);
+  apiMock.spaceWeatherCurrent.mockReset().mockResolvedValue(MEASURED);
 });
 afterEach(() => cleanup());
 
@@ -65,31 +81,45 @@ describe("SpaceWeatherPage", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("renders the conditions, activity badge and recommendation", async () => {
+  it("shows the measured Kp and solar wind with their spacecraft and observation time", async () => {
     render(<SpaceWeatherPage />);
-    expect(await screen.findByText("1.4")).toBeInTheDocument(); // Kp
-    expect(screen.getByText("7.84 Hz")).toBeInTheDocument(); // Schumann
-    expect(screen.getByText("384 km/s")).toBeInTheDocument(); // solar wind
-    expect(screen.getByText("quiet")).toBeInTheDocument();
-    expect(screen.getByText("93%")).toBeInTheDocument(); // optimality
-    expect(screen.getByText("86% confidence")).toBeInTheDocument();
-    expect(screen.getByText("7.83 Hz")).toBeInTheDocument(); // suggested freq
-    expect(screen.getByText(/Optimal conditions for deep entrainment/)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "93");
+    expect(await screen.findByText("1.33")).toBeInTheDocument();
+    expect(screen.getByText("No geomagnetic storm")).toBeInTheDocument();
+    expect(screen.getByText("456 km/s")).toBeInTheDocument();
+    expect(screen.getByText(/1\.3 p\/cm³ · 150000 K · SOLAR1/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Observed /)).toHaveLength(2);
+    expect(screen.getByText("quiet").className).toContain("text-emerald-400");
+    expect(screen.getByText(/schumann resonance — No Schumann/)).toBeInTheDocument();
+    expect(screen.queryByText(/outlook|optimality|suggested/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("tones the badge for an active field", async () => {
-    apiMock.spaceWeatherCurrent.mockResolvedValue({ ...DATA, geomagnetic_activity: "storm" });
+  it("names the NOAA storm level and uses the storm tone", async () => {
+    apiMock.spaceWeatherCurrent.mockResolvedValue({
+      ...MEASURED,
+      kp: { value: 6.33, timestamp: 1_789_478_280, storm_level: "G2", product: "planetary_k_index_1m estimated_kp" },
+      geomagnetic_activity: "storm",
+    });
     render(<SpaceWeatherPage />);
-    const badge = await screen.findByText("storm");
-    expect(badge.className).toContain("text-red-400");
+    expect(await screen.findByText("NOAA storm level G2")).toBeInTheDocument();
+    expect(screen.getByText("storm").className).toContain("text-red-400");
   });
 
-  it("uses the amber tone for an unsettled field", async () => {
-    apiMock.spaceWeatherCurrent.mockResolvedValue({ ...DATA, geomagnetic_activity: "active" });
+  it("uses the amber tone between quiet and storm", async () => {
+    apiMock.spaceWeatherCurrent.mockResolvedValue({ ...MEASURED, geomagnetic_activity: "active" });
     render(<SpaceWeatherPage />);
-    const badge = await screen.findByText("active");
-    expect(badge.className).toContain("text-amber-400");
+    expect((await screen.findByText("active")).className).toContain("text-amber-400");
+  });
+
+  it("states that nothing is measured and why, with no values or badge", async () => {
+    apiMock.spaceWeatherCurrent.mockResolvedValue(UNAVAILABLE);
+    render(<SpaceWeatherPage />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "No current measurement. The live NOAA SWPC feed is not enabled on this server.",
+    );
+    expect(screen.queryByText(/km\/s/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/quiet|storm|active/)).not.toBeInTheDocument();
+    expect(screen.getByText(/cosmic ray flux — No neutron-monitor/)).toBeInTheDocument();
   });
 
   it("surfaces a load failure", async () => {

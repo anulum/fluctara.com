@@ -1206,20 +1206,48 @@ export interface MoodEntryBody {
   sleep_hours: number;
 }
 
-/** Live space-weather conditions and the entrainment recommendation derived from them. */
+/** Estimated planetary Kp measured by NOAA SWPC. */
+export interface SpaceWeatherKp {
+  /** Estimated Kp, 0–9. */
+  value: number;
+  /** UTC epoch seconds of the observation. */
+  timestamp: number;
+  /** NOAA geomagnetic storm level G1–G5, or `null` below Kp 5. */
+  storm_level: string | null;
+  /** NOAA product and field the value comes from. */
+  product: string;
+}
+
+/** Solar wind from the spacecraft NOAA marks as operational. */
+export interface SpaceWeatherSolarWind {
+  /** Proton speed in km/s. */
+  speed_km_s: number;
+  /** Proton density per cm³. */
+  density_cm3: number;
+  /** Proton temperature in kelvin. */
+  temperature_k: number;
+  /** UTC epoch seconds of the observation. */
+  timestamp: number;
+  /** Spacecraft that measured it. */
+  spacecraft: string;
+}
+
+/** Measured space weather, or the reason no measurement is available. */
 export interface SpaceWeather {
-  kp: { value: number; timestamp: number };
-  solar_wind: { speed_km_s: number; density_cm3: number; temperature_k: number };
-  schumann: { primary_hz: number; amplitude: number; quality: number };
-  cosmic_ray_flux: number;
-  geomagnetic_activity: string;
-  recommendations: {
-    optimal_score: number;
-    recommended_frequencies: number[];
-    schumann_quality: number;
-    notes: string[];
-    confidence: number;
-  };
+  /** `noaa_swpc` for a measurement, `unavailable` otherwise. */
+  data_source: "noaa_swpc" | "unavailable";
+  /** The Kp measurement, or `null` without one. */
+  kp: SpaceWeatherKp | null;
+  /** The solar-wind measurement, or `null` without one. */
+  solar_wind: SpaceWeatherSolarWind | null;
+  /** `quiet`, `unsettled`, `active` or `storm`, or `null` without a measurement. */
+  geomagnetic_activity: string | null;
+  /** Why there is no measurement, or `null` when there is one. */
+  unavailable_reason: string | null;
+  /** Quantities the server does not measure, with the reason. */
+  not_measured: Record<string, string>;
+  /** What the values are and what they are not evidence of. */
+  basis: string;
 }
 
 /** The 40 Hz GENUS gamma-entrainment protocol specification. */
@@ -1244,9 +1272,10 @@ export interface EVSBandPowers {
 }
 
 /**
- * One Entrainment Verification Score reading — the real, composite proof that
- * the brain is tracking the target frequency. `evs_score` is 0–100; `is_verified`
- * is the per-sample pass; the band-power rise over baseline is the physical basis.
+ * One Entrainment Verification Score reading: a composite of target-band power against the
+ * baseline, peak alignment, band dominance and score stability. `evs_score` is 0–100 and
+ * `is_verified` means a score of at least 50 with confidence of at least 0.6; neither is
+ * evidence that the brain tracks the target frequency.
  */
 export interface EVSSnapshot {
   target_hz: number;
