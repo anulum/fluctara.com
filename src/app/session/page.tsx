@@ -124,6 +124,7 @@ export default function SessionPage() {
     receiptError,
     historyId,
     historyError,
+    awardNotice,
     compile: compileSession,
     resetCompiled,
     recordLocalPlay,
@@ -215,6 +216,7 @@ export default function SessionPage() {
               receiptError={receiptError}
               historyId={historyId}
               historyError={historyError}
+              awardNotice={awardNotice}
               deliveryStatus={deliveryStatus}
               compileRequest={compileRequest}
               hasCandidate={Boolean(selectedCandidate)}

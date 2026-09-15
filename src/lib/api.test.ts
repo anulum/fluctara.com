@@ -816,6 +816,13 @@ describe("api gamification", () => {
     expect(leave.mock.calls[0][0]).toContain(path);
     expect(leave.mock.calls[0][1].method).toBe("DELETE");
   });
+
+  it("requests a session award by history id, encoded in the path", async () => {
+    const award = mockFetch({ status: 200, json: async () => ({ new_seconds: 0, xp: 0 }) });
+    await api.awardSession("history/1");
+    expect(award.mock.calls[0][0]).toContain("/api/v1/gamification/sessions/history%2F1/award");
+    expect(award.mock.calls[0][1].method).toBe("POST");
+  });
 });
 
 describe("api therapy", () => {

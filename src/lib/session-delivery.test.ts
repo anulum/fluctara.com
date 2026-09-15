@@ -24,13 +24,18 @@ const apiMock = vi.hoisted(() => ({
   createDeliveryReceipt: vi.fn(),
   appendDeliveryEvent: vi.fn(),
   createSessionHistory: vi.fn(),
+  awardSession: vi.fn(),
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, api: apiMock };
 });
 
-import { useSessionDelivery, type SessionDeliveryInputs } from "@/lib/session-delivery";
+import {
+  describeAward,
+  useSessionDelivery,
+  type SessionDeliveryInputs,
+} from "@/lib/session-delivery";
 
 const PLAYBACK: Protocol = {
   id: "deep_focus",
@@ -183,6 +188,15 @@ const EVIDENCE: VisualDoseEvidence = {
   efficacy_unverified: true,
 };
 
+const AWARD = {
+  new_seconds: 300,
+  xp: 50,
+  coins: 1,
+  session_counted: true,
+  achievements_earned: ["first_session"],
+  progress: {} as never,
+};
+
 let notices: (string | null)[] = [];
 
 function inputs(overrides: Partial<SessionDeliveryInputs> = {}): SessionDeliveryInputs {
@@ -224,6 +238,7 @@ beforeEach(() => {
     .mockResolvedValue({ ...RECEIPT, event_count: 0 });
   apiMock.appendDeliveryEvent.mockReset().mockResolvedValue(RECEIPT);
   apiMock.createSessionHistory.mockReset().mockResolvedValue({ history_id: "history.1" });
+  apiMock.awardSession.mockReset().mockResolvedValue(AWARD);
 });
 afterEach(cleanup);
 
@@ -453,7 +468,34 @@ describe("useSessionDelivery — local checkpoints", () => {
     );
   });
 
-  it("records a local stop and its receipt update", async () => {
+  it("records a local stop, its receipt update and the session award", async () => {
+    const { result } = await compiled();
+    await act(async () => {
+      result.current.recordLocalStop();
+    });
+    await waitFor(() =>
+      expect(result.current.awardNotice).toBe(
+        "Session time recorded: 5 min, +50 XP, +1 coins, 1 achievement.",
+      ),
+    );
+    expect(result.current.deliveryStatus).toBe("Stopped locally; receipt updated.");
+    expect(apiMock.awardSession).toHaveBeenCalledWith("history.1");
+  });
+
+  it("says when the award cannot be recorded, without touching the receipt state", async () => {
+    const { result } = await compiled();
+    apiMock.awardSession.mockRejectedValue(new Error("offline"));
+    await act(async () => {
+      result.current.recordLocalStop();
+    });
+    await waitFor(() =>
+      expect(result.current.awardNotice).toBe("Session time could not be recorded for rewards."),
+    );
+    expect(result.current.receiptError).toBeNull();
+  });
+
+  it("requests no award for a session that has no history record", async () => {
+    apiMock.createSessionHistory.mockRejectedValue(new Error("history offline"));
     const { result } = await compiled();
     await act(async () => {
       result.current.recordLocalStop();
@@ -461,6 +503,8 @@ describe("useSessionDelivery — local checkpoints", () => {
     await waitFor(() =>
       expect(result.current.deliveryStatus).toBe("Stopped locally; receipt updated."),
     );
+    expect(apiMock.awardSession).not.toHaveBeenCalled();
+    expect(result.current.awardNotice).toBeNull();
   });
 
   it("keeps the stop local when its receipt update fails", async () => {
@@ -484,10 +528,39 @@ describe("useSessionDelivery — local checkpoints", () => {
     expect(apiMock.appendDeliveryEvent).not.toHaveBeenCalled();
   });
 
-  it("marks playback complete when the player reaches the end", async () => {
+  it("records the natural end as a stop and requests the award", async () => {
     const { result } = await compiled();
+    apiMock.appendDeliveryEvent.mockClear();
     act(() => result.current.recordLocalEnded());
     expect(result.current.deliveryStatus).toBe("Playback complete locally.");
+    await waitFor(() =>
+      expect(result.current.deliveryStatus).toBe("Playback complete locally; receipt updated."),
+    );
+    const [, event] = apiMock.appendDeliveryEvent.mock.calls[0];
+    expect(event.checkpoint).toBe("stopped");
+    expect(event.reason_code).toBe("audio.local_ended");
+    await waitFor(() => expect(apiMock.awardSession).toHaveBeenCalledWith("history.1"));
+  });
+
+  it("keeps the completion local when its stop cannot be recorded", async () => {
+    const { result } = await compiled();
+    apiMock.appendDeliveryEvent.mockRejectedValue(new Error("network down"));
+    await act(async () => {
+      result.current.recordLocalEnded();
+    });
+    await waitFor(() =>
+      expect(result.current.receiptError).toBe(
+        "Playback completed locally; the receipt update failed.",
+      ),
+    );
+    expect(apiMock.awardSession).not.toHaveBeenCalled();
+  });
+
+  it("completes locally without a receipt and records nothing", () => {
+    const { result } = renderHook(() => useSessionDelivery(inputs()));
+    act(() => result.current.recordLocalEnded());
+    expect(result.current.deliveryStatus).toBe("Playback complete locally.");
+    expect(apiMock.appendDeliveryEvent).not.toHaveBeenCalled();
   });
 });
 
@@ -518,6 +591,7 @@ describe("useSessionDelivery — visual checkpoints", () => {
     expect(event.reason_code).toBe("visual.local_stop");
     expect(event.metadata.visual_stop_detail).toHaveLength(256);
     expect(event.metadata.visual_browser_timing_unavailable).toBe(true);
+    expect(apiMock.awardSession).toHaveBeenCalledWith("history.1");
   });
 
   it("reports a failed visual delivery append without claiming delivery", async () => {
@@ -540,6 +614,7 @@ describe("useSessionDelivery — visual checkpoints", () => {
     expect(result.current.receiptError).toBe(
       "Visual output stopped locally, but its stop receipt could not be updated.",
     );
+    expect(apiMock.awardSession).not.toHaveBeenCalled();
   });
 
   it("appends nothing for a visual channel before a receipt exists", async () => {
@@ -563,5 +638,39 @@ describe("useSessionDelivery — resetting the compiled route", () => {
     expect(result.current.receipt).toBeNull();
     expect(result.current.compileRequest).toBeNull();
     expect(result.current.deliveryStatus).toBe("Not started");
+  });
+
+  it("drops an earlier award notice with the route", async () => {
+    const { result } = await compiled();
+    await act(async () => {
+      await result.current.recordVisualStopped("visual.main", null, "done");
+    });
+    expect(result.current.awardNotice).not.toBeNull();
+    act(() => result.current.resetCompiled());
+    expect(result.current.awardNotice).toBeNull();
+  });
+});
+
+describe("describeAward", () => {
+  it("names nothing new when the time was already rewarded", () => {
+    expect(describeAward({ ...AWARD, new_seconds: 0 })).toBe("No new session time to reward.");
+  });
+
+  it("names seconds under a minute and several achievements", () => {
+    expect(
+      describeAward({
+        ...AWARD,
+        new_seconds: 42.4,
+        xp: 0,
+        coins: 0,
+        achievements_earned: ["first_session", "streak_3"],
+      }),
+    ).toBe("Session time recorded: 42 s, +0 XP, +0 coins, 2 achievements.");
+  });
+
+  it("omits achievements when none were earned", () => {
+    expect(describeAward({ ...AWARD, new_seconds: 125, achievements_earned: [] })).toBe(
+      "Session time recorded: 2 min, +50 XP, +1 coins.",
+    );
   });
 });

@@ -142,6 +142,7 @@ const receipt: DeliveryReceipt = {
   events: [
     {
       sequence: 1,
+      received_at: "2026-08-13T07:01:01.200000+00:00",
       event_id: "compiled.1",
       idempotency_key: "compiled.1",
       channel_id: "audio.main",
@@ -170,6 +171,7 @@ const receipt: DeliveryReceipt = {
     },
     {
       sequence: 2,
+      received_at: "2026-08-13T07:06:01.300000+00:00",
       event_id: "stopped.1",
       idempotency_key: "stopped.1",
       channel_id: "audio.main",

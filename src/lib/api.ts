@@ -760,7 +760,8 @@ export interface DeliveryReceipt {
   ir_digest: string;
   expected_channel_ids: string[];
   event_count: number;
-  events: Array<DeliveryEventInput & { sequence: number }>;
+  /** Stored events; `received_at` is the server's acceptance time, null on events stored before it existed. */
+  events: Array<DeliveryEventInput & { sequence: number; received_at: string | null }>;
   reconciliation: {
     status: "complete" | "partial";
     channels: Array<{
@@ -1079,10 +1080,31 @@ export interface GamificationProgress {
   xp: number;
   level: number;
   coins: number;
+  /** Run of active UTC days ending today or yesterday. */
   streak_days: number;
   streak_best: number;
+  /** Sessions whose server-measured time reached the completion minimum. */
+  sessions_completed: number;
+  /** Whole minutes of server-measured session time. */
+  listening_minutes: number;
   achievements: string[];
   skill_nodes_unlocked: string[];
+}
+
+/** What one session award added, measured from the server receive times on its receipt. */
+export interface SessionAward {
+  /** Session seconds no earlier award had covered. */
+  new_seconds: number;
+  /** XP added, including the rewards of achievements earned by this award. */
+  xp: number;
+  /** Coins added, including the rewards of achievements earned by this award. */
+  coins: number;
+  /** Whether this award completed the session for achievement counts. */
+  session_counted: boolean;
+  /** Identifiers of the achievements this award earned. */
+  achievements_earned: string[];
+  /** The caller's progress after the award. */
+  progress: GamificationProgress;
 }
 
 /** One level's cumulative XP requirement and the span to the next (0 at the top level). */
@@ -2552,6 +2574,14 @@ export const api = {
   /** The caller's past invoices. */
   billingInvoices: () =>
     request<{ invoices: Invoice[] }>("/api/v1/billing/invoices", {}, true),
+
+  /** Award the caller for the server-measured time of one of its session-history records. */
+  awardSession: (historyId: string) =>
+    request<SessionAward>(
+      `/api/v1/gamification/sessions/${encodeURIComponent(historyId)}/award`,
+      { method: "POST" },
+      true,
+    ),
 
   /** The caller's XP, level, coins and streak. */
   gamificationProgress: () =>

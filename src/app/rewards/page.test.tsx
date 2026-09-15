@@ -41,6 +41,8 @@ const PROGRESS: GamificationProgress = {
   coins: 30,
   streak_days: 4,
   streak_best: 9,
+  sessions_completed: 3,
+  listening_minutes: 42,
   achievements: ["first_session"],
   skill_nodes_unlocked: [],
 };
@@ -100,13 +102,25 @@ describe("RewardsPage", () => {
     expect(screen.getByText("50 / 250 to level 3")).toBeInTheDocument();
     // 50 of 250 into level 2 -> 20%.
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "20");
-    expect(screen.getByText("1 achievement earned")).toBeInTheDocument();
+    expect(
+      screen.getByText("3 sessions completed · 42 min · 1 achievement earned"),
+    ).toBeInTheDocument();
   });
 
-  it("says that session awarding is not switched on", async () => {
+  it("names a single completed session in the singular", async () => {
+    apiMock.gamificationProgress.mockResolvedValue({ ...PROGRESS, sessions_completed: 1 });
     render(<RewardsPage />);
     expect(
-      await screen.findByText(/Awarding XP and coins for completed sessions is not switched on yet/),
+      await screen.findByText("1 session completed · 42 min · 1 achievement earned"),
+    ).toBeInTheDocument();
+  });
+
+  it("says how sessions earn XP and coins", async () => {
+    render(<RewardsPage />);
+    expect(
+      await screen.findByText(
+        /Sessions earn 10 XP per minute and a coin per 5 minutes, up to 4 hours a day/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -144,7 +158,9 @@ describe("RewardsPage", () => {
       achievements: ["a", "b", "c"],
     });
     render(<RewardsPage />);
-    expect(await screen.findByText("3 achievements earned")).toBeInTheDocument();
+    expect(
+      await screen.findByText("3 sessions completed · 42 min · 3 achievements earned"),
+    ).toBeInTheDocument();
   });
 
   it("shows an empty leaderboard message", async () => {

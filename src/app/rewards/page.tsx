@@ -6,8 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Rewards: the player's level, XP progress to the next level, coins,
 // practice streak and the opt-in leaderboard. The server holds every counter and
-// no request from this screen changes XP or coins; awarding them for completed
-// sessions is not switched on yet, and the copy says so.
+// no request from this screen changes XP or coins; they are earned from the
+// server-measured time of completed sessions, and the copy says how.
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
@@ -114,8 +114,9 @@ export default function RewardsPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Rewards</h2>
         <p className="mt-1 text-sm text-muted">
-          Your level, XP, coins and streak as the server records them. Awarding XP and coins for
-          completed sessions is not switched on yet.
+          Your level, XP, coins and streak as the server records them. Sessions earn 10 XP per
+          minute and a coin per 5 minutes, up to 4 hours a day, timed by when the server received
+          their start and stop.
         </p>
 
         {error && (
@@ -167,6 +168,9 @@ export default function RewardsPage() {
               </div>
 
               <p className="mt-4 text-sm text-muted">
+                {progress.sessions_completed} session
+                {progress.sessions_completed === 1 ? "" : "s"} completed ·{" "}
+                {progress.listening_minutes} min ·{" "}
                 {progress.achievements.length} achievement
                 {progress.achievements.length === 1 ? "" : "s"} earned
               </p>

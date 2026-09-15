@@ -81,6 +81,7 @@ function panel(overrides: Partial<Parameters<typeof CompiledRoutePanel>[0]> = {}
       receiptError={null}
       historyId={null}
       historyError={null}
+      awardNotice={null}
       deliveryStatus="Compiled and ready. Playback has not started."
       compileRequest={null}
       hasCandidate
@@ -169,6 +170,13 @@ describe("CompiledRoutePanel", () => {
     );
     rerender(panel({ historyError: "The receipt exists, but this session could not be added to history." }));
     expect(screen.getByRole("alert")).toHaveTextContent("could not be added to history");
+  });
+
+  it("reports the reward outcome politely with a link to rewards", () => {
+    render(panel({ awardNotice: "Session time recorded: 5 min, +50 XP, +1 coins." }));
+    expect(screen.getByText(/Session time recorded: 5 min/)).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("link", { name: "Rewards" })).toHaveAttribute("href", "/rewards");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("says plainly that compilation is not delivery when no player is bound", () => {

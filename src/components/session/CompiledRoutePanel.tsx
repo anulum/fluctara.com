@@ -37,6 +37,8 @@ export interface CompiledRoutePanelProps {
   receiptError: string | null;
   historyId: string | null;
   historyError: string | null;
+  /** Outcome of the latest reward request for this session, or null before one. */
+  awardNotice: string | null;
   deliveryStatus: string;
   compileRequest: CompileRequestSnapshot | null;
   hasCandidate: boolean;
@@ -78,6 +80,7 @@ export function CompiledRoutePanel({
   receiptError,
   historyId,
   historyError,
+  awardNotice,
   deliveryStatus,
   compileRequest,
   hasCandidate,
@@ -144,6 +147,14 @@ export function CompiledRoutePanel({
       {historyError && (
         <p role="alert" className="mt-2 text-sm text-amber-300">
           {historyError}
+        </p>
+      )}
+      {awardNotice && (
+        <p aria-live="polite" className="mt-2 text-sm">
+          {awardNotice}{" "}
+          <Link href="/rewards" className="text-accent hover:underline">
+            Rewards
+          </Link>
         </p>
       )}
       {compiledSrc ? (

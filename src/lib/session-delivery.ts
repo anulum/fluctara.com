@@ -16,6 +16,7 @@ import {
   type PersonalConstraintResult,
   type Protocol,
   type RegisteredConstraintCompileInput,
+  type SessionAward,
   type SovereigntySnapshot,
 } from "./api";
 import type { CompileRequestSnapshot } from "@/components/DeliveryExplanation";
@@ -60,6 +61,8 @@ export interface SessionDelivery {
   receiptError: string | null;
   historyId: string | null;
   historyError: string | null;
+  /** Outcome of the latest reward request for this session, or null before one. */
+  awardNotice: string | null;
   compile: () => Promise<void>;
   resetCompiled: () => void;
   recordLocalPlay: () => void;
@@ -71,6 +74,24 @@ export interface SessionDelivery {
     evidence: VisualDoseEvidence | null,
     reason: string,
   ) => Promise<void>;
+}
+
+/**
+ * Describe what a session award added.
+ *
+ * @param award The server's answer.
+ * @returns One sentence naming the time, XP, coins and achievements added.
+ */
+export function describeAward(award: SessionAward): string {
+  if (award.new_seconds === 0) {
+    return "No new session time to reward.";
+  }
+  const minutes = Math.floor(award.new_seconds / 60);
+  const time = minutes > 0 ? `${minutes} min` : `${Math.round(award.new_seconds)} s`;
+  const earned = award.achievements_earned.length;
+  const achievements =
+    earned > 0 ? `, ${earned} achievement${earned === 1 ? "" : "s"}` : "";
+  return `Session time recorded: ${time}, +${award.xp} XP, +${award.coins} coins${achievements}.`;
 }
 
 /** Channels a local audio player is entitled to report checkpoints for. */
@@ -113,6 +134,17 @@ export function useSessionDelivery({
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [awardNotice, setAwardNotice] = useState<string | null>(null);
+
+  /** Ask the server to award the session time its receipt now holds; nothing without history. */
+  const requestAward = async () => {
+    if (!historyId) return;
+    try {
+      setAwardNotice(describeAward(await api.awardSession(historyId)));
+    } catch {
+      setAwardNotice("Session time could not be recorded for rewards.");
+    }
+  };
 
   const appendCheckpoint = async (
     currentReceipt: DeliveryReceipt,
@@ -231,6 +263,7 @@ export function useSessionDelivery({
     setReceiptError(null);
     setHistoryError(null);
     setHistoryId(null);
+    setAwardNotice(null);
     setCompiled(null);
     setCompiledSrc(null);
     setReceipt(null);
@@ -317,19 +350,41 @@ export function useSessionDelivery({
     setReceiptError(null);
     if (!receipt || !compiled) return;
     void appendCheckpoint(receipt, compiled, "stopped", audioChannelIds(compiled))
-      .then(() => setDeliveryStatus("Stopped locally; receipt updated."))
+      .then(() => {
+        setDeliveryStatus("Stopped locally; receipt updated.");
+        return requestAward();
+      })
       .catch(() => {
         setReceiptError("The session is stopped locally; the receipt update failed.");
       });
   };
 
-  const recordLocalEnded = () => setDeliveryStatus("Playback complete locally.");
+  const recordLocalEnded = () => {
+    setDeliveryStatus("Playback complete locally.");
+    if (!receipt || !compiled) return;
+    void appendCheckpoint(
+      receipt,
+      compiled,
+      "stopped",
+      audioChannelIds(compiled),
+      {},
+      "audio.local_ended",
+    )
+      .then(() => {
+        setDeliveryStatus("Playback complete locally; receipt updated.");
+        return requestAward();
+      })
+      .catch(() => {
+        setReceiptError("Playback completed locally; the receipt update failed.");
+      });
+  };
 
   const resetCompiled = () => {
     setCompiled(null);
     setCompiledSrc(null);
     setReceipt(null);
     setCompileRequest(null);
+    setAwardNotice(null);
     setDeliveryStatus("Not started");
   };
 
@@ -369,7 +424,9 @@ export function useSessionDelivery({
       setReceiptError(
         "Visual output stopped locally, but its stop receipt could not be updated.",
       );
+      return;
     }
+    await requestAward();
   };
 
   return {
@@ -382,6 +439,7 @@ export function useSessionDelivery({
     receiptError,
     historyId,
     historyError,
+    awardNotice,
     compile,
     resetCompiled,
     recordLocalPlay,
