@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   API_REQUEST_TIMEOUT_MS,
   api,
+  authenticatedFetch,
   csrfToken,
   hasHRV,
   isMfaRequired,
@@ -43,10 +44,16 @@ function mockFetch(res: Partial<FetchMockResponse> & { status: number }) {
 }
 
 beforeEach(() => {
+  let tail = Promise.resolve<unknown>(undefined);
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {
+    request: (_name: string, action: () => unknown) => {
+      const result = tail.then(action); tail = result.catch(() => undefined); return result;
+    },
+  } });
   localStorage.clear();
   clearCookies();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); Reflect.deleteProperty(navigator, "locks"); });
 
 describe("readCookie", () => {
   it("reads a present cookie and returns null for an absent one", () => {
@@ -479,6 +486,26 @@ describe("authorised requests", () => {
     const res = await api.protocols();
     expect(res.total).toBe(0);
     expect(call).toBe(3); // original 401 → refresh → retry
+  });
+
+  it.each(["me", "mfaStatus", "logoutAll"] as const)("refreshes an expired cookie on authenticated %s and retries once", async (operation) => {
+    let calls = 0;
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      calls += 1;
+      if (String(url).endsWith("/auth/refresh")) return { ok: true, status: 200, json: async () => ({ csrf: "fresh" }) };
+      return { ok: calls > 1, status: calls > 1 ? 200 : 401, json: async () => ({ id: "owner", enabled: true }) };
+    });
+    await api[operation]();
+    expect(calls).toBe(3);
+    expect(csrfToken()).toBe(operation === "logoutAll" ? null : "fresh");
+  });
+
+  it("does not loop when an authenticated account read still fails after refresh", async () => {
+    global.fetch = vi.fn().mockImplementation(async (url: string) => String(url).endsWith("/auth/refresh")
+      ? { ok: true, status: 200, json: async () => ({ csrf: "fresh" }) }
+      : { ok: false, status: 401, json: async () => ({ detail: "Not authenticated" }) });
+    await expect(api.me()).rejects.toThrow("Not authenticated");
+    expect(global.fetch).toHaveBeenCalledTimes(3);
   });
 
   it("uses the rotated CSRF token when retrying after refresh", async () => {
@@ -1324,4 +1351,94 @@ describe("api passkeys", () => {
     expect((fn.mock.calls[0] as [string, RequestInit])[0])
       .toContain("/api/v1/auth/passkeys/a%2Fb%3Fc");
   });
+});
+
+it.each(["logout", "logoutAll"] as const)("retains CSRF after rejected %s for retry and removes it after confirmation", async (operation) => {
+  localStorage.setItem("fluctara_csrf", "synthetic-retry-csrf");
+  mockFetch({ status: 503 });
+  await expect(api[operation]()).rejects.toThrow();
+  expect(csrfToken()).toBe("synthetic-retry-csrf");
+  const request = mockFetch({ status: 200, json: async () => ({ status: "logged_out" }) });
+  await api[operation]();
+  expect(request).toHaveBeenCalledWith(expect.stringContaining(operation === "logout" ? "/api/v1/auth/logout" : "/api/v1/auth/logout-all"), expect.objectContaining({ headers: expect.objectContaining({ "X-CSRF-Token": "synthetic-retry-csrf" }) }));
+  expect(csrfToken()).toBeNull();
+});
+
+it("waits for an in-flight refresh before logout and blocks background rotation during revocation", async () => {
+  let releaseRefresh!: () => void;
+  let startedRefresh!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  const started = new Promise<void>((resolve) => { startedRefresh = resolve; });
+  const events: string[] = [];
+  let rotated = false;
+  global.fetch = vi.fn().mockImplementation(async (url: string) => {
+    const path = new URL(url).pathname;
+    events.push(path);
+    if (path.endsWith("/refresh")) {
+      startedRefresh();
+      await gate;
+      rotated = true;
+      events.push("rotation-complete");
+      return { ok: true, status: 200, json: async () => ({ csrf: "rotated" }) };
+    }
+    if (path.endsWith("/logout")) return { ok: true, status: 200, json: async () => ({ status: "logged_out" }) };
+    return { ok: rotated, status: rotated ? 200 : 401, json: async () => rotated ? { id: "owner" } : { detail: "Not authenticated" } };
+  });
+  const initial = api.me();
+  await started;
+  const logout = api.logout();
+  await expect(api.mfaStatus()).rejects.toThrow("Not authenticated");
+  expect(events.filter((path) => path.endsWith("/refresh"))).toHaveLength(1);
+  expect(events).not.toContain("/api/v1/auth/logout");
+  const rejectedOldRequest = expect(initial).rejects.toThrow("Request failed (401)");
+  releaseRefresh();
+  await Promise.all([rejectedOldRequest, logout]);
+  expect(events.filter((path) => path === "/api/v1/auth/me")).toHaveLength(1);
+  expect(events.indexOf("rotation-complete")).toBeLessThan(events.indexOf("/api/v1/auth/logout"));
+  expect(csrfToken()).toBeNull();
+});
+
+describe("serialized session observations", () => {
+  it("reads the actual user or absence without attempting refresh", async () => {
+    const user = { id: "observed", email: "observed@example.test", display_name: "Observed" };
+    const fetch = mockFetch({ status: 200, json: async () => user });
+    expect((await api.sessionSnapshot()).user).toEqual(user);
+    fetch.mockResolvedValueOnce({ ok: false, status: 401 });
+    expect((await api.sessionSnapshot()).user).toBeNull();
+    expect(fetch.mock.calls.every(([url]) => String(url).endsWith("/api/v1/auth/me"))).toBe(true);
+    fetch.mockResolvedValueOnce({ ok: false, status: 503 });
+    await expect(api.sessionSnapshot()).rejects.toThrow("Session could not be verified");
+  });
+
+  it("coordinates session routes reached through the public raw-response entry point", async () => {
+    const fetch = mockFetch({ status: 200 });
+    const response = await authenticatedFetch("/api/v1/auth/logout", { method: "POST" });
+    expect(response.status).toBe(200);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(["password", "mfa", "passkey"] as const)("queues %s issuance behind an unfinished logout", async (kind) => {
+    let finish!: () => void;
+    const calls: string[] = [];
+    const user = { id: "new", email: "new@example.test", display_name: "New" };
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input); calls.push(url);
+      if (url.endsWith("/logout")) await new Promise<void>((resolve) => { finish = resolve; });
+      return new Response(JSON.stringify(url.endsWith("/logout") ? { status: "logged_out" } : { user, csrf: "new-csrf" }), { status: 200 });
+    });
+    const logout = api.logout();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const login = kind === "password" ? api.login(user.email, "password") : kind === "mfa" ? api.mfaVerify("123456") : api.passkeyAuthenticationVerify("ceremony", { id: "credential" });
+    await Promise.resolve(); expect(calls).toHaveLength(1);
+    finish(); await logout; await login;
+    expect(calls).toHaveLength(2);
+    expect(localStorage.getItem("fluctara_csrf")).toBe("new-csrf");
+  });
+});
+
+it.each(["me", "logoutAll"] as const)("keeps a failed %s refresh retryable without fabricating a session", async (operation) => {
+  localStorage.setItem("fluctara_csrf", "retry-csrf");
+  global.fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({detail:"Expired session"}), {status:401})).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await expect(api[operation]()).rejects.toThrow("Expired session");
+  expect(localStorage.getItem("fluctara_csrf")).toBe("retry-csrf");
 });

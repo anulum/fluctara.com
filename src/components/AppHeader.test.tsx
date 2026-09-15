@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the shared application header
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -150,6 +150,31 @@ describe("AppHeader", () => {
     expect(screen.getByText("Tester")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(authState.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("coalesces same-frame sign-out clicks while revocation is pending", async () => {
+    let finish!: () => void;
+    authState.logout.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    render(<AppHeader />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    act(() => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(authState.logout).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+    await act(async () => { finish(); });
+    expect(button).toBeEnabled();
+  });
+
+  it("reports failed sign out and permits retry", async () => {
+    authState.logout.mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    render(<AppHeader />);
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You may still be signed in");
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(authState.logout).toHaveBeenCalledTimes(2);
   });
 
   it("groups tools into keyboard-operable disclosure menus", async () => {

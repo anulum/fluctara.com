@@ -35,7 +35,7 @@ export default function HistoryPage() {
           Review original compiled setups, delivery receipts and your observations. Reconstruction rechecks current availability and safety and never starts playback automatically.
         </p>
         <div className="mt-8">
-          <SessionHistoryPanel />
+          <SessionHistoryPanel ownerId={user.id} />
         </div>
       </main>
     </div>

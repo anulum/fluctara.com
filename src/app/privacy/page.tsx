@@ -208,9 +208,14 @@ export default function PrivacyPage() {
   };
 
   const clearAndSignOut = async () => {
-    logout();
-    await clearAllBrowserData();
-    router.replace("/login");
+    setError(null);
+    try {
+      await logout();
+      await clearAllBrowserData();
+      router.replace("/login");
+    } catch {
+      setError("Sign out and cleanup could not be confirmed. You may still be signed in. Try again when connected.");
+    }
   };
 
   const latestProfile = sovereignty?.body_and_sensory_profile?.revisions.at(-1) ?? null;
@@ -567,7 +572,7 @@ export default function PrivacyPage() {
                 ))}
               </ul>
               <button type="button" onClick={() => void clearAndSignOut()} className="mt-4 rounded-full border border-border px-4 py-2 text-sm">
-                Finish: sign out and clear this browser
+                Finish: sign out and clear local preferences
               </button>
             </div>
           )}
@@ -580,14 +585,15 @@ export default function PrivacyPage() {
             <li>A readable CSRF cookie/local fallback protects state-changing requests.</li>
             <li>Account-shell, theme and language values are first-party functional storage.</li>
             <li>The service worker keeps a versioned first-party offline shell.</li>
-            <li>The mounted compatibility client may leave a legacy local bearer token.</li>
+            <li>Clearing removes preferences, unsynced history notes for all accounts on this browser, and the offline app shell.</li>
+            <li>Downloaded files remain in your encrypted offline library. <Link className="text-accent underline" href="/library">Remove individual downloads in Library</Link>. Server-side purchases and records are unchanged.</li>
           </ul>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={() => void clearFunctional()} className="rounded-full border border-border px-4 py-2 text-sm">
-              Clear preferences &amp; offline data
+              Clear preferences, notes &amp; cache
             </button>
             <button type="button" onClick={() => void clearAndSignOut()} className="rounded-full border border-red-500/40 px-4 py-2 text-sm text-red-400">
-              Sign out &amp; clear all browser data
+              Sign out &amp; clear preferences, notes and cache
             </button>
           </div>
         </section>

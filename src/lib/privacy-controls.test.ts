@@ -38,6 +38,7 @@ describe("browser privacy controls", () => {
     localStorage.setItem("fluctara_token", "legacy");
     localStorage.setItem("fluctara_csrf", "essential");
     localStorage.setItem("another-app", "preserve");
+    for (const key of ["fluctara_consumer_output_profile_v1", "fluctara.session-history.offline.v1", "fluctara.session-history.device.v1", "fluctara.session-history.offline.v2:owner-a", "fluctara.session-history.device.v2:owner-b"]) localStorage.setItem(key, "retained");
     const deleteCache = vi.fn().mockResolvedValue(true);
     vi.stubGlobal("caches", {
       keys: vi.fn().mockResolvedValue(["fluctara-shell-v3", "another-app-cache"]),
@@ -64,6 +65,11 @@ describe("browser privacy controls", () => {
       "fluctara_onboarding_draft_v1",
       "fluctara_user",
       "fluctara_token",
+      "fluctara_consumer_output_profile_v1",
+      "fluctara.session-history.offline.v1",
+      "fluctara.session-history.device.v1",
+      "fluctara.session-history.offline.v2:owner-a",
+      "fluctara.session-history.device.v2:owner-b",
     ]);
     expect(result.caches).toEqual(["fluctara-shell-v3"]);
     expect(result.serviceWorkers).toBe(1);

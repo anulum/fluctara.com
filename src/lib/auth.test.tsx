@@ -10,8 +10,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMock = vi.hoisted(() => ({
   me: vi.fn(),
+  sessionSnapshot: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
+  mfaVerify: vi.fn(),
   logout: vi.fn(),
   logoutAll: vi.fn(),
   passkeyAuthenticationOptions: vi.fn(),
@@ -36,8 +38,10 @@ beforeEach(() => {
   vi.resetModules();
   // Default: no session — /me rejects until a test says otherwise.
   apiMock.me.mockReset().mockRejectedValue(new Error("401"));
+  apiMock.sessionSnapshot.mockReset().mockResolvedValue({user: null, epoch: "initial"});
   apiMock.login.mockReset();
   apiMock.register.mockReset();
+  apiMock.mfaVerify.mockReset();
   apiMock.logout.mockReset().mockResolvedValue({ status: "logged_out" });
   apiMock.logoutAll.mockReset().mockResolvedValue({ status: "logged_out_all" });
   apiMock.passkeyAuthenticationOptions.mockReset();
@@ -70,6 +74,27 @@ describe("useAuth", () => {
     expect(localStorage.getItem("fluctara_token")).toBeNull();
   });
 
+  it("requires MFA completion before adopting the authenticated account", async () => {
+    apiMock.login.mockResolvedValue({ mfa_required: true });
+    apiMock.mfaVerify.mockResolvedValue({ user: USER });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    await act(async () => { expect(await result.current.login(USER.email, "password")).toEqual({ mfaRequired: true }); });
+    expect(result.current.user).toBeNull();
+    await act(async () => { await result.current.verifyMfa("123456"); });
+    expect(result.current.user).toEqual(USER);
+  });
+
+  it.each(["{", JSON.stringify({ ...USER, id: "stale" })])("verifies persisted account state before hydration: %s", async (cached) => {
+    localStorage.setItem("fluctara_user", cached);
+    apiMock.me.mockResolvedValue(USER);
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    expect(result.current.user).toEqual(USER);
+  });
+
   it("registers a new account without creating a local session", async () => {
     apiMock.register.mockResolvedValue({
       verification_required: true,
@@ -91,9 +116,115 @@ describe("useAuth", () => {
     await act(async () => {
       await result.current.login("a@b.c", "pw");
     });
-    act(() => result.current.logout());
+    await act(async () => { await result.current.logout(); });
     expect(result.current.user).toBeNull();
     expect(apiMock.logout).toHaveBeenCalled();
+  });
+
+  it.each(["logout", "logoutAll"] as const)("retains the account on failed %s and permits a successful retry", async (operation) => {
+    apiMock.me.mockResolvedValue(USER);
+    apiMock[operation].mockRejectedValueOnce(new Error("Network unavailable"));
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    await act(async () => { await expect(result.current[operation]()).rejects.toThrow("Network unavailable"); });
+    expect(result.current.user?.id).toBe(USER.id);
+    await act(async () => { await result.current[operation](); });
+    expect(result.current.user).toBeNull();
+  });
+
+  it.each(["logout", "logoutAll"] as const)("reconciles actual session state after an older %s finishes", async (operation) => {
+    apiMock.me.mockResolvedValue(USER);
+    let finish!: () => void;
+    apiMock[operation].mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const oldLogout = result.current[operation]();
+    apiMock.login.mockResolvedValue({ user: { ...USER, id: "second-account" } });
+    await act(async () => { await result.current.login("second@example.test", "password"); });
+    await act(async () => { finish(); await oldLogout; });
+    expect(result.current.user?.id).toBe("second-account");
+    // The API mock has no cookies: explicitly exercise the observation boundary too.
+    await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
+    expect(apiMock.sessionSnapshot).toHaveBeenCalled();
+    expect(result.current.user).toBeNull();
+  });
+
+  it("adopts the observed cookie account and discards superseded observations", async () => {
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    let finish!: (value: { user: typeof USER; epoch: string }) => void;
+    apiMock.sessionSnapshot.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
+    apiMock.sessionSnapshot.mockResolvedValueOnce({ user: { ...USER, id: "new" }, epoch: "initial" });
+    await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
+    expect(result.current.user?.id).toBe("new");
+    await act(async () => { finish({ user: USER, epoch: "initial" }); });
+    expect(result.current.user?.id).toBe("new");
+  });
+
+  it("does not present a cached account when the cookie observation fails", async () => {
+    apiMock.me.mockResolvedValue(USER);
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.user).toEqual(USER));
+    apiMock.sessionSnapshot.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
+    expect(result.current.user).toBeNull();
+    expect(result.current.hydrated).toBe(true);
+  });
+
+  it.each([true, false])("reconciles local=%s while preserving only local pending controls", async (local) => {
+    apiMock.me.mockResolvedValue(USER);
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.user).toEqual(USER));
+    let finish!: (value: { user: typeof USER; epoch: string }) => void;
+    apiMock.sessionSnapshot.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await act(async () => {
+      window.dispatchEvent(local ? new Event("fluctara:session-changed") : new StorageEvent("storage", { key: "fluctara.session-epoch.v1" }));
+    });
+    expect(result.current.user).toEqual(local ? USER : null);
+    expect(result.current.hydrated).toBe(local);
+    await act(async () => { finish({ user: USER, epoch: "initial" }); });
+    expect(result.current.user).toEqual(USER);
+    expect(result.current.hydrated).toBe(true);
+  });
+
+  it("keeps a cached account unhydrated while a failed bootstrap refresh is still being observed", async () => {
+    localStorage.setItem("fluctara_user", JSON.stringify(USER));
+    let observe!: (value: { user: null; epoch: string }) => void;
+    apiMock.sessionSnapshot.mockImplementationOnce(() => new Promise((resolve) => { observe = resolve; }));
+    apiMock.me.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // The failed rotation inside /me publishes a local session transition first.
+      window.dispatchEvent(new Event("fluctara:session-changed"));
+      throw new Error("401");
+    });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(apiMock.sessionSnapshot).toHaveBeenCalled());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(result.current.hydrated).toBe(false);
+    await act(async () => { observe({ user: null, epoch: "initial" }); });
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("fluctara_user")).toBeNull();
+  });
+
+  it("does not clear a newer observed account when an older observation fails", async () => {
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    let fail!: (error: Error) => void;
+    apiMock.sessionSnapshot.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
+    apiMock.sessionSnapshot.mockResolvedValueOnce({ user: USER, epoch: "initial" });
+    await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
+    await act(async () => { fail(new Error("old request failed")); });
+    expect(result.current.user).toEqual(USER);
   });
 
   it("logs out all devices, clears the user and revokes every server session", async () => {

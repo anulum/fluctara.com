@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
+import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, withSessionLock } from "./session-transition";
 import { parseCapabilityProjection } from "./capability-policy";
 import { API_BASE } from "./config";
 import type {
@@ -1624,9 +1625,8 @@ export function streamSrc(url: string): string {
   return `${API_BASE}${url}`;
 }
 
-// A single in-flight refresh is shared by all callers so a burst of 401s triggers
-// just one rotation.
-let _refreshing: Promise<boolean> | null = null;
+// Epoch checks under the shared browser lock coalesce rotations across tabs.
+let _signingOut = 0;
 
 async function fetchWithTimeout(
   input: RequestInfo | URL,
@@ -1654,34 +1654,31 @@ async function fetchWithTimeout(
   }
 }
 
-async function tryRefresh(): Promise<boolean> {
-  if (!_refreshing) {
-    _refreshing = fetchWithTimeout(`${API_BASE}/api/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    })
-      .then(async (r) => {
-        if (!r.ok) return false;
-        try {
-          rememberCsrf(await r.json());
-        } catch {
-          /* refresh succeeded but returned a non-JSON body */
-        }
-        return true;
-      })
-      .catch(() => false)
-      .finally(() => {
-        _refreshing = null;
-      });
-  }
-  return _refreshing;
+async function rotateSession(): Promise<boolean> {
+  const response = await fetchWithTimeout(`${API_BASE}/api/v1/auth/refresh`, {
+    method: "POST", credentials: "include",
+  });
+  if (!response.ok) return false;
+  try { rememberCsrf(await response.json()); } catch { /* No JSON body after successful rotation. */ }
+  return true;
+}
+
+async function tryRefresh(forGlobalLogout: boolean, sessionLocked: boolean, epoch: string): Promise<boolean> {
+  if (_signingOut > 0 && !forGlobalLogout) return false;
+  // A logout-all retry already owns the lock. Never wait on an external queued refresh here.
+  if (sessionLocked) return rotateSession().catch(() => false);
+  return refreshObservedSession(epoch, rotateSession).catch(() => false);
 }
 
 async function requestResponse(
   path: string,
   init: RequestInit = {},
   auth = false,
+  sessionLocked = false,
 ): Promise<Response> {
+  if (changesSession(path) && !sessionLocked) {
+    return withSessionLock(() => requestResponse(path, init, auth, true), true);
+  }
   const method = (init.method ?? "GET").toUpperCase();
   const mutating = method !== "GET" && method !== "HEAD";
   const build = (): Record<string, string> => {
@@ -1697,6 +1694,7 @@ async function requestResponse(
     return h;
   };
 
+  const requestEpoch = sessionEpoch();
   // `credentials: "include"` sends + receives the httpOnly session cookies.
   let res = await fetchWithTimeout(`${API_BASE}${path}`, {
     ...init,
@@ -1705,16 +1703,32 @@ async function requestResponse(
   });
 
   // On an expired access token, rotate once via the refresh cookie and retry.
-  if (res.status === 401 && auth && !path.startsWith("/api/v1/auth/")) {
-    if (await tryRefresh()) {
-      res = await fetchWithTimeout(`${API_BASE}${path}`, {
+  if (res.status === 401 && auth) {
+    if (await tryRefresh(path === "/api/v1/auth/logout-all", sessionLocked, requestEpoch)) {
+      const retry = () => fetchWithTimeout(`${API_BASE}${path}`, {
         ...init,
         headers: build(),
         credentials: "include",
       });
+      res = sessionLocked ? await retry() : await retryObservedSession(requestEpoch, retry) ?? res;
     }
   }
   return res;
+}
+
+/** Queue revocation with session issuance; preserve pending UI state until it completes. */
+async function endSession(everywhere: boolean): Promise<{ status: string }> {
+  _signingOut += 1;
+  try {
+    const result = await request<{ status: string }>(
+      everywhere ? "/api/v1/auth/logout-all" : "/api/v1/auth/logout",
+      { method: "POST" },
+      everywhere,
+    );
+    return result;
+  } finally {
+    _signingOut -= 1;
+  }
 }
 
 /** Fetch an authenticated non-JSON response with cookie rotation and CSRF guards. */
@@ -1729,8 +1743,12 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
   auth = false,
+  sessionLocked = false,
 ): Promise<T> {
-  const res = await requestResponse(path, init, auth);
+  if (changesSession(path) && !sessionLocked) {
+    return withSessionLock(() => request<T>(path, init, auth, true), true);
+  }
+  const res = await requestResponse(path, init, auth, sessionLocked);
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -1752,6 +1770,7 @@ async function request<T>(
   }
   const body = (await res.json()) as T;
   rememberCsrf(body);
+  if (path === "/api/v1/auth/logout" || path === "/api/v1/auth/logout-all") forgetCsrf();
   return body;
 }
 
@@ -1770,6 +1789,14 @@ export async function authenticatedJson<T>(
 }
 
 export const api = {
+  /** Observe actual cookies after transitions without starting another rotation. */
+  sessionSnapshot: () => withSessionLock(async () => {
+    const response = await requestResponse("/api/v1/auth/me", {}, false, true);
+    if (response.status === 401) return { user: null, epoch: sessionEpoch() };
+    if (!response.ok) throw new Error("Session could not be verified. Retry when connected.");
+    return { user: await response.json() as User, epoch: sessionEpoch() };
+  }),
+
   register: (email: string, password: string, display_name: string) =>
     request<RegistrationResponse>("/api/v1/auth/register", {
       method: "POST",
@@ -1879,26 +1906,10 @@ export const api = {
   me: () => request<User>("/api/v1/auth/me", {}, true),
 
   /** Revoke this session's refresh token and clear the cookies. */
-  logout: async () => {
-    try {
-      return await request<{ status: string }>("/api/v1/auth/logout", { method: "POST" });
-    } finally {
-      forgetCsrf();
-    }
-  },
+  logout: () => endSession(false),
 
   /** Revoke every refresh session for the current account and clear this browser. */
-  logoutAll: async () => {
-    try {
-      return await request<{ status: string }>(
-        "/api/v1/auth/logout-all",
-        { method: "POST" },
-        true,
-      );
-    } finally {
-      forgetCsrf();
-    }
-  },
+  logoutAll: () => endSession(true),
 
   /** Whether the caller has TOTP enabled. */
   mfaStatus: () => request<{ enabled: boolean }>("/api/v1/auth/mfa/status", {}, true),

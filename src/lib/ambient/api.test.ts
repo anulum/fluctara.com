@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Ambient HTTP delivery boundary tests
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { nativePackets } from "../../../tests/ambient/fixtures";
 import { fetchAmbientChunk } from "./api";
@@ -14,7 +14,18 @@ const fixture = nativePackets[0];
 function packetResponse(): Response {
   return new Response(fixture.packet.slice(0), { headers: { "Content-Type": "application/octet-stream" } });
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear(); });
+beforeEach(() => {
+  // Session rotation is serialised through the origin Web Lock; JSDOM has none, so queue in order.
+  let tail = Promise.resolve<unknown>(undefined);
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {
+    request: (_name: string, action: () => unknown) => {
+      const result = tail.then(action); tail = result.catch(() => undefined); return result;
+    },
+  } });
+});
+afterEach(() => {
+  vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear(); Reflect.deleteProperty(navigator, "locks");
+});
 
 it("uses actual cookie/CSRF client and one shared login refresh before decoding native PCM", async () => {
   vi.stubGlobal("crypto", webcrypto);

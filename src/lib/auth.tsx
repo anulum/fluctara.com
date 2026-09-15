@@ -9,6 +9,7 @@
 // confirming it against the session on load. Exposed via useSyncExternalStore.
 "use client";
 
+import { sessionEpoch, subscribeSessionChanges } from "./session-transition";
 import { useSyncExternalStore } from "react";
 import { api, isMfaRequired, type User } from "./api";
 import { assertPasskey } from "./webauthn";
@@ -24,6 +25,8 @@ let bootstrapped = false;
 // overwrite that fresher decision (it can resolve after the action).
 let explicitAuth = false;
 const listeners = new Set<() => void>();
+let stopSessionChanges: (() => void) | null = null;
+let observation = 0;
 
 function notify(): void {
   listeners.forEach((listener) => listener());
@@ -48,6 +51,11 @@ function bootstrap(): void {
   } catch {
     /* ignore a corrupt cache */
   }
+  // A session transition published while /me runs (for example its own failed
+  // rotation) starts an actual cookie observation. That observation, not this
+  // older result, decides hydration, so a stale cached account is never shown as
+  // confirmed in between.
+  const started = observation;
   api
     .me()
     .then((u) => {
@@ -57,6 +65,7 @@ function bootstrap(): void {
       if (!explicitAuth) cacheUser(null);
     })
     .finally(() => {
+      if (observation !== started) return;
       hydrated = true;
       notify();
     });
@@ -82,9 +91,30 @@ function getServerHydrated(): boolean {
 
 function subscribe(callback: () => void): () => void {
   listeners.add(callback);
+  if (!stopSessionChanges) stopSessionChanges = subscribeSessionChanges(reconcileSession);
   return () => {
     listeners.delete(callback);
+    if (!listeners.size) { stopSessionChanges?.(); stopSessionChanges = null; }
   };
+}
+
+function reconcileSession(local: boolean): void {
+  const current = ++observation;
+  explicitAuth = true;
+  // Foreign transitions invalidate private views immediately. Local callers retain
+  // their pending/error controls while the actual cookie outcome is observed.
+  if (!local) {
+    cacheUser(null);
+    hydrated = false;
+    notify();
+  }
+  void api.sessionSnapshot().then((snapshot) => {
+    if (current !== observation || snapshot.epoch !== sessionEpoch()) return;
+    setUser(snapshot.user);
+  }).catch(() => {
+    if (current !== observation) return;
+    setUser(null);
+  });
 }
 
 function setUser(user: User | null): void {
@@ -117,7 +147,8 @@ export interface AuthApi {
    * server does not support signing in without an account identifier.
    */
   signInWithPasskey: (email: string) => Promise<void>;
-  logout: () => void;
+  /** Clear the local account only after the server confirms session revocation. */
+  logout: () => Promise<void>;
   /** Revoke all refresh sessions for this account, then clear the local UI. */
   logoutAll: () => Promise<void>;
 }
@@ -150,17 +181,13 @@ export function useAuth(): AuthApi {
       const res = await api.register(email, password, displayName);
       return { verificationRequired: res.verification_required };
     },
-    logout: () => {
-      // Revoke the refresh token server-side (fire and forget); clear the UI now.
-      void api.logout().catch(() => {});
-      setUser(null);
+    logout: async () => {
+      await api.logout();
+      if (getUserSnapshot()?.id === user?.id) setUser(null);
     },
     logoutAll: async () => {
-      try {
-        await api.logoutAll();
-      } finally {
-        setUser(null);
-      }
+      await api.logoutAll();
+      if (getUserSnapshot()?.id === user?.id) setUser(null);
     },
   };
 }

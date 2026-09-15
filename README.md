@@ -47,13 +47,41 @@ Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for e
 
 ## Membership and billing
 
-The membership page and navigation share the caller-bound `/api/v1/membership/access`
+The membership page and navigation share the caller-bound `/api/v1/membership/capabilities`
 projection. Current plan includes valid operator grants and paid entitlements.
 The paid subscription is displayed separately so its renewal and cancellation
 remain available when a higher grant supplies access. Completed billing actions
 refresh the shared projection; unavailable membership disables new purchases and
 provides retry. Plans already covered by effective membership are not offered as
 upgrades. Bought programme files retain their separate purchase authorization.
+
+## Browser sessions and local data
+
+Authenticated API calls, including account hydration and security settings, rotate
+an expired access cookie at most once. Cookie issuance, rotation, registration,
+password reset and revocation share an origin-wide browser lock. This includes
+password, MFA and passkey login, and both logout modes. A delayed 401 can reuse a
+completed rotation but cannot trigger a retry under a newly logged-in account.
+Open tabs recheck the actual cookie session after transitions; stale observations
+cannot overwrite newer ones. A nonpersonal session generation remains in local
+storage for this coordination. Session transitions require Web Locks over HTTPS.
+Failed logout retains CSRF state for retry and triggers cookie verification; the
+UI reports an unconfirmed sign-out instead of assuming revocation succeeded.
+
+History synchronization queues and device identities are keyed by authenticated
+account. Switching accounts resets the mounted history panel; unowned legacy
+queues are not assigned to the new account. Privacy controls explicitly remove
+preferences, unsynced notes and the offline shell cache. Clearing notes invalidates
+older pending writes and resets mounted drafts across tabs. A nonpersonal clear
+generation remains locally so delayed requests cannot restore erased notes.
+[Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)
+coordinate queue changes across tabs; if unavailable, offline writes and sync
+report an error while online observation submission remains available. Clearing
+local notes does not retract observations already sent to the server.
+Encrypted programme
+files remain in Library, where **Remove local copy** removes individual downloads.
+App session cookies and the bounded passwordless purchase-vault cookie have
+separate purposes; app logout does not erase purchased rights.
 
 ## Studio
 

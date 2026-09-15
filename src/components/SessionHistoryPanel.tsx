@@ -7,7 +7,8 @@
 // Fluctara — Session history, comparison and recovery panel
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { historyQueueEpoch, subscribeHistoryStorage, prepareHistorySync, loadHistoryQueue, updateHistoryQueue, type QueuedOperation } from "@/lib/history-offline-queue";
 import {
   api,
   type SessionHistoryAnnotationInput,
@@ -15,17 +16,6 @@ import {
   type SessionHistoryEntry,
   type SessionHistoryReplay,
 } from "@/lib/api";
-
-const QUEUE_KEY = "fluctara.session-history.offline.v1";
-const DEVICE_KEY = "fluctara.session-history.device.v1";
-
-interface QueuedOperation {
-  operation_id: string;
-  history_id: string;
-  action: "add_annotation";
-  expected_revision: number;
-  annotation: SessionHistoryAnnotationInput;
-}
 
 interface AnnotationDraft {
   historyId: string;
@@ -37,27 +27,6 @@ interface AnnotationDraft {
 
 function newIdentity(prefix: string): string {
   return `${prefix}-${Date.now()}-${crypto.randomUUID()}`;
-}
-
-function loadQueue(): QueuedOperation[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]") as unknown;
-    return Array.isArray(value) ? (value as QueuedOperation[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveQueue(queue: QueuedOperation[]): void {
-  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-}
-
-function localDeviceId(): string {
-  const existing = localStorage.getItem(DEVICE_KEY);
-  if (existing) return existing;
-  const created = newIdentity("history-browser");
-  localStorage.setItem(DEVICE_KEY, created);
-  return created;
 }
 
 function canQueue(error: unknown): boolean {
@@ -73,7 +42,13 @@ function formatDate(value: string): string {
 }
 
 /** Render retained originals, conservative reconstruction and offline recovery. */
-export function SessionHistoryPanel() {
+export function SessionHistoryPanel({ ownerId }: { ownerId: string }) {
+  const epoch = useSyncExternalStore(subscribeHistoryStorage, historyQueueEpoch, () => "initial");
+  return <OwnedSessionHistoryPanel key={`${ownerId}:${epoch}`} ownerId={ownerId} epoch={epoch} />;
+}
+
+/** Remount all account-specific UI state when the authenticated owner changes. */
+function OwnedSessionHistoryPanel({ ownerId, epoch }: { ownerId: string; epoch: string }) {
   const [items, setItems] = useState<SessionHistoryEntry[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +58,7 @@ export function SessionHistoryPanel() {
   const [reconstruction, setReconstruction] = useState<SessionHistoryReplay | null>(null);
   const [draft, setDraft] = useState<AnnotationDraft | null>(null);
   const [queue, setQueue] = useState<QueuedOperation[]>(() =>
-    typeof window === "undefined" ? [] : loadQueue(),
+    typeof window === "undefined" ? [] : loadHistoryQueue(ownerId),
   );
   const [deleteTarget, setDeleteTarget] = useState<SessionHistoryEntry | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -188,7 +163,7 @@ export function SessionHistoryPanel() {
   };
 
   const submitAnnotation = async () => {
-    if (!draft?.summary.trim()) return;
+    if (!draft?.summary.trim() || epoch !== historyQueueEpoch()) return;
     const annotation: SessionHistoryAnnotationInput = {
       idempotency_key: newIdentity("history-note"),
       kind: draft.kind,
@@ -208,19 +183,22 @@ export function SessionHistoryPanel() {
       if (!canQueue(cause)) {
         setError(cause instanceof Error ? cause.message : "The note was not accepted");
       } else {
-        const next = [
-          ...queue,
-          {
-            operation_id: newIdentity("history-operation"),
-            history_id: draft.historyId,
-            action: "add_annotation" as const,
-            expected_revision: draft.revision,
-            annotation,
-          },
-        ];
-        saveQueue(next);
-        setQueue(next);
-        setDraft(null);
+        try {
+          await updateHistoryQueue(ownerId, epoch, (current) => [
+            ...current,
+            {
+              operation_id: newIdentity("history-operation"),
+              history_id: draft.historyId,
+              action: "add_annotation" as const,
+              expected_revision: draft.revision,
+              annotation,
+            },
+          ]);
+          setQueue(loadHistoryQueue(ownerId));
+          setDraft(null);
+        } catch (storageFailure) {
+          setError(storageFailure instanceof Error ? storageFailure.message : "The note could not be retained. Retry online.");
+        }
       }
     } finally {
       setBusy(null);
@@ -232,18 +210,22 @@ export function SessionHistoryPanel() {
     setBusy("sync");
     setError(null);
     try {
-      const result = await api.syncSessionHistory({
-        device_id: localDeviceId(),
-        operations: queue,
-      });
+      const prepared = await prepareHistorySync(ownerId, epoch);
+      if (!prepared) {
+        setQueue(loadHistoryQueue(ownerId));
+        return;
+      }
+      const result = await api.syncSessionHistory(prepared);
       const accepted = new Set(
         result.acknowledgements
           .filter((item) => item.status === "applied" || item.status === "replayed")
           .map((item) => item.operation_id),
       );
-      const remaining = queue.filter((item) => !accepted.has(item.operation_id));
-      saveQueue(remaining);
-      setQueue(remaining);
+      const saved = await updateHistoryQueue(ownerId, epoch, (current) =>
+        current.filter((item) => !accepted.has(item.operation_id)),
+      );
+      if (!saved) return;
+      setQueue(loadHistoryQueue(ownerId));
       setItems(result.page.items);
       setCursor(result.page.next_cursor);
       const conflict = result.acknowledgements.find((item) => item.status === "conflict");

@@ -292,18 +292,29 @@ describe("PrivacyPage", () => {
     ).toBe(true);
   });
 
-  it("clears functional state or signs out with full browser cleanup", async () => {
+  it("clears stated local data while explaining retained downloads", async () => {
     const user = userEvent.setup();
     render(<PrivacyPage />);
     await screen.findByText("Browser storage");
-    await user.click(screen.getByRole("button", { name: "Clear preferences & offline data" }));
+    await user.click(screen.getByRole("button", { name: "Clear preferences, notes & cache" }));
     expect(browserMock.clearFunctionalBrowserData).toHaveBeenCalledOnce();
+    expect(screen.getByRole("link", { name: "Remove individual downloads in Library" })).toHaveAttribute("href", "/library");
     expect(await screen.findByText(/Cleared 1 local keys, 1 caches and 1 service workers/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Sign out & clear all browser data" }));
+    await user.click(screen.getByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
     expect(authState.logout).toHaveBeenCalledOnce();
     expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
     expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("does not clear local recovery data or redirect after failed logout", async () => {
+    authState.logout.mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.click(await screen.findByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
+    expect(await screen.findByText(/Sign out and cleanup could not be confirmed/)).toBeVisible();
+    expect(browserMock.clearAllBrowserData).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalledWith("/login");
   });
 
   it("inspects and corrects a field through a new profile revision", async () => {
@@ -363,7 +374,7 @@ describe("PrivacyPage", () => {
     expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
     expect(await screen.findByText(/CMP-BACKUP: delayed/)).toBeInTheDocument();
     expect(screen.queryByText(/does not claim to erase every backup/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Finish: sign out and clear this browser" }));
+    await user.click(screen.getByRole("button", { name: "Finish: sign out and clear local preferences" }));
     expect(authState.logout).toHaveBeenCalledOnce();
     expect(router.replace).toHaveBeenCalledWith("/login");
   });

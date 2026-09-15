@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useMessages } from "@/lib/i18n";
 import { FeatureAvailability } from "./FeatureAvailability";
@@ -20,6 +20,23 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 /** Group existing destinations without treating a menu link as execution admission. */
 export function AppHeader() {
   const { user, logout } = useAuth();
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const logoutActive = useRef(false);
+  const signOut = async () => {
+    if (logoutActive.current) return;
+    logoutActive.current = true;
+    setLogoutPending(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch {
+      setLogoutError("Sign out could not be confirmed. You may still be signed in. Try again when connected.");
+    } finally {
+      logoutActive.current = false;
+      setLogoutPending(false);
+    }
+  };
   const pathname = usePathname();
   const messages = useMessages();
   const membership = useMembershipAccess();
@@ -63,13 +80,15 @@ export function AppHeader() {
             <ThemeToggle />
             <button
               type="button"
-              onClick={logout}
+              onClick={() => void signOut()}
+              disabled={logoutPending}
               className="min-h-11 shrink-0 px-2 hover:text-foreground transition-colors"
             >
               {messages.app.signOut}
             </button>
           </div>
         </div>
+        {logoutError && <p role="alert" className="mt-2 text-sm text-red-400">{logoutError}</p>}
         <nav aria-label="Primary" className="mt-3 flex flex-wrap items-start gap-2 text-sm">
           {(["listen", "create", "practice", "account"] as const).map((group) => (
             <details key={group} className="group rounded-lg border border-border bg-surface" open={group === "listen" || NAVIGATION.some((item) => item.navGroup === group && (item.href === pathname || item.aliases?.includes(pathname)))}>

@@ -6,6 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Browser privacy and storage controls
 
+import { clearHistoryQueues } from "./history-offline-queue";
+import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
+
 const FUNCTIONAL_KEYS = [
   "fluctara-theme",
   "fluctara_language",
@@ -13,6 +16,7 @@ const FUNCTIONAL_KEYS = [
   "fluctara_onboarding_draft_v1",
   "fluctara_user",
   "fluctara_token",
+  CONSUMER_OUTPUT_PROFILE_KEY,
 ] as const;
 const ESSENTIAL_KEYS = ["fluctara_csrf"] as const;
 
@@ -64,12 +68,13 @@ function clearReadableCsrfCookie(): void {
 }
 
 export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> {
+  const historyKeys = await clearHistoryQueues();
   const [cacheNames, serviceWorkers] = await Promise.all([
     clearCaches(),
     unregisterServiceWorkers(),
   ]);
   return {
-    storageKeys: clearKeys(FUNCTIONAL_KEYS),
+    storageKeys: [...clearKeys(FUNCTIONAL_KEYS), ...historyKeys],
     caches: cacheNames,
     serviceWorkers,
   };
