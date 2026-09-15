@@ -16,9 +16,17 @@ export function sessionEpoch(): string {
   return localStorage.getItem(SESSION_EPOCH_KEY) ?? "initial";
 }
 
+/**
+ * Record, inside a held session lock, that cookies may have changed.
+ *
+ * `"session"` starts a new account lineage; `"refresh"` keeps the lineage of a completed rotation.
+ * The transition is written and announced when the locked action settles.
+ */
+export type PublishSessionTransition = (kind: "session" | "refresh") => void;
+
 /** Serialize cookie mutations and session observations across app tabs. */
 export async function withSessionLock<T>(
-  action: (publish: (kind: "session" | "refresh") => void) => Promise<T>,
+  action: (publish: PublishSessionTransition) => Promise<T>,
   publish = false,
 ): Promise<T> {
   if (!navigator.locks) throw new Error("Session coordination is unavailable. Use a current browser over HTTPS.");

@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
-import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, withSessionLock } from "./session-transition";
+import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
 import { parseCapabilityProjection } from "./capability-policy";
 import { API_BASE } from "./config";
 import type {
@@ -1721,14 +1721,18 @@ async function tryRefresh(forGlobalLogout: boolean, sessionLocked: boolean, epoc
   return refreshObservedSession(epoch, rotateSession).catch(() => false);
 }
 
+// A session route publishes its transition only once the server has answered: only a
+// response can carry Set-Cookie. A request that never reached an answer (offline,
+// timed out) leaves the cookies as they were, so no tab re-observes the account.
 async function requestResponse(
   path: string,
   init: RequestInit = {},
   auth = false,
   sessionLocked = false,
+  published?: PublishSessionTransition,
 ): Promise<Response> {
   if (changesSession(path) && !sessionLocked) {
-    return withSessionLock(() => requestResponse(path, init, auth, true), true);
+    return withSessionLock((publish) => requestResponse(path, init, auth, true, publish));
   }
   const method = (init.method ?? "GET").toUpperCase();
   const mutating = method !== "GET" && method !== "HEAD";
@@ -1752,6 +1756,7 @@ async function requestResponse(
     headers: build(),
     credentials: "include",
   });
+  published?.("session");
 
   // On an expired access token, rotate once via the refresh cookie and retry.
   if (res.status === 401 && auth) {
@@ -1795,11 +1800,12 @@ async function request<T>(
   init: RequestInit = {},
   auth = false,
   sessionLocked = false,
+  published?: PublishSessionTransition,
 ): Promise<T> {
   if (changesSession(path) && !sessionLocked) {
-    return withSessionLock(() => request<T>(path, init, auth, true), true);
+    return withSessionLock((publish) => request<T>(path, init, auth, true, publish));
   }
-  const res = await requestResponse(path, init, auth, sessionLocked);
+  const res = await requestResponse(path, init, auth, sessionLocked, published);
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;

@@ -65,8 +65,11 @@ completed rotation but cannot trigger a retry under a newly logged-in account.
 Open tabs recheck the actual cookie session after transitions; stale observations
 cannot overwrite newer ones. A nonpersonal session generation remains in local
 storage for this coordination. Session transitions require Web Locks over HTTPS.
-Failed logout retains CSRF state for retry and triggers cookie verification; the
-UI reports an unconfirmed sign-out instead of assuming revocation succeeded.
+A session transition is recorded only after the server answers a cookie route, since
+only a response can change cookies. Failed logout retains CSRF state for retry; a
+refused logout triggers cookie verification, while an unanswered one (offline or
+timed out) leaves the account and every tab as they were. The UI reports an
+unconfirmed sign-out instead of assuming revocation succeeded.
 
 History synchronization queues and device identities are keyed by authenticated
 account. Switching accounts resets the mounted history panel; unowned legacy
