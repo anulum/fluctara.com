@@ -22,21 +22,31 @@ export type CosmicView = (typeof COSMIC_VIEWS)[number];
 
 /** Validated state persisted in a shareable COSMIC URL. */
 export interface CosmicViewState {
+  /** Active observatory tab; `sky` when the link names none. */
   view: CosmicView;
   /** Learn entry id such as `sign:leo`, shown in the Learn view. */
   entry: string | null;
+  /** Selected catalogue body name, or `null` for none. */
   body: string | null;
+  /** Catalogue body-type filter; `all` for no filter. */
   bodyType: string;
+  /** Exploration date `YYYY-MM-DD`; the J2000 date when the link has no valid one. */
   date: string;
+  /** Observer latitude in degrees, −90 to 90. */
   latitude: number;
+  /** Observer longitude in degrees, −180 to 180. */
   longitude: number;
+  /** Wheel rotation in whole degrees, 0 to 359. */
   rotation: number;
+  /** Evidence layers shown, without duplicates. */
   layers: CosmicDataLayer[];
 }
 
 /** Cartesian point inside the 640 by 640 ecliptic-wheel view box. */
 export interface ProjectedPoint {
+  /** Horizontal coordinate in the view box. */
   x: number;
+  /** Vertical coordinate in the view box, downward. */
   y: number;
 }
 
@@ -156,7 +166,12 @@ export function formatDistance(lightYears: number | null): string {
 }
 
 /** Physical catalogue properties as labelled values, cultural annotations excluded. */
-export function physicalFacts(properties: Record<string, unknown>): Array<{ label: string; value: string }> {
+export function physicalFacts(properties: Record<string, unknown>): Array<{
+  /** Property name, from the known labels or derived from the key. */
+  label: string;
+  /** Formatted value with its unit when known. */
+  value: string;
+}> {
   return Object.entries(properties)
     .filter(([key]) => !CULTURAL_PROPERTY_KEYS.has(key))
     .map(([key, value]) => {

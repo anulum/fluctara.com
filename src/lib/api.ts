@@ -967,14 +967,17 @@ export interface OnboardingResult {
   };
 }
 
-/** A biosignal device the backend can talk to (real hardware or a synthetic source). */
 /** What exists for one way a device's data could reach FLUCTARA. */
 export interface DevicePathEntry {
+  /** Route the data would take, such as a local serial link or a provider cloud. */
   transport: string;
+  /** What is implemented for this route; none is hardware-qualified. */
   status: "simulated_unqualified" | "adapter_implemented_unqualified" | "operator_access_required" | "not_integrated";
+  /** What this route still needs before data can flow. */
   requirement: string;
 }
 
+/** A biosignal device the backend can talk to (real hardware or a synthetic source). */
 export interface DeviceCatalogEntry {
   device_type: string;
   category: string;
@@ -985,6 +988,7 @@ export interface DeviceCatalogEntry {
   integration?: DevicePathEntry["status"];
   /** Whether the API server has an adapter that can reach the device. */
   server_connectable?: boolean;
+  /** Every route the catalogue knows for the device, with its status and requirement. */
   paths?: DevicePathEntry[];
 }
 
@@ -1016,6 +1020,7 @@ export interface ConnectDeviceBody {
   hr_bpm?: number | null;
   /** Discovered capability descriptor; required for every physical device. */
   discovery_device_id?: string | null;
+  /** Explicit consent to connect a device that has no hardware qualification record. */
   allow_unqualified_device?: boolean;
 }
 
@@ -1805,9 +1810,17 @@ export async function authenticatedJson<T>(
   return request<T>(path, init, true);
 }
 
+/** Signed-in account observed from the cookies, with the browser session generation it was read in. */
+export interface SessionSnapshot {
+  /** The account, or `null` when the cookies carry no valid session. */
+  user: User | null;
+  /** Session generation at the time of reading; a later transition makes the snapshot stale. */
+  epoch: string;
+}
+
 export const api = {
   /** Observe actual cookies after transitions without starting another rotation. */
-  sessionSnapshot: () => withSessionLock(async () => {
+  sessionSnapshot: () => withSessionLock(async (): Promise<SessionSnapshot> => {
     const response = await requestResponse("/api/v1/auth/me", {}, false, true);
     if (response.status === 401) return { user: null, epoch: sessionEpoch() };
     if (!response.ok) throw new Error("Session could not be verified. Retry when connected.");

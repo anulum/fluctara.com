@@ -12,7 +12,12 @@ import type { ChartBody } from "@/lib/cosmic-sky-api";
 const TEXT = "︎";
 
 /** Display name and symbol of each chart body. */
-export const BODY_INFO: Record<ChartBody, { label: string; glyph: string }> = {
+export const BODY_INFO: Record<ChartBody, {
+  /** Display name. */
+  label: string;
+  /** Astronomical symbol with the text-presentation selector. */
+  glyph: string;
+}> = {
   sun: { label: "Sun", glyph: `☉${TEXT}` },
   moon: { label: "Moon", glyph: `☽${TEXT}` },
   mercury: { label: "Mercury", glyph: `☿${TEXT}` },
@@ -31,7 +36,16 @@ export const BODY_INFO: Record<ChartBody, { label: string; glyph: string }> = {
 export type Element = "fire" | "earth" | "air" | "water";
 
 /** The twelve tropical signs in order from 0° (the equinox of date). */
-export const SIGNS: ReadonlyArray<{ key: string; label: string; glyph: string; element: Element }> =
+export const SIGNS: ReadonlyArray<{
+  /** Sign name as the backend spells it. */
+  key: string;
+  /** Display name. */
+  label: string;
+  /** Zodiac symbol with the text-presentation selector. */
+  glyph: string;
+  /** Classical element, used to tint the ring. */
+  element: Element;
+}> =
   [
     { key: "aries", label: "Aries", glyph: `♈${TEXT}`, element: "fire" },
     { key: "taurus", label: "Taurus", glyph: `♉${TEXT}`, element: "earth" },
@@ -73,7 +87,14 @@ export function normalizeDegrees(value: number): number {
 }
 
 /** Sign index and whole degrees and minutes within the sign (minutes rounded, carried). */
-export function signPosition(longitude: number): { sign: number; degrees: number; minutes: number } {
+export function signPosition(longitude: number): {
+  /** Index into {@link SIGNS}, 0 for Aries. */
+  sign: number;
+  /** Whole degrees within the sign, 0–29. */
+  degrees: number;
+  /** Whole arc minutes within the degree, 0–59. */
+  minutes: number;
+} {
   const totalMinutes = Math.round(normalizeDegrees(longitude) * 60) % (360 * 60);
   return {
     sign: Math.floor(totalMinutes / (30 * 60)),
@@ -99,7 +120,12 @@ export function chartPoint(
   radius: number,
   leftLongitude: number,
   centre = 320,
-): { x: number; y: number } {
+): {
+  /** Horizontal coordinate in the view box. */
+  x: number;
+  /** Vertical coordinate in the view box, downward. */
+  y: number;
+} {
   const angle = ((180 + longitude - leftLongitude) * Math.PI) / 180;
   return { x: centre + radius * Math.cos(angle), y: centre - radius * Math.sin(angle) };
 }
@@ -230,7 +256,9 @@ export function isoWithOffset(epochMs: number, offsetMinutes: number): string {
 
 /** Result of reading a wall-clock time in a time zone. */
 export interface ZonedMoment {
+  /** ISO 8601 instant with the zone's offset at that instant. */
   iso: string;
+  /** Offset from UTC in minutes, east positive. */
   offsetMinutes: number;
   /** The wall time does not exist (skipped by a daylight-saving change) and was moved forward. */
   skipped: boolean;

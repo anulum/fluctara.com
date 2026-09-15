@@ -15,11 +15,24 @@ export const HISTORY_DEVICE_PREFIX = "fluctara.session-history.device.v2:";
 
 /** One retained annotation awaiting an owner-authorized synchronization receipt. */
 export interface QueuedOperation {
+  /** Idempotency key: a repeat from the same browser identity replays the first acknowledgement. */
   operation_id: string;
+  /** Session-history entry the annotation belongs to. */
   history_id: string;
+  /** The only queued action. */
   action: "add_annotation";
+  /** Entry revision the note was written against; a newer revision is a conflict. */
   expected_revision: number;
+  /** The note to add. */
   annotation: SessionHistoryAnnotationInput;
+}
+
+/** Retained operations and the browser identity they are synchronised under. */
+export interface HistorySyncBatch {
+  /** Per-account browser synchronisation identity, created on first use. */
+  device_id: string;
+  /** Operations retained for the account, in stored order. */
+  operations: QueuedOperation[];
 }
 
 /** Read only the current account's retained changes; unowned legacy data is not adopted. */
@@ -81,7 +94,7 @@ export async function updateHistoryQueue(
 }
 
 /** Snapshot the retained queue and device together, without holding a network lock. */
-export async function prepareHistorySync(ownerId: string, epoch: string) {
+export async function prepareHistorySync(ownerId: string, epoch: string): Promise<HistorySyncBatch | null> {
   return locked(() => {
     if (epoch !== historyQueueEpoch()) return null;
     const operations = loadHistoryQueue(ownerId);

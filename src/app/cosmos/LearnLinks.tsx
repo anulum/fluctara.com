@@ -11,7 +11,9 @@ import { BODY_INFO, humanize } from "./sky-chart";
 
 /** A Learn entry id and the words that name it. */
 export interface LearnLink {
+  /** Learn entry id, `topic:key`. */
   id: string;
+  /** Words shown on the link. */
   label: string;
 }
 

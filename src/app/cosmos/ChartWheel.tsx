@@ -42,11 +42,17 @@ export const MARKER_GAP = 12;
 
 /** Data and interaction contract of the chart wheel. */
 export interface ChartWheelProps {
+  /** Bodies drawn as markers at their ecliptic longitudes. */
   bodies: SkyBody[];
+  /** Aspects drawn as lines between the true longitudes of their two bodies. */
   aspects: SkyAspect[];
+  /** Observer place with Ascendant, Midheaven and house cusps; `null` draws no houses. */
   place: ChartPlace | null;
+  /** Body whose marker and aspects are emphasised, or `null` for none. */
   selected: ChartBody | null;
+  /** Called with the body whose marker was activated. */
   onSelect: (body: ChartBody) => void;
+  /** Accessible title of the chart image. */
   title: string;
 }
 

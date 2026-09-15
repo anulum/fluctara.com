@@ -48,7 +48,14 @@ export const PLACE: ChartPlace = {
 };
 
 /** A promise with its resolve and reject exposed, for answers that arrive out of order. */
-export function deferred<T>() {
+export function deferred<T>(): {
+  /** The pending promise. */
+  promise: Promise<T>;
+  /** Fulfil the promise with a value. */
+  resolve: (value: T) => void;
+  /** Reject the promise with a reason. */
+  reject: (reason: unknown) => void;
+} {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
   const promise = new Promise<T>((done, fail) => {
