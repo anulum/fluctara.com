@@ -6,8 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Closed-loop WebSocket protocol + a simulated biometric source.
 //
-// The /ws/closedloop endpoint authenticates from a ?token= query parameter
-// (a WebSocket cannot send an Authorization header) and exchanges JSON actions:
+// The /ws/closedloop endpoint authenticates from the httpOnly access cookie sent
+// with the upgrade request (a WebSocket cannot send an Authorization header, and
+// a token in the URL can leak through logs) and exchanges JSON actions:
 // start / stop / status / ingest. An ingest carries HRV (hr_rr_ms) and an EEG
 // frame; the server runs its adaptation rules and replies with adaptation
 // events and, when the target entrainment frequency changes, a typed
