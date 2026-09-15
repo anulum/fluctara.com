@@ -5,9 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the rewards screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GamificationProgress } from "@/lib/api";
+import type { GamificationProgress, LeaderboardPage } from "@/lib/api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -20,6 +20,9 @@ const apiMock = vi.hoisted(() => ({
   gamificationProgress: vi.fn(),
   gamificationLevels: vi.fn(),
   gamificationLeaderboard: vi.fn(),
+  leaderboardParticipation: vi.fn(),
+  joinLeaderboard: vi.fn(),
+  leaveLeaderboard: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -48,12 +51,16 @@ const LEVELS = {
     { level: 20, xp_required: 9000, xp_to_next: 0 },
   ],
 };
-const LEADERBOARD = {
+const BOARD: LeaderboardPage = {
   leaderboard: [
-    { user_id: "rival-aaaa", score_type: "total_xp", value: 500.4, updated_at: "x" },
-    { user_id: "me-123456", score_type: "total_xp", value: 150.0, updated_at: "x" },
+    { rank: 1, display_name: "Calm River", xp: 500, level: 4, is_you: false },
+    { rank: 2, display_name: "Tester", xp: 150, level: 2, is_you: true },
   ],
+  total: 2,
+  you: { rank: 2, display_name: "Tester", xp: 150, level: 2, is_you: true },
 };
+const OUT = { participating: false, display_name: null, joined_at: null };
+const IN = { participating: true, display_name: "Tester", joined_at: "2026-09-15T12:00:00+00:00" };
 
 beforeEach(() => {
   router.replace.mockReset();
@@ -61,7 +68,10 @@ beforeEach(() => {
   authState.hydrated = true;
   apiMock.gamificationProgress.mockReset().mockResolvedValue(PROGRESS);
   apiMock.gamificationLevels.mockReset().mockResolvedValue(LEVELS);
-  apiMock.gamificationLeaderboard.mockReset().mockResolvedValue(LEADERBOARD);
+  apiMock.gamificationLeaderboard.mockReset().mockResolvedValue(BOARD);
+  apiMock.leaderboardParticipation.mockReset().mockResolvedValue(IN);
+  apiMock.joinLeaderboard.mockReset().mockResolvedValue(IN);
+  apiMock.leaveLeaderboard.mockReset().mockResolvedValue(OUT);
 });
 afterEach(() => cleanup());
 
@@ -82,23 +92,43 @@ describe("RewardsPage", () => {
 
   it("renders level, coins, streak and XP progress to the next level", async () => {
     render(<RewardsPage />);
-    expect(await screen.findByText("2")).toBeInTheDocument();
-    expect(screen.getByText("30")).toBeInTheDocument();
+    expect(await screen.findByText("30")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getByText("(best 9)")).toBeInTheDocument();
-    expect(screen.getByText("150 XP")).toBeInTheDocument();
+    // The XP total appears in the level card and in the caller's leaderboard row.
+    expect(screen.getAllByText("150 XP")).toHaveLength(2);
     expect(screen.getByText("50 / 250 to level 3")).toBeInTheDocument();
     // 50 of 250 into level 2 -> 20%.
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "20");
     expect(screen.getByText("1 achievement earned")).toBeInTheDocument();
   });
 
-  it("renders the leaderboard and marks the caller", async () => {
+  it("says that session awarding is not switched on", async () => {
     render(<RewardsPage />);
-    expect(await screen.findByText("You")).toBeInTheDocument();
-    expect(screen.getByText("rival-aa")).toBeInTheDocument();
-    expect(screen.getByText("500")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Awarding XP and coins for completed sessions is not switched on yet/),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the leaderboard by display name, marks the caller and shows no account id", async () => {
+    const { container } = render(<RewardsPage />);
+    expect(await screen.findByText("Calm River")).toBeInTheDocument();
+    expect(screen.getByText("You")).toBeInTheDocument();
+    expect(screen.getByText("500 XP")).toBeInTheDocument();
     expect(screen.getByText("#1")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("me-12345");
+    expect(screen.queryByText(/Your rank/)).not.toBeInTheDocument();
+  });
+
+  it("shows the caller's rank when it is below the page", async () => {
+    apiMock.gamificationLeaderboard.mockResolvedValue({
+      leaderboard: [BOARD.leaderboard[0]],
+      total: 40,
+      you: { rank: 31, display_name: "Tester", xp: 5, level: 1, is_you: true },
+    });
+    render(<RewardsPage />);
+    expect(await screen.findByText("#31")).toBeInTheDocument();
+    expect(screen.getByText(/of 40/)).toBeInTheDocument();
   });
 
   it("shows max level when there is no next level", async () => {
@@ -118,10 +148,49 @@ describe("RewardsPage", () => {
   });
 
   it("shows an empty leaderboard message", async () => {
-    apiMock.gamificationLeaderboard.mockResolvedValue({ leaderboard: [] });
+    apiMock.gamificationLeaderboard.mockResolvedValue({ leaderboard: [], total: 0, you: null });
     render(<RewardsPage />);
-    await screen.findByText("Rewards");
-    expect(await screen.findByText("No scores yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No one has joined yet.")).toBeInTheDocument();
+  });
+
+  it("joins the leaderboard under a display name and refreshes the board", async () => {
+    apiMock.leaderboardParticipation.mockResolvedValue(OUT);
+    render(<RewardsPage />);
+    const input = await screen.findByLabelText("Display name");
+    const submit = screen.getByRole("button", { name: "Join leaderboard" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(input, { target: { value: "Tester" } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(await screen.findByText("You appear as")).toBeInTheDocument();
+    expect(apiMock.joinLeaderboard).toHaveBeenCalledWith("Tester");
+    await waitFor(() => expect(apiMock.gamificationLeaderboard).toHaveBeenCalledTimes(2));
+  });
+
+  it("leaves the leaderboard", async () => {
+    render(<RewardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave leaderboard" }));
+    expect(await screen.findByRole("button", { name: "Join leaderboard" })).toBeInTheDocument();
+    expect(apiMock.leaveLeaderboard).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a refused display name", async () => {
+    apiMock.leaderboardParticipation.mockResolvedValue(OUT);
+    apiMock.joinLeaderboard.mockRejectedValueOnce(new Error("display name must not contain '@'"));
+    render(<RewardsPage />);
+    fireEvent.change(await screen.findByLabelText("Display name"), {
+      target: { value: "me@x.org" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Join leaderboard" }));
+    expect(await screen.findByText("display name must not contain '@'")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join leaderboard" })).toBeEnabled();
+  });
+
+  it("falls back to a generic message when a participation change fails without an Error", async () => {
+    apiMock.leaveLeaderboard.mockRejectedValueOnce("x");
+    render(<RewardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave leaderboard" }));
+    expect(await screen.findByText("Could not update the leaderboard")).toBeInTheDocument();
   });
 
   it("treats an unknown level as maxed rather than crashing", async () => {

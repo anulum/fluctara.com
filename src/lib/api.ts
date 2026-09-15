@@ -1085,19 +1085,48 @@ export interface GamificationProgress {
   skill_nodes_unlocked: string[];
 }
 
-/** One level's cumulative XP requirement and the span to the next. */
+/** One level's cumulative XP requirement and the span to the next (0 at the top level). */
 export interface LevelThreshold {
   level: number;
   xp_required: number;
   xp_to_next: number;
 }
 
-/** A global-leaderboard row. */
+/**
+ * A leaderboard row. Only accounts that opted in appear, under the display name
+ * they chose; no row carries an account identifier.
+ */
 export interface LeaderboardEntry {
-  user_id: string;
-  score_type: string;
-  value: number;
-  updated_at: string;
+  /** Position by XP; equal XP shares a rank. */
+  rank: number;
+  /** The name the account chose when it joined. */
+  display_name: string;
+  /** XP the server holds for the account. */
+  xp: number;
+  /** Level derived from that XP. */
+  level: number;
+  /** Whether the row is the caller's own. */
+  is_you: boolean;
+}
+
+/** One page of the opt-in leaderboard with the caller's own row, if it takes part. */
+export interface LeaderboardPage {
+  /** Rows of the requested page, best first. */
+  leaderboard: LeaderboardEntry[];
+  /** Number of accounts on the leaderboard. */
+  total: number;
+  /** The caller's row wherever it ranks, or `null` when the caller has not joined. */
+  you: LeaderboardEntry | null;
+}
+
+/** Whether the caller appears on leaderboards, and under which name. */
+export interface LeaderboardParticipation {
+  /** Whether the caller has joined. */
+  participating: boolean;
+  /** The published name, or `null` when not joined. */
+  display_name: string | null;
+  /** When the caller first joined (ISO-8601), or `null` when not joined. */
+  joined_at: string | null;
 }
 
 /** A guided therapeutic exercise (CBT/DBT/ACT etc.). */
@@ -2481,11 +2510,31 @@ export const api = {
   gamificationLevels: () =>
     request<{ levels: LevelThreshold[] }>("/api/v1/gamification/levels", {}, true),
 
-  /** The global leaderboard, highest score first. */
+  /** The opt-in leaderboard, most XP first, with the caller's own row. */
   gamificationLeaderboard: (limit = 10) =>
-    request<{ leaderboard: LeaderboardEntry[] }>(
+    request<LeaderboardPage>(
       `/api/v1/gamification/leaderboard/global?limit=${limit}`,
       {},
+      true,
+    ),
+
+  /** Whether the caller appears on leaderboards. */
+  leaderboardParticipation: () =>
+    request<LeaderboardParticipation>("/api/v1/gamification/leaderboard/participation", {}, true),
+
+  /** Appear on leaderboards under a display name, or change it. */
+  joinLeaderboard: (displayName: string) =>
+    request<LeaderboardParticipation>(
+      "/api/v1/gamification/leaderboard/participation",
+      { method: "PUT", body: JSON.stringify({ display_name: displayName }) },
+      true,
+    ),
+
+  /** Stop appearing on leaderboards. */
+  leaveLeaderboard: () =>
+    request<LeaderboardParticipation>(
+      "/api/v1/gamification/leaderboard/participation",
+      { method: "DELETE" },
       true,
     ),
 

@@ -5,20 +5,24 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Rewards: the player's level, XP progress to the next level, coins,
-// practice streak and standing on the global leaderboard. XP and coins are
-// awarded server-side as sessions complete; this screen reads that state.
+// practice streak and the opt-in leaderboard. The server holds every counter and
+// no request from this screen changes XP or coins; awarding them for completed
+// sessions is not switched on yet, and the copy says so.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import {
   api,
   type GamificationProgress,
-  type LeaderboardEntry,
+  type LeaderboardPage,
+  type LeaderboardParticipation,
   type LevelThreshold,
 } from "@/lib/api";
+
+const DISPLAY_NAME_MAX = 32;
 
 interface LevelView {
   pct: number;
@@ -45,8 +49,12 @@ export default function RewardsPage() {
 
   const [progress, setProgress] = useState<GamificationProgress | null>(null);
   const [levels, setLevels] = useState<LevelThreshold[]>([]);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [board, setBoard] = useState<LeaderboardPage | null>(null);
+  const [participation, setParticipation] = useState<LeaderboardParticipation | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [participationError, setParticipationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -57,14 +65,36 @@ export default function RewardsPage() {
       api.gamificationProgress(),
       api.gamificationLevels(),
       api.gamificationLeaderboard(10),
+      api.leaderboardParticipation(),
     ])
-      .then(([p, l, lb]) => {
+      .then(([p, l, lb, part]) => {
         setProgress(p);
         setLevels(l.levels);
-        setLeaderboard(lb.leaderboard);
+        setBoard(lb);
+        setParticipation(part);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load rewards"));
   }, []);
+
+  const changeParticipation = (action: () => Promise<LeaderboardParticipation>) => {
+    setSaving(true);
+    setParticipationError(null);
+    action()
+      .then((part) => {
+        setParticipation(part);
+        setDisplayName("");
+        return api.gamificationLeaderboard(10).then(setBoard);
+      })
+      .catch((e) =>
+        setParticipationError(e instanceof Error ? e.message : "Could not update the leaderboard"),
+      )
+      .finally(() => setSaving(false));
+  };
+
+  const join = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    changeParticipation(() => api.joinLeaderboard(displayName));
+  };
 
   useEffect(() => {
     if (user) load();
@@ -84,7 +114,8 @@ export default function RewardsPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Rewards</h2>
         <p className="mt-1 text-sm text-muted">
-          XP and coins are earned as you complete sessions and keep a daily streak.
+          Your level, XP, coins and streak as the server records them. Awarding XP and coins for
+          completed sessions is not switched on yet.
         </p>
 
         {error && (
@@ -145,30 +176,74 @@ export default function RewardsPage() {
               <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
                 Leaderboard
               </h3>
-              {leaderboard.length === 0 ? (
-                <p className="mt-3 text-sm text-muted">No scores yet.</p>
+              <p className="mt-1 text-sm text-muted">
+                Only people who choose to take part appear, under the name they pick.
+              </p>
+
+              {participation?.participating ? (
+                <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    You appear as <span className="font-medium">{participation.display_name}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-border px-3 py-1"
+                    disabled={saving}
+                    onClick={() => changeParticipation(api.leaveLeaderboard)}
+                  >
+                    Leave leaderboard
+                  </button>
+                </div>
+              ) : (
+                <form className="mt-3 flex gap-2 text-sm" onSubmit={join}>
+                  <label className="sr-only" htmlFor="leaderboard-name">
+                    Display name
+                  </label>
+                  <input
+                    id="leaderboard-name"
+                    className="flex-1 rounded-lg border border-border bg-surface px-3 py-1"
+                    placeholder="Display name"
+                    maxLength={DISPLAY_NAME_MAX}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg border border-accent px-3 py-1"
+                    disabled={saving || displayName.trim().length < 2}
+                  >
+                    Join leaderboard
+                  </button>
+                </form>
+              )}
+              {participationError && (
+                <p className="mt-2 text-sm text-red-400">{participationError}</p>
+              )}
+
+              {!board || board.leaderboard.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No one has joined yet.</p>
               ) : (
                 <ol className="mt-3 space-y-2">
-                  {leaderboard.map((row, i) => {
-                    const isMe = row.user_id === progress.user_id;
-                    return (
-                      <li
-                        key={`${row.user_id}-${row.score_type}`}
-                        className={`flex items-center justify-between rounded-lg border px-4 py-2 text-sm ${
-                          isMe ? "border-accent bg-surface-2" : "border-border bg-surface"
-                        }`}
-                      >
-                        <span className="flex items-center gap-3">
-                          <span className="font-mono text-muted">#{i + 1}</span>
-                          <span className="font-mono text-xs">
-                            {isMe ? "You" : row.user_id.slice(0, 8)}
-                          </span>
-                        </span>
-                        <span className="font-mono">{Math.round(row.value)}</span>
-                      </li>
-                    );
-                  })}
+                  {board.leaderboard.map((row, i) => (
+                    <li
+                      key={`${row.rank}-${i}`}
+                      className={`flex items-center justify-between rounded-lg border px-4 py-2 text-sm ${
+                        row.is_you ? "border-accent bg-surface-2" : "border-border bg-surface"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="font-mono text-muted">#{row.rank}</span>
+                        <span>{row.is_you ? "You" : row.display_name}</span>
+                      </span>
+                      <span className="font-mono">{row.xp} XP</span>
+                    </li>
+                  ))}
                 </ol>
+              )}
+              {board?.you && !board.leaderboard.some((row) => row.is_you) && (
+                <p className="mt-2 text-sm text-muted">
+                  Your rank: <span className="font-mono">#{board.you.rank}</span> of {board.total}
+                </p>
               )}
             </section>
           </>

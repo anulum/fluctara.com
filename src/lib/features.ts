@@ -60,7 +60,7 @@ export const FEATURES: Feature[] = [
   { key: "evs", label: "EVS dashboard", category: "Insight", status: "lab", href: "/evs", description: "Inspect experimental entrainment metrics from captured EEG; scores do not establish a clinical benefit or prove entrainment." },
   { key: "biometrics", label: "Biometrics", category: "Insight", status: "lab", href: "/biometrics", description: "Live HRV (RMSSD/SDNN/LF·HF) and EEG band powers, peak frequency and artifact detection." },
   { key: "theta_gamma", label: "Theta–gamma", category: "Insight", status: "lab", href: "/theta-gamma", description: "Inspect phase-amplitude coupling metrics from supplied signals; a metric does not establish memory improvement." },
-  { key: "rewards", navGroup: "practice", label: "Rewards", category: "Insight", status: "preview", href: "/rewards", navKey: "rewards", description: "Level, XP, streak and the global leaderboard." },
+  { key: "rewards", navGroup: "practice", label: "Rewards", category: "Insight", status: "preview", href: "/rewards", navKey: "rewards", description: "Level, XP, streak and the opt-in leaderboard." },
   { key: "space", navGroup: "create", label: "Space weather", category: "Insight", status: "preview", href: "/spaceweather", navKey: "space", description: "Estimated planetary Kp and solar wind measured by NOAA SWPC." },
   { key: "analytics", membershipFeature: "tab:analytics", label: "Analytics", category: "Insight", status: "preview", href: "/analytics", description: "Real practice metrics, trends, goals and insights from your recorded sessions." },
   { key: "history", label: "Session history", category: "Insight", status: "preview", href: "/sessions-history", description: "Your past sessions with an EVS replay of any captured telemetry." },

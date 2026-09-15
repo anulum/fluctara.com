@@ -792,9 +792,29 @@ describe("api gamification", () => {
     await api.gamificationLevels();
     expect(l.mock.calls[0][0]).toContain("/api/v1/gamification/levels");
 
-    const lb = mockFetch({ status: 200, json: async () => ({ leaderboard: [] }) });
+    const lb = mockFetch({ status: 200, json: async () => ({ leaderboard: [], total: 0, you: null }) });
     await api.gamificationLeaderboard(5);
     expect(lb.mock.calls[0][0]).toContain("/api/v1/gamification/leaderboard/global?limit=5");
+  });
+
+  it("reads, joins and leaves leaderboard participation", async () => {
+    const path = "/api/v1/gamification/leaderboard/participation";
+    const state = { participating: true, display_name: "River", joined_at: "t" };
+
+    const read = mockFetch({ status: 200, json: async () => state });
+    await api.leaderboardParticipation();
+    expect(read.mock.calls[0][0]).toContain(path);
+
+    const join = mockFetch({ status: 200, json: async () => state });
+    await api.joinLeaderboard("River");
+    expect(join.mock.calls[0][0]).toContain(path);
+    expect(join.mock.calls[0][1].method).toBe("PUT");
+    expect(JSON.parse(join.mock.calls[0][1].body)).toEqual({ display_name: "River" });
+
+    const leave = mockFetch({ status: 200, json: async () => ({ ...state, participating: false }) });
+    await api.leaveLeaderboard();
+    expect(leave.mock.calls[0][0]).toContain(path);
+    expect(leave.mock.calls[0][1].method).toBe("DELETE");
   });
 });
 
