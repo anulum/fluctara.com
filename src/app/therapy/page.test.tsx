@@ -20,6 +20,7 @@ const apiMock = vi.hoisted(() => ({
   therapyExercises: vi.fn(),
   therapyCategories: vi.fn(),
   therapyAssessments: vi.fn(),
+  therapyCrisisResources: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -41,7 +42,6 @@ const EXERCISES = {
       category: "cognitive",
       steps: ["Write the situation", "Record the thought"],
       duration_minutes: 20,
-      evidence_level: "strong",
     },
     {
       id: "dbt_breathing",
@@ -51,16 +51,66 @@ const EXERCISES = {
       category: "distress_tolerance",
       steps: ["Inhale four", "Hold two", "Exhale six"],
       duration_minutes: 5,
-      evidence_level: "moderate",
     },
   ],
 };
 const CATEGORIES = { categories: ["cognitive", "distress_tolerance", "mindfulness"] };
 const ASSESSMENTS = {
   measures: [
-    { id: "phq9", name: "PHQ-9", full_name: "Patient Health Questionnaire-9", min: 0, max: 27 },
-    { id: "gad7", name: "GAD-7", full_name: "Generalized Anxiety Disorder-7", min: 0, max: 21 },
+    {
+      id: "phq9",
+      name: "PHQ-9",
+      full_name: "Patient Health Questionnaire-9",
+      construct: "depression",
+      min: 0,
+      max: 27,
+      direction: "more_severe",
+      available: true,
+      unavailable_reason: null,
+    },
+    {
+      id: "wemwbs",
+      name: "WEMWBS",
+      full_name: "Warwick-Edinburgh Mental Wellbeing Scale",
+      construct: "mental wellbeing",
+      min: 14,
+      max: 70,
+      direction: "better",
+      available: false,
+      unavailable_reason: "Fluctara does not hold a commercial licence for WEMWBS.",
+    },
   ],
+};
+const CRISIS = {
+  region: null,
+  helplines: [
+    {
+      region: "CH",
+      name: "Die Dargebotene Hand / La Main Tendue / Telefono Amico",
+      contact: "143",
+      hours: "24 hours",
+      cost: "Anonymous",
+      source: "https://www.143.ch/",
+    },
+  ],
+  emergency: [
+    {
+      region: "EU",
+      name: "European emergency number",
+      contact: "112",
+      hours: "24 hours",
+      cost: "Free",
+      source: "https://digital-strategy.ec.europa.eu/en/policies/112",
+    },
+  ],
+  directory: {
+    name: "Find A Helpline",
+    url: "https://findahelpline.com/",
+    description: "Verified free helplines in more than 150 countries",
+    source: "https://www.iasp.info/crisis-centres-helplines/",
+  },
+  verified_on: "2026-09-15",
+  note: "If you might act on thoughts of harming yourself, call your local emergency number now.",
 };
 
 beforeEach(() => {
@@ -70,6 +120,7 @@ beforeEach(() => {
   apiMock.therapyExercises.mockReset().mockResolvedValue(EXERCISES);
   apiMock.therapyCategories.mockReset().mockResolvedValue(CATEGORIES);
   apiMock.therapyAssessments.mockReset().mockResolvedValue(ASSESSMENTS);
+  apiMock.therapyCrisisResources.mockReset().mockResolvedValue(CRISIS);
 });
 afterEach(() => cleanup());
 
@@ -99,7 +150,43 @@ describe("TherapyPage", () => {
     // Honest wording: the instruments are standardised (published
     // psychometrics); the platform's tracking of them is not itself a
     // clinically validated feature, so the header must not claim it is.
-    expect(screen.getByText("Standardised assessments")).toBeInTheDocument();
+    expect(screen.getByText("Standardised questionnaires")).toBeInTheDocument();
+    expect(
+      screen.getByText("Not offered: Fluctara does not hold a commercial licence for WEMWBS."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Not offered: null/)).not.toBeInTheDocument();
+    // No unsourced evidence grade is shown for an exercise.
+    expect(screen.queryByText(/evidence/i)).not.toBeInTheDocument();
+    expect(screen.getByText("cbt · Cognitive · 20 min")).toBeInTheDocument();
+  });
+
+  it("shows crisis contacts before the library", async () => {
+    render(<TherapyPage />);
+    const heading = await screen.findByRole("heading", { name: "Need help now?" });
+    expect(heading).toBeInTheDocument();
+    expect(screen.getByText(CRISIS.note)).toBeInTheDocument();
+    expect(
+      screen.getByText("European Union · European emergency number: 112 (24 hours)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Switzerland · Die Dargebotene Hand / La Main Tendue / Telefono Amico: 143 (24 hours)",
+      ),
+    ).toBeInTheDocument();
+    const directory = screen.getByRole("link", { name: "Find A Helpline" });
+    expect(directory).toHaveAttribute("href", "https://findahelpline.com/");
+    expect(directory).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText(/Checked 2026-09-15/)).toBeInTheDocument();
+  });
+
+  it("labels an unknown region by its code", async () => {
+    apiMock.therapyCrisisResources.mockResolvedValue({
+      ...CRISIS,
+      emergency: [],
+      helplines: [{ ...CRISIS.helplines[0], region: "XX", name: "Test line" }],
+    });
+    render(<TherapyPage />);
+    expect(await screen.findByText("XX · Test line: 143 (24 hours)")).toBeInTheDocument();
   });
 
   it("filters exercises by category", async () => {

@@ -4,9 +4,9 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Therapy: browse the guided CBT/DBT/ACT exercise library by
-// category, expand an exercise to see its steps, and reference the
-// standardised clinical assessment measures the platform tracks.
+// Fluctara — Therapy: crisis contacts first, then the guided exercise library by
+// category (expand an exercise to see its steps) and the standardised
+// questionnaires with whether Fluctara may offer them.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -16,8 +16,18 @@ import { AppHeader } from "@/components/AppHeader";
 import {
   api,
   type AssessmentMeasure,
+  type CrisisContact,
+  type CrisisSupport,
   type TherapyExercise,
 } from "@/lib/api";
+
+// With the default "code" fallback an unknown region is shown as its code.
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+function contactLine(contact: CrisisContact): string {
+  const region = String(regionNames.of(contact.region));
+  return `${region} · ${contact.name}: ${contact.contact} (${contact.hours})`;
+}
 
 function titleCase(s: string): string {
   return s
@@ -33,6 +43,7 @@ export default function TherapyPage() {
   const [exercises, setExercises] = useState<TherapyExercise[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [measures, setMeasures] = useState<AssessmentMeasure[]>([]);
+  const [crisis, setCrisis] = useState<CrisisSupport | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,11 +57,13 @@ export default function TherapyPage() {
       api.therapyExercises(),
       api.therapyCategories(),
       api.therapyAssessments(),
+      api.therapyCrisisResources(),
     ])
-      .then(([e, c, a]) => {
+      .then(([e, c, a, support]) => {
         setExercises(e.exercises);
         setCategories(c.categories);
         setMeasures(a.measures);
+        setCrisis(support);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Could not load therapy library"),
@@ -77,9 +90,33 @@ export default function TherapyPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Therapy</h2>
         <p className="mt-1 text-sm text-muted">
-          Evidence-based CBT, DBT and ACT exercises to pair with your sessions.
+          Exercises drawn from CBT, DBT, ACT and related approaches to pair with your sessions.
           Not a substitute for professional care.
         </p>
+
+        {crisis && (
+          <section
+            aria-labelledby="crisis-heading"
+            className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm"
+          >
+            <h3 id="crisis-heading" className="font-semibold">
+              Need help now?
+            </h3>
+            <p className="mt-1">{crisis.note}</p>
+            <ul className="mt-3 space-y-1">
+              {[...crisis.emergency, ...crisis.helplines].map((c) => (
+                <li key={`${c.region}-${c.name}`}>{contactLine(c)}</li>
+              ))}
+            </ul>
+            <p className="mt-3">
+              Other countries:{" "}
+              <a className="text-accent hover:underline" href={crisis.directory.url} rel="noopener noreferrer" target="_blank">
+                {crisis.directory.name}
+              </a>{" "}
+              — {crisis.directory.description.toLowerCase()}. Checked {crisis.verified_on}.
+            </p>
+          </section>
+        )}
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -122,8 +159,7 @@ export default function TherapyPage() {
                   <div>
                     <p className="font-medium">{ex.name}</p>
                     <p className="mt-1 text-xs uppercase tracking-wide text-muted">
-                      {ex.framework} · {titleCase(ex.category)} · {ex.duration_minutes} min ·{" "}
-                      {titleCase(ex.evidence_level)} evidence
+                      {ex.framework} · {titleCase(ex.category)} · {ex.duration_minutes} min
                     </p>
                   </div>
                 </div>
@@ -151,7 +187,7 @@ export default function TherapyPage() {
         {measures.length > 0 && (
           <section className="mt-8">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-              Standardised assessments
+              Standardised questionnaires
             </h3>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {measures.map((m) => (
@@ -164,6 +200,11 @@ export default function TherapyPage() {
                   <span className="mt-1 block font-mono text-xs text-muted">
                     range {m.min}–{m.max}
                   </span>
+                  {!m.available && (
+                    <span className="mt-1 block text-xs text-muted">
+                      Not offered: {m.unavailable_reason}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

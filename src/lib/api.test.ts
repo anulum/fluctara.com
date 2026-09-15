@@ -831,6 +831,10 @@ describe("api therapy", () => {
     const a = mockFetch({ status: 200, json: async () => ({ measures: [] }) });
     await api.therapyAssessments();
     expect(a.mock.calls[0][0]).toContain("/api/v1/therapy/assessments");
+
+    const crisis = mockFetch({ status: 200, json: async () => ({ helplines: [], emergency: [] }) });
+    await api.therapyCrisisResources();
+    expect(crisis.mock.calls[0][0]).toContain("/api/v1/therapy/crisis-resources");
   });
 });
 

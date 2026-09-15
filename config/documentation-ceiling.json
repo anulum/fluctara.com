@@ -124,7 +124,7 @@
     "src/lib/ambient/queue.ts": 0,
     "src/lib/ambient/source.ts": 0,
     "src/lib/ambient/stream.ts": 0,
-    "src/lib/api.ts": 1220,
+    "src/lib/api.ts": 1219,
     "src/lib/audio-generation.ts": 0,
     "src/lib/audio-graph.ts": 1,
     "src/lib/audio-intents.ts": 0,
@@ -188,8 +188,8 @@
     "typedoc": "0.28.20",
     "typescript": "5.9.3",
     "node": "v22.23.2",
-    "sourceRevision": "fa5ecb39fb17e3a0109d0cd75caa0ca0b5dd4f40",
-    "sourceManifestSha256": "630dce746c8c177684835743cc014dce9b497e5e445eb1f1bbf7db55583d6f7c",
+    "sourceRevision": "a98a168212460b23040b8fd52e4acc640d0afec0",
+    "sourceManifestSha256": "14ee4ef347a87cf29813924f542b7225e15422cf9291f06a332bf0ceda9117e8",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

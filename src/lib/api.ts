@@ -1129,7 +1129,7 @@ export interface LeaderboardParticipation {
   joined_at: string | null;
 }
 
-/** A guided therapeutic exercise (CBT/DBT/ACT etc.). */
+/** A guided exercise drawn from a therapeutic approach (CBT, DBT, ACT and others). */
 export interface TherapyExercise {
   id: string;
   name: string;
@@ -1138,16 +1138,67 @@ export interface TherapyExercise {
   category: string;
   steps: string[];
   duration_minutes: number;
-  evidence_level: string;
 }
 
-/** A standardised clinical assessment measure (e.g. PHQ-9, GAD-7). */
+/** A standardised self-report questionnaire (e.g. PHQ-9, GAD-7). */
 export interface AssessmentMeasure {
   id: string;
   name: string;
   full_name: string;
+  /** What the questionnaire measures, e.g. "depression". */
+  construct: string;
   min: number;
   max: number;
+  /** Whether a higher total means more severe or better. */
+  direction: "more_severe" | "better";
+  /** Whether Fluctara may present and score it. */
+  available: boolean;
+  /** Why it is not offered (a licence or permission Fluctara does not hold), or `null`. */
+  unavailable_reason: string | null;
+}
+
+/** A crisis helpline or emergency number, checked at its source. */
+export interface CrisisContact {
+  /** ISO 3166-1 alpha-2 region, or `EU` for the European emergency number. */
+  region: string;
+  /** Service name. */
+  name: string;
+  /** Number or other way to reach the service. */
+  contact: string;
+  /** Availability as the service states it. */
+  hours: string;
+  /** Price as the service states it. */
+  cost: string;
+  /** Page the details were checked at. */
+  source: string;
+}
+
+/** The international directory of helplines. */
+export interface HelplineDirectory {
+  /** Directory name. */
+  name: string;
+  /** Directory address. */
+  url: string;
+  /** What the directory offers. */
+  description: string;
+  /** Page that recommends the directory. */
+  source: string;
+}
+
+/** Crisis helplines, emergency numbers and the international helpline directory. */
+export interface CrisisSupport {
+  /** The region the contacts were selected for, or `null` for every listed region. */
+  region: string | null;
+  /** Helplines to talk to someone. */
+  helplines: CrisisContact[];
+  /** Emergency numbers. */
+  emergency: CrisisContact[];
+  /** Directory of helplines in other countries. */
+  directory: HelplineDirectory;
+  /** Date the contacts were last checked. */
+  verified_on: string;
+  /** What to do in immediate danger. */
+  note: string;
 }
 
 /** A paced-breathing pattern with its four phase durations (seconds). */
@@ -2546,9 +2597,13 @@ export const api = {
   therapyCategories: () =>
     request<{ categories: string[] }>("/api/v1/therapy/exercises/categories", {}, true),
 
-  /** The standardised clinical assessment measures. */
+  /** The standardised questionnaires with their availability. */
   therapyAssessments: () =>
     request<{ measures: AssessmentMeasure[] }>("/api/v1/therapy/assessments", {}, true),
+
+  /** Verified crisis helplines, emergency numbers and the helpline directory. */
+  therapyCrisisResources: () =>
+    request<CrisisSupport>("/api/v1/therapy/crisis-resources", {}, true),
 
   /** The paced-breathing pattern catalogue, keyed by pattern id. */
   breathPatterns: () =>
