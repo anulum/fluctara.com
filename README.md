@@ -63,7 +63,8 @@ password reset and revocation share an origin-wide browser lock. This includes
 password, MFA and passkey login, and both logout modes. A delayed 401 can reuse a
 completed rotation but cannot trigger a retry under a newly logged-in account.
 Open tabs recheck the actual cookie session after transitions; stale observations
-cannot overwrite newer ones. A nonpersonal session generation remains in local
+cannot overwrite newer ones. A read overtaken by a later transition reads again, and a
+transition made while no view was listening is observed when the next view mounts. A nonpersonal session generation remains in local
 storage for this coordination. Session transitions require Web Locks over HTTPS.
 A session transition is recorded only after the server answers a cookie route, since
 only a response can change cookies. Failed logout retains CSRF state for retry; a

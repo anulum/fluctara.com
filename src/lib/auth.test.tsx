@@ -32,6 +32,7 @@ vi.mock("./api", async (importOriginal) => {
 });
 
 const USER = { id: "1", email: "a@b.c", display_name: "Tester" };
+const EPOCH_KEY = "fluctara.session-epoch.v1";
 
 beforeEach(() => {
   localStorage.clear();
@@ -225,6 +226,81 @@ describe("useAuth", () => {
     await act(async () => { window.dispatchEvent(new Event("fluctara:session-changed")); });
     await act(async () => { fail(new Error("old request failed")); });
     expect(result.current.user).toEqual(USER);
+  });
+
+  it("reads the session again when a transition lands after the read, without waiting for another event", async () => {
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    localStorage.setItem(EPOCH_KEY, "newer");
+    apiMock.sessionSnapshot
+      .mockResolvedValueOnce({ user: USER, epoch: "initial" })
+      .mockResolvedValueOnce({ user: { ...USER, id: "second" }, epoch: "newer" });
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: EPOCH_KEY })); });
+    await waitFor(() => expect(result.current.user?.id).toBe("second"));
+    expect(result.current.hydrated).toBe(true);
+    expect(apiMock.sessionSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("hydrates when the deciding read finishes after every view unmounted", async () => {
+    const useAuth = await loadUseAuth();
+    const first = renderHook(() => useAuth());
+    await waitFor(() => expect(first.result.current.hydrated).toBe(true));
+    let answer!: (value: { user: typeof USER; epoch: string }) => void;
+    apiMock.sessionSnapshot
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce({ user: USER, epoch: "newer" });
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: EPOCH_KEY })); });
+    expect(first.result.current.hydrated).toBe(false);
+    first.unmount();
+    localStorage.setItem(EPOCH_KEY, "newer");
+    await act(async () => { answer({ user: USER, epoch: "initial" }); });
+    await waitFor(() => expect(apiMock.sessionSnapshot).toHaveBeenCalledTimes(2));
+    const second = renderHook(() => useAuth());
+    await waitFor(() => expect(second.result.current.hydrated).toBe(true));
+    expect(second.result.current.user).toEqual(USER);
+    expect(apiMock.sessionSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("observes a sign-in another tab made while no view was listening", async () => {
+    apiMock.me.mockResolvedValue(USER);
+    const useAuth = await loadUseAuth();
+    const first = renderHook(() => useAuth());
+    await waitFor(() => expect(first.result.current.user).toEqual(USER));
+    first.unmount();
+    localStorage.setItem(EPOCH_KEY, "other-tab");
+    apiMock.sessionSnapshot.mockResolvedValueOnce({ user: { ...USER, id: "other-account" }, epoch: "other-tab" });
+    const second = renderHook(() => useAuth());
+    await waitFor(() => expect(second.result.current.user?.id).toBe("other-account"));
+    expect(second.result.current.hydrated).toBe(true);
+    expect(apiMock.sessionSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it("does not read the session again on remount when nothing changed", async () => {
+    apiMock.me.mockResolvedValue(USER);
+    const useAuth = await loadUseAuth();
+    const first = renderHook(() => useAuth());
+    await waitFor(() => expect(first.result.current.user).toEqual(USER));
+    first.unmount();
+    const second = renderHook(() => useAuth());
+    expect(second.result.current.user).toEqual(USER);
+    expect(second.result.current.hydrated).toBe(true);
+    expect(apiMock.sessionSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("keeps an account signed in here confirmed across remounts", async () => {
+    apiMock.login.mockImplementation(async () => {
+      localStorage.setItem(EPOCH_KEY, "signed-in-here");
+      return { user: USER };
+    });
+    const useAuth = await loadUseAuth();
+    const first = renderHook(() => useAuth());
+    await waitFor(() => expect(first.result.current.hydrated).toBe(true));
+    await act(async () => { await first.result.current.login(USER.email, "password"); });
+    first.unmount();
+    const second = renderHook(() => useAuth());
+    expect(second.result.current.user).toEqual(USER);
+    expect(apiMock.sessionSnapshot).not.toHaveBeenCalled();
   });
 
   it("logs out all devices, clears the user and revokes every server session", async () => {

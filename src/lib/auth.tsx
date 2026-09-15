@@ -27,6 +27,9 @@ let explicitAuth = false;
 const listeners = new Set<() => void>();
 let stopSessionChanges: (() => void) | null = null;
 let observation = 0;
+// Session generation the shown account was last confirmed against. A transition made
+// while no view listened carries a newer generation and is observed on the next subscription.
+let observedEpoch: string | null = null;
 
 function notify(): void {
   listeners.forEach((listener) => listener());
@@ -56,6 +59,7 @@ function bootstrap(): void {
   // older result, decides hydration, so a stale cached account is never shown as
   // confirmed in between.
   const started = observation;
+  observedEpoch = sessionEpoch();
   api
     .me()
     .then((u) => {
@@ -91,7 +95,10 @@ function getServerHydrated(): boolean {
 
 function subscribe(callback: () => void): () => void {
   listeners.add(callback);
-  if (!stopSessionChanges) stopSessionChanges = subscribeSessionChanges(reconcileSession);
+  if (!stopSessionChanges) {
+    stopSessionChanges = subscribeSessionChanges(reconcileSession);
+    if (bootstrapped && observedEpoch !== sessionEpoch()) reconcileSession(false);
+  }
   return () => {
     listeners.delete(callback);
     if (!listeners.size) { stopSessionChanges?.(); stopSessionChanges = null; }
@@ -108,8 +115,19 @@ function reconcileSession(local: boolean): void {
     hydrated = false;
     notify();
   }
+  observe(current);
+}
+
+// Read the cookie session until a read is not overtaken by a later transition. Only a
+// newer observation ends this one, so hydration never waits on an event that may
+// arrive while no view is listening.
+function observe(current: number): void {
   void api.sessionSnapshot().then((snapshot) => {
-    if (current !== observation || snapshot.epoch !== sessionEpoch()) return;
+    if (current !== observation) return;
+    if (snapshot.epoch !== sessionEpoch()) {
+      observe(current);
+      return;
+    }
     setUser(snapshot.user);
   }).catch(() => {
     if (current !== observation) return;
@@ -119,6 +137,7 @@ function reconcileSession(local: boolean): void {
 
 function setUser(user: User | null): void {
   explicitAuth = true;
+  observedEpoch = sessionEpoch();
   cacheUser(user);
   hydrated = true;
   notify();
