@@ -44,11 +44,44 @@ function formatDate(value: string): string {
 /** Render retained originals, conservative reconstruction and offline recovery. */
 export function SessionHistoryPanel({ ownerId }: { ownerId: string }) {
   const epoch = useSyncExternalStore(subscribeHistoryStorage, historyQueueEpoch, () => "initial");
-  return <OwnedSessionHistoryPanel key={`${ownerId}:${epoch}`} ownerId={ownerId} epoch={epoch} />;
+  const scope = `${ownerId}:${epoch}`;
+  const [mountedScope, setMountedScope] = useState(scope);
+  const [unsaved, setUnsaved] = useState(false);
+  const [discarded, setDiscarded] = useState(false);
+  if (mountedScope !== scope) {
+    // Clearing local notes (in any tab) or switching account remounts the panel and drops its draft.
+    setMountedScope(scope);
+    if (unsaved) {
+      setUnsaved(false);
+      setDiscarded(true);
+    }
+  }
+  return (
+    <>
+      {discarded && (
+        <p role="status" className="mb-4 rounded-md border border-amber-400 p-3 text-sm">
+          An observation you were writing was not kept in this browser because local notes were cleared or the
+          account changed. Check the record and add it again if it is missing.{" "}
+          <button type="button" onClick={() => setDiscarded(false)} className="text-accent underline">
+            Dismiss
+          </button>
+        </p>
+      )}
+      <OwnedSessionHistoryPanel key={scope} ownerId={ownerId} epoch={epoch} onUnsavedChange={setUnsaved} />
+    </>
+  );
 }
 
 /** Remount all account-specific UI state when the authenticated owner changes. */
-function OwnedSessionHistoryPanel({ ownerId, epoch }: { ownerId: string; epoch: string }) {
+function OwnedSessionHistoryPanel({
+  ownerId,
+  epoch,
+  onUnsavedChange,
+}: {
+  ownerId: string;
+  epoch: string;
+  onUnsavedChange: (unsaved: boolean) => void;
+}) {
   const [items, setItems] = useState<SessionHistoryEntry[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,7 +89,11 @@ function OwnedSessionHistoryPanel({ ownerId, epoch }: { ownerId: string; epoch: 
   const [selected, setSelected] = useState<string[]>([]);
   const [comparison, setComparison] = useState<SessionHistoryComparison | null>(null);
   const [reconstruction, setReconstruction] = useState<SessionHistoryReplay | null>(null);
-  const [draft, setDraft] = useState<AnnotationDraft | null>(null);
+  const [draft, setDraftState] = useState<AnnotationDraft | null>(null);
+  const setDraft = (next: AnnotationDraft | null) => {
+    setDraftState(next);
+    onUnsavedChange(Boolean(next?.summary.trim()));
+  };
   const [queue, setQueue] = useState<QueuedOperation[]>(() =>
     typeof window === "undefined" ? [] : loadHistoryQueue(ownerId),
   );
@@ -184,7 +221,7 @@ function OwnedSessionHistoryPanel({ ownerId, epoch }: { ownerId: string; epoch: 
         setError(cause instanceof Error ? cause.message : "The note was not accepted");
       } else {
         try {
-          await updateHistoryQueue(ownerId, epoch, (current) => [
+          const kept = await updateHistoryQueue(ownerId, epoch, (current) => [
             ...current,
             {
               operation_id: newIdentity("history-operation"),
@@ -194,6 +231,8 @@ function OwnedSessionHistoryPanel({ ownerId, epoch }: { ownerId: string; epoch: 
               annotation,
             },
           ]);
+          // A clear since this panel mounted refused the note; the remount reports the discarded draft.
+          if (!kept) return;
           setQueue(loadHistoryQueue(ownerId));
           setDraft(null);
         } catch (storageFailure) {

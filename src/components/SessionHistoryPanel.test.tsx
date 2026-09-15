@@ -61,6 +61,9 @@ function entry(id: string, version: string, revision = 1): SessionHistoryEntry {
   };
 }
 
+const DISCARDED =
+  "An observation you were writing was not kept in this browser because local notes were cleared or the account changed. Check the record and add it again if it is missing.";
+
 const FIRST = entry("history.1", "1.0.0");
 const SECOND = entry("history.2", "1.1.0");
 
@@ -219,6 +222,7 @@ describe("SessionHistoryPanel", () => {
     await act(async () => { fail(new TypeError("Failed to fetch")); });
     expect(localStorage.getItem("fluctara.session-history.offline.v2:history-owner")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sync 1 offline change" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(DISCARDED);
     apiMock.annotateSessionHistory.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await screen.findAllByText("Original record");
     await user.click(screen.getAllByRole("button", { name: "Add observation" })[0]);
@@ -228,6 +232,59 @@ describe("SessionHistoryPanel", () => {
     expect(localStorage.getItem("fluctara.session-history.offline.v2:history-owner")).toContain("After clear");
     expect(localStorage.getItem("fluctara.session-history.offline.v2:history-owner")).not.toContain("Before clear");
   });
+
+  it("tells the person when clearing notes in another tab discards an observation being written", async () => {
+    const user = userEvent.setup();
+    render(<SessionHistoryPanel ownerId="history-owner" />);
+    await screen.findAllByText("Original record");
+    await user.click(screen.getAllByRole("button", { name: "Add observation" })[0]);
+    await user.selectOptions(screen.getByLabelText("Type"), "adverse");
+    await user.type(screen.getByLabelText("Observation"), "Dizzy for an hour");
+    await act(async () => { await clearHistoryQueues(); });
+    await screen.findAllByText("Original record");
+    expect(screen.getByRole("status")).toHaveTextContent(DISCARDED);
+    expect(screen.queryByLabelText("Observation")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("reports a discarded observation when the account changes", async () => {
+    const user = userEvent.setup();
+    const view = render(<SessionHistoryPanel ownerId="owner-a" />);
+    await screen.findAllByText("Original record");
+    await user.click(screen.getAllByRole("button", { name: "Add observation" })[0]);
+    await user.type(screen.getByLabelText("Observation"), "Owner A draft");
+    view.rerender(<SessionHistoryPanel ownerId="owner-b" />);
+    await screen.findAllByText("Original record");
+    expect(screen.getByRole("status")).toHaveTextContent(DISCARDED);
+    expect(screen.queryByText("Owner A draft")).not.toBeInTheDocument();
+  });
+
+  it.each(["nothing open", "a blank draft", "a cancelled draft", "a saved observation"] as const)(
+    "reports nothing when a clear finds %s",
+    async (state) => {
+      apiMock.annotateSessionHistory.mockResolvedValue(entry(FIRST.history_id, "1.0.0", 2));
+      const user = userEvent.setup();
+      render(<SessionHistoryPanel ownerId="history-owner" />);
+      await screen.findAllByText("Original record");
+      if (state !== "nothing open") {
+        await user.click(screen.getAllByRole("button", { name: "Add observation" })[0]);
+        if (state === "a blank draft") await user.type(screen.getByLabelText("Observation"), "   ");
+        if (state === "a cancelled draft") {
+          await user.type(screen.getByLabelText("Observation"), "Never mind");
+          await user.click(screen.getByRole("button", { name: "Cancel" }));
+        }
+        if (state === "a saved observation") {
+          await user.type(screen.getByLabelText("Observation"), "Calm afterwards");
+          await user.click(screen.getByRole("button", { name: "Save observation" }));
+          await waitFor(() => expect(screen.queryByLabelText("Observation")).not.toBeInTheDocument());
+        }
+      }
+      await act(async () => { await clearHistoryQueues(); });
+      await screen.findAllByText("Original record");
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    },
+  );
 
   it("keeps a failed observation editable when safe offline storage is unavailable", async () => {
     Reflect.deleteProperty(navigator, "locks");

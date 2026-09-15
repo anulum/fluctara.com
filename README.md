@@ -78,7 +78,8 @@ preferences, unsynced notes and the offline shell cache. They also remove the
 tab's session-storage record of unresolved render IDs and request fingerprints,
 which lets a reload resume a queued render; it holds no audio or render settings,
 and files already generated remain under Retained renders. Clearing notes invalidates
-older pending writes and resets mounted drafts across tabs. A nonpersonal clear
+older pending writes and resets mounted drafts across tabs; when that, or an account
+change, drops an observation being written, the history view says so. A nonpersonal clear
 generation remains locally so delayed requests cannot restore erased notes.
 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)
 coordinate queue changes across tabs; if unavailable, offline writes and sync
