@@ -18,13 +18,36 @@ and succeeds only when all five categories report success.
 | Category | Workflow | Job | Runs |
 |---|---|---|---|
 | Security | `ci-security.yml` | `dependency-audit` | `pnpm audit --prod --audit-level moderate` |
-| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, workflow modularity audit and its calibration |
+| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, workflow modularity audit and its calibration, API consumption snapshot and its calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | Vitest with coverage thresholds |
 | Product validation | `ci-product-validation.yml` | `build-and-browser` | static build, web baseline gate and its self-test, Playwright suite |
 
 The web baseline gate and the browser suite read the static export that the build step
 writes, so they share one job with it instead of passing an artefact between categories.
+
+## API consumption snapshot
+
+`config/api-consumption.json` lists every server operation the app sends: method, path and the
+source files that send it. The backend compares its routes with a copy of this file to decide
+which of them the app uses, so the file may over-state use but must never under-state it.
+`pnpm api:consumption` rebuilds the list with the TypeScript checker and fails when the
+committed file differs; `pnpm api:consumption --write` regenerates it, and the diff belongs in
+the same commit as the client change.
+
+- Paths are resolved through template literals, concatenation, string-literal unions,
+  constants (also imported ones) and function returns. A part the checker cannot resolve is
+  written `{}`: characters not known statically, possibly none, one segment or several.
+- Methods come from the transport rules in `scripts/api-consumption.mjs` (`TRANSPORTS`): the
+  `method` of a RequestInit, a POST-when-body helper, or a fixed method. A rule that matches no
+  call fails the check, so a renamed helper cannot silently drop its operations.
+- A path handed to code the extraction cannot follow (an unknown function, an object property,
+  an array) is recorded with the method `ANY` and a trailing `{}`. Literals that are only
+  compared, such as the session-changing paths, are not sends.
+- WebSocket upgrades are recorded with the method `WS`.
+
+`pnpm api:consumption:test` builds small TypeScript projects that exercise each rule and
+requires the exact operations, at 100 % line, branch and function coverage.
 
 ## Changing workflows
 

@@ -42,3 +42,9 @@ jobs:
 
       - name: Prove the workflow modularity audit fails closed
         run: pnpm ci:modularity:test
+
+      - name: Check the API consumption snapshot
+        run: pnpm api:consumption
+
+      - name: Prove the API consumption extraction
+        run: pnpm api:consumption:test

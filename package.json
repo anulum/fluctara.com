@@ -12,6 +12,8 @@
     "lint": "eslint",
     "ci:modularity": "node scripts/audit-ci-workflow-modularity.mjs",
     "ci:modularity:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/audit-ci-workflow-modularity.mjs scripts/audit-ci-workflow-modularity.node-test.mjs",
+    "api:consumption": "node scripts/api-consumption.mjs",
+    "api:consumption:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/api-consumption.mjs scripts/api-consumption.node-test.mjs",
     "test": "vitest run",
     "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio",
     "test:cov:experiment-studio": "vitest run src/lib/experiment-studio-api.test.ts src/components/experiment-studio/StudyBuilder.test.tsx src/components/experiment-studio/StudyWorkspace.test.tsx src/app/experiments/page.test.tsx --coverage --coverage.include='src/{lib/experiment-studio-api.ts,components/experiment-studio/*.tsx,app/experiments/page.tsx}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
@@ -25,7 +27,7 @@
     "docs:audit": "node scripts/documentation-audit.mjs",
     "docs:audit:test": "node --test scripts/documentation-audit.node-test.mjs",
     "test:e2e:audio-real": "playwright test --config playwright.audio-real.config.ts",
-    "preflight": "pnpm audit --prod --audit-level moderate && pnpm lint && pnpm ci:modularity && pnpm ci:modularity:test && pnpm docs:check && pnpm docs:check --self-test && pnpm docs:audit && pnpm docs:audit:test && pnpm test:cov && pnpm build && pnpm web:gate && pnpm web:gate:self-test && pnpm test:e2e"
+    "preflight": "pnpm audit --prod --audit-level moderate && pnpm lint && pnpm ci:modularity && pnpm ci:modularity:test && pnpm api:consumption && pnpm api:consumption:test && pnpm docs:check && pnpm docs:check --self-test && pnpm docs:audit && pnpm docs:audit:test && pnpm test:cov && pnpm build && pnpm web:gate && pnpm web:gate:self-test && pnpm test:e2e"
   },
   "dependencies": {
     "geist": "1.7.2",
