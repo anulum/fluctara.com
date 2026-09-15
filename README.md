@@ -71,7 +71,10 @@ UI reports an unconfirmed sign-out instead of assuming revocation succeeded.
 History synchronization queues and device identities are keyed by authenticated
 account. Switching accounts resets the mounted history panel; unowned legacy
 queues are not assigned to the new account. Privacy controls explicitly remove
-preferences, unsynced notes and the offline shell cache. Clearing notes invalidates
+preferences, unsynced notes and the offline shell cache. They also remove the
+tab's session-storage record of unresolved render IDs and request fingerprints,
+which lets a reload resume a queued render; it holds no audio or render settings,
+and files already generated remain under Retained renders. Clearing notes invalidates
 older pending writes and resets mounted drafts across tabs. A nonpersonal clear
 generation remains locally so delayed requests cannot restore erased notes.
 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)

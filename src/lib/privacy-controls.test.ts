@@ -20,6 +20,20 @@ afterEach(() => {
 });
 
 describe("browser privacy controls", () => {
+  it("clears tab audio retry metadata through the functional privacy entry point", async () => {
+    const { webcrypto } = await import("node:crypto");
+    vi.stubGlobal("crypto", webcrypto);
+    const { audioIntentEpoch, audioIntentFingerprint, retainAudioIntent } = await import("./audio-intents");
+    const fingerprint = await audioIntentFingerprint("owner", "one");
+    retainAudioIntent(fingerprint, crypto.randomUUID(), audioIntentEpoch());
+    window.sessionStorage.setItem("another-app", "preserve");
+    const result = await clearFunctionalBrowserData();
+    expect(result.storageKeys).toContain("fluctara_audio_intents_v1");
+    expect(window.sessionStorage.getItem("fluctara_audio_intents_v1")).toBeNull();
+    expect(window.sessionStorage.getItem("another-app")).toBe("preserve");
+    window.sessionStorage.clear();
+  });
+
   it("reads only an explicit browser Global Privacy Control signal", () => {
     expect(globalPrivacyControlEnabled()).toBe(false);
     Object.defineProperty(navigator, "globalPrivacyControl", {

@@ -7,6 +7,7 @@
 // Fluctara — Browser privacy and storage controls
 
 import { clearHistoryQueues } from "./history-offline-queue";
+import { clearAudioIntents } from "./audio-intents";
 import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
 
 const FUNCTIONAL_KEYS = [
@@ -74,7 +75,7 @@ export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> 
     unregisterServiceWorkers(),
   ]);
   return {
-    storageKeys: [...clearKeys(FUNCTIONAL_KEYS), ...historyKeys],
+    storageKeys: [...clearKeys(FUNCTIONAL_KEYS), ...historyKeys, ...clearAudioIntents()],
     caches: cacheNames,
     serviceWorkers,
   };

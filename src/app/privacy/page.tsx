@@ -584,6 +584,7 @@ export default function PrivacyPage() {
             <li>Secure httpOnly access and refresh cookies carry the authenticated session.</li>
             <li>A readable CSRF cookie/local fallback protects state-changing requests.</li>
             <li>Account-shell, theme and language values are first-party functional storage.</li>
+            <li>Unresolved render IDs and account-bound request fingerprints stay in this tab&apos;s session storage for retry after reload. Audio and render settings are not stored there. Clearing functional data removes these IDs; previously generated files remain available from Retained renders.</li>
             <li>The service worker keeps a versioned first-party offline shell.</li>
             <li>Clearing removes preferences, unsynced history notes for all accounts on this browser, and the offline app shell.</li>
             <li>Downloaded files remain in your encrypted offline library. <Link className="text-accent underline" href="/library">Remove individual downloads in Library</Link>. Server-side purchases and records are unchanged.</li>
