@@ -23,6 +23,7 @@ const apiMock = vi.hoisted(() => ({
   deviceData: vi.fn(),
   connectDevice: vi.fn(),
   disconnectDevice: vi.fn(),
+  capabilities: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -37,11 +38,37 @@ vi.mock("@/lib/api", () => ({ api: apiMock }));
 
 import DevicesPage from "./page";
 
+function descriptor(
+  catalogueType: string,
+  state: string,
+  id: string,
+  model: string | null = null,
+  unknown = false,
+): unknown {
+  return {
+    descriptor_id: id,
+    state,
+    identity: { runtime_device_id: id, model_name: model, catalogue_type: catalogueType, unknown_device: unknown },
+  };
+}
+
 const CATALOG = {
   devices: [
     { device_type: "synthetic_eeg", category: "eeg", display_name: "Synthetic EEG", sample_rate: 256, eeg_channels: [0, 1, 2, 3] },
     { device_type: "synthetic_hr", category: "hr", display_name: "Synthetic HR", sample_rate: 1, eeg_channels: [] },
-    { device_type: "muse_2", category: "eeg", display_name: "Muse 2", sample_rate: 256, eeg_channels: [0, 1, 2, 3] },
+    {
+      device_type: "muse_2", category: "eeg", display_name: "Muse 2", sample_rate: 256, eeg_channels: [1, 2, 3, 4],
+      integration: "adapter_implemented_unqualified", server_connectable: true,
+      paths: [
+        { transport: "brainflow_local", status: "adapter_implemented_unqualified", requirement: "Local installation with Bluetooth Low Energy on the host." },
+        { transport: "web_bluetooth", status: "not_integrated", requirement: "Browser Web Bluetooth adapter is not built yet." },
+      ],
+    },
+    {
+      device_type: "polar_h10", category: "hr", display_name: "Polar H10", sample_rate: 0, eeg_channels: [],
+      integration: "not_integrated", server_connectable: false,
+      paths: [{ transport: "quantum_link", status: "not_integrated", requirement: "Nothing exists." }],
+    },
   ],
 };
 const CONN: DeviceConnection = {
@@ -60,6 +87,7 @@ beforeEach(() => {
   apiMock.deviceCatalog.mockReset().mockResolvedValue(CATALOG);
   apiMock.deviceStatus.mockReset().mockResolvedValue({ connections: {} });
   apiMock.deviceData.mockReset().mockResolvedValue({ timestamp: null, eeg_channels: null });
+  apiMock.capabilities.mockReset().mockResolvedValue([]);
   apiMock.connectDevice.mockReset().mockResolvedValue({
     device_id: "abc",
     device_type: "synthetic_eeg",
@@ -120,12 +148,92 @@ describe("DevicesPage", () => {
     });
   });
 
-  it("offers no config for real hardware", async () => {
+  it("explains why a device without an adapter cannot connect", async () => {
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /Polar H10/ }));
+    expect(screen.getByRole("list", { name: "Polar H10 connection paths" })).toHaveTextContent(
+      "quantum_link · Not integrated. Nothing exists.",
+    );
+    expect(screen.getByText("Polar H10 cannot be connected from this app yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect Polar H10/ })).not.toBeInTheDocument();
+    expect(apiMock.capabilities).not.toHaveBeenCalled();
+  });
+
+  it("requires a discovered device before a physical connection is offered", async () => {
+    apiMock.capabilities.mockResolvedValue([descriptor("muse_s", "present", "device_other")]);
     const user = userEvent.setup();
     render(<DevicesPage />);
     await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    expect(screen.getByText("Adapter available, not qualified")).toBeInTheDocument();
+    expect(await screen.findByText(/No discovered Muse 2 is available/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Muse 2 connection paths" })).toHaveTextContent("Local installation (BrainFlow)");
     expect(screen.queryByLabelText("Dominant frequency")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Connect Muse 2/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect Muse 2/ })).not.toBeInTheDocument();
+  });
+
+  it("connects a physical device through its discovered descriptor", async () => {
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("muse_2", "permission_lost", "device_lost"),
+      descriptor("muse_2", "present", "device_a", "Muse 2 A"),
+      descriptor("muse_2", "degraded", "device_b", null, true),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    const select = await screen.findByLabelText("Discovered device");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Muse 2 A (present)",
+      "device_b (degraded)",
+    ]);
+    await user.click(screen.getByRole("button", { name: "Connect Muse 2" }));
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "muse_2", discovery_device_id: "device_a", allow_unqualified_device: false,
+    });
+
+    await user.selectOptions(select, "device_b");
+    await user.click(screen.getByLabelText("Use this unrecognised device without qualification"));
+    await user.click(screen.getByRole("button", { name: "Connect Muse 2" }));
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "muse_2", discovery_device_id: "device_b", allow_unqualified_device: true,
+    });
+  });
+
+  it.each([new Error("Capability store offline"), "offline"])(
+    "surfaces a discovered-device load failure: %s",
+    async (failure) => {
+      apiMock.capabilities.mockRejectedValue(failure);
+      const user = userEvent.setup();
+      render(<DevicesPage />);
+      await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+      expect(
+        await screen.findByText(failure instanceof Error ? failure.message : "Could not load discovered devices"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("ignores a discovered-device failure that arrives after the selection changed", async () => {
+    let reject!: (reason: unknown) => void;
+    apiMock.capabilities.mockImplementation(() => new Promise((_done, fail) => { reject = fail; }));
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(screen.getByRole("button", { name: /Synthetic EEG/ }));
+    reject(new Error("late failure"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeInTheDocument());
+    expect(screen.queryByText("late failure")).not.toBeInTheDocument();
+  });
+
+  it("ignores a discovered-device response that arrives after the selection changed", async () => {
+    let resolve!: (value: unknown) => void;
+    apiMock.capabilities.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(screen.getByRole("button", { name: /Synthetic EEG/ }));
+    resolve([descriptor("muse_2", "present", "device_a")]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeInTheDocument());
+    expect(screen.queryByLabelText("Discovered device")).not.toBeInTheDocument();
   });
 
   it("disconnects a connected device and returns to the empty state", async () => {

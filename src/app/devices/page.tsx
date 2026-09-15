@@ -4,9 +4,9 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Device manager: browse the biosignal-device catalogue, open a
-// connection (real hardware or a synthetic source), and watch samples arrive
-// live. This is the pairing surface the closed-loop biofeedback screen needs.
+// Fluctara — Device manager: browse the biosignal-device catalogue with each
+// device's integration truth, connect a synthetic source or a discovered
+// physical device where an adapter exists, and watch samples arrive live.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,15 +16,45 @@ import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
 import {
   api,
+  type CapabilityDescriptor,
+  type ConnectDeviceBody,
   type DeviceCatalogEntry,
   type DeviceConnection,
   type DeviceData,
+  type DevicePathEntry,
 } from "@/lib/api";
 
 const POLL_MS = 1500;
 
 function isSynthetic(deviceType: string): boolean {
   return deviceType.startsWith("synthetic");
+}
+
+const STATUS_LABEL: Record<DevicePathEntry["status"], string> = {
+  simulated_unqualified: "Simulated",
+  adapter_implemented_unqualified: "Adapter available, not qualified",
+  operator_access_required: "Needs operator access",
+  not_integrated: "Not integrated",
+};
+
+const TRANSPORT_LABEL: Record<string, string> = {
+  synthetic: "Generated on the server",
+  brainflow_local: "Local installation (BrainFlow)",
+  web_bluetooth: "Browser Bluetooth",
+  web_serial: "Browser serial port",
+  emotiv_cortex_local: "Emotiv Cortex app",
+  cloud_oauth: "Vendor cloud account",
+  vendor_sdk: "Vendor SDK",
+  companion_app: "Companion app",
+  none: "No known path",
+};
+
+/** A descriptor can back a connection only while the device is present or degraded. */
+function connectable(descriptor: CapabilityDescriptor, deviceType: string): boolean {
+  return (
+    descriptor.identity.catalogue_type === deviceType &&
+    (descriptor.state === "present" || descriptor.state === "degraded")
+  );
 }
 
 export default function DevicesPage() {
@@ -39,6 +69,9 @@ export default function DevicesPage() {
   const [bpm, setBpm] = useState("60");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [descriptors, setDescriptors] = useState<CapabilityDescriptor[]>([]);
+  const [descriptorId, setDescriptorId] = useState("");
+  const [allowUnqualified, setAllowUnqualified] = useState(false);
 
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -87,16 +120,34 @@ export default function DevicesPage() {
   }, [hasConnections, refresh]);
 
   const selectedEntry = catalog.find((d) => d.device_type === selected) ?? null;
+  const physicalConnectable = Boolean(
+    selectedEntry && !isSynthetic(selectedEntry.device_type) && selectedEntry.server_connectable,
+  );
+  const matching = selectedEntry
+    ? descriptors.filter((descriptor) => connectable(descriptor, selectedEntry.device_type))
+    : [];
+  const chosen = matching.find((descriptor) => descriptor.descriptor_id === descriptorId) ?? matching[0] ?? null;
 
-  const connect = useCallback(async () => {
-    if (!selectedEntry) return;
+  useEffect(() => {
+    if (!physicalConnectable) return;
+    let active = true;
+    api
+      .capabilities()
+      .then((items) => {
+        if (active) setDescriptors(items);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load discovered devices");
+      });
+    return () => {
+      active = false;
+    };
+  }, [physicalConnectable]);
+
+  const connect = async (body: ConnectDeviceBody) => {
     setError(null);
     setBusy(true);
     try {
-      const body =
-        selectedEntry.category === "hr"
-          ? { device_type: selectedEntry.device_type, hr_bpm: Number(bpm) }
-          : { device_type: selectedEntry.device_type, eeg_frequency_hz: Number(freq) };
       await api.connectDevice(body);
       await refresh();
     } catch (e) {
@@ -104,7 +155,7 @@ export default function DevicesPage() {
     } finally {
       setBusy(false);
     }
-  }, [selectedEntry, freq, bpm, refresh]);
+  };
 
   const disconnect = useCallback(
     async (deviceId: string) => {
@@ -131,8 +182,9 @@ export default function DevicesPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Devices</h2>
         <p className="mt-1 text-sm text-muted">
-          Connect an EEG or heart-rate device — or a synthetic source for
-          testing — to drive closed-loop sessions.
+          Synthetic sources work everywhere. A physical device connects only where the
+          catalogue lists an available adapter and the device has been discovered; no
+          device is qualified yet.
         </p>
 
         {error && (
@@ -162,13 +214,68 @@ export default function DevicesPage() {
                   <p className="mt-1 text-xs text-muted">
                     {d.category} · {d.sample_rate} Hz · {d.eeg_channels.length} ch
                   </p>
+                  {d.integration && (
+                    <p className="mt-1 text-xs text-muted">{STATUS_LABEL[d.integration]}</p>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {selectedEntry && (
+          {selectedEntry && selectedEntry.paths && selectedEntry.paths.length > 0 && (
+            <ul aria-label={`${selectedEntry.display_name} connection paths`} className="mt-4 space-y-1 text-sm">
+              {selectedEntry.paths.map((path) => (
+                <li key={path.transport} className="text-muted">
+                  <span className="text-foreground">{TRANSPORT_LABEL[path.transport] ?? path.transport}</span>
+                  {" · "}
+                  {STATUS_LABEL[path.status]}. {path.requirement}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {selectedEntry && !isSynthetic(selectedEntry.device_type) && !selectedEntry.server_connectable && (
+            <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+              {selectedEntry.display_name} cannot be connected from this app yet.
+            </p>
+          )}
+
+          {selectedEntry && physicalConnectable && !chosen && (
+            <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+              No discovered {selectedEntry.display_name} is available. The device must be attached to the
+              installation running the FLUCTARA server and discovered before it can connect.
+            </p>
+          )}
+
+          {selectedEntry && (isSynthetic(selectedEntry.device_type) || chosen) && (
             <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4">
+              {chosen && (
+                <label className="text-sm text-muted">
+                  <span className="block">Discovered device</span>
+                  <select
+                    value={chosen.descriptor_id}
+                    onChange={(e) => setDescriptorId(e.target.value)}
+                    aria-label="Discovered device"
+                    className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground"
+                  >
+                    {matching.map((descriptor) => (
+                      <option key={descriptor.descriptor_id} value={descriptor.descriptor_id}>
+                        {descriptor.identity.model_name ?? descriptor.identity.runtime_device_id} ({descriptor.state})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {chosen && chosen.identity.unknown_device && (
+                <label className="flex items-center gap-2 text-sm text-muted">
+                  <input
+                    type="checkbox"
+                    checked={allowUnqualified}
+                    onChange={(e) => setAllowUnqualified(e.target.checked)}
+                  />
+                  Use this unrecognised device without qualification
+                </label>
+              )}
               {isSynthetic(selectedEntry.device_type) &&
                 (selectedEntry.category === "hr" ? (
                   <label className="text-sm text-muted">
@@ -194,7 +301,19 @@ export default function DevicesPage() {
                   </label>
                 ))}
               <button
-                onClick={() => void connect()}
+                onClick={() =>
+                  void connect(
+                    chosen
+                      ? {
+                          device_type: selectedEntry.device_type,
+                          discovery_device_id: chosen.descriptor_id,
+                          allow_unqualified_device: allowUnqualified,
+                        }
+                      : selectedEntry.category === "hr"
+                        ? { device_type: selectedEntry.device_type, hr_bpm: Number(bpm) }
+                        : { device_type: selectedEntry.device_type, eeg_frequency_hz: Number(freq) },
+                  )
+                }
                 disabled={busy}
                 className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
               >

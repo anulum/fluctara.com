@@ -446,6 +446,8 @@ export interface CapabilityDescriptor {
     manufacturer: string | null;
     model_name: string | null;
     firmware_version: string | null;
+    /** Catalogue adapter type the discovery layer matched, if any. */
+    catalogue_type?: string | null;
     unknown_device: boolean;
   };
   state: CapabilityState;
@@ -966,12 +968,24 @@ export interface OnboardingResult {
 }
 
 /** A biosignal device the backend can talk to (real hardware or a synthetic source). */
+/** What exists for one way a device's data could reach FLUCTARA. */
+export interface DevicePathEntry {
+  transport: string;
+  status: "simulated_unqualified" | "adapter_implemented_unqualified" | "operator_access_required" | "not_integrated";
+  requirement: string;
+}
+
 export interface DeviceCatalogEntry {
   device_type: string;
   category: string;
   display_name: string;
   sample_rate: number;
   eeg_channels: number[];
+  /** Strongest path status; no catalogue device is hardware-qualified. */
+  integration?: DevicePathEntry["status"];
+  /** Whether the API server has an adapter that can reach the device. */
+  server_connectable?: boolean;
+  paths?: DevicePathEntry[];
 }
 
 /** A live connection as reported by the device manager. */
@@ -1000,6 +1014,9 @@ export interface ConnectDeviceBody {
   mac_address?: string | null;
   eeg_frequency_hz?: number | null;
   hr_bpm?: number | null;
+  /** Discovered capability descriptor; required for every physical device. */
+  discovery_device_id?: string | null;
+  allow_unqualified_device?: boolean;
 }
 
 /** A membership tier with its price points and per-tier limits. */
