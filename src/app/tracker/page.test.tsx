@@ -80,6 +80,17 @@ const ENTRY: Observation = {
   note: "",
 };
 
+const FROM_JOURNAL: Observation = {
+  ...ENTRY,
+  id: "mood_journal:m1:mood",
+  value: 6,
+  projected_from: {
+    record: "mood_journal",
+    entry_id: "m1",
+    route: "/api/v1/therapy/mood/entries",
+  },
+};
+
 const IMPORTED: Observation = {
   ...ENTRY,
   id: "obs_2",
@@ -96,8 +107,8 @@ const DAY: TrackerDay = {
   time_zone: "Europe/Bratislava",
   day_start: "2026-09-16T00:00:00+02:00",
   day_end: "2026-09-17T00:00:00+02:00",
-  count: 2,
-  by_type: { mood: [ENTRY], hrv_rmssd: [IMPORTED] },
+  count: 3,
+  by_type: { mood: [ENTRY, FROM_JOURNAL], hrv_rmssd: [IMPORTED] },
 };
 
 const TREND: ObservationTrend = {
@@ -179,6 +190,22 @@ describe("Tracker", () => {
     await waitFor(() => expect(apiMock.trackerToday).toHaveBeenCalled());
     expect(screen.queryByText(/least-squares fit/)).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Record" })).toBeInTheDocument();
+  });
+
+  it("does not offer to delete an entry it cannot delete", async () => {
+    render(<TrackerPage />);
+    await screen.findByText("you entered this");
+    expect(await screen.findByText("from your mood journal")).toBeInTheDocument();
+    expect(await screen.findByText("edit it there")).toBeInTheDocument();
+    // One deletable entry is shown for each row the tracker owns, and none for the journal's.
+    const deletes = screen.getAllByRole("button", { name: /^Delete / });
+    expect(deletes).toHaveLength(2);
+  });
+
+  it("says how much of a trend came from the journal", async () => {
+    apiMock.observationTrend.mockResolvedValue({ ...TREND, projected_entries: 3 });
+    render(<TrackerPage />);
+    expect(await screen.findByText(/3 from your mood journal/)).toBeInTheDocument();
   });
 
   it("deletes an entry and reloads the day", async () => {

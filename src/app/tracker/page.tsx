@@ -29,6 +29,11 @@ const PROVENANCE_LABEL: Record<Observation["provenance"], string> = {
   session: "measured during a session",
 };
 
+/** Where an entry lives when the tracker only shows it. */
+const OWNED_ELSEWHERE: Record<string, string> = {
+  mood_journal: "from your mood journal",
+};
+
 /** Plain words for a trend, keeping the direction the API already applied. */
 const TREND_LABEL: Record<string, string> = {
   improving: "improving",
@@ -227,7 +232,10 @@ export default function TrackerPage() {
               )}
             </p>
             <p className="mt-1 text-xs text-muted">
-              {trend.sample_size} {trend.sample_size === 1 ? "entry" : "entries"} · {trend.basis}
+              {trend.sample_size} {trend.sample_size === 1 ? "entry" : "entries"}
+              {trend.projected_entries ? `, ${trend.projected_entries} from your mood journal` : ""}
+              {" · "}
+              {trend.basis}
             </p>
           </section>
         )}
@@ -252,14 +260,22 @@ export default function TrackerPage() {
                     {entry.type}
                     {entry.value !== null ? ` ${entry.value} ${entry.unit}` : ""}
                   </span>
-                  <span className="text-xs text-muted">{PROVENANCE_LABEL[entry.provenance]}</span>
-                  <button
-                    onClick={() => void remove(entry.id)}
-                    aria-label={`Delete ${entry.type} entry`}
-                    className="rounded-full border border-border px-3 py-1 text-xs text-muted hover:text-foreground"
-                  >
-                    Delete
-                  </button>
+                  <span className="text-xs text-muted">
+                    {entry.projected_from
+                      ? (OWNED_ELSEWHERE[entry.projected_from.record] ?? "kept elsewhere")
+                      : PROVENANCE_LABEL[entry.provenance]}
+                  </span>
+                  {entry.projected_from ? (
+                    <span className="text-xs text-muted">edit it there</span>
+                  ) : (
+                    <button
+                      onClick={() => void remove(entry.id)}
+                      aria-label={`Delete ${entry.type} entry`}
+                      className="rounded-full border border-border px-3 py-1 text-xs text-muted hover:text-foreground"
+                    >
+                      Delete
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

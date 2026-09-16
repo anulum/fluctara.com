@@ -1313,6 +1313,8 @@ export interface Observation {
   consent_id: string | null;
   consent_basis: string;
   note: string;
+  /** Present when the entry belongs to another record, such as the mood journal. */
+  projected_from?: { record: string; entry_id: string; route: string };
 }
 
 /** The caller's observations of today, in the time zone they named. */
@@ -1332,6 +1334,8 @@ export interface ObservationTrend {
   trend: string;
   change_pct: number | null;
   sample_size: number;
+  /** How many of the sampled entries came from a record the tracker does not own. */
+  projected_entries?: number;
   basis: string;
 }
 
