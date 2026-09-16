@@ -1287,6 +1287,64 @@ export interface PreferenceProfile {
   font_scale?: number;
 }
 
+/** One kind of thing the tracker records, with what a caller needs to send one. */
+export interface ObservationType {
+  type: string;
+  name: string;
+  kind: "measure" | "interval" | "event";
+  unit: string;
+  minimum: number | null;
+  maximum: number | null;
+  direction: "higher_is_better" | "lower_is_better" | "neutral";
+}
+
+/** One recorded observation, with where it came from and what permits keeping it. */
+export interface Observation {
+  id: string;
+  type: string;
+  kind: "measure" | "interval" | "event";
+  unit: string;
+  value: number | null;
+  started_at: string;
+  ended_at: string | null;
+  recorded_at: string;
+  provenance: "self_report" | "device" | "connected_app" | "session";
+  source: string;
+  consent_id: string | null;
+  consent_basis: string;
+  note: string;
+}
+
+/** The caller's observations of today, in the time zone they named. */
+export interface TrackerDay {
+  time_zone: string;
+  day_start: string;
+  day_end: string;
+  count: number;
+  by_type: Record<string, Observation[]>;
+}
+
+/** How one observation type has moved over the caller's own records. */
+export interface ObservationTrend {
+  type: string;
+  unit: string;
+  direction: "higher_is_better" | "lower_is_better" | "neutral";
+  trend: string;
+  change_pct: number | null;
+  sample_size: number;
+  basis: string;
+}
+
+/** A consent to import observations from one source. */
+export interface HealthDataConsent {
+  id: string;
+  source: string;
+  scope: string[];
+  granted_at: string;
+  revoked_at: string | null;
+  note: string;
+}
+
 /** A single mood-journal entry. */
 export interface MoodEntry {
   id: string;
@@ -2675,6 +2733,52 @@ export const api = {
     request<PreferenceProfile>(
       "/api/v1/i18n/profiles",
       { method: "POST", body: JSON.stringify({ settings }) },
+      true,
+    ),
+
+  /** Every observation type the tracker records, with its unit, bounds and direction. */
+  observationTypes: () =>
+    request<{ types: ObservationType[]; limits: Record<string, number> }>(
+      "/api/v1/health-data/types",
+      {},
+      true,
+    ),
+
+  /** Record one observation the account holder entered themselves. */
+  recordObservation: (body: {
+    type: string;
+    started_at: string;
+    value?: number | null;
+    ended_at?: string | null;
+    note?: string;
+  }) =>
+    request<Observation>(
+      "/api/v1/health-data/observations",
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+
+  /** The caller's observations of today, in the IANA time zone they name. */
+  trackerToday: (timeZone: string) =>
+    request<TrackerDay>(
+      `/api/v1/health-data/today?time_zone=${encodeURIComponent(timeZone)}`,
+      {},
+      true,
+    ),
+
+  /** How one observation type has moved over the caller's own records. */
+  observationTrend: (type: string) =>
+    request<ObservationTrend>(
+      `/api/v1/health-data/trends/${encodeURIComponent(type)}`,
+      {},
+      true,
+    ),
+
+  /** Delete one of the caller's observations. */
+  deleteObservation: (id: string) =>
+    request<{ deleted: boolean; observation_id: string }>(
+      `/api/v1/health-data/observations/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
       true,
     ),
 

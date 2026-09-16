@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Personal tracker: record how you feel and what your body did,
+// see today in your own time zone, and how one measure has moved over your own
+// records. Every value shows where it came from.
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { AppHeader } from "@/components/AppHeader";
+import {
+  api,
+  type Observation,
+  type ObservationTrend,
+  type ObservationType,
+  type TrackerDay,
+} from "@/lib/api";
+
+/** How a value's origin is shown, so a typed number is never mistaken for a measured one. */
+const PROVENANCE_LABEL: Record<Observation["provenance"], string> = {
+  self_report: "you entered this",
+  device: "from a device",
+  connected_app: "from a connected app",
+  session: "measured during a session",
+};
+
+/** Plain words for a trend, keeping the direction the API already applied. */
+const TREND_LABEL: Record<string, string> = {
+  improving: "improving",
+  declining: "declining",
+  rising: "rising",
+  falling: "falling",
+  stable: "steady",
+  insufficient_data: "not enough entries yet",
+};
+
+function localTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+export default function TrackerPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+
+  const [types, setTypes] = useState<ObservationType[]>([]);
+  const [selected, setSelected] = useState<string>("mood");
+  const [value, setValue] = useState<number>(6);
+  const [note, setNote] = useState<string>("");
+  const [day, setDay] = useState<TrackerDay | null>(null);
+  const [trend, setTrend] = useState<ObservationTrend | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const timeZone = useMemo(() => localTimeZone(), []);
+  const measures = useMemo(() => types.filter((t) => t.kind === "measure"), [types]);
+  const current = useMemo(
+    () => measures.find((t) => t.type === selected) ?? null,
+    [measures, selected],
+  );
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  const refresh = useCallback(
+    (type: string) =>
+      Promise.all([api.trackerToday(timeZone), api.observationTrend(type).catch(() => null)])
+        .then(([today, moved]) => {
+          setDay(today);
+          setTrend(moved);
+        })
+        .catch((err) =>
+          setError(err instanceof Error ? err.message : "Could not load your tracker"),
+        ),
+    [timeZone],
+  );
+
+  useEffect(() => {
+    if (!user) return;
+    api
+      .observationTypes()
+      .then((answer) => setTypes(answer.types))
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "Could not load what can be recorded"),
+      );
+  }, [user]);
+
+  useEffect(() => {
+    if (user) void refresh(selected);
+  }, [user, selected, refresh]);
+
+  const record = useCallback(async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.recordObservation({
+        type: selected,
+        started_at: new Date().toISOString(),
+        value,
+        note: note.trim(),
+      });
+      setNote("");
+      await refresh(selected);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not record that");
+    } finally {
+      setBusy(false);
+    }
+  }, [selected, value, note, refresh]);
+
+  const remove = useCallback(
+    async (id: string) => {
+      setError(null);
+      try {
+        await api.deleteObservation(id);
+        await refresh(selected);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not delete that entry");
+      }
+    },
+    [selected, refresh],
+  );
+
+  if (!hydrated || !user) {
+    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  }
+
+  const todayEntries = day ? Object.values(day.by_type).flat() : [];
+
+  return (
+    <div className="flex-1">
+      <AppHeader />
+      <main className="mx-auto max-w-2xl px-6 py-8">
+        <h2 className="text-xl font-semibold">Tracker</h2>
+        <p className="mt-1 text-sm text-muted">
+          What you record here is yours. Every entry keeps where it came from, and your day runs
+          on your own clock ({timeZone}).
+        </p>
+
+        {error && (
+          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+            {error}
+          </p>
+        )}
+
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5">
+          <label className="block text-sm">
+            <span className="text-muted">What are you recording?</span>
+            <select
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+              aria-label="Observation type"
+              className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
+            >
+              {measures.map((type) => (
+                <option key={type.type} value={type.type}>
+                  {type.name} ({type.unit})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="mt-4 block text-sm">
+            <span className="flex justify-between text-muted">
+              <span>Value</span>
+              <span className="font-mono text-foreground">{value}</span>
+            </span>
+            <input
+              type="number"
+              value={value}
+              min={current?.minimum ?? undefined}
+              max={current?.maximum ?? undefined}
+              step="any"
+              onChange={(e) => setValue(Number(e.target.value))}
+              aria-label="Value"
+              className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-foreground"
+            />
+            {current && current.minimum !== null && current.maximum !== null && (
+              <span className="mt-1 block text-xs text-muted">
+                {current.minimum}–{current.maximum} {current.unit}
+              </span>
+            )}
+          </label>
+
+          <label className="mt-4 block text-sm">
+            <span className="text-muted">Note (optional)</span>
+            <input
+              type="text"
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+              aria-label="Note"
+              className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
+            />
+          </label>
+
+          <button
+            onClick={() => void record()}
+            disabled={busy}
+            className="mt-5 rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {busy ? "Saving…" : "Record"}
+          </button>
+        </section>
+
+        {trend && (
+          <section className="mt-6 rounded-xl border border-border bg-surface p-5">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+              {current?.name ?? trend.type}
+            </h3>
+            <p className="mt-2 text-lg">
+              {TREND_LABEL[trend.trend] ?? trend.trend}
+              {trend.change_pct !== null && trend.sample_size >= 2 && (
+                <span className="ml-2 font-mono text-sm text-muted">
+                  {trend.change_pct > 0 ? "+" : ""}
+                  {trend.change_pct}%
+                </span>
+              )}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {trend.sample_size} {trend.sample_size === 1 ? "entry" : "entries"} · {trend.basis}
+            </p>
+          </section>
+        )}
+
+        <section className="mt-8">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+            Today{day ? ` · ${day.count}` : ""}
+          </h3>
+          {todayEntries.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">Nothing recorded yet today.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {todayEntries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2 text-sm"
+                >
+                  <span className="font-mono text-xs text-muted">
+                    {entry.started_at.slice(11, 16)}
+                  </span>
+                  <span className="flex-1 font-mono text-xs">
+                    {entry.type}
+                    {entry.value !== null ? ` ${entry.value} ${entry.unit}` : ""}
+                  </span>
+                  <span className="text-xs text-muted">{PROVENANCE_LABEL[entry.provenance]}</span>
+                  <button
+                    onClick={() => void remove(entry.id)}
+                    aria-label={`Delete ${entry.type} entry`}
+                    className="rounded-full border border-border px-3 py-1 text-xs text-muted hover:text-foreground"
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
