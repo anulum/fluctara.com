@@ -55,7 +55,7 @@ async function installApiContract(page: Page) {
       }),
     );
   }, user);
-  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+  await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/v1/auth/me") return json(route, user);
     if (url.pathname === "/api/v1/i18n/profiles") {

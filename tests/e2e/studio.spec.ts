@@ -15,7 +15,7 @@ const user = { id: "studio-browser", email: "studio@example.test", display_name:
 
 /** Keep transport fixtures local while exercising the built app and actual native-produced WAV. */
 async function prepare(page: Page, render: (route: Route) => Promise<void>) {
-  await page.route("https://api.fluctara.com/**", async (route) => {
+  await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/me") return route.fulfill({ json: user });
     if (path === "/api/v1/membership/capabilities") return route.fulfill({ json: capabilityProjection(user.id,

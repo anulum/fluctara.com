@@ -8,7 +8,8 @@
 # Fluctara — Verified atomic frontend release deployment to app.fluctara.com.
 set -euo pipefail
 
-API_BASE="${NEXT_PUBLIC_API_BASE:-https://api.fluctara.com}"
+# Empty means the app calls the API on its own origin, which is how production serves it.
+API_BASE="${NEXT_PUBLIC_API_BASE-}"
 APP_URL="${FLUCTARA_APP_URL:-https://app.fluctara.com}"
 HOST="${FLUCTARA_FRONTEND_HOST:-root@46.62.242.10}"
 SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/id_ed25519_hetzner}"
@@ -47,7 +48,7 @@ remote_helper() {
     "${SSH[@]}" "${HOST}" "${command}" < "${HELPER}"
 }
 
-echo "==> Build and finalize offline manifest (NEXT_PUBLIC_API_BASE=${API_BASE})"
+echo "==> Build and finalize offline manifest (NEXT_PUBLIC_API_BASE=${API_BASE:-<same origin>})"
 NEXT_PUBLIC_API_BASE="${API_BASE}" pnpm run build
 
 echo "==> Guard exported routes, assets, service worker, budgets, and policy"
@@ -65,10 +66,21 @@ done
     echo "ABORT: build is missing routes referenced by the backend." >&2
     exit 1
 }
-grep -rq "${API_BASE}" out/_next/static/ || {
-    echo "ABORT: ${API_BASE} not found in build output." >&2
-    exit 1
-}
+if [[ -n "${API_BASE}" ]]; then
+    grep -rq "${API_BASE}" out/_next/static/ || {
+        echo "ABORT: ${API_BASE} not found in build output." >&2
+        exit 1
+    }
+else
+    grep -rq "/api/v1/auth/" out/_next/static/ || {
+        echo "ABORT: no API paths found in build output." >&2
+        exit 1
+    }
+    if grep -rq "https://api\.fluctara\.com" out/_next/static/; then
+        echo "ABORT: same-origin build still addresses the api host." >&2
+        exit 1
+    fi
+fi
 
 echo "==> Transfer immutable candidate ${STAMP}"
 remote_command "mkdir -p" "${RELEASE}"

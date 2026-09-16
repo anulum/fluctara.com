@@ -105,7 +105,7 @@ describe("service worker cache policy", () => {
     const handler = listeners.get("fetch") as unknown as (event: WorkerEvent) => void;
     for (const url of [
       "https://app.fluctara.com/api/v1/auth/me",
-      "https://api.fluctara.com/api/v1/protocols",
+      "https://other.example.test/api/v1/protocols",
       "https://app.fluctara.com/unlisted-image.png",
     ]) {
       const { event } = fetchEvent(url);

@@ -67,7 +67,7 @@ describe("AudioPlayer", () => {
   });
 
   it("requests CORS-enabled media for cross-origin API streams", () => {
-    render(<AudioPlayer src="https://api.fluctara.com/api/v1/stream/audio?token=t" />);
+    render(<AudioPlayer src="https://media.example.test/api/v1/stream/audio?token=t" />);
     expect(audioEl()).toHaveAttribute("crossorigin", "anonymous");
   });
 

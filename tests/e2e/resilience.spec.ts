@@ -65,7 +65,7 @@ test.describe("production web baseline", () => {
         state.violations.push(`${event.violatedDirective}:${event.blockedURI}`);
       });
     });
-    await page.route("https://api.fluctara.com/api/v1/**", (route) =>
+    await page.route("**/api/v1/**", (route) =>
       json(route, { detail: "No active session" }, 401),
     );
     await page.goto("/login", { waitUntil: "load" });
@@ -123,7 +123,7 @@ test.describe("production web baseline", () => {
   test("slow and failed protocol APIs retain a loading state and recover on retry", async ({ page }) => {
     await installUser(page);
     let unavailable = false;
-    await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v1/auth/me") return json(route, user);
       if (path === "/api/v1/protocols/templates") {
@@ -147,7 +147,7 @@ test.describe("production web baseline", () => {
 
   test("payment-provider outage is explicit and does not imply an upgrade", async ({ page }) => {
     await installUser(page);
-    await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v1/auth/me") return json(route, user);
       if (path === "/api/v1/membership/capabilities") {
@@ -192,7 +192,7 @@ test.describe("production web baseline", () => {
 
   test("installed shell serves the offline recovery page", async ({ page, context }) => {
     await installUser(page);
-    await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v1/auth/me") return json(route, user);
       if (path === "/api/v1/protocols/templates") return json(route, { protocols: [protocol], total: 1 });
@@ -213,7 +213,7 @@ test.describe("production web baseline", () => {
 
   test("installed application cold-boots offline without the browser HTTP cache", async ({ page, context }) => {
     await installUser(page);
-    await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/v1/auth/me") return json(route, user);
       if (path === "/api/v1/protocols/templates") return json(route, { protocols: [protocol], total: 1 });

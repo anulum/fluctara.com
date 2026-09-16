@@ -85,7 +85,7 @@ async function installExperimentApi(page: Page) {
   await page.addInitScript((cachedOwner) => {
     window.localStorage.setItem("fluctara_user", JSON.stringify(cachedOwner));
   }, owner);
-  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+  await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/v1/auth/me") return json(route, owner);

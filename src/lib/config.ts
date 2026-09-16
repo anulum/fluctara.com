@@ -6,6 +6,13 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — API configuration
 
-export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE || "https://api.fluctara.com"
-).replace(/\/$/, "");
+/**
+ * Origin the API is called on, empty for the same origin as the app.
+ *
+ * The app and the API are served by one host, so every request goes out relative and the
+ * browser treats it as first-party: the session and CSRF cookies are readable, and no CORS
+ * exchange is involved. A development build that talks to a separate backend sets
+ * `NEXT_PUBLIC_API_BASE` to that origin; anything else, including an unset variable, means
+ * same origin.
+ */
+export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "").replace(/\/$/, "");

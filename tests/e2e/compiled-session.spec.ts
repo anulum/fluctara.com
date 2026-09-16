@@ -221,7 +221,7 @@ type Mode =
 
 async function installCockpitApi(page: Page, currentMode: () => Mode) {
   let eventCount = 0;
-  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+  await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const mode = currentMode();

@@ -16,7 +16,8 @@ import { API_BASE } from "./config";
 describe("closedLoopUrl", () => {
   it("derives a ws URL from the API base, with no token in the URL", () => {
     const url = closedLoopUrl();
-    const expectedBase = (API_BASE || "http://localhost").replace(/^http/, "ws");
+    // With no API base the socket is opened on the page's own origin, as production serves it.
+    const expectedBase = (API_BASE || window.location.origin).replace(/^http/, "ws");
     expect(url).toBe(`${expectedBase}/ws/closedloop`);
     expect(url).not.toContain("token");
   });

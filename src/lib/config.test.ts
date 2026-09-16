@@ -5,20 +5,39 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for API configuration
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { API_BASE } from "./config";
 
+async function loadConfig(base: string | undefined) {
+  vi.resetModules();
+  if (base === undefined) {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE", "");
+  } else {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE", base);
+  }
+  return import("./config");
+}
+
 describe("API_BASE", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
   it("is a string with no trailing slash", () => {
     expect(typeof API_BASE).toBe("string");
     expect(API_BASE.endsWith("/")).toBe(false);
   });
 
-  it("is an http(s) origin", () => {
-    expect(API_BASE).toMatch(/^https?:\/\//);
+  it("defaults to the same origin, so requests go out relative", async () => {
+    const config = await loadConfig(undefined);
+    expect(config.API_BASE).toBe("");
+    expect(`${config.API_BASE}/api/v1/auth/me`).toBe("/api/v1/auth/me");
   });
 
-  it("defaults production builds to the public API origin", () => {
-    expect(API_BASE).toBe("https://api.fluctara.com");
+  it("uses a configured origin and drops its trailing slash", async () => {
+    const config = await loadConfig("http://127.0.0.1:8000/");
+    expect(config.API_BASE).toBe("http://127.0.0.1:8000");
   });
 });

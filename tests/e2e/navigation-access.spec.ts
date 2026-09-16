@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 /** Fault injection verifies navigation recovery, not payment-provider qualification. */
 test("membership outage preserves grouped navigation and purchased library access", async ({ page }) => {
   const requests: string[] = [];
-  await page.route("https://api.fluctara.com/**", async (route) => {
+  await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
     if (path === "/api/v1/auth/me") {
@@ -47,7 +47,7 @@ test("an expired session clears cached identity before membership discovery", as
   await page.addInitScript(() => {
     localStorage.setItem("fluctara_user", JSON.stringify({ id: "expired-user", email: "expired@example.test", display_name: "Expired" }));
   });
-  await page.route("https://api.fluctara.com/**", async (route) => {
+  await page.route("**/api/**", async (route) => {
     if (route.request().url().includes("/membership/")) membershipRequests.push(route.request().url());
     await route.fulfill({ status: 401, json: { detail: "Not authenticated" } });
   });

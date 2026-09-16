@@ -25,7 +25,7 @@ function json(body: unknown, status = 200): Response {
 function serve(server: Server): void {
   global.fetch = vi.fn(async (input: RequestInfo | URL) => {
     if (!server.online) throw new TypeError("Failed to fetch");
-    const path = new URL(String(input)).pathname;
+    const path = new URL(String(input), window.location.origin).pathname;
     if (path === "/api/v1/auth/me") return server.signedIn ? json(USER) : json({ detail: "Not authenticated" }, 401);
     if (path === "/api/v1/auth/logout" || path === "/api/v1/auth/logout-all") {
       if (server.logoutStatus !== 200) return json({ detail: "Sign-out failed" }, server.logoutStatus);

@@ -122,7 +122,7 @@ async function installApiContract(page: Page) {
       JSON.stringify({ id: "e2e", email: "e2e@fluctara.test", display_name: "E2E" }),
     );
   });
-  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+  await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/v1/auth/me") {
       return json(route, { id: "e2e", email: "e2e@fluctara.test", display_name: "E2E" });

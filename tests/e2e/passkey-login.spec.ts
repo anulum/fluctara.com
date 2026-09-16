@@ -11,7 +11,7 @@ import { test, expect } from "@playwright/test";
 /** The real login page must reject an empty account before requesting a ceremony. */
 test("passkey login requires an email before contacting the server", async ({ page }) => {
   const ceremonies: string[] = [];
-  await page.route("https://api.fluctara.com/**", async (route) => {
+  await page.route("**/api/**", async (route) => {
     if (route.request().url().includes("/passkeys/")) ceremonies.push(route.request().url());
     await route.abort();
   });

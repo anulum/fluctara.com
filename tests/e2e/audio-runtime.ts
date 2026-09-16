@@ -24,7 +24,17 @@ export const test = base.extend({
     const requests: Array<{ path: string; status: number; retryAfter?: string }> = [];
     await page.context().route("**/*", async (route) => {
       const url = new URL(route.request().url());
-      const port = url.hostname === "app.fluctara.com" ? 3101 : url.hostname === "api.fluctara.com" ? 8767 : null;
+      // The same rule the production host applies: the app serves the pages, and /api and /ws
+      // on that same host reach the backend process behind it.
+      const backendPath = url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/");
+      const port =
+        url.hostname === "app.fluctara.com"
+          ? backendPath
+            ? 8767
+            : 3101
+          : url.hostname === "api.fluctara.com"
+            ? 8767
+            : null;
       if (port === null) { await route.abort(); return; }
       const response = await route.fetch({ url: `http://127.0.0.1:${port}${url.pathname}${url.search}` });
       if (url.pathname.startsWith("/api/v1/audio/")) requests.push({

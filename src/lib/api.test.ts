@@ -541,6 +541,25 @@ describe("authorised requests", () => {
     expect((retry.headers as Record<string, string>)["X-CSRF-Token"]).toBe("rotated");
   });
 
+  it("keeps no CSRF copy in storage while the cookie is readable", async () => {
+    // Same origin: the cookie is first-party and readable, so the token never enters storage —
+    // and a copy an earlier cross-origin build left behind is dropped on the next rotation.
+    localStorage.setItem("fluctara_csrf", "left-behind");
+    document.cookie = "fl_csrf=cookie-token";
+    global.fetch = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ csrf: "rotated-by-server" }),
+    })) as unknown as typeof fetch;
+
+    await api.me();
+
+    expect(localStorage.getItem("fluctara_csrf")).toBeNull();
+    const init = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string> | undefined)?.["X-CSRF-Token"]).toBeUndefined();
+  });
+
   it("revokes all refresh sessions for the current account", async () => {
     document.cookie = "fl_csrf=tok42";
     const fn = mockFetch({ status: 200, json: async () => ({ status: "logged_out_all" }) });
@@ -1404,7 +1423,7 @@ it("waits for an in-flight refresh before logout and blocks background rotation 
   const events: string[] = [];
   let rotated = false;
   global.fetch = vi.fn().mockImplementation(async (url: string) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, window.location.origin).pathname;
     events.push(path);
     if (path.endsWith("/refresh")) {
       startedRefresh();

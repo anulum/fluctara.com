@@ -50,7 +50,7 @@ async function installHistoryApi(page: Page) {
   await page.addInitScript((cachedOwner) => {
     window.localStorage.setItem("fluctara_user", JSON.stringify(cachedOwner));
   }, owner);
-  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+  await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;

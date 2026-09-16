@@ -14,7 +14,7 @@ async function json(route: Route, body: unknown, status = 200) {
 
 async function installMembership(page: Page, unavailable = false) {
   const state = { tier: "FREE", subscription: { tier: "FREE", status: "none" } as Record<string, string>, unavailable, checkouts: [] as unknown[], release: () => {} };
-  await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+  await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/me") {
       return json(route, { id: "membership-e2e", email: "membership@fluctara.test", display_name: "Member" });

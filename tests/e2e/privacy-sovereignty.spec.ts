@@ -127,7 +127,7 @@ test.describe("privacy sovereignty", () => {
       ],
     });
 
-    await page.route("https://api.fluctara.com/api/v1/**", async (route) => {
+    await page.route("**/api/v1/**", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.pathname === "/api/v1/auth/me") return json(route, user);

@@ -80,9 +80,9 @@ class ResourceServer {
   });
 
   answer(url: string): Response {
-    const path = new URL(url).pathname.replace("/api/v1/audio/", "");
+    const path = new URL(url, window.location.origin).pathname.replace("/api/v1/audio/", "");
     if (path === "usage") return typeof this.usage === "function" ? this.usage() : this.usage.clone();
-    if (path === "operations") return (this.pages.get(new URL(url).searchParams.get("after") ?? "") ?? notFound)();
+    if (path === "operations") return (this.pages.get(new URL(url, window.location.origin).searchParams.get("after") ?? "") ?? notFound)();
     const [, id, action] = path.split("/");
     if (action === "result") return (this.results.get(id) ?? notFound)();
     if (action === "reconcile") return (this.reconcile.get(id) ?? notFound)();

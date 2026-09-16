@@ -36,12 +36,19 @@ function readStoredCsrf(): string | null {
   return window.localStorage.getItem(CSRF_STORAGE_KEY);
 }
 
+// The cookie is authoritative wherever the browser lets us read it, which is the same origin the
+// app is served from. Storage is only for a build that calls another origin and therefore cannot
+// read it; when the cookie is readable we keep no copy, and drop any an earlier build left behind,
+// so a script running in the page has nothing to lift.
 function rememberCsrf(body: unknown): void {
   if (typeof window === "undefined" || typeof body !== "object" || body === null) return;
   const csrf = (body as { csrf?: unknown }).csrf;
-  if (typeof csrf === "string" && csrf.length > 0) {
-    window.localStorage.setItem(CSRF_STORAGE_KEY, csrf);
+  if (typeof csrf !== "string" || csrf.length === 0) return;
+  if (readCookie(CSRF_COOKIE) !== null) {
+    window.localStorage.removeItem(CSRF_STORAGE_KEY);
+    return;
   }
+  window.localStorage.setItem(CSRF_STORAGE_KEY, csrf);
 }
 
 function forgetCsrf(): void {
