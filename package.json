@@ -2,7 +2,7 @@
   "name": "fluctara-app",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@11.2.2",
+  "packageManager": "pnpm@12.4.2",
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
@@ -33,27 +33,27 @@
   "dependencies": {
     "geist": "1.7.2",
     "next": "16.3.5",
-    "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.0",
-    "@tailwindcss/postcss": "^4",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.1",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^4.1.11",
-    "esbuild": "0.28.1",
-    "eslint": "^9",
+    "@playwright/test": "^1.63.0",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.7",
+    "@types/node": "^24.13.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.0.1",
+    "esbuild": "0.28.2",
+    "eslint": "^9.39.5",
     "eslint-config-next": "16.3.5",
-    "jsdom": "^29.1.1",
-    "tailwindcss": "^4",
+    "jsdom": "^30.1.0",
+    "tailwindcss": "^4.3.3",
     "typedoc": "0.28.20",
-    "typescript": "^5",
-    "vitest": "^4.1.11",
-    "yaml": "2.9.0"
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.1",
+    "yaml": "2.9.1"
   }
 }
