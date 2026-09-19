@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-const backendRoot = resolve(process.cwd(), "../FLUCTARA");
+const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 const testSecret = "bio02-local-browser-only-credential-32bytes";
 let backend: ChildProcess | null = null;
 let fixtureDir = "";
@@ -37,6 +37,7 @@ async function freePort(): Promise<number> {
 }
 
 test.beforeAll(async () => {
+  test.setTimeout(60_000);
   fixtureDir = mkdtempSync(join(tmpdir(), "fluctara-bio02-e2e-"));
   const port = await freePort();
   backendOrigin = `http://127.0.0.1:${port}`;
@@ -54,7 +55,7 @@ test.beforeAll(async () => {
     stdio: "ignore",
   });
   const token = accessToken("bio02-browser");
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
     if (backend.exitCode !== null) throw new Error("real backend exited before replay test");
     try {
       const response = await fetch(`${backendOrigin}/api/v1/biometrics/observation/replay`, {

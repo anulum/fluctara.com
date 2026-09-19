@@ -306,7 +306,7 @@ export default function LoginPage() {
                   />
                   {mode === "login" && (
                     <div className="flex justify-end">
-                      <Link href="/reset-password" className="text-sm text-accent hover:underline">
+                      <Link href="/reset-password" prefetch={false} className="text-sm text-accent hover:underline">
                         Forgot password?
                       </Link>
                     </div>

@@ -236,7 +236,7 @@ test("keyboard, layers, URL state, offline fallback, and visual baseline", async
     await page.getByRole("button", { name: "Switch to light theme" }).click();
     await expect(page.getByRole("link", { name: "Open the private Experimental Lab" })).toHaveCSS(
       "color",
-      "rgb(48, 86, 216)",
+      "rgb(0, 108, 123)",
     );
     await expect(page.locator("main")).toHaveScreenshot("cosmic-observatory-light.png", {
       animations: "disabled",

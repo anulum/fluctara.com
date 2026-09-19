@@ -9,6 +9,9 @@ name: CI product validation
 
 on:
   workflow_call:
+    secrets:
+      FLUCTARA_BACKEND_DEPLOY_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -46,5 +49,35 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Browser and visual regression
+      - name: Checkout pinned backend replay source
+        if: github.event_name == 'push'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: anulum/fluctara
+          ref: 1962ed63adac50deb0dab183c07d4bbe7a1b2ef7
+          path: backend
+          ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Setup backend Python
+        if: github.event_name == 'push'
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+
+      - name: Install backend replay runtime
+        if: github.event_name == 'push'
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-ci-py3.12.txt
+          backend/.venv/bin/python -m pip install -e backend --no-deps
+
+      - name: Browser and visual regression on pull requests
+        if: github.event_name == 'pull_request'
+        run: pnpm test:e2e --grep-invert 'real EDF replay remains explicitly synthetic'
+
+      - name: Browser and visual regression with real backend
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
         run: pnpm test:e2e

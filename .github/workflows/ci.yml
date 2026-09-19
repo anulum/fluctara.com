@@ -31,6 +31,8 @@ jobs:
 
   product-validation:
     uses: ./.github/workflows/ci-product-validation.yml
+    secrets:
+      FLUCTARA_BACKEND_DEPLOY_KEY: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
 
   required-gate:
     name: build
