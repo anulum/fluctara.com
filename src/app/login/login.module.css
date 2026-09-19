@@ -4,35 +4,11 @@
    © Code 2020–2026 Miroslav Šotek. All rights reserved.
    ORCID: 0009-0009-3560-0851
    Contact: www.anulum.li | protoscience@anulum.li
-   Fluctara — Public login brand palette. */
+   Fluctara — Public login brand treatment. */
 
 .page {
   background: var(--background);
   color: var(--foreground);
-}
-
-:global(html:not([data-high-contrast="true"])) .page {
-  --background: #05090b;
-  --surface: #0c171c;
-  --surface-2: #091115;
-  --border: #29474d;
-  --foreground: #eef7f5;
-  --muted: #91a5a8;
-  --accent: #54dcee;
-  --accent-2: #78aeb6;
-  --accent-foreground: #041013;
-}
-
-:global(html[data-theme="light"]:not([data-high-contrast="true"])) .page {
-  --background: #eef2ef;
-  --surface: #f8faf8;
-  --surface-2: #e1e8e4;
-  --border: #9caeab;
-  --foreground: #0b1a1d;
-  --muted: #435c60;
-  --accent: #006c7b;
-  --accent-2: #567d83;
-  --accent-foreground: #ffffff;
 }
 
 .wordmark {

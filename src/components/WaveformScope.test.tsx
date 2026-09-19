@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the oscilloscope
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WaveformScope } from "./WaveformScope";
 
@@ -27,6 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute("data-reduce-motion");
+  document.documentElement.removeAttribute("data-theme");
 });
 
 describe("WaveformScope", () => {
@@ -63,6 +64,33 @@ describe("WaveformScope", () => {
     expect(ctx2d.moveTo).toHaveBeenCalledWith(0, 48);
     expect(ctx2d.lineTo).toHaveBeenCalledWith(600, 48);
     document.documentElement.removeAttribute("data-reduce-motion");
+  });
+
+  it("uses the current brand accent when the colour theme changes", async () => {
+    document.documentElement.dataset.reduceMotion = "true";
+    vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({
+      getPropertyValue: () =>
+        document.documentElement.dataset.theme === "light" ? "#006c7b" : "#54dcee",
+    }) as unknown as CSSStyleDeclaration);
+    const ctx2d = {
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      lineWidth: 0,
+      strokeStyle: "",
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      ctx2d as unknown as CanvasRenderingContext2D,
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const analyser = { fftSize: 8 } as AnalyserNode;
+    render(<WaveformScope analyser={analyser} active />);
+    expect(ctx2d.strokeStyle).toBe("#54dcee");
+
+    document.documentElement.dataset.theme = "light";
+    await waitFor(() => expect(ctx2d.strokeStyle).toBe("#006c7b"));
   });
 
   it("draws the waveform and cancels the frame on cleanup", () => {

@@ -31,11 +31,14 @@ export function WaveformScope({
     const reduceMotion = () =>
       media.matches || document.documentElement.dataset.reduceMotion === "true";
 
+    const strokeColour = () =>
+      getComputedStyle(canvas).getPropertyValue("--accent").trim() || "#54dcee";
+
     const drawStatic = () => {
       cancelAnimationFrame(frame);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#5b8cff";
+      ctx.strokeStyle = strokeColour();
       ctx.beginPath();
       ctx.moveTo(0, canvas.height / 2);
       ctx.lineTo(canvas.width, canvas.height / 2);
@@ -52,7 +55,7 @@ export function WaveformScope({
       const { width, height } = canvas;
       ctx.clearRect(0, 0, width, height);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#5b8cff";
+      ctx.strokeStyle = strokeColour();
       ctx.beginPath();
       const step = width / buffer.length;
       for (let i = 0; i < buffer.length; i += 1) {
@@ -72,7 +75,7 @@ export function WaveformScope({
     const observer = new MutationObserver(redraw);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-reduce-motion"],
+      attributeFilter: ["data-reduce-motion", "data-theme", "data-high-contrast"],
     });
     media.addEventListener("change", redraw);
     redraw();

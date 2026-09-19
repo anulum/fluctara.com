@@ -8,15 +8,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0e1a;
-  --surface: #121829;
-  --surface-2: #1a2138;
-  --border: #232c45;
-  --foreground: #e6ebf5;
-  --muted: #8a94ad;
-  --accent: #5b8cff;
-  --accent-2: #9d7bff;
-  --accent-foreground: #07101f;
+  --background: #05090b;
+  --surface: #0c171c;
+  --surface-2: #091115;
+  --border: #29474d;
+  --foreground: #eef7f5;
+  --muted: #91a5a8;
+  --accent: #54dcee;
+  --accent-2: #78aeb6;
+  --accent-foreground: #041013;
   color-scheme: dark;
 }
 
@@ -24,14 +24,14 @@
    localStorage, applied pre-paint by the layout init script). Accents darken
    so white-on-accent buttons and accent text keep AA contrast. */
 [data-theme="light"] {
-  --background: #f6f8fc;
-  --surface: #ffffff;
-  --surface-2: #e9eef7;
-  --border: #d3dbea;
-  --foreground: #131a2c;
-  --muted: #5a647d;
-  --accent: #3056d8;
-  --accent-2: #6f3ee0;
+  --background: #eef2ef;
+  --surface: #f8faf8;
+  --surface-2: #e1e8e4;
+  --border: #9caeab;
+  --foreground: #0b1a1d;
+  --muted: #435c60;
+  --accent: #006c7b;
+  --accent-2: #567d83;
   --accent-foreground: #ffffff;
   color-scheme: light;
 }
@@ -97,8 +97,8 @@ input[type="range"] {
   --border: #d7d7d7;
   --foreground: #ffffff;
   --muted: #e5e5e5;
-  --accent: #78a2ff;
-  --accent-2: #c4a7ff;
+  --accent: #78eaff;
+  --accent-2: #b0dbe0;
   --accent-foreground: #000000;
 }
 
@@ -109,8 +109,8 @@ input[type="range"] {
   --border: #202020;
   --foreground: #000000;
   --muted: #303030;
-  --accent: #173fae;
-  --accent-2: #5721b8;
+  --accent: #006c7b;
+  --accent-2: #315e66;
   --accent-foreground: #ffffff;
 }
 
