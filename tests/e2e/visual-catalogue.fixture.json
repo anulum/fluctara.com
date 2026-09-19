@@ -1,0 +1,247 @@
+{
+  "schema": "fluctara.visual-gallery.v1",
+  "implementation_version": "0.2.0",
+  "figures": [
+    {
+      "id": "lissajous",
+      "title": "Lissajous",
+      "category": "signal",
+      "implementation": "lissajous",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "Left channel on X, right on Y. For a binaural pair the figure rotates at exactly the beat frequency, so it draws the thing being bought rather than illustrating it."
+    },
+    {
+      "id": "oscilloscope",
+      "title": "Oscilloscope",
+      "category": "signal",
+      "implementation": "oscilloscope",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "Both channels as separate traces against time."
+    },
+    {
+      "id": "spectrum",
+      "title": "Spectrum",
+      "category": "signal",
+      "implementation": "spectrum",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "Magnitude against frequency, taken from the audio itself."
+    },
+    {
+      "id": "chladni",
+      "title": "Chladni",
+      "category": "artistic",
+      "implementation": "chladni",
+      "render_path": "server",
+      "sale_state": "consent_gated",
+      "export_allowed": false,
+      "note": "The plate's nodal lines for a mode pair. Advancing the phase exchanges the two orientations. That was recorded here as moving the lines without changing overall brightness, and measuring the whole exchange rather than one frame showed otherwise: the two modes have nodal sets of different length, so the lit area breathes by half a turn, and no mode pair from 1 to 6 does better than 1.76. It plays in the browser behind the consent gate; it is not put in a file."
+    },
+    {
+      "id": "faraday",
+      "title": "Faraday",
+      "category": "artistic",
+      "implementation": "faraday",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "A driven fluid surface, as a Bessel profile with angular order three."
+    },
+    {
+      "id": "membrane",
+      "title": "Membrane",
+      "category": "artistic",
+      "implementation": "membrane",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "The drumhead eigenmode J_m(k r) cos(m theta), k the n-th zero of J_m, bounded to its disc."
+    },
+    {
+      "id": "concentric",
+      "title": "Concentric",
+      "category": "artistic",
+      "implementation": "membrane",
+      "render_path": "server",
+      "sale_state": "consent_gated",
+      "export_allowed": false,
+      "note": "The same membrane at angular order zero, where it answers with rings rather than sectors. Its lit area swings between four and six times over one exchange, the widest of any figure here, because the pair mixes two radial modes rather than one mode with itself. That was carried as a question about appearance until the swing was screened as what it is — the whole frame changing brightness — and it is the reason this plays in the browser and is not sold."
+    },
+    {
+      "id": "spiral-right",
+      "title": "Spiral R",
+      "category": "artistic",
+      "implementation": "spiral",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "A wound phase field, right-handed."
+    },
+    {
+      "id": "spiral-left",
+      "title": "Spiral L",
+      "category": "artistic",
+      "implementation": "spiral",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "The same field with the handedness flipped. It costs nothing beyond spiral-right."
+    },
+    {
+      "id": "double-spiral",
+      "title": "Double spiral",
+      "category": "artistic",
+      "implementation": "double-spiral",
+      "render_path": "server",
+      "sale_state": "deliverable",
+      "export_allowed": true,
+      "note": "Two spirals of different angular order turning against each other. Equal orders would collapse the sum into a product, which reads as pulsing sectors rather than two arms."
+    },
+    {
+      "id": "tunnel",
+      "title": "Tunnel",
+      "category": "artistic",
+      "implementation": "tunnel",
+      "render_path": "server",
+      "sale_state": "consent_gated",
+      "export_allowed": false,
+      "note": "A logarithmic radial phase, so the rings compress toward the centre the way perspective does. That compression is the figure and also what stops it being sold: it crowds the rings without limit, measuring 44 light-dark pairs against the 8 a drifting pattern is allowed. Unwinding it thins them and starts the lit area swinging instead, up to six times, because the phase stops being spread evenly. Both axes were searched; nothing clears both."
+    },
+    {
+      "id": "entrainment",
+      "title": "Entrainment",
+      "category": "stimulus",
+      "implementation": "entrainment",
+      "render_path": "browser",
+      "sale_state": "contract_conflict",
+      "export_allowed": false,
+      "note": "Not a figure: a full field of colour flashed at a rate. VisualBound declares full_field_flicker False, so a delivered package may not contain it however well it renders. Settled on 2026-08-30 by keeping it that way. A tick box is a moment of consent and the live player has one — a person is there, has read the warning, and can stop. A file has no such moment: it is replayed, forwarded, and autoplayed to people who were never asked, and EN 301 549 clause 10.2.3.1 binds the threshold to the document rather than to the circumstances it is opened in. So this plays on the site and is not sold, and the envelope stays closed at the type level rather than behind a flag someone could set."
+    }
+  ],
+  "schemes": [
+    {
+      "id": "brand",
+      "title": "Cyan",
+      "rgb": null,
+      "selectable": true
+    },
+    {
+      "id": "red",
+      "title": "Red",
+      "rgb": [
+        180,
+        40,
+        40
+      ],
+      "selectable": true
+    },
+    {
+      "id": "warm",
+      "title": "Amber",
+      "rgb": [
+        255,
+        140,
+        50
+      ],
+      "selectable": true
+    },
+    {
+      "id": "green",
+      "title": "Green",
+      "rgb": [
+        60,
+        200,
+        100
+      ],
+      "selectable": true
+    },
+    {
+      "id": "purple",
+      "title": "Purple",
+      "rgb": [
+        150,
+        80,
+        200
+      ],
+      "selectable": true
+    },
+    {
+      "id": "white",
+      "title": "White",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "selectable": true
+    },
+    {
+      "id": "spectrum",
+      "title": "Spectrum",
+      "rgb": null,
+      "selectable": true
+    },
+    {
+      "id": "cool",
+      "title": "Cool",
+      "rgb": [
+        100,
+        180,
+        255
+      ],
+      "selectable": false
+    }
+  ],
+  "modulations": [
+    {
+      "id": "sine_pulse",
+      "title": "Sine Pulse",
+      "published": true,
+      "note": "A raised sine over the cycle. The default, and what most profiles use."
+    },
+    {
+      "id": "square_flash",
+      "title": "Square Flash",
+      "published": true,
+      "note": "On for the duty fraction, off for the rest."
+    },
+    {
+      "id": "gamma_flicker",
+      "title": "Gamma Flicker",
+      "published": true,
+      "note": "Holds, then fades over a tenth of the cycle. Not a square wave: a hard edge would be a harsher stimulus than the profile was written to be."
+    },
+    {
+      "id": "color_cycle",
+      "title": "Colour Cycle",
+      "published": true,
+      "note": "Published as a curve, but the browser expresses it on the colour axis instead, as the spectrum scheme. The two sides disagree about which axis it belongs to and that is recorded here rather than papered over."
+    },
+    {
+      "id": "bilateral",
+      "title": "Bilateral",
+      "published": true,
+      "note": "Alternates sides rather than driving the whole field together."
+    },
+    {
+      "id": "gradient_wave",
+      "title": "Gradient Wave",
+      "published": false,
+      "note": "A phase-shifted raised cosine the browser implements and no profile selects. It is unreachable rather than removed, because the legacy curves are kept exactly."
+    }
+  ],
+  "proposed_figures": [
+    {"id": "spectrogram", "title": "Spectrogram", "category": "signal", "unavailable_reason": "No verified time-frequency renderer is connected to this gallery."},
+    {"id": "stereo-phase", "title": "Stereo phase", "category": "signal", "unavailable_reason": "Lissajous exists, but a measured stereo-phase view is not verified."},
+    {"id": "mandala", "title": "Mandala", "category": "artistic", "unavailable_reason": "No verified mandala renderer is connected to this gallery."},
+    {"id": "fractal", "title": "Fractal", "category": "artistic", "unavailable_reason": "No verified fractal renderer is connected to this gallery."},
+    {"id": "particles", "title": "Particles", "category": "artistic", "unavailable_reason": "No verified particle renderer is connected to this gallery."}
+  ],
+  "qualified_output_available": false,
+  "qualified_output_reason": "No display-specific calibration, screening and measured output receipt is attached to this read-only gallery."
+}

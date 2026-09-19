@@ -1494,6 +1494,20 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/visual/catalogue",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/visual/previews/{}.svg",
+      "sources": [
+        "src/components/visuals/VisualGallery.tsx"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/workspace-references/resolve",
       "sources": [

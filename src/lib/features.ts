@@ -68,6 +68,7 @@ export const FEATURES: Feature[] = [
   { key: "history", label: "Session history", category: "Insight", status: "preview", href: "/sessions-history", description: "Your past sessions with an EVS replay of any captured telemetry." },
   { key: "scpn", membershipFeature: "scpn_live_bridge", label: "SCPN physics core", category: "Insight", status: "lab", href: "/scpn", description: "Drive the live UPDE engine — sixteen coupled layers, the coherence order parameter and SEC." },
   { key: "cosmic", navGroup: "create", label: "COSMIC observatory", category: "Insight", status: "preview", href: "/cosmos", navKey: "cosmos", description: "An accessible ecliptic sky wheel with shareable time/location context, typed evidence layers, source custody, uncertainty, offline fallback and explicit unavailable-provider states." },
+  { key: "visuals", label: "Visual gallery", category: "Insight", status: "preview", href: "/visuals", description: "Search motionless samples of real signal and artistic renderers, with explicit export and visual-dose limits." },
 
   // ── Devices — biosignal sources ───────────────────────────────────────
   { key: "devices", navGroup: "practice", membershipFeature: "device_integration", label: "Devices", category: "Devices", status: "lab", href: "/devices", navKey: "devices", description: "Connect EEG / HR devices or a synthetic source." },

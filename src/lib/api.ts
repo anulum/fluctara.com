@@ -8,6 +8,7 @@
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
 import { parseCapabilityProjection } from "./capability-policy";
+import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
 import { API_BASE } from "./config";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
@@ -2290,6 +2291,10 @@ export const api = {
       {},
       true,
     ),
+
+  /** Read-only visual vocabulary; no playback or export operation is implied. */
+  visualCatalogue: async (): Promise<VisualCatalogue> =>
+    parseVisualCatalogue(await request<unknown>("/api/v1/visual/catalogue", {}, true)),
 
   qualification: (qualificationId: string) =>
     request<QualificationClaim>(

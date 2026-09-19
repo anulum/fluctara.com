@@ -64,6 +64,34 @@ describe("readCookie", () => {
   });
 });
 
+describe("api.visualCatalogue", () => {
+  const catalogue = {
+    schema: "fluctara.visual-gallery.v1",
+    implementation_version: "0.2.0",
+    figures: [{ id: "chladni", title: "Chladni", category: "artistic", implementation: "chladni", render_path: "server", sale_state: "consent_gated", export_allowed: false, note: "Live only." }],
+    schemes: [],
+    modulations: [],
+    proposed_figures: [],
+    qualified_output_available: false,
+    qualified_output_reason: "No measured display qualification.",
+  };
+
+  it("uses the read-only public route and preserves the sale gate", async () => {
+    const fetch = mockFetch({ status: 200, json: async () => catalogue });
+    const result = await api.visualCatalogue();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/visual/catalogue"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+    expect(result.figures[0].export_allowed).toBe(false);
+  });
+
+  it("refuses a forged export entitlement", async () => {
+    mockFetch({ status: 200, json: async () => ({ ...catalogue, figures: [{ ...catalogue.figures[0], export_allowed: true }] }) });
+    await expect(api.visualCatalogue()).rejects.toThrow(/sale state/);
+  });
+});
+
 describe("api consumer output compatibility", () => {
   const observation = {
     observation_id: "obs.1",
