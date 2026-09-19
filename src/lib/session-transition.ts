@@ -99,6 +99,7 @@ export function subscribeSessionChanges(listener: (local: boolean) => void): () 
 const SESSION_PATHS = new Set([
   "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/mfa/verify",
   "/api/v1/auth/passkeys/authentication/verify", "/api/v1/auth/password-reset/confirm",
+  "/api/v1/auth/email/change/confirm",
   "/api/v1/auth/logout", "/api/v1/auth/logout-all", "/api/v1/auth/refresh",
 ]);
 

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { api, type MFAEnroll } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
@@ -236,6 +237,17 @@ export default function SecurityPage() {
         </section>
 
         <PasskeyControls />
+
+        <section className="mt-4 rounded-xl border border-border bg-surface p-5">
+          <h3 className="text-sm font-semibold">Account email</h3>
+          <p className="mt-2 text-sm text-muted">
+            Change your address with a new-inbox confirmation. Existing sessions end, and direct
+            product grants or operator access pause until independently approved.
+          </p>
+          <Link href="/account/email-change" className="mt-4 inline-block text-sm font-medium text-accent">
+            Change email
+          </Link>
+        </section>
 
         <section className="mt-4 rounded-xl border border-border bg-surface p-5">
           <h3 className="text-sm font-semibold">Account sessions</h3>

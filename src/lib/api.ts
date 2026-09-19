@@ -2187,6 +2187,22 @@ export const api = {
       body: JSON.stringify({ email }),
     }),
 
+  /** Request a new-address proof with a fresh password and full signed-in session. */
+  requestEmailChange: (newEmail: string, password: string) =>
+    request<{ status: "confirmation_if_available" }>(
+      "/api/v1/auth/email/change/request",
+      { method: "POST", body: JSON.stringify({ new_email: newEmail, password }) },
+      true,
+    ),
+
+  /** Confirm the new inbox; the server revokes all old sessions and suspends direct authorities. */
+  confirmEmailChange: (newEmail: string, token: string) =>
+    request<{ email_changed: true; grant_suspended: true; operator_suspended: true }>(
+      "/api/v1/auth/email/change/confirm",
+      { method: "POST", body: JSON.stringify({ new_email: newEmail, token }) },
+      true,
+    ),
+
   requestPasswordReset: (email: string) =>
     request<PasswordResetRequestResponse>("/api/v1/auth/password-reset/request", {
       method: "POST",

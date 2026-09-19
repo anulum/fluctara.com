@@ -263,6 +263,33 @@ describe("api.login / register", () => {
     );
   });
 
+  it("requests and confirms a verified email change through authenticated endpoints", async () => {
+    const requestChange = mockFetch({
+      status: 202,
+      json: async () => ({ status: "confirmation_if_available" }),
+    });
+    expect((await api.requestEmailChange("new@b.c", "password")).status)
+      .toBe("confirmation_if_available");
+    expect(requestChange).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/email/change/request"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+    expect(JSON.parse((requestChange.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      new_email: "new@b.c",
+      password: "password",
+    });
+
+    const confirmChange = mockFetch({
+      status: 200,
+      json: async () => ({ email_changed: true, grant_suspended: true, operator_suspended: true }),
+    });
+    expect((await api.confirmEmailChange("new@b.c", "proof-token")).email_changed).toBe(true);
+    expect(confirmChange).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/auth/email/change/confirm"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
+
   it("requests and confirms password reset through the account recovery endpoints", async () => {
     const requestReset = mockFetch({ status: 202, json: async () => ({ status: "reset_if_needed" }) });
     const requested = await api.requestPasswordReset("r@b.c");
