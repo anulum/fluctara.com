@@ -144,7 +144,7 @@ describe("NatalView", () => {
     expect(items[0]).toHaveTextContent("applying, about 1 h to exact");
     expect(items[2]).toHaveTextContent("separating");
     expect(screen.getByText("novile")).toHaveClass("text-muted");
-    expect(screen.getByText("JPL ephemeris de421.bsp · arcsecond positions")).toBeInTheDocument();
+    expect(screen.getByText("JPL ephemeris de421.bsp · Chiron and lunar node use the approximate model")).toBeInTheDocument();
   });
 
   it("keeps the newest transit answer and notes polar houses", async () => {

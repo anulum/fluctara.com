@@ -22,6 +22,7 @@ import {
   FixedStarList,
   HouseSystemNote,
   MoonCard,
+  PositionRecordNote,
 } from "./SkyDetails";
 import { LearnLinks } from "./LearnLinks";
 import { localInputValue, zonedMoment } from "./sky-chart";
@@ -380,6 +381,7 @@ export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
             <div className="mt-2">
               <BodyTable bodies={snapshot.bodies} selected={selected} onSelect={setSelected} />
             </div>
+            {selectedBody?.record && <PositionRecordNote record={selectedBody.record} />}
             <p className="mt-3 text-xs text-muted">{snapshot.disclaimer}</p>
           </section>
         </div>

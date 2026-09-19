@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkyQuery } from "@/lib/cosmic-sky-api";
+import type { CosmicRecord } from "@/lib/api";
 import { SNAPSHOT, deferred } from "./sky-fixtures";
 
 const skyApi = vi.hoisted(() => ({ sky: vi.fn() }));
@@ -44,6 +45,67 @@ afterEach(() => {
 });
 
 describe("SkyView", () => {
+  it("shows the selected body's actual coordinate scope and unknown uncertainty", async () => {
+    const record: CosmicRecord = {
+      schema_id: "fluctara.cosmic-record.v1",
+      record_id: "ephemeris:sun:test",
+      subject_id: "sun",
+      layer: "computed_ephemeris",
+      source_id: "fluctara.ephemeris.approximate.v1",
+      time: {
+        epoch: SNAPSHOT.moment,
+        time_scale: "utc",
+        observed_at: SNAPSHOT.moment,
+        valid_from: null,
+        valid_until: null,
+      },
+      coordinates: [{
+        frame: "geocentric_apparent_ecliptic_of_date",
+        kind: "ecliptic_longitude",
+        epoch: SNAPSHOT.moment,
+        right_ascension_hours: null,
+        declination_degrees: null,
+        longitude_degrees: 0.88,
+        latitude_degrees: null,
+        observer: null,
+        uncertainty_status: "unknown",
+        uncertainty_arcsec: null,
+      }],
+      transformations: [{
+        algorithm: "JPL elements to geocentric apparent longitude of date",
+        version: "fluctara-approximate-v1",
+        input_frame: "heliocentric_mean_ecliptic_j2000",
+        output_frame: "geocentric_apparent_ecliptic_of_date",
+        parameters: { observer: "earth_geocentre" },
+      }],
+      astronomical_data: { observer: "earth_geocentre" },
+      interpretive_data: null,
+      freshness: {
+        generated_at: SNAPSHOT.moment,
+        valid_until: null,
+        cache_status: "immutable_snapshot",
+        availability: "available",
+        offline_available: false,
+        availability_reason: null,
+        fallback_used: false,
+        fallback_reason: null,
+      },
+      provenance_note: "Computed source-bound longitude; latitude and calibrated uncertainty absent.",
+    };
+    skyApi.sky.mockResolvedValue({
+      ...SNAPSHOT,
+      bodies: SNAPSHOT.bodies.map((body) => body.body === "sun" ? { ...body, record } : body),
+    });
+    const user = await renderInUtc();
+    const table = await screen.findByRole("table", { name: "Positions of the chart bodies" });
+    await user.click(within(table).getByRole("button", { name: /Sun/ }));
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("from Earth's centre");
+    expect(note).toHaveTextContent("Latitude is not supplied");
+    expect(note).toHaveTextContent("Per-body numerical uncertainty is not quantified");
+    expect(note).toHaveTextContent("JPL elements to geocentric apparent longitude of date");
+  });
+
   it("loads the sky for now and renders every panel", async () => {
     await renderInUtc();
     expect(lastQuery()).toEqual({ at: "2026-03-21T12:00:00+00:00", includeMinor: true });

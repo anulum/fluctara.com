@@ -1790,7 +1790,7 @@ export interface CosmicSource {
 /** Frame-qualified angular value returned by a COSMIC provenance record. */
 export interface CosmicCoordinate {
   frame: string;
-  kind: "equatorial" | "longitude_latitude";
+  kind: "equatorial" | "longitude_latitude" | "ecliptic_longitude";
   epoch: string;
   right_ascension_hours: number | null;
   declination_degrees: number | null;

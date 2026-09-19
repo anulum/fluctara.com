@@ -75,7 +75,7 @@ describe("HouseSystemNote", () => {
 describe("EphemerisBadge", () => {
   it("names the approximate model", () => {
     render(<EphemerisBadge ephemeris={SNAPSHOT.ephemeris} />);
-    expect(screen.getByText(/Approximate ephemeris · within 0.4°/)).toBeInTheDocument();
+    expect(screen.getByText(/Approximate ephemeris · precision varies by body and date/)).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe("EphemerisBadge", () => {
         ephemeris={{ source: "jpl_spk", kernel: "de421.bsp", extrapolated_bodies: ["chiron", "vesta"] }}
       />,
     );
-    expect(screen.getByText("JPL ephemeris de421.bsp · arcsecond positions")).toBeInTheDocument();
+    expect(screen.getByText("JPL ephemeris de421.bsp · Chiron and lunar node use the approximate model")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Chiron, Vesta");
   });
 });

@@ -15,6 +15,7 @@ import type {
   SkyAspect,
   SkyBody,
 } from "@/lib/cosmic-sky-api";
+import type { CosmicRecord } from "@/lib/api";
 import { ASPECT_NATURE, BODY_INFO, formatSpeed, formatZodiacal, humanize, moonLitPath } from "./sky-chart";
 
 /** Lunar disc with the lit fraction drawn from the snapshot's phase. */
@@ -81,8 +82,8 @@ export function HouseSystemNote({ place }: { place: ChartPlace | null }) {
 export function EphemerisBadge({ ephemeris }: { ephemeris: EphemerisRecord }) {
   const label =
     ephemeris.source === "jpl_spk"
-      ? `JPL ephemeris ${ephemeris.kernel} · arcsecond positions`
-      : "Approximate ephemeris · within 0.4° (JPL elements, Meeus lunar series)";
+      ? `JPL ephemeris ${ephemeris.kernel} · Chiron and lunar node use the approximate model`
+      : "Approximate ephemeris · precision varies by body and date";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1">{label}</span>
@@ -98,6 +99,26 @@ export function EphemerisBadge({ ephemeris }: { ephemeris: EphemerisRecord }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** Explain what the selected computed position does and does not measure. */
+export function PositionRecordNote({ record }: { record: CosmicRecord }) {
+  const coordinate = record.coordinates[0];
+  if (
+    !coordinate ||
+    coordinate.kind !== "ecliptic_longitude" ||
+    coordinate.frame !== "geocentric_apparent_ecliptic_of_date"
+  ) return null;
+  const uncertainty = coordinate.uncertainty_status === "known" && coordinate.uncertainty_arcsec !== null
+    ? `${coordinate.uncertainty_arcsec} arcseconds`
+    : "not quantified";
+  return (
+    <p role="note" className="mt-3 text-xs text-muted">
+      Position at {record.time.observed_at} from Earth&apos;s centre. Latitude is not supplied.
+      {" "}Per-body numerical uncertainty is {uncertainty}.
+      {" "}Calculated by {record.transformations[0]?.algorithm ?? "the declared ephemeris"}.
+    </p>
   );
 }
 

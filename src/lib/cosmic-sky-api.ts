@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed client for the COSMIC sky, natal, transit and lunation routes.
 import { authenticatedJson } from "./api";
+import type { CosmicRecord } from "./api";
 
 /** House division offered by the chart routes. */
 export type HouseSystem = "whole_sign" | "equal" | "placidus";
@@ -60,6 +61,8 @@ export interface SkyBody {
   house: number | null;
   /** Domicile, exaltation, detriment, fall or peregrine; `null` for the node and Chiron. */
   dignity: string | null;
+  /** Source-bound position receipt; absent only while reading an older deployed API. */
+  record?: CosmicRecord;
 }
 
 /** An aspect within orb; applying means the orb is shrinking. */
@@ -238,6 +241,10 @@ export interface TransitsResult {
   natal_ephemeris: EphemerisRecord;
   /** Source of the transit positions. */
   transit_ephemeris: EphemerisRecord;
+  /** Per-body natal position receipts; absent only on an older deployed API. */
+  natal_records?: CosmicRecord[];
+  /** Per-body transit position receipts; absent only on an older deployed API. */
+  transit_records?: CosmicRecord[];
   /** Experimental notice: positions are astronomy, the astrological layer is cultural tradition. */
   disclaimer: string;
 }
