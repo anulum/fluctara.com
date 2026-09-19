@@ -50,6 +50,6 @@ jobs:
           node --input-type=module -e '
             const needs = JSON.parse(process.env.NEEDS);
             const failed = Object.entries(needs).filter(([, value]) => value["result"] != "success");
-            for (const [name, value] of failed) console.error(`${name}: ${value["result"]}`);
+            for (const [name, value] of failed) console.error(name + ": " + value["result"]);
             process.exit(failed.length === 0 && Object.keys(needs).length === 5 ? 0 : 1);
           '
