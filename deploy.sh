@@ -6,7 +6,24 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Verified atomic frontend release deployment to app.fluctara.com.
+# Requires FLUCTARA_RELEASE_SHA: full local green-CI commit ID.
 set -euo pipefail
+
+cd "$(dirname "$0")"
+release_sha="${FLUCTARA_RELEASE_SHA:-}"
+if [[ ! "${release_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ABORT: FLUCTARA_RELEASE_SHA must be a full lowercase 40-character commit SHA." >&2
+    exit 1
+fi
+if [[ "$(git symbolic-ref --quiet --short HEAD)" != main ]] \
+    || [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+    echo "ABORT: deployment checkout must be clean and on main." >&2
+    exit 1
+fi
+if [[ "$(git rev-parse HEAD)" != "${release_sha}" ]]; then
+    echo "ABORT: checkout HEAD differs from FLUCTARA_RELEASE_SHA." >&2
+    exit 1
+fi
 
 # Empty means the app calls the API on its own origin, which is how production serves it.
 API_BASE="${NEXT_PUBLIC_API_BASE-}"
@@ -18,7 +35,6 @@ ASSET_RETENTION_DAYS="${FLUCTARA_FRONTEND_ASSET_RETENTION_DAYS:-30}"
 RELEASE_RETENTION_COUNT="${FLUCTARA_FRONTEND_RELEASE_RETENTION_COUNT:-5}"
 REQUIRED_ROUTES=(verify-email reset-password unsubscribe mail/preferences login membership session)
 
-cd "$(dirname "$0")"
 SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RELEASE_ROOT="${TARGET}-releases"

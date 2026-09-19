@@ -149,8 +149,13 @@ verifies the live routes. This is what prevents the frontend from drifting
 behind the backend (which on 2026-06-29 broke real email verification):
 
 ```bash
-./deploy.sh
+FLUCTARA_RELEASE_SHA=<full-green-CI-frontend-sha> ./deploy.sh
 ```
+
+Use the full 40-character lowercase SHA of the exact frontend commit with a
+green hosted CI run. The script requires a clean `main` checkout at that SHA
+before it builds or contacts the server; it does not verify CI itself. Backend
+and frontend SHAs are separate release inputs.
 
 Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
 `FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_SSH_KEY`.
