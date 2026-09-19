@@ -81,6 +81,20 @@ export interface AuthResponse {
   csrf: string;
   user: User;
 }
+/** Privacy-preserving acceptance of an email-change request. */
+export interface EmailChangeRequestResponse {
+  /** Same result regardless of whether the requested address is available. */
+  status: "confirmation_if_available";
+}
+/** Server confirmation that an address changed and its direct authorities were held. */
+export interface EmailChangeConfirmationResponse {
+  /** The verified account address was replaced. */
+  email_changed: true;
+  /** A lifetime product grant cannot move without separate approval. */
+  grant_suspended: true;
+  /** An operator role cannot move without separate approval. */
+  operator_suspended: true;
+}
 /** One registered passkey, as the account portal lists it. */
 export interface PasskeySummary {
   credential_id: string;
@@ -2189,7 +2203,7 @@ export const api = {
 
   /** Request a new-address proof with a fresh password and full signed-in session. */
   requestEmailChange: (newEmail: string, password: string) =>
-    request<{ status: "confirmation_if_available" }>(
+    request<EmailChangeRequestResponse>(
       "/api/v1/auth/email/change/request",
       { method: "POST", body: JSON.stringify({ new_email: newEmail, password }) },
       true,
@@ -2197,7 +2211,7 @@ export const api = {
 
   /** Confirm the new inbox; the server revokes all old sessions and suspends direct authorities. */
   confirmEmailChange: (newEmail: string, token: string) =>
-    request<{ email_changed: true; grant_suspended: true; operator_suspended: true }>(
+    request<EmailChangeConfirmationResponse>(
       "/api/v1/auth/email/change/confirm",
       { method: "POST", body: JSON.stringify({ new_email: newEmail, token }) },
       true,

@@ -20,6 +20,7 @@ interface EmailChangeClientProps {
 
 type ChangeState = "idle" | "requested" | "confirmed";
 
+/** Render the verified email-change request and confirmation journey. */
 export default function EmailChangeClient({ initialEmail, initialToken }: EmailChangeClientProps) {
   const { user, hydrated } = useAuth();
   const [newEmail, setNewEmail] = useState(initialEmail);

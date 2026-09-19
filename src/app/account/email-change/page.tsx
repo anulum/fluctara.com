@@ -8,6 +8,7 @@
 import { Suspense } from "react";
 import EmailChangeSearchParams from "./EmailChangeSearchParams";
 
+/** Keep the static account route available while query parameters resolve. */
 export default function EmailChangePage() {
   return (
     <Suspense fallback={<main className="mx-auto max-w-xl p-6">Loading account…</main>}>

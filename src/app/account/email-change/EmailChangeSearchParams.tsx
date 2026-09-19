@@ -10,6 +10,7 @@
 import { useSearchParams } from "next/navigation";
 import EmailChangeClient from "./EmailChangeClient";
 
+/** Pass the email-link parameters to the verified change journey. */
 export default function EmailChangeSearchParams() {
   const params = useSearchParams();
   return (

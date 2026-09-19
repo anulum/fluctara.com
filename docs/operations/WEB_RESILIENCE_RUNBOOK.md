@@ -15,6 +15,13 @@ deployment, provider change, DNS change, payment operation, or publication.
 ## Release invariants
 
 - Build with the locked package manager and frozen lockfile.
+- The export targets Next.js 16's supported modern browsers (Chrome/Edge
+  111+, Firefox 111+, Safari 16.4+). Its post-build step removes only Next's
+  `noModule` fallback script and its hashed polyfill bundle, which those
+  browsers never execute. The pruner checks every reference before writing;
+  changed Next output or another consumer fails the build. It runs before
+  service-worker finalization so the precache manifest describes the shipped
+  files. Do not treat this as support for older browsers.
 - Require `pnpm audit --prod --audit-level moderate`, lint, tests, production
   build, `pnpm web:gate`, its negative self-test, and Chromium acceptance.
 - Deploy the complete `out/` directory as one immutable release. Never copy
