@@ -61,7 +61,8 @@ export function runSelfTest() {
 }
 
 function git(root, args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" });
+  // A release push can span many commits; Git's diff may exceed Node's 1 MiB default.
+  return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
 function resolveBase(root, requested) {

@@ -85,7 +85,7 @@ test("the former single-job workflow is rejected", () => {
     mkdirSync(join(root, ".github/workflows"), { recursive: true });
     mkdirSync(join(root, "config"));
     cpSync(join(projectRoot, "config/ci-workflow-inventory.json"), join(root, "config/ci-workflow-inventory.json"));
-    const monolith = execFileSync("git", ["show", "c2806e7:.github/workflows/ci.yml"], { cwd: projectRoot, encoding: "utf8" });
+    const monolith = execFileSync("git", ["show", "c25d0aadcd8258f63fe8264d7340af128da8543d:.github/workflows/ci.yml"], { cwd: projectRoot, encoding: "utf8" });
     writeFileSync(join(root, CI), monolith);
     assert.deepEqual(auditWorkflows(root), ["physical workflows do not match the versioned inventory"]);
     const lines = [];
