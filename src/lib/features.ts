@@ -51,6 +51,7 @@ export const FEATURES: Feature[] = [
   // ── Wellness — tracking and guidance ──────────────────────────────────
   { key: "therapy", navGroup: "practice", label: "Therapy library", category: "Wellness", status: "preview", href: "/therapy", navKey: "therapy", description: "CBT, DBT and ACT exercises, crisis contacts and questionnaires." },
   { key: "tracker", navGroup: "practice", label: "Tracker", category: "Wellness", status: "available", href: "/tracker", navKey: "tracker", description: "Record how you feel and what your body did; today in your own time zone, and how one measure has moved." },
+  { key: "schedule", navGroup: "practice", label: "Audio schedule", category: "Wellness", status: "available", href: "/schedule", navKey: "schedule", description: "Set your own listening times, inspect every planning rule and export calendar reminders." },
   { key: "mood", navGroup: "practice", label: "Mood journal", category: "Wellness", status: "preview", href: "/mood", navKey: "mood", description: "Log mood, energy, anxiety and sleep; weekly summary." },
   { key: "closedloop", navGroup: "practice", membershipFeature: "tab:biofeedback", label: "Biofeedback", category: "Wellness", status: "lab", href: "/closedloop", navKey: "biofeedback", description: "Closed-loop HRV adaptation during a session." },
   { key: "ai_coach", label: "AI coach", category: "Wellness", status: "unavailable", description: "Conversational guidance that adapts your protocol to how you respond.", blockedOn: "language model integration" },

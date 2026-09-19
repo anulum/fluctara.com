@@ -1339,6 +1339,42 @@ export interface ObservationTrend {
   basis: string;
 }
 
+/** Local wall-time preferences for the account's optional weekly audio plan. */
+export interface AudioSchedulePreferences {
+  time_zone: string;
+  wake_time: string;
+  sleep_time: string;
+  quiet_start: string;
+  quiet_end: string;
+  goals: ("focus" | "wind_down")[];
+  meq_score: number | null;
+  reminder_minutes: number;
+  rules: Record<"quiet_hours" | "focus" | "wind_down" | "hrv_caution" | "activity_caution", boolean>;
+}
+
+/** One optional listening slot with the rule basis and calendar reminder instant. */
+export interface AudioScheduleSlot {
+  id: string;
+  goal: "focus" | "wind_down";
+  start: string;
+  end: string;
+  remind_at: string;
+  basis: string;
+  shortened: boolean;
+}
+
+/** Account-scoped weekly plan, including active rule explanations and signal availability. */
+export interface AudioScheduleWeek {
+  week_start: string;
+  time_zone: string;
+  slots: AudioScheduleSlot[];
+  rules: { id: string; enabled: boolean; basis: string; applied: boolean }[];
+  signals: { hrv_declining: boolean | null; high_activity: boolean | null };
+  disclaimer: string;
+  reminder_delivery: string;
+  evaluation_route: string;
+}
+
 /** A consent to import observations from one source. */
 export interface HealthDataConsent {
   id: string;
@@ -2738,6 +2774,30 @@ export const api = {
       "/api/v1/i18n/profiles",
       { method: "POST", body: JSON.stringify({ settings }) },
       true,
+    ),
+
+  /** Every observation type the tracker records, with its unit, bounds and direction. */
+  schedulePreferences: () =>
+    request<{ preferences: AudioSchedulePreferences | null }>(
+      "/api/v1/schedule/preferences", {}, true,
+    ),
+
+  saveSchedulePreferences: (body: AudioSchedulePreferences) =>
+    request<AudioSchedulePreferences>(
+      "/api/v1/schedule/preferences",
+      { method: "PUT", body: JSON.stringify(body) },
+      true,
+    ),
+
+  deleteSchedulePreferences: () =>
+    request<{ deleted: boolean }>(
+      "/api/v1/schedule/preferences", { method: "DELETE" }, true,
+    ),
+
+  scheduleWeek: (weekStart?: string) =>
+    request<AudioScheduleWeek>(
+      `/api/v1/schedule/week${weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : ""}`,
+      {}, true,
     ),
 
   /** Every observation type the tracker records, with its unit, bounds and direction. */

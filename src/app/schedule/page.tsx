@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Personal audio schedule
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AppHeader } from "@/components/AppHeader";
+import { api, type AudioSchedulePreferences, type AudioScheduleWeek } from "@/lib/api";
+import { weeklyCalendar } from "@/lib/audio-schedule";
+import { useAuth } from "@/lib/auth";
+
+const RULE_NAMES: Record<keyof AudioSchedulePreferences["rules"], string> = {
+  quiet_hours: "Respect quiet hours",
+  focus: "Place a focus slot after waking",
+  wind_down: "End a wind-down slot before sleep",
+  hrv_caution: "Shorten slots after a lower personal HRV trend",
+  activity_caution: "Shorten slots after a high step-count day",
+};
+
+function defaultPreferences(): AudioSchedulePreferences {
+  let timeZone = "UTC";
+  try {
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    // UTC remains a valid named IANA zone if the browser cannot resolve one.
+  }
+  return {
+    time_zone: timeZone,
+    wake_time: "07:00",
+    sleep_time: "23:00",
+    quiet_start: "23:00",
+    quiet_end: "07:00",
+    goals: ["focus", "wind_down"],
+    meq_score: null,
+    reminder_minutes: 10,
+    rules: {
+      quiet_hours: true,
+      focus: true,
+      wind_down: true,
+      hrv_caution: false,
+      activity_caution: false,
+    },
+  };
+}
+
+function adjacentMonday(monday: string, weeks: number): string {
+  const day = new Date(`${monday}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + weeks * 7);
+  return day.toISOString().slice(0, 10);
+}
+
+export default function SchedulePage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  const [preferences, setPreferences] = useState<AudioSchedulePreferences>(defaultPreferences);
+  const [saved, setSaved] = useState(false);
+  const [week, setWeek] = useState<AudioScheduleWeek | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    api.schedulePreferences()
+      .then(async ({ preferences: existing }) => {
+        if (!active) return;
+        if (existing) {
+          setPreferences(existing);
+          setSaved(true);
+          setWeek(await api.scheduleWeek());
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not load schedule");
+      });
+    return () => { active = false; };
+  }, [user]);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.saveSchedulePreferences(preferences);
+      setPreferences(updated);
+      setSaved(true);
+      setWeek(await api.scheduleWeek());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save schedule");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function erase() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteSchedulePreferences();
+      setSaved(false);
+      setWeek(null);
+      setPreferences(defaultPreferences());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete schedule");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeWeek(offset: number) {
+    if (!week) return;
+    setError(null);
+    try {
+      setWeek(await api.scheduleWeek(adjacentMonday(week.week_start, offset)));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load week");
+    }
+  }
+
+  function exportCalendar() {
+    if (!week) return;
+    try {
+      const blob = new Blob([weeklyCalendar(week)], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `fluctara-schedule-${week.week_start}.ics`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export calendar");
+    }
+  }
+
+  if (!hydrated || !user) return <div className="flex-1 p-8 text-muted">Loading…</div>;
+
+  const editPreferences = (update: (current: AudioSchedulePreferences) => AudioSchedulePreferences) => {
+    setPreferences(update);
+    setWeek(null);
+  };
+  const setTime = (key: "wake_time" | "sleep_time" | "quiet_start" | "quiet_end", value: string) =>
+    editPreferences((current) => ({ ...current, [key]: value }));
+
+  return (
+    <div className="flex-1">
+      <AppHeader />
+      <main className="mx-auto max-w-3xl px-6 py-8">
+        <h1 className="text-xl font-semibold">Personal audio schedule</h1>
+        <p className="mt-2 text-sm text-muted">
+          An optional listening plan based on times you choose. Nothing plays automatically.
+          No clinical benefit is implied.
+        </p>
+        {error && <p role="alert" className="mt-4 rounded-lg border border-red-500 p-3 text-red-400">{error}</p>}
+
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5" aria-label="Schedule preferences">
+          <h2 className="font-semibold">Your timing preferences</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {([
+              ["wake_time", "Usual wake time"], ["sleep_time", "Usual sleep time"],
+              ["quiet_start", "Quiet hours start"], ["quiet_end", "Quiet hours end"],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="block text-sm">
+                <span className="text-muted">{label}</span>
+                <input aria-label={label} type="time" value={preferences[key].slice(0, 5)}
+                  onChange={(event) => setTime(key, event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
+              </label>
+            ))}
+            <label className="block text-sm">
+              <span className="text-muted">IANA time zone</span>
+              <input aria-label="IANA time zone" value={preferences.time_zone}
+                onChange={(event) => editPreferences((current) => ({ ...current, time_zone: event.target.value }))}
+                className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-muted">MEQ score (optional, 16–86)</span>
+              <input aria-label="MEQ score" type="number" min={16} max={86}
+                value={preferences.meq_score ?? ""}
+                onChange={(event) => editPreferences((current) => ({
+                  ...current, meq_score: event.target.value ? Number(event.target.value) : null,
+                }))}
+                className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-muted">Calendar reminder (minutes before)</span>
+              <input aria-label="Reminder minutes" type="number" min={0} max={60}
+                value={preferences.reminder_minutes}
+                onChange={(event) => editPreferences((current) => ({
+                  ...current, reminder_minutes: Number(event.target.value),
+                }))}
+                className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
+            </label>
+          </div>
+          <fieldset className="mt-5">
+            <legend className="font-medium">Goals</legend>
+            {(["focus", "wind_down"] as const).map((goal) => (
+              <label key={goal} className="mt-2 mr-5 inline-flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={preferences.goals.includes(goal)}
+                  onChange={(event) => editPreferences((current) => ({
+                    ...current,
+                    goals: event.target.checked
+                      ? [...current.goals, goal]
+                      : current.goals.filter((item) => item !== goal),
+                  }))} />
+                {goal === "focus" ? "Focus" : "Wind-down"}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="mt-5">
+            <legend className="font-medium">Switchable planning rules</legend>
+            {(Object.keys(RULE_NAMES) as (keyof AudioSchedulePreferences["rules"])[]).map((key) => (
+              <label key={key} className="mt-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={preferences.rules[key]}
+                  onChange={(event) => editPreferences((current) => ({
+                    ...current, rules: { ...current.rules, [key]: event.target.checked },
+                  }))} />
+                {RULE_NAMES[key]}
+              </label>
+            ))}
+          </fieldset>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" disabled={busy || preferences.goals.length === 0} onClick={() => void save()}
+              className="rounded-lg bg-accent px-4 py-2 text-background disabled:opacity-50">Save and build week</button>
+            {saved && <button type="button" disabled={busy} onClick={() => void erase()}
+              className="rounded-lg border border-border px-4 py-2 disabled:opacity-50">Delete my schedule</button>}
+          </div>
+          {saved && !week && <p className="mt-3 text-sm text-muted">Save your changes to rebuild the plan before exporting reminders.</p>}
+        </section>
+
+        {week && <section className="mt-6 rounded-xl border border-border bg-surface p-5" aria-label="Weekly plan">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">Week of {week.week_start}</h2>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => void changeWeek(-1)} className="rounded border border-border px-3 py-1">Previous</button>
+              <button type="button" onClick={() => void changeWeek(1)} className="rounded border border-border px-3 py-1">Next</button>
+            </div>
+          </div>
+          <p className="mt-2 text-sm text-muted">{week.disclaimer}</p>
+          <ul className="mt-4 space-y-3">
+            {week.slots.map((slot) => (
+              <li key={slot.id} className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
+                <strong>{slot.goal === "focus" ? "Focus" : "Wind-down"}</strong>
+                <span className="ml-2">{new Intl.DateTimeFormat(undefined, {
+                  timeZone: week.time_zone, weekday: "short", month: "short", day: "numeric",
+                  hour: "2-digit", minute: "2-digit",
+                }).format(new Date(slot.start))}</span>
+                <p className="mt-1 text-muted">Basis: {slot.basis}{slot.shortened ? "; shortened by your enabled caution rule" : ""}</p>
+              </li>
+            ))}
+          </ul>
+          {week.slots.length === 0 && <p className="mt-4 text-sm text-muted">No slots fit your goals and quiet hours this week.</p>}
+          <details className="mt-4 text-sm">
+            <summary className="cursor-pointer">Why these slots?</summary>
+            <ul className="mt-2 space-y-1 text-muted">
+              {week.rules.map((rule) => <li key={rule.id}>
+                {RULE_NAMES[rule.id as keyof typeof RULE_NAMES] ?? rule.id}: {rule.enabled ? (rule.applied ? "on" : "no recent data") : "off"}. {rule.basis}
+              </li>)}
+            </ul>
+          </details>
+          <div className="mt-5 flex flex-wrap items-center gap-4 text-sm">
+            <button type="button" onClick={exportCalendar} disabled={week.slots.length === 0}
+              className="rounded-lg border border-border px-4 py-2 disabled:opacity-50">Export calendar reminders (.ics)</button>
+            <Link href="/experiments" className="underline">Evaluate with a personal study</Link>
+          </div>
+          <p className="mt-2 text-xs text-muted">{week.reminder_delivery} Re-export after changing this plan. Studies require their own safety checks and do not start automatically.</p>
+        </section>}
+      </main>
+    </div>
+  );
+}
