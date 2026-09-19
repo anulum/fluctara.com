@@ -683,6 +683,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/evidence-graphs/{}/comparison",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence-graphs/{}/comparison/export",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/evidence-graphs/{}/inspection",
       "sources": [
         "src/lib/api.ts"

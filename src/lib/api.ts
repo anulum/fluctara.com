@@ -10,6 +10,12 @@ import { changesSession, refreshObservedSession, retryObservedSession, sessionEp
 import { parseCapabilityProjection } from "./capability-policy";
 import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
 import { parseEvidenceInspection, type EvidenceInspection } from "./inspection/evidence";
+import {
+  parseEvidenceComparison,
+  parseEvidenceComparisonExport,
+  type EvidenceComparison,
+  type EvidenceComparisonExport,
+} from "./inspection/comparison";
 import { API_BASE } from "./config";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
@@ -2478,6 +2484,32 @@ export const api = {
   inspectEvidenceGraph: async (graphId: string, expectedRevision: number): Promise<EvidenceInspection> => {
     const path = `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/inspection?expected_revision=${expectedRevision}`;
     return parseEvidenceInspection(await request<unknown>(path, {}, true));
+  },
+
+  /** Read a current-head-bound historical diff without source-store inference. */
+  compareEvidenceGraph: async (
+    graphId: string, baseRevision: number, targetRevision: number, expectedCurrentRevision: number,
+  ): Promise<EvidenceComparison> => {
+    const params = new URLSearchParams({
+      base_revision: String(baseRevision), target_revision: String(targetRevision),
+      expected_current_revision: String(expectedCurrentRevision),
+    });
+    return parseEvidenceComparison(await request<unknown>(
+      `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/comparison?${params}`, {}, true,
+    ));
+  },
+
+  /** Fetch a redacted digest-bound machine-readable diff for explicit download. */
+  exportEvidenceComparison: async (
+    graphId: string, baseRevision: number, targetRevision: number, expectedCurrentRevision: number,
+  ): Promise<EvidenceComparisonExport> => {
+    const params = new URLSearchParams({
+      base_revision: String(baseRevision), target_revision: String(targetRevision),
+      expected_current_revision: String(expectedCurrentRevision),
+    });
+    return parseEvidenceComparisonExport(await request<unknown>(
+      `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/comparison/export?${params}`, {}, true,
+    ));
   },
 
   /**

@@ -6,8 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Redacted evidence inspection wire contract
 
+/** Availability recorded in the latest graph revision, not a live source check. */
 export type InspectionStatus = "present" | "missing" | "withdrawn";
 
+/** Redacted graph-local source reference displayed to the authenticated owner. */
 export interface InspectionNode {
   node_id: string;
   kind: string;
@@ -19,6 +21,7 @@ export interface InspectionNode {
   contract_schema: "fluctara.evidence-graph.v1/EvidenceObject";
 }
 
+/** One recorded, explicitly non-causal relationship between source references. */
 export interface InspectionEdge {
   edge_id: string;
   source_node_id: string;
@@ -28,6 +31,7 @@ export interface InspectionEdge {
   target_status: InspectionStatus;
 }
 
+/** Bounded read-only projection of the owner's exact current graph revision. */
 export interface EvidenceInspection {
   schema: "fluctara.evidence-inspection.v1";
   graph_id: string;
