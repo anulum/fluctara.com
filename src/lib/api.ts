@@ -9,6 +9,7 @@
 import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
 import { parseCapabilityProjection } from "./capability-policy";
 import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
+import { parseEvidenceInspection, type EvidenceInspection } from "./inspection/evidence";
 import { API_BASE } from "./config";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
@@ -2463,6 +2464,20 @@ export const api = {
       {},
       true,
     );
+  },
+
+  /** List only latest revisions owned by the current account. */
+  evidenceGraphsForInspection: () =>
+    request<EvidenceGraphEnvelope[]>("/api/v1/evidence-graphs?limit=100", {}, true),
+
+  /** Resolve one owned graph's current revision before requesting its inspector. */
+  evidenceGraphForInspection: (graphId: string) =>
+    request<EvidenceGraphEnvelope>(`/api/v1/evidence-graphs/${encodeURIComponent(graphId)}`, {}, true),
+
+  /** Read a redacted projection of the exact latest owned revision. */
+  inspectEvidenceGraph: async (graphId: string, expectedRevision: number): Promise<EvidenceInspection> => {
+    const path = `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/inspection?expected_revision=${expectedRevision}`;
+    return parseEvidenceInspection(await request<unknown>(path, {}, true));
   },
 
   /**
