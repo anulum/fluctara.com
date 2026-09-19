@@ -31,6 +31,9 @@ export const HARNESS_MODULES = new Map([
   ...["api", "packet", "contracts", "stream", "controller", "queue", "source", "plan-window",
       "bed-adapter", "headroom", "bed-scope", "carrier"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
   ["/src/lib/api", "src/lib/api.ts"], ["/src/lib/config", "src/lib/config.ts"],
+  ["/src/lib/visual-catalogue", "src/lib/visual-catalogue.ts"],
+  ["/src/lib/inspection/evidence", "src/lib/inspection/evidence.ts"],
+  ["/src/lib/inspection/observation", "src/lib/inspection/observation.ts"],
   ["/src/lib/session-transition", "src/lib/session-transition.ts"],
   ...["audio-render-queue", "audio-resources", "capability-policy", "membership-access"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
 ]);

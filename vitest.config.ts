@@ -18,7 +18,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    exclude: [...configDefaults.exclude, "tests/e2e/**"],
+    exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs"],
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 10_000,

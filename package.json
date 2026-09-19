@@ -15,7 +15,8 @@
     "api:consumption": "node scripts/api-consumption.mjs",
     "api:consumption:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/api-consumption.mjs scripts/api-consumption.node-test.mjs",
     "test": "vitest run",
-    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio",
+    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:deploy-source",
+    "test:deploy-source": "node --test tests/deploy-source-guard.test.mjs",
     "test:cov:experiment-studio": "vitest run src/lib/experiment-studio-api.test.ts src/components/experiment-studio/StudyBuilder.test.tsx src/components/experiment-studio/StudyWorkspace.test.tsx src/app/experiments/page.test.tsx --coverage --coverage.include='src/{lib/experiment-studio-api.ts,components/experiment-studio/*.tsx,app/experiments/page.tsx}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:e2e": "playwright test",
     "test:e2e:visual-real": "playwright test --config playwright.visual-real.config.ts",
@@ -44,7 +45,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^4.1.9",
+    "@vitest/coverage-v8": "^4.1.11",
     "esbuild": "0.28.1",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
@@ -52,7 +53,7 @@
     "tailwindcss": "^4",
     "typedoc": "0.28.20",
     "typescript": "^5",
-    "vitest": "^4.1.9",
+    "vitest": "^4.1.11",
     "yaml": "2.9.0"
   }
 }
