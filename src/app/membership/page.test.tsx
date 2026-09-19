@@ -264,6 +264,15 @@ describe("MembershipPage", () => {
     }
   });
 
+  it("does not offer a new checkout in legacy Stripe-only mode", async () => {
+    apiMock.billingMode.mockResolvedValue({ live: true, mode: "live", provider: "stripe" });
+    render(<MembershipPage />);
+    expect(await screen.findByText("New checkout unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+    expect(apiMock.createCheckout).not.toHaveBeenCalled();
+  });
+
   it("cancels an active subscription", async () => {
     apiMock.billingSubscription
       .mockResolvedValueOnce(ACTIVE)

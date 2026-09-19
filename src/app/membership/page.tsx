@@ -103,7 +103,7 @@ function MembershipContent() {
   }, [load]);
 
   const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
-  const canPurchase = status === "ready" && access.status === "ready";
+  const canPurchase = status === "ready" && access.status === "ready" && provider !== "stripe";
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
   const isActive = status === "ready" && subscription?.status === "active";
   const isGrantedAccess = subscription?.source === "granted_access";
@@ -160,9 +160,15 @@ function MembershipContent() {
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">Membership</h2>
           <span className="rounded-full border border-border px-3 py-1 text-xs text-muted">
-            {live ? `Live ${provider} billing` : "Demo billing"}
+            {provider === "stripe" ? "New checkout unavailable" : live ? `Live ${provider} billing` : "Demo billing"}
           </span>
         </div>
+
+        {provider === "stripe" && (
+          <p className="mt-4 text-sm text-muted">
+            New memberships require Polar checkout. Existing subscriptions remain manageable.
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
           <div>
