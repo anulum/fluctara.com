@@ -20,6 +20,7 @@ const RULE_NAMES: Record<keyof AudioSchedulePreferences["rules"], string> = {
   focus: "Place a focus slot after waking",
   wind_down: "End a wind-down slot before sleep",
   hrv_caution: "Shorten slots after a lower personal HRV trend",
+  rhr_caution: "Shorten slots after a higher personal resting-heart-rate trend",
   activity_caution: "Shorten slots after a high step-count day",
 };
 
@@ -44,6 +45,7 @@ function defaultPreferences(): AudioSchedulePreferences {
       focus: true,
       wind_down: true,
       hrv_caution: false,
+      rhr_caution: false,
       activity_caution: false,
     },
   };
@@ -55,6 +57,7 @@ function adjacentMonday(monday: string, weeks: number): string {
   return day.toISOString().slice(0, 10);
 }
 
+/** Account-owned schedule editor and weekly calendar reminder export. */
 export default function SchedulePage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();

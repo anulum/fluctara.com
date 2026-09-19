@@ -1349,7 +1349,7 @@ export interface AudioSchedulePreferences {
   goals: ("focus" | "wind_down")[];
   meq_score: number | null;
   reminder_minutes: number;
-  rules: Record<"quiet_hours" | "focus" | "wind_down" | "hrv_caution" | "activity_caution", boolean>;
+  rules: Record<"quiet_hours" | "focus" | "wind_down" | "hrv_caution" | "rhr_caution" | "activity_caution", boolean>;
 }
 
 /** One optional listening slot with the rule basis and calendar reminder instant. */
@@ -1369,7 +1369,7 @@ export interface AudioScheduleWeek {
   time_zone: string;
   slots: AudioScheduleSlot[];
   rules: { id: string; enabled: boolean; basis: string; applied: boolean }[];
-  signals: { hrv_declining: boolean | null; high_activity: boolean | null };
+  signals: { hrv_declining: boolean | null; rhr_rising: boolean | null; high_activity: boolean | null };
   disclaimer: string;
   reminder_delivery: string;
   evaluation_route: string;

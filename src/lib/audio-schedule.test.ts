@@ -22,7 +22,7 @@ const week: AudioScheduleWeek = {
     shortened: false,
   }],
   rules: [],
-  signals: { hrv_declining: null, high_activity: null },
+  signals: { hrv_declining: null, rhr_rising: null, high_activity: null },
   disclaimer: "Personal planning only",
   reminder_delivery: "Import the calendar file",
   evaluation_route: "/experiments",

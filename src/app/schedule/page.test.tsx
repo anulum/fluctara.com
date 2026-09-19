@@ -39,7 +39,7 @@ const preferences: AudioSchedulePreferences = {
   reminder_minutes: 10,
   rules: {
     quiet_hours: true, focus: true, wind_down: true,
-    hrv_caution: false, activity_caution: false,
+    hrv_caution: false, rhr_caution: false, activity_caution: false,
   },
 };
 const week: AudioScheduleWeek = {
@@ -53,7 +53,7 @@ const week: AudioScheduleWeek = {
     basis: "usual wake time", shortened: false,
   }],
   rules: [{ id: "focus", enabled: true, applied: true, basis: "Your usual wake time." }],
-  signals: { hrv_declining: null, high_activity: null },
+  signals: { hrv_declining: null, rhr_rising: null, high_activity: null },
   disclaimer: "Personal planning only.",
   reminder_delivery: "Import the calendar file to receive reminders.",
   evaluation_route: "/experiments",
