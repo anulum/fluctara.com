@@ -264,10 +264,13 @@ describe("MembershipPage", () => {
     }
   });
 
-  it("does not offer a new checkout in legacy Stripe-only mode", async () => {
+  it("does not offer a new checkout in unqualified Stripe-only mode", async () => {
     apiMock.billingMode.mockResolvedValue({ live: true, mode: "live", provider: "stripe" });
     render(<MembershipPage />);
     expect(await screen.findByText("New checkout unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText("New memberships require Polar checkout. Stripe checkout is not available yet."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
     expect(apiMock.createCheckout).not.toHaveBeenCalled();

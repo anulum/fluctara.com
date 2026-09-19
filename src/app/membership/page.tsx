@@ -166,7 +166,7 @@ function MembershipContent() {
 
         {provider === "stripe" && (
           <p className="mt-4 text-sm text-muted">
-            New memberships require Polar checkout. Existing subscriptions remain manageable.
+            New memberships require Polar checkout. Stripe checkout is not available yet.
           </p>
         )}
 
