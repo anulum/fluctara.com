@@ -8,48 +8,77 @@
 
 /** One actual figure; its sale state is independent of static preview availability. */
 export interface VisualFigure {
+  /** Stable catalogue identifier. */
   id: string;
+  /** Name displayed in the gallery. */
   title: string;
+  /** Catalogue grouping, not a qualification class. */
   category: "signal" | "artistic" | "stimulus";
+  /** Existing implementation that defines this figure. */
   implementation: string;
+  /** Runtime where its current renderer executes. */
   render_path: "server" | "browser";
+  /** Reason a figure can or cannot be sold as output. */
   sale_state: "deliverable" | "render_gap" | "consent_gated" | "contract_conflict";
+  /** True only for the deliverable sale state. */
   export_allowed: boolean;
+  /** Figure-specific availability explanation. */
   note: string;
 }
 
 /** Server-owned colour choice, including profile-only entries. */
 export interface VisualScheme {
+  /** Stable scheme identifier. */
   id: string;
+  /** Name displayed for this colour scheme. */
   title: string;
+  /** Integer red, green and blue channels, or no fixed colour. */
   rgb: [number, number, number] | null;
+  /** Whether a caller may choose the scheme directly. */
   selectable: boolean;
 }
 
 /** Server-owned brightness curve, including implemented but unpublished entries. */
 export interface VisualModulation {
+  /** Stable modulation identifier. */
   id: string;
+  /** Name displayed for this brightness curve. */
   title: string;
+  /** Whether the modulation is offered in the public catalogue. */
   published: boolean;
+  /** Availability explanation for this curve. */
   note: string;
 }
 
+/** A named figure proposal without an implemented gallery preview. */
 export interface VisualProposal {
+  /** Stable proposal identifier, distinct from implemented figures. */
   id: string;
+  /** Proposed figure name. */
   title: string;
+  /** Intended gallery grouping. */
   category: "signal" | "artistic" | "stimulus";
+  /** Why this proposed figure is unavailable. */
   unavailable_reason: string;
 }
 
 /** Immutable projection of visual definitions; not authority to start a stimulus. */
 export interface VisualCatalogue {
+  /** Wire-contract version understood by this client. */
   schema: "fluctara.visual-gallery.v1";
+  /** Version of the server's figure definitions. */
   implementation_version: string;
+  /** Implemented figures and their independent sale states. */
   figures: VisualFigure[];
+  /** Colour schemes, including non-selectable profile entries. */
   schemes: VisualScheme[];
+  /** Brightness curves and their publication states. */
   modulations: VisualModulation[];
+  /** Named ideas with no implemented output. */
   proposed_figures: VisualProposal[];
+  /** This gallery does not authorise qualified output. */
   qualified_output_available: false;
+  /** Server explanation for the qualified-output restriction. */
   qualified_output_reason: string;
 }
 

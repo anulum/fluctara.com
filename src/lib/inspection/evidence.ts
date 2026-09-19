@@ -11,36 +11,63 @@ export type InspectionStatus = "present" | "missing" | "withdrawn";
 
 /** Redacted graph-local source reference displayed to the authenticated owner. */
 export interface InspectionNode {
+  /** Stable graph-local node identifier. */
   node_id: string;
+  /** Recorded kind of evidence object. */
   kind: string;
+  /** Recorded version of the source object. */
   version: string;
+  /** State saved in this revision, not a fresh source lookup. */
   status: InspectionStatus;
+  /** Recorded measurement unit, where the object has one. */
   unit_ucum: string | null;
+  /** Redacted reference within the owner's graph. */
   source_ref: string;
+  /** Digest of retained evidence, absent for a missing source. */
   evidence_digest: string | null;
+  /** Schema name used when this evidence object was recorded. */
   contract_schema: "fluctara.evidence-graph.v1/EvidenceObject";
 }
 
 /** One recorded, explicitly non-causal relationship between source references. */
 export interface InspectionEdge {
+  /** Stable graph-local relation identifier. */
   edge_id: string;
+  /** Identifier of this relation's source node. */
   source_node_id: string;
+  /** Identifier of this relation's target node. */
   target_node_id: string;
+  /** Recorded relation label; not a causal assertion. */
   relation_type: string;
+  /** Saved state of the source endpoint. */
   source_status: InspectionStatus;
+  /** Saved state of the target endpoint. */
   target_status: InspectionStatus;
 }
 
 /** Bounded read-only projection of the owner's exact current graph revision. */
 export interface EvidenceInspection {
+  /** Versioned projection accepted by the inspector. */
   schema: "fluctara.evidence-inspection.v1";
+  /** Identifier of the account-owned graph. */
   graph_id: string;
+  /** Exact revision projected by this response. */
   revision: number;
+  /** Digest that binds the projection to its revision. */
   revision_digest: string;
+  /** The graph cannot establish a causal conclusion. */
   causal_conclusion: "not_inferred";
+  /** Redacted source objects in the revision. */
   nodes: InspectionNode[];
+  /** Recorded non-causal relationships between those objects. */
   edges: InspectionEdge[];
-  limits: { max_nodes: 256; max_edges: 512 };
+  /** Server bounds for this read-only projection. */
+  limits: {
+    /** Maximum nodes accepted in one projection. */
+    max_nodes: 256;
+    /** Maximum edges accepted in one projection. */
+    max_edges: 512;
+  };
 }
 
 function record(value: unknown): value is Record<string, unknown> {

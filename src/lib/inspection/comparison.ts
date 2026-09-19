@@ -17,85 +17,177 @@ const CHANGED_FIELDS = new Set([
 
 /** Source-field allowlist shown only to the authenticated graph owner. */
 export interface EvidenceValue {
+  /** Recorded object kind. */
   kind: string;
+  /** Recorded source-object version. */
   version: string;
+  /** Availability saved in this graph revision. */
   state: EvidenceState;
+  /** Evidence digest, absent when the source was missing. */
   digest: string | null;
+  /** Instant the graph recorded this object. */
   recorded_at: string;
+  /** Unit of a recorded parameter, where present. */
   unit_ucum: string | null;
+  /** Whether a parameter value is recorded or unavailable. */
   parameter_status: "recorded" | "unavailable";
+  /** Reference to the recorded delivery route, where present. */
   route_ref: string | null;
-  interval: { start: string; end: string } | null;
+  /** Source-declared interval, or null when none was recorded. */
+  interval: {
+    /** Start instant supplied by the source. */
+    start: string;
+    /** End instant supplied by the source. */
+    end: string;
+  } | null;
 }
 
 /** Before/after difference for one stable graph-local object reference. */
 export interface EvidenceChange {
+  /** Stable reference shared by both graph revisions. */
   source_ref: string;
+  /** Object as recorded in the earlier revision, if present. */
   base: EvidenceValue | null;
+  /** Object as recorded in the later revision, if present. */
   target: EvidenceValue | null;
+  /** Allowlisted fields whose recorded values differ. */
   changed_fields: string[];
+  /** Whether prior evidence can still be used for this changed object. */
   old_evidence_transfer: "not_affected" | "requires_new_evidence";
+  /** Qualification work signalled by the comparison, not a verdict. */
   qualification_implication: "recheck_required" | "not_assessed";
 }
 
 /** Exact two-revision comparison bound to the currently verified graph head. */
 export interface EvidenceComparison {
+  /** Versioned comparison wire contract. */
   schema: "fluctara.evidence-comparison.v1";
+  /** Earlier revision selected for comparison. */
   base_revision: number;
+  /** Digest of the earlier immutable revision. */
   base_revision_digest: string;
+  /** Later revision selected for comparison. */
   target_revision: number;
+  /** Digest of the later immutable revision. */
   target_revision_digest: string;
+  /** Current graph head against which the request was checked. */
   current_revision: number;
+  /** Digest of that current graph head. */
   current_revision_digest: string;
+  /** No cause is inferred from these recorded differences. */
   causal_conclusion: "not_inferred";
+  /** Inference over external source data is unavailable. */
   inference_status: "unavailable";
+  /** Source availability comes only from the saved graph. */
   source_state_basis: "recorded_graph_only";
+  /** Recorded delivery state per stage. */
   delivery: Record<string, {
+    /** Availability saved for this stage. */
     availability: Availability;
+    /** Redacted source references saved in the graph. */
     source_refs: string[];
-    exact_intervals: { start: string; end: string }[];
+    /** Source-declared intervals; no inferred interval is inserted. */
+    exact_intervals: {
+      /** Start instant of a declared interval. */
+      start: string;
+      /** End instant of a declared interval. */
+      end: string;
+    }[];
+    /** Whether an exact interval was recorded for this stage. */
     interval_status: "recorded" | "unavailable";
   }>;
+  /** References grouped by the graph's non-causal evidence lens. */
   evidence: {
+    /** References recorded as support. */
     supports: string[];
+    /** References recorded as contradiction. */
     contradicts: string[];
+    /** References whose evidence is unavailable. */
     unavailable: string[];
+    /** References to recorded adverse events. */
     adverse_events: string[];
+    /** References to recorded outcomes. */
     outcomes: string[];
   };
+  /** Changed source objects across the selected revisions. */
   objects: EvidenceChange[];
+  /** Changed recorded relations, with absent sides represented by null. */
   relations: {
+    /** Stable identifier for a recorded relation. */
     relation_id: string;
+    /** Earlier relation tuple, or null when absent. */
     base: [string, string, string] | null;
+    /** Later relation tuple, or null when absent. */
     target: [string, string, string] | null;
   }[];
 }
 
 /** Anonymised machine-readable diff safe to download without private source fields. */
 export interface EvidenceComparisonExport {
+  /** Versioned redacted export contract. */
   schema: "fluctara.evidence-comparison-export.v1";
+  /** Earlier revision selected for export. */
   base_revision: number;
+  /** Digest of the earlier revision. */
   base_revision_digest: string;
+  /** Later revision selected for export. */
   target_revision: number;
+  /** Digest of the later revision. */
   target_revision_digest: string;
+  /** Current head revision used to reject a stale export. */
   current_revision: number;
+  /** Digest of that current head. */
   current_revision_digest: string;
+  /** This export makes no causal finding. */
   causal_conclusion: "not_inferred";
+  /** External source inference is unavailable. */
   inference_status: "unavailable";
+  /** Saved graph state is the only availability source. */
   source_state_basis: "recorded_graph_only";
-  delivery: Record<string, { availability: Availability; source_count: number; interval_status: "recorded" | "unavailable" }>;
-  evidence: { supports: number; contradicts: number; unavailable: number; adverse_events: number; outcomes: number };
+  /** Stage-level availability and counts, with source identifiers removed. */
+  delivery: Record<string, {
+    /** Availability saved for this stage. */
+    availability: Availability;
+    /** Number of source references in the stage. */
+    source_count: number;
+    /** Whether the graph recorded an exact interval. */
+    interval_status: "recorded" | "unavailable";
+  }>;
+  /** Evidence-lens counts with the underlying references removed. */
+  evidence: {
+    /** Number of supporting references. */
+    supports: number;
+    /** Number of contradicting references. */
+    contradicts: number;
+    /** Number of unavailable-evidence references. */
+    unavailable: number;
+    /** Number of adverse-event references. */
+    adverse_events: number;
+    /** Number of outcome references. */
+    outcomes: number;
+  };
+  /** Changed objects with graph-local references replaced by export handles. */
   objects: {
+    /** Opaque handle scoped to this export. */
     handle: string;
+    /** Recorded object kind. */
     kind: string;
+    /** Allowlisted fields whose recorded values changed. */
     changed_fields: string[];
+    /** Earlier availability, or null if absent. */
     base_state: EvidenceState | null;
+    /** Later availability, or null if absent. */
     target_state: EvidenceState | null;
+    /** Earlier evidence digest, if recorded. */
     base_digest: string | null;
+    /** Later evidence digest, if recorded. */
     target_digest: string | null;
+    /** Whether older evidence needs replacement for this object. */
     old_evidence_transfer: "not_affected" | "requires_new_evidence";
+    /** Qualification follow-up signal, not a verdict. */
     qualification_implication: "recheck_required" | "not_assessed";
   }[];
+  /** Number of relations that changed; relation identifiers are withheld. */
   changed_relation_count: number;
 }
 

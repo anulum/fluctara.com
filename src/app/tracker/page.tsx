@@ -52,6 +52,7 @@ function localTimeZone(): string {
   }
 }
 
+/** Render the signed-in person's observations, local-day entries and trend. */
 export default function TrackerPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();

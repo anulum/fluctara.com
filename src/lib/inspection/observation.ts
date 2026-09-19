@@ -7,36 +7,67 @@
 // Fluctara — Explicit synthetic acquisition observation contract
 
 /** One channel of a fixed non-human EDF replay; not a connected sensor. */
-export interface ReplayChannel { channel_id: string; unit_ucum: string }
+export interface ReplayChannel {
+  /** Stable identifier in the replay fixture. */
+  channel_id: string;
+  /** Declared unit of this channel's sample values. */
+  unit_ucum: string;
+}
 /** Raw EDF samples with separately observed continuity and clock provenance. */
 export interface ReplayFrame {
+  /** Frame order in the replay stream. */
   sequence: number;
+  /** Source-relative clock tick at the first sample, in nanoseconds. */
   source_ticks_ns: number;
+  /** Identifier of the source clock epoch. */
   source_epoch_id: string;
+  /** Host arrival clock tick, in nanoseconds. */
   arrival_ticks_ns: number;
+  /** Identifier of the host arrival clock epoch. */
   arrival_epoch_id: string;
+  /** Continuity state assigned by acquisition monitoring. */
   state: string;
+  /** Acquisition quality annotations for this frame. */
   quality_codes: string[];
+  /** Missing sample spans as offset and length pairs. */
   missing_spans: [number, number][];
+  /** Channel-major raw samples in each channel's declared unit. */
   values: number[][];
 }
 /** Ephemeral 8 Hz simulation; its samples must never be called a live EEG measurement. */
 export interface ObservationReplay {
+  /** Versioned synthetic replay response. */
   schema: "fluctara.observation-replay.v1";
+  /** Fixed non-human EDF fixture, not a connected sensor. */
   source_kind: "synthetic_edf";
+  /** Digest identifying the exact source fixture. */
   source_digest: string;
+  /** Licence declaration accompanying the fixture. */
   source_licence: string;
+  /** Sample rate of the replayed fixture, in hertz. */
   sample_rate_hz: 8;
+  /** No acquisition wall-clock time is asserted. */
   acquisition_time_status: "unavailable";
+  /** Replay samples are not retained by this endpoint. */
   retention: "none";
+  /** A new ephemeral replay is made for each request. */
   freshness: "replayed_on_request";
+  /** Declared uncertainty of the source clock, in nanoseconds. */
   source_uncertainty_ns: number;
+  /** Host-arrival uncertainty has not been measured. */
   arrival_uncertainty: "unmeasured";
+  /** Channel descriptions in the order used by each frame. */
   channels: ReplayChannel[];
+  /** Bounded raw frames with independent source and arrival clocks. */
   frames: ReplayFrame[];
 }
 /** One raw data point in source-relative milliseconds and declared source units. */
-export interface TracePoint { source_ms: number; value: number }
+export interface TracePoint {
+  /** Source-relative sample time, in milliseconds. */
+  source_ms: number;
+  /** Raw sample value in the channel's declared unit. */
+  value: number;
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

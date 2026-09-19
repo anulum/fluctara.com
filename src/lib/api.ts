@@ -1298,99 +1298,184 @@ export interface PreferenceProfile {
 
 /** One kind of thing the tracker records, with what a caller needs to send one. */
 export interface ObservationType {
+  /** Stable identifier accepted by observation routes. */
   type: string;
+  /** Label shown when choosing a measurement. */
   name: string;
+  /** Whether entries represent a scalar, interval or occurrence. */
   kind: "measure" | "interval" | "event";
+  /** Unit displayed alongside a value; empty where no value applies. */
   unit: string;
+  /** Lowest permitted value, or no lower bound. */
   minimum: number | null;
+  /** Highest permitted value, or no upper bound. */
   maximum: number | null;
+  /** How the trend reader interprets a change in this measurement. */
   direction: "higher_is_better" | "lower_is_better" | "neutral";
 }
 
 /** One recorded observation, with where it came from and what permits keeping it. */
 export interface Observation {
+  /** Identifier used for this entry's read and deletion operations. */
   id: string;
+  /** Observation type from the server catalogue. */
   type: string;
+  /** Shape of the recorded observation. */
   kind: "measure" | "interval" | "event";
+  /** Unit associated with the recorded value. */
   unit: string;
+  /** Measured or reported value, if this kind carries one. */
   value: number | null;
+  /** Start instant supplied or recorded for the observation. */
   started_at: string;
+  /** End instant of an interval, otherwise null. */
   ended_at: string | null;
+  /** Instant at which the server retained this entry. */
   recorded_at: string;
+  /** Origin class, not a claim that self-reported data was device-measured. */
   provenance: "self_report" | "device" | "connected_app" | "session";
+  /** Source label supplied by the retaining service. */
   source: string;
+  /** Consent authorising a source import, where applicable. */
   consent_id: string | null;
+  /** Basis under which the entry is retained. */
   consent_basis: string;
+  /** Account-supplied note or an empty string. */
   note: string;
   /** Present when the entry belongs to another record, such as the mood journal. */
-  projected_from?: { record: string; entry_id: string; route: string };
+  projected_from?: {
+    /** Owning record family. */
+    record: string;
+    /** Identifier in that record family. */
+    entry_id: string;
+    /** Navigation path to the owning record. */
+    route: string;
+  };
 }
 
 /** The caller's observations of today, in the time zone they named. */
 export interface TrackerDay {
+  /** IANA zone used to determine the local-day boundaries. */
   time_zone: string;
+  /** Inclusive start instant of the requested local day. */
   day_start: string;
+  /** End instant bounding the requested local day. */
   day_end: string;
+  /** Number of entries in this response. */
   count: number;
+  /** Entries grouped by observation type. */
   by_type: Record<string, Observation[]>;
 }
 
 /** How one observation type has moved over the caller's own records. */
 export interface ObservationTrend {
+  /** Observation type used to produce this trend. */
   type: string;
+  /** Unit used for displayed values of that type. */
   unit: string;
+  /** Direction in which a change is considered favourable, if any. */
   direction: "higher_is_better" | "lower_is_better" | "neutral";
+  /** Server-assigned movement category; not a causal inference. */
   trend: string;
+  /** Relative change where the server has sufficient records. */
   change_pct: number | null;
+  /** Number of account entries examined for this trend. */
   sample_size: number;
   /** How many of the sampled entries came from a record the tracker does not own. */
   projected_entries?: number;
+  /** Server explanation of the trend calculation basis. */
   basis: string;
 }
 
 /** Local wall-time preferences for the account's optional weekly audio plan. */
 export interface AudioSchedulePreferences {
+  /** IANA zone used for the account's weekly plan. */
   time_zone: string;
+  /** Preferred local wake time. */
   wake_time: string;
+  /** Preferred local sleep time. */
   sleep_time: string;
+  /** Local start of the quiet-hours interval. */
   quiet_start: string;
+  /** Local end of the quiet-hours interval. */
   quiet_end: string;
+  /** Listening goals the account has enabled. */
   goals: ("focus" | "wind_down")[];
+  /** Optional morningness-eveningness questionnaire score. */
   meq_score: number | null;
+  /** Lead time used when making calendar reminders. */
   reminder_minutes: number;
+  /** Rule switches selected by the account holder. */
   rules: Record<"quiet_hours" | "focus" | "wind_down" | "hrv_caution" | "rhr_caution" | "activity_caution", boolean>;
 }
 
 /** One optional listening slot with the rule basis and calendar reminder instant. */
 export interface AudioScheduleSlot {
+  /** Stable slot identifier in the weekly response. */
   id: string;
+  /** Listening goal assigned to this interval. */
   goal: "focus" | "wind_down";
+  /** Planned start instant. */
   start: string;
+  /** Planned end instant. */
   end: string;
+  /** Calendar reminder instant preceding the slot. */
   remind_at: string;
+  /** Server explanation for placing this slot. */
   basis: string;
+  /** Whether a rule shortened the nominal interval. */
   shortened: boolean;
 }
 
 /** Account-scoped weekly plan, including active rule explanations and signal availability. */
 export interface AudioScheduleWeek {
+  /** First local date of the planned week. */
   week_start: string;
+  /** IANA zone used for slot placement. */
   time_zone: string;
+  /** Planned listening windows, possibly empty. */
   slots: AudioScheduleSlot[];
-  rules: { id: string; enabled: boolean; basis: string; applied: boolean }[];
-  signals: { hrv_declining: boolean | null; rhr_rising: boolean | null; high_activity: boolean | null };
+  /** Rule decisions with the basis reported by the service. */
+  rules: {
+    /** Rule identifier. */
+    id: string;
+    /** Whether the account enabled the rule. */
+    enabled: boolean;
+    /** Evidence or preference used to evaluate the rule. */
+    basis: string;
+    /** Whether the rule affected this week's plan. */
+    applied: boolean;
+  }[];
+  /** Available contextual signals; null means no usable reading. */
+  signals: {
+    /** Whether recent heart-rate variability is declining. */
+    hrv_declining: boolean | null;
+    /** Whether resting heart rate is rising. */
+    rhr_rising: boolean | null;
+    /** Whether recent activity exceeds the service's caution threshold. */
+    high_activity: boolean | null;
+  };
+  /** Limitations displayed alongside the proposed plan. */
   disclaimer: string;
+  /** How, if at all, a reminder is delivered. */
   reminder_delivery: string;
+  /** Route offered for evaluating the plan. */
   evaluation_route: string;
 }
 
 /** A consent to import observations from one source. */
 export interface HealthDataConsent {
+  /** Identifier used for withdrawal. */
   id: string;
+  /** Source whose future imports this consent permits. */
   source: string;
+  /** Observation classes covered by this consent. */
   scope: string[];
+  /** Instant the account granted the consent. */
   granted_at: string;
+  /** Withdrawal instant, or null while active. */
   revoked_at: string | null;
+  /** Account-visible explanation attached to the consent. */
   note: string;
 }
 
@@ -2829,12 +2914,16 @@ export const api = {
       true,
     ),
 
-  /** Every observation type the tracker records, with its unit, bounds and direction. */
+  /** Read the caller's optional local-time audio schedule preferences. */
   schedulePreferences: () =>
-    request<{ preferences: AudioSchedulePreferences | null }>(
+    request<{
+      /** Stored preferences, or null before the account saves them. */
+      preferences: AudioSchedulePreferences | null;
+    }>(
       "/api/v1/schedule/preferences", {}, true,
     ),
 
+  /** Replace the caller's optional audio schedule preferences. */
   saveSchedulePreferences: (body: AudioSchedulePreferences) =>
     request<AudioSchedulePreferences>(
       "/api/v1/schedule/preferences",
@@ -2842,11 +2931,16 @@ export const api = {
       true,
     ),
 
+  /** Remove the caller's stored audio schedule preferences. */
   deleteSchedulePreferences: () =>
-    request<{ deleted: boolean }>(
+    request<{
+      /** Whether the service removed the stored preference row. */
+      deleted: boolean;
+    }>(
       "/api/v1/schedule/preferences", { method: "DELETE" }, true,
     ),
 
+  /** Propose one account-scoped week without sending notifications. */
   scheduleWeek: (weekStart?: string) =>
     request<AudioScheduleWeek>(
       `/api/v1/schedule/week${weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : ""}`,
@@ -2855,7 +2949,12 @@ export const api = {
 
   /** Every observation type the tracker records, with its unit, bounds and direction. */
   observationTypes: () =>
-    request<{ types: ObservationType[]; limits: Record<string, number> }>(
+    request<{
+      /** Observation types available to this caller. */
+      types: ObservationType[];
+      /** Server limits for recording and reading observations. */
+      limits: Record<string, number>;
+    }>(
       "/api/v1/health-data/types",
       {},
       true,
@@ -2867,19 +2966,38 @@ export const api = {
 
   /** Read only the signed-in account's retained health observations. */
   healthObservations: () =>
-    request<{ observations: Observation[]; count: number }>(
+    request<{
+      /** Retained observations returned to the account. */
+      observations: Observation[];
+      /** Number of observations in this response. */
+      count: number;
+    }>(
       "/api/v1/health-data/observations?limit=100", {}, true,
     ),
 
   /** Read the signed-in account's explicit import-consent records. */
   healthConsents: () =>
-    request<{ consents: HealthDataConsent[]; count: number }>(
+    request<{
+      /** Import-consent records visible to the account. */
+      consents: HealthDataConsent[];
+      /** Number of consent records in this response. */
+      count: number;
+    }>(
       "/api/v1/health-data/consents", {}, true,
     ),
 
   /** Stop future imports under one account-owned consent. */
   withdrawHealthConsent: (id: string) =>
-    request<{ consent: HealthDataConsent; imports_stopped: boolean; existing_observations_kept: number; erasure_route: string }>(
+    request<{
+      /** Consent after withdrawal. */
+      consent: HealthDataConsent;
+      /** Whether the service stopped future imports under this consent. */
+      imports_stopped: boolean;
+      /** Earlier retained observations not erased by withdrawal. */
+      existing_observations_kept: number;
+      /** Account route for requesting erasure of earlier observations. */
+      erasure_route: string;
+    }>(
       `/api/v1/health-data/consents/${encodeURIComponent(id)}`,
       { method: "DELETE" }, true,
     ),
@@ -2916,7 +3034,12 @@ export const api = {
 
   /** Delete one of the caller's observations. */
   deleteObservation: (id: string) =>
-    request<{ deleted: boolean; observation_id: string }>(
+    request<{
+      /** Whether this observation was removed. */
+      deleted: boolean;
+      /** Identifier of the observation targeted by this operation. */
+      observation_id: string;
+    }>(
       `/api/v1/health-data/observations/${encodeURIComponent(id)}`,
       { method: "DELETE" },
       true,
