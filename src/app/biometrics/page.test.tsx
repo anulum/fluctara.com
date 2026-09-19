@@ -47,6 +47,7 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/components/biometrics/ObservationWorkspace", () => ({ ObservationWorkspace: () => <div>Private observation workspace</div> }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, api: apiMock };
@@ -81,7 +82,7 @@ describe("BiometricsPage", () => {
   it("streams HRV + EEG analysis and renders both panels", async () => {
     const user = userEvent.setup();
     render(<BiometricsPage />);
-    await user.click(screen.getByRole("button", { name: "Start analysis" }));
+    await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
     // The analysis ticks every 1200 ms, so allow more than the 1000 ms default.
     await waitFor(() => expect(apiMock.bioAddRr).toHaveBeenCalled(), { timeout: 3000 });
     // The analysed HRV (RMSSD 48), its state and the EEG artifact flag appear.
@@ -94,10 +95,10 @@ describe("BiometricsPage", () => {
   it("stops the analysis", async () => {
     const user = userEvent.setup();
     render(<BiometricsPage />);
-    await user.click(screen.getByRole("button", { name: "Start analysis" }));
-    const stop = await screen.findByRole("button", { name: "Stop" });
+    await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
+    const stop = await screen.findByRole("button", { name: "Stop simulation" });
     await user.click(stop);
-    expect(screen.getByRole("button", { name: "Start analysis" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start synthetic analysis" })).toBeInTheDocument();
   });
 
   it("adjusts the coherence and brain-frequency controls", () => {
@@ -112,9 +113,20 @@ describe("BiometricsPage", () => {
     apiMock.bioAddRr.mockRejectedValueOnce(new Error("Rust engine not available"));
     const user = userEvent.setup();
     render(<BiometricsPage />);
-    await user.click(screen.getByRole("button", { name: "Start analysis" }));
+    await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
     expect(
       await screen.findByText("Rust engine not available", {}, { timeout: 3000 }),
     ).toBeInTheDocument();
+  });
+
+  it("resets the synthetic analysis when the authenticated account changes", async () => {
+    const user = userEvent.setup();
+    const view = render(<BiometricsPage />);
+    await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
+    expect(screen.getByRole("button", { name: "Stop simulation" })).toBeInTheDocument();
+    authState.user = { id: "new-account" };
+    view.rerender(<BiometricsPage />);
+    expect(screen.getByRole("button", { name: "Start synthetic analysis" })).toBeInTheDocument();
+    expect(screen.getByText("Start synthetic R-R analysis.")).toBeInTheDocument();
   });
 });

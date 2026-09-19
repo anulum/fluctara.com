@@ -18,6 +18,7 @@ import {
   type HRVMetrics,
 } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
+import { ObservationWorkspace } from "@/components/biometrics/ObservationWorkspace";
 import { simulateRrInterval } from "@/lib/closedloop";
 import { evsSamples } from "@/lib/evs-signal";
 
@@ -44,9 +45,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function BiometricsPage() {
-  const { user, hydrated } = useAuth();
-  const router = useRouter();
+function BiometricsWorkspace() {
   const [running, setRunning] = useState(false);
   const [coherence, setCoherence] = useState(0.65);
   const [brainHz, setBrainHz] = useState(10);
@@ -70,10 +69,6 @@ export default function BiometricsPage() {
   useEffect(() => {
     brainHzRef.current = brainHz;
   }, [brainHz]);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   const teardown = useCallback(() => {
     if (timerRef.current) {
@@ -132,12 +127,6 @@ export default function BiometricsPage() {
     setRunning(false);
   }, [teardown]);
 
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
-
   const maxBand = band
     ? Math.max(band.delta, band.theta, band.alpha, band.beta, band.gamma, 1e-9)
     : 1;
@@ -146,14 +135,18 @@ export default function BiometricsPage() {
     <div className="flex-1">
       <AppHeader />
       <main className="mx-auto max-w-3xl px-6 py-8">
-        <h2 className="text-xl font-semibold">Biometrics</h2>
+        <h1 className="text-2xl font-semibold">Biometrics</h1>
         <p className="mt-1 text-sm text-muted">
-          Live heart-rate-variability and EEG analysis from the real signal engine:
-          time/frequency-domain HRV, delta–gamma band powers, peak frequency and
-          artifact detection. Synthetic sources drive it below — adjust them and
-          watch the metrics respond; connect a device on the Devices screen to feed
-          your own signals.
+          Review your retained observations and an optional, clearly synthetic acquisition replay.
+          No connected-device measurement or hardware qualification is asserted here.
         </p>
+
+        <ObservationWorkspace />
+
+        <h2 className="mt-10 text-xl font-semibold">Synthetic HRV and EEG simulation lab</h2>
+        <p className="mt-1 text-sm text-muted">The controls below generate artificial R-R intervals and EEG samples
+          for the existing analysis engine. They are not observations of your body, are not retained
+          as health records here, and cannot establish a clinical or device claim.</p>
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -201,7 +194,7 @@ export default function BiometricsPage() {
             <p className="mt-3 text-sm text-muted">
               {running
                 ? `Warming up… buffering intervals (${bufferLen}).`
-                : "Start to stream R-R intervals."}
+                : "Start synthetic R-R analysis."}
             </p>
           )}
         </section>
@@ -250,7 +243,7 @@ export default function BiometricsPage() {
             </div>
           ) : (
             <p className="mt-3 text-sm text-muted">
-              {running ? "Analysing EEG…" : "Start to analyse an EEG stream."}
+              {running ? "Analysing synthetic EEG…" : "Start synthetic EEG analysis."}
             </p>
           )}
         </section>
@@ -290,11 +283,24 @@ export default function BiometricsPage() {
               onClick={() => (running ? stop() : start())}
               className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
             >
-              {running ? "Stop" : "Start analysis"}
+              {running ? "Stop simulation" : "Start synthetic analysis"}
             </button>
           </div>
         </div>
       </main>
     </div>
   );
+}
+
+/** Reset every ephemeral signal and private observation on an account switch. */
+export default function BiometricsPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+  if (!hydrated || !user) {
+    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  }
+  return <BiometricsWorkspace key={user.id} />;
 }

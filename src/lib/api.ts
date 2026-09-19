@@ -16,6 +16,7 @@ import {
   type EvidenceComparison,
   type EvidenceComparisonExport,
 } from "./inspection/comparison";
+import { parseObservationReplay, type ObservationReplay } from "./inspection/observation";
 import { API_BASE } from "./config";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
@@ -2858,6 +2859,29 @@ export const api = {
       "/api/v1/health-data/types",
       {},
       true,
+    ),
+
+  /** Read a fixed, non-human EDF replay through the server acquisition adapter. */
+  bioObservationReplay: async (): Promise<ObservationReplay> =>
+    parseObservationReplay(await request<unknown>("/api/v1/biometrics/observation/replay", {}, true)),
+
+  /** Read only the signed-in account's retained health observations. */
+  healthObservations: () =>
+    request<{ observations: Observation[]; count: number }>(
+      "/api/v1/health-data/observations?limit=100", {}, true,
+    ),
+
+  /** Read the signed-in account's explicit import-consent records. */
+  healthConsents: () =>
+    request<{ consents: HealthDataConsent[]; count: number }>(
+      "/api/v1/health-data/consents", {}, true,
+    ),
+
+  /** Stop future imports under one account-owned consent. */
+  withdrawHealthConsent: (id: string) =>
+    request<{ consent: HealthDataConsent; imports_stopped: boolean; existing_observations_kept: number; erasure_route: string }>(
+      `/api/v1/health-data/consents/${encodeURIComponent(id)}`,
+      { method: "DELETE" }, true,
     ),
 
   /** Record one observation the account holder entered themselves. */
