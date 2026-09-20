@@ -12,3 +12,37 @@ version = 1
 path = ["config/documentation-ceiling.json", "tests/fixtures/ambient_carrier_headroom.json", "tsconfig.docs.json", "typedoc.json"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Repository manifests, dependency locks and tool configuration. A comment in a
+# lockfile or a strict-JSON config is either rejected or changes a digest.
+[[annotations]]
+path = [".gitignore", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Contract inventories the audit scripts read byte for byte.
+[[annotations]]
+path = ["config/api-consumption.json", "config/ci-workflow-inventory.json", "config/web-baseline.json"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Served static assets. These are measured by the web baseline gate, so their
+# bytes must not grow; the annotation carries the licence instead of a header.
+[[annotations]]
+path = ["public/**"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Recorded fixtures, golden audio, native capture and visual baselines. Every one
+# is compared by exact bytes or digest, so none may carry a header.
+[[annotations]]
+path = ["src/lib/fixtures/**", "tests/ambient/**", "tests/e2e/**/*.json", "tests/e2e/__screenshots__/**", "tests/fixtures/**"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The root LICENSE reproduces the Free Software Foundation's document verbatim
+# and then states how it applies here; LICENSES/ holds the licence text alone.
+[[annotations]]
+path = ["LICENSE", "LICENSES/AGPL-3.0-or-later.txt"]
+SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc. <https://fsf.org/>"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

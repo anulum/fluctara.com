@@ -29,7 +29,9 @@ export async function minifyAudioWorklets(root) {
     const source = readFileSync(path, "utf8");
     const lines = source.split("\n").slice(0, 7);
     if (lines.length !== 7 || !lines.every((line) => line.startsWith("// ")) ||
+        // REUSE-IgnoreStart
         lines[0] !== "// SPDX-License-Identifier: AGPL-3.0-or-later") {
+        // REUSE-IgnoreEnd
       throw new Error(`Worklet notice is missing: ${name}`);
     }
     const { code } = await transform(source, {

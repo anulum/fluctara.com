@@ -37,6 +37,24 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Verify licence delivery
+        # The root LICENSE must open with the verbatim licence document and carry
+        # no retired public claim. Proven to fail on the previous stub.
+        run: pnpm test:licence
+
+      - name: Setup Python for the licence compliance gate
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+
+      - name: Install the licence compliance gate
+        run: pip install --require-hashes -r requirements-ci-licence.txt
+
+      - name: REUSE compliance
+        # Every file must carry copyright and a licence the repository actually
+        # ships. Fail closed; never narrow this to a subset of the tree.
+        run: reuse lint
+
       - name: Enforce CI workflow modularity
         run: pnpm ci:modularity
 

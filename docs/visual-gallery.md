@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Visual gallery contract
+-->
+
 # Visual gallery
 
 The authenticated `/visuals` route discovers server-owned figures, colour schemes and modulation definitions from `/api/v1/visual/catalogue`. The page displays motionless SVG samples for verified figure IDs, filters them by category or search, and shows requested-but-unavailable views without fake previews. The versioned parser refuses unsupported schemas and any sale-state/export mismatch.
