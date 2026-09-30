@@ -124,6 +124,18 @@ describe("BodyTable", () => {
 });
 
 describe("AspectList", () => {
+  it("offers a reading only for supported contacts and passes the exact computed aspect", async () => {
+    const read = vi.fn();
+    render(<AspectList aspects={[
+      ...SNAPSHOT.aspects,
+      { body1: "sun", body2: "chiron", aspect: "conjunction", orb: 1, applying: true, strength: 0.5 },
+    ]} selected={null} onRead={read} />);
+    await userEvent.click(screen.getByRole("button", { name: "Read Sun trine Mars" }));
+    expect(read).toHaveBeenCalledWith(SNAPSHOT.aspects.find((aspect) => aspect.body1 === "sun" && aspect.body2 === "mars"));
+    expect(screen.getByText("Reading unavailable for this contact")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Read Sun conjunction Chiron" })).toBeNull();
+  });
+
   it("orders by orb and states applying or separating", () => {
     render(<AspectList aspects={SNAPSHOT.aspects} selected={null} />);
     const items = screen.getAllByRole("listitem");

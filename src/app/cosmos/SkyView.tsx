@@ -15,8 +15,8 @@ import {
   type SkySnapshot,
 } from "@/lib/cosmic-sky-api";
 import { ChartWheel } from "./ChartWheel";
+import { ChartReadings } from "./ChartReadings";
 import {
-  AspectList,
   BodyTable,
   EphemerisBadge,
   FixedStarList,
@@ -24,7 +24,6 @@ import {
   MoonCard,
   PositionRecordNote,
 } from "./SkyDetails";
-import { LearnLinks } from "./LearnLinks";
 import { localInputValue, zonedMoment } from "./sky-chart";
 
 const STEPS: Array<{ label: string; minutes: number }> = [
@@ -340,20 +339,7 @@ export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
           </div>
           <div className="min-w-0 space-y-4">
             <MoonCard moon={snapshot.moon} onLearn={onLearn} />
-            <section
-              aria-labelledby="aspects-heading"
-              className="rounded-2xl border border-border bg-surface p-4"
-            >
-              <h3 id="aspects-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
-                Aspects{selected ? " of the selected body" : ""}
-              </h3>
-              <div className="mt-2">
-                <AspectList aspects={snapshot.aspects} selected={selected} />
-              </div>
-              {selectedBody && onLearn && (
-                <LearnLinks body={selectedBody} aspects={snapshot.aspects} onLearn={onLearn} />
-              )}
-            </section>
+            <ChartReadings context={snapshot.moment} bodies={snapshot.bodies} aspects={snapshot.aspects} selected={selected} onLearn={onLearn} unavailable={loading || error !== null} />
             {snapshot.patterns.length > 0 && (
               <section className="rounded-2xl border border-border bg-surface p-4">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Patterns</h3>

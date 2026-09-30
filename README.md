@@ -55,6 +55,15 @@ keeping architecture and production-path examples in their canonical sources.
 
 Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for every new product screen. Do not fabricate data to close parity gaps; render honest empty or unavailable states when the backend does not expose a real engine yet.
 
+## COSMOS chart readings
+
+Sky and Natal chart offer on-demand traditional readings of a selected body's
+placement and of supported aspects. Prose is labelled as cultural tradition;
+related Learn entries provide evidence classes and citations. Missing content
+is stated, and changing the chart clears the previous reading. See the
+[chart-reading guide](docs/cosmos-readings.md) for supported vocabulary, privacy
+boundaries and real browser/API verification.
+
 ## Membership and billing
 
 The membership page and navigation share the caller-bound `/api/v1/membership/capabilities`

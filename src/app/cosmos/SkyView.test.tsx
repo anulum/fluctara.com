@@ -124,7 +124,7 @@ describe("SkyView", () => {
     expect(screen.getByRole("heading", { name: "Aspects of the selected body" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Mars, 0°30′ Leo, retrograde" }));
     expect(screen.getByRole("heading", { name: "Aspects" })).toBeInTheDocument();
-    await user.click(screen.getAllByRole("button", { name: /Mars/ })[1]);
+    await user.click(within(screen.getByRole("table", { name: "Positions of the chart bodies" })).getByRole("button", { name: "Mars" }));
     expect(screen.getByRole("heading", { name: "Aspects of the selected body" })).toBeInTheDocument();
   });
 

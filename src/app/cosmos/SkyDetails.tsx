@@ -16,6 +16,7 @@ import type {
   SkyBody,
 } from "@/lib/cosmic-sky-api";
 import type { CosmicRecord } from "@/lib/api";
+import { canReadAspect } from "@/lib/learn-reading-api";
 import { ASPECT_NATURE, BODY_INFO, formatSpeed, formatZodiacal, humanize, moonLitPath } from "./sky-chart";
 
 /** Lunar disc with the lit fraction drawn from the snapshot's phase. */
@@ -194,9 +195,11 @@ const NATURE_CLASS = {
 export function AspectList({
   aspects,
   selected,
+  onRead,
 }: {
   aspects: SkyAspect[];
   selected: ChartBody | null;
+  onRead?: (aspect: SkyAspect) => void;
 }) {
   const shown = aspects
     .filter((aspect) => !selected || aspect.body1 === selected || aspect.body2 === selected)
@@ -221,6 +224,16 @@ export function AspectList({
             <span className="font-mono text-xs text-muted">
               {aspect.orb.toFixed(2)}° · {aspect.applying ? "applying" : "separating"}
             </span>
+            {onRead && (canReadAspect(aspect) ? (
+              <button
+                type="button"
+                onClick={() => onRead(aspect)}
+                className="min-h-11 cursor-pointer text-accent underline focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label={`Read ${BODY_INFO[aspect.body1].label} ${aspect.aspect} ${BODY_INFO[aspect.body2].label}`}
+              >
+                Read tradition
+              </button>
+            ) : <span className="text-xs text-muted">Reading unavailable for this contact</span>)}
           </li>
         );
       })}
