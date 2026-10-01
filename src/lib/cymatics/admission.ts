@@ -33,7 +33,13 @@ export function tones(value: unknown, sampleRate: number): number[] {
   return admitted;
 }
 /** Validate a declared study without changing its discriminant. */
-export function study<K extends Study["kind"]>(value: Study & { kind: K }): Extract<Study, { kind: K }>;
+export function study<K extends Study["kind"]>(value: Study & {
+  /** Original study discriminant retained after admission of all shape-specific fields. */
+  kind: K;
+}): Extract<Study, {
+  /** Selected source study kind, without conversion to a different shape. */
+  kind: K;
+}>;
 /** Admit unknown wire data using all six complete shapes and the server's finite bounds. */
 export function study(value: unknown): Study;
 /** Validate each shape and return its original kind with independently admitted fields. */

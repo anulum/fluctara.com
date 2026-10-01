@@ -8,7 +8,7 @@
 import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
-import { cymaticsBrowserCommands } from "./tests/cymatics-browser-runtime";
+import { arsisBrowserCommands } from "./tests/arsis-browser-runtime";
 
 export default defineConfig({
   resolve: {
@@ -40,7 +40,7 @@ export default defineConfig({
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: {
           name: "cymatics-browser",
-          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx"],
+          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"],
           setupFiles: ["./vitest.setup.ts"],
           testTimeout: 15_000,
@@ -50,7 +50,7 @@ export default defineConfig({
             headless: true,
             provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
             instances: [{ browser: "chromium" }],
-            commands: cymaticsBrowserCommands,
+            commands: arsisBrowserCommands,
           },
         },
       },

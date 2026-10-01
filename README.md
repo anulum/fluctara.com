@@ -53,6 +53,24 @@ keeping architecture and production-path examples in their canonical sources.
 
 ## Usage
 
+### ARSIS editorial listening
+
+`/arsis`, under Listen and Discover, provides the declared goal/protocol catalogue,
+source-labelled editorial suggestions, explicit account preference save/restore,
+raw binaural/isochronic tone playback using existing listening admission, and
+separately submitted metadata/subjective ratings. Source-separated statistics
+retain unknown means and valid zeros. English/Slovak controls follow the shell.
+See the [ARSIS workspace guide](docs/arsis-workspace.md) for usage and recovery.
+
+```sh
+npm run test:cov:arsis
+NEXT_PUBLIC_API_BASE= npm run build
+npm run test:e2e:arsis-real
+```
+
+These local tests use actual backend accounts, SQL and Chromium Web Audio.
+Publication and hosted availability require separate release authorisation.
+
 ### Single-neuron workspace
 
 `/neuron-model`, also in Create & explore and Discover, uses the actual

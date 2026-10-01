@@ -16,7 +16,7 @@
     "api:consumption": "node scripts/api-consumption.mjs",
     "api:consumption:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/api-consumption.mjs scripts/api-consumption.node-test.mjs",
     "test": "vitest run",
-    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:cov:neuron-model && pnpm test:cov:cymatics && pnpm test:deploy-source",
+    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:cov:neuron-model && pnpm test:cov:cymatics && pnpm test:cov:arsis && pnpm test:deploy-source",
     "test:cov:neuron-model": "vitest run src/lib/neuron-model-contracts.test.ts src/lib/neuron-model-api.test.ts src/lib/neuron-model-messages.test.ts src/components/neuron-model/SimulationForm.test.tsx src/components/neuron-model/Results.test.tsx src/components/neuron-model/Workspace.test.tsx src/app/neuron-model/page.test.tsx src/lib/features.test.ts --maxWorkers=2 --coverage --coverage.include='src/{lib/neuron-model-*.ts,components/neuron-model/*.tsx,app/neuron-model/page.tsx}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:deploy-source": "node --test tests/deploy-source-guard.test.mjs",
     "test:licence": "node --test tests/licence-delivery-guard.test.mjs",
@@ -34,7 +34,9 @@
     "test:e2e:neuron-model-real": "playwright test --config playwright.neuron-model-real.config.ts",
     "preflight": "pnpm audit --prod --audit-level moderate && pnpm lint && pnpm test:licence && pnpm ci:modularity && pnpm ci:modularity:test && pnpm api:consumption && pnpm api:consumption:test && pnpm docs:check && pnpm docs:check --self-test && pnpm docs:audit && pnpm docs:audit:test && pnpm test:cov && pnpm build && pnpm web:gate && pnpm web:gate:self-test && pnpm test:e2e",
     "test:cov:cymatics": "vitest run --config vitest.cymatics.config.ts --coverage",
-    "test:e2e:cymatics-real": "playwright test --config playwright.cymatics-real.config.ts"
+    "test:e2e:cymatics-real": "playwright test --config playwright.cymatics-real.config.ts",
+    "test:cov:arsis": "vitest run --config vitest.arsis.config.ts --coverage",
+    "test:e2e:arsis-real": "playwright test --config playwright.arsis-real.config.ts"
   },
   "dependencies": {
     "geist": "1.7.2",

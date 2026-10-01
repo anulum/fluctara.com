@@ -111,3 +111,9 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: xvfb-run --auto-servernum pnpm test:e2e:cymatics-real
+
+      - name: Qualify real editorial listening workspace
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:arsis-real

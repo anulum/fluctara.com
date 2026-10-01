@@ -94,6 +94,15 @@ describe("feature registry", () => {
     expect(messagesFor("en").app.nav.cymatics).toBe("Cymatics");
     expect(messagesFor("sk").app.nav.cymatics).toBe("Kymatika");
   });
+
+  it("registers the actual editorial listening workspace in both navigation languages", () => {
+    const feature = FEATURES.find((entry) => entry.key === "arsis");
+    expect(feature).toMatchObject({ navGroup: "listen", status: "preview", href: "/arsis", navKey: "arsis", capabilityKey: "practice.arsis.workspace" });
+    expect(NAVIGATION).toContain(feature);
+    expect(existsSync("src/app/arsis/page.tsx")).toBe(true);
+    expect(messagesFor("en").app.nav.arsis).toBe("ARSIS suggestions");
+    expect(messagesFor("sk").app.nav.arsis).toBe("Návrhy ARSIS");
+  });
 });
 
 
