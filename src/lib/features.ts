@@ -31,6 +31,8 @@ export interface Feature {
   aliases?: readonly string[];
   /** Existing catalogue requirement; not a new route-level access restriction. */
   membershipFeature?: string;
+  /** Registered operation policy; independent of commercial catalogue membership. */
+  capabilityKey?: string;
   /** Required implementation or setup for unavailable features. */
   blockedOn?: string;
 }
@@ -86,6 +88,7 @@ export const FEATURES: Feature[] = [
 
   { key: "library", navGroup: "listen", label: "Purchased library", category: "Account", status: "available", href: "/library", navKey: "library", description: "Access your independently purchased products." },
   { key: "experiments", navGroup: "create", label: "Experiments", category: "Insight", status: "lab", href: "/experiments", navKey: "experiments", description: "Build and inspect personal study protocols and observations." },
+  { key: "neuron_model", navGroup: "create", capabilityKey: "model.lif.workspace", label: "Single-neuron model", category: "Insight", status: "lab", href: "/neuron-model", navKey: "neuron_model", description: "Replay a synthetic neuron, compare frequency grids, save your settings and export model results." },
   { key: "discover", navGroup: "create", label: "Discover", category: "Account", status: "available", href: "/discover", navKey: "discover", description: "Explore available tools, previews and research features." },
   { key: "setup", navGroup: "account", label: "Setup", category: "Account", status: "available", href: "/onboarding", navKey: "setup", description: "Set up your account and listening preferences." },
 

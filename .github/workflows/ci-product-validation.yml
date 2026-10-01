@@ -81,3 +81,27 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
         run: pnpm test:e2e
+
+      - name: Checkout current model integration backend
+        if: github.event_name == 'push'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: anulum/fluctara
+          ref: main
+          path: neuron-backend
+          ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Record and install model integration runtime
+        if: github.event_name == 'push'
+        run: |
+          git -C neuron-backend rev-parse HEAD
+          python -m venv neuron-backend/.venv
+          neuron-backend/.venv/bin/python -m pip install --require-hashes -r neuron-backend/requirements-ci-py3.12.txt
+          neuron-backend/.venv/bin/python -m pip install -e neuron-backend --no-deps
+
+      - name: Qualify real desktop and mobile model workspace
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:neuron-model-real

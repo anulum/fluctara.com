@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Actual HTTP runtime for single-neuron client and component tests
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createWriteStream, readFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+
+interface Session { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
+const originalFetch = globalThis.fetch.bind(globalThis);
+let origin = "";
+let processHandle: ChildProcess | null = null;
+let sessions: Session[] = [];
+let selected: Session | null = null;
+
+/** Select a real disposable account; null sends an anonymous actual request. */
+export function selectAccount(index: number | null): void {
+  selected = index === null ? null : sessions[index];
+  if (selected) document.cookie = `fl_csrf=${selected.csrf}; path=/`;
+  else document.cookie = "fl_csrf=; max-age=0; path=/";
+}
+
+/** Route API calls to the owned loopback fixture and forward its real cookies. */
+export async function runtimeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  if (!origin) throw new Error("The actual model test application is not running");
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, origin);
+  if (!url.pathname.startsWith("/api/")) throw new Error("The model fixture only accepts API requests");
+  const target = new URL(`${url.pathname}${url.search}`, origin);
+  const request = new Request(input instanceof Request ? input : target, init);
+  const headers = new Headers(request.headers);
+  if (selected) headers.set("Cookie", `fl_access=${selected.token}; fl_csrf=${selected.csrf}`);
+  return originalFetch(target, {
+    method: request.method, headers, signal: request.signal, redirect: request.redirect,
+    body: request.body === null ? undefined : await request.arrayBuffer(),
+  });
+}
+
+/** Let the operating system select an unused loopback port for this test file. */
+async function availablePort(): Promise<number> {
+  const server = createServer();
+  return new Promise((done, refuse) => {
+    server.once("error", refuse);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close(); refuse(new Error("A loopback test port could not be allocated")); return;
+      }
+      server.close((error) => error ? refuse(error) : done(address.port));
+    });
+  });
+}
+
+/** Start a separate real application and verify the generated account's identity. */
+export async function startRuntime(): Promise<void> {
+  if (processHandle) throw new Error("This test file already owns a model runtime");
+  const port = await availablePort();
+  origin = `http://127.0.0.1:${port}`;
+  const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
+  const state = `output/playwright/neuron-model-unit-${randomUUID()}.json`;
+  const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, "tests/e2e/serve_lif_runtime.py"), "--state", state, "--port", String(port)], { stdio: ["ignore", "pipe", "pipe"] });
+  processHandle = child;
+  let launchFailed = false;
+  child.once("error", () => { launchFailed = true; });
+  const log = createWriteStream(`${state}.log`, { mode: 0o600 });
+  log.write(`Owned runtime pid=${child.pid ?? "unavailable"} origin=${origin} backend=${backend}\n`);
+  child.stdout!.pipe(log, { end: false }); child.stderr!.pipe(log, { end: false });
+  child.once("close", () => log.end());
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline && !launchFailed && child.exitCode === null && child.signalCode === null) {
+    try {
+      const health = await originalFetch(`${origin}/health`, { signal: AbortSignal.timeout(1000) });
+      if (health.ok) {
+        sessions = JSON.parse(readFileSync(state, "utf8")) as Session[];
+        selectAccount(0);
+        const identity = await runtimeFetch("/api/v1/auth/me", { signal: AbortSignal.timeout(1000) });
+        const user = await identity.json() as { id?: string };
+        if (identity.ok && user.id === selected!.user.id) { globalThis.fetch = runtimeFetch; return; }
+      }
+    } catch { /* Owned server registration is still running. */ }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  await stopRuntime();
+  throw new Error("The actual model test application did not become ready");
+}
+
+/** Stop only the subprocess this module started and restore the original transport. */
+export async function stopRuntime(): Promise<void> {
+  globalThis.fetch = originalFetch;
+  selectAccount(null); sessions = []; origin = "";
+  const child = processHandle; processHandle = null;
+  if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((done) => child.once("exit", () => done()));
+  child.kill("SIGTERM"); await exited;
+}
+
+/** Read an actual model response for negative contract fault injection. */
+export async function actualJson(path: string, body?: string): Promise<unknown> {
+  const response = await runtimeFetch(path, body === undefined ? {} : {
+    method: "POST", body, headers: { "Content-Type": "application/json", "X-CSRF-Token": selected!.csrf },
+  });
+  if (!response.ok) throw new Error("Actual model fixture request was refused");
+  return response.json();
+}

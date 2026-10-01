@@ -53,6 +53,57 @@ keeping architecture and production-path examples in their canonical sources.
 
 ## Usage
 
+### Single-neuron workspace
+
+`/neuron-model`, also in Create & explore and Discover, uses the actual
+authenticated LIF API for synthetic single-neuron simulation, frequency grids
+and fixed-input comparisons. The interface follows English/Slovak preferences.
+Explicit save/reload/delete uses the existing account SQL/privacy lifecycle.
+The full uint64 seed is held as decimal text and encoded as exact numeric JSON
+for the API; result exports contain decimal string seeds and actual controls.
+No brain signal is measured and no audio/device stimulus is produced.
+
+Build with the same-origin API default, then run the named actual desktop/mobile
+workflow against isolated local accounts and SQL stores:
+
+```bash
+NEXT_PUBLIC_API_BASE= npm run build
+npm run test:e2e:neuron-model-real
+```
+
+The test harness forwards `/api/` to the real loopback backend while preserving
+the static export's CSP. It does not intercept or fabricate model responses.
+Disposable session bootstrap stays in ignored `output/playwright/`, and must
+never be published. Local qualification does not imply production availability.
+
+The backend defaults to the sibling `../FLUCTARA` checkout, with its `.venv`
+and `tests/e2e/serve_lif_runtime.py`. Set `FLUCTARA_E2E_BACKEND_ROOT` to use another
+qualified checkout. The named client/component/page coverage command uses real
+HTTP and a separate OS-assigned loopback port, SQL store and disposable accounts
+for each test file; it preserves parallel execution and requires 100% coverage
+on the seven workspace modules:
+
+```bash
+pnpm test:cov:neuron-model
+```
+
+CI checks current backend `main` for model integration, recording the resolved
+commit before installing its hash-locked Python runtime. This compatibility
+check is separate from the existing pinned EDF replay backend. The private
+checkout is restricted to pushes and pull requests from this repository;
+an unauthorised fork cannot qualify real model integration. The named desktop
+and mobile model workflow runs on pushes. Release verification must check the
+recorded backend commit against the intended paired release; a moving `main`
+reference alone does not establish that pair.
+
+The static build excludes the unused Next.js Pages Router bootstrap before
+making the service-worker digest. `scripts/prune-unused-pages-runtime.mjs`
+requires the real App Router build manifests and refuses an active Pages app,
+custom Pages route, or any exported filename/hash reference to a candidate.
+Its dedicated tests use the actual compiled export and original generated
+chunks; `npm run web:gate:self-test` runs these after a successful build.
+The existing artifact budgets remain unchanged.
+
 Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for every new product screen. Do not fabricate data to close parity gaps; render honest empty or unavailable states when the backend does not expose a real engine yet.
 
 ## COSMOS chart readings

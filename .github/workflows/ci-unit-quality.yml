@@ -9,6 +9,9 @@ name: CI unit quality
 
 on:
   workflow_call:
+    secrets:
+      FLUCTARA_BACKEND_DEPLOY_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -34,5 +37,35 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Require authorised real backend qualification
+        if: github.event_name != 'push' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "Real model qualification requires an authorised backend checkout."
+          exit 1
+
+      - name: Checkout current model integration backend
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: anulum/fluctara
+          ref: main
+          path: backend
+          ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Setup backend Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+
+      - name: Record and install model integration runtime
+        run: |
+          git -C backend rev-parse HEAD
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-ci-py3.12.txt
+          backend/.venv/bin/python -m pip install -e backend --no-deps
+
       - name: Test and measure branch coverage
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
         run: pnpm test:cov

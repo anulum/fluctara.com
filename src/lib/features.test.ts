@@ -76,6 +76,15 @@ describe("feature registry", () => {
       href: "/privacy",
     });
   });
+
+  it("discovers the account-backed numerical model through the real Create route", () => {
+    expect(FEATURES.find((feature) => feature.key === "neuron_model")).toMatchObject({
+      navGroup: "create", category: "Insight", status: "lab", href: "/neuron-model",
+      capabilityKey: "model.lif.workspace", navKey: "neuron_model",
+    });
+    expect(messagesFor("en").app.nav.neuron_model).toBe("Neuron model");
+    expect(messagesFor("sk").app.nav.neuron_model).toBe("Model neurónu");
+  });
 });
 
 

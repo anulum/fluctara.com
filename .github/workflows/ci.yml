@@ -28,6 +28,8 @@ jobs:
 
   unit-quality:
     uses: ./.github/workflows/ci-unit-quality.yml
+    secrets:
+      FLUCTARA_BACKEND_DEPLOY_KEY: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
 
   product-validation:
     uses: ./.github/workflows/ci-product-validation.yml
