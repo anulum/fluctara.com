@@ -8,9 +8,9 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createWriteStream, readFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 interface Session { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 const originalFetch = globalThis.fetch.bind(globalThis);
@@ -63,6 +63,7 @@ export async function startRuntime(): Promise<void> {
   origin = `http://127.0.0.1:${port}`;
   const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
   const state = `output/playwright/neuron-model-unit-${randomUUID()}.json`;
+  mkdirSync(dirname(state), { recursive: true, mode: 0o700 });
   const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, "tests/e2e/serve_lif_runtime.py"), "--state", state, "--port", String(port)], { stdio: ["ignore", "pipe", "pipe"] });
   processHandle = child;
   let launchFailed = false;

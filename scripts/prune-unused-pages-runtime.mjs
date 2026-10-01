@@ -20,6 +20,12 @@ function filesUnder(root, current = root) {
 }
 
 /**
+ * @typedef {object} RemovedRuntimeAsset A bundle excluded from the static App Router release.
+ * @property {string} asset Root-relative URL of the removed Pages Router runtime bundle.
+ * @property {number} removedBytes Exact byte length removed from the release.
+ */
+
+/**
  * Remove the two unused Pages Router bootstrap chunks from a real static build.
  * The App Router entry, empty Pages app, static error pages, lazy-load manifest
  * and every exported file must agree that neither chunk can be requested. Check
@@ -27,7 +33,7 @@ function filesUnder(root, current = root) {
  * All checks finish before any removal; call before service-worker finalisation.
  * @param {string} root Next.js static export directory.
  * @param {string} buildRoot Corresponding Next.js build directory with manifests.
- * @returns {Array<{asset: string, removedBytes: number}>} Exact removed bundles.
+ * @returns {RemovedRuntimeAsset[]} Exact removed bundles.
  */
 export function pruneUnusedPagesRuntime(root, buildRoot) {
   const build = JSON.parse(readFileSync(join(buildRoot, "build-manifest.json"), "utf8"));

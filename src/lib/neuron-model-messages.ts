@@ -7,26 +7,184 @@
 // Fluctara — Single-neuron workspace interface messages
 
 const EN = {
-  title: "Single-neuron model", lab: "Numerical laboratory",
+
+  /** Single-neuron workspace title. */
+  title: "Single-neuron model",
+  /** Numerical-laboratory context label. */
+  lab: "Numerical laboratory",
+
+  /** Synthetic-model exploration introduction. */
   intro: "Explore a normalised leaky integrate-and-fire neuron. Change the input, replay a seeded simulation and compare synthetic phase alignment.",
+
+  /** Limits on measurement, device and clinical claims. */
   limits: "These are synthetic model statistics in arbitrary units. No brain signal is measured, no device or audio is driven, and the results do not establish a personal or clinical benefit.",
-  controls: "Single-run settings", seed: "Replay seed", seedHint: "Whole number from 0 to 18446744073709551615. The exact digits are saved and exported.",
+
+  /** Editable single-run controls heading. */
+  controls: "Single-run settings",
+  /** Lossless decimal uint64 seed label. */
+  seed: "Replay seed",
+  /** Explanation of the exact saved/exported seed digits. */
+  seedHint: "Whole number from 0 to 18446744073709551615. The exact digits are saved and exported.",
+
+  /** Model integration-clock and diffusion-noise admission explanation. */
   clockHint: "The step must be no longer than the time constant; at most 100,000 steps per run. Noise is synthetic diffusion in model units per √ms.",
-  fields: { entrainment_freq_hz: "Drive frequency (Hz)", duration_s: "Duration (s)", amplitude: "Peak drive (model units/ms)", tau_mem: "Time constant (ms)", noise_std: "Noise scale", dt_ms: "Step interval (ms)" },
-  sweep: "Frequency grid", min: "Minimum (Hz)", max: "Maximum (Hz)", samples: "Samples",
-  comparisons: "Fixed-model comparisons", fixedHint: "The grid uses a noiseless model: 20 ms time constant, 0.5 drive, 0.1 ms steps and seed 0 for 1 second. The five band inputs use the same controls for 2 seconds. Your single-run settings do not change these comparisons.",
-  simulate: "Run simulation", runSweep: "Compare frequencies", runBands: "Compare five inputs",
-  save: "Save settings", reload: "Reload saved settings", remove: "Delete saved settings", defaults: "Use defaults", cancel: "Cancel request", export: "Download JSON",
-  loading: "Loading saved settings…", saved: "Settings saved to your account.", loaded: "Saved settings loaded.", absent: "No saved settings for this account.", unknown: "Saved settings have not been loaded.", deleted: "Saved settings deleted.", changed: "Settings have unsaved changes.",
+
+  /** Localised single-run input labels. */
+  fields: {
+    /** Synthetic drive frequency label in Hz. */
+    entrainment_freq_hz: "Drive frequency (Hz)",
+    /** Simulated duration label in seconds. */
+    duration_s: "Duration (s)",
+    /** Synthetic peak-drive label in model units per millisecond. */
+    amplitude: "Peak drive (model units/ms)",
+    /** Membrane time-constant label in milliseconds. */
+    tau_mem: "Time constant (ms)",
+    /** Synthetic diffusion-noise scale label. */
+    noise_std: "Noise scale",
+    /** Integration-step label in milliseconds. */
+    dt_ms: "Step interval (ms)" },
+
+  /** Frequency-grid controls heading. */
+  sweep: "Frequency grid",
+  /** First grid frequency label in Hz. */
+  min: "Minimum (Hz)",
+  /** Last grid frequency label in Hz. */
+  max: "Maximum (Hz)",
+  /** Grid point-count label. */
+  samples: "Samples",
+
+  /** Fixed-model comparison heading. */
+  comparisons: "Fixed-model comparisons",
+  /** Explanation of fixed comparison controls independent of the editable single run. */
+  fixedHint: "The grid uses a noiseless model: 20 ms time constant, 0.5 drive, 0.1 ms steps and seed 0 for 1 second. The five band inputs use the same controls for 2 seconds. Your single-run settings do not change these comparisons.",
+
+  /** Single-run simulation action. */
+  simulate: "Run simulation",
+  /** Frequency-grid comparison action. */
+  runSweep: "Compare frequencies",
+  /** Five fixed-input comparison action. */
+  runBands: "Compare five inputs",
+
+  /** Explicit settings-persistence action. */
+  save: "Save settings",
+  /** Authenticated saved-state reload action. */
+  reload: "Reload saved settings",
+  /** Account-owned settings-deletion action. */
+  remove: "Delete saved settings",
+  /** Local control-reset action without changing saved settings. */
+  defaults: "Use defaults",
+  /** Outstanding-request cancellation action. */
+  cancel: "Cancel request",
+  /** Private versioned JSON download action. */
+  export: "Download JSON",
+
+  /** Saved-settings loading status. */
+  loading: "Loading saved settings…",
+  /** Confirmed account-save status. */
+  saved: "Settings saved to your account.",
+  /** Confirmed saved-controls reload status. */
+  loaded: "Saved settings loaded.",
+  /** Confirmed unsaved-account status. */
+  absent: "No saved settings for this account.",
+  /** Unverified saved-state status. */
+  unknown: "Saved settings have not been loaded.",
+  /** Confirmed owner-settings deletion status. */
+  deleted: "Saved settings deleted.",
+  /** Unsaved-control-change explanation. */
+  changed: "Settings have unsaved changes.",
+
+  /** Cancellation status preserving uncertainty about a server-side write. */
   cancelled: "Request cancelled. A save or deletion may already have reached the server; reload to confirm the stored state.",
-  failed: "The request could not be completed. Your displayed settings remain here; reconnect or retry.", invalid: "Check the ranges, ascending frequency grid, whole-number seed and step budget.", exportFailed: "The file could not be downloaded. Try again in this browser.",
-  ready: "Model result received.", reset: "Default settings restored locally.", empty: "Run a simulation or comparison to inspect and export its result.",
-  activity: { load: "Loading settings…", save: "Saving settings…", delete: "Deleting settings…", simulate: "Simulating…", sweep: "Calculating frequency grid…", bands: "Comparing five inputs…" },
-  result: "Single-run result", gridResult: "Frequency-grid result", bandResult: "Five fixed-input results",
-  plv: "Phase locking value (PLV)", unavailablePlv: "Unavailable: fewer than two spikes", firing: "Threshold crossings per second", spikes: "Spike count", potential: "Mean potential (model units)", steps: "Executed steps", duration: "Duration", interval: "Step", frequency: "Drive frequency", qualityLabel: "Heuristic category",
-  quality: { weak: "Weak", moderate: "Moderate", strong: "Strong" },
-  best: "First maximal point on this model grid", ranking: "Model PLV order", band: "Illustrative band input",
-  chart: "Synthetic phase locking across the requested frequency grid", table: "Actual frequency-grid points", timestamp: "Calculated", version: "Model version", runSeed: "Exact seed used", signIn: "Sign in to open your workspace", waitAuth: "Checking account…", source: "Integrate-and-fire definition",
+
+  /** Request-failure explanation preserving displayed settings. */
+  failed: "The request could not be completed. Your displayed settings remain here; reconnect or retry.",
+  /** Control-range and step-budget admission explanation. */
+  invalid: "Check the ranges, ascending frequency grid, whole-number seed and step budget.",
+  /** Browser download-failure explanation. */
+  exportFailed: "The file could not be downloaded. Try again in this browser.",
+
+  /** Actual synthetic model-result receipt status. */
+  ready: "Model result received.",
+  /** Local default-restoration status. */
+  reset: "Default settings restored locally.",
+  /** Empty synthetic-result explanation. */
+  empty: "Run a simulation or comparison to inspect and export its result.",
+
+  /** Pending-operation announcements. */
+  activity: {
+    /** Saved-control reload announcement. */
+    load: "Loading settings…",
+    /** Owner-settings save announcement. */
+    save: "Saving settings…",
+    /** Owner-settings deletion announcement. */
+    delete: "Deleting settings…",
+    /** Synthetic single-run computation announcement. */
+    simulate: "Simulating…",
+    /** Frequency-grid computation announcement. */
+    sweep: "Calculating frequency grid…",
+    /** Fixed-input comparison computation announcement. */
+    bands: "Comparing five inputs…" },
+
+  /** Frozen single-run result heading. */
+  result: "Single-run result",
+  /** Actual frequency-grid result heading. */
+  gridResult: "Frequency-grid result",
+  /** Fixed-input comparison result heading. */
+  bandResult: "Five fixed-input results",
+
+  /** Synthetic spike-phase alignment magnitude label. */
+  plv: "Phase locking value (PLV)",
+  /** Insufficient-spike alignment status. */
+  unavailablePlv: "Unavailable: fewer than two spikes",
+  /** Synthetic threshold-crossing rate label. */
+  firing: "Threshold crossings per second",
+  /** Synthetic spike-count label. */
+  spikes: "Spike count",
+  /** Mean synthetic potential label in arbitrary model units. */
+  potential: "Mean potential (model units)",
+  /** Executed integration-step count label. */
+  steps: "Executed steps",
+  /** Actual simulated-duration label. */
+  duration: "Duration",
+  /** Actual integration-step label. */
+  interval: "Step",
+  /** Synthetic drive-frequency result label. */
+  frequency: "Drive frequency",
+  /** Heuristic alignment-category label without efficacy meaning. */
+  qualityLabel: "Heuristic category",
+
+  /** Localised synthetic alignment categories. */
+  quality: {
+    /** Weak synthetic alignment category. */
+    weak: "Weak",
+    /** Moderate synthetic alignment category. */
+    moderate: "Moderate",
+    /** Strong synthetic alignment category. */
+    strong: "Strong" },
+
+  /** First maximal sampled model-grid point label. */
+  best: "First maximal point on this model grid",
+  /** Synthetic fixed-input alignment-ranking heading. */
+  ranking: "Model PLV order",
+  /** Illustrative input label without an EEG measurement claim. */
+  band: "Illustrative band input",
+
+  /** Accessible synthetic frequency-grid chart description. */
+  chart: "Synthetic phase locking across the requested frequency grid",
+  /** Actual sampled frequency-grid table label. */
+  table: "Actual frequency-grid points",
+  /** Server computation-time label. */
+  timestamp: "Calculated",
+  /** Numerical model-version label. */
+  version: "Model version",
+  /** Actual lossless seed used by the result. */
+  runSeed: "Exact seed used",
+  /** Account entry action. */
+  signIn: "Sign in to open your workspace",
+  /** Real account-confirmation status. */
+  waitAuth: "Checking account…",
+  /** External integrate-and-fire definition link label. */
+  source: "Integrate-and-fire definition",
 };
 
 /** Complete localised vocabulary shared by the page, form and real result views. */

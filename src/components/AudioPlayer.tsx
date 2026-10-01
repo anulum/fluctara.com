@@ -7,7 +7,7 @@
 // Fluctara — Shared audio player: transport, volume, balance, oscilloscope
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
 import { WaveformScope } from "./WaveformScope";
 
@@ -36,7 +36,35 @@ interface AudioPlayerProps {
   onStop?: () => void;
   onEnded?: () => void;
   onTimeUpdate?: (currentTime: number) => void;
+  playbackAllowed?: boolean;
+  showWaveform?: boolean;
+  renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
+  labels?: AudioPlayerLabels;
 }
+
+/** Localised transport labels and live announcements for the shared player. */
+export interface AudioPlayerLabels {
+  /** Start/resume transport button label. */ play: string;
+  /** Pause transport button label. */ pause: string;
+  /** Stop and rewind button label. */ stop: string;
+  /** Playback-position slider label. */ seek: string;
+  /** Output level slider label. */ volume: string;
+  /** Stereo pan slider label. */ balance: string;
+  /** Initial playback live announcement. */ ready: string;
+  /** Successful playback live announcement. */ started: string;
+  /** Paused playback live announcement. */ paused: string;
+  /** Natural completion live announcement. */ complete: string;
+  /** Playback-refusal message and live announcement. */ playFailure: string;
+  /** Explicit stop live announcement. */
+  transportStopped: string;
+}
+
+const DEFAULT_LABELS: AudioPlayerLabels = {
+  play: "Play", pause: "Pause", stop: "Stop", seek: "Seek", volume: "Volume", balance: "Balance",
+  ready: "Playback ready", started: "Playback started", paused: "Playback paused", complete: "Playback complete",
+  transportStopped: "Playback stopped",
+  playFailure: "Playback could not start. Try Play again.",
+};
 
 function AudioPlayerForSource({
   src,
@@ -47,6 +75,10 @@ function AudioPlayerForSource({
   onStop,
   onEnded,
   onTimeUpdate,
+  playbackAllowed = true,
+  showWaveform = true,
+  renderAnalysis,
+  labels = DEFAULT_LABELS,
 }: AudioPlayerProps & { src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<AudioGraph | null>(null);
@@ -63,7 +95,7 @@ function AudioPlayerForSource({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [balance, setBalance] = useState(0);
-  const [playbackStatus, setPlaybackStatus] = useState("Playback ready");
+  const [playbackStatus, setPlaybackStatus] = useState(labels.ready);
 
   const ensureGraph = (): AudioGraph | null => {
     const audio = audioRef.current;
@@ -81,7 +113,7 @@ function AudioPlayerForSource({
 
   const play = async () => {
     const audio = audioRef.current;
-    if (!audio || pendingRef.current) return;
+    if (!audio || pendingRef.current || !playbackAllowed) return;
     pendingRef.current = true;
     setPending(true);
     setError(null);
@@ -102,17 +134,17 @@ function AudioPlayerForSource({
         audio.src = prepared.src;
       }
       await audio.play();
-      if (generation !== generationRef.current) return;
+      if (generation !== generationRef.current) { audio.pause(); return; }
       if (!confirmedRef.current && preparedRef.current) {
         confirmedRef.current = true;
         // Playback is already running; acknowledgement failure must not stop it.
         void preparedRef.current.started().catch(() => undefined);
       }
-    } catch (failure) {
+    } catch {
       if (generation === generationRef.current) {
         if (preparedRef.current && !confirmedRef.current) releaseSource();
-        setError(failure instanceof Error ? failure.message : "Could not start audio");
-        setPlaybackStatus("Playback could not start. Try Play again.");
+        setError(labels.playFailure);
+        setPlaybackStatus(labels.playFailure);
       }
     } finally {
       if (generation === generationRef.current) {
@@ -134,7 +166,7 @@ function AudioPlayerForSource({
   };
   const pause = () => {
     audioRef.current?.pause();
-    setPlaybackStatus("Playback paused");
+    setPlaybackStatus(labels.paused);
   };
   const stop = () => {
     const audio = audioRef.current;
@@ -145,7 +177,7 @@ function AudioPlayerForSource({
     releaseSource();
     setPlaying(false);
     setCurrentTime(0);
-    setPlaybackStatus("Playback stopped");
+    setPlaybackStatus(labels.transportStopped);
     onStop?.();
   };
   const seek = (time: number) => {
@@ -173,12 +205,24 @@ function AudioPlayerForSource({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
-  useEffect(() => () => {
-    generationRef.current += 1;
-    const prepared = preparedRef.current;
-    if (prepared) void prepared.cancel().catch(() => undefined);
-    graphRef.current?.dispose();
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => {
+      generationRef.current += 1;
+      audio?.pause();
+      const prepared = preparedRef.current;
+      if (prepared) void prepared.cancel().catch(() => undefined);
+      graphRef.current?.dispose();
+    };
   }, []);
+
+  useEffect(() => {
+    if (playbackAllowed) return;
+    generationRef.current += 1;
+    pendingRef.current = false;
+    audioRef.current?.pause();
+    queueMicrotask(() => setPending(false));
+  }, [playbackAllowed]);
 
   return (
     <div className="rounded-xl border border-border bg-surface p-4">
@@ -188,7 +232,7 @@ function AudioPlayerForSource({
         crossOrigin={crossOriginMode(src)}
         onPlay={() => {
           setPlaying(true);
-          setPlaybackStatus("Playback started");
+          setPlaybackStatus(labels.started);
           onPlay?.();
         }}
         onPause={() => {
@@ -198,7 +242,7 @@ function AudioPlayerForSource({
         onEnded={() => {
           releaseSource();
           setPlaying(false);
-          setPlaybackStatus("Playback complete");
+          setPlaybackStatus(labels.complete);
           onEnded?.();
         }}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
@@ -214,20 +258,21 @@ function AudioPlayerForSource({
       <p className="sr-only" aria-live="polite" role="status">
         {playbackStatus}
       </p>
-      <WaveformScope analyser={analyser} active={playing} />
+      {showWaveform && <WaveformScope analyser={analyser} active={playing && playbackAllowed} />}
+      {renderAnalysis?.(analyser, playing && playbackAllowed)}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           onClick={() => (playing ? pause() : void play())}
-          aria-label={playing ? "Pause" : "Play"}
-          disabled={pending}
+          aria-label={playing ? labels.pause : labels.play}
+          disabled={pending || !playbackAllowed}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white"
         >
           {playing ? "⏸" : "▶"}
         </button>
         <button
           onClick={stop}
-          aria-label="Stop"
+          aria-label={labels.stop}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:text-foreground"
         >
           ■
@@ -242,14 +287,14 @@ function AudioPlayerForSource({
           step={0.1}
           value={Math.min(currentTime, duration || 0)}
           onChange={(e) => seek(Number(e.target.value))}
-          aria-label="Seek"
+          aria-label={labels.seek}
           className="min-w-32 flex-1 accent-accent"
         />
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="flex items-center gap-3 text-xs text-muted">
-          <span className="w-16 shrink-0">Volume</span>
+          <span className="w-16 shrink-0">{labels.volume}</span>
           <input
             type="range"
             min={0}
@@ -257,13 +302,13 @@ function AudioPlayerForSource({
             step={0.01}
             value={volume}
             onChange={(e) => applyVolume(Number(e.target.value))}
-            aria-label="Volume"
+            aria-label={labels.volume}
             className="flex-1 accent-accent"
           />
           <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
         </label>
         <label className="flex items-center gap-3 text-xs text-muted">
-          <span className="w-16 shrink-0">Balance</span>
+          <span className="w-16 shrink-0">{labels.balance}</span>
           <input
             type="range"
             min={-1}
@@ -271,7 +316,7 @@ function AudioPlayerForSource({
             step={0.01}
             value={balance}
             onChange={(e) => applyBalance(Number(e.target.value))}
-            aria-label="Balance"
+            aria-label={labels.balance}
             className="flex-1 accent-accent"
           />
           <span className="w-10 text-right font-mono">

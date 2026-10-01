@@ -85,6 +85,15 @@ describe("feature registry", () => {
     expect(messagesFor("en").app.nav.neuron_model).toBe("Neuron model");
     expect(messagesFor("sk").app.nav.neuron_model).toBe("Model neurónu");
   });
+
+  it("registers Cymatics in Create with an existing page and both shell languages", () => {
+    const feature = FEATURES.find((entry) => entry.key === "cymatics");
+    expect(feature).toMatchObject({ navGroup: "create", status: "lab", href: "/cymatics", navKey: "cymatics" });
+    expect(NAVIGATION).toContain(feature);
+    expect(existsSync("src/app/cymatics/page.tsx")).toBe(true);
+    expect(messagesFor("en").app.nav.cymatics).toBe("Cymatics");
+    expect(messagesFor("sk").app.nav.cymatics).toBe("Kymatika");
+  });
 });
 
 

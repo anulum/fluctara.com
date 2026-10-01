@@ -340,3 +340,49 @@ test("the committed snapshot matches the application sources", (context) => {
   assert.match(String(printed.mock.calls.at(-1).arguments[0]), /^API consumption snapshot current: \d+ operations/);
   printed.mock.restore();
 });
+
+
+test("Cymatics request methods are read from the third argument with a GET default", () => {
+  const transports = { ...GLOBALS, "src/client.ts#request": { kind: "method", index: 2, method: "GET" } };
+  const { lines, result } = operations({
+    "src/client.ts": `
+      export function request(path: string, signal: AbortSignal, method = "GET", value?: unknown) {
+        return fetch(path, { signal, method, body: JSON.stringify(value) });
+      }
+    `,
+    "src/use.ts": `
+      import { request } from "./client";
+      declare const signal: AbortSignal;
+      declare const method: string;
+      declare const write: "PUT" | "DELETE";
+      request("/api/v1/cymatics/catalogue", signal);
+      request("/api/v1/cymatics/workspace", signal);
+      request("/api/v1/cymatics/workspace", signal, "PUT", {});
+      request("/api/v1/cymatics/workspace", signal, "DELETE");
+      request("/api/v1/cymatics/images", signal, "post", {});
+      request("/api/v1/cymatics/spectrum", signal, "POST", {});
+      request("/api/v1/unknown", signal, method);
+      request("/api/v1/union", signal, write);
+      request("/api/v1/explicit-undefined", signal, undefined);
+    `,
+  }, transports);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(lines, [
+    "GET /api/v1/cymatics/catalogue", "POST /api/v1/cymatics/images", "POST /api/v1/cymatics/spectrum",
+    "DELETE /api/v1/cymatics/workspace", "GET /api/v1/cymatics/workspace", "PUT /api/v1/cymatics/workspace",
+    "ANY /api/v1/explicit-undefined", "DELETE /api/v1/union", "PUT /api/v1/union", "ANY /api/v1/unknown",
+  ]);
+});
+
+test("the actual Cymatics client enumerates all six exact HTTP operations", () => {
+  const { operations, errors } = extractApiConsumption(createProgram());
+  assert.deepEqual(errors, []);
+  assert.deepEqual(operations.filter((entry) => entry.sources.includes("src/lib/cymatics/client.ts")), [
+    { method: "GET", path: "/api/v1/cymatics/catalogue", sources: ["src/lib/cymatics/client.ts"] },
+    { method: "POST", path: "/api/v1/cymatics/images", sources: ["src/lib/cymatics/client.ts"] },
+    { method: "POST", path: "/api/v1/cymatics/spectrum", sources: ["src/lib/cymatics/client.ts"] },
+    { method: "DELETE", path: "/api/v1/cymatics/workspace", sources: ["src/lib/cymatics/client.ts"] },
+    { method: "GET", path: "/api/v1/cymatics/workspace", sources: ["src/lib/cymatics/client.ts"] },
+    { method: "PUT", path: "/api/v1/cymatics/workspace", sources: ["src/lib/cymatics/client.ts"] },
+  ]);
+});

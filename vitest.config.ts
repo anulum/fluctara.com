@@ -7,6 +7,8 @@
 // Fluctara — Vitest configuration
 import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
+import { playwright } from "@vitest/browser-playwright";
+import { cymaticsBrowserCommands } from "./tests/cymatics-browser-runtime";
 
 export default defineConfig({
   resolve: {
@@ -22,6 +24,37 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 10_000,
+    attachmentsDir: "output/playwright/cymatics-source-attachments",
+    projects: [
+      {
+        test: {
+          name: "jsdom",
+          exclude: ["**/*.browser.test.{ts,tsx}"],
+        },
+      },
+      {
+        extends: false,
+        define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+        resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+        server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
+        test: {
+          name: "cymatics-browser",
+          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx"],
+          globalSetup: ["./tests/cymatics-browser-runtime.ts"],
+          setupFiles: ["./vitest.setup.ts"],
+          testTimeout: 15_000,
+          fileParallelism: false,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
+            instances: [{ browser: "chromium" }],
+            commands: cymaticsBrowserCommands,
+          },
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "text-summary"],

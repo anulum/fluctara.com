@@ -372,7 +372,7 @@ describe("SessionHistoryPanel", () => {
 
     await screen.findAllByText("Original record");
     await user.click(screen.getAllByRole("button", { name: "Delete history" })[0]);
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(/separate retention controls/);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("separate retention controls");
     await user.click(screen.getByRole("button", { name: "Confirm deletion" }));
 
     await waitFor(() => expect(apiMock.deleteSessionHistory).toHaveBeenCalledOnce());

@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Explicit shared-player cymatics audio following
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AudioPlayer } from "../AudioPlayer";
+import { cymaticsApi } from "@/lib/cymatics/client";
+import type { ImageControls, ImageOutput } from "@/lib/cymatics/contracts";
+import type { Messages } from "@/lib/cymatics/messages";
+import { followedControls, observePlaybackPolicy, playbackAllowed, playingFrame } from "@/lib/cymatics/playback";
+
+function Observation({ analyser, playing, consent, base, receive, revoke, current, m }: {
+  analyser: AnalyserNode | null; playing: boolean; consent: boolean; base: ImageControls;
+  receive: (output: ImageOutput, base: ImageControls) => void; revoke: () => void; current: () => boolean; m: Messages;
+}) {
+  const [peak, setPeak] = useState<number | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!analyser || !playing || !consent) return;
+    const node = analyser;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    /** Abort obsolete source/policy work before reading or publishing an observed frame. */
+    function checkCurrent(): void {
+      if (!current()) controller.abort();
+      controller.signal.throwIfAborted();
+    }
+    async function observe() {
+      try {
+        checkCurrent();
+        const frame = playingFrame(node);
+        const detected = await cymaticsApi.peak(frame, controller.signal);
+        checkCurrent();
+        setPeak(detected);
+        const next = followedControls(base, frame, detected);
+        if (next) {
+          const output = await cymaticsApi.render(next, controller.signal);
+          checkCurrent();
+          receive(output, base);
+        }
+        setError(false);
+        timer = setTimeout(() => void observe(), 1000);
+      } catch {
+        if (!controller.signal.aborted) { setError(true); revoke(); }
+      }
+    }
+    void observe();
+    return () => { controller.abort(); if (timer !== null) clearTimeout(timer); };
+  }, [analyser, playing, consent, base, receive, revoke, current]);
+  return <div className="space-y-2 text-sm text-muted">
+    {playing && !analyser && <p role="status">{m.noAnalyser}</p>}
+    <p role="status">{consent && playing ? peak === null ? m.silence : `${m.peak}: ${peak.toFixed(2)} · ${m.following}` : m.stopped}</p>
+    {error && <p role="alert">{m.failed}</p>}
+  </div>;
+}
+
+/** Keep files local, reuse the shared player, and revoke motion/PCM consent on every lifecycle stop. */
+export function AudioFollow({ base, receive, m, disabled }: { base: ImageControls; receive: (output: ImageOutput, base: ImageControls) => void; m: Messages; disabled: boolean }) {
+  const [source, setSource] = useState<{ url: string; name: string } | null>(null);
+  const [consent, setConsent] = useState<ImageControls | null>(null);
+  const [allowed, setAllowed] = useState(false);
+  const sourceRef = useRef<string | null>(null);
+  const consentRef = useRef<ImageControls | null>(null);
+  const revoke = useCallback(() => { consentRef.current = null; setConsent(null); }, []);
+  const current = useCallback(() => !disabled && sourceRef.current === source?.url && consentRef.current === base && playbackAllowed(), [disabled, source?.url, base]);
+  useEffect(() => {
+    let active = true;
+    const update = () => { if (active) { setAllowed(playbackAllowed()); revoke(); } };
+    queueMicrotask(update);
+    const cleanup = observePlaybackPolicy(update);
+    return () => { active = false; consentRef.current = null; cleanup(); };
+  }, [revoke]);
+  useEffect(() => () => { if (source) URL.revokeObjectURL(source.url); }, [source]);
+  const supportsFollow = base.study.kind === "spectrum" || base.study.kind === "faraday" || base.study.kind === "chladni";
+  return <section className="space-y-4 rounded-xl border border-border bg-surface p-5" aria-label={m.audio}>
+    <h2 className="text-xl font-semibold">{m.audio}</h2><p className="text-sm leading-6 text-muted">{m.audioPrivacy}</p>
+    <label className="grid gap-2 text-sm"><span>{m.audioFile}</span><input className="min-h-11 max-w-full" type="file" accept="audio/*" disabled={disabled} onChange={(event) => {
+      const file = event.target.files?.[0];
+      revoke();
+      const next = file ? { url: URL.createObjectURL(file), name: file.name } : null;
+      sourceRef.current = next?.url ?? null; setSource(next);
+    }} /></label>
+    <p className="text-sm leading-6 text-muted">{m.mappings}</p>
+    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={consent === base} disabled={!source || !allowed || disabled || !supportsFollow} onChange={(event) => { const next = event.target.checked && playbackAllowed() ? base : null; consentRef.current = next; setConsent(next); }} /><span>{m.consent}</span></label>
+    {!allowed && <p role="status" className="text-sm text-muted">{m.blocked}</p>}
+    {source && <><p className="break-all text-sm text-muted">{source.name}</p><AudioPlayer src={source.url} playbackAllowed={allowed && !disabled} showWaveform={false} labels={m}
+      onStop={revoke} onPause={revoke} onEnded={revoke}
+      renderAnalysis={(analyser, playing) => <Observation analyser={analyser} playing={playing} consent={consent === base && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />} /></>}
+  </section>;
+}

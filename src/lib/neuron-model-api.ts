@@ -145,22 +145,27 @@ function preferencesResponse(value: unknown): ModelPreferences | null {
 
 /** Actual authenticated operations, with cancellation and runtime validation at every boundary. */
 export const neuronModelApi = {
+  /** Run an admitted neuron simulation and validate its exact controls and model provenance. */
   async simulate(controls: SimulationControls, signal: AbortSignal): Promise<SimulationResponse> {
     const admitted = validateSimulation(controls);
     return simulationResponse(await authenticatedJson<unknown>("/api/v1/lif/simulate-entrainment", {
       method: "POST", body: encodeSimulation(admitted), signal,
     }), admitted);
   },
+  /** Compare an admitted frequency grid and validate every returned model point. */
   async sweep(preferences: ModelPreferences, signal: AbortSignal): Promise<SweepResponse> {
     const admitted = validatePreferences(preferences);
     return sweepResponse(await authenticatedJson<unknown>(`/api/v1/lif/frequency-response?min_freq=${admitted.min_freq}&max_freq=${admitted.max_freq}&steps=${admitted.steps}`, { signal }), admitted);
   },
+  /** Load and validate the five fixed-input model comparisons and their ranking basis. */
   async bands(signal: AbortSignal): Promise<BandsResponse> {
     return bandsResponse(await authenticatedJson<unknown>("/api/v1/lif/brainwave-entrainment", { signal }));
   },
+  /** Read authenticated saved settings, preserving a genuine unsaved null result. */
   async load(signal: AbortSignal): Promise<ModelPreferences | null> {
     return preferencesResponse(await authenticatedJson<unknown>("/api/v1/lif/workspace", { signal }));
   },
+  /** Save complete admitted settings and refuse a contradictory committed echo. */
   async save(preferences: ModelPreferences, signal: AbortSignal): Promise<ModelPreferences> {
     const admitted = validatePreferences(preferences);
     const saved = preferencesResponse(await authenticatedJson<unknown>("/api/v1/lif/workspace", {
@@ -169,6 +174,7 @@ export const neuronModelApi = {
     if (!saved || encodePreferences(saved) !== encodePreferences(admitted)) throw new Error("Saved model settings do not match");
     return saved;
   },
+  /** Delete only the authenticated account's saved model settings. */
   async remove(signal: AbortSignal): Promise<boolean> {
     const result = record(await authenticatedJson<unknown>("/api/v1/lif/workspace", { method: "DELETE", signal }));
     if (typeof result.deleted !== "boolean") throw new Error("Invalid model deletion response");

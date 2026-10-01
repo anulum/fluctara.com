@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install actual source-coverage browser
+        run: pnpm exec playwright install --with-deps chromium
+
       - name: Require authorised real backend qualification
         if: github.event_name != 'push' && github.event.pull_request.head.repo.full_name != github.repository
         run: |

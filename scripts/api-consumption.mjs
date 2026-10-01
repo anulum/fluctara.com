@@ -37,11 +37,12 @@ const MAX_DEPTH = 8;
 
 /**
  * @typedef {object} TransportRule How one transport derives the method of the path passed as its first argument.
- * @property {"init" | "body" | "fixed"} kind `init` reads `method` from the RequestInit at
+ * @property {"init" | "body" | "fixed" | "method"} kind `init` reads `method` from the RequestInit at
  *   `index` (GET when absent), `body` is POST when an argument exists at `index` and GET
- *   otherwise, and `fixed` is the constant `method`.
- * @property {number} [index] Argument position read by `init` and `body` rules.
- * @property {string} [method] Method of a `fixed` rule.
+ *   otherwise, `method` reads a direct method argument (defaulting to the rule's
+ *   `method` when omitted), and `fixed` is the constant `method`.
+ * @property {number} [index] Argument position read by `init`, `body` and `method` rules.
+ * @property {string} [method] Method of a `fixed` rule or omitted-argument default of a `method` rule.
  */
 
 /**
@@ -75,6 +76,7 @@ export const TRANSPORTS = {
   "src/lib/api.ts#authenticatedJson": { kind: "init", index: 1 },
   "src/lib/api.ts#streamSrc": { kind: "fixed", method: "GET" },
   "src/lib/listening-client.ts#request": { kind: "body", index: 1 },
+  "src/lib/cymatics/client.ts#request": { kind: "method", index: 2, method: "GET" },
   "src/lib/cosmic-lab-api.ts#download": { kind: "fixed", method: "GET" },
   "src/lib/generators.ts#generateQueuedAudio": { kind: "fixed", method: "POST" },
 };
@@ -248,6 +250,7 @@ function ruleMethods(rule, call, checker) {
   const args = call.arguments;
   if (rule.kind === "fixed") return [rule.method];
   if (rule.kind === "init") return initMethods(args[rule.index], checker);
+  if (rule.kind === "method") return args[rule.index] ? methodsOf(args[rule.index], checker) : [rule.method];
   return args.length > rule.index ? ["POST"] : ["GET"];
 }
 
