@@ -16,7 +16,7 @@
     "api:consumption": "node scripts/api-consumption.mjs",
     "api:consumption:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/api-consumption.mjs scripts/api-consumption.node-test.mjs",
     "test": "vitest run",
-    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:cov:neuron-model && pnpm test:cov:cymatics && pnpm test:cov:arsis && pnpm test:cov:progress && pnpm test:cov:findings && pnpm test:deploy-source",
+    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:cov:neuron-model && pnpm test:cov:cymatics && pnpm test:cov:arsis && pnpm test:cov:progress && pnpm test:cov:findings && pnpm test:cov:ssgf && pnpm test:deploy-source",
     "test:cov:neuron-model": "vitest run src/lib/neuron-model-contracts.test.ts src/lib/neuron-model-api.test.ts src/lib/neuron-model-messages.test.ts src/components/neuron-model/SimulationForm.test.tsx src/components/neuron-model/Results.test.tsx src/components/neuron-model/Workspace.test.tsx src/app/neuron-model/page.test.tsx src/lib/features.test.ts --maxWorkers=2 --coverage --coverage.include='src/{lib/neuron-model-*.ts,components/neuron-model/*.tsx,app/neuron-model/page.tsx}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:deploy-source": "node --test tests/deploy-source-guard.test.mjs",
     "test:licence": "node --test tests/licence-delivery-guard.test.mjs",
@@ -25,7 +25,7 @@
     "test:e2e:visual-real": "playwright test --config playwright.visual-real.config.ts",
     "serve:export": "node scripts/static-export-server.mjs",
     "web:gate": "node scripts/web-baseline-gate.mjs",
-    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.node-test.mjs scripts/minify-audio-worklets.node-test.mjs scripts/prune-legacy-polyfills.node-test.mjs scripts/activate-static-release.node-test.mjs scripts/verify-live-web-headers.node-test.mjs && node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/prune-unused-pages-runtime.mjs scripts/prune-unused-pages-runtime.node-test.mjs",
+    "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.node-test.mjs scripts/minify-audio-worklets.node-test.mjs scripts/prune-legacy-polyfills.node-test.mjs scripts/activate-static-release.node-test.mjs scripts/verify-live-web-headers.node-test.mjs && node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/prune-unused-pages-runtime.mjs scripts/prune-unused-pages-runtime.node-test.mjs && pnpm test:cov:static-export",
     "web:headers:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/verify-live-web-headers.mjs scripts/verify-live-web-headers.node-test.mjs",
     "web:headers:verify": "node scripts/verify-live-web-headers.mjs https://app.fluctara.com",
     "docs:audit": "node scripts/documentation-audit.mjs",
@@ -40,7 +40,10 @@
     "test:cov:progress": "vitest run src/lib/progress/client.test.ts src/components/progress/Workspace.test.tsx src/app/progress/page.test.tsx src/lib/features.test.ts src/lib/i18n.test.ts --maxWorkers=1 --coverage --coverage.include='src/{lib/progress/*.ts,components/progress/*.tsx,app/progress/page.tsx,lib/features.ts,lib/i18n.ts}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:e2e:progress-real": "playwright test --config playwright.progress-real.config.ts",
     "test:cov:findings": "vitest run src/lib/evidence-findings/client.test.ts src/components/evidence-findings/Workspace.test.tsx src/app/evidence/findings/page.test.tsx src/lib/features.test.ts src/lib/i18n.test.ts --maxWorkers=1 --coverage --coverage.include='src/{lib/evidence-findings/*.ts,components/evidence-findings/*.tsx,app/evidence/findings/page.tsx,lib/features.ts,lib/i18n.ts}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
-    "test:e2e:findings-real": "playwright test --config playwright.evidence-findings-real.config.ts"
+    "test:e2e:findings-real": "playwright test --config playwright.evidence-findings-real.config.ts",
+    "test:cov:ssgf": "vitest run --config vitest.ssgf.config.ts --coverage",
+    "test:e2e:ssgf-real": "playwright test --config playwright.ssgf-real.config.ts",
+    "test:cov:static-export": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/static-export-server.mjs scripts/static-export-server.node-test.mjs"
   },
   "dependencies": {
     "geist": "1.7.2",
@@ -58,6 +61,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitest/browser-playwright": "5.0.1",
+    "@vitest/coverage-istanbul": "5.0.1",
     "@vitest/coverage-v8": "^5.0.1",
     "esbuild": "0.28.2",
     "eslint": "^9.39.5",

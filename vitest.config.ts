@@ -7,8 +7,8 @@
 // Fluctara — Vitest configuration
 import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
-import { playwright } from "@vitest/browser-playwright";
 import { arsisBrowserCommands } from "./tests/arsis-browser-runtime";
+import { ssgfBrowserCommands, ssgfBrowserProvider } from "./tests/ssgf-browser-runtime";
 
 export default defineConfig({
   resolve: {
@@ -37,10 +37,10 @@ export default defineConfig({
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
         esbuild: { jsx: "automatic", jsxImportSource: "react" },
-        server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
+        server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
           name: "cymatics-browser",
-          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}"],
+          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"],
           setupFiles: ["./vitest.setup.ts"],
           testTimeout: 15_000,
@@ -48,9 +48,9 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
+            provider: ssgfBrowserProvider(),
             instances: [{ browser: "chromium" }],
-            commands: arsisBrowserCommands,
+            commands: { ...arsisBrowserCommands, ...ssgfBrowserCommands },
           },
         },
       },

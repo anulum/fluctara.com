@@ -68,13 +68,14 @@ export function AppHeader() {
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <Link
             href="/session"
+            prefetch={false}
             className="inline-flex min-h-11 shrink-0 items-center text-lg font-semibold tracking-tight bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent"
           >
             {messages.app.brand}
           </Link>
           <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-sm text-muted">
             {user && <span className="hidden min-w-0 truncate sm:inline">{user.display_name}</span>}
-            {user && <Link href="/membership" className="inline-flex min-h-11 items-center px-2" aria-label="Your membership">
+            {user && <Link href="/membership" prefetch={false} className="inline-flex min-h-11 items-center px-2" aria-label="Your membership">
               {membership.status === "ready" ? membership.value?.tier : "Membership unverified"}
             </Link>}
             <ThemeToggle />
@@ -97,8 +98,8 @@ export function AppHeader() {
                 {NAVIGATION.filter((item) => item.navGroup === group).map((item) => {
                   const active = pathname === item.href || item.aliases?.includes(pathname);
                   const eligibility = item.membershipFeature ? membership.value?.features[item.membershipFeature] : undefined;
-                  return <Link key={item.key} href={item.href!} aria-current={active ? "page" : undefined}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-1.5 ${active ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground"}`}>
+                  return <Link key={item.key} href={item.href!} prefetch={false} aria-current={active ? "page" : undefined}
+                    className="nav-link">
                     {messages.app.nav[item.navKey!]}
                     {item.status === "lab" && <span className="text-[10px] uppercase">Lab</span>}
                     {eligibility && !eligibility.eligible && <span className="text-[10px] uppercase">{eligibility.minimum_tier}</span>}

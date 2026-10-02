@@ -58,15 +58,18 @@ async function availablePort(): Promise<number> {
 
 /** Start a separate real application and verify the generated account's identity.
  * @param runtimeScript Actual repository-owned backend fixture script; defaults to the model fixture.
+ * The test-only FLUCTARA_TEST_RUNTIME_PYTHON environment setting selects a
+ * distinct installed Python environment; ordinary callers retain the default.
  */
 export async function startRuntime(runtimeScript = "tests/e2e/serve_lif_runtime.py"): Promise<void> {
   if (processHandle) throw new Error("This test file already owns a model runtime");
   const port = await availablePort();
   origin = `http://127.0.0.1:${port}`;
   const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
+  const runtimePython = process.env.FLUCTARA_TEST_RUNTIME_PYTHON ?? ".venv/bin/python";
   const state = `output/playwright/neuron-model-unit-${randomUUID()}.json`;
   mkdirSync(dirname(state), { recursive: true, mode: 0o700 });
-  const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, runtimeScript), "--state", state, "--port", String(port)], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(resolve(backend, runtimePython), [resolve(backend, runtimeScript), "--state", state, "--port", String(port)], { stdio: ["ignore", "pipe", "pipe"] });
   processHandle = child;
   let launchFailed = false;
   child.once("error", () => { launchFailed = true; });

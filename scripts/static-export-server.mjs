@@ -10,6 +10,8 @@ import { createReadStream, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pipeline } from "node:stream";
+import { createGzip } from "node:zlib";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const defaultRoot = join(projectRoot, "out");
@@ -58,7 +60,7 @@ function safeCandidates(root, requestPath) {
       : [`${route}.html`, join(route, "index.html")];
   return names
     .map((name) => resolve(root, name))
-    .filter((candidate) => candidate === root || candidate.startsWith(`${root}${sep}`));
+    .filter((candidate) => candidate.startsWith(join(root, sep)));
 }
 
 function locate(root, requestPath) {
@@ -79,12 +81,13 @@ function cacheControl(policy, file, requestPath) {
   return policy.cacheControl.otherAssets;
 }
 
+/** Serve public export files with cache/security headers and negotiated static text gzip. */
 export function createStaticServer({ root = defaultRoot, policy = defaultPolicy } = {}) {
   const absoluteRoot = isAbsolute(root) ? root : resolve(root);
   return createServer((request, response) => {
     let pathname;
     try {
-      pathname = new URL(request.url ?? "/", "http://static.invalid").pathname;
+      pathname = new URL(request.url, "http://static.invalid").pathname;
     } catch {
       response.writeHead(400, { "Cache-Control": "no-store" });
       response.end("Bad request");
@@ -116,16 +119,32 @@ export function createStaticServer({ root = defaultRoot, policy = defaultPolicy 
       "Content-Length": String(size),
       "Content-Type": MIME.get(extname(file).toLowerCase()) ?? "application/octet-stream",
     };
+    // Compress public static text only; already compressed media stays byte-for-byte.
+    const compressible = size >= 1024 && /^(?:text\/|application\/(?:json|manifest\+json)|image\/svg\+xml)/.test(headers["Content-Type"]);
+    if (compressible) headers.Vary = "Accept-Encoding";
+    const gzip = compressible && (request.headers["accept-encoding"] ?? "").split(",").some(
+      (value) => /^\s*gzip\s*(?:;\s*q=(?:0\.\d*[1-9]\d*|1(?:\.0*)?))?\s*$/i.test(value),
+    );
+    if (gzip) {
+      headers["Content-Encoding"] = "gzip";
+      delete headers["Content-Length"];
+    }
     if (pathname === "/sw.js") headers["Service-Worker-Allowed"] = "/";
     response.writeHead(200, headers);
     if (request.method === "HEAD") response.end();
-    else createReadStream(file).pipe(response);
+    else {
+      const source = createReadStream(file);
+      const streams = gzip ? [source, createGzip({ level: 6 }), response] : [source, response];
+      // pipeline destroys every stream on disconnect or read failure.
+      pipeline(streams, () => {});
+    }
   });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const options = parseArgs(process.argv.slice(2));
   const server = createStaticServer({ root: options.root });
+  process.once("SIGTERM", () => server.close());
   server.listen(options.port, options.host, () => {
     process.stdout.write(
       `Fluctara static export listening on http://${options.host}:${options.port} from ${relative(projectRoot, options.root)}\n`,

@@ -16,6 +16,15 @@ import {
 } from "./features";
 
 describe("feature registry", () => {
+  it("discovers the authenticated experimental geometry lab with its registered capability", () => {
+    const feature = FEATURES.find((entry) => entry.key === "ssgf");
+    expect(feature).toMatchObject({ navGroup: "practice", status: "lab", href: "/ssgf",
+      capabilityKey: "practice.ssgf.workspace", navKey: "ssgf" });
+    expect(NAVIGATION).toContain(feature);
+    expect(existsSync("src/app/ssgf/page.tsx")).toBe(true);
+    expect(messagesFor("en").app.nav.ssgf).toBe("Geometry lab");
+    expect(messagesFor("sk").app.nav.ssgf).toBe("Geometrické laboratórium");
+  });
   it("gives every live feature a route and no coming-soon feature one", () => {
     for (const f of FEATURES) {
       if (f.status !== "unavailable") {

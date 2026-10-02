@@ -15,7 +15,7 @@ This Next.js app is the current Fluctara product frontend source of truth.
 - Build new product UI work here.
 - Use `../FLUCTARA.COM` only as the legacy SvelteKit reference surface.
 - The canonical upstream is `github.com/anulum/fluctara.com`; publication and deployment remain separately authorised release actions.
-- The live preview target is `https://fluctara.46.62.242.10.nip.io`.
+- The configured preview target is `https://fluctara.46.62.242.10.nip.io`.
 
 ## Getting Started
 
@@ -58,6 +58,35 @@ JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
 
 ## Usage
+
+### Geometry lab
+
+`/ssgf`, under Practice and Discover, exposes experimental compiled SSGF
+geometry with complete English/Slovak controls. Account REST and connection
+WebSocket engines have independent transient lifetimes. All twelve native
+log fields, seventeen audio intent fields and five observed metric histories
+remain simulation results; the lab emits no audio or physiological claim.
+
+Explicit save/reload/remove persists only the complete private controls.
+Decimal-text seeds preserve all unsigned64 digits. Each advancement permits
+1–100 outer cycles, with 200 per geometry lifetime. Interrupted REST work
+requires an explicit state read or initialisation before further advancement.
+Private JSON downloads retain actual observed receipts and known controls;
+they are not native checkpoints. Python-only accounts can save controls,
+while compiled execution is explicitly unavailable.
+
+```sh
+npm run test:cov:ssgf
+NEXT_PUBLIC_API_BASE= npm run build
+npm run test:e2e:ssgf-real
+FLUCTARA_SSGF_RUNTIME_PYTHON=.venv-ci-py3.11/bin/python FLUCTARA_SSGF_NATIVE_EXPECTED=false npm run test:e2e:ssgf-real
+```
+
+Source tests use actual compiled and distinct Python-only backend accounts,
+SQL and Chromium. The Python-only executable can also be selected through
+`FLUCTARA_SSGF_PYTHON_ONLY`. Static browser tests forward actual REST and
+WebSocket traffic. Each owned fixture removes its disposable bootstrap and
+stores at graceful shutdown; source coverage does not authorise publication.
 
 ### ARSIS editorial listening
 
@@ -226,6 +255,12 @@ No shared reference cache or new project persistence is introduced. Older APIs
 remain available during rollback; unavailable resolver routes must remain explicit.
 
 ## Deployment
+
+`pnpm serve:export` and the nginx application configuration compress public static
+text responses with gzip when requested. Fonts and images retain their original
+bytes; API and WebSocket responses remain outside this static compression policy.
+Run `pnpm test:cov:static-export` to verify negotiated responses, cache headers,
+clean routes and the CLI against the compiled export.
 
 `pnpm build` uses the Webpack production bundler to keep the complete export
 within the existing JavaScript and total-byte budgets, compacts whitespace in the three audio worklets,
