@@ -117,3 +117,9 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:arsis-real
+
+      - name: Qualify real account-owned progress overview
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:progress-real

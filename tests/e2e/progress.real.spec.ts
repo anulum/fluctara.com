@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Actual exported progress and account-owned browser journeys
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { progressMessages } from "../../src/lib/progress/messages";
+import { SESSION_EPOCH_KEY } from "../../src/lib/session-transition";
+
+interface Session { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
+const sessions = () => JSON.parse(readFileSync("output/playwright/progress-real-state.json", "utf8")) as Session[];
+async function install(page: Page, account: number) {
+  const session = sessions()[account];
+  await page.context().addCookies([
+    { name: "fl_access", value: session.token, domain: "127.0.0.1", path: "/", httpOnly: true, sameSite: "Strict" },
+    { name: "fl_csrf", value: session.csrf, domain: "127.0.0.1", path: "/", sameSite: "Strict" },
+  ]);
+}
+async function open(page: Page, account = 0, language = "en", path = "/progress") {
+  await install(page, account);
+  await page.addInitScript(({ language }) => localStorage.setItem("fluctara_language", language), { language });
+  await page.goto(path);
+}
+test.beforeEach(async ({ page }) => {
+  await page.route("**/*", (route) => {
+    const target = new URL(route.request().url());
+    if (target.hostname !== "127.0.0.1") throw new Error("Local progress qualification attempted an external request");
+    return route.continue();
+  });
+});
+test("discovers Progress, reaches all three real reads by keyboard and displays distinct sources", async ({ page }) => {
+  const paths = new Set<string>();
+  page.on("request", (request) => { const path = new URL(request.url()).pathname; if (path.startsWith("/api/v1/progress/")) paths.add(path); });
+  await open(page, 0, "en", "/discover");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByText("Practice & lab", { exact: true }).focus(); await page.keyboard.press("Enter");
+  await nav.getByRole("link", { name: "Progress", exact: true }).focus(); await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/progress\/?$/);
+  const m = progressMessages("en");
+  await expect(page.getByRole("region", { name: m.rewards })).toBeVisible();
+  await expect(page.getByText(m.earned, { exact: true })).toBeVisible();
+  await expect(page.getByText(m.reportBasis, { exact: true })).toBeVisible();
+  await expect(page.getByText(m.goalBasis, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: m.goals }).getByText("3 / 2 sessions", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: m.goals }).getByText("1 / 2 sessions", { exact: true })).toBeVisible();
+  expect([...paths].sort()).toEqual(["/api/v1/progress/achievements", "/api/v1/progress/level", "/api/v1/progress/summary"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test("actual empty account has translated states and keyboard refresh", async ({ page }) => {
+  const m = progressMessages("sk"); await open(page, 1, "sk");
+  await expect(page.getByText(m.empty, { exact: true })).toBeVisible();
+  await expect(page.getByText(m.noGoals, { exact: true })).toBeVisible();
+  await expect(page.getByText(m.noEarned, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: m.refresh }).focus(); await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: m.refresh })).toBeEnabled();
+  await expect(page.getByRole("region", { name: m.rewards })).toBeVisible();
+});
+test("a real legacy maximum level remains visible without inventing further XP", async ({ page }) => {
+  const m = progressMessages("en"); await open(page, 2);
+  await expect(page.getByText(m.max, { exact: true })).toBeVisible();
+  await expect(page.getByText("80000", { exact: true })).toBeVisible();
+});
+test("network refusal removes old data and explicit retry reloads actual results", async ({ page }) => {
+  const m = progressMessages("en"); await open(page);
+  await expect(page.getByRole("region", { name: m.rewards })).toBeVisible();
+  await page.route("**/api/v1/progress/summary", (route) => route.abort("failed"));
+  await page.getByRole("button", { name: m.refresh }).click();
+  await expect(page.locator("main").getByRole("alert")).toHaveText(m.failed);
+  await expect(page.getByRole("region", { name: m.rewards })).toHaveCount(0);
+  await page.unroute("**/api/v1/progress/summary");
+  await page.getByRole("button", { name: m.refresh }).click();
+  await expect(page.getByRole("region", { name: m.rewards })).toBeVisible();
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+});
+test("actual cookie account transition clears the previous earned projection", async ({ page }) => {
+  const m = progressMessages("en"); await open(page);
+  await expect(page.getByText(m.earned, { exact: true })).toBeVisible();
+  await install(page, 1);
+  await page.evaluate((key) => {
+    const epoch = JSON.stringify({ id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" });
+    localStorage.setItem(key, epoch); window.dispatchEvent(new StorageEvent("storage", { key, newValue: epoch }));
+  }, SESSION_EPOCH_KEY);
+  await expect(page.getByText(m.noEarned, { exact: true })).toBeVisible();
+  await expect(page.getByText(m.earned, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(m.empty, { exact: true })).toBeVisible();
+});
+test("anonymous session has sign-in and no personal results", async ({ page }) => {
+  await page.goto("/progress"); const m = progressMessages("en");
+  await expect(page.getByRole("link", { name: m.signIn })).toBeVisible();
+  await expect(page.getByRole("region", { name: m.rewards })).toHaveCount(0);
+});
+test("retains signed values written through actual goal APIs", async ({ page }) => {
+  const m = progressMessages("en"); await open(page);
+  await expect(page.getByRole("region", { name: m.rewards })).toBeVisible();
+  const source = sessions()[0];
+  const response = await page.request.post("/api/v1/analytics/goals", {
+    headers: { "X-CSRF-Token": source.csrf }, data: { goal_type: "Reported delta", target_value: -2, unit: "delta" },
+  });
+  expect(response.status()).toBe(200);
+  const goal = await response.json() as { goal_id: string; user_id: string };
+  expect(goal.user_id).toBe(source.user.id);
+  const updated = await page.request.patch(`/api/v1/analytics/goals/${goal.goal_id}?current=-1`, { headers: { "X-CSRF-Token": source.csrf } });
+  expect(updated.status()).toBe(200);
+  await page.getByRole("button", { name: m.refresh }).click();
+  await expect(page.getByRole("region", { name: m.goals }).getByText("-1 / -2 delta", { exact: true }).first()).toBeVisible();
+});

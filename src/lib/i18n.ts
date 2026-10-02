@@ -77,6 +77,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         membership: "Membership",
         library: "Purchase library",
         rewards: "Rewards",
+        progress: "Progress",
         therapy: "Therapy",
         mood: "Mood",
         tracker: "Tracker",
@@ -144,6 +145,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         membership: "Členstvo",
         library: "Knižnica nákupov",
         rewards: "Odmeny",
+        progress: "Pokrok",
         therapy: "Terapia",
         mood: "Nálada",
         tracker: "Denník",
@@ -195,7 +197,6 @@ export function normalizedLanguage(language: string | null | undefined): Interfa
 }
 
 function readStoredLanguage(): InterfaceLanguage {
-  if (typeof window === "undefined") return currentLanguage;
   return normalizedLanguage(window.localStorage.getItem(LANGUAGE_KEY));
 }
 
@@ -204,10 +205,8 @@ function notify(): void {
 }
 
 function getSnapshot(): InterfaceLanguage {
-  if (typeof window !== "undefined") {
-    const stored = readStoredLanguage();
-    if (stored !== currentLanguage) currentLanguage = stored;
-  }
+  const stored = readStoredLanguage();
+  if (stored !== currentLanguage) currentLanguage = stored;
   return currentLanguage;
 }
 
