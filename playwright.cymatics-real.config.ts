@@ -21,7 +21,8 @@ export default defineConfig({
   webServer: [
     { command: '"$FLUCTARA_E2E_BACKEND_ROOT/.venv/bin/python" "$FLUCTARA_E2E_BACKEND_ROOT/tests/e2e/serve_lif_runtime.py" --state output/playwright/cymatics-real-state.json',
       env: { FLUCTARA_E2E_BACKEND_ROOT: backendRoot },
-      url: "http://127.0.0.1:8817/health", reuseExistingServer: false, timeout: 120_000 },
+      url: "http://127.0.0.1:8817/health", reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 }, timeout: 120_000 },
     { command: "node tests/e2e/serve-neuron-model-runtime.mjs", url: "http://127.0.0.1:3117/cymatics", reuseExistingServer: false, timeout: 120_000 },
   ],
 });

@@ -30,6 +30,7 @@ export default defineConfig({
       command: "../FLUCTARA/.venv/bin/python ../FLUCTARA/tests/e2e/serve_learn_runtime.py --state output/playwright/learn-real-state.json",
       url: "http://127.0.0.1:8767/health",
       reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
       timeout: 120_000,
     },
     {

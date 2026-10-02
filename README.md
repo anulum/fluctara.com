@@ -47,6 +47,12 @@ Browser tests use full Chromium in headless mode (`channel: "chromium"`).
 Visual references must be reviewed with that renderer; the standalone headless
 shell has different rendering and has crashed while recycling test contexts.
 
+The real Findings, Progress, neuron-model, ARSIS, cymatics, Learn and visual
+browser configurations send their owned API process SIGTERM and wait up to
+15 seconds. The backend fixture then removes its acquired bootstrap file and
+temporary SQLite stores. Existing bootstrap paths are refused. SIGKILL and
+power loss cannot run cleanup; logs and browser traces remain test evidence.
+
 The [native documentation contract](docs/native-documentation.md) requires
 JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.

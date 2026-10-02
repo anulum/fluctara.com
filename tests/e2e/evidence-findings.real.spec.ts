@@ -233,7 +233,8 @@ test("actual corrupted list data is refused and an explicit fresh read recovers"
   await page.goto("/evidence/findings");
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open finding finding.alice.0", exact: true })).toHaveCount(0);
-  await page.unroute("**/api/v1/evidence-findings?*");
+  // Finish every intercepted real response before removing the fault for recovery.
+  await page.unrouteAll({ behavior: "wait" });
   await page.getByRole("button", { name: "Reload findings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open finding finding.alice.0", exact: true })).toBeVisible();
 });

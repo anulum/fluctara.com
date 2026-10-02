@@ -35,11 +35,12 @@ export default defineConfig({
         "../FLUCTARA/.venv/bin/python ../FLUCTARA/tests/e2e/serve_visual_runtime.py --state $PWD/output/visual-real-state.json",
       url: "http://127.0.0.1:8766/health",
       reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
       timeout: 120_000,
     },
     {
       command:
-        "NEXT_PUBLIC_API_BASE=http://127.0.0.1:8766 pnpm build && pnpm serve:export --host 127.0.0.1 --port 3100",
+        "NEXT_PUBLIC_API_BASE=http://127.0.0.1:8766 npm run build && npm run serve:export -- --host 127.0.0.1 --port 3100",
       url: "http://127.0.0.1:3100/session",
       reuseExistingServer: false,
       timeout: 180_000,
