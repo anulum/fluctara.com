@@ -62,6 +62,7 @@ export const FEATURES: Feature[] = [
   { key: "voice", label: "Voice check-in", category: "Wellness", status: "unavailable", description: "Acoustic voice biomarkers as a low-effort state measure.", blockedOn: "acoustic analysis (real DSP)" },
 
   // ── Insight — progress and context ────────────────────────────────────
+  { key: "evidence-findings", navGroup: "create", capabilityKey: "insight.findings.workspace", label: "Evidence findings", category: "Insight", status: "lab", href: "/evidence/findings", navKey: "findings", description: "Record source-bound observations, preserve corrections and full history, review non-mutating proposals and explicitly export your findings." },
   { key: "evs", label: "EVS dashboard", category: "Insight", status: "lab", href: "/evs", description: "Inspect experimental entrainment metrics from captured EEG; scores do not establish a clinical benefit or prove entrainment." },
   { key: "biometrics", label: "Biometrics", category: "Insight", status: "lab", href: "/biometrics", description: "Live HRV (RMSSD/SDNN/LF·HF) and EEG band powers, peak frequency and artifact detection." },
   { key: "theta_gamma", label: "Theta–gamma", category: "Insight", status: "lab", href: "/theta-gamma", description: "Inspect phase-amplitude coupling metrics from supplied signals; a metric does not establish memory improvement." },

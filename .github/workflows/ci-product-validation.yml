@@ -123,3 +123,9 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:progress-real
+
+      - name: Qualify complete real account-owned finding lifecycle
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:findings-real

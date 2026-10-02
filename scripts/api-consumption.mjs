@@ -78,6 +78,7 @@ export const TRANSPORTS = {
   "src/lib/listening-client.ts#request": { kind: "body", index: 1 },
   "src/lib/cymatics/client.ts#request": { kind: "method", index: 2, method: "GET" },
   "src/lib/arsis/client.ts#request": { kind: "method", index: 2, method: "GET" },
+  "src/lib/evidence-findings/client.ts#request": { kind: "init", index: 1 },
   "src/lib/cosmic-lab-api.ts#download": { kind: "fixed", method: "GET" },
   "src/lib/generators.ts#generateQueuedAudio": { kind: "fixed", method: "POST" },
 };
