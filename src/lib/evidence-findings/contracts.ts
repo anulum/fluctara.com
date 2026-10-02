@@ -22,6 +22,14 @@ export const missingnessStates = ["complete", "partial", "missing", "not_applica
 export const adherenceStates = ["adherent", "partial", "non_adherent", "unknown", "not_applicable"] as const;
 /** Immutable lifecycle states returned by the service. */
 export const lifecycles = ["active", "corrected", "withdrawn", "pseudonymised_by_rights_request"] as const;
+
+/** Refuse optional create IDs that the existing single-segment API cannot address.
+ * @param id Caller-selected identity or null for the server-generated identity.
+ * @throws A fixed refusal for slashes, URL dot segments or reserved report paths.
+ */
+export function requireAddressableCreateId(id: string | null): void {
+  if (id !== null && /\/|^(?:\.{1,2}|aggregate|impact-summary)$/u.test(id)) throw new Error("This finding ID cannot be addressed by the current API");
+}
 /** Read-only policy proposals; no action is performed by the report. */
 export const actions = ["promotion_hold", "safety_review_proposed", "analysis_qualification_review", "no_positive_evidence", "interpretation_limited"] as const;
 /** Optional declared versioned links; these links are not independently verified. */

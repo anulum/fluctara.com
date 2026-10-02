@@ -7,7 +7,7 @@
 // Fluctara — Complete structured finding editor
 "use client";
 import { useState } from "react";
-import { adherenceStates, bases, concerns, directions, kinds, missingnessStates, referenceKeys, sourceTypes } from "@/lib/evidence-findings/contracts";
+import { adherenceStates, bases, concerns, directions, kinds, missingnessStates, referenceKeys, requireAddressableCreateId, sourceTypes } from "@/lib/evidence-findings/contracts";
 import type { Content, Finding, GraphSource } from "@/lib/evidence-findings/contracts";
 import { findingLabel } from "@/lib/evidence-findings/messages";
 import type { FindingMessages } from "@/lib/evidence-findings/messages";
@@ -52,7 +52,7 @@ export function Editor({ initial, graphs, sourceReady, messages: m, language, bu
   const selected = graphs.find((graph) => graph.graph_id === graphId);
   const occurrence = initial ? new Date(initial.occurred_at).toISOString().slice(0, -1) : new Date().toISOString().slice(0, -1);
   function input(label: string, name: string, value: string, required = false) {
-    return <label className="block space-y-1"><span>{label}</span><input className={control} name={name} defaultValue={value} required={required} maxLength={128} /></label>;
+    return <label className="block space-y-1"><span>{label}</span><input className={control} name={name} defaultValue={value} required={required} maxLength={128} pattern={name === "finding_id" ? "(?!aggregate$|impact-summary$|\\.{1,2}$)[^\\/]+" : undefined} /></label>;
   }
   function choice(label: string, name: string, values: readonly string[], value: string) {
     return <label className="block space-y-1"><span>{label}</span><select className={control} name={name} defaultValue={value}>{values.map((code) => <option key={code} value={code}>{findingLabel(code, language)}</option>)}</select></label>;
@@ -67,6 +67,8 @@ export function Editor({ initial, graphs, sourceReady, messages: m, language, bu
       const text = (name: string) => String(data.get(name) ?? "");
       const nullable = (name: string) => text(name) || null;
       try {
+        const findingId = nullable("finding_id");
+        requireAddressableCreateId(findingId);
         const object = selected?.objects.find((item) => item.object_id === objectId);
         if (!initial && (!selected || !object || object.digest === null || object.state === "missing")) throw new Error("Select an available owned source");
         const time = text("occurred_at");
@@ -86,7 +88,7 @@ export function Editor({ initial, graphs, sourceReady, messages: m, language, bu
         });
         const reason = text("correction_reason");
         if (initial && !reason) throw new Error("Correction reason required");
-        onSave({ content, findingId: nullable("finding_id"), reason });
+        onSave({ content, findingId, reason });
       } catch { setInvalid(true); }
     }} className="space-y-4">
       <fieldset disabled={busy} className="space-y-4">

@@ -262,3 +262,19 @@ it("applies the real fifteen-second deadline to an interrupted actual response b
   await expect(client().list("", "", 100)).rejects.toThrow();
   expect(released).toBe(true);
 }, 25_000);
+
+it("prevents new unaddressable IDs while honestly refusing a real legacy slash ID", async () => {
+  const c = client(), original = await c.get("finding.alice.0");
+  const legacy = await actualJson("/api/v1/evidence-findings", JSON.stringify({ ...parseContent(original), finding_id: "finding.legacy/path", idempotency_key: crypto.randomUUID() })) as Finding;
+  expect(legacy.finding_id).toBe("finding.legacy/path");
+  await expect(c.get(legacy.finding_id)).rejects.toThrow("404");
+  const reserved = await actualJson("/api/v1/evidence-findings", JSON.stringify({ ...parseContent(original), finding_id: "aggregate", idempotency_key: crypto.randomUUID() })) as Finding;
+  expect(reserved.finding_id).toBe("aggregate");
+  await expect(c.get(reserved.finding_id)).rejects.toThrow("Invalid evidence findings response");
+  let requests = 0;
+  globalThis.fetch = async (input, init) => { requests += 1; return runtimeFetch(input, init); };
+  for (const finding_id of ["finding.invalid/path", ".", "..", "aggregate", "impact-summary"]) {
+    await expect(c.create({ ...parseContent(original), finding_id, idempotency_key: crypto.randomUUID() })).rejects.toThrow("cannot be addressed");
+  }
+  expect(requests).toBe(0);
+});

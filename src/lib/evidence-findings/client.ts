@@ -8,6 +8,7 @@
 import { authenticatedFetch } from "../api";
 import { sessionEpoch } from "../session-transition";
 import type { Correction, Create, Finding, LifecycleChange } from "./contracts";
+import { requireAddressableCreateId } from "./contracts";
 import { parseAggregate, parseExport, parseFinding, parseFindings, parseGraph, parseGraphs, parseHistory, parseImpact, parseIntegrity } from "./parse";
 
 /** Keep successful cookie rotations in one lineage; every login/logout starts a new lifetime. */
@@ -113,6 +114,7 @@ export class FindingsClient {
 
   /** Explicitly create or replay the same idempotent request; no automatic mutation retry. */
   async create(request: Create) {
+    requireAddressableCreateId(request.finding_id);
     const result = await this.request("/api/v1/evidence-findings", { method: "POST", body: JSON.stringify(request) });
     return parseFinding(result, request.finding_id ?? undefined);
   }

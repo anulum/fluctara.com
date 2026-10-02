@@ -51,6 +51,11 @@ test("keyboard discovery, complete fields, correction, history, server receipt a
   await expect(page).toHaveURL(/\/evidence\/findings$/);
   await expect(page.getByRole("heading", { name: "Evidence findings", exact: true })).toBeVisible();
   const editor = await begin(page, id);
+  await editor.getByLabel("Finding ID (optional)", { exact: true }).fill("finding.invalid/path");
+  await editor.getByRole("button", { name: "Save finding", exact: true }).click();
+  expect(await editor.getByLabel("Finding ID (optional)", { exact: true }).evaluate((element: HTMLInputElement) => element.checkValidity())).toBe(false);
+  expect(observed.has("POST /api/v1/evidence-findings")).toBe(false);
+  await editor.getByLabel("Finding ID (optional)", { exact: true }).fill(id);
   await editor.getByRole("combobox", { name: "Observation basis", exact: true }).selectOption("prespecified_analysis");
   await editor.getByRole("combobox", { name: "Review priority", exact: true }).selectOption("review");
   await editor.getByLabel("Unit (optional)", { exact: true }).fill("declared_unit");

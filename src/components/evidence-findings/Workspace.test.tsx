@@ -154,6 +154,10 @@ it("filters real owner data, looks up an exact owned source and rejects incomple
   value(within(editor).getByLabelText("Owned source graph"), graph);
   value(within(editor).getByLabelText("Source object"), "adverse_event-1");
   value(within(editor).getByLabelText("Structured reason"), "caller_observation");
+  value(within(editor).getByLabelText("Finding ID (optional)"), "finding.invalid/path");
+  fireEvent.submit(editor.querySelector("form")!);
+  expect(within(editor).getByRole("alert")).toHaveTextContent("Custom IDs cannot contain /");
+  value(within(editor).getByLabelText("Finding ID (optional)"), "finding.valid-form");
   value(editor.querySelector<HTMLInputElement>('[name="programme.object_id"]')!, "partial-link");
   fireEvent.submit(editor.querySelector("form")!);
   expect(within(editor).getByRole("alert")).toBeVisible();
