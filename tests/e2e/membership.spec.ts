@@ -84,7 +84,7 @@ test("effective Pro access keeps its independent Premium subscription visible", 
   state.tier = "PRO";
   state.subscription = { tier: "PREMIUM", status: "active", current_period_end: "2099-01-01T00:00:00Z" };
   await page.goto("/membership");
-  await expect(page.getByRole("link", { name: "Your membership", exact: true })).toHaveText("PRO");
+  await expect(page.getByRole("link", { name: "Your membership", exact: true })).toHaveText("Membership");
   await expect(page.locator("main p.uppercase")).toHaveText("pro");
   await expect(page.getByText(/Paid subscription: PREMIUM/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel subscription" })).toBeEnabled();

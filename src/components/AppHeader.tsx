@@ -75,9 +75,9 @@ export function AppHeader() {
           </Link>
           <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-sm text-muted">
             {user && <span className="hidden min-w-0 truncate sm:inline">{user.display_name}</span>}
-            {user && <Link href="/membership" prefetch={false} className="inline-flex min-h-11 items-center px-2" aria-label="Your membership">
-              {membership.status === "ready" ? membership.value?.tier : "Membership unverified"}
-            </Link>}
+            {user ? <Link href="/membership" prefetch={false} className="inline-flex min-h-11 items-center px-2" aria-label="Your membership">
+              {messages.app.nav.membership}
+            </Link> : <span aria-hidden="true" className="invisible inline-flex min-h-11 items-center px-2">{messages.app.nav.membership}</span>}
             <ThemeToggle />
             <button
               type="button"
@@ -102,7 +102,7 @@ export function AppHeader() {
                     className="nav-link">
                     {messages.app.nav[item.navKey!]}
                     {item.status === "lab" && <span className="text-[10px] uppercase">Lab</span>}
-                    {eligibility && !eligibility.eligible && <span className="text-[10px] uppercase">{eligibility.minimum_tier}</span>}
+                    {item.membershipFeature && <span className="inline-flex w-20 shrink-0 justify-end text-[10px] uppercase">{eligibility && !eligibility.eligible ? eligibility.minimum_tier : null}</span>}
                   </Link>;
                 })}
               </div>

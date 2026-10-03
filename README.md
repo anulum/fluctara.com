@@ -47,7 +47,7 @@ Browser tests use full Chromium in headless mode (`channel: "chromium"`).
 Visual references must be reviewed with that renderer; the standalone headless
 shell has different rendering and has crashed while recycling test contexts.
 
-The real Findings, Progress, neuron-model, ARSIS, cymatics, Learn and visual
+The real Sleep journal, Findings, Progress, neuron-model, ARSIS, cymatics, Learn and visual
 browser configurations send their owned API process SIGTERM and wait up to
 15 seconds. The backend fixture then removes its acquired bootstrap file and
 temporary SQLite stores. Existing bootstrap paths are refused. SIGKILL and
@@ -58,6 +58,41 @@ JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
 
 ## Usage
+
+### Sleep and dream journal
+
+/sleep, under Practice and Discover, brings together all thirteen native
+reported sleep/dream/civil-clock recording operations in English and Slovak.
+Reported stage minutes, private narratives and preferred HH:MM times retain
+their sources and recording timestamps. Unavailable physiology stays unknown;
+the editorial catalogue and cue-intent receipt emit no audio or haptic output.
+
+After an unconfirmed append, read the actual saved records and explicitly
+acknowledge the uncertain outcome before another write. Cancelling a refresh
+after a confirmed write preserves that confirmation and marks the lists stale.
+Private JSON download contains only the admitted newest100 loaded lists;
+account-wide export and erasure remain under Privacy & data. Account changes
+discard the mounted page's private drafts.
+
+The [complete journal guide](../FLUCTARA/docs/manual/userguide/sleep-journal.md)
+describes lifecycle, limits and recovery. The separate advanced-sleep audio
+and questionnaire family is independent of this page.
+
+Run the focused actual-cookie API/SQL/Chromium qualification locally:
+
+```sh
+npm run test:cov:sleep
+npm run ui:init:test
+npm run build
+npm run web:gate
+npm run test:e2e:sleep-real
+FLUCTARA_TEST_RUNTIME_PYTHON=.venv-ci-py3.11/bin/python npm run test:e2e:sleep-real
+```
+
+The distinct Python-only installation exercises the same complete recording
+workflow without the optional compiled geometry extension. The small shared
+/ui-init.js applies stored appearance synchronously before paint; every
+static route retains its original fonts. Build and browser budgets are fixed.
 
 ### Geometry lab
 
@@ -291,3 +326,5 @@ Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
 
 After adding or renaming any page the backend emails link to, update
 `REQUIRED_ROUTES` in `deploy.sh` and redeploy.
+
+The production build disables Webpack caching after repeated warmed builds failed while hashing cached contexts. `pnpm build:config:test` runs the installed production compiler twice against the real appearance entry and verifies complete options are preserved. This affects build caching; the existing static asset and browser performance limits still apply.

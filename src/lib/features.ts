@@ -52,6 +52,7 @@ export const FEATURES: Feature[] = [
   { key: "gamma", navGroup: "practice", label: "Gamma (GENUS)", category: "Practice", status: "lab", href: "/gamma", navKey: "gamma", description: "The 40 Hz GENUS gamma protocol, contraindications and research." },
 
   // ── Wellness — tracking and guidance ──────────────────────────────────
+  { key: "sleep", navGroup: "practice", capabilityKey: "practice.sleep.journal", label: "Sleep and dream journal", category: "Wellness", status: "preview", href: "/sleep", navKey: "sleep", description: "Keep your own reported sleep stages, dream narratives and civil-clock preferences with explicit source labels." },
   { key: "therapy", navGroup: "practice", label: "Therapy library", category: "Wellness", status: "preview", href: "/therapy", navKey: "therapy", description: "CBT, DBT and ACT exercises, crisis contacts and questionnaires." },
   { key: "tracker", navGroup: "practice", label: "Tracker", category: "Wellness", status: "available", href: "/tracker", navKey: "tracker", description: "Record how you feel and what your body did; today in your own time zone, and how one measure has moved." },
   { key: "schedule", navGroup: "practice", label: "Audio schedule", category: "Wellness", status: "available", href: "/schedule", navKey: "schedule", description: "Set your own listening times, inspect every planning rule and export calendar reminders." },

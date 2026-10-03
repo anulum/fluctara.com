@@ -16,7 +16,7 @@
     "api:consumption": "node scripts/api-consumption.mjs",
     "api:consumption:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/api-consumption.mjs scripts/api-consumption.node-test.mjs",
     "test": "vitest run",
-    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:cov:neuron-model && pnpm test:cov:cymatics && pnpm test:cov:arsis && pnpm test:cov:progress && pnpm test:cov:findings && pnpm test:cov:ssgf && pnpm test:deploy-source",
+    "test:cov": "vitest run --coverage && pnpm test:cov:experiment-studio && pnpm test:cov:neuron-model && pnpm test:cov:cymatics && pnpm test:cov:arsis && pnpm test:cov:progress && pnpm test:cov:findings && pnpm test:cov:ssgf && pnpm test:cov:sleep && pnpm ui:init:test && pnpm build:config:test && pnpm test:deploy-source",
     "test:cov:neuron-model": "vitest run src/lib/neuron-model-contracts.test.ts src/lib/neuron-model-api.test.ts src/lib/neuron-model-messages.test.ts src/components/neuron-model/SimulationForm.test.tsx src/components/neuron-model/Results.test.tsx src/components/neuron-model/Workspace.test.tsx src/app/neuron-model/page.test.tsx src/lib/features.test.ts --maxWorkers=2 --coverage --coverage.include='src/{lib/neuron-model-*.ts,components/neuron-model/*.tsx,app/neuron-model/page.tsx}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:deploy-source": "node --test tests/deploy-source-guard.test.mjs",
     "test:licence": "node --test tests/licence-delivery-guard.test.mjs",
@@ -43,7 +43,11 @@
     "test:e2e:findings-real": "playwright test --config playwright.evidence-findings-real.config.ts",
     "test:cov:ssgf": "vitest run --config vitest.ssgf.config.ts --coverage",
     "test:e2e:ssgf-real": "playwright test --config playwright.ssgf-real.config.ts",
-    "test:cov:static-export": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/static-export-server.mjs scripts/static-export-server.node-test.mjs"
+    "test:cov:static-export": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/static-export-server.mjs scripts/static-export-server.node-test.mjs",
+    "test:cov:sleep": "vitest run --config vitest.sleep.config.ts --coverage",
+    "test:e2e:sleep-real": "playwright test --config playwright.sleep-real.config.ts",
+    "ui:init:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=public/ui-init.js scripts/ui-init.node-test.mjs",
+    "build:config:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=next.config.ts scripts/next-config.node-test.mjs"
   },
   "dependencies": {
     "geist": "1.7.2",

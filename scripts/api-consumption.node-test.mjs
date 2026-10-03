@@ -386,3 +386,20 @@ test("the actual Cymatics client enumerates all six exact HTTP operations", () =
     { method: "PUT", path: "/api/v1/cymatics/workspace", sources: ["src/lib/cymatics/client.ts"] },
   ]);
 });
+
+test("the actual sleep recording client consumes all thirteen native operations with exact verbs", () => {
+  const { operations, errors } = extractApiConsumption(createProgram());
+  assert.deepEqual(errors, []);
+  const sleep = operations.filter((entry) => entry.sources.includes("src/lib/sleep/client.ts"));
+  assert.equal(sleep.length, 13);
+  assert.deepEqual(sleep.map((entry) => entry.method + " " + entry.path).sort(), [
+    "GET /api/v1/sleep/circadian", "GET /api/v1/sleep/circadian/recommend",
+    "POST /api/v1/sleep/circadian/profile", "GET /api/v1/sleep/dreams",
+    "POST /api/v1/sleep/dreams/start", "POST /api/v1/sleep/dreams/{}/cue",
+    "POST /api/v1/sleep/dreams/{}/stop", "GET /api/v1/sleep/sessions",
+    "GET /api/v1/sleep/sessions/{}", "POST /api/v1/sleep/sessions/start",
+    "POST /api/v1/sleep/sessions/{}/stage", "POST /api/v1/sleep/sessions/{}/stop",
+    "GET /api/v1/sleep/stages",
+  ].sort());
+  assert.ok(sleep.every((entry) => entry.sources.length === 1));
+});

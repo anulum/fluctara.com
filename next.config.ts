@@ -14,6 +14,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
+  /**
+   * Preserve complete native compiler options while avoiding invalid warmed disk-cache hashes.
+   * @param configuration Actual compiler options supplied by Next.
+   * @returns The original options object with caching disabled.
+   */
+  webpack(configuration: { cache?: boolean | object }) {
+    configuration.cache = false;
+    return configuration;
+  },
 };
 
 export default nextConfig;

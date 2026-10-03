@@ -12,6 +12,7 @@ import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 
+/** Static account-app identity and indexing metadata shared by every route. */
 export const metadata: Metadata = {
   title: "Fluctara",
   description: "Adaptive audio entrainment instrument",
@@ -39,16 +40,13 @@ export const metadata: Metadata = {
   },
 };
 
+/** Default browser chrome and colour-scheme hints for the static application shell. */
 export const viewport: Viewport = {
   themeColor: "#05090b",
   colorScheme: "dark light",
 };
 
-// Applies the persisted colour theme before first paint (no flash of the wrong
-// theme); the html element carries the data-theme attribute this sets, hence
-// suppressHydrationWarning there.
-const UI_INIT = `var r=document.documentElement;try{var t=localStorage.getItem("fluctara-theme");if(t)r.setAttribute("data-theme",t);}catch(e){}try{var a=JSON.parse(localStorage.getItem("fluctara_accessibility")||"{}");r.dataset.reduceMotion=a.reducedMotion===true?"true":"false";r.dataset.highContrast=a.highContrast===true?"true":"false";r.dataset.dyslexiaFont=a.dyslexiaFont===true?"true":"false";if(typeof a.fontScale==="number"&&Number.isFinite(a.fontScale)&&a.fontScale>1)r.style.fontSize=Math.min(2,a.fontScale)*100+"%";}catch(e){}`;
-
+/** Render the static application shell with persisted appearance applied before first paint. */
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -59,7 +57,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
-        <script dangerouslySetInnerHTML={{ __html: UI_INIT }} />
+        {/* This small same-origin script blocks paint so persisted accessibility and theme never flash. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/ui-init.js" />
         <Providers>{children}</Providers>
       </body>
     </html>

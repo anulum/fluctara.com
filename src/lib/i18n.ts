@@ -9,9 +9,13 @@
 
 import { useSyncExternalStore } from "react";
 
+/** Storage key for the non-private interface language preference. */
 export const LANGUAGE_KEY = "fluctara_language";
+/** English is the shell fallback when no usable preference is saved. */
 export const DEFAULT_LANGUAGE = "en";
+/** Languages with a complete current shared-shell dictionary. */
 export type SupportedLanguage = "en" | "sk";
+/** Retain the supplied language tag even when shell text falls back to English. */
 export type InterfaceLanguage = string;
 
 type Messages = {
@@ -67,6 +71,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         experiments: "Experiments",
         neuron_model: "Neuron model",
         ssgf: "Geometry lab",
+        sleep: "Sleep journal",
         cymatics: "Cymatics",
         arsis: "ARSIS suggestions",
         studio: "Studio",
@@ -137,6 +142,7 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
         experiments: "Experimenty",
         neuron_model: "Model neurónu",
         ssgf: "Geometrické laboratórium",
+        sleep: "Spánkový denník",
         cymatics: "Kymatika",
         arsis: "Návrhy ARSIS",
         studio: "Štúdio",
@@ -192,32 +198,39 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
 let currentLanguage: InterfaceLanguage = DEFAULT_LANGUAGE;
 const listeners = new Set<() => void>();
 
+/** Identify language tags backed by the current shared-shell dictionaries. */
 function isSupportedLanguage(language: string): language is SupportedLanguage {
   return language === "en" || language === "sk";
 }
 
+/** Preserve a nonempty supplied language tag, otherwise use the default shell language. */
 export function normalizedLanguage(language: string | null | undefined): InterfaceLanguage {
   return language && language.trim().length > 0 ? language : DEFAULT_LANGUAGE;
 }
 
+/** Read the current browser preference through its actual storage owner. */
 function readStoredLanguage(): InterfaceLanguage {
   return normalizedLanguage(window.localStorage.getItem(LANGUAGE_KEY));
 }
 
+/** Notify mounted language subscribers after an explicit preference change. */
 function notify(): void {
   listeners.forEach((listener) => listener());
 }
 
+/** Synchronise the in-memory preference with the current browser value. */
 function getSnapshot(): InterfaceLanguage {
   const stored = readStoredLanguage();
   if (stored !== currentLanguage) currentLanguage = stored;
   return currentLanguage;
 }
 
+/** Return the stable English snapshot used during static rendering. */
 function getServerSnapshot(): InterfaceLanguage {
   return DEFAULT_LANGUAGE;
 }
 
+/** Register one mounted language listener and return its exact cleanup. */
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -225,6 +238,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Persist the selected interface tag and notify current shell subscribers. */
 export function setInterfaceLanguage(language: string): InterfaceLanguage {
   currentLanguage = normalizedLanguage(language);
   if (typeof window !== "undefined") {
@@ -234,14 +248,17 @@ export function setInterfaceLanguage(language: string): InterfaceLanguage {
   return currentLanguage;
 }
 
+/** Subscribe a mounted component to the shared browser and static language snapshots. */
 export function useInterfaceLanguage(): InterfaceLanguage {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
+/** Choose a complete shared-shell dictionary with English fallback for unsupported tags. */
 export function messagesFor(language: string): Messages {
   return isSupportedLanguage(language) ? MESSAGES[language] : MESSAGES[DEFAULT_LANGUAGE];
 }
 
+/** Read shared-shell text for the current subscribed interface language. */
 export function useMessages(): Messages {
   return messagesFor(useInterfaceLanguage());
 }

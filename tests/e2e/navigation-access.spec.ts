@@ -23,7 +23,7 @@ test("membership outage preserves grouped navigation and purchased library acces
     }
   });
   await page.goto("/discover");
-  await expect(page.getByRole("link", { name: "Your membership", exact: true })).toHaveText("Membership unverified");
+  await expect(page.getByRole("link", { name: "Your membership", exact: true })).toHaveText("Membership");
   const retry = page.getByRole("button", { name: "Retry membership", exact: true });
   await expect(retry).toBeVisible();
   await retry.click();
@@ -32,7 +32,8 @@ test("membership outage preserves grouped navigation and purchased library acces
   for (const summary of await nav.locator("summary").all()) {
     if (await summary.locator("..").getAttribute("open") === null) await summary.click();
   }
-  await expect(nav.getByRole("link")).toHaveCount(29);
+  await expect(nav.getByRole("link")).toHaveCount(35);
+  await expect(nav.getByRole("link", { name: "Sleep journal", exact: true })).toHaveAttribute("href", "/sleep");
   await expect(nav.getByRole("link", { name: /Neuron model/ })).toHaveAttribute("href", "/neuron-model");
   await expect(page.getByText("Unavailable", { exact: true })).toHaveCount(12);
   await expect(page.getByRole("link", { name: /AI coach/ })).toHaveCount(0);

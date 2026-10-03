@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Qualify actual compiler cache behaviour
+        run: pnpm build:config:test
+
       - name: Build
         run: pnpm build
 
@@ -165,3 +168,16 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:findings-real
+
+      - name: Qualify complete real account-owned sleep and dream journal
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:sleep-real
+
+      - name: Qualify journal recording without the optional geometry extension
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+          FLUCTARA_TEST_RUNTIME_PYTHON: .venv-ssgf-python-only/bin/python
+        run: pnpm test:e2e:sleep-real

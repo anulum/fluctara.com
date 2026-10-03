@@ -35,10 +35,10 @@ it("shows actual tier eligibility, recovers a real failed membership read and pr
   await screen.findByText(/Membership could not be verified/, {}, { timeout: 10_000 });
   refuse = false;
   fireEvent.click(screen.getByRole("button", { name: "Retry membership" }));
-  await waitFor(() => expect(screen.getByRole("link", { name: "Your membership" })).toHaveTextContent("FREE"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("navigation", { name: "Primary" }).querySelector('a[href="/devices"]')).toHaveTextContent("PREMIUM"), { timeout: 10_000 });
   expect(observed).toBe(2);
   const membership = screen.getByRole("link", { name: "Your membership" });
-  expect(membership).toHaveTextContent("FREE");
+  expect(membership).toHaveTextContent("Membership");
   const nav = screen.getByRole("navigation", { name: "Primary" });
   const link = nav.querySelector('a[href="/ssgf"]')!;
   expect(link).toHaveAttribute("aria-current", "page"); expect(link).toHaveClass("nav-link");
@@ -64,7 +64,7 @@ it("serialises actual sign-out requests, labels lost acknowledgements and confir
     return response;
   };
   render(<PathnameContext value="/ssgf"><MembershipAccessProvider><AppHeader /></MembershipAccessProvider></PathnameContext>);
-  await waitFor(() => expect(screen.getByRole("link", { name: "Your membership" })).not.toHaveTextContent("unverified"), { timeout: 10_000 });
+  await screen.findByRole("link", { name: "Your membership" }, { timeout: 10_000 });
   const button = screen.getByRole("button", { name: "Sign out" });
   act(() => { fireEvent.click(button); fireEvent.click(button); });
   await waitFor(() => expect(received).toBe(1));

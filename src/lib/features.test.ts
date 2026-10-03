@@ -16,6 +16,13 @@ import {
 } from "./features";
 
 describe("feature registry", () => {
+  it("discovers the complete reported journal in Practice without claiming detected sleep", () => {
+    const feature = FEATURES.find((row) => row.key === "sleep");
+    expect(feature).toMatchObject({ navGroup: "practice", status: "preview", href: "/sleep", navKey: "sleep", capabilityKey: "practice.sleep.journal" });
+    expect(NAVIGATION).toContain(feature);
+    expect(messagesFor("en").app.nav.sleep).toBe("Sleep journal");
+    expect(messagesFor("sk").app.nav.sleep).toBe("Spánkový denník");
+  });
   it("discovers the authenticated experimental geometry lab with its registered capability", () => {
     const feature = FEATURES.find((entry) => entry.key === "ssgf");
     expect(feature).toMatchObject({ navGroup: "practice", status: "lab", href: "/ssgf",
