@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: main
+          ref: ec56d80f303c15726e04efee6b10f8bb7d9ed6c6
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -92,3 +92,35 @@ jobs:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
           FLUCTARA_SSGF_PYTHON_ONLY: .venv-ssgf-python-only/bin/python
         run: pnpm test:cov
+
+      - name: Collect credential-free listening request diagnostics
+        if: failure()
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          ansi = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+          route = re.compile(r"/api/v1/(?:membership/listening(?:/admissions/[0-9a-f]+/(?:started|cancel))?|stream/activate)$")
+          records = []
+          for log in sorted(Path("output/playwright").glob("cymatics-browser-*.json.log")):
+              for line in log.read_text(errors="replace").splitlines():
+                  text = ansi.sub("", line)
+                  fields = dict(re.findall(r"\b(method|path|status|duration_ms)=([^\s]+)", text))
+                  timestamp = re.match(r"^\d{4}-\d\d-\d\dT[\d:.]+Z", text)
+                  if timestamp and route.fullmatch(fields.get("path", "")):
+                      records.append({"at": timestamp[0], **fields})
+          destination = Path("output/ci-listening-requests.json")
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          destination.write_text(json.dumps(records, indent=2) + "\n")
+          PY
+
+      - name: Retain failed listening request diagnostics
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: listening-request-diagnostics
+          path: output/ci-listening-requests.json
+          if-no-files-found: error
+          retention-days: 14
