@@ -50,29 +50,41 @@ async function failCymaticsWorkspaceRead({ page }: BrowserCommandContext, fail: 
 }
 
 interface ResponseHold {
-  route: string; started: boolean; status: number | null; delivered: boolean;
+  route: string; started: boolean; released: boolean; status: number | null; delivered: boolean;
   release: () => void; ready: Promise<number>; completed: Promise<void>;
   deadline: ReturnType<typeof setTimeout>;
   handle: (route: Route) => Promise<void>;
 }
 const responseHolds = new WeakMap<BrowserCommandContext["page"], Map<string, ResponseHold>>();
+const releasedResponses = new WeakMap<BrowserCommandContext["page"], Map<string, ResponseHold>>();
+
+/** Remove a completed pass-through route after its caller's transition has settled. */
+async function reapReleasedResponse(page: BrowserCommandContext["page"], id: string): Promise<void> {
+  const released = releasedResponses.get(page);
+  const hold = released?.get(id);
+  if (!hold) return;
+  await page.unroute(hold.route, hold.handle);
+  released!.delete(id);
+  if (released!.size === 0) releasedResponses.delete(page);
+}
 
 /** Delay one unchanged, actual backend response to exercise native in-flight cancellation. */
 async function holdCymaticsResponse({ page }: BrowserCommandContext, stage: "spectrum" | "images" | "activation" | "stream", id = "default"): Promise<void> {
   const holds = responseHolds.get(page) ?? new Map<string, ResponseHold>();
   if (holds.has(id)) throw new Error("This browser already owns this in-flight response hold");
+  await reapReleasedResponse(page, id);
   let release!: () => void;
   let ready!: (status: number) => void;
   let refused!: (error: unknown) => void;
   let completed!: () => void;
   const released = new Promise<void>((done) => { release = done; });
   const hold: ResponseHold = {
-    route: stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, status: null, delivered: false, release,
+    route: stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, released: false, status: null, delivered: false, release,
     ready: new Promise<number>((done, failed) => { ready = done; refused = failed; }),
     completed: new Promise<void>((done) => { completed = done; }),
     deadline: setTimeout(release, 10_000),
     handle: async (route) => {
-      if (hold.started) { await route.fallback(); return; }
+      if (hold.started || hold.released) { await route.fallback(); return; }
       hold.started = true;
       try {
         const response = await route.fetch({ timeout: 5000 });
@@ -108,14 +120,17 @@ async function waitCymaticsResponse({ page }: BrowserCommandContext, id = "defau
   } finally { clearTimeout(deadline); }
 }
 
-/** Release and reap this page's one held request, including native browser-aborted deliveries. */
+/** Release the actual response; a subsequent cleanup call reaps its pass-through route. */
 async function releaseCymaticsResponse({ page }: BrowserCommandContext, id = "default"): Promise<{ status: number | null; delivered: boolean } | null> {
   const holds = responseHolds.get(page);
   const hold = holds?.get(id);
-  if (!hold) return null;
-  clearTimeout(hold.deadline); hold.release();
+  if (!hold) { await reapReleasedResponse(page, id); return null; }
+  clearTimeout(hold.deadline); hold.released = true; hold.release();
   if (hold.started) await hold.completed;
-  await page.unroute(hold.route, hold.handle);
+  // The delivered response can immediately start a real cancellation request.
+  // Keep interception stable until the caller finishes asserting that transition.
+  const released = releasedResponses.get(page) ?? new Map<string, ResponseHold>();
+  released.set(id, hold); releasedResponses.set(page, released);
   holds!.delete(id);
   if (holds!.size === 0) responseHolds.delete(page);
   return { status: hold.status, delivered: hold.delivered };
