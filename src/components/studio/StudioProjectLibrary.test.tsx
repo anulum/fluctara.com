@@ -13,6 +13,8 @@ import { authenticatedFetch } from "@/lib/api";
 import { studioSchemas, studioTransport } from "./test-fixtures";
 import { StudioProjectLibrary } from "./StudioProjectLibrary";
 import type { StudioProjectContent } from "@/lib/studio-projects";
+import { parseStudioTimeline } from "@/lib/studio-timeline";
+import timelineFixture from "../../../tests/fixtures/studio-timeline.json";
 vi.mock("@/lib/api", () => ({ authenticatedFetch: vi.fn() }));
 const content: StudioProjectContent = { schema_version: "fluctara.studio-project.v1", title: "First", settings: { generator_schema: "audio-generators.v1", generator: "noise", parameters: { duration_s: 1, color: "pink" } }, source_refs: [] };
 const json = (value: unknown) => new Response(JSON.stringify(value));
@@ -72,15 +74,64 @@ it("does not send an import if unmounted while the file is being read", async ()
 it("discards an obsolete catalogue failure after a new project has been saved", async () => {
   let rejectList!: (error: Error) => void;
   const list = new Promise<Response>((_resolve, reject) => { rejectList = reject; });
-  vi.mocked(authenticatedFetch).mockReturnValueOnce(list).mockResolvedValueOnce(json(row()));
+  let finishSave!: (response: Response) => void;
+  const save = new Promise<Response>(resolve => { finishSave = resolve; });
+  vi.mocked(authenticatedFetch).mockReturnValueOnce(list).mockReturnValueOnce(save);
   render(<StudioProjectLibrary onDirty={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "New project" }));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Save project"})).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Save project" }));
+  await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(2));
+  await act(async () => { finishSave(json(row())); });
   await screen.findByRole("button", { name: "First · revision 1" });
   await act(async () => { rejectList(new Error("Obsolete catalogue failure")); });
   expect(screen.queryByText("Obsolete catalogue failure")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Project title")).toHaveValue("First");
+});
+
+it("opens saved timelines alongside generator projects and creates a versioned timeline through the library", async () => {
+  const timeline = parseStudioTimeline(timelineFixture);
+  const retained = { ...row(), project_id: "studio-" + "c".repeat(32), content: timeline };
+  let finishSave!: () => void;
+  vi.mocked(authenticatedFetch).mockImplementation(async (url, options) => {
+    if (url === "/api/v1/studio/projects" && options?.method === "POST") {
+      const submitted = JSON.parse(String(options.body));
+      return new Promise(resolve => { finishSave = () => resolve(json({ ...retained, content: submitted.content })); });
+    }
+    if (url === "/api/v1/studio/projects") return json([row(), retained]);
+    if (url === "/api/v1/studio/projects/" + retained.project_id) return json(retained);
+    return new Response(null, { status: 401 });
+  });
+  render(<StudioProjectLibrary onDirty={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: timeline.title + " · revision 1" }));
+  await screen.findByDisplayValue(timeline.title);
+  expect(screen.getByLabelText("Timeline title")).toHaveValue(timeline.title);
+  expect(screen.getByRole("button", { name: "First · revision 1" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "New timeline" }));
+  fireEvent.change(screen.getByLabelText("Timeline title"), { target: { value: "Library composition" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save timeline" }));
+  await waitFor(() => expect(finishSave).toBeTypeOf("function"));
+  await act(async () => { finishSave(); });
+  await screen.findByRole("button", { name: "Library composition · revision 1" });
+  const writes = vi.mocked(authenticatedFetch).mock.calls.filter(([, options]) => options?.method === "POST");
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(String(writes[0][1]?.body)).content.schema_version).toBe("fluctara.studio-project.v2");
+  expect(screen.getByLabelText("Timeline title")).toHaveValue("Library composition");
+});
+
+it("retains the generator draft when replacing it with a timeline is declined", async () => {
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(json([]));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(<StudioProjectLibrary onDirty={vi.fn()} />);
+  await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "New project" }));
+  fireEvent.change(screen.getByLabelText("Project title"), { target: { value: "Retained generator draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "New timeline" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("Project title")).toHaveValue("Retained generator draft");
+  expect(screen.queryByLabelText("Timeline title")).not.toBeInTheDocument();
+  expect(authenticatedFetch).toHaveBeenCalledTimes(1);
+  confirm.mockRestore();
 });
 
 it("creates a new intentional import after an identical import succeeds", async () => {

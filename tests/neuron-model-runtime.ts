@@ -14,6 +14,7 @@ import { dirname, resolve } from "node:path";
 
 interface Session { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 const originalFetch = globalThis.fetch.bind(globalThis);
+const pendingResponses = new Set<Promise<void>>();
 let origin = "";
 let processHandle: ChildProcess | null = null;
 let sessions: Session[] = [];
@@ -35,10 +36,24 @@ export async function runtimeFetch(input: RequestInfo | URL, init: RequestInit =
   const request = new Request(input instanceof Request ? input : target, init);
   const headers = new Headers(request.headers);
   if (selected) headers.set("Cookie", `fl_access=${selected.token}; fl_csrf=${selected.csrf}`);
-  return originalFetch(target, {
+  const response = (async () => originalFetch(target, {
     method: request.method, headers, signal: request.signal, redirect: request.redirect,
     body: request.body === null ? undefined : await request.arrayBuffer(),
-  });
+  }))();
+  const completed = response.then(async value => { await value.clone().arrayBuffer(); }).catch(() => {});
+  pendingResponses.add(completed);
+  void completed.then(() => pendingResponses.delete(completed));
+  return response;
+}
+
+/** Await issued real fixture responses before asserting the resulting DOM.
+ * Responses and failures still reach their original callers unchanged. The
+ * native test deadline and subsequent DOM polling deadline remain separate.
+ */
+export async function waitForRuntimeRequests(): Promise<void> {
+  // Mounted workspaces issue their initial reads from an effect microtask.
+  await Promise.resolve();
+  while (pendingResponses.size) await Promise.all(pendingResponses);
 }
 
 /** Let the operating system select an unused loopback port for this test file. */

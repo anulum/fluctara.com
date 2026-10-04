@@ -7,7 +7,7 @@
 // Fluctara — Actual HTTP and SQL editorial workspace journeys
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
-import { actualJson, runtimeFetch, selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
+import { actualJson, runtimeFetch, selectAccount, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { ArsisClient } from "@/lib/arsis/client";
 import { object } from "@/lib/arsis/admission";
 import { arsisMessages } from "@/lib/arsis/messages";
@@ -17,7 +17,7 @@ const m = arsisMessages("en"); const signal = () => new AbortController().signal
 let api: ArsisClient;
 const button = (name: string) => screen.getByRole("button", { name });
 const edit = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name, { exact: true }), { target: { value } });
-beforeAll(startRuntime, 120000); afterAll(stopRuntime, 120000);
+beforeAll(() => startRuntime(), 120000); afterAll(stopRuntime, 120000);
 beforeEach(async () => {
   selectAccount(0); api = new ArsisClient(String(object(await actualJson("/api/v1/auth/me")).id));
   await api.save({ ...await api.load(signal()), preferred_goals: [] }, signal());
@@ -26,6 +26,7 @@ afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); 
 
 async function open() {
   render(<Workspace account={api.account} m={m} />);
+  await act(waitForRuntimeRequests);
   await waitFor(() => expect(button(m.save)).toBeEnabled());
 }
 
@@ -119,13 +120,16 @@ it("reports a failed actual catalogue read and recovers through an explicit relo
 
 it("keeps an acknowledged report confirmed when only the following statistics read fails", async () => {
   await open(); await choose(); let acknowledged = false;
+  let failed!: () => void;
+  const readFailed = new Promise<void>(resolve => { failed = resolve; });
   globalThis.fetch = async (input, init) => {
     const response = await runtimeFetch(input, init);
     if (String(input).endsWith("/arsis/session/record")) acknowledged = response.ok;
-    if (acknowledged && String(input).endsWith("/stats")) throw new Error("Injected read failure");
+    if (acknowledged && String(input).endsWith("/stats")) { failed(); throw new Error("Injected read failure"); }
     return response;
   };
-  fireEvent.click(button(m.record)); await screen.findByText(m.refreshFailed);
+  await act(async () => { fireEvent.click(button(m.record)); await readFailed; });
+  await screen.findByText(m.refreshFailed);
   expect(screen.getByText(m.recorded)).toBeVisible(); expect(screen.queryByText(m.uncertain)).toBeNull();
 });
 

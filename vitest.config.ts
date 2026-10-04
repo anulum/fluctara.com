@@ -20,15 +20,18 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs"],
+    exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs", "tests/licence-delivery-guard.test.mjs"],
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 10_000,
+    // Real backend fixtures share the host; bound fanout without relaxing any test budget.
+    maxWorkers: 1,
     attachmentsDir: "output/playwright/cymatics-source-attachments",
     projects: [
       {
         test: {
           name: "jsdom",
+          sequence: { groupOrder: 2 },
           exclude: ["**/*.browser.test.{ts,tsx}"],
         },
       },
@@ -40,7 +43,9 @@ export default defineConfig({
         server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
           name: "cymatics-browser",
-          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}"],
+          // The owned backend expires after ten minutes; run its browser group first.
+          sequence: { groupOrder: 1 },
+          include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}", "tests/studio-timeline.browser.test.ts"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"],
           setupFiles: ["./vitest.setup.ts"],
           testTimeout: 15_000,

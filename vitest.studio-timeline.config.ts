@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Studio DOM and actual PCM source coverage
+import { defineConfig } from "vitest/config";
+import { playwright } from "@vitest/browser-playwright";
+import config from "./vitest.config";
+
+export default defineConfig({
+  ...config,
+  test: {
+    ...config.test,
+    include: ["src/lib/studio-{timeline,automation,projects}.test.ts", "src/components/studio/*.test.tsx", "tests/studio-timeline.browser.test.ts"],
+    projects: [
+      { test: { name: "studio-jsdom", include: ["src/lib/studio-{timeline,automation,projects}.test.ts", "src/components/studio/*.test.tsx"], exclude: ["**/*.browser.test.{ts,tsx}"] } },
+      {
+        extends: false, resolve: config.resolve, esbuild: config.esbuild,
+        define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+        test: {
+          name: "studio-pcm", include: ["tests/studio-timeline.browser.test.ts"],
+          setupFiles: ["./vitest.setup.ts"], testTimeout: 15000, fileParallelism: false,
+          browser: { enabled: true, headless: true,
+            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
+            instances: [{ browser: "chromium" }],
+          },
+        },
+      },
+    ],
+    maxWorkers: 2,
+    coverage: {
+      ...config.test?.coverage,
+      include: ["src/lib/studio-{timeline,automation,projects}.ts", "src/components/studio/Timeline*.tsx", "src/components/studio/StudioProjectLibrary.tsx", "src/components/studio/useStudioProject.ts"],
+      reporter: ["text", "text-summary", "json", "json-summary"], reportsDirectory: "output/coverage/studio-timeline",
+      thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },
+    },
+  },
+});

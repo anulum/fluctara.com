@@ -26,7 +26,16 @@ const mount = (owner = account, language = "en") => render(<Workspace account={o
 const value = (element: HTMLElement, text: string) => fireEvent.change(element, { target: { value: text } });
 
 it("creates, corrects, reads history and integrity, then confirms an actual terminal revision", async () => {
+  let loaded!: () => void;
+  const initialRead = new Promise<void>(resolve => { loaded = resolve; });
+  globalThis.fetch = async (input, init) => {
+    const response = await runtimeFetch(input, init);
+    if (String(input).includes("/evidence-findings?")) { await response.clone().arrayBuffer(); loaded(); }
+    return response;
+  };
   mount();
+  await act(async () => { await initialRead; });
+  globalThis.fetch = runtimeFetch;
   fireEvent.click(await screen.findByRole("button", { name: "Open finding finding.alice.0" }));
   expect(await screen.findByRole("region", { name: "Current finding" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Read complete history" }));

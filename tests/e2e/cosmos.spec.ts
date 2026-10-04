@@ -265,6 +265,11 @@ test.describe("sky view", () => {
     await expect(page.getByRole("heading", { name: "Aspects of the selected body" })).toBeVisible();
     await expect(page.getByText(/Approximate ephemeris/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Positions" })).toBeVisible();
+    const readings = page.getByRole("region", { name: "Chart aspects and readings" });
+    await expect(readings.getByRole("button", { name: "Read Moon placement" })).toBeVisible();
+    await expect(readings.getByRole("button", { name: "Read Moon square Pluto" })).toBeVisible();
+    await expect(readings.getByRole("button", { name: "Read Moon sextile Mercury" })).toBeVisible();
+    await expect(readings.getByText(/Readings report cultural tradition, not measured effects/)).toBeVisible();
     if (testInfo.project.name === "chromium") {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       const skipLink = page.locator(".skip-link");
@@ -302,6 +307,11 @@ test.describe("natal and moon views", () => {
       page.getByRole("img", { name: "Natal chart for Tue, 15 May 1990, 16:30 (Europe/Bratislava)" }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Arabic Parts" })).toBeVisible();
+    const readings = page.getByRole("region", { name: "Chart aspects and readings" });
+    await expect(readings.getByRole("button", { name: "Read Sun trine Moon" })).toBeVisible();
+    await expect(readings.getByText(/Readings report cultural tradition, not measured effects/)).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: /^Sirius with Chiron/ })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: /^Vega with Neptune/ })).toBeVisible();
     if (testInfo.project.name === "chromium") {
       await expect(page.locator("main")).toHaveScreenshot("cosmic-natal.png", {
         animations: "disabled",

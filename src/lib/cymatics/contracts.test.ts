@@ -10,7 +10,7 @@ import { actualJson, startRuntime, stopRuntime } from "../../../tests/neuron-mod
 import { cymaticsApi, importImage, imageExport } from "./client";
 import { defaultControls, defaultStudy, IMAGE_VERSION, KINDS, MODEL_VERSION, WORKSPACE_VERSION } from "./contracts";
 
-beforeAll(startRuntime, 120_000);
+beforeAll(() => startRuntime(), 120_000);
 afterAll(stopRuntime, 120_000);
 const signal = () => new AbortController().signal;
 

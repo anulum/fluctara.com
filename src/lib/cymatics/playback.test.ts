@@ -15,7 +15,7 @@ const frame: Extract<Study, { kind: "spectrum" }> = {
   kind: "spectrum", signal: Array.from({ length: 256 }, (_, i) => Math.sin(2 * Math.PI * 32 * i / 256)), frequencies: null, sample_rate: 256,
 };
 const signal = () => new AbortController().signal;
-beforeAll(startRuntime, 120_000);
+beforeAll(() => startRuntime(), 120_000);
 afterAll(stopRuntime, 120_000);
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); delete document.documentElement.dataset.reduceMotion; });
 

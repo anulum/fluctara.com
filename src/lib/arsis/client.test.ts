@@ -14,7 +14,7 @@ import { tonePlan } from "./tone";
 import { SESSION_EPOCH_KEY } from "../session-transition";
 
 const signal = () => new AbortController().signal;
-beforeAll(startRuntime, 120000); afterAll(stopRuntime, 120000);
+beforeAll(() => startRuntime(), 120000); afterAll(stopRuntime, 120000);
 afterEach(() => { globalThis.fetch = runtimeFetch; selectAccount(0); localStorage.removeItem(SESSION_EPOCH_KEY); });
 
 async function client() { return new ArsisClient(String(object(await actualJson("/api/v1/auth/me")).id)); }

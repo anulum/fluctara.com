@@ -13,7 +13,7 @@ import { defaultPreferences, encodeSimulation, modelExport } from "./neuron-mode
 import { authenticatedJson } from "./api";
 
 const signal = () => new AbortController().signal;
-beforeAll(startRuntime, 120_000); afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
 afterEach(() => { vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 describe("actual model API client", () => {

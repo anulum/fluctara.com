@@ -7,17 +7,17 @@
 // Fluctara — Workspace reference wire validation
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StudioProjectError, studioProjects, type StudioProjectContent, type StudioProjectRevision } from "@/lib/studio-projects";
+import { StudioProjectError, studioProjects, type StudioDocument, type StudioProjectContent, type StudioProjectRevision } from "@/lib/studio-projects";
 
 /** Explicit states distinguish a local draft, active write and a recoverable failed write. */
 export type StudioSavePhase = "new" | "dirty" | "saving" | "saved" | "error" | "offline" | "conflict";
 
 /** Draft, save state and actions of one mounted Studio project. */
-export interface StudioProjectState {
+export interface StudioProjectState<Content extends StudioDocument = StudioProjectContent> {
   /** Current local draft, including edits not yet saved. */
-  draft: StudioProjectContent;
+  draft: Content;
   /** Latest revision the server confirmed, or null before the first save. */
-  committed: StudioProjectRevision | null;
+  committed: StudioProjectRevision<Content> | null;
   /** Save lifecycle of the draft. */
   phase: StudioSavePhase;
   /** User-facing reason for the last validation or save failure, or null. */
@@ -25,15 +25,15 @@ export interface StudioProjectState {
   /** Whether an earlier draft can be restored. */
   canUndo: boolean;
   /** Replace the draft and schedule an automatic save. */
-  change: (next: StudioProjectContent) => void;
+  change: (next: Content) => void;
   /** Restore the previous draft from the bounded undo history. */
   undo: () => void;
   /** Validate and save the draft now; resolves to the confirmed revision or null when refused. */
-  save: () => Promise<StudioProjectRevision | null>;
+  save: () => Promise<StudioProjectRevision<Content> | null>;
 }
 
 /** Own one mounted project's edits, immutable retry intent and bounded undo history. */
-export function useStudioProject(content: StudioProjectContent, initial: StudioProjectRevision | null = null, validate?: (draft: StudioProjectContent) => string | null): StudioProjectState {
+export function useStudioProject<Content extends StudioDocument>(content: Content, initial: StudioProjectRevision<Content> | null = null, validate?: (draft: Content) => string | null): StudioProjectState<Content> {
   const [draft, setDraft] = useState(content);
   const [committed, setCommitted] = useState(initial);
   const [phase, setPhase] = useState<StudioSavePhase>(initial ? "saved" : "new");
@@ -42,9 +42,9 @@ export function useStudioProject(content: StudioProjectContent, initial: StudioP
   const draftRef = useRef(content);
   const committedRef = useRef(initial);
   const phaseRef = useRef(phase);
-  const undoRef = useRef<StudioProjectContent[]>([]);
+  const undoRef = useRef<Content[]>([]);
   const busy = useRef(false);
-  const intent = useRef<{content: StudioProjectContent; key: string; previous: StudioProjectRevision | null} | null>(null);
+  const intent = useRef<{content: Content; key: string; previous: StudioProjectRevision<Content> | null} | null>(null);
   const lifetime = useRef({ active: true, controller: new AbortController() });
 
   const transition = useCallback((next: StudioSavePhase) => { phaseRef.current = next; setPhase(next); }, []);
@@ -54,7 +54,7 @@ export function useStudioProject(content: StudioProjectContent, initial: StudioP
     return () => { owner.active = false; owner.controller.abort(); };
   }, []);
 
-  const change = useCallback((next: StudioProjectContent) => {
+  const change = useCallback((next: Content) => {
     if (JSON.stringify(next) === JSON.stringify(draftRef.current)) return;
     undoRef.current = [...undoRef.current.slice(-49), structuredClone(draftRef.current)];
     setUndoCount(undoRef.current.length);
@@ -70,7 +70,7 @@ export function useStudioProject(content: StudioProjectContent, initial: StudioP
     if (!busy.current && !intent.current) transition("dirty");
   }, [transition]);
 
-  const save = useCallback(async (): Promise<StudioProjectRevision | null> => {
+  const save = useCallback(async (): Promise<StudioProjectRevision<Content> | null> => {
     const owner = lifetime.current;
     if (!owner.active || busy.current || phaseRef.current === "conflict") return null;
     if (phaseRef.current === "saved") return committedRef.current;
@@ -94,7 +94,7 @@ export function useStudioProject(content: StudioProjectContent, initial: StudioP
     } catch (failure) {
       if (!owner.active) return null;
       if (failure instanceof StudioProjectError && failure.status === 422) intent.current = null;
-      setError(failure instanceof Error ? failure.message : "Could not save the project.");
+      setError(failure instanceof StudioProjectError ? failure.message : "Could not save the project.");
       transition(failure instanceof StudioProjectError && failure.status === 409 ? "conflict" : navigator.onLine ? "error" : "offline");
       return null;
     } finally {

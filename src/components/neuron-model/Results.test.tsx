@@ -14,7 +14,7 @@ import { defaultPreferences } from "@/lib/neuron-model-contracts";
 import { modelMessages } from "@/lib/neuron-model-messages";
 import { Results } from "./Results";
 
-beforeAll(startRuntime, 120_000); afterAll(stopRuntime, 120_000); afterEach(cleanup);
+beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000); afterEach(cleanup);
 const signal = () => new AbortController().signal;
 
 it("explains an empty result without fabricated chart or table", () => {

@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { studioSchemas, studioTransport } from "./test-fixtures";
 import { StudioProjectEditor } from "./StudioProjectEditor";
-import { StudioProjectError, studioProjects, type StudioProjectRevision } from "@/lib/studio-projects";
+import { StudioProjectError, studioProjects, parseStudioProjectContent, type StudioProjectRevision } from "@/lib/studio-projects";
 vi.mock("@/lib/studio-projects",async(original)=>({...await original<typeof import("@/lib/studio-projects")>(),studioProjects:{save:vi.fn()}}));
 beforeEach(()=>{studioTransport();});
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();});
@@ -27,8 +27,8 @@ it("preserves imported custom quality and binds export to the saved revision",as
   fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Renamed"}});
   expect(screen.getByRole("button",{name:"Generate saved revision"})).toBeDisabled();
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
-  expect(vi.mocked(studioProjects.save).mock.calls[0][0].settings.parameters.sample_rate).toBe(88200);
-  expect(vi.mocked(studioProjects.save).mock.calls[0][0].settings.parameters.seed).toBe(73);
+  expect(parseStudioProjectContent(vi.mocked(studioProjects.save).mock.calls[0][0]).settings.parameters.sample_rate).toBe(88200);
+  expect(parseStudioProjectContent(vi.mocked(studioProjects.save).mock.calls[0][0]).settings.parameters.seed).toBe(73);
   expect(screen.getByRole("status")).toHaveTextContent("Saved · revision 4");
   fireEvent.click(screen.getByRole("button",{name:"Export project"}));
   expect(props.onExport).toHaveBeenLastCalledWith(renamed);
@@ -54,7 +54,7 @@ it("retains imported chaos coordinates while renaming and exporting the next sav
   expect(screen.getByLabelText("Initial state (x, y, z)")).toHaveValue("0.1, -2, 3.25");
   fireEvent.change(screen.getByLabelText("Project title"), { target: { value: "Renamed chaos" } });
   await act(async () => { await vi.advanceTimersByTimeAsync(900); });
-  expect(vi.mocked(studioProjects.save).mock.calls[0][0].settings.parameters.initial_state).toEqual([0.1, -2, 3.25]);
+  expect(parseStudioProjectContent(vi.mocked(studioProjects.save).mock.calls[0][0]).settings.parameters.initial_state).toEqual([0.1, -2, 3.25]);
   fireEvent.click(screen.getByRole("button", { name: "Export project" }));
   expect(props.onExport).toHaveBeenLastCalledWith(saved);
 });
@@ -73,13 +73,13 @@ it("edits chaos coordinates, refuses incomplete input locally and restores nativ
   vi.mocked(studioProjects.save).mockImplementation(async(content)=>({...imported,revision:4,content}));
   fireEvent.change(input,{target:{value:"1, -2, 4.5"}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
-  expect(vi.mocked(studioProjects.save).mock.calls[0][0].settings.parameters.initial_state).toEqual([1,-2,4.5]);
+  expect(parseStudioProjectContent(vi.mocked(studioProjects.save).mock.calls[0][0]).settings.parameters.initial_state).toEqual([1,-2,4.5]);
   fireEvent.change(input,{target:{value:""}});
   fireEvent.click(screen.getByRole("button",{name:"Undo edit"}));
   expect(input).toHaveValue("1, -2, 4.5");
   fireEvent.change(input,{target:{value:""}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
-  expect(vi.mocked(studioProjects.save).mock.calls.at(-1)?.[0].settings.parameters).not.toHaveProperty("initial_state");
+  expect(parseStudioProjectContent(vi.mocked(studioProjects.save).mock.calls.at(-1)?.[0]).settings.parameters).not.toHaveProperty("initial_state");
 });
 
 it("uses loaded bounds for saved drafts and refuses fractional integers and unsupported depth before HTTP writes", async () => {
@@ -99,7 +99,7 @@ it("uses loaded bounds for saved drafts and refuses fractional integers and unsu
   fireEvent.change(screen.getByLabelText("Seed"),{target:{value:"74"}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
   expect(studioProjects.save).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(studioProjects.save).mock.calls[0][0].settings.parameters.seed).toBe(74);
+  expect(parseStudioProjectContent(vi.mocked(studioProjects.save).mock.calls[0][0]).settings.parameters.seed).toBe(74);
 });
 
 it("retains edits while schema load fails and retries settings before allowing save", async () => {
@@ -191,6 +191,8 @@ it("shows saving, then an offline retry that keeps the draft, and reloads the co
   expect(screen.getByRole("status")).toHaveTextContent("Saving…");
   await act(async()=>{fail(new TypeError("Failed to fetch"));});
   expect(screen.getByRole("status")).toHaveTextContent("Offline — draft retained in this page");
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not save the project.");
+  expect(screen.getByRole("alert")).not.toHaveTextContent("Failed to fetch");
   expect(screen.getByRole("button",{name:"Retry save"})).toBeEnabled();
   expect(screen.getByLabelText("Project title")).toHaveValue("Offline edit");
   fireEvent.click(screen.getByRole("button",{name:"Reload saved project"}));

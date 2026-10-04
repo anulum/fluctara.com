@@ -7,7 +7,7 @@
 // Fluctara — Real SQL and HTTP cymatics workspace interactions
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { startRuntime, stopRuntime, selectAccount, runtimeFetch } from "../../../tests/neuron-model-runtime";
+import { startRuntime, stopRuntime, selectAccount, runtimeFetch, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { Workspace } from "./Workspace";
 import { cymaticsApi, imageExport, importImage } from "@/lib/cymatics/client";
 import { cymaticsMessages } from "@/lib/cymatics/messages";
@@ -19,7 +19,7 @@ let serial = 0;
 const signal = () => new AbortController().signal;
 const button = (name: string) => screen.getByRole("button", { name });
 const edit = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
-beforeAll(startRuntime, 120_000); afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
 beforeEach(async () => {
   selectAccount(0); await cymaticsApi.remove(signal());
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -29,6 +29,11 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); globalThis.fetch = runtimeFetch; selectAccount(0); blobs.clear(); });
 
 async function ready() { await waitFor(() => expect(button(m.render)).toBeEnabled()); }
+async function open() {
+  render(<Workspace m={m} />);
+  await act(waitForRuntimeRequests);
+  await ready();
+}
 async function decodeDisplayed() {
   const image = await screen.findByRole("img");
   const blob = blobs.get(image.getAttribute("src")!)!;
@@ -45,28 +50,30 @@ async function exported() {
 }
 
 it("renders every actual study through the full form and preserves frozen downloads after edits", async () => {
-  render(<Workspace m={m} />); await ready(); edit(m.width, "32"); edit(m.height, "16");
+  await open(); edit(m.width, "32"); edit(m.height, "16");
   for (const kind of KINDS) {
     fireEvent.change(screen.getByLabelText(m.kind), { target: { value: kind } });
     fireEvent.click(button(m.render));
+    await act(waitForRuntimeRequests);
     await screen.findByRole("heading", { name: `${m.displayed} · ${m.kinds[kind]}` });
     await decodeDisplayed();
     expect(importImage(await exported()).study.kind).toBe(kind);
   }
   fireEvent.change(screen.getByLabelText(m.kind), { target: { value: "chladni" } });
-  fireEvent.click(button(m.render)); await screen.findByRole("heading", { name: `${m.displayed} · ${m.kinds.chladni}` }); await decodeDisplayed();
+  fireEvent.click(button(m.render)); await act(waitForRuntimeRequests);
+  await screen.findByRole("heading", { name: `${m.displayed} · ${m.kinds.chladni}` }); await decodeDisplayed();
   const original = await exported();
   edit("m", "7"); expect(screen.getByText(m.edited)).toBeVisible();
   expect(await exported()).toBe(original);
-  fireEvent.click(button(m.save)); await screen.findByText(m.saved);
+  fireEvent.click(button(m.save)); await act(waitForRuntimeRequests); await screen.findByText(m.saved);
   expect((await cymaticsApi.load(signal()))?.image.study).toMatchObject({ kind: "chladni", m: 3 });
-  fireEvent.click(button(m.load)); await ready(); expect(screen.getByLabelText("m", { exact: true })).toHaveValue(3);
-  fireEvent.click(button(m.remove)); await screen.findByText(m.removed);
+  fireEvent.click(button(m.load)); await act(waitForRuntimeRequests); await ready(); expect(screen.getByLabelText("m", { exact: true })).toHaveValue(3);
+  fireEvent.click(button(m.remove)); await act(waitForRuntimeRequests); await screen.findByText(m.removed);
   expect(await cymaticsApi.load(signal())).toBeNull();
 });
 
 it("retains valid settings through a failed write and requires a real reload to resolve uncertainty", async () => {
-  render(<Workspace m={m} />); await ready(); edit(m.width, "16"); edit(m.height, "8");
+  await open(); edit(m.width, "16"); edit(m.height, "8");
   fireEvent.click(button(m.render)); await decodeDisplayed();
   fireEvent.click(button(m.save)); await screen.findByText(m.saved);
   const retained = await cymaticsApi.load(signal());
@@ -80,7 +87,7 @@ it("retains valid settings through a failed write and requires a real reload to 
 });
 
 it("cancels an outstanding real render without accepting its late result", async () => {
-  render(<Workspace m={m} />); await ready();
+  await open();
   let release: (() => void) | null = null;
   globalThis.fetch = async (input, init) => {
     const response = await runtimeFetch(input, init);
@@ -100,7 +107,7 @@ it.each(["catalogue", "workspace"] as const)("keeps the workspace usable after a
     if (String(input).endsWith(`/cymatics/${route}`)) throw new TypeError("Owned initial transport fault");
     return runtimeFetch(input, init);
   };
-  render(<Workspace m={m} />); await ready();
+  await open();
   expect(screen.getByRole("alert")).toHaveTextContent(m.failed);
   if (route === "workspace") {
     expect(screen.getByText(m.unknown)).toBeVisible();
@@ -130,7 +137,7 @@ function replayFile(text: string): File {
 it("imports the actual exported controls without rendering and refuses malformed or oversized replays", async () => {
   const next = { ...defaultControls(), study: defaultStudy("lissajous"), width: 16, height: 8 };
   const actual = imageExport(await cymaticsApi.render(next, signal()));
-  render(<Workspace m={m} />); await ready();
+  await open();
   fireEvent.change(screen.getByLabelText(m.import), { target: { files: [replayFile(actual)] } });
   await screen.findByText(m.imported);
   expect(screen.getByLabelText(m.kind)).toHaveValue("lissajous");
@@ -153,7 +160,7 @@ it("cancels an explicit file read and discards its late valid import", async () 
   let release: (() => void) | null = null;
   const file = new File([text], "late-private.json", { type: "application/json" });
   Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => { release = () => resolve(text); }) });
-  render(<Workspace m={m} />); await ready();
+  await open();
   fireEvent.change(screen.getByLabelText(m.import), { target: { files: [file] } });
   await waitFor(() => expect(release).not.toBeNull());
   fireEvent.click(button(m.cancel));
@@ -163,7 +170,7 @@ it("cancels an explicit file read and discards its late valid import", async () 
 });
 
 it.each(["save", "remove"] as const)("a canceled actual %s has unknown UI state until reload rather than pretending the SQL write rolled back", async (operation) => {
-  render(<Workspace m={m} />); await ready(); edit(m.width, "16"); edit(m.height, "8");
+  await open(); edit(m.width, "16"); edit(m.height, "8");
   fireEvent.click(button(m.render)); await decodeDisplayed();
   if (operation === "remove") { fireEvent.click(button(m.save)); await screen.findByText(m.saved); }
   let release: (() => void) | null = null;
@@ -188,7 +195,7 @@ it.each(["save", "remove"] as const)("a canceled actual %s has unknown UI state 
 });
 
 it("serialises repeated form submission while one actual render is outstanding", async () => {
-  render(<Workspace m={m} />); await ready(); edit(m.width, "16"); edit(m.height, "8");
+  await open(); edit(m.width, "16"); edit(m.height, "8");
   let release: (() => void) | null = null;
   let requests = 0;
   globalThis.fetch = async (input, init) => {

@@ -11,7 +11,7 @@ import { actualJson, startRuntime, stopRuntime } from "../../../tests/neuron-mod
 import { defaultControls } from "./contracts";
 import { imageOutput } from "./png";
 
-beforeAll(startRuntime, 120_000); afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
 
 it("refuses altered dimensions, source, metadata, base64, pixels and truncated chunks from a real rendered PNG", async () => {
   const requested = { ...defaultControls(), width: 32, height: 16 };

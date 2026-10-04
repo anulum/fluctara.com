@@ -39,6 +39,7 @@ import {
 } from "./noise-stream";
 import type { RenderQuality } from "./scene-render";
 import type { SceneBody, SessionPlan } from "./session-plans";
+import { automateSceneSource, type VolumePoint } from "./studio-automation";
 import {
   positionAt,
   sceneOffsets,
@@ -74,6 +75,8 @@ export const SEEK_RECEIPT_VERSION = "fluctara.seek-receipt.v1" as const;
 
 /** Injectable seams; every field defaults to the real browser implementation. */
 export interface SessionPlayerDeps {
+  /** Scene-relative volume curves; absent leaves the legacy audio graph untouched. */
+  sceneVolume?: readonly (readonly VolumePoint[])[];
   contextFactory?: () => AudioContext;
   /** Optional post-route sink in the same context; omitted uses physical output. */
   outputNode?: AudioNode;
@@ -364,6 +367,8 @@ export function createSessionPlayer(
       startSource = (when) => source.start?.(when);
       stopSource = () => undefined;
     }
+    const points = deps.sceneVolume?.[index];
+    if (points) source = automateSceneSource(source, context!, points, sourceOffsetMs);
     return {
       cycle,
       index,

@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: main
+          ref: a61861a96df5aa61b7153a76c3af6cce3dae3673
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -181,3 +181,9 @@ jobs:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
           FLUCTARA_TEST_RUNTIME_PYTHON: .venv-ssgf-python-only/bin/python
         run: pnpm test:e2e:sleep-real
+
+      - name: Qualify complete real Studio timeline editing and playback
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:studio-timeline-real

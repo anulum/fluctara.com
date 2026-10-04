@@ -18,7 +18,7 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 afterEach(cleanup);
 
 it("plays an explicitly chosen declared tone through the actual worklet and counts one real start", async () => {
-  const account = await commands.selectCymaticsAccount(0); const api = new ArsisClient(account.id);
+  const account = await commands.selectCymaticsAccount(2); const api = new ArsisClient(account.id);
   const catalogue = await api.catalogue(signal()); const listening = new ListeningClient(account.id);
   const before = await listening.refresh();
   const view = render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
@@ -42,7 +42,7 @@ it("plays an explicitly chosen declared tone through the actual worklet and coun
 });
 
 it("changes the chosen tone type only while idle and runs actual isochronic output", async () => {
-  const account = await commands.selectCymaticsAccount(1); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(3); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   const listening = new ListeningClient(account.id), before = await listening.refresh();
   render(<TonePlayer account={account.id} protocol={catalogue.protocols[1]} m={m} />);
   await page.getByLabelText(m.minutes, { exact: true }).fill("1");
@@ -55,7 +55,7 @@ it("changes the chosen tone type only while idle and runs actual isochronic outp
 });
 
 it("changes level, balance and seek on the real graph, then reaches its actual scheduled end", async () => {
-  const account = await commands.selectCymaticsAccount(0); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(2); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
   fireEvent.change(screen.getByLabelText(m.volume), { target: { value: "0.2" } });
   fireEvent.change(screen.getByLabelText(m.balance), { target: { value: "-0.5" } });
@@ -68,19 +68,19 @@ it("changes level, balance and seek on the real graph, then reaches its actual s
 });
 
 it("refuses an empty duration and actual anonymous admission without creating a playable graph", async () => {
-  const account = await commands.selectCymaticsAccount(0); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(2); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
   await page.getByLabelText(m.minutes, { exact: true }).fill(""); await button(m.play).click();
   await expect.element(page.getByText(m.playbackFailed)).toBeVisible();
   await page.getByLabelText(m.minutes, { exact: true }).fill("1"); await commands.clearArsisAccount();
   await button(m.play).click(); await expect.element(page.getByText(m.playbackFailed)).toBeVisible();
   await expect.element(page.getByLabelText(m.method)).toBeDisabled();
-  await commands.selectCymaticsAccount(0); await button(m.play).click();
+  await commands.selectCymaticsAccount(2); await button(m.play).click();
   await expect.element(button(m.pause)).toBeEnabled(); await button(m.stop).click();
 });
 
 it("cancels a late actual admission after Stop and does not consume a start", async () => {
-  const account = await commands.selectCymaticsAccount(1); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(3); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   const listening = new ListeningClient(account.id), before = await listening.refresh();
   const nativeFetch = globalThis.fetch; let release!: () => void, arrived = false;
   globalThis.fetch = async (input, init) => {
@@ -100,7 +100,7 @@ it("cancels a late actual admission after Stop and does not consume a start", as
 });
 
 it("announces native graph setup, pause, resume, seek and routing failures without claiming success", async () => {
-  const account = await commands.selectCymaticsAccount(1); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(3); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
   await page.getByLabelText(m.minutes, { exact: true }).fill("1");
   const originalGain = AudioContext.prototype.createGain;
@@ -129,7 +129,7 @@ it("announces native graph setup, pause, resume, seek and routing failures witho
 });
 
 it.each(["resolve", "reject"] as const)("disposes an actual in-flight worklet load before its late %s result", async (outcome) => {
-  const account = await commands.selectCymaticsAccount(1); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(3); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   const listening = new ListeningClient(account.id), before = await listening.refresh();
   const originalModule = AudioWorklet.prototype.addModule, nativeFetch = globalThis.fetch;
   let release!: () => void, arrived = false, cancellationFailed = false;
@@ -155,7 +155,7 @@ it.each(["resolve", "reject"] as const)("disposes an actual in-flight worklet lo
 });
 
 it("ignores late native pause outcomes and queued controls after Stop, retaining actual start custody", async () => {
-  const account = await commands.selectCymaticsAccount(1); const catalogue = await new ArsisClient(account.id).catalogue(signal());
+  const account = await commands.selectCymaticsAccount(3); const catalogue = await new ArsisClient(account.id).catalogue(signal());
   const listening = new ListeningClient(account.id), before = await listening.refresh(); const nativeFetch = globalThis.fetch;
   let acknowledgementLost = false;
   globalThis.fetch = async (input, init) => {

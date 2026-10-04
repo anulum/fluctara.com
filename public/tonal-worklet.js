@@ -10,6 +10,7 @@
 const TAU = Math.PI * 2;
 
 class FluctaraTonalStream extends AudioWorkletProcessor {
+  /** Retain the authored start frame and independent stereo/pulse phase cursor. */
   constructor(options) {
     super();
     this.config = options.processorOptions?.config ?? {};
@@ -22,7 +23,10 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     this.reset();
     this.port.onmessage = (event) => {
       if (event.data?.type === "stop") this.active = false;
-      if (event.data?.type === "reset") this.reset();
+      if (event.data?.type === "reset") {
+        this.reset();
+        this.nextFrame = Math.max(this.startFrame, currentFrame);
+      }
       if (event.data?.type === "arm") {
         this.startFrame = Math.max(0, Math.trunc(Number(event.data.startFrame) || 0));
         this.reset();
@@ -30,12 +34,15 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     };
   }
 
+  /** Restore the initial phase at the authored sample-clock anchor. */
   reset() {
     this.leftPhase = Number(this.initialPhase.leftRad) || 0;
     this.rightPhase = Number(this.initialPhase.rightRad) || 0;
     this.pulsePhase = Number(this.initialPhase.pulseRad) || 0;
+    this.nextFrame = this.startFrame;
   }
 
+  /** Evaluate the existing duty-cycle envelope, with bounded cosine edge smoothing. */
   pulseEnvelope() {
     const duty = Math.min(1, Math.max(0, Number(this.config.dutyCycle) || 0));
     const pulseHz = Math.max(0, Number(this.config.pulseHz) || 0);
@@ -54,17 +61,21 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     return 1;
   }
 
-  advance() {
-    this.leftPhase = (this.leftPhase + (TAU * this.config.leftHz) / sampleRate) % TAU;
-    this.rightPhase = (this.rightPhase + (TAU * this.config.rightHz) / sampleRate) % TAU;
-    this.pulsePhase = (this.pulsePhase + (TAU * this.config.pulseHz) / sampleRate) % TAU;
+  /** Advance across emitted or missed frames without restarting the authored oscillator. */
+  advance(frames = 1) {
+    this.leftPhase = (this.leftPhase + (TAU * this.config.leftHz * frames) / sampleRate) % TAU;
+    this.rightPhase = (this.rightPhase + (TAU * this.config.rightHz * frames) / sampleRate) % TAU;
+    this.pulsePhase = (this.pulsePhase + (TAU * this.config.pulseHz * frames) / sampleRate) % TAU;
+    this.nextFrame += frames;
   }
 
+  /** Emit stereo PCM aligned to the actual clock, including late native graph construction. */
   process(_inputs, outputs) {
     if (!this.active) return false;
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
     const amplitude = Math.min(1, Math.max(0, Number(this.config.amplitude) || 0));
+    if (currentFrame > this.nextFrame) this.advance(currentFrame - this.nextFrame);
     for (let frame = 0; frame < frames; frame++) {
       if (currentFrame + frame < this.startFrame) {
         for (const channel of channels) channel[frame] = 0;

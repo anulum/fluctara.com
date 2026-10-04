@@ -14,7 +14,7 @@ import { authenticatedJson } from "../api";
 import { SESSION_EPOCH_KEY } from "../session-transition";
 
 const signal = () => new AbortController().signal;
-beforeAll(startRuntime, 120_000); afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
 afterEach(() => { vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); localStorage.removeItem(SESSION_EPOCH_KEY); });
 
 describe("actual cymatics client", () => {

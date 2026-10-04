@@ -8,6 +8,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { authenticatedFetch } from "./api";
+import { parseStudioTimeline } from "./studio-timeline";
+import timelineFixture from "../../tests/fixtures/studio-timeline.json";
 import { parsePortableStudioProject, parseStudioProjectContent, parseStudioProjectRevision,
   studioProjects, type StudioProjectContent } from "./studio-projects";
 vi.mock("./api", () => ({ authenticatedFetch: vi.fn() }));
@@ -98,4 +100,27 @@ it("reads server titles at the Unicode code-point limit without truncating them"
 
 it.each(["\ud800", "bad\u0000title"])("refuses invalid portable title %j", title=>{
   expect(()=>parseStudioProjectContent({...content,title})).toThrow();
+});
+
+it("refuses a valid digest whose export envelope names the other content version", async () => {
+  for (const document of [content, parseStudioTimeline(timelineFixture)]) {
+    const content_json = JSON.stringify(document);
+    const sha256 = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content_json))).toString("hex");
+    const schema_version = document.schema_version === "fluctara.studio-project.v1" ? "fluctara.studio-export.v2" : "fluctara.studio-export.v1";
+    await expect(parsePortableStudioProject({ schema_version, content_json, sha256 })).rejects.toThrow("Project and envelope versions differ.");
+  }
+  expect(authenticatedFetch).not.toHaveBeenCalled();
+});
+
+it("refuses a save response from the other version and preserves a correctly versioned timeline", async () => {
+  const timeline = parseStudioTimeline(timelineFixture);
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(response({ ...row, content: timeline }));
+  await expect(studioProjects.save(content, "generator-save", null, signal())).rejects.toThrow("Saved project version changed unexpectedly.");
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(response(row));
+  await expect(studioProjects.save(timeline, "timeline-save", null, signal())).rejects.toThrow("Saved project version changed unexpectedly.");
+  vi.mocked(authenticatedFetch).mockResolvedValueOnce(response({ ...row, content: timeline }));
+  expect((await studioProjects.save(timeline, "timeline-retry", null, signal())).content).toEqual(timeline);
+  const bodies = vi.mocked(authenticatedFetch).mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+  expect(bodies.map(body => body.content.schema_version)).toEqual(["fluctara.studio-project.v1", "fluctara.studio-project.v2", "fluctara.studio-project.v2"]);
+  expect(bodies.map(body => body.idempotency_key)).toEqual(["generator-save", "timeline-save", "timeline-retry"]);
 });

@@ -145,7 +145,7 @@ function AccountAudioResources({ owner }: { owner: string }) {
   const nextPage = page?.next_cursor ? { current: page, cursor: page.next_cursor } : null;
 
   return <section aria-label="Render capacity and results" className="my-5 rounded-xl border border-border p-4 text-sm">
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-4">
       <p role="status">{usageError ?? (usage ? `${usage.remaining} of ${usage.limit} renders available in this 24-hour window.` : "Checking render capacity…")}</p>
       <button type="button" className="shrink-0 underline" onClick={() => void refresh()}>Refresh</button>
     </div>

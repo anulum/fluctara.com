@@ -147,12 +147,18 @@ it.each(["stop", "replacement", "unmount"] as const)("cancels an actual unstarte
   const src = streamSrc(token.url);
   const replacement = URL.createObjectURL(localTone(880));
   const preparation: string[] = [];
+  let admitted: PreparedAudio | null = null;
   const view = render(<AudioPlayer src={src} prepareSource={async (intent) => {
     const prepared = await listening.stream(intent, src);
+    admitted = prepared;
     preparation.push("resolved");
     return { ...prepared, cancel: async () => {
       preparation.push("cancelling");
-      await prepared.cancel();
+      try { await prepared.cancel(); }
+      catch (error) {
+        preparation.push(error instanceof Error ? error.message : "Cancellation failed");
+        throw error;
+      }
       preparation.push("cancelled");
     } };
   }} />);
@@ -172,7 +178,11 @@ it.each(["stop", "replacement", "unmount"] as const)("cancels an actual unstarte
     expect(previous.currentTime).toBe(0);
     expect(document.querySelector('[role="alert"]')).toBeNull();
     if (transition === "replacement") expect(document.querySelector("audio")!.paused).toBe(true);
-  } finally { view.unmount(); URL.revokeObjectURL(replacement); }
+  } finally {
+    view.unmount(); URL.revokeObjectURL(replacement);
+    await commands.releaseCymaticsResponse();
+    if (admitted) await (admitted as PreparedAudio).cancel();
+  }
 });
 
 it("finishes actual short audio once and announces natural completion", async () => {

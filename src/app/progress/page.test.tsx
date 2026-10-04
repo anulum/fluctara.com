@@ -9,7 +9,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { DEFAULT_LANGUAGE, setInterfaceLanguage } from "@/lib/i18n";
-import { selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
+import { runtimeFetch, selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
 import { SESSION_EPOCH_KEY } from "@/lib/session-transition";
 vi.mock("next/navigation", () => ({ usePathname: () => "/progress" }));
 import ProgressPage from "./page";
@@ -27,12 +27,26 @@ it("renders the real static page with English server messages without browser st
   } finally { vi.unstubAllGlobals(); setInterfaceLanguage(DEFAULT_LANGUAGE); }
 });
 async function switchAccount(index: number | null) {
-  await act(async () => {
-    selectAccount(index);
-    const epoch = JSON.stringify({ id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" });
-    localStorage.setItem(SESSION_EPOCH_KEY, epoch);
-    window.dispatchEvent(new StorageEvent("storage", { key: SESSION_EPOCH_KEY, newValue: epoch }));
-  });
+  const previous = globalThis.fetch;
+  let observed!: (status: number) => void;
+  const accountResponse = new Promise<number>(resolve => { observed = resolve; });
+  globalThis.fetch = async (input, init) => {
+    const response = await runtimeFetch(input, init);
+    if (String(input).endsWith("/auth/me")) {
+      await response.clone().arrayBuffer();
+      observed(response.status);
+    }
+    return response;
+  };
+  try {
+    await act(async () => {
+      selectAccount(index);
+      const epoch = JSON.stringify({ id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" });
+      localStorage.setItem(SESSION_EPOCH_KEY, epoch);
+      window.dispatchEvent(new StorageEvent("storage", { key: SESSION_EPOCH_KEY, newValue: epoch }));
+      expect(await accountResponse).toBe(index === null ? 401 : 200);
+    });
+  } finally { globalThis.fetch = previous; }
 }
 it("hydrates real authentication, discovers the route, destroys old personal data and signs out", async () => {
   render(<ProgressPage />);

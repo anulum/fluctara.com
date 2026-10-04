@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import { auditWorkflows, loadInventory, main } from "./audit-ci-workflow-modularity.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,6 +62,33 @@ function expectViolation(breakCopy, expected) {
 const CI = ".github/workflows/ci.yml";
 const STATIC = ".github/workflows/ci-static-analysis.yml";
 const PRODUCT = ".github/workflows/ci-product-validation.yml";
+
+test("all locked dependencies receive an unconditional blocking audit in CI and preflight", () => {
+  const security = parse(readFileSync(join(projectRoot, ".github/workflows/ci-security.yml"), "utf8"));
+  const job = security.jobs["dependency-audit"];
+  assert.equal(Object.hasOwn(job, "if"), false);
+  assert.equal(Object.hasOwn(job, "continue-on-error"), false);
+  const steps = job.steps.filter((step) => step.name === "Audit all locked dependencies");
+  assert.deepEqual(steps, [{ name: "Audit all locked dependencies", run: "pnpm audit" }]);
+  assert.deepEqual(job.steps.filter((step) => step.name === "Audit the committed Python licence dependency lock"),
+    [{ name: "Audit the committed Python licence dependency lock", run: "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt" }]);
+  const manifest = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
+  assert.equal(manifest.scripts.preflight.split(" && ")[0], "pnpm audit");
+  assert.ok(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8").length > 0);
+  assert.deepEqual(auditWorkflows(), []);
+});
+
+test("the sole unpatched advisory exception is specific, dated and removed with a fixed lock", () => {
+  const source = readFileSync(join(projectRoot, "pnpm-workspace.yaml"), "utf8");
+  const policy = parse(source);
+  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm"] });
+  assert.equal(Object.hasOwn(policy, "auditConfig"), false);
+  assert.match(source, /braces <=3\.0\.3, GHSA-vfj7-8cjw-p6xm: no published fix/);
+  assert.match(source, /Review by 2026-10-11; remove immediately when a fixed release is installable/);
+  assert.ok(Date.now() < Date.UTC(2026, 9, 12), "braces advisory disposition needs a fresh upstream review");
+  const lock = parse(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8"));
+  assert.deepEqual(Object.keys(lock.packages).filter((key) => key.startsWith("braces@")), ["braces@3.0.3"]);
+});
 
 test("the repository and an unmodified copy satisfy the contract", (context) => {
   assert.deepEqual(auditWorkflows(), []);

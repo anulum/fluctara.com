@@ -8,7 +8,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { startRuntime, stopRuntime, selectAccount } from "../../../tests/neuron-model-runtime";
+import { startRuntime, stopRuntime, selectAccount, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { SESSION_EPOCH_KEY } from "@/lib/session-transition";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/neuron-model" }));
@@ -39,15 +39,19 @@ it("waits for actual authentication, discovers the workspace and destroys person
   expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/neuron-model")).toBe(true);
   fireEvent.change(screen.getByLabelText("Replay seed", { exact: true }), { target: { value: "42" } });
   fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+  await act(waitForRuntimeRequests);
   await screen.findByText("Settings saved to your account.");
   fireEvent.click(screen.getByRole("button", { name: "Run simulation" }));
+  await act(waitForRuntimeRequests);
   await screen.findByRole("heading", { name: "Single-run result" });
   await observeAccount(1);
   await waitFor(() => expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled(), { timeout: 10_000 });
   expect(screen.getByLabelText("Replay seed", { exact: true })).toHaveValue("0");
   expect(screen.queryByRole("heading", { name: "Single-run result" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Replay seed", { exact: true }), { target: { value: "43" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save settings" })); await screen.findByText("Settings saved to your account.");
+  fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+  await act(waitForRuntimeRequests);
+  await screen.findByText("Settings saved to your account.");
   await observeAccount(0);
   await waitFor(() => expect(screen.getByLabelText("Replay seed", { exact: true })).toHaveValue("42"), { timeout: 10_000 });
   await observeAccount(null);
