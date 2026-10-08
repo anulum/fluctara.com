@@ -10,6 +10,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { arsisBrowserCommands } from "./tests/arsis-browser-runtime";
 import { ssgfBrowserCommands, ssgfBrowserProvider } from "./tests/ssgf-browser-runtime";
 import { signalBrowserProject, signalPlayerProject } from "./tests/signal-visual-browser-project";
+import { signalRoutingProject } from "./tests/signal-routing-browser-project";
 
 export default defineConfig({
   resolve: {
@@ -65,6 +66,10 @@ export default defineConfig({
         esbuild: { jsx: "automatic", jsxImportSource: "react" },
       }),
       signalBrowserProject({
+        resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+      }),
+      signalRoutingProject({
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
         esbuild: { jsx: "automatic", jsxImportSource: "react" },
       }),

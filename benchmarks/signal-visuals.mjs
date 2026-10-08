@@ -12,21 +12,36 @@ import { createServer } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, totalmem } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 
 const output = process.argv[2];
 const selected = process.argv[3] === undefined ? [44100, 48000] : [Number(process.argv[3])];
 if (selected.some(rate => rate !== 44100 && rate !== 48000)) throw new Error("Choose 44100 or 48000 Hz");
 const expectedRows = selected.length * 162;
+const baseline = process.argv[4] === "--baseline-ref" ? process.argv[5] : null;
+if (process.argv[4] && (!baseline || process.argv[4] !== "--baseline-ref")) throw new Error("Use --baseline-ref followed by an exact commit");
+if (baseline && !/^[0-9a-f]{40}$/.test(baseline)) throw new Error("The comparison needs an exact 40-character commit");
 if (!output || !isAbsolute(output)) throw new Error("Supply an explicit absolute owned benchmark directory");
 mkdirSync(output, { mode: 0o700 });
 const before = { cpu: process.cpuUsage(), load: loadavg(), time: new Date().toISOString() };
 const sources = {};
-for (const file of ["benchmarks/signal-visuals.mjs", "tests/signal-visual-benchmark.ts", "src/lib/visuals/signal-observer.ts", "src/lib/visuals/signal-metrics.ts",
-  "src/lib/visuals/scene-state.ts", "src/lib/visuals/canvas-render.ts", "src/lib/visuals/visual-runtime.ts", "src/lib/audio-observation.ts"]) {
-  sources[file] = createHash("sha256").update(readFileSync(file)).digest("hex");
+const cohort = ["tests/signal-visual-benchmark.ts", "src/lib/visuals/signal-observer.ts", "src/lib/visuals/signal-metrics.ts",
+  "src/lib/visuals/scene-state.ts", "src/lib/visuals/canvas-render.ts", "src/lib/visuals/visual-runtime.ts", "src/lib/audio-observation.ts"];
+const sourceContents = new Map();
+for (const file of [...cohort, ...(baseline ? [] : ["src/lib/signal-graph.ts"])]) {
+  const content = baseline ? execFileSync("git", ["show", `${baseline}:${file}`], { encoding: "utf8" }) : readFileSync(file, "utf8");
+  sourceContents.set(resolve(file), content);
+  sources[file] = createHash("sha256").update(content).digest("hex");
 }
 await build({ entryPoints: ["tests/signal-visual-benchmark.ts"], outfile: join(output, "signal-benchmark.js"),
-  bundle: true, platform: "browser", format: "esm", sourcemap: true, target: "es2022" });
+  bundle: true, platform: "browser", format: "esm", sourcemap: true, target: "es2022",
+  plugins: baseline ? [{ name: "exact-baseline-source", setup(builder) {
+    builder.onLoad({ filter: /\.ts$/ }, args => {
+      const contents = sourceContents.get(args.path);
+      return contents === undefined ? undefined : { contents, loader: "ts", resolveDir: resolve(args.path, "..") };
+    });
+  } }] : [],
+});
 const html = '<!doctype html><html lang="en"><meta charset="utf-8"><title>Owned signal benchmark</title><button type="button">Start native signal benchmark</button><canvas width="640" height="240"></canvas><script type="module" src="/signal-benchmark.js"></script></html>';
 writeFileSync(join(output, "index.html"), html, { flag: "wx", mode: 0o600 });
 const server = createServer((request, response) => {
@@ -42,7 +57,7 @@ if (!address || typeof address === "string") throw new Error("The owned benchmar
 let browser;
 const errors = [];
 try {
-  browser = await chromium.launch({ channel: "chromium", headless: false });
+  browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true, headless: false });
   const cdp = await browser.newBrowserCDPSession();
   const result = { rows: [], error: null };
   const browserCpu = [];
@@ -74,6 +89,7 @@ try {
     basis: "Actual native Chromium AudioContext, analysers, production metrics/canvas/runtime; identical native stereo inputs, fresh-window checks and audio-clock advancement between timings; silent physical sink. Shared host; no isolation, production SLA, acoustic or photon timing claim.",
     browser: browser.version(), node: process.version, cpu_model: cpus()[0]?.model, cpu_count: cpus().length, ram_bytes: totalmem(),
     host_load_before: before.load, host_load_after: loadavg(), browser_cpu: browserCpu, driver_cpu_microseconds: process.cpuUsage(before.cpu), source_sha256: sources,
+    baseline_commit: baseline, driver_sha256: createHash("sha256").update(readFileSync("benchmarks/signal-visuals.mjs")).digest("hex"),
     error: result.error, browser_errors: errors, expected_rows: expectedRows, actual_rows: result.rows.length, summary, rows: result.rows };
   writeFileSync(join(output, "results.json"), JSON.stringify(report, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   if (result.error || errors.length || result.rows.length !== expectedRows) throw new Error("The native benchmark matrix did not complete");

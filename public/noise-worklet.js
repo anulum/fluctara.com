@@ -7,7 +7,9 @@
 // Fluctara — Bounded continuous environmental-noise worklet.
 /* global AudioWorkletProcessor, currentFrame, registerProcessor */
 
+/** Emit seeded environmental noise at the host audio clock, sharing each sample across output channels. */
 class FluctaraNoiseStream extends AudioWorkletProcessor {
+  /** Bind the supplied seed, colour and amplitude and accept stop, reset and frame-arming messages. */
   constructor(options) {
     super();
     const config = options.processorOptions ?? {};
@@ -27,6 +29,7 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     };
   }
 
+  /** Restore the initial random/filter state and invalidate the previously rendered clock quantum. */
   reset() {
     this.state = this.initialSeed;
     this.pinkB0 = 0;
@@ -39,6 +42,7 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.cachedOutput = [];
   }
 
+  /** Advance the unsigned xorshift state and return one white-noise sample in [-1, 1). */
   white() {
     let x = this.state;
     x ^= x << 13;
@@ -48,6 +52,7 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     return this.state / 0x80000000 - 1;
   }
 
+  /** Shape one seeded sample with the selected colour filter and configured amplitude. */
   sample() {
     const white = this.white();
     let shaped;
@@ -82,6 +87,7 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     return shaped * this.amplitude;
   }
 
+  /** Render a clock quantum once, replay its cached channels on repeated pulls, and retire on stop. */
   process(_inputs, outputs) {
     if (!this.active) return false;
     const quantumFrame = currentFrame;

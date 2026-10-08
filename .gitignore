@@ -13,7 +13,7 @@
 # testing
 /coverage
 /output/playwright/
-/output/coverage/arsis/
+/output/coverage/
 
 # next.js
 /.next/

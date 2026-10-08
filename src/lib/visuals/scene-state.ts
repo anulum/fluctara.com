@@ -17,7 +17,14 @@ export type VisualScene = "waveform" | "spectrum" | "spectrogram" | "lissajous" 
 export type VisualPalette = "cyan" | "amber" | "violet";
 
 /** One normalised artistic vertex, without persistent evolving state. */
-export interface ScenePoint { readonly x: number; readonly y: number; readonly radius: number }
+export interface ScenePoint {
+  /** Normalised horizontal coordinate on the artistic canvas. */
+  readonly x: number;
+  /** Normalised vertical coordinate on the artistic canvas. */
+  readonly y: number;
+  /** Artistic field-marker radius as a fraction of canvas height. */
+  readonly radius: number;
+}
 
 /** Convert one documented measurement into a bounded artistic amplitude. */
 export function bindingValue(binding: VisualBinding, metrics: SignalMetrics, frame: number, sampleRate: number): number {

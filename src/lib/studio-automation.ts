@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Scene-relative volume automation
 import type { StoppableAudioSource } from "./noise-stream";
+import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "./signal-graph";
 
 /** A scene-relative knot; rule describes interpolation arriving at this knot. */
 export interface VolumePoint {
@@ -56,10 +57,12 @@ export function scheduleVolume(param: AudioParam, points: readonly VolumePoint[]
 export function automateSceneSource(source: StoppableAudioSource, context: AudioContext,
   points: readonly VolumePoint[], offsetMs: number): StoppableAudioSource {
   const gain = context.createGain();
+  describeSignalNode(context, gain, { role: "automation-gain", source: null, declaredOutputChannels: null,
+    configuration: { offsetFrame: Math.round(offsetMs * context.sampleRate / 1000), knotCount: points.length } });
   source.connect(gain);
   return {
-    connect: (destination) => gain.connect(destination),
-    disconnect: () => { source.disconnect(); gain.disconnect(); },
+    connect: (destination) => connectSignalNodes(context, gain, destination),
+    disconnect: () => { source.disconnect(); disconnectSignalNode(gain); },
     start: (when) => {
       scheduleVolume(gain.gain, points, when, Math.round(offsetMs * context.sampleRate / 1000), context.sampleRate);
       source.start?.(when);

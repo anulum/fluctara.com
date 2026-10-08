@@ -20,16 +20,24 @@ import {
 } from "./ambient/headroom";
 import type { AmbientStatus } from "./ambient/controller";
 
+const custodyFailure = vi.hoisted(() => ({ enabled: false }));
+
 // Only the controller is stubbed. The ambient worklet load stays real, so the
 // tests that assert a failing load leaves the carrier alone keep asserting it;
 // this merely lets the one test that needs an attached bed reach one without
 // opening a network connection.
 vi.mock("./ambient/controller", () => ({
   AmbientController: class {
-    start = vi.fn();
+    constructor(_context: AudioContext, _node: AudioWorkletNode, private observe: (status: AmbientStatus) => void) {}
+    start = vi.fn(() => {
+      if (custodyFailure.enabled) this.observe({ state: "error", message: "Custody service unavailable", reservedBytes: 0, pendingRequests: 0 });
+    });
     stop = vi.fn();
     dispose = vi.fn();
-    revalidateSource = vi.fn(async () => true);
+    revalidateSource = vi.fn(async () => {
+      if (custodyFailure.enabled) throw new Error("Custody service unavailable");
+      return true;
+    });
     consumption = vi.fn(() => ({
       sourceId: "procedural-gentle-rain", sourceVersion: "1.0.0", sampleRateHz: 48_000,
       startFrame: 0, consumedFrame: 9_600, consumedFrames: 9_600,
@@ -218,11 +226,155 @@ function harness(extra: Partial<SessionPlayerDeps> = {}): Harness {
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
+  custodyFailure.enabled = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("createSessionPlayer", () => {
+  it("ignores a queued scheduler callback after stop and reports completion only once after a callback throws", async () => {
+    let tick!: () => void;
+    const interval = globalThis.setInterval;
+    const spy = vi.spyOn(globalThis, "setInterval").mockImplementation(((callback: () => void, delay: number) => {
+      tick = callback;
+      return interval(callback, delay);
+    }) as typeof setInterval);
+    const onEnded = vi.fn(() => { throw new Error("Host completion listener failed"); });
+    const h = harness({ onEnded });
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    try {
+      await player.start();
+      h.ctx.currentTime = 2.1;
+      expect(tick).toThrow("Host completion listener failed");
+      tick();
+      expect(onEnded).toHaveBeenCalledTimes(1);
+      expect(player.isPlaying).toBe(false);
+      tick();
+      expect(onEnded).toHaveBeenCalledTimes(1);
+    } finally { player.dispose(); spy.mockRestore(); }
+  });
+
+  it("returns no invented seek receipt when a caller removes the declared scenes during playback", async () => {
+    const plan = twoScenePlan();
+    const onPosition = vi.fn();
+    const h = harness({ onPosition });
+    const player = createSessionPlayer(plan, h.deps);
+    try {
+      await player.start(); onPosition.mockClear();
+      plan.scenes.length = 0;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(onPosition).not.toHaveBeenCalled();
+      await expect(player.seek(500)).resolves.toBeNull();
+      expect(player.transportEpoch).toBe(1);
+      expect(h.tonalSource).toHaveBeenCalledTimes(1);
+      expect(h.noiseSource).toHaveBeenCalledTimes(1);
+    } finally { player.dispose(); }
+  });
+
+  it("propagates a nested ambient source accessor failure without leaving a carrier running", async () => {
+    const config = planWithBed().ambient!;
+    Object.defineProperty(config.source, "source_id", { get: () => { throw new Error("Unreadable ambient source"); } });
+    const player = createSessionPlayer({ ...tonalTwoScenePlan(), ambient: config }, harness().deps);
+    try {
+      await expect(player.start()).rejects.toThrow("Unreadable ambient source");
+      expect(player.isPlaying).toBe(false);
+    } finally { player.dispose(); }
+  });
+
+  it("resumes the carrier when an attached bed's custody service rejects revalidation", async () => {
+    vi.stubGlobal("AudioWorkletNode", class {
+      port = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+      connect = vi.fn(); disconnect = vi.fn();
+    });
+    const h = harness();
+    h.ctx.audioWorklet.addModule.mockResolvedValue(undefined);
+    const statuses: AmbientStatus[] = [];
+    h.deps.onAmbientStatus = status => statuses.push(status);
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    custodyFailure.enabled = true;
+    try {
+      await player.start(); await vi.advanceTimersByTimeAsync(0);
+      await player.pause();
+      await player.resume();
+      expect(statuses.at(-1)?.message).toBe("Custody service unavailable");
+      expect(player.isPlaying).toBe(true);
+      expect(player.isPaused).toBe(false);
+      expect(h.ctx.resume).toHaveBeenCalledTimes(1);
+    } finally { player.dispose(); custodyFailure.enabled = false; }
+  });
+  it("keeps the carrier alive after asynchronous bed load failures on enable and replacement", async () => {
+    const statuses: AmbientStatus[] = [];
+    const h = harness({ onAmbientStatus: status => statuses.push(status) });
+    const player = createSessionPlayer(tonalTwoScenePlan(), h.deps);
+    try {
+      await player.start();
+      const config = planWithBed().ambient!;
+      player.setAmbient({ ...config, version: "unsupported" as never });
+      expect(statuses.at(-1)?.state).toBe("error");
+      player.setAmbient(config);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledTimes(1);
+      player.setAmbient({ ...config, source: { ...config.source, source_id: "withdrawn-source" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledTimes(2);
+      expect(player.isPlaying).toBe(true);
+      await player.seek(500);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledTimes(3);
+      expect(player.getPosition()?.sceneIndex).toBe(0);
+    } finally { player.dispose(); }
+  });
+
+  it("propagates an unexpected configuration accessor failure and cleans the carrier", async () => {
+    const config = planWithBed().ambient!;
+    Object.defineProperty(config, "version", { get: () => { throw new Error("Unreadable ambient configuration"); } });
+    const h = harness();
+    const player = createSessionPlayer({ ...tonalTwoScenePlan(), ambient: config }, h.deps);
+    await expect(player.start()).rejects.toThrow("Unreadable ambient configuration");
+    expect(player.isPlaying).toBe(false);
+    player.dispose();
+  });
+
+  it("does not arm sources when stopped during first-cycle preparation", async () => {
+    const h = harness();
+    let release!: (source: FakeContinuousSource) => void;
+    h.tonalSource.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    const pending = player.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const source = new FakeContinuousSource();
+    player.stop(); release(source);
+    await pending;
+    expect(source.start).not.toHaveBeenCalled();
+    expect(source.stop).toHaveBeenCalledTimes(1);
+    expect(player.isPlaying).toBe(false);
+    player.dispose();
+  });
+
+  it("disposes successful seek preparations when another source rejects", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    h.noiseSource.mockRejectedValueOnce(new Error("Seek source unavailable"));
+    await expect(player.seek(500)).rejects.toThrow("Seek source unavailable");
+    expect(h.tonal.at(-1)?.stop).toHaveBeenCalledTimes(1);
+    expect(h.tonal.at(-1)?.start).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(false);
+    player.dispose();
+  });
+
+  it("keeps an obsolete seek failure from stopping a newer transport", async () => {
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    // The public receipt callback runs after replacement nodes are connected.
+    h.deps.onSeekReceipt = () => { player.stop(); throw new Error("Interrupted seek receipt"); };
+    await expect(player.seek(500)).rejects.toThrow("Interrupted seek receipt");
+    expect(player.isPlaying).toBe(false);
+    await player.start();
+    expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
   it("reports each armed scene at the gain a sink can observe it on", async () => {
     // Carrier-preservation evidence has to compare component stems against the
     // complete output of the SAME run. That needs a tap on each scene's own

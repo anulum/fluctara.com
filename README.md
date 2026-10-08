@@ -282,6 +282,11 @@ Saved generator revisions and carrier timelines also expose [Export saved audio]
 
 [Signal visuals](docs/signal-visuals.md) optionally observe saved timeline playback and generated-audio audition. Opening visuals never starts audio. Scientific views disclose native FFT windows and units; seeded artistic scenes, static/reduced-motion controls and fullscreen preserve the existing transport. Browser-only scenes add no audio or visual export stem.
 
+[Signal inspection](docs/signal-routing.md) maps actual native timeline connections,
+authored/current parameters and saved/playing revision relationships. Search,
+bounded pages and text tables support inspection without changing playback.
+Temporary preview routing uses the existing validated player command.
+
 ## Workspace reference client
 
 `src/lib/workspace-reference-client.ts` discovers and resolves exact versioned

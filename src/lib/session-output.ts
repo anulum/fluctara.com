@@ -7,6 +7,7 @@
 // Fluctara — Stereo output routing and AudioParam continuity
 
 import { channelRouteMatrix, type ChannelRouteV1 } from "./channel-route";
+import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "./signal-graph";
 
 /** Explicit two-channel graph; matrix rows are outputs and columns are inputs. */
 export interface RouteGraph {
@@ -30,9 +31,9 @@ export function holdAudioParam(param: AudioParam, time: number): void {
 /** Disconnect every node owned by one route graph. */
 export function cleanupRouteGraph(graph: RouteGraph | null): void {
   if (!graph) return;
-  graph.splitter.disconnect();
-  for (const gain of graph.crosspoints) gain.disconnect();
-  graph.merger.disconnect();
+  disconnectSignalNode(graph.splitter);
+  for (const gain of graph.crosspoints) disconnectSignalNode(gain);
+  disconnectSignalNode(graph.merger);
 }
 
 /** Build the four explicit stereo crosspoints without implicit downmixing. */
@@ -45,14 +46,18 @@ export function createRouteGraph(ctx: BaseAudioContext): RouteGraph {
     ctx.createGain(),
     ctx.createGain(),
   ] as const;
-  splitter.connect(crosspoints[0], 0, 0);
-  splitter.connect(crosspoints[1], 1, 0);
-  splitter.connect(crosspoints[2], 0, 0);
-  splitter.connect(crosspoints[3], 1, 0);
-  crosspoints[0].connect(merger, 0, 0);
-  crosspoints[1].connect(merger, 0, 0);
-  crosspoints[2].connect(merger, 0, 1);
-  crosspoints[3].connect(merger, 0, 1);
+  describeSignalNode(ctx, splitter, { role: "route-splitter", source: null, declaredOutputChannels: 1, configuration: {} });
+  describeSignalNode(ctx, merger, { role: "route-merger", source: null, declaredOutputChannels: 2, configuration: {} });
+  crosspoints.forEach((node, index) => describeSignalNode(ctx, node, { role: "route-crosspoint", source: null,
+    declaredOutputChannels: null, configuration: { inputChannel: index % 2, outputChannel: Math.floor(index / 2) } }));
+  connectSignalNodes(ctx, splitter, crosspoints[0], 0, 0);
+  connectSignalNodes(ctx, splitter, crosspoints[1], 1, 0);
+  connectSignalNodes(ctx, splitter, crosspoints[2], 0, 0);
+  connectSignalNodes(ctx, splitter, crosspoints[3], 1, 0);
+  connectSignalNodes(ctx, crosspoints[0], merger, 0, 0);
+  connectSignalNodes(ctx, crosspoints[1], merger, 0, 0);
+  connectSignalNodes(ctx, crosspoints[2], merger, 0, 1);
+  connectSignalNodes(ctx, crosspoints[3], merger, 0, 1);
   return { splitter, merger, crosspoints };
 }
 

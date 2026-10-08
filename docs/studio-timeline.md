@@ -10,6 +10,12 @@ Fluctara — Studio timeline user guide -->
 
 Open Audio Studio, choose Saved projects and New timeline.
 
+[Signal inspection](signal-routing.md) shows actual native connections, selected
+frame parameters and exact saved/playing revision relationships. It opens without
+starting audio. Temporary preview mode and pan use the normal player command;
+refused mono or pan edits retain the accepted route. Saving retains active
+playback's frozen revision until you deliberately play a replacement.
+
 New timeline is a separate saved composition. It uses binaural, isochronic, solfeggio or noise scenes in a contiguous carrier lane. Set the sample rate to 44100 or 48000 Hz. Durations, entry transitions and annotations use integer sample frames; changing the rate retains those frame counts. Every transition spans at least 20 ms and stays inside its scene. Move scene earlier/later, Duplicate scene, Remove scene, Mute scene and Solo scene are keyboard-accessible controls. Mute and solo silence output while preserving each scene’s duration and oscillator phase. Global annotations remain pinned to their frame when scenes move; fix or remove an annotation that falls outside a shortened composition.
 
 Volume automation multiplies the carrier before its existing boundary envelope. Each scene starts with a point at frame zero. Add ordered points inside the scene: Step holds the previous value until the new point, while Linear ramps into the new value. Gain 1 preserves the authored carrier level; gain 0 silences it. Trimming a scene through a ramp retains the interpolated terminal gain. Carrier frequency and duty are fixed within a scene; use scene boundaries to change them. Ambient and authored visual lanes remain unavailable. [Signal visuals](signal-visuals.md) optionally observe the existing player without adding a timeline stimulus or export stem.

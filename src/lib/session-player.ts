@@ -7,6 +7,7 @@
 // Fluctara — Audio-clock-authoritative, seek-safe session plan player.
 
 import type { AudioObservationSource } from "./audio-observation";
+import { connectSignalNodes, describeSignalNode, disconnectSignalNode, readSignalGraph, type SignalGraphSnapshot } from "./signal-graph";
 import {
   CHANNEL_ROUTE_VERSION,
   DEFAULT_CHANNEL_ROUTE,
@@ -197,6 +198,8 @@ export interface SessionPlayer {
   getWaveform(): Float32Array | null;
   /** Read the current post-route node and content cursor without starting audio. */
   getObservationSource(): AudioObservationSource | null;
+  /** Read one page of this transport's actual owned native connections; null when no audio is active. */
+  getSignalGraph(page?: number): SignalGraphSnapshot | null;
   getOutputLatency(): OutputLatency;
   readonly isPlaying: boolean;
   readonly isPaused: boolean;
@@ -315,9 +318,9 @@ export function createSessionPlayer(
 
   validateChannelRoute(route, bodies);
 
+  /** Read the clock after the caller has established an active native context. */
   function elapsedMs(): number {
-    if (!context) return 0;
-    return Math.max(transportFloorMs, (context.currentTime - audioStartS) * 1_000);
+    return Math.max(transportFloorMs, (context!.currentTime - audioStartS) * 1_000);
   }
 
   function phaseMapFor(cycle: number): CyclePhaseMap {
@@ -372,11 +375,14 @@ export function createSessionPlayer(
     }
     const points = deps.sceneVolume?.[index];
     if (points) source = automateSceneSource(source, context!, points, sourceOffsetMs);
+    const gain = context!.createGain();
+    describeSignalNode(context!, gain, { role: "scene-envelope", source: null, declaredOutputChannels: null,
+      configuration: { sceneId: plan.scenes[index].id, sceneIndex: index, cycle, sourceOffsetFrame: Math.round(sourceOffsetMs * context!.sampleRate / 1000) } });
     return {
       cycle,
       index,
       source,
-      gain: context!.createGain(),
+      gain,
       startSource,
       stopSource,
       retireAtS: Number.POSITIVE_INFINITY,
@@ -391,7 +397,7 @@ export function createSessionPlayer(
         // An interrupted worklet may already be stopped.
       }
       item.source.disconnect();
-      item.gain.disconnect();
+      disconnectSignalNode(item.gain);
     }
   }
 
@@ -426,8 +432,10 @@ export function createSessionPlayer(
       stopAtS = boundaryS;
       item.retireAtS = boundaryS + CLEANUP_TAIL_S;
     }
+    describeSignalNode(context!, item.gain, { role: "scene-envelope", source: null, declaredOutputChannels: null,
+      configuration: { startFrame: Math.round(startS * context!.sampleRate), stopFrame: Math.round(stopAtS * context!.sampleRate) } });
     item.source.connect(item.gain);
-    item.gain.connect(master!);
+    connectSignalNodes(context!, item.gain, master!);
     deps.onSceneArmed?.({
       index: item.index,
       cycle: item.cycle,
@@ -449,12 +457,11 @@ export function createSessionPlayer(
     initialProgress: number,
   ): void {
     const safeCurve = audibleCurve(curve);
-    const remainingS = Math.max(0, endS - anchorS);
+    // Both callers enter only while the sample-quantized seek is inside the fade.
+    const remainingS = endS - anchorS;
     const rampS = Math.min(SEEK_RAMP_S, remainingS);
     const rampEndS = anchorS + rampS;
-    const rampProgress = remainingS > 0
-      ? initialProgress + (1 - initialProgress) * (rampS / remainingS)
-      : 1;
+    const rampProgress = initialProgress + (1 - initialProgress) * (rampS / remainingS);
     const target = outgoing
       ? complementaryFadeGain(safeCurve, rampProgress)
       : fadeGain(safeCurve, rampProgress);
@@ -510,8 +517,10 @@ export function createSessionPlayer(
       item.gain.gain.setValueAtTime(0, boundaryS);
     }
     item.retireAtS = stopAtS + CLEANUP_TAIL_S;
+    describeSignalNode(context!, item.gain, { role: "scene-envelope", source: null, declaredOutputChannels: null,
+      configuration: { startFrame: Math.round(anchorS * context!.sampleRate), stopFrame: Math.round(stopAtS * context!.sampleRate) } });
     item.source.connect(item.gain);
-    item.gain.connect(master!);
+    connectSignalNodes(context!, item.gain, master!);
     item.startSource(anchorS);
     item.stopSource(stopAtS);
   }
@@ -535,8 +544,10 @@ export function createSessionPlayer(
       progress,
     );
     item.retireAtS = endS + CLEANUP_TAIL_S;
+    describeSignalNode(context!, item.gain, { role: "scene-envelope", source: null, declaredOutputChannels: null,
+      configuration: { startFrame: Math.round(anchorS * context!.sampleRate), stopFrame: Math.round(endS * context!.sampleRate) } });
     item.source.connect(item.gain);
-    item.gain.connect(master!);
+    connectSignalNodes(context!, item.gain, master!);
     item.startSource(anchorS);
     item.stopSource(endS);
   }
@@ -647,11 +658,11 @@ export function createSessionPlayer(
     return items;
   }
 
+  /** Retire native scenes inside the context-guarded scheduler tick. */
   function retireSilentScenes(): void {
-    if (!context) return;
     const keep: PreparedScene[] = [];
     for (const item of scheduled) {
-      if (context.currentTime < item.retireAtS) {
+      if (context!.currentTime < item.retireAtS) {
         keep.push(item);
         continue;
       }
@@ -696,8 +707,8 @@ export function createSessionPlayer(
 
   function cleanupGraph(graph: DetachedGraph): void {
     disposePrepared(graph.scenes);
-    graph.analyser?.disconnect();
-    graph.master?.disconnect();
+    if (graph.analyser) disconnectSignalNode(graph.analyser);
+    if (graph.master) disconnectSignalNode(graph.master);
     cleanupRouteGraph(graph.route);
   }
 
@@ -725,9 +736,14 @@ export function createSessionPlayer(
     applyAtS: number,
   ): void {
     applyRouteGraph(nextRoute, route, applyAtS, 0);
-    nextMaster.connect(nextRoute.splitter);
-    nextRoute.merger.connect(nextAnalyser);
-    nextAnalyser.connect(outputNode ?? context!.destination);
+    describeSignalNode(context!, nextMaster, { role: "mix-master", source: null, declaredOutputChannels: null, configuration: {} });
+    describeSignalNode(context!, nextAnalyser, { role: "post-route-analysis", source: null, declaredOutputChannels: null, configuration: { fftSize: nextAnalyser.fftSize } });
+    const sink = outputNode ?? context!.destination;
+    describeSignalNode(context!, sink, { role: "output", source: null, declaredOutputChannels: null,
+      configuration: { externalSink: !!outputNode } });
+    connectSignalNodes(context!, nextMaster, nextRoute.splitter);
+    connectSignalNodes(context!, nextRoute.merger, nextAnalyser);
+    connectSignalNodes(context!, nextAnalyser, sink);
   }
 
   function stop(): void {
@@ -883,8 +899,8 @@ export function createSessionPlayer(
       const occurrences = await prepareSeekSegment(cycle, resolved.planMs, token);
       pendingScenes = occurrences.map(({ item }) => item);
       if (occurrences.length === 0 || token !== generation || !playing || !context) {
-        nextMaster.disconnect();
-        nextAnalyser.disconnect();
+        disconnectSignalNode(nextMaster);
+        disconnectSignalNode(nextAnalyser);
         return null;
       }
 
@@ -971,8 +987,8 @@ export function createSessionPlayer(
       );
       return receipt;
     } catch (error) {
-      pendingMaster?.disconnect();
-      pendingAnalyser?.disconnect();
+      if (pendingMaster) disconnectSignalNode(pendingMaster);
+      if (pendingAnalyser) disconnectSignalNode(pendingAnalyser);
       disposePrepared(pendingScenes);
       if (detachedOldGraph) cleanupGraph(detachedOldGraph);
       if (token === generation) stop();
@@ -1015,12 +1031,12 @@ export function createSessionPlayer(
     return receipt;
   }
 
-  function currentBedAnchor(): AmbientAnchor | null {
-    if (!context || !master) return null;
+  /** Read the existing context after setAmbient has checked its live master. */
+  function currentBedAnchor(): AmbientAnchor {
     const elapsed = elapsedMs();
     return {
-      contextFrame: Math.round(context.currentTime * context.sampleRate),
-      contentFrame: Math.round((elapsed * context.sampleRate) / 1_000),
+      contextFrame: Math.round(context!.currentTime * context!.sampleRate),
+      contentFrame: Math.round((elapsed * context!.sampleRate) / 1_000),
     };
   }
 
@@ -1081,7 +1097,6 @@ export function createSessionPlayer(
       return;
     }
     const anchor = currentBedAnchor();
-    if (!anchor) return;
     // A level or source change is admitted on the same terms as the first bed;
     // otherwise setAmbient would be a way around the ceiling. Refusal turns on
     // the plan's own peak, which cannot change while the plan plays, so a
@@ -1155,7 +1170,7 @@ export function createSessionPlayer(
     getPosition,
     getWaveform,
     getObservationSource: () => {
-      if (!analyser || !playing) return null;
+      if (!analyser || !playing || analyser.context.state === "closed") return null;
       const elapsed = elapsedMs();
       if (!plan.loop && elapsed >= totalMs) return null;
       // start() rejects empty plans before exposing a playing graph.
@@ -1163,6 +1178,14 @@ export function createSessionPlayer(
       return { node: analyser, epoch: transportEpoch,
         frame: Math.round(position.totalElapsedMs * analyser.context.sampleRate / 1000),
         playing: !paused };
+    },
+    getSignalGraph: (page = 0) => {
+      if (!context || !master || !routeGraph || !playing || context.state === "closed") return null;
+      if (!plan.loop && elapsedMs() >= totalMs) return null;
+      const [ll, rl, lr, rr] = routeGraph.crosspoints;
+      return readSignalGraph(context, { transportEpoch, requestedRoute: route,
+        configuredMatrix: [[ll.gain.value, rl.gain.value], [lr.gain.value, rr.gain.value]],
+        requestedVolume: volume, playing: !paused }, master, page);
     },
     getOutputLatency,
     get isPlaying() {

@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Shared native routing qualification project
+import type { ViteUserConfig } from "vitest/config";
+import { playwright } from "@vitest/browser-playwright";
+import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
+import { routingBrowserCommands } from "./signal-routing-browser-commands";
+
+/** Exercise identical native sources under the aggregate and dedicated coverage gates. */
+export function signalRoutingProject(config: Pick<ViteUserConfig, "resolve" | "esbuild">) {
+  return { extends: false as const, resolve: config.resolve, esbuild: config.esbuild,
+    optimizeDeps: { include: ["react-dom"] },
+    define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+    server: { proxy: { "/api/": "http://127.0.0.1:8837" } },
+    test: { name: "signal-routing-native", sequence: { groupOrder: 0 },
+      include: ["tests/signal-routing*.browser.test.{ts,tsx}"],
+      setupFiles: ["./vitest.setup.ts"], globalSetup: ["./tests/signal-routing-browser-runtime.ts"],
+      testTimeout: 15000, fileParallelism: false,
+      browser: { enabled: true, headless: false,
+        provider: playwright({ launchOptions: { channel: "chrome", chromiumSandbox: true, args: ["--mute-audio"] }, actionTimeout: 5000 }),
+        instances: [{ browser: "chromium" as const }], commands: { ...cymaticsBrowserCommands, ...routingBrowserCommands } },
+    },
+  };
+}

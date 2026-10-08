@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Saved Studio timeline editor
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inspectStudioTimeline, newTimelineScene, parseStudioTimeline, StudioTimelineRefusal, type StudioTimelineContent, type TimelineScene } from "@/lib/studio-timeline";
 import type { StudioProjectRevision } from "@/lib/studio-projects";
 import { useStudioProject, type StudioSavePhase } from "./useStudioProject";
@@ -26,6 +26,7 @@ export function TimelineEditor({ initial, onSaved, onPhase, onExport, onDuplicat
   onReload: (row: StudioProjectRevision<StudioTimelineContent>) => void;
   busy: boolean;
 }) {
+  const scope = useRef<HTMLElement>(null);
   const [empty] = useState<StudioTimelineContent>(() => ({ schema_version: "fluctara.studio-project.v2", title: "Untitled timeline",
     sample_rate_hz: 44100, master_volume: 0.8, loop: false, scenes: [newTimelineScene(44100)], markers: [] }));
   const validate = useCallback((draft: StudioTimelineContent) => {
@@ -55,7 +56,7 @@ export function TimelineEditor({ initial, onSaved, onPhase, onExport, onDuplicat
     state.change({ ...draft, scenes });
   };
   const offsets = draft.scenes.map((_, sceneIndex) => draft.scenes.slice(0, sceneIndex).reduce((sum, scene) => sum + scene.duration_frames, 0));
-  return <section aria-label="Timeline editor" className="mt-6 min-w-0 break-words rounded-xl border border-border p-4">
+  return <section ref={scope} aria-label="Timeline editor" className="mt-6 min-w-0 break-words rounded-xl border border-border p-4">
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <label className="block">Timeline title<input className="block w-full rounded border border-border bg-surface p-2" value={draft.title} onChange={event => state.change({ ...draft, title: event.target.value })}/></label>
       <div className="flex flex-wrap gap-4">
@@ -110,7 +111,8 @@ export function TimelineEditor({ initial, onSaved, onPhase, onExport, onDuplicat
         <button type="button" disabled={busy || state.phase === "saving"} onClick={() => onReload(state.committed!)}>Reload saved project</button>
       </>}
     </div>
-    <TimelinePreview revision={state.committed} selectedFrame={inspectedFrame} owner={owner}/>
+    <TimelinePreview revision={state.committed} draft={draft} selectedFrame={inspectedFrame} owner={owner}
+      onEditScene={sceneId => { setSelectedId(sceneId); scope.current?.querySelector<HTMLInputElement>('[aria-label="Selected scene"] input')?.focus(); }}/>
     <StudioExportPanel owner={owner} revision={state.committed} disabled={!ready||busy}/>
   </section>;
 }

@@ -13,26 +13,74 @@ import type { VisualQuality } from "./scene-state";
 
 /** Current choices; updating them never starts or changes audio. */
 export interface VisualRuntimeOptions extends Omit<SignalDrawOptions, "frame"> {
-  readonly fftSize: SignalFftSize; readonly lowerHz: number; readonly upperHz: number;
+  /** Native analyser window length, in sample frames. */
+  readonly fftSize: SignalFftSize;
+  /** Lower frequency bound of the selected digital energy band, in hertz. */
+  readonly lowerHz: number;
+  /** Requested upper energy-band bound, clamped to the native Nyquist frequency. */
+  readonly upperHz: number;
 }
 /** In-memory host observation; this does not measure display photons or acoustic latency. */
 export interface VisualReceipt {
-  readonly metrics: SignalMetrics; readonly frame: number; readonly epoch: number;
+  /** Digital measurements computed from the current native stereo observation. */
+  readonly metrics: SignalMetrics;
+  /** Player's content cursor in sample frames at the observed transport epoch. */
+  readonly frame: number;
+  /** Transport generation that owns the observation and bounded history. */
+  readonly epoch: number;
   /** False for an explicit snapshot of a paused transport and its held native window. */
   readonly transportAdvancing: boolean;
-  readonly sampleRateHz: number; readonly contextTimeS: number; readonly readTimeMs: number;
-  readonly drawTimeMs: number; readonly mappedHostTimeMs: number | null;
-  readonly hostOffsetMs: number | null; readonly coherentRead: boolean;
-  readonly frameGapMs: number | null; readonly droppedFrames: number; readonly quality: VisualQuality;
-  readonly historyStartS: number | null; readonly historyEndS: number | null;
+  /** Actual native sample rate, in hertz. */
+  readonly sampleRateHz: number;
+  /** Observed AudioContext clock time, in seconds. */
+  readonly contextTimeS: number;
+  /** Host performance-clock timestamp captured for the native read, in milliseconds. */
+  readonly readTimeMs: number;
+  /** Host performance-clock timestamp after drawing, in milliseconds; not a render duration. */
+  readonly drawTimeMs: number;
+  /** Browser output-clock mapping into host milliseconds, or null when unavailable. */
+  readonly mappedHostTimeMs: number | null;
+  /** Draw timestamp minus the browser's output-clock mapping; unavailable for paused snapshots. */
+  readonly hostOffsetMs: number | null;
+  /** Whether the stereo read remained inside one native audio-clock quantum. */
+  readonly coherentRead: boolean;
+  /** Milliseconds between drawing starts, or null for the first frame of this history. */
+  readonly frameGapMs: number | null;
+  /** Estimated missed visual cadence intervals in this source/epoch history. */
+  readonly droppedFrames: number;
+  /** Effective drawing detail after any bounded downward adaptation. */
+  readonly quality: VisualQuality;
+  /** Earliest retained spectrum-row native clock time, in seconds, or null without history. */
+  readonly historyStartS: number | null;
+  /** Latest retained spectrum-row native clock time, in seconds, or null without history. */
+  readonly historyEndS: number | null;
 }
 /** Caller-facing lifecycle observations; failure messages never contain native exception text. */
 export type VisualRuntimeEvent =
-  | { readonly status: "waiting" }
-  | { readonly status: "hidden" }
-  | { readonly status: "paused" }
-  | { readonly status: "drawing"; readonly receipt: VisualReceipt }
-  | { readonly status: "failed"; readonly message: string };
+  | {
+    /** No advancing transport is currently available for automatic observation. */
+    readonly status: "waiting";
+  }
+  | {
+    /** The document is hidden and its owned visual observer has been retired. */
+    readonly status: "hidden";
+  }
+  | {
+    /** Visual animation is explicitly paused while audio remains under its existing owner. */
+    readonly status: "paused";
+  }
+  | {
+    /** One real native observation has been drawn. */
+    readonly status: "drawing";
+    /** Measurements and host timing of that drawing, scoped to the current transport. */
+    readonly receipt: VisualReceipt;
+  }
+  | {
+    /** Visual processing stopped after a canvas or observation failure. */
+    readonly status: "failed";
+    /** Public recovery guidance without native exception or private account details. */
+    readonly message: string;
+  };
 /** Owned renderer handle; stop/disposal cannot access transport controls. */
 export interface VisualRuntime {
   /** Replace drawing choices and clear history, keeping the current pause state. */

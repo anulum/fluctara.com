@@ -98,7 +98,7 @@ recovery and coverage gate. Run `pnpm test:e2e:signal-visuals-real` against an
 authorised backend checkout selected by `FLUCTARA_E2E_BACKEND_ROOT` for the saved
 timeline, quick render and saved generator journeys. These use headed Chromium;
 on Linux without a display, prefix the command with `xvfb-run --auto-servernum`.
-Install Chromium with `pnpm exec playwright install --with-deps chromium` first.
+Install the browsers with `pnpm exec playwright install --with-deps chromium chrome` first.
 `pnpm test:signal-players` exercises the shared media component and a real saved
 timeline against one disposable backend. The aggregate coverage chain includes
 both the complete visual-module gate and this authenticated transport integration.
@@ -111,16 +111,26 @@ five warm-ups, twenty measurements with actual audio-clock advancement between
 them, and native animation receipts. Reports record source hashes, browser and
 host identity, process CPU, drawing times and missed observation intervals.
 
-On 2026-10-08, Chromium 153.0.8010.12 on the shared Samsung host (Intel
+On 2026-10-08, Google Chrome 154.0.8037.57 on the shared Samsung host (Intel
 i5-11600K) completed both sample rates. The following values are the largest row
 median and largest row 95th percentile across each quality's 108 combinations;
 they are not percentiles pooled across the entire matrix.
 
 | Quality | Largest row median | Largest row p95 | Largest missed-interval count |
 | --- | ---: | ---: | ---: |
-| Low | 7.3 ms | 11.0 ms | 0 |
-| Medium | 18.3 ms | 33.0 ms | 0 |
-| High | 30.8 ms | 41.4 ms | 5 |
+| Low | 7.5 ms | 20.7 ms | 0 |
+| Medium | 18.9 ms | 27.2 ms | 1 |
+| High | 45.8 ms | 59.7 ms | 4 |
+
+The same browser also completed all 324 combinations with source from commit
+`0ec788dc727461c0a2178fa97f8486919def0ca6`. Median paired-row median differences
+rounded to 0.0 ms in each quality. Baseline largest row medians were
+7.1, 18.1 and 47.2 ms for low, medium and high. Baseline and final candidate
+were measured in separate windows on the same day; these shared-host measurements
+cannot attribute timing variation to a source change. To replay a baseline at a selected
+rate, append `44100 --baseline-ref <exact-40-character-commit>` or its `48000`
+equivalent to the benchmark command. Both source versions must pass the same
+native acceptance checks and retain their raw samples and source hashes.
 
 These include production observation, metrics and drawing at 640×240 pixels,
 with filled spectrogram history. They show the quality/cost tradeoff on a loaded

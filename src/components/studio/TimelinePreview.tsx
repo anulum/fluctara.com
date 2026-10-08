@@ -13,16 +13,31 @@ import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
 import { createSessionPlayer, type SessionPlayer } from "@/lib/session-player";
 import { compileStudioTimeline, StudioTimelineRefusal, type StudioTimelineContent } from "@/lib/studio-timeline";
 import type { StudioProjectRevision } from "@/lib/studio-projects";
+import { ChannelRouteError, type ChannelRouteV1 } from "@/lib/channel-route";
+import type { ReadPlaybackSignal } from "@/lib/inspection/signal";
+import { SignalInspector } from "@/components/inspection/SignalInspector";
+import { TimelineRouteControls } from "./TimelineRouteControls";
 
-/** Own one real player, retaining its immutable revision while subsequent drafts change. */
-export function TimelinePreview({ revision, selectedFrame, owner }: {
+/** Inputs owned by the current account's Studio editor. */
+interface TimelinePreviewProps {
   revision: StudioProjectRevision<StudioTimelineContent> | null; selectedFrame: number | null;
   owner?: string;
-}) {
+  draft?: StudioTimelineContent;
+  onEditScene?: (sceneId: string) => void;
+}
+
+/** Remount account-owned transport state when identity changes, preserving one player per account mount. */
+export function TimelinePreview(props: TimelinePreviewProps) {
+  return <OwnedTimelinePreview key={props.owner} {...props}/>;
+}
+
+/** Own one real player, retaining its immutable revision while subsequent drafts change. */
+function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditScene }: TimelinePreviewProps) {
   const listening = useMemo(() => new ListeningClient(owner), [owner]);
   const lease = useRef<ListeningLease | null>(null);
   const intent = useRef<{ identity: string; id: string } | null>(null);
   const player = useRef<SessionPlayer | null>(null);
+  const activeRecord = useRef<{ account: ListeningClient; player: SessionPlayer; revision: StudioProjectRevision<StudioTimelineContent> } | null>(null);
   const observation = useCallback(() => player.current?.getObservationSource() ?? null, []);
   const epoch = useRef(0);
   const activeRate = useRef(44100);
@@ -32,24 +47,33 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [routeRefusal, setRouteRefusal] = useState<string | null>(null);
+  const [routeContext, setRouteContext] = useState(0);
   const cancellations = useRef(new Set<ListeningLease>());
   const account = useRef(listening);
   const mounted = useRef(false);
-  const [cancellationState, setCancellationState] = useState({ account: listening, count: 0 });
-  const unconfirmedCancellations = cancellationState.account === listening ? cancellationState.count : 0;
+  const readSignal = useCallback<ReadPlaybackSignal>(page => {
+    const current = player.current, record = activeRecord.current;
+    if (!current || !record || record.player !== current || record.account !== listening || account.current !== listening || !lease.current) return null;
+    const graph = current.getSignalGraph(page);
+    return graph ? { graph, revision: record.revision, latency: current.getOutputLatency(), admission: "local-listening-lease" } : null;
+  }, [listening]);
+  // The account key remounts this entire owner, including its private cancellation set.
+  const [unconfirmedCancellations, setUnconfirmedCancellations] = useState(0);
   /** Retry the same reservation when either cancellation or its allowance refresh is uncertain. */
   const release = useCallback(async (owned: ListeningLease) => {
     try { await owned.cancel(); cancellations.current.delete(owned); }
-    catch { if (account.current === listening) cancellations.current.add(owned); }
+    catch { cancellations.current.add(owned); }
     finally {
-      if (mounted.current && account.current === listening) setCancellationState({ account: listening, count: cancellations.current.size });
+      if (mounted.current) setUnconfirmedCancellations(cancellations.current.size);
     }
-  }, [listening]);
+  }, []);
   /** Release an unstarted reservation and close only the transport owned by this mount. */
   const dispose = useCallback(() => {
     const owned = lease.current; lease.current = null;
     if (owned) void release(owned);
     player.current?.dispose(); player.current = null;
+    activeRecord.current = null;
   }, [release]);
   useEffect(() => {
     account.current = listening; mounted.current = true;
@@ -75,7 +99,7 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
       const admitted = await listening.local(intent.current.id, identity, durationS);
       if (epoch.current !== token) { await release(admitted); return; }
       dispose(); replaced = true; lease.current = admitted;
-      setActive(null); setPaused(false);
+      setActive(null); setPaused(false); setRouteRefusal(null);
       let confirmed = false;
       /** Count audible completion once even if a short composition ends during start. */
       const confirm = () => {
@@ -95,7 +119,9 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
         onPosition: value => { if (player.current === next) setPosition(Math.round(value.totalElapsedMs * saved.content.sample_rate_hz / 1000)); },
         onEnded: () => { if (player.current === next) { confirm(); dispose(); setActive(null); setPaused(false); } },
       });
-      player.current = next; activeRate.current = saved.content.sample_rate_hz;
+      player.current = next; activeRecord.current = { account: listening, player: next, revision: saved };
+      setRouteContext(value => value + 1);
+      activeRate.current = saved.content.sample_rate_hz;
       setActiveFrames(saved.content.scenes.reduce((sum, scene) => sum + scene.duration_frames, 0));
       await next.start();
       if (epoch.current === token && player.current === next) {
@@ -109,6 +135,16 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
         setError("Timeline playback could not start. Check your listening allowance, connection and audio device.");
       }
     } finally { if (epoch.current === token) setBusy(false); }
+  };
+  /** Apply the normal player's validated preview command; expected refusal never stops valid audio. */
+  const applyRoute = (route: ChannelRouteV1) => {
+    const current = player.current;
+    if (!current || account.current !== listening || busy) return;
+    try { current.setChannelRoute(route); setRouteRefusal(null); }
+    catch (failure) {
+      if (failure instanceof ChannelRouteError) setRouteRefusal(failure.message);
+      else { dispose(); setActive(null); setError("Preview routing failed. Stop and play the saved timeline again."); }
+    }
   };
 
   /** Keep transport failures visible and stop the affected player instead of hiding them. */
@@ -135,7 +171,9 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
       <p role="alert">The reservation cancellation or allowance update could not be confirmed. Retry before starting another timeline.</p>
       <button type="button" onClick={() => { for (const owned of cancellations.current) void release(owned); }}>Retry allowance update</button>
     </div>}
-    <SignalVisuals key={owner} source={observation}/>
-    <p className="mt-3 text-sm text-muted">Playback retains the revision shown above while you edit. Play a saved revision to apply changes. Stereo identity route; ambient unavailable. Signal visuals observe the current playback without changing it.</p>
+    <TimelineRouteControls key={`${owner}:${routeContext}`} disabled={active === null || busy} onApply={applyRoute}/>
+    {(draft || revision) && <SignalInspector key={`inspector:${owner}`} read={readSignal} draft={draft ?? revision!.content} saved={revision} selectedFrame={selectedFrame} refusal={routeRefusal} onEditScene={onEditScene}/>}
+    <SignalVisuals key={`visuals:${owner}`} source={observation}/>
+    <p className="mt-3 text-sm text-muted">Playback retains the revision shown above while you edit. Play a saved revision to apply changes. New playback and saved exports use stereo identity; temporary preview routing uses the controls above. Ambient is unavailable. Signal visuals and the inspector observe the current playback without changing it.</p>
   </section>;
 }

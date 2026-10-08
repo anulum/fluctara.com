@@ -9,6 +9,7 @@
 import type { StoppableAudioSource } from "./noise-stream";
 import type { OscillatorPhase, TonalSceneBody } from "./tonal-phase";
 import { ratesForBody } from "./tonal-phase";
+import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "./signal-graph";
 
 const ISOCHRONIC_EDGE_SAMPLES = 220;
 const moduleLoads = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -67,28 +68,32 @@ export async function createTonalStreamSource(
       return nextDestination;
     },
     disconnect() {
-      node?.disconnect();
+      if (node) disconnectSignalNode(node);
       destination = null;
     },
     start(when) {
       if (stopped || node) return;
       if (!destination) throw new Error("tonal source must be connected before start");
+      const config = processorConfig(body);
+      const startFrame = Math.max(0, Math.round(when * context.sampleRate));
       node = new AudioWorkletNode(context, "fluctara-tonal-stream-v1", {
         numberOfInputs: 0,
         numberOfOutputs: 1,
         outputChannelCount: [2],
         processorOptions: {
-          config: processorConfig(body),
+          config,
           initialPhase,
-          startFrame: Math.max(0, Math.round(when * context.sampleRate)),
+          startFrame,
         },
       });
-      node.connect(destination);
+      describeSignalNode(context, node, { role: "generator", source: "/tonal-worklet.js", declaredOutputChannels: 2,
+        configuration: { ...config, ...initialPhase, startFrame } });
+      connectSignalNodes(context, node, destination);
     },
     stop() {
       stopped = true;
       node?.port.postMessage({ type: "stop" });
-      node?.disconnect();
+      if (node) disconnectSignalNode(node);
     },
   };
 }

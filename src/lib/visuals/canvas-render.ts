@@ -10,14 +10,36 @@ import type { SignalChannel, SignalMetrics } from "./signal-metrics";
 import { bindingValue, scenePoints, type VisualBinding, type VisualPalette, type VisualQuality, type VisualScene } from "./scene-state";
 
 /** One measured spectrum row; history belongs to one current transport generation. */
-export interface SpectrogramRow { readonly contextTimeS: number; readonly db: Float32Array }
+export interface SpectrogramRow {
+  /** Native audio-clock time when this spectrum window was observed, in seconds. */
+  readonly contextTimeS: number;
+  /** Native analyser magnitudes in decibels for the selected channel's frequency bins. */
+  readonly db: Float32Array;
+}
 /** Explicit drawing choices, without a reference to audio controls. */
 export interface SignalDrawOptions {
-  readonly scene: VisualScene; readonly channel: SignalChannel; readonly quality: VisualQuality;
-  readonly palette: VisualPalette; readonly binding: VisualBinding; readonly seed: number; readonly frame: number;
+  /** Selected scientific view or explicitly artistic presentation. */
+  readonly scene: VisualScene;
+  /** Native stereo channel whose waveform, spectrum and metrics drive the view. */
+  readonly channel: SignalChannel;
+  /** User's upper bound on drawing detail and history capacity. */
+  readonly quality: VisualQuality;
+  /** Colour palette shared by the canvas and accessible labels. */
+  readonly palette: VisualPalette;
+  /** Digital measurement or elapsed-time control used by artistic scenes. */
+  readonly binding: VisualBinding;
+  /** Unsigned 32-bit seed for repeatable artistic geometry. */
+  readonly seed: number;
+  /** Nonnegative content frame used to reconstruct geometry after seeking. */
+  readonly frame: number;
 }
 /** Visible limits and scales used by the scientific drawing surfaces. */
-export const SIGNAL_DB_RANGE = { minimum: -100, maximum: 0 } as const;
+export const SIGNAL_DB_RANGE = {
+  /** Lower displayed analyser magnitude, in digital decibels. */
+  minimum: -100,
+  /** Upper displayed analyser magnitude, in digital decibels. */
+  maximum: 0,
+} as const;
 
 /** Draw extrema per pixel column, preserving narrow peaks when samples outnumber pixels. */
 function waveform(context: CanvasRenderingContext2D, samples: Float32Array, width: number, height: number): void {

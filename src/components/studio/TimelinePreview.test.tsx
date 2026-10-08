@@ -20,7 +20,7 @@ let leases: ListeningLease[];
 function transport(): SessionPlayer {
   let paused = false;
   return { start: vi.fn(async () => {}), pause: vi.fn(async () => { paused = true; }), resume: vi.fn(async () => { paused = false; }), seek: vi.fn(async () => null),
-    stop: vi.fn(), dispose: vi.fn(), setVolume: vi.fn(), setPan: vi.fn(), setChannelRoute: vi.fn(), setAmbient: vi.fn(), ambientConsumption: vi.fn(), getChannelRoute: vi.fn(), getPosition: vi.fn(), getWaveform: vi.fn(), getObservationSource: vi.fn(() => null), getOutputLatency: vi.fn(),
+    stop: vi.fn(), dispose: vi.fn(), setVolume: vi.fn(), setPan: vi.fn(), setChannelRoute: vi.fn(), setAmbient: vi.fn(), ambientConsumption: vi.fn(), getChannelRoute: vi.fn(), getPosition: vi.fn(), getWaveform: vi.fn(), getObservationSource: vi.fn(() => null), getSignalGraph: vi.fn(() => null), getOutputLatency: vi.fn(),
     isPlaying: true, get isPaused() { return paused; }, volume: 0.8, transportEpoch: 0 };
 }
 beforeEach(() => {

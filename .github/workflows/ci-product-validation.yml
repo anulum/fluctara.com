@@ -50,7 +50,7 @@ jobs:
         run: pnpm web:gate:self-test
 
       - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium chrome
 
       - name: Checkout pinned backend replay source
         if: github.event_name == 'push'
@@ -197,9 +197,28 @@ jobs:
           sudo apt-get install --yes --no-install-recommends xvfb xauth
           xvfb-run --auto-servernum pnpm test:e2e:signal-visuals-real
 
+      - name: Qualify real Studio signal maps and normal edit routing
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: xvfb-run --auto-servernum pnpm test:e2e:signal-routing-real
+
       - name: Measure the complete native signal visual cost matrix
         if: github.event_name == 'push'
         run: xvfb-run --auto-servernum pnpm bench:signal-visuals "$RUNNER_TEMP/signal-visual-cost"
+
+      - name: Measure real native routing setup, seek and bounded observation cost
+        if: github.event_name == 'push'
+        run: xvfb-run --auto-servernum pnpm bench:signal-routing "$RUNNER_TEMP/signal-routing-cost"
+
+      - name: Retain native routing measurements
+        if: github.event_name == 'push' && always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signal-routing-cost
+          path: ${{ runner.temp }}/signal-routing-cost/results.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Retain native signal visual measurements
         if: github.event_name == 'push' && always()

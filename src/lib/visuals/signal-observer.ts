@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Owned stereo analyser branch and host-clock observation
+import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "../signal-graph";
 
 /** Offered analyser window lengths in sample frames. */
 export const SIGNAL_FFT_SIZES = [512, 2048, 4096] as const;
@@ -83,9 +84,12 @@ export function createStereoSignalObserver(source: AudioNode, fftSize: SignalFft
     analyser.fftSize = fftSize;
     analyser.smoothingTimeConstant = 0;
   }
-  splitter.connect(left, 0);
-  splitter.connect(right, 1);
-  source.connect(splitter);
+  describeSignalNode(context, splitter, { role: "observation-splitter", source: null, declaredOutputChannels: 1, configuration: {} });
+  describeSignalNode(context, left, { role: "observation-left", source: null, declaredOutputChannels: null, configuration: { fftSize } });
+  describeSignalNode(context, right, { role: "observation-right", source: null, declaredOutputChannels: null, configuration: { fftSize } });
+  connectSignalNodes(context, splitter, left, 0);
+  connectSignalNodes(context, splitter, right, 1);
+  connectSignalNodes(context, source, splitter);
   let retired = false;
 
   return {
@@ -111,13 +115,13 @@ export function createStereoSignalObserver(source: AudioNode, fftSize: SignalFft
     dispose() {
       if (retired) return;
       retired = true;
-      try { source.disconnect(splitter); }
+      try { disconnectSignalNode(source, splitter); }
       catch {
         // The player may have retired its branch; optional cleanup must not crash its controls.
       } finally {
-        splitter.disconnect();
-        left.disconnect();
-        right.disconnect();
+        disconnectSignalNode(splitter);
+        disconnectSignalNode(left);
+        disconnectSignalNode(right);
       }
     },
   };

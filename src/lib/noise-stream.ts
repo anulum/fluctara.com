@@ -7,6 +7,7 @@
 // Fluctara — Continuous browser environmental-noise source.
 
 import type { SceneBody } from "./session-plans";
+import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "./signal-graph";
 
 /** Minimal lifecycle contract shared by procedural Web Audio sources. */
 export interface StoppableAudioSource {
@@ -47,22 +48,26 @@ export async function createNoiseStreamSource(
     outputChannelCount: [2],
     processorOptions: { color: body.color, amplitude: body.amplitude, seed },
   });
+  const configuration = { color: body.color, amplitude: body.amplitude, seed };
+  describeSignalNode(context, node, { role: "generator", source: "/noise-worklet.js", declaredOutputChannels: 2, configuration });
   return {
     connect(destination) {
-      return node.connect(destination);
+      return connectSignalNodes(context, node, destination);
     },
     disconnect() {
-      node.disconnect();
+      disconnectSignalNode(node);
     },
     start(when) {
+      const startFrame = Math.max(0, Math.round(when * context.sampleRate));
       node.port.postMessage({
         type: "arm",
-        startFrame: Math.max(0, Math.round(when * context.sampleRate)),
+        startFrame,
       });
+      describeSignalNode(context, node, { role: "generator", source: "/noise-worklet.js", declaredOutputChannels: 2, configuration: { ...configuration, startFrame } });
     },
     stop() {
       node.port.postMessage({ type: "stop" });
-      node.disconnect();
+      disconnectSignalNode(node);
     },
   };
 }
