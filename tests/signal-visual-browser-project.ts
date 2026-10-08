@@ -30,7 +30,8 @@ export function signalPlayerProject(config: Pick<ViteUserConfig, "resolve" | "es
     define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
     server: { proxy: { "/api/": "http://127.0.0.1:8827" } },
     test: { name: "actual-signal-players", include: ["tests/signal-visual-player.browser.test.tsx"],
-      sequence: { groupOrder: 0 },
+      // Keep the finite backend alive by running before the lengthy jsdom group.
+      sequence: { groupOrder: 1 },
       globalSetup: ["./tests/signal-visual-player-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
       testTimeout: 15000, fileParallelism: false,
       browser: { enabled: true, headless: false, provider: signalVisualBrowserProvider(),

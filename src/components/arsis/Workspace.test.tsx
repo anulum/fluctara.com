@@ -45,7 +45,7 @@ it("saves ordered preferences, restores them and records explicit source-labelle
   fireEvent.click(screen.getAllByRole("button", { name: m.up })[1]);
   edit(m.morning_goal, "focus");
   fireEvent.click(screen.getByText(m.scalars)); edit(m.key, "personal_setting"); edit(m.value, "0");
-  fireEvent.click(button(m.add)); fireEvent.click(button(m.save)); await screen.findByText(m.saved);
+  fireEvent.click(button(m.add)); fireEvent.click(button(m.save)); await act(waitForRuntimeRequests); await screen.findByText(m.saved);
   const saved = await api.load(signal());
   expect(saved.preferred_goals).toEqual(["relaxation", "focus"]);
   expect(saved.circadian_preferences.morning_goal).toBe("focus"); expect(saved.sensitivity_profile.personal_setting).toBe(0);
@@ -54,10 +54,10 @@ it("saves ordered preferences, restores them and records explicit source-labelle
   expect(screen.getByRole("checkbox", { name: m.focus })).toBeChecked();
   const before = await api.statistics(signal());
   await choose(); const report = screen.getByRole("region", { name: m.report });
-  fireEvent.click(within(report).getByRole("button", { name: m.record })); await screen.findByText(m.recorded);
+  fireEvent.click(within(report).getByRole("button", { name: m.record })); await act(waitForRuntimeRequests); await screen.findByText(m.recorded);
   await waitFor(() => expect(within(report).getByRole("button", { name: m.rate })).toBeEnabled());
   fireEvent.change(within(report).getByLabelText(m.rating), { target: { value: "0" } });
-  fireEvent.click(within(report).getByRole("button", { name: m.rate })); await screen.findByText(m.rated);
+  fireEvent.click(within(report).getByRole("button", { name: m.rate })); await act(waitForRuntimeRequests); await screen.findByText(m.rated);
   const history = await api.statistics(signal()); expect(history.total_sessions).toBe(before.total_sessions + 1);
   expect(history.score_summaries.user_rating.mean).toBe(0);
   expect(history.score_summaries.session_evs.mean).toBeNull();
@@ -78,6 +78,7 @@ it("requires a real read and informed acknowledgement after a committed response
   };
   const report = screen.getByRole("region", { name: m.report });
   fireEvent.click(within(report).getByRole("button", { name: m.record }));
+  await act(waitForRuntimeRequests);
   await waitFor(() => expect(received).toBe(true)); fireEvent.click(button(m.cancel));
   expect(screen.getByText(m.uncertain)).toBeVisible();
   expect(within(report).getByRole("button", { name: m.record })).toBeDisabled();

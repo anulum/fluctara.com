@@ -16,7 +16,8 @@ export function signalRoutingProject(config: Pick<ViteUserConfig, "resolve" | "e
     optimizeDeps: { include: ["react-dom"] },
     define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
     server: { proxy: { "/api/": "http://127.0.0.1:8837" } },
-    test: { name: "signal-routing-native", sequence: { groupOrder: 0 },
+    // Vitest 5 defers isolated single-worker group 0 until after explicit groups.
+    test: { name: "signal-routing-native", sequence: { groupOrder: 1 },
       include: ["tests/signal-routing*.browser.test.{ts,tsx}"],
       setupFiles: ["./vitest.setup.ts"], globalSetup: ["./tests/signal-routing-browser-runtime.ts"],
       testTimeout: 15000, fileParallelism: false,

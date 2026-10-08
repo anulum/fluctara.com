@@ -24,7 +24,7 @@ export const HARNESS_MODULES = new Map([
   ["/tests/ambient/session-plan-acceptance.browser", "tests/ambient/session-plan-acceptance.browser.ts"],
   ["/tests/ambient/session-stems.browser", "tests/ambient/session-stems.browser.ts"],
   ["/tests/ambient/stem-sum", "tests/ambient/stem-sum.ts"],
-  ...["session-player", "session-timeline", "studio-automation", "noise-stream", "crossfade"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
+  ...["session-player", "session-timeline", "studio-automation", "noise-stream", "crossfade", "signal-graph"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
@@ -34,6 +34,7 @@ export const HARNESS_MODULES = new Map([
   ["/src/lib/visual-catalogue", "src/lib/visual-catalogue.ts"],
   ["/src/lib/inspection/evidence", "src/lib/inspection/evidence.ts"],
   ["/src/lib/inspection/observation", "src/lib/inspection/observation.ts"],
+  ["/src/lib/inspection/comparison", "src/lib/inspection/comparison.ts"],
   ["/src/lib/session-transition", "src/lib/session-transition.ts"],
   ...["audio-render-queue", "audio-resources", "capability-policy", "membership-access"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
 ]);

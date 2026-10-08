@@ -15,21 +15,17 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 import { HARNESS_MODULES } from "./harness-modules.mjs";
 
 /** Specifiers a transpiled module still asks the network for. */
 function valueImports(source: string): string[] {
-  const specifiers: string[] = [];
-  const pattern = /(?:^|\n)\s*(?:import|export)\s+(?!type\s)([^'"\n]*?)from\s+["']([^"']+)["']/g;
-  for (const match of source.matchAll(pattern)) {
-    // `import type {...}` is erased by transpileModule and never fetched; a
-    // plain import of only types may survive, so it is still required here.
-    if (!/^\s*type\s/.test(match[1])) specifiers.push(match[2]);
-  }
-  for (const match of source.matchAll(/import\(\s*["']([^"']+)["']\s*\)/g)) {
-    specifiers.push(match[1]);
-  }
-  return specifiers;
+  // Match the maintained HTTP server's actual compilation. Type-only imports
+  // disappear; multiline and dynamic value imports retain their native edges.
+  const emitted = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  }).outputText;
+  return ts.preProcessFile(emitted, true, true).importedFiles.map(reference => reference.fileName);
 }
 
 const served = new Set(HARNESS_MODULES.values());
