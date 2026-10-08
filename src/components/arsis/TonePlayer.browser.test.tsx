@@ -105,9 +105,15 @@ it("announces native graph setup, pause, resume, seek and routing failures witho
   await page.getByLabelText(m.minutes, { exact: true }).fill("1");
   const originalGain = AudioContext.prototype.createGain;
   AudioContext.prototype.createGain = () => { throw new Error("Injected native graph refusal"); };
-  try { await button(m.play).click(); await expect.element(page.getByText(m.playbackFailed)).toBeVisible(); }
+  try {
+    await commands.watchRoutingAdmission(); await button(m.play).click();
+    expect(await commands.waitRoutingAdmission()).toBe(200);
+    await expect.element(page.getByText(m.playbackFailed)).toBeVisible();
+  }
   finally { AudioContext.prototype.createGain = originalGain; }
-  await button(m.play).click(); await expect.element(button(m.pause)).toBeEnabled();
+  await commands.watchRoutingAdmission(); await button(m.play).click();
+  expect(await commands.waitRoutingAdmission()).toBe(200);
+  await expect.element(button(m.pause)).toBeEnabled();
   const originalSuspend = AudioContext.prototype.suspend;
   AudioContext.prototype.suspend = () => Promise.reject(new Error("Injected native suspension refusal"));
   try { await button(m.pause).click(); await expect.element(page.getByText(m.playbackFailed)).toBeVisible(); }

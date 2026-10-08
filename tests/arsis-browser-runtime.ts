@@ -7,6 +7,7 @@
 // Fluctara — Native anonymous-account qualification command
 import type { BrowserCommandContext } from "vitest/node";
 import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
+import { routingBrowserCommands } from "./signal-routing-browser-commands";
 
 /** Remove actual fixture cookies without replacing the authenticated HTTP response. */
 async function clearArsisAccount({ context }: BrowserCommandContext): Promise<void> {
@@ -14,7 +15,7 @@ async function clearArsisAccount({ context }: BrowserCommandContext): Promise<vo
 }
 
 /** Reuse the single real backend and expose only an actual browser cookie transition. */
-export const arsisBrowserCommands = { ...cymaticsBrowserCommands, clearArsisAccount };
+export const arsisBrowserCommands = { ...cymaticsBrowserCommands, ...routingBrowserCommands, clearArsisAccount };
 
 declare module "vitest/browser" {
   interface BrowserCommands { clearArsisAccount(): Promise<void> }
