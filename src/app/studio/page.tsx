@@ -27,13 +27,13 @@ export default function StudioPage() {
     <AppHeader />
     <main className="mx-auto max-w-3xl px-6 py-8">
       <h2 className="text-xl font-semibold">Audio studio</h2>
-      <AudioResources key={user.id} owner={user.id}/>
+      <AudioResources key={`resources:${user.id}`} owner={user.id}/>
       <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
       <div className="mt-4 flex gap-4" role="group" aria-label="Studio workspace">
         <button type="button" aria-pressed={!projects} onClick={()=>{if(!projectDirty||window.confirm("Discard unsaved changes in this page?"))setProjects(false);}} className="underline">Quick render</button>
         <button type="button" aria-pressed={projects} onClick={()=>setProjects(true)} className="underline">Saved projects</button>
       </div>
-      {projects ? <StudioProjectLibrary owner={user.id} key={user.id} onDirty={setProjectDirty}/> : <StudioWorkspace owner={user.id} key={user.id} />}
+      {projects ? <StudioProjectLibrary owner={user.id} key={`projects:${user.id}`} onDirty={setProjectDirty}/> : <StudioWorkspace owner={user.id} key={`workspace:${user.id}`} />}
     </main>
   </div>;
 }

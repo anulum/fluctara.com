@@ -14,6 +14,7 @@ import { GeneratorParameters } from "./GeneratorParameters";
 import { useStudioProject, type StudioSavePhase } from "./useStudioProject";
 import { StudioSourceReferences } from "./StudioSourceReferences";
 import { StudioRevisionAudio } from "./StudioRevisionAudio";
+import { StudioExportPanel } from "./StudioExportPanel";
 
 function parseCoordinates(text: string): StudioParameter | undefined {
   if (!text.trim()) return undefined;
@@ -88,7 +89,7 @@ export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDup
     {schemaError?<p role="alert">{schemaError} <button type="button" className="underline" onClick={()=>{setSchemaError(null);setSchemaRevision(value=>value+1);}}>Retry settings</button></p>:!constraints?<p>Loading generator settings…</p>:null}
     <fieldset disabled={busy} className="min-w-0">
     <label className="block">Project title<input className="mt-1 block w-full rounded border border-border bg-surface p-2" value={state.draft.title} onChange={event=>state.change({...state.draft,title:event.target.value})}/></label>
-    <label className="mt-4 block">Generator<select className="ml-3 bg-surface p-2" value={generator.endpoint} onChange={event=>{
+    <label className="mt-4 block">Generator<select className="mt-1 block w-full min-w-0 max-w-full bg-surface p-2" value={generator.endpoint} onChange={event=>{
       setCoordinateDraft(null);
       const next=GENERATORS.find(value=>value.endpoint===event.target.value)!;
       const {duration_s,sample_rate,bit_depth}=state.draft.settings.parameters;
@@ -120,5 +121,6 @@ export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDup
     </div>
     <StudioSourceReferences references={state.draft.source_refs}/>
     <StudioRevisionAudio owner={owner} revision={state.committed} disabled={!ready||state.draft.source_refs.length>0}/>
+    <StudioExportPanel owner={owner} revision={state.committed} disabled={!ready||busy}/>
   </section>;
 }

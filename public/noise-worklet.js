@@ -35,6 +35,8 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.brownAcc = 0;
     this.previousWhite = 0;
     this.previousBlue = 0;
+    this.lastQuantumFrame = -1;
+    this.cachedOutput = [];
   }
 
   white() {
@@ -82,15 +84,30 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
 
   process(_inputs, outputs) {
     if (!this.active) return false;
+    const quantumFrame = currentFrame;
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
+    // Repeated rendering of one clock quantum must not consume new random state.
+    if (this.lastQuantumFrame === quantumFrame) {
+      if (this.cachedOutput.length !== channels.length ||
+          this.cachedOutput.some((channel, index) => channel.length !== channels[index].length)) return false;
+      for (let channel = 0; channel < channels.length; channel++) channels[channel].set(this.cachedOutput[channel]);
+      return true;
+    }
     for (let frame = 0; frame < frames; frame++) {
-      if (currentFrame + frame < this.startFrame) {
+      if (quantumFrame + frame < this.startFrame) {
         for (const channel of channels) channel[frame] = 0;
         continue;
       }
       const sample = this.sample();
       for (const channel of channels) channel[frame] = sample;
+    }
+    this.lastQuantumFrame = quantumFrame;
+    if (this.cachedOutput.length !== channels.length ||
+        this.cachedOutput.some((channel, index) => channel.length !== channels[index].length)) {
+      this.cachedOutput = channels.map(channel => channel.slice());
+    } else {
+      for (let channel = 0; channel < channels.length; channel++) this.cachedOutput[channel].set(channels[channel]);
     }
     return true;
   }

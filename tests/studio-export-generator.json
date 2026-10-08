@@ -1,0 +1,58 @@
+{
+  "operation_id": "b311154a8509449b91afea890142cb42",
+  "state": "succeeded",
+  "cancellation_requested": false,
+  "manifest": {
+    "schema_version": "fluctara.studio-audio-export.v1",
+    "project_id": "studio-e726a120906e40b69ce00bbc7b5e68d3",
+    "revision": 1,
+    "portable": {
+      "schema_version": "fluctara.studio-export.v1",
+      "content_json": "{\"schema_version\":\"fluctara.studio-project.v1\",\"settings\":{\"generator\":\"binaural\",\"generator_schema\":\"audio-generators.v1\",\"parameters\":{\"amplitude\":0.8,\"beat_hz\":10.0,\"bit_depth\":16,\"carrier_hz\":400.0,\"duration_s\":0.2,\"phase_offset\":0.0,\"sample_rate\":44100}},\"source_refs\":[],\"title\":\"Saved original generator\"}",
+      "sha256": "e09242caeda1e20ac36ac8ddad22eb9a7a4d127f13651953fab30556440b7506"
+    },
+    "settings": {
+      "format": "wav",
+      "bit_depth": 24,
+      "cycles": 1
+    },
+    "renderer": {
+      "renderer": "fluctara.studio-audio-renderer.v1",
+      "source_sha256": "57ee67dd5761bf2b16b4c31453d32dea8fe3e9b57255b8192da2dbfefd204dde",
+      "dependency_sha256": "918116f21d234076b0a68ac8c2e18c92fa1bc6a36966cb04cc4e7a844ff442f8",
+      "toolchain": {
+        "python": "3.12.14",
+        "numpy": "2.5.3",
+        "pydantic": "2.13.5",
+        "native": "studio-streams.v1"
+      }
+    },
+    "sample_rate_hz": 44100,
+    "frame_count": 8820,
+    "channels": 2
+  },
+  "manifest_sha256": "20097bfcc3be5ae5f5ce4baa9917cecdd90a71553197ae12f9a1c35c7b7efb8b",
+  "receipt": {
+    "schema_version": "fluctara.studio-audio-export-receipt.v1",
+    "manifest_sha256": "20097bfcc3be5ae5f5ce4baa9917cecdd90a71553197ae12f9a1c35c7b7efb8b",
+    "canonical_pcm_sha256": "00aa535b74b0f74f106eb41eb7b3cf538490b96a34015ede83789baa9b8f8046",
+    "artifact": {
+      "asset_id": "b311154a8509449b91afea890142cb42",
+      "filename": "b311154a8509449b91afea890142cb42.wav",
+      "artifact_sha256": "9fd87414e29e41b7fd7d653a282deed67b3862d4a8358488319dd18edfb11315",
+      "byte_length": 52964
+    },
+    "media_type": "audio/wav",
+    "sample_rate_hz": 44100,
+    "frame_count": 8820,
+    "channels": 2,
+    "master_bit_depth": 24,
+    "codec": "pcm_24bit",
+    "mastering": {
+      "normalization": "none",
+      "sample_peak": 0.7999997735023499,
+      "clipped_samples": 0
+    }
+  },
+  "failure": null
+}

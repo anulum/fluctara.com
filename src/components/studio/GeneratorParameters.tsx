@@ -15,19 +15,19 @@ export function GeneratorParameters({ generator, values, constraints, onChange }
   constraints?: Readonly<Record<string, ParameterConstraint>>;
   onChange: (key: string, value: string) => void;
 }) {
-  return <div className="mt-6 grid gap-4 sm:grid-cols-2">
+  return <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
     {generator.params.map((parameter) => {
       const field = constraints?.[parameter.key];
-      return <label key={parameter.key} className="flex flex-col gap-1 text-sm">
+      return <label key={parameter.key} className="flex min-w-0 flex-col gap-1 text-sm">
         <span className="text-muted">{parameter.label}{parameter.kind === "number" && parameter.unit ? ` (${parameter.unit})` : ""}</span>
         {parameter.kind === "select" ? <select value={String(values[parameter.key])}
           onChange={(event) => onChange(parameter.key, event.target.value)}
-          className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground">
+          className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground">
           {(field?.enum??parameter.options).map((value) => <option key={value} value={value}>{value}</option>)}
         </select> : <input type="number" required value={values[parameter.key]}
           min={field?.minimum} max={field?.maximum} step={field?.type === "integer" ? 1 : "any"}
           onChange={(event) => onChange(parameter.key, event.target.value)}
-          className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground" />}
+          className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground" />}
       </label>;
     })}
   </div>;

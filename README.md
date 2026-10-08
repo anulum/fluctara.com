@@ -278,6 +278,8 @@ The browser regression tests in `tests/e2e/studio.spec.ts` use a short native
 WAV with recorded provenance in `tests/fixtures/STUDIO.md`. Live API validation
 is also necessary when qualifying server model or media-format changes.
 
+Saved generator revisions and carrier timelines also expose [Export saved audio](docs/studio-exports.md), with owned durable jobs, explicit WAV/FLAC/MP3 quality, cancellation and verified downloads. Portable project JSON remains separate from generated audio.
+
 ## Workspace reference client
 
 `src/lib/workspace-reference-client.ts` discovers and resolves exact versioned

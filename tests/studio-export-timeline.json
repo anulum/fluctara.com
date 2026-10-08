@@ -1,0 +1,58 @@
+{
+  "operation_id": "cf00fe1b41f943c6a7b8eece04eec417",
+  "state": "succeeded",
+  "cancellation_requested": false,
+  "manifest": {
+    "schema_version": "fluctara.studio-audio-export.v1",
+    "project_id": "studio-f1eb8146b88f4f1fa49e946e70aece2b",
+    "revision": 1,
+    "portable": {
+      "schema_version": "fluctara.studio-export.v2",
+      "content_json": "{\"loop\":false,\"markers\":[{\"frame\":44100,\"id\":\"note\",\"label\":\"Scene boundary\"}],\"master_volume\":0.8,\"sample_rate_hz\":44100,\"scenes\":[{\"body\":{\"amplitude\":0.25,\"beat_hz\":10.0,\"carrier_hz\":220.0,\"type\":\"binaural\"},\"duration_frames\":44100,\"id\":\"first\",\"label\":\"Binaural\",\"muted\":false,\"solo\":false,\"transition_curve\":\"raised-cosine\",\"transition_frames\":2205,\"volume\":[{\"frame\":0,\"rule\":\"step\",\"value\":1.0},{\"frame\":22050,\"rule\":\"linear\",\"value\":0.25},{\"frame\":33075,\"rule\":\"step\",\"value\":0.5}]},{\"body\":{\"amplitude\":0.25,\"carrier_hz\":220.0,\"duty_cycle\":0.5,\"pulse_hz\":1.6,\"type\":\"isochronic\"},\"duration_frames\":44100,\"id\":\"second\",\"label\":\"Isochronic\",\"muted\":false,\"solo\":false,\"transition_curve\":\"linear\",\"transition_frames\":2205,\"volume\":[{\"frame\":0,\"rule\":\"step\",\"value\":1.0}]}],\"schema_version\":\"fluctara.studio-project.v2\",\"title\":\"Carrier composition\"}",
+      "sha256": "9283b93a0b3577c4a95e153c95f30a9a5c6f2d38e1809dcfc0976c489b42ab75"
+    },
+    "settings": {
+      "format": "wav",
+      "bit_depth": 24,
+      "cycles": 1
+    },
+    "renderer": {
+      "renderer": "fluctara.studio-audio-renderer.v1",
+      "source_sha256": "57ee67dd5761bf2b16b4c31453d32dea8fe3e9b57255b8192da2dbfefd204dde",
+      "dependency_sha256": "918116f21d234076b0a68ac8c2e18c92fa1bc6a36966cb04cc4e7a844ff442f8",
+      "toolchain": {
+        "python": "3.12.14",
+        "numpy": "2.5.3",
+        "pydantic": "2.13.5",
+        "native": "studio-streams.v1"
+      }
+    },
+    "sample_rate_hz": 44100,
+    "frame_count": 88200,
+    "channels": 2
+  },
+  "manifest_sha256": "2098261a631f932595d3f4bfa31ec47cd41b0dc7852858cb99f374217d70f5f0",
+  "receipt": {
+    "schema_version": "fluctara.studio-audio-export-receipt.v1",
+    "manifest_sha256": "2098261a631f932595d3f4bfa31ec47cd41b0dc7852858cb99f374217d70f5f0",
+    "canonical_pcm_sha256": "fa8f66d7c10374aba21bebb609763642d590a57992cd4633ea7b068c8bd2f613",
+    "artifact": {
+      "asset_id": "cf00fe1b41f943c6a7b8eece04eec417",
+      "filename": "cf00fe1b41f943c6a7b8eece04eec417.wav",
+      "artifact_sha256": "17c71b284a699adeef46c2fa903772db0a7750d68edf39c621465c05918fb4ad",
+      "byte_length": 529244
+    },
+    "media_type": "audio/wav",
+    "sample_rate_hz": 44100,
+    "frame_count": 88200,
+    "channels": 2,
+    "master_bit_depth": 24,
+    "codec": "pcm_24bit",
+    "mastering": {
+      "normalization": "none",
+      "sample_peak": 0.19999995827674866,
+      "clipped_samples": 0
+    }
+  },
+  "failure": null
+}

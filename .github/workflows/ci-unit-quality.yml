@@ -40,6 +40,22 @@ jobs:
       - name: Install actual source-coverage browser
         run: pnpm exec playwright install --with-deps chromium
 
+      - name: Provision bounded private Studio qualification storage and codecs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          umask 077
+          image="$RUNNER_TEMP/studio-export-qualification.ext4"
+          truncate -s 768M "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          volume="$RUNNER_TEMP/studio-export-qualification"
+          mkdir -p "$volume"
+          sudo mount -o loop,nodev,nosuid "$image" "$volume"
+          sudo chown "$(id -u):$(id -g)" "$volume"
+          sudo chmod 0700 "$volume"
+          mkdir -m 0700 "$volume/work"
+          echo "TMPDIR=$volume/work" >> "$GITHUB_ENV"
+
       - name: Require authorised real backend qualification
         if: github.event_name != 'push' && github.event.pull_request.head.repo.full_name != github.repository
         run: |
@@ -51,7 +67,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: 28e4bcbf7e972fd2dd00963ace3da5aeef59e0e1
+          ref: 568ff5bb7bfd02e222e39bea8d13ddd9cf80c242
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -77,8 +93,8 @@ jobs:
         working-directory: backend
         run: |
           . .venv/bin/activate
-          maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
-          python -c "from fluctara_engine import RustSSGFEngine; assert callable(RustSSGFEngine)"
+          maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
+          python -c "from fluctara_engine import RustSSGFEngine, RustStudioTonalStream, RustStudioNoiseStream; assert all(callable(cls) for cls in (RustSSGFEngine, RustStudioTonalStream, RustStudioNoiseStream))"
 
       - name: Prepare a distinct Python-only geometry installation
         run: |
@@ -124,3 +140,11 @@ jobs:
           path: output/ci-listening-requests.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Unmount owned Studio qualification storage
+        if: always()
+        run: |
+          volume="$RUNNER_TEMP/studio-export-qualification"
+          if mountpoint -q "$volume"; then
+            sudo umount "$volume"
+          fi

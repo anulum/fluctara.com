@@ -12,6 +12,7 @@ import type { StudioProjectRevision } from "@/lib/studio-projects";
 import { useStudioProject, type StudioSavePhase } from "./useStudioProject";
 import { TimelineSceneEditor } from "./TimelineSceneEditor";
 import { TimelinePreview } from "./TimelinePreview";
+import { StudioExportPanel } from "./StudioExportPanel";
 
 /** Complete frame-domain editing, revision custody and explicit single-player preview. */
 export function TimelineEditor({ initial, onSaved, onPhase, onExport, onDuplicate, onDelete, onReload, busy, owner }: {
@@ -110,5 +111,6 @@ export function TimelineEditor({ initial, onSaved, onPhase, onExport, onDuplicat
       </>}
     </div>
     <TimelinePreview revision={state.committed} selectedFrame={inspectedFrame} owner={owner}/>
+    <StudioExportPanel owner={owner} revision={state.committed} disabled={!ready||busy}/>
   </section>;
 }

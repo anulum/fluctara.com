@@ -91,7 +91,7 @@ it("edits every supported carrier and automation parameter without starting soun
 it("refuses an invalid carrier with authored text while retaining the editable draft", () => {
   render(<TimelineEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("carrier hz"), { target: { value: "-1" } });
-  expect(screen.getByRole("alert")).toHaveTextContent("The timeline could not be validated. Check its scene parameters.");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("The timeline could not be validated. Check its scene parameters.");
   expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
   expect(screen.getByLabelText("carrier hz")).toHaveValue(-1);
   expect(studioProjects.save).not.toHaveBeenCalled();
@@ -109,15 +109,15 @@ it("pins annotations globally and rejects unreachable edits while keeping the sa
   expect(screen.getAllByLabelText("Annotation frame").map(element => (element as HTMLInputElement).value)).toEqual(["22050", "30000"]);
   fireEvent.click(screen.getAllByRole("button", { name: "Remove annotation" })[1]);
   fireEvent.change(screen.getByLabelText("Annotation frame"), { target: { value: "10000000" } });
-  expect(screen.getByRole("alert")).toHaveTextContent("Annotation exceeds");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("Annotation exceeds");
   expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Play saved timeline r2" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Undo timeline edit" }));
   fireEvent.change(screen.getByLabelText("Inspect frame"), { target: { value: "1.5" } });
-  expect(screen.getByRole("alert")).toHaveTextContent("whole frame");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("whole frame");
   for (const value of ["-1", "88200"]) {
     fireEvent.change(screen.getByLabelText("Inspect frame"), { target: { value } });
-    expect(screen.getByRole("alert")).toHaveTextContent("whole frame inside the timeline");
+    expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("whole frame inside the timeline");
     expect(screen.getByRole("button", { name: "Add annotation at inspected frame" })).toBeDisabled();
     expect(screen.queryByText(/Scene Binaural · local frame/)).not.toBeInTheDocument();
   }
@@ -133,7 +133,7 @@ it("rejects negative trim without losing the editor, and reports conflicts with 
   fireEvent.change(screen.getByLabelText("Timeline title"), { target: { value: "Retained draft" } });
   await act(async () => { await vi.advanceTimersByTimeAsync(900); });
   expect(screen.getByText("Conflict — reload or keep your draft")).toBeVisible();
-  expect(screen.getByRole("alert")).toHaveTextContent("changed elsewhere");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("changed elsewhere");
   fireEvent.click(screen.getByRole("button", { name: "Reload saved project" }));
   expect(props.onReload).toHaveBeenCalledWith(initial);
 });

@@ -17,7 +17,7 @@ it("reanchors an interrupted ramp on the audio clock rather than a UI timer", ()
   scheduleVolume(param, points, 1, 50, 100);
   expect(param.setValueAtTime).toHaveBeenNthCalledWith(1, 0.75, 1);
   expect(param.linearRampToValueAtTime).toHaveBeenCalledWith(0.5, 1.5);
-  expect(param.setValueAtTime).toHaveBeenNthCalledWith(2, 0.25, 2.5);
+  expect(param.setValueAtTime).toHaveBeenNthCalledWith(2, 0.25, 2.4999999999999996);
   scheduleVolume(param, points, 4, 250, 100);
   expect(param.setValueAtTime).toHaveBeenLastCalledWith(0.25, 4);
 });

@@ -13,6 +13,16 @@ import { StudioProjectError, studioProjects, parseStudioProjectContent, type Stu
 vi.mock("@/lib/studio-projects",async(original)=>({...await original<typeof import("@/lib/studio-projects")>(),studioProjects:{save:vi.fn()}}));
 beforeEach(()=>{studioTransport();});
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();});
+
+/** Apply one controlled schema fault only to its owned route, independent of child effects. */
+function generatorResponseOnce(response: () => Promise<Response>) {
+  const transport = vi.mocked(fetch), original = transport.getMockImplementation()!;
+  let used = false;
+  transport.mockImplementation((input, init) => {
+    if (!used && String(input).endsWith("/generators")) { used = true; return response(); }
+    return original(input, init);
+  });
+}
 const initial:StudioProjectRevision={project_id:"studio-"+"a".repeat(32),revision:3,sha256:"b".repeat(64),content:{schema_version:"fluctara.studio-project.v1",title:"Imported project",settings:{generator_schema:"audio-generators.v1",generator:"noise",parameters:{color:"pink",amplitude:0.3,duration_s:2,sample_rate:88200,bit_depth:24,seed:73}},source_refs:[]}};
 const callbacks=()=>({onSaved:vi.fn(),onPhase:vi.fn(),onExport:vi.fn(),onDuplicate:vi.fn(),onDelete:vi.fn(),onReload:vi.fn(),busy:false});
 it("preserves imported custom quality and binds export to the saved revision",async()=>{
@@ -68,7 +78,7 @@ it("edits chaos coordinates, refuses incomplete input locally and restores nativ
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
   expect(studioProjects.save).not.toHaveBeenCalled();
   expect(input).toHaveAttribute("aria-invalid","true");
-  expect(screen.getByRole("alert")).toHaveTextContent("three finite coordinates");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("three finite coordinates");
   expect(screen.getByRole("button",{name:"Export project"})).toBeDisabled();
   vi.mocked(studioProjects.save).mockImplementation(async(content)=>({...imported,revision:4,content}));
   fireEvent.change(input,{target:{value:"1, -2, 4.5"}});
@@ -91,7 +101,7 @@ it("uses loaded bounds for saved drafts and refuses fractional integers and unsu
   for(const [label,value,message] of [["Amplitude","1.1","Amplitude"],["Sample rate (Hz)","44100.5","sample rate"],["Bit depth","20","bit depth"]]){
     fireEvent.change(screen.getByLabelText(label),{target:{value}});
     await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
-    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("alert", { name: "" })).toHaveTextContent(message);
     expect(studioProjects.save).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button",{name:"Undo edit"}));
   }
@@ -104,12 +114,12 @@ it("uses loaded bounds for saved drafts and refuses fractional integers and unsu
 
 it("retains edits while schema load fails and retries settings before allowing save", async () => {
   vi.useFakeTimers();
-  vi.mocked(fetch).mockResolvedValueOnce(new Response("",{status:503}));
+  generatorResponseOnce(async () => new Response("",{status:503}));
   render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Keep this draft"}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
   expect(screen.getByRole("button",{name:"Save project"})).toBeDisabled();
-  expect(screen.getByRole("alert")).toHaveTextContent("503");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("503");
   expect(studioProjects.save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button",{name:"Retry settings"}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
@@ -122,9 +132,9 @@ it("retains edits while schema load fails and retries settings before allowing s
 
 it("aborts settings loading on unmount and keeps a late failure out of the next project", async () => {
   let fail!: (reason:Error)=>void;
-  vi.mocked(fetch).mockReturnValueOnce(new Promise((_resolve,reject)=>{fail=reject;}));
+  generatorResponseOnce(() => new Promise((_resolve,reject)=>{fail=reject;}));
   const mounted=render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
-  const signal=vi.mocked(fetch).mock.calls[0][1]?.signal;
+  const signal=vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith("/generators"))?.[1]?.signal;
   mounted.unmount();
   expect(signal?.aborted).toBe(true);
   render(<StudioProjectEditor initial={{...initial,content:{...initial.content,title:"Next project"}}} {...callbacks()}/>);
@@ -136,12 +146,12 @@ it("aborts settings loading on unmount and keeps a late failure out of the next 
 it("keeps an edit made before settings arrive and saves it only after validation is available", async () => {
   vi.useFakeTimers();
   let complete!: (response:Response)=>void;
-  vi.mocked(fetch).mockReturnValueOnce(new Promise(resolve=>{complete=resolve;}));
+  generatorResponseOnce(() => new Promise(resolve=>{complete=resolve;}));
   render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Edited while loading"}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
   expect(studioProjects.save).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert")).toHaveTextContent("Load generator settings before saving");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("Load generator settings before saving");
   expect(screen.getByRole("button",{name:"Retry save"})).toBeDisabled();
   await act(async()=>{complete(new Response(JSON.stringify(studioSchemas())));});
   expect(screen.getByLabelText("Project title")).toHaveValue("Edited while loading");
@@ -172,10 +182,9 @@ it("locks all draft inputs and Undo during replacement and restores the retained
 const brokenBody=()=>new Response(new ReadableStream({pull(controller){controller.error("connection reset");}}));
 
 it("names unavailable generator settings when their response body fails without an error object",async()=>{
-  const transport=studioTransport();
-  transport.mockImplementationOnce(async()=>brokenBody());
+  generatorResponseOnce(async()=>brokenBody());
   render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Generator settings are unavailable.");
+  expect(await screen.findByRole("alert", { name: "" })).toHaveTextContent("Generator settings are unavailable.");
   expect(screen.getByRole("button",{name:"Retry settings"})).toBeVisible();
 });
 
@@ -191,8 +200,8 @@ it("shows saving, then an offline retry that keeps the draft, and reloads the co
   expect(screen.getByRole("status")).toHaveTextContent("Saving…");
   await act(async()=>{fail(new TypeError("Failed to fetch"));});
   expect(screen.getByRole("status")).toHaveTextContent("Offline — draft retained in this page");
-  expect(screen.getByRole("alert")).toHaveTextContent("Could not save the project.");
-  expect(screen.getByRole("alert")).not.toHaveTextContent("Failed to fetch");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("Could not save the project.");
+  expect(screen.getByRole("alert", { name: "" })).not.toHaveTextContent("Failed to fetch");
   expect(screen.getByRole("button",{name:"Retry save"})).toBeEnabled();
   expect(screen.getByLabelText("Project title")).toHaveValue("Offline edit");
   fireEvent.click(screen.getByRole("button",{name:"Reload saved project"}));
@@ -218,7 +227,7 @@ it("reports a conflicting save and keeps the draft until the user reloads or kee
   fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Edited elsewhere"}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
   expect(screen.getByRole("status")).toHaveTextContent("Conflict — reload or keep your draft");
-  expect(screen.getByRole("alert")).toHaveTextContent("This project changed elsewhere. Reload it before saving.");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("This project changed elsewhere. Reload it before saving.");
   expect(screen.getByRole("button",{name:"Save project"})).toBeDisabled();
   expect(screen.getByLabelText("Project title")).toHaveValue("Edited elsewhere");
 });

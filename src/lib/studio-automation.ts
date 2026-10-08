@@ -31,15 +31,20 @@ export function volumeAt(points: readonly VolumePoint[], frame: number): number 
   return previous.value;
 }
 
-/** Schedule gain in the audio clock, reconstructing a ramp exactly after a seek. */
+/** Schedule authored frame knots in the audio clock, reconstructing a ramp after a seek.
+ * A step is placed just below its integer sample timestamp. Adding seconds to an
+ * anchor can round above that sample and defer a step by one whole frame; the
+ * representational offset preserves the intended arriving-frame rule.
+ */
 export function scheduleVolume(param: AudioParam, points: readonly VolumePoint[], anchorS: number,
   offsetFrame: number, sampleRate: number): void {
   param.setValueAtTime(volumeAt(points, offsetFrame), anchorS);
+  const anchorFrame = Math.round(anchorS * sampleRate);
   for (const point of points) {
     if (point.frame <= offsetFrame) continue;
-    const time = anchorS + (point.frame - offsetFrame) / sampleRate;
+    const time = (anchorFrame + point.frame - offsetFrame) / sampleRate;
     if (point.rule === "linear") param.linearRampToValueAtTime(point.value, time);
-    else param.setValueAtTime(point.value, time);
+    else param.setValueAtTime(point.value, Math.max(0, time - Number.EPSILON * Math.max(1, time)));
   }
 }
 

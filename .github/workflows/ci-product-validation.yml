@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: 28e4bcbf7e972fd2dd00963ace3da5aeef59e0e1
+          ref: 568ff5bb7bfd02e222e39bea8d13ddd9cf80c242
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -187,3 +187,25 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:studio-timeline-real
+
+      - name: Qualify authenticated Studio exports against the compiled backend
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+          FLUCTARA_STUDIO_EXPORT_ROOT: /mnt/fluctara-studio-exports/working
+          TMPDIR: /mnt/fluctara-studio-exports/tmp
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          umask 077
+          image="$RUNNER_TEMP/fluctara-studio-exports.ext4"
+          truncate -s 512M "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          sudo mkdir -p /mnt/fluctara-studio-exports
+          sudo mount -o loop,nodev,nosuid "$image" /mnt/fluctara-studio-exports
+          trap 'sudo umount /mnt/fluctara-studio-exports' EXIT
+          sudo chown "$(id -u):$(id -g)" /mnt/fluctara-studio-exports
+          sudo chmod 0700 /mnt/fluctara-studio-exports
+          mkdir -m 700 /mnt/fluctara-studio-exports/tmp
+          "$FLUCTARA_E2E_BACKEND_ROOT/.venv/bin/python" -c 'from fluctara_engine import RustStudioTonalStream, RustStudioNoiseStream; assert callable(RustStudioTonalStream) and callable(RustStudioNoiseStream)'
+          pnpm test:e2e:studio-exports-real
