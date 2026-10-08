@@ -96,15 +96,15 @@ export function StudioWorkspace({ owner }: { owner?: string } = {}) {
       <GeneratorParameters generator={generator} values={values} constraints={constraints?.[generator.endpoint]}
         onChange={(key, value) => setValues((previous) => ({ ...previous, [key]: value }))} />
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm"><span className="text-muted">Duration (s)</span>
+        <label className="flex min-w-0 flex-col gap-1 text-sm"><span className="text-muted">Duration (s)</span>
           <input type="number" required value={duration} step="any" min={constraints?.[generator.endpoint].duration_s.minimum}
             max={constraints?.[generator.endpoint].duration_s.maximum} onChange={(event) => setDuration(event.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground" /></label>
-        <label className="flex flex-col gap-1 text-sm"><span className="text-muted">Quality</span>
+            className="min-w-0 w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground" /></label>
+        <label className="flex min-w-0 flex-col gap-1 text-sm"><span className="text-muted">Quality</span>
           <select value={quality.label} onChange={(event) => { const value = QUALITY_PRESETS.find((q) => q.label === event.target.value);
             /* v8 ignore else -- @preserve the select offers only QUALITY_PRESETS labels. */
             if (value) setQuality(value); }}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground">
+            className="min-w-0 w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground">
             {QUALITY_PRESETS.map((value) => <option key={value.label} value={value.label}>{value.label} · {value.sample_rate / 1000} kHz / {value.bit_depth}-bit</option>)}
           </select></label>
       </div>

@@ -18,7 +18,7 @@ export function RenderResult({ src, request, audio }: {
     <h3 id="studio-result-title" className="font-semibold">Result: {request.generator} · revision {request.revision}</h3>
     <p className="mt-2 text-sm text-muted">{audio.durationS.toFixed(3)} s · {audio.sampleRate} Hz · {audio.bitDepth}-bit · {audio.channels} channels</p>
     <p className="my-3 text-sm text-muted">Raw generated audio. Start at a low volume. Use Play to audition; this is not a mastered ambient programme.</p>
-    <AudioPlayer src={src} />
+    <AudioPlayer src={src} showSignalVisuals />
     <a href={src} download={`fluctara-${request.endpoint.replaceAll("/", "-")}-${request.digest.slice(0, 12)}.wav`}
       className="mt-4 inline-block text-sm text-accent underline">Download WAV</a>
     <details className="mt-4 text-sm">

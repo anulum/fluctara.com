@@ -78,6 +78,7 @@ export function VisualGallery({ catalogue }: { catalogue: VisualCatalogue }) {
         example tones; computed fields are simulations, not photographs or measurements.
         Nothing on this page flashes, plays, exports or qualifies your display.
       </p>
+      <p className="mt-3 text-sm"><a href="/studio" className="text-accent underline">Observe your audio in Studio</a>. Open signal visuals beside a saved timeline or generated audio; playback stays explicit.</p>
       <div className="mt-6 rounded-xl border border-border bg-surface p-4">
         <label htmlFor="visual-search" className="block text-sm font-medium">Search visual definitions</label>
         <input

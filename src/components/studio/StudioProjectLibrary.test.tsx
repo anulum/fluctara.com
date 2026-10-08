@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/lib/api";
 import { studioSchemas, studioTransport } from "./test-fixtures";
 import { StudioProjectLibrary } from "./StudioProjectLibrary";
+import { StudioAudioExports } from "@/lib/studio-export-client";
 import type { StudioProjectContent } from "@/lib/studio-projects";
 import { parseStudioTimeline } from "@/lib/studio-timeline";
 import timelineFixture from "../../../tests/fixtures/studio-timeline.json";
@@ -27,8 +28,12 @@ async function projectFile(title: string, name = "project.json") {
 function upload(file: NodeFile) {
   fireEvent.change(screen.getByLabelText("Import project"), { target: { files: [file] } });
 }
-beforeEach(() => { studioTransport(); vi.clearAllMocks(); vi.mocked(authenticatedFetch).mockReset(); vi.stubGlobal("crypto", webcrypto); });
-afterEach(() => { vi.unstubAllGlobals(); });
+beforeEach(() => {
+  studioTransport(); vi.clearAllMocks(); vi.mocked(authenticatedFetch).mockReset(); vi.stubGlobal("crypto", webcrypto);
+  // These project lifecycle cases own the project transport. Export history has separate real browser gates.
+  vi.spyOn(StudioAudioExports.prototype, "list").mockResolvedValue({ jobs: [], next_cursor: null });
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("retries identical content under a renamed file with the original import key", async () => {
   vi.mocked(authenticatedFetch).mockResolvedValueOnce(json([])).mockRejectedValueOnce(new TypeError("Network lost")).mockResolvedValueOnce(json(row()));

@@ -43,7 +43,7 @@ jobs:
       - name: Provision bounded private Studio qualification storage and codecs
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs xvfb xauth
           umask 077
           image="$RUNNER_TEMP/studio-export-qualification.ext4"
           truncate -s 768M "$image"
@@ -67,7 +67,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: 568ff5bb7bfd02e222e39bea8d13ddd9cf80c242
+          ref: 71cf7c55cbffd4a9d4384d0aa5170b2cd6708d90
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -107,7 +107,7 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
           FLUCTARA_SSGF_PYTHON_ONLY: .venv-ssgf-python-only/bin/python
-        run: pnpm test:cov
+        run: xvfb-run --auto-servernum pnpm test:cov
 
       - name: Collect credential-free listening request diagnostics
         if: failure()

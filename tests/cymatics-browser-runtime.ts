@@ -146,12 +146,12 @@ async function recordCymaticsTimings({ project }: BrowserCommandContext, value: 
 export const cymaticsBrowserCommands = { selectCymaticsAccount, failCymaticsSpectrum, failCymaticsWorkspaceRead, holdCymaticsResponse, waitCymaticsResponse, releaseCymaticsResponse, failCymaticsCancellation, recordCymaticsTimings };
 
 /** Start and reap one actual backend for the native browser project, with a bounded lifetime. */
-export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+export default async function setup(project: TestProject, port = 8817): Promise<() => Promise<void>> {
   const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
   const state = resolve(`output/playwright/cymatics-browser-${randomUUID()}.json`);
   mkdirSync(dirname(state), { recursive: true, mode: 0o700 });
   project.provide("cymaticsBrowserState", state);
-  const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, "tests/e2e/serve_lif_runtime.py"), "--state", state], {
+  const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, "tests/e2e/serve_lif_runtime.py"), "--state", state, "--port", String(port)], {
     detached: true, stdio: ["ignore", "pipe", "pipe"],
   });
   const log = createWriteStream(`${state}.log`, { mode: 0o600 });
@@ -174,10 +174,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline && !launchError && child.exitCode === null && child.signalCode === null) {
       try {
-        const response = await fetch("http://127.0.0.1:8817/health", { signal: AbortSignal.timeout(1000) });
+        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) });
         if (response.ok) {
           const [account] = JSON.parse(readFileSync(state, "utf8")) as LocalSession[];
-          const identity = await fetch("http://127.0.0.1:8817/api/v1/auth/me", {
+          const identity = await fetch(`http://127.0.0.1:${port}/api/v1/auth/me`, {
             headers: { Cookie: `fl_access=${account.token}; fl_csrf=${account.csrf}` }, signal: AbortSignal.timeout(1000),
           });
           if (identity.ok && (await identity.json()).id === account.user.id) return async () => { clearTimeout(lifetime); await stop(); };

@@ -7,6 +7,7 @@
 // Fluctara — Explicit saved-revision Studio transport
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SignalVisuals } from "@/components/visuals/SignalVisuals";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
 import { createSessionPlayer, type SessionPlayer } from "@/lib/session-player";
@@ -22,6 +23,7 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
   const lease = useRef<ListeningLease | null>(null);
   const intent = useRef<{ identity: string; id: string } | null>(null);
   const player = useRef<SessionPlayer | null>(null);
+  const observation = useCallback(() => player.current?.getObservationSource() ?? null, []);
   const epoch = useRef(0);
   const activeRate = useRef(44100);
   const [activeFrames, setActiveFrames] = useState(0);
@@ -119,7 +121,7 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
     finally { if (epoch.current === token) setBusy(false); }
   };
   const seekFrame = selectedFrame !== null && Number.isSafeInteger(selectedFrame) && selectedFrame >= 0 && selectedFrame < activeFrames ? selectedFrame : null;
-  return <section aria-label="Timeline playback" className="mt-5 rounded border border-border p-3">
+  return <section data-audio-workspace aria-label="Timeline playback" className="mt-5 rounded border border-border p-3">
     <p role="status" aria-label="Timeline transport">{active === null ? "No timeline playing" : `Playing saved revision ${active} · frame ${position}${paused ? " · paused" : ""}`}</p>
     <ListeningAllowance client={listening}/>
     <div className="mt-3 flex flex-wrap gap-3">
@@ -133,6 +135,7 @@ export function TimelinePreview({ revision, selectedFrame, owner }: {
       <p role="alert">The reservation cancellation or allowance update could not be confirmed. Retry before starting another timeline.</p>
       <button type="button" onClick={() => { for (const owned of cancellations.current) void release(owned); }}>Retry allowance update</button>
     </div>}
-    <p className="mt-3 text-sm text-muted">Playback retains the revision shown above while you edit. Play a saved revision to apply changes. Stereo identity route; ambient and visuals unavailable.</p>
+    <SignalVisuals key={owner} source={observation}/>
+    <p className="mt-3 text-sm text-muted">Playback retains the revision shown above while you edit. Play a saved revision to apply changes. Stereo identity route; ambient unavailable. Signal visuals observe the current playback without changing it.</p>
   </section>;
 }

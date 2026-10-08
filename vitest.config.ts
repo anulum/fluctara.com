@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
 import { arsisBrowserCommands } from "./tests/arsis-browser-runtime";
 import { ssgfBrowserCommands, ssgfBrowserProvider } from "./tests/ssgf-browser-runtime";
+import { signalBrowserProject, signalPlayerProject } from "./tests/signal-visual-browser-project";
 
 export default defineConfig({
   resolve: {
@@ -59,6 +60,14 @@ export default defineConfig({
           },
         },
       },
+      signalPlayerProject({
+        resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+      }),
+      signalBrowserProject({
+        resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+      }),
     ],
     coverage: {
       provider: "v8",

@@ -280,6 +280,8 @@ is also necessary when qualifying server model or media-format changes.
 
 Saved generator revisions and carrier timelines also expose [Export saved audio](docs/studio-exports.md), with owned durable jobs, explicit WAV/FLAC/MP3 quality, cancellation and verified downloads. Portable project JSON remains separate from generated audio.
 
+[Signal visuals](docs/signal-visuals.md) optionally observe saved timeline playback and generated-audio audition. Opening visuals never starts audio. Scientific views disclose native FFT windows and units; seeded artistic scenes, static/reduced-motion controls and fullscreen preserve the existing transport. Browser-only scenes add no audio or visual export stem.
+
 ## Workspace reference client
 
 `src/lib/workspace-reference-client.ts` discovers and resolves exact versioned

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio-clock-authoritative, seek-safe session plan player.
 
+import type { AudioObservationSource } from "./audio-observation";
 import {
   CHANNEL_ROUTE_VERSION,
   DEFAULT_CHANNEL_ROUTE,
@@ -194,6 +195,8 @@ export interface SessionPlayer {
   getChannelRoute(): ChannelRouteV1;
   getPosition(): PlanPosition | null;
   getWaveform(): Float32Array | null;
+  /** Read the current post-route node and content cursor without starting audio. */
+  getObservationSource(): AudioObservationSource | null;
   getOutputLatency(): OutputLatency;
   readonly isPlaying: boolean;
   readonly isPaused: boolean;
@@ -1151,6 +1154,16 @@ export function createSessionPlayer(
     getChannelRoute: () => ({ ...route }),
     getPosition,
     getWaveform,
+    getObservationSource: () => {
+      if (!analyser || !playing) return null;
+      const elapsed = elapsedMs();
+      if (!plan.loop && elapsed >= totalMs) return null;
+      // start() rejects empty plans before exposing a playing graph.
+      const position = positionAt(plan, elapsed)!;
+      return { node: analyser, epoch: transportEpoch,
+        frame: Math.round(position.totalElapsedMs * analyser.context.sampleRate / 1000),
+        playing: !paused };
+    },
     getOutputLatency,
     get isPlaying() {
       return playing;

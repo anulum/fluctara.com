@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: 568ff5bb7bfd02e222e39bea8d13ddd9cf80c242
+          ref: 71cf7c55cbffd4a9d4384d0aa5170b2cd6708d90
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -187,6 +187,28 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:studio-timeline-real
+
+      - name: Qualify real signal visuals with the existing audio transport
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends xvfb xauth
+          xvfb-run --auto-servernum pnpm test:e2e:signal-visuals-real
+
+      - name: Measure the complete native signal visual cost matrix
+        if: github.event_name == 'push'
+        run: xvfb-run --auto-servernum pnpm bench:signal-visuals "$RUNNER_TEMP/signal-visual-cost"
+
+      - name: Retain native signal visual measurements
+        if: github.event_name == 'push' && always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signal-visual-cost
+          path: ${{ runner.temp }}/signal-visual-cost/results.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Qualify authenticated Studio exports against the compiled backend
         if: github.event_name == 'push'

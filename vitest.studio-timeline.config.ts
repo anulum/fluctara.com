@@ -8,6 +8,7 @@
 import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import config from "./vitest.config";
+import { signalPlayerProject } from "./tests/signal-visual-browser-project";
 
 export default defineConfig({
   ...config,
@@ -15,6 +16,7 @@ export default defineConfig({
     ...config.test,
     include: ["src/lib/studio-{timeline,automation,projects}.test.ts", "src/components/studio/*.test.tsx", "tests/studio-timeline.browser.test.ts"],
     projects: [
+      signalPlayerProject(config),
       { test: { name: "studio-jsdom", include: ["src/lib/studio-{timeline,automation,projects}.test.ts", "src/components/studio/*.test.tsx"], exclude: ["**/*.browser.test.{ts,tsx}"] } },
       {
         extends: false, resolve: config.resolve, esbuild: config.esbuild,

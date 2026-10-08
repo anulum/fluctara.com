@@ -37,6 +37,7 @@ describe("VisualGallery", () => {
         `/api/v1/visual/previews/${figure.id}.svg`,
       );
     }
+    expect(screen.getByRole("link", { name: "Observe your audio in Studio" })).toHaveAttribute("href", "/studio");
     expect(screen.getByText("Live consent required · not exportable")).toBeInTheDocument();
     expect(screen.getByText("Live-only contract · not exportable")).toBeInTheDocument();
     expect(screen.getByText("Qualified visual output unavailable here")).toBeInTheDocument();

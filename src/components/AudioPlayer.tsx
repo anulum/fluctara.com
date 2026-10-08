@@ -7,8 +7,10 @@
 // Fluctara — Shared audio player: transport, volume, balance, oscilloscope
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
+import { SignalVisuals } from "./visuals/SignalVisuals";
+import type { AudioObservationReader } from "@/lib/audio-observation";
 import { WaveformScope } from "./WaveformScope";
 
 function fmtClock(seconds: number): string {
@@ -38,6 +40,8 @@ interface AudioPlayerProps {
   onTimeUpdate?: (currentTime: number) => void;
   playbackAllowed?: boolean;
   showWaveform?: boolean;
+  /** Offer optional actual-signal visuals; opening them never starts playback. */
+  showSignalVisuals?: boolean;
   renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
   labels?: AudioPlayerLabels;
 }
@@ -77,11 +81,14 @@ function AudioPlayerForSource({
   onTimeUpdate,
   playbackAllowed = true,
   showWaveform = true,
+  showSignalVisuals = false,
   renderAnalysis,
   labels = DEFAULT_LABELS,
 }: AudioPlayerProps & { src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<AudioGraph | null>(null);
+  const observationEpoch = useRef(0);
+  const observationActive = useRef(false);
   const preparedRef = useRef<PreparedAudio | null>(null);
   const intentRef = useRef<string | null>(null);
   const generationRef = useRef(0);
@@ -96,6 +103,13 @@ function AudioPlayerForSource({
   const [volume, setVolume] = useState(0.8);
   const [balance, setBalance] = useState(0);
   const [playbackStatus, setPlaybackStatus] = useState(labels.ready);
+
+  const observation = useCallback<AudioObservationReader>(() => {
+    const graph = graphRef.current, audio = audioRef.current;
+    if (!graph || !audio || !observationActive.current) return null;
+    return { node: graph.analyser, epoch: observationEpoch.current,
+      frame: Math.round(audio.currentTime * graph.analyser.context.sampleRate), playing: !audio.paused && !audio.ended };
+  }, []);
 
   const ensureGraph = (): AudioGraph | null => {
     const audio = audioRef.current;
@@ -155,6 +169,8 @@ function AudioPlayerForSource({
   };
   const releaseSource = () => {
     generationRef.current += 1;
+    observationEpoch.current += 1;
+    observationActive.current = false;
     pendingRef.current = false;
     setPending(false);
     const prepared = preparedRef.current;
@@ -181,6 +197,7 @@ function AudioPlayerForSource({
     onStop?.();
   };
   const seek = (time: number) => {
+    observationEpoch.current += 1;
     if (audioRef.current) audioRef.current.currentTime = time;
     setCurrentTime(time);
   };
@@ -225,12 +242,13 @@ function AudioPlayerForSource({
   }, [playbackAllowed]);
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div data-audio-workspace className="rounded-xl border border-border bg-surface p-4">
       <audio
         ref={audioRef}
         src={prepareSource ? undefined : src}
         crossOrigin={crossOriginMode(src)}
         onPlay={() => {
+          observationActive.current = true;
           setPlaying(true);
           setPlaybackStatus(labels.started);
           onPlay?.();
@@ -260,6 +278,7 @@ function AudioPlayerForSource({
       </p>
       {showWaveform && <WaveformScope analyser={analyser} active={playing && playbackAllowed} />}
       {renderAnalysis?.(analyser, playing && playbackAllowed)}
+      {showSignalVisuals && <SignalVisuals source={observation}/>}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
@@ -288,12 +307,12 @@ function AudioPlayerForSource({
           value={Math.min(currentTime, duration || 0)}
           onChange={(e) => seek(Number(e.target.value))}
           aria-label={labels.seek}
-          className="min-w-32 flex-1 accent-accent"
+          className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
         />
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="flex items-center gap-3 text-xs text-muted">
+        <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
           <span className="w-16 shrink-0">{labels.volume}</span>
           <input
             type="range"
@@ -303,11 +322,11 @@ function AudioPlayerForSource({
             value={volume}
             onChange={(e) => applyVolume(Number(e.target.value))}
             aria-label={labels.volume}
-            className="flex-1 accent-accent"
+            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
           />
           <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
         </label>
-        <label className="flex items-center gap-3 text-xs text-muted">
+        <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
           <span className="w-16 shrink-0">{labels.balance}</span>
           <input
             type="range"
@@ -317,7 +336,7 @@ function AudioPlayerForSource({
             value={balance}
             onChange={(e) => applyBalance(Number(e.target.value))}
             aria-label={labels.balance}
-            className="flex-1 accent-accent"
+            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
           />
           <span className="w-10 text-right font-mono">
             {balance === 0 ? "C" : `${balance < 0 ? "L" : "R"}${Math.round(Math.abs(balance) * 100)}`}
