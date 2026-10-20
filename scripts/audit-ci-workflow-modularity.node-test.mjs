@@ -84,8 +84,8 @@ test("the sole unpatched advisory exception is specific, dated and removed with 
   assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm"] });
   assert.equal(Object.hasOwn(policy, "auditConfig"), false);
   assert.match(source, /braces <=3\.0\.3, GHSA-vfj7-8cjw-p6xm: no published fix/);
-  assert.match(source, /Review by 2026-10-11; remove immediately when a fixed release is installable/);
-  assert.ok(Date.now() < Date.UTC(2026, 9, 12), "braces advisory disposition needs a fresh upstream review");
+  assert.match(source, /Review by 2026-10-27; remove immediately when a fixed release is installable/);
+  assert.ok(Date.now() < Date.UTC(2026, 9, 28), "braces advisory disposition needs a fresh upstream review");
   const lock = parse(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8"));
   assert.deepEqual(Object.keys(lock.packages).filter((key) => key.startsWith("braces@")), ["braces@3.0.3"]);
 });

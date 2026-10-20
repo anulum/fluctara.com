@@ -25,7 +25,7 @@ overrides:
 audit:
   level: low
   ignore:
-    # braces <=3.0.3, GHSA-vfj7-8cjw-p6xm: no published fix as of 2026-10-04.
+    # braces <=3.0.3, GHSA-vfj7-8cjw-p6xm: no published fix as of 2026-10-20.
     # Development glob tooling only; absent from the production dependency tree.
-    # Review by 2026-10-11; remove immediately when a fixed release is installable.
+    # Review by 2026-10-27; remove immediately when a fixed release is installable.
     - GHSA-vfj7-8cjw-p6xm
