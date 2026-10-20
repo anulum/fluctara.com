@@ -90,19 +90,19 @@ export function AppHeader() {
           </div>
         </div>
         {logoutError && <p role="alert" className="mt-2 text-sm text-red-400">{logoutError}</p>}
-        <nav aria-label="Primary" className="mt-3 flex flex-wrap items-start gap-2 text-sm">
+        <nav aria-label="Primary" className="primary-nav">
           {(["listen", "create", "practice", "account"] as const).map((group) => (
-            <details key={group} className="group min-w-0 max-w-full rounded-lg border border-border bg-surface" open={group === "listen" || NAVIGATION.some((item) => item.navGroup === group && (item.href === pathname || item.aliases?.includes(pathname)))}>
-              <summary className="min-h-11 cursor-pointer px-3 py-3 font-medium">{messages.app.nav[`group_${group}`]}</summary>
-              <div className="flex flex-wrap gap-1 p-2 pt-0">
+            <details key={group} open={group === "listen" || NAVIGATION.some((item) => item.navGroup === group && (item.href === pathname || item.aliases?.includes(pathname)))}>
+              <summary>{messages.app.nav[`group_${group}`]}</summary>
+              <div>
                 {NAVIGATION.filter((item) => item.navGroup === group).map((item) => {
                   const active = pathname === item.href || item.aliases?.includes(pathname);
                   const eligibility = item.membershipFeature ? membership.value?.features[item.membershipFeature] : undefined;
                   return <Link key={item.key} href={item.href!} prefetch={false} aria-current={active ? "page" : undefined}
-                    className="nav-link max-w-full flex-wrap">
-                    <span className="min-w-0 break-words">{messages.app.nav[item.navKey!]}</span>
-                    {item.status === "lab" && <span className="text-[10px] uppercase">Lab</span>}
-                    {item.membershipFeature && <span className="inline-flex w-20 max-w-full shrink-0 justify-end text-[10px] uppercase">{eligibility && !eligibility.eligible ? eligibility.minimum_tier : null}</span>}
+                    className="nav-link">
+                    <span>{messages.app.nav[item.navKey!]}</span>
+                    {item.status === "lab" && <span>Lab</span>}
+                    {item.membershipFeature && <span className="nav-tier">{eligibility && !eligibility.eligible ? eligibility.minimum_tier : null}</span>}
                   </Link>;
                 })}
               </div>

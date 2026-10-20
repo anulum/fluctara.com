@@ -54,10 +54,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col" suppressHydrationWarning>
+      <body suppressHydrationWarning>
         {/* This small same-origin script blocks paint so persisted accessibility and theme never flash. */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/ui-init.js" />
