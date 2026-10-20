@@ -17,6 +17,7 @@ export const metadata: Metadata = {
   title: "Fluctara",
   description: "Adaptive audio entrainment instrument",
   applicationName: "Fluctara",
+  other: { "tdm-reservation": "1" },
   manifest: "/manifest.webmanifest",
   // app.fluctara.com is the working application, not a search destination. Its
   // routes are client-rendered shells behind an account, and several of them
