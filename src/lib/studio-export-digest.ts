@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Canonical frozen export manifest integrity
-import type { StudioAudioExportManifest } from "./studio-export-contract";
+import type { StudioAudioExportManifest, StudioExportSettings } from "./studio-export-contract";
 
 /**
  * Assemble compact object JSON in Python's Unicode key order.
@@ -33,6 +33,18 @@ function canonicalScalars(fields: Readonly<Record<string, string | number>>): st
 }
 
 /**
+ * Encode an original audio or explicit audiovisual settings variant without adding fields.
+ * @param settings Validated quality and, for audiovisual output, exact integer video settings.
+ * @returns Compact sorted JSON preserving cue order and the original audio contract.
+ */
+export function studioExportSettingsJson(settings: StudioExportSettings): string {
+  if (settings.format !== "audiovisual") return canonicalScalars({ ...settings });
+  return canonicalObject({ format: JSON.stringify(settings.format), bit_depth: JSON.stringify(settings.bit_depth), cycles: JSON.stringify(settings.cycles),
+    video: canonicalObject({ width: JSON.stringify(settings.video.width), height: JSON.stringify(settings.video.height),
+      frame_rate: canonicalScalars({ ...settings.video.frame_rate }), scenes: `[${settings.video.scenes.map(cue => canonicalScalars({ ...cue })).join(",")}]` }) });
+}
+
+/**
  * Hash a verified manifest with the backend's compact sorted UTF-8 representation.
  * The manifest domain contains integers, strings and records; portable content stays opaque.
  * @param manifest Strictly decoded complete frozen rendering declaration.
@@ -48,7 +60,7 @@ export async function studioExportManifestDigest(manifest: StudioAudioExportMani
   const wire = canonicalObject({
     schema_version: JSON.stringify(manifest.schema_version),
     project_id: JSON.stringify(manifest.project_id), revision: JSON.stringify(manifest.revision),
-    portable: canonicalScalars({ ...manifest.portable }), settings: canonicalScalars({ ...manifest.settings }),
+    portable: canonicalScalars({ ...manifest.portable }), settings: studioExportSettingsJson(manifest.settings),
     renderer, sample_rate_hz: JSON.stringify(manifest.sample_rate_hz),
     frame_count: JSON.stringify(manifest.frame_count), channels: JSON.stringify(manifest.channels),
   });

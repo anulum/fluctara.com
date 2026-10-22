@@ -18,6 +18,7 @@ export default async function setupStudioExportBrowser(project: TestProject) {
   project.provide("studioExportLauncherPid", process.pid);
   const overrides: Record<string, string | undefined> = {
     FLUCTARA_STUDIO_WRITES_ENABLED: "true", FLUCTARA_STUDIO_EXPORTS_ENABLED: "true",
+    FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED: "true",
     FLUCTARA_STUDIO_EXPORT_ROOT: join(root, "exports"), FLUCTARA_BILLING_DB_PATH: join(root, "billing.db"),
     POLAR_ACCESS_TOKEN: undefined, STRIPE_SECRET_KEY: undefined,
     FLUCTARA_BILLING_GRANTED_ACCESS: undefined, FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS: undefined,

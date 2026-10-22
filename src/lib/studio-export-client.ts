@@ -8,6 +8,8 @@
 import { authenticatedFetch } from "./api";
 import { parseStudioAudioExportJob, type StudioAudioExportJob, type StudioExportSettings } from "./studio-export-contract";
 import type { StudioDocument, StudioProjectRevision } from "./studio-projects";
+import { studioExportSettingsJson } from "./studio-export-digest";
+import { parseStudioAudiovisualCapabilities, type StudioAudiovisualCapabilities } from "./studio-export-video-contract";
 
 const base = "/api/v1/studio/exports";
 
@@ -62,7 +64,7 @@ export class StudioAudioExports {
     const result = await this.job("", "POST", signal, { idempotency_key: key, project_id: revision.project_id,
       revision: revision.revision, content_sha256: revision.sha256, settings });
     const frozen = result.manifest;
-    if (frozen.project_id !== revision.project_id || frozen.revision !== revision.revision || frozen.portable.sha256 !== revision.sha256 || frozen.settings.format !== settings.format || frozen.settings.bit_depth !== settings.bit_depth || frozen.settings.cycles !== settings.cycles) throw new Error("Export response differs from the submitted saved revision.");
+    if (frozen.project_id !== revision.project_id || frozen.revision !== revision.revision || frozen.portable.sha256 !== revision.sha256 || studioExportSettingsJson(frozen.settings) !== studioExportSettingsJson(settings)) throw new Error("Export response differs from the submitted saved revision.");
     return result;
   }
 
@@ -78,6 +80,21 @@ export class StudioAudioExports {
     const result = await this.job("/" + encodeURIComponent(operation) + "/cancel", "POST", signal);
     if (result.operation_id !== operation) throw new Error("Export cancellation identity changed.");
     return result;
+  }
+
+  /**
+   * Read current server scenes and operator availability without admitting work.
+   * @param signal Current account-mounted action's cancellation signal.
+   * @returns Validated dynamic choices and observed admission/tool availability.
+   * @throws StudioAudioExportError On authentication, ownership or transport refusal.
+   * @throws Error If a returned capability declaration is unsupported or cancelled.
+   */
+  async audiovisualCapabilities(signal: AbortSignal): Promise<StudioAudiovisualCapabilities> {
+    const response = await this.response("/capabilities", "GET", signal);
+    const value: unknown = await response.json();
+    const capabilities = parseStudioAudiovisualCapabilities(value);
+    signal.throwIfAborted();
+    return capabilities;
   }
 
   /** Page actual owned jobs through the same account-bound authentication transport. */

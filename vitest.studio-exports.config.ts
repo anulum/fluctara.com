@@ -33,7 +33,7 @@ export default defineConfig({
       },
     ],
     coverage: {
-      provider: "v8", include: ["src/lib/studio-export*.ts", "src/lib/studio-automation.ts", "src/components/studio/StudioExport{Panel,History}.tsx"],
+      provider: "v8", include: ["src/lib/studio-export*.ts", "src/lib/studio-automation.ts", "src/components/studio/StudioExport{Panel,History,VideoControls,VideoPreview}.tsx"],
       reporter: ["text", "text-summary", "json", "json-summary"],
       reportsDirectory: "output/coverage/studio-exports",
       thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },

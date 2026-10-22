@@ -46,7 +46,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs xvfb xauth
           umask 077
           image="$RUNNER_TEMP/studio-export-qualification.ext4"
-          truncate -s 768M "$image"
+          truncate -s 1536M "$image"
           mkfs.ext4 -q -F -m 0 "$image"
           volume="$RUNNER_TEMP/studio-export-qualification"
           mkdir -p "$volume"
@@ -67,7 +67,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: anulum/fluctara
-          ref: afadf6c56d885d400c79498c660dc29fef56ec2c
+          ref: edb1dbc162d86ba445a62625448c5a6022d7d603
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
