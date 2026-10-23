@@ -40,7 +40,7 @@ it("retries identical content under a renamed file with the original import key"
   render(<StudioProjectLibrary onDirty={vi.fn()} />);
   await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
   upload(await projectFile("First"));
-  await screen.findByText("Network lost");
+  await screen.findByText("Project operation failed.");
   upload(await projectFile("First", "renamed.json"));
   await screen.findByLabelText("Project title");
   const calls = vi.mocked(authenticatedFetch).mock.calls;
@@ -53,7 +53,7 @@ it("assigns a new import key when content changes despite identical file metadat
   await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
   const first = await projectFile("First"); const changed = await projectFile("Other");
   expect(first.size).toBe(changed.size);
-  upload(first); await screen.findByText("Network lost");
+  upload(first); await screen.findByText("Project operation failed.");
   upload(changed); await screen.findByDisplayValue("Other");
   const calls = vi.mocked(authenticatedFetch).mock.calls;
   expect(JSON.parse(String(calls[1][1]?.body)).idempotency_key).not.toBe(JSON.parse(String(calls[2][1]?.body)).idempotency_key);
@@ -185,7 +185,7 @@ it("loads another page without replacing existing projects and retries the same 
   vi.mocked(authenticatedFetch).mockResolvedValueOnce(json(first)).mockRejectedValueOnce(new TypeError("Page unavailable")).mockResolvedValueOnce(json([first[49], last]));
   render(<StudioProjectLibrary onDirty={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "Load more projects" }));
-  await screen.findByText("Page unavailable");
+  await screen.findByText("Project operation failed.");
   expect(screen.getByRole("button", { name: "Project 0 · revision 1" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Load more projects" }));
   await screen.findByRole("button", { name: "Last project · revision 1" });
@@ -251,7 +251,7 @@ it("retains the duplicate operation key after an uncertain import and does not d
   render(<StudioProjectLibrary onDirty={vi.fn()}/>);
   fireEvent.click(await screen.findByRole("button",{name:"First · revision 1"}));
   fireEvent.click(await screen.findByRole("button",{name:"Duplicate project"}));
-  await screen.findByText("Import response lost");
+  await screen.findByText("Project operation failed.");
   expect(screen.getByLabelText("Project title")).toHaveValue("First");
   fireEvent.click(screen.getByRole("button",{name:"Duplicate project"}));
   await waitFor(()=>expect(screen.getAllByRole("button",{name:"First · revision 1"})).toHaveLength(2));
@@ -281,12 +281,12 @@ it("shows failed catalogue loads and lets refresh recover without losing a saved
     .mockResolvedValueOnce(json([row()])).mockResolvedValueOnce(json(row()))
     .mockRejectedValueOnce(new TypeError("Refresh unavailable"));
   render(<StudioProjectLibrary onDirty={vi.fn()}/>);
-  await screen.findByText("Catalogue unavailable");
+  await screen.findByText("Could not load projects.");
   fireEvent.click(screen.getByRole("button",{name:"Refresh projects"}));
   fireEvent.click(await screen.findByRole("button",{name:"First · revision 1"}));
   await screen.findByLabelText("Project title");
   fireEvent.click(screen.getByRole("button",{name:"Refresh projects"}));
-  await screen.findByText("Refresh unavailable");
+  await screen.findByText("Could not load projects.");
   expect(screen.getByLabelText("Project title")).toHaveValue("First");
   expect(screen.getByRole("button",{name:"First · revision 1"})).toBeVisible();
 });

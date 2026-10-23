@@ -6,9 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Workspace reference wire validation
 import { authenticatedFetch } from "./api";
-import { parseStudioTimeline, type StudioTimelineContent } from "./studio-timeline";
+import { parseStudioTimeline, StudioTimelineRefusal, type StudioTimelineContent } from "./studio-timeline";
 import { GENERATORS } from "./generators";
-import { parseWorkspaceReference, type WorkspaceReference } from "./workspace-reference";
+import { parseWorkspaceReference, WorkspaceReferenceRefusal, type WorkspaceReference } from "./workspace-reference";
 
 /** Scalar generator setting or an exact three-coordinate chaos initial state. */
 export type StudioParameter = number | string | readonly [number, number, number];
@@ -60,8 +60,11 @@ export interface PortableStudioProject {
   readonly sha256: string;
 }
 
+/** A deliberate project validation refusal whose text is intended for the caller. */
+export class StudioProjectRefusal extends Error {}
+
 /** Preserve HTTP status for conflict, authentication and unavailable-storage UI states. */
-export class StudioProjectError extends Error {
+export class StudioProjectError extends StudioProjectRefusal {
   /** HTTP status the project route returned. */
   readonly status: number;
 
@@ -76,16 +79,22 @@ export class StudioProjectError extends Error {
   }
 }
 
+/** Display only explicitly authored refusals, using the caller's fixed text for incidental faults. */
+export function studioProjectMessage(failure: unknown, fallback: string): string {
+  return failure instanceof StudioProjectRefusal || failure instanceof StudioTimelineRefusal || failure instanceof WorkspaceReferenceRefusal
+    ? failure.message : fallback;
+}
+
 const base = "/api/v1/studio/projects";
 const digest = /^[0-9a-f]{64}$/;
 /** Refuse non-object wire values before inspecting project fields. */
 function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid project document.");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new StudioProjectRefusal("Invalid project document.");
   return value as Record<string, unknown>;
 }
 /** Decode an exactly representable positive server revision. */
 function positive(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new Error("Invalid project revision.");
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new StudioProjectRefusal("Invalid project revision.");
   return value;
 }
 
@@ -105,19 +114,19 @@ export function parseStudioProjectContent(value: unknown): StudioProjectContent 
       settings.generator_schema !== "audio-generators.v1" ||
       typeof settings.generator !== "string" || !GENERATORS.some((g) => g.endpoint === settings.generator) ||
       !Array.isArray(content.source_refs) || content.source_refs.length > 32 ||
-      !Object.keys(parameters).length || Object.keys(parameters).length > 64) throw new Error("Unsupported project document.");
+      !Object.keys(parameters).length || Object.keys(parameters).length > 64) throw new StudioProjectRefusal("Unsupported project document.");
   const scalars: Record<string, StudioParameter> = {};
   for (const [key, scalar] of Object.entries(parameters)) {
-    if (!key || !portableText(key, 128)) throw new Error("Invalid project parameter.");
+    if (!key || !portableText(key, 128)) throw new StudioProjectRefusal("Invalid project parameter.");
     let value: StudioParameter;
     if (Array.isArray(scalar)) {
       if (key !== "initial_state" || scalar.length !== 3 || !scalar.every(portableNumber)) {
-        throw new Error("Invalid initial-state coordinates.");
+        throw new StudioProjectRefusal("Invalid initial-state coordinates.");
       }
       value = Object.freeze([scalar[0], scalar[1], scalar[2]] as [number, number, number]);
     } else {
       if (!portableNumber(scalar) && !portableText(scalar, 256)) {
-        throw new Error("Invalid project parameter.");
+        throw new StudioProjectRefusal("Invalid project parameter.");
       }
       value = scalar;
     }
@@ -143,7 +152,7 @@ function portableNumber(value: unknown): value is number {
 export function parseStudioProjectRevision(value: unknown): StudioProjectRevision<StudioDocument> {
   const row = object(value);
   if (typeof row.project_id !== "string" || !/^studio-[0-9a-f]{32}$/.test(row.project_id) ||
-      typeof row.sha256 !== "string" || !digest.test(row.sha256)) throw new Error("Invalid stored project.");
+      typeof row.sha256 !== "string" || !digest.test(row.sha256)) throw new StudioProjectRefusal("Invalid stored project.");
   return { project_id: row.project_id, revision: positive(row.revision),
     content: parseStudioDocument(row.content), sha256: row.sha256 };
 }
@@ -151,12 +160,12 @@ export function parseStudioProjectRevision(value: unknown): StudioProjectRevisio
 /** Verify the exact portable text and supported shape before accepting an import/export. */
 export async function parsePortableStudioProject(value: unknown): Promise<PortableStudioProject> {
   const wire = object(value);
-  if ((wire.schema_version !== "fluctara.studio-export.v1" && wire.schema_version !== "fluctara.studio-export.v2") || !portableText(wire.content_json, 65536) || typeof wire.sha256 !== "string" || !digest.test(wire.sha256)) throw new Error("Unsupported portable project.");
+  if ((wire.schema_version !== "fluctara.studio-export.v1" && wire.schema_version !== "fluctara.studio-export.v2") || !portableText(wire.content_json, 65536) || typeof wire.sha256 !== "string" || !digest.test(wire.sha256)) throw new StudioProjectRefusal("Unsupported portable project.");
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(wire.content_json))),
     (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (hash !== wire.sha256) throw new Error("Project content does not match its digest.");
+  if (hash !== wire.sha256) throw new StudioProjectRefusal("Project content does not match its digest.");
   const content = parseStudioDocument(JSON.parse(wire.content_json));
-  if ((wire.schema_version === "fluctara.studio-export.v2") !== (content.schema_version === "fluctara.studio-project.v2")) throw new Error("Project and envelope versions differ.");
+  if ((wire.schema_version === "fluctara.studio-export.v2") !== (content.schema_version === "fluctara.studio-project.v2")) throw new StudioProjectRefusal("Project and envelope versions differ.");
   return { schema_version: wire.schema_version, content_json: wire.content_json, sha256: wire.sha256 };
 }
 
@@ -177,7 +186,7 @@ export const studioProjects = {
   /** Read one page of the account's projects, newest first, optionally before a project identifier. */
   list: async (signal: AbortSignal, before?: string): Promise<StudioProjectRevision<StudioDocument>[]> => {
     const value = await request(before ? "?before=" + encodeURIComponent(before) : "", "GET", signal);
-    if (!Array.isArray(value)) throw new Error("Invalid project library.");
+    if (!Array.isArray(value)) throw new StudioProjectRefusal("Invalid project library.");
     return value.map(parseStudioProjectRevision);
   },
   /** Read the current revision of one project. */
@@ -189,7 +198,7 @@ export const studioProjects = {
     const result = parseStudioProjectRevision(await request(
       previous ? "/" + encodeURIComponent(previous.project_id) : "", previous ? "PUT" : "POST", signal,
       { content, idempotency_key: key, ...(previous ? { expected_revision: previous.revision } : {}) }));
-    if (result.content.schema_version !== content.schema_version) throw new Error("Saved project version changed unexpectedly.");
+    if (result.content.schema_version !== content.schema_version) throw new StudioProjectRefusal("Saved project version changed unexpectedly.");
     return result as StudioProjectRevision<Content>;
   },
   /** Download the portable export of one committed revision. */
@@ -205,6 +214,6 @@ export const studioProjects = {
   delete: async (revision: StudioProjectRevision<StudioDocument>, key: string, signal: AbortSignal): Promise<void> => {
     const value = object(await request("/" + encodeURIComponent(revision.project_id), "DELETE", signal,
       { expected_revision: revision.revision, idempotency_key: key }));
-    if (value.project_id !== revision.project_id || value.revision !== revision.revision) throw new Error("Unexpected project deletion acknowledgement.");
+    if (value.project_id !== revision.project_id || value.revision !== revision.revision) throw new StudioProjectRefusal("Unexpected project deletion acknowledgement.");
   },
 };

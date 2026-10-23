@@ -5,6 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Workspace reference wire validation
+/** An authored workspace-contract refusal without parser or transport diagnostics. */
+export class WorkspaceReferenceRefusal extends Error {}
+
 /** Existing custody domains; a namespace never grants execution permission. */
 export type WorkspaceAuthority = "soundscape" | "cosmic-lab" | "session-history";
 
@@ -47,7 +50,7 @@ const identifier = /^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}$/;
 function record(value: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       Object.keys(value).length !== keys.length || keys.some((key) => !Object.hasOwn(value, key))) {
-    throw new Error("Invalid workspace contract fields.");
+    throw new WorkspaceReferenceRefusal("Invalid workspace contract fields.");
   }
   return value as Record<string, unknown>;
 }
@@ -59,13 +62,13 @@ export function parseWorkspaceReference(value: unknown): WorkspaceReference {
       !Object.hasOwn(kinds, row.authority) || typeof row.id !== "string" || !identifier.test(row.id) ||
       typeof row.version !== "string" || !identifier.test(row.version) ||
       typeof row.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.sha256)) {
-    throw new Error("Unsupported workspace reference.");
+    throw new WorkspaceReferenceRefusal("Unsupported workspace reference.");
   }
   const authority = row.authority as WorkspaceAuthority;
   if (row.kind !== kinds[authority] ||
       (authority === "cosmic-lab" && (!/^[1-9][0-9]*$/.test(row.version) || !Number.isSafeInteger(Number(row.version)))) ||
       (authority === "session-history" && row.version !== "1")) {
-    throw new Error("Workspace reference authority or version does not match.");
+    throw new WorkspaceReferenceRefusal("Workspace reference authority or version does not match.");
   }
   return Object.freeze({ schema_version: "fluctara.workspace-reference.v1", kind: kinds[authority],
     authority, id: row.id, version: row.version, sha256: row.sha256 });
@@ -81,7 +84,7 @@ export function parseWorkspaceInspection(value: unknown): WorkspaceInspection {
       (reference.authority !== "soundscape" && row.lifecycle !== "active") ||
       (reference.authority === "cosmic-lab" ? row.duration_ns !== null :
         typeof row.duration_ns !== "string" || !/^[1-9][0-9]{0,127}$/.test(row.duration_ns))) {
-    throw new Error("Workspace inspection metadata does not match its reference.");
+    throw new WorkspaceReferenceRefusal("Workspace inspection metadata does not match its reference.");
   }
   return Object.freeze({ schema_version: "fluctara.workspace-inspection.v1", reference,
     lifecycle: row.lifecycle, artifact: artifacts[reference.authority],

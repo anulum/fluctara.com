@@ -7,7 +7,7 @@
 // Fluctara — StudioProjectLibrary
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { parsePortableStudioProject, studioProjects, type StudioProjectRevision, type StudioDocument } from "@/lib/studio-projects";
+import { parsePortableStudioProject, StudioProjectRefusal, studioProjectMessage, studioProjects, type StudioProjectRevision, type StudioDocument } from "@/lib/studio-projects";
 import { TimelineEditor } from "./TimelineEditor";
 import { StudioProjectEditor } from "./StudioProjectEditor";
 import type { StudioSavePhase } from "./useStudioProject";
@@ -31,7 +31,7 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
     const request=new AbortController();
     const epoch=++catalogueEpoch.current;
     void studioProjects.list(request.signal).then(rows=>{if(!request.signal.aborted&&epoch===catalogueEpoch.current){setItems(rows);setNextCursor(rows.length===50?rows[rows.length-1].project_id:null);setError(null);}})
-      .catch(failure=>{if(!request.signal.aborted&&epoch===catalogueEpoch.current)setError(failure instanceof Error?failure.message:"Could not load projects.");});
+      .catch(failure=>{if(!request.signal.aborted&&epoch===catalogueEpoch.current)setError(studioProjectMessage(failure,"Could not load projects."));});
     return ()=>request.abort();
   },[reload]);
   useEffect(()=>()=>controller.current?.abort(),[]);
@@ -50,7 +50,7 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
       const key=intents.current.get(id)??crypto.randomUUID();intents.current.set(id,key);
       await action(key,request.signal);intents.current.delete(id);
     }
-    catch(failure){if(!request.signal.aborted)setError(failure instanceof Error?failure.message:"Project operation failed.");}
+    catch(failure){if(!request.signal.aborted)setError(studioProjectMessage(failure,"Project operation failed."));}
     finally{
       /* v8 ignore else -- @preserve no other operation can start while this one is unsettled. */
       if(controller.current===request){controller.current=null;if(!request.signal.aborted)setBusy(false);}
@@ -98,7 +98,7 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
       <label className="min-w-0 max-w-full text-sm">Import project<input className="block w-full max-w-full" type="file" accept=".json,application/json" disabled={busy||phase==="saving"} onChange={event=>{
         const file=event.target.files?.[0];event.target.value="";if(!file||controller.current||!mayLeave())return;
         const document=(async()=>{
-          if(file.size>300000)throw new Error("Project file is too large.");
+          if(file.size>300000)throw new StudioProjectRefusal("Project file is too large.");
           return parsePortableStudioProject(JSON.parse(await file.text()));
         })();
         void perform(async()=>"import:"+(await document).sha256,async(key,signal)=>{
