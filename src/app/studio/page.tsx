@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -27,6 +28,7 @@ export default function StudioPage() {
     <AppHeader />
     <main className="mx-auto max-w-3xl px-6 py-8">
       <h2 className="text-xl font-semibold">Audio studio</h2>
+      <p className="mt-2"><Link href="/studio/experience" className="underline">Open a portable experience file</Link></p>
       <AudioResources key={`resources:${user.id}`} owner={user.id}/>
       <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
       <div className="mt-4 flex gap-4" role="group" aria-label="Studio workspace">

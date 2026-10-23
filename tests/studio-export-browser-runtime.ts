@@ -12,7 +12,7 @@ import type { TestProject } from "vitest/node";
 import setup from "./cymatics-browser-runtime";
 
 /** Reuse actual authenticated HTTP ownership with explicitly isolated export/billing storage. */
-export default async function setupStudioExportBrowser(project: TestProject) {
+export default async function setupStudioExportBrowser(project: TestProject, port = 8817) {
   const root = mkdtempSync(join(resolve(tmpdir()), "studio-export-browser-"));
   project.provide("studioExportRuntimeRoot", root);
   project.provide("studioExportLauncherPid", process.pid);
@@ -28,10 +28,19 @@ export default async function setupStudioExportBrowser(project: TestProject) {
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
-    return await setup(project);
+    return await setup(project, port);
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
+  }
+}
+
+declare module "vitest" {
+  interface ProvidedContext {
+    /** Exact private allocation created by this native export fixture. */
+    studioExportRuntimeRoot: string;
+    /** Actual supervising launcher used to verify process custody. */
+    studioExportLauncherPid: number;
   }
 }

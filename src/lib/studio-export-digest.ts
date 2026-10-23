@@ -14,7 +14,7 @@ import type { StudioAudioExportManifest, StudioExportSettings } from "./studio-e
  * @param fields Exact own field names and encoded JSON values.
  * @returns Compact sorted object JSON without altering encoded values.
  */
-function canonicalObject(fields: Readonly<Record<string, string>>): string {
+export function studioCanonicalObject(fields: Readonly<Record<string, string>>): string {
   const order = (name: string) => Array.from(new TextEncoder().encode(name),
     byte => String.fromCharCode(byte)).join("");
   const keys = Object.keys(fields).sort((left, right) => order(left) < order(right) ? -1 : 1);
@@ -27,7 +27,7 @@ function canonicalObject(fields: Readonly<Record<string, string>>): string {
  * @returns Compact canonical object JSON with scalar escaping preserved.
  */
 function canonicalScalars(fields: Readonly<Record<string, string | number>>): string {
-  return canonicalObject(Object.fromEntries(Object.entries(fields).map(
+  return studioCanonicalObject(Object.fromEntries(Object.entries(fields).map(
     ([key, value]) => [key, JSON.stringify(value)],
   )));
 }
@@ -39,8 +39,8 @@ function canonicalScalars(fields: Readonly<Record<string, string | number>>): st
  */
 export function studioExportSettingsJson(settings: StudioExportSettings): string {
   if (settings.format !== "audiovisual") return canonicalScalars({ ...settings });
-  return canonicalObject({ format: JSON.stringify(settings.format), bit_depth: JSON.stringify(settings.bit_depth), cycles: JSON.stringify(settings.cycles),
-    video: canonicalObject({ width: JSON.stringify(settings.video.width), height: JSON.stringify(settings.video.height),
+  return studioCanonicalObject({ format: JSON.stringify(settings.format), bit_depth: JSON.stringify(settings.bit_depth), cycles: JSON.stringify(settings.cycles),
+    video: studioCanonicalObject({ width: JSON.stringify(settings.video.width), height: JSON.stringify(settings.video.height),
       frame_rate: canonicalScalars({ ...settings.video.frame_rate }), scenes: `[${settings.video.scenes.map(cue => canonicalScalars({ ...cue })).join(",")}]` }) });
 }
 
@@ -51,13 +51,13 @@ export function studioExportSettingsJson(settings: StudioExportSettings): string
  * @returns Lowercase SHA-256 matching the backend's manifest identity.
  */
 export async function studioExportManifestDigest(manifest: StudioAudioExportManifest): Promise<string> {
-  const renderer = canonicalObject({
+  const renderer = studioCanonicalObject({
     renderer: JSON.stringify(manifest.renderer.renderer),
     source_sha256: JSON.stringify(manifest.renderer.source_sha256),
     dependency_sha256: JSON.stringify(manifest.renderer.dependency_sha256),
     toolchain: canonicalScalars(manifest.renderer.toolchain),
   });
-  const wire = canonicalObject({
+  const wire = studioCanonicalObject({
     schema_version: JSON.stringify(manifest.schema_version),
     project_id: JSON.stringify(manifest.project_id), revision: JSON.stringify(manifest.revision),
     portable: canonicalScalars({ ...manifest.portable }), settings: studioExportSettingsJson(manifest.settings),

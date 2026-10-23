@@ -13,6 +13,7 @@ import { studioExportSettingsJson } from "@/lib/studio-export-digest";
 import { validateStudioVideoAudio, type StudioAudiovisualCapabilities } from "@/lib/studio-export-video-contract";
 import { parseStudioDocument, type StudioDocument, type StudioProjectRevision } from "@/lib/studio-projects";
 import { StudioExportHistory } from "./StudioExportHistory";
+import { ExperienceBundleExport } from "./ExperienceBundleExport";
 import { StudioExportVideoControls } from "./StudioExportVideoControls";
 import { StudioExportVideoPreview } from "./StudioExportVideoPreview";
 
@@ -180,6 +181,7 @@ function OwnedStudioExportPanel({ revision, disabled, owner }: StudioExportPanel
     </div>}
     {busy && <p role="status">Working on your export request…</p>}
     {error && <><p role="alert" className="mt-3">{error}</p>{active && <button type="button" disabled={busy} className="mt-2 underline" onClick={() => { setError(null); setRefresh(value => value + 1); }}>Retry export status</button>}</>}
+    {owner && job?.state === "succeeded" && job.receipt && <ExperienceBundleExport key={job.operation_id} owner={owner} job={{ ...job, state: "succeeded", receipt: job.receipt }}/>}
     <StudioExportHistory api={api} changed={`${job?.operation_id ?? ""}:${job?.state ?? ""}`} onOpen={setJob}/>
   </section>;
 }

@@ -99,8 +99,9 @@ export function parseStudioProjectContent(value: unknown): StudioProjectContent 
   const content = object(value);
   const settings = object(content.settings);
   const parameters = object(settings.parameters);
+  const title = typeof content.title === "string" ? content.title.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu, "") : "";
   if (content.schema_version !== "fluctara.studio-project.v1" ||
-      !portableText(content.title, 160) || !content.title.trim() || /[\u0000-\u001F]/u.test(content.title) ||
+      !portableText(content.title, 160) || !title || /[\u0000-\u001F]/u.test(title) ||
       settings.generator_schema !== "audio-generators.v1" ||
       typeof settings.generator !== "string" || !GENERATORS.some((g) => g.endpoint === settings.generator) ||
       !Array.isArray(content.source_refs) || content.source_refs.length > 32 ||
@@ -122,7 +123,7 @@ export function parseStudioProjectContent(value: unknown): StudioProjectContent 
     }
     Object.defineProperty(scalars, key, { value, enumerable: true, configurable: true, writable: true });
   }
-  return { schema_version: "fluctara.studio-project.v1", title: content.title,
+  return { schema_version: "fluctara.studio-project.v1", title,
     settings: { generator_schema: "audio-generators.v1", generator: settings.generator, parameters: scalars },
     source_refs: content.source_refs.map(parseWorkspaceReference) };
 }
