@@ -421,7 +421,7 @@ it("shows the effective grant while retaining the lower paid cancellation", asyn
   apiMock.billingSubscription.mockResolvedValue(ACTIVE);
   render(<MembershipPage />);
   expect(await screen.findByText("pro", { selector: "p.uppercase" })).toBeInTheDocument();
-  expect(screen.getByText(/Paid subscription: PREMIUM/)).toBeInTheDocument();
+  expect(await screen.findByText(/Paid subscription: PREMIUM/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Cancel subscription" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Upgrade to pro" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Upgrade to premium" })).not.toBeInTheDocument();
