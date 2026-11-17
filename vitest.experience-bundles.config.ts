@@ -41,7 +41,7 @@ export default defineConfig({
       },
     ],
     coverage: {
-      provider: "v8", include: ["src/lib/experience-bundle-*.ts", "src/components/studio/ExperienceBundle*.tsx", "src/app/studio/experience/page.tsx"],
+      provider: "istanbul", include: ["src/lib/experience-bundle-*.ts", "src/components/studio/ExperienceBundle*.tsx", "src/app/studio/experience/page.tsx"],
       reporter: ["text", "json", "json-summary"], reportsDirectory: "output/coverage/experience-bundles",
       thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },
     },
