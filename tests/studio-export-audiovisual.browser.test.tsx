@@ -12,7 +12,7 @@ import { StudioExportPanel } from "../src/components/studio/StudioExportPanel";
 import { readStudioAudiovisualPreview } from "../src/lib/studio-export-archive";
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import { studioProjects } from "../src/lib/studio-projects";
-import { ownedStudioExportJobs } from "./studio-export-browser-fixtures";
+import { openHistoryExport, ownedStudioExportJobs } from "./studio-export-browser-fixtures";
 
 afterEach(cleanup);
 
@@ -61,6 +61,6 @@ it("exports actual saved audio and server fields, then verifies the original pos
   await expect.element(page.getByRole("link", { name: "Open motionless poster" })).toBeVisible();
   view.unmount();
   render(<StudioExportPanel owner={owner} revision={saved} disabled={false}/>);
-  await page.getByRole("region", { name: "Export history" }).getByRole("button", { name: /Original audiovisual browser revision/ }).click();
+  await openHistoryExport(/Original audiovisual browser revision/);
   await expect.element(page.getByRole("button", { name: "Load verified video preview", exact: true })).toBeVisible();
 });
