@@ -42,3 +42,9 @@ audit:
     # own reviewed globs; absent from the production dependency tree.
     # Review by 2026-11-24; remove immediately when a typedoc release accepts minimatch 11.
     - GHSA-g3hv-75wg-m249
+    # picomatch <=4.0.7, GHSA-fc5q-39xc-vjpf: no published fix as of 2026-11-17
+    # (registry latest 4.0.7; advisory has no patched version, updated 2026-11-17).
+    # ESLint glob tooling only (eslint-config-next and typescript-eslint paths);
+    # absent from the production dependency tree.
+    # Review by 2026-11-24; remove immediately when a fixed picomatch is installable.
+    - GHSA-fc5q-39xc-vjpf

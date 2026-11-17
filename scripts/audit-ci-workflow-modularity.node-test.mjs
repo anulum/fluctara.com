@@ -81,7 +81,7 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
 test("the unpatched advisory exceptions are specific, dated and removed with a fixed lock", () => {
   const source = readFileSync(join(projectRoot, "pnpm-workspace.yaml"), "utf8");
   const policy = parse(source);
-  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm", "GHSA-g3hv-75wg-m249"] });
+  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm", "GHSA-g3hv-75wg-m249", "GHSA-fc5q-39xc-vjpf"] });
   assert.equal(Object.hasOwn(policy, "auditConfig"), false);
   assert.match(source, /braces <=3\.0\.3, GHSA-vfj7-8cjw-p6xm: no published fix/);
   assert.match(source, /Review by 2026-11-24; remove immediately when a fixed release is installable/);
@@ -89,6 +89,8 @@ test("the unpatched advisory exceptions are specific, dated and removed with a f
   assert.match(source, /minimatch >=7\.0\.0 <11\.0\.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11/);
   assert.match(source, /Review by 2026-11-24; remove immediately when a typedoc release accepts minimatch 11/);
   assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.3");
+  assert.match(source, /picomatch <=4\.0\.7, GHSA-fc5q-39xc-vjpf: no published fix/);
+  assert.match(source, /Review by 2026-11-24; remove immediately when a fixed picomatch is installable/);
   const lock = parse(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8"));
   assert.deepEqual(Object.keys(lock.packages).filter((key) => key.startsWith("braces@")), ["braces@3.0.3"]);
 });
