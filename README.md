@@ -15,7 +15,7 @@ This Next.js app is the current Fluctara product frontend source of truth.
 - Build new product UI work here.
 - The archived Svelte frontend is retired; do not use, develop or port it into this app.
 - The canonical upstream is `github.com/anulum/fluctara.com`; publication and deployment remain separately authorised release actions.
-- The configured preview target is `https://fluctara.46.62.242.10.nip.io`.
+- Production is `https://app.fluctara.com`; no separate preview host is configured.
 
 ## Getting Started
 
@@ -314,11 +314,14 @@ syntax optimisation are disabled. `pnpm web:gate:self-test` includes exact PCM
 and message parity checks between original and packaged processors. The web
 budget includes these worklets; packaging does not exclude them from the gate.
 
-`app.fluctara.com` is a static export served from Hetzner. **Always deploy with
-the script** — it builds with the production API base and refuses to ship a
+`app.fluctara.com` is a static export served by Caddy on the netcup host
+(`/srv/fluctara-app/current`, a symlink to an immutable release in
+`/srv/fluctara-app/releases/<UTC>`; each release carries its `DEPLOYED_SHA`).
+**Always deploy with the script** — it builds with the production API base and refuses to ship a
 build that is missing any route the backend links to from email (verify-email,
-reset-password, unsubscribe, mail/preferences), then backs up, rsyncs, and
-verifies the live routes. This is what prevents the frontend from drifting
+reset-password, unsubscribe, mail/preferences), then transfers an immutable
+release, checks it byte for byte, activates it atomically, verifies the live
+routes and restores the previous release if a check fails. This is what prevents the frontend from drifting
 behind the backend (which on 2026-06-29 broke real email verification):
 
 ```bash
@@ -331,7 +334,8 @@ before it builds or contacts the server; it does not verify CI itself. Backend
 and frontend SHAs are separate release inputs.
 
 Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
-`FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_SSH_KEY`.
+`FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_FRONTEND_RELEASE_ROOT`,
+`FLUCTARA_SSH_KEY`.
 
 After adding or renaming any page the backend emails link to, update
 `REQUIRED_ROUTES` in `deploy.sh` and redeploy.

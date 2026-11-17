@@ -28,16 +28,18 @@ fi
 # Empty means the app calls the API on its own origin, which is how production serves it.
 API_BASE="${NEXT_PUBLIC_API_BASE-}"
 APP_URL="${FLUCTARA_APP_URL:-https://app.fluctara.com}"
-HOST="${FLUCTARA_FRONTEND_HOST:-root@46.62.242.10}"
-SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/id_ed25519_hetzner}"
-TARGET="${FLUCTARA_FRONTEND_DIR:-/opt/fluctara-next}"
+# Production host since 2026-11-16: netcup VPS behind Caddy, which serves the
+# symlink TARGET; immutable releases are kept in RELEASE_ROOT beside it.
+HOST="${FLUCTARA_FRONTEND_HOST:-root@62.83.128.131}"
+SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/anulum_netcup_vps1000_ed25519}"
+TARGET="${FLUCTARA_FRONTEND_DIR:-/srv/fluctara-app/current}"
+RELEASE_ROOT="${FLUCTARA_FRONTEND_RELEASE_ROOT:-/srv/fluctara-app/releases}"
 ASSET_RETENTION_DAYS="${FLUCTARA_FRONTEND_ASSET_RETENTION_DAYS:-30}"
 RELEASE_RETENTION_COUNT="${FLUCTARA_FRONTEND_RELEASE_RETENTION_COUNT:-5}"
 REQUIRED_ROUTES=(verify-email reset-password unsubscribe mail/preferences login membership session)
 
 SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-RELEASE_ROOT="${TARGET}-releases"
 RELEASE="${RELEASE_ROOT}/${STAMP}"
 HELPER="scripts/activate-static-release.sh"
 MANIFEST="$(mktemp)"
@@ -55,7 +57,8 @@ remote_command() {
 }
 
 remote_helper() {
-    local command="bash -s --"
+    local command
+    printf -v command 'RELEASE_ROOT=%q bash -s --' "${RELEASE_ROOT}"
     local argument quoted
     for argument in "$@"; do
         printf -v quoted '%q' "${argument}"
@@ -111,6 +114,7 @@ diff -u "${MANIFEST}" <(
     echo "ABORT: transferred release differs from the local candidate." >&2
     exit 1
 }
+remote_command "printf '%s\\n' ${release_sha} >" "${RELEASE}/DEPLOYED_SHA"
 
 echo "==> Atomically activate candidate and retain recent hashed assets"
 activation="$(remote_helper activate "${TARGET}" "${RELEASE}" "${ASSET_RETENTION_DAYS}")"

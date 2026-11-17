@@ -18,6 +18,16 @@ validate_target() {
     [[ "${target}" = /* && "${target}" != "/" ]] || die "target must be a specific absolute path"
 }
 
+# Releases live beside the target by default (TARGET-releases); RELEASE_ROOT names
+# another absolute directory, as on hosts that keep releases/ next to current.
+release_root_for() {
+    local target="$1"
+    local root="${RELEASE_ROOT:-${target}-releases}"
+    [[ "${root}" = /* && "${root}" != "/" && "${root}" != "${target}" ]] || \
+        die "release root must be a specific absolute path other than the target"
+    printf '%s\n' "${root%/}"
+}
+
 validate_release() {
     local release_root="$1"
     local release="$2"
@@ -30,12 +40,13 @@ activate() {
     local target="$1"
     local release="$2"
     local retention_days="${3:-30}"
-    local release_root="${target}-releases"
+    local release_root
     local previous=""
     local migrated=0
     local temporary_link="${target}.next.$$"
 
     validate_target "${target}"
+    release_root="$(release_root_for "${target}")"
     validate_release "${release_root}" "${release}"
     [[ "${retention_days}" =~ ^[0-9]+$ ]] || die "retention days must be a non-negative integer"
     [[ -d "${release}" && -f "${release}/index.html" && -d "${release}/_next/static" ]] || \
@@ -79,10 +90,11 @@ activate() {
 rollback() {
     local target="$1"
     local release="$2"
-    local release_root="${target}-releases"
+    local release_root
     local temporary_link="${target}.rollback.$$"
 
     validate_target "${target}"
+    release_root="$(release_root_for "${target}")"
     validate_release "${release_root}" "${release}"
     [[ -d "${release}" && -f "${release}/index.html" ]] || die "rollback release is incomplete"
     rm -f -- "${temporary_link}"
@@ -97,11 +109,12 @@ prune() {
     local target="$1"
     local keep="${2:-5}"
     local protected="${3:-}"
-    local release_root="${target}-releases"
+    local release_root
     local active=""
     local retained=0
 
     validate_target "${target}"
+    release_root="$(release_root_for "${target}")"
     [[ "${keep}" =~ ^[1-9][0-9]*$ ]] || die "release retention count must be positive"
     [[ -d "${release_root}" ]] || return 0
     if [[ -L "${target}" ]]; then active="$(readlink -f "${target}")"; fi

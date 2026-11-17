@@ -7,7 +7,7 @@
 // Fluctara — Hermetic deployment source-identity gate tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,4 +76,47 @@ test('matching clean SHA reaches local build boundary', (t) => {
   const result = run(sha);
   assert.equal(result.status, 42);
   assert.match(result.stderr, /BUILD_REACHED/);
+});
+
+/** Build a passing candidate, then record the first remote call and stop there. */
+function remoteBoundary(t, env = {}) {
+  const { dir, sha } = fixture(t);
+  const root = dirname(dir), bin = join(root, 'bin'), home = join(root, 'home'), calls = join(root, 'ssh-calls');
+  mkdirSync(home);
+  writeFileSync(join(bin, 'pnpm'), [
+    '#!/bin/sh',
+    'if [ "$2" = build ]; then',
+    '  for route in verify-email reset-password unsubscribe mail/preferences login membership session; do',
+    '    mkdir -p "out/$(dirname "$route")" && echo page > "out/$route.html"',
+    '  done',
+    '  mkdir -p out/_next/static && echo "/api/v1/auth/" > out/_next/static/app.js',
+    'fi',
+    'exit 0',
+  ].join('\n'), { mode: 0o755 });
+  writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(calls)}\nexit 7\n`, { mode: 0o755 });
+  const result = command(dir, 'bash', ['deploy.sh'], {
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, ...env,
+  });
+  return { result, call: readFileSync(calls, 'utf8').trim().split('\n'), home };
+}
+
+test('production defaults address the netcup host and its release root', (t) => {
+  const { result, call, home } = remoteBoundary(t);
+  assert.equal(result.status, 7);
+  assert.deepEqual(call.slice(0, 2), ['-i', join(home, '.ssh', 'anulum_netcup_vps1000_ed25519')]);
+  assert.equal(call[6], 'root@62.83.128.131');
+  assert.match(call[7], /^mkdir -p \/srv\/fluctara-app\/releases\/\d{8}T\d{6}Z$/);
+  assert.doesNotMatch(readFileSync(source, 'utf8'), /46\.62\.242\.10|hetzner|fluctara-next/i);
+});
+
+test('host, key and release root follow their overrides', (t) => {
+  const { result, call } = remoteBoundary(t, {
+    FLUCTARA_FRONTEND_HOST: 'deploy@staging.invalid',
+    FLUCTARA_SSH_KEY: '/keys/staging',
+    FLUCTARA_FRONTEND_RELEASE_ROOT: '/srv/staging/releases',
+  });
+  assert.equal(result.status, 7);
+  assert.deepEqual(call.slice(0, 2), ['-i', '/keys/staging']);
+  assert.equal(call[6], 'deploy@staging.invalid');
+  assert.match(call[7], /^mkdir -p \/srv\/staging\/releases\/\d{8}T\d{6}Z$/);
 });
