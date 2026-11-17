@@ -78,14 +78,17 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
   assert.deepEqual(auditWorkflows(), []);
 });
 
-test("the sole unpatched advisory exception is specific, dated and removed with a fixed lock", () => {
+test("the unpatched advisory exceptions are specific, dated and removed with a fixed lock", () => {
   const source = readFileSync(join(projectRoot, "pnpm-workspace.yaml"), "utf8");
   const policy = parse(source);
-  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm"] });
+  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm", "GHSA-g3hv-75wg-m249"] });
   assert.equal(Object.hasOwn(policy, "auditConfig"), false);
   assert.match(source, /braces <=3\.0\.3, GHSA-vfj7-8cjw-p6xm: no published fix/);
-  assert.match(source, /Review by 2026-10-27; remove immediately when a fixed release is installable/);
-  assert.ok(Date.now() < Date.UTC(2026, 9, 28), "braces advisory disposition needs a fresh upstream review");
+  assert.match(source, /Review by 2026-11-24; remove immediately when a fixed release is installable/);
+  assert.ok(Date.now() < Date.UTC(2026, 10, 25), "braces advisory disposition needs a fresh upstream review");
+  assert.match(source, /minimatch >=7\.0\.0 <11\.0\.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11/);
+  assert.match(source, /Review by 2026-11-24; remove immediately when a typedoc release accepts minimatch 11/);
+  assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.3");
   const lock = parse(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8"));
   assert.deepEqual(Object.keys(lock.packages).filter((key) => key.startsWith("braces@")), ["braces@3.0.3"]);
 });
@@ -170,8 +173,8 @@ test("reusable workflows expose only their call surface and own their jobs", () 
   expectViolation((root) => edit(root, STATIC, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n"), /must keep read-only contents permission/);
   expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  lint:\n    name: lint\n"), /job order or ownership differs/);
   expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  unit-coverage:\n    name: unit-coverage\n"), /owned by more than one workflow/);
-  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-latest\n", "    needs: unit-coverage\n    runs-on: ubuntu-latest\n"), /depends across categories on unit-coverage/);
-  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-latest\n", "    needs: [unit-coverage]\n    runs-on: ubuntu-latest\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-24.04\n", "    needs: unit-coverage\n    runs-on: ubuntu-24.04\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-24.04\n", "    needs: [unit-coverage]\n    runs-on: ubuntu-24.04\n"), /depends across categories on unit-coverage/);
   expectViolation((root) => {
     const text = readFileSync(join(root, STATIC), "utf8");
     writeFileSync(join(root, STATIC), text.slice(0, text.indexOf("jobs:")));

@@ -12,6 +12,7 @@ import type { Content, Finding, GraphSource } from "@/lib/evidence-findings/cont
 import { findingLabel } from "@/lib/evidence-findings/messages";
 import type { FindingMessages } from "@/lib/evidence-findings/messages";
 import { parseContent } from "@/lib/evidence-findings/parse";
+import { correctedOccurrence } from "@/lib/evidence-findings/occurrence";
 
 /** Complete caller content plus the chosen identity or correction reason. */
 export interface Submission {
@@ -72,7 +73,7 @@ export function Editor({ initial, graphs, sourceReady, messages: m, language, bu
         const object = selected?.objects.find((item) => item.object_id === objectId);
         if (!initial && (!selected || !object || object.digest === null || object.state === "missing")) throw new Error("Select an available owned source");
         const time = text("occurred_at");
-        const occurred_at = initial && time === occurrence ? initial.occurred_at : new Date(time + "Z").toISOString();
+        const occurred_at = correctedOccurrence(time, initial ? initial.occurred_at : null);
         const content = parseContent({
           ...Object.fromEntries(referenceKeys.map((key) => {
             const id = nullable(key + ".object_id"), version = nullable(key + ".version");

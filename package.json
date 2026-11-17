@@ -39,7 +39,7 @@
     "test:e2e:arsis-real": "playwright test --config playwright.arsis-real.config.ts",
     "test:cov:progress": "vitest run src/lib/progress/client.test.ts src/components/progress/Workspace.test.tsx src/app/progress/page.test.tsx src/lib/features.test.ts src/lib/i18n.test.ts --maxWorkers=1 --coverage --coverage.include='src/{lib/progress/*.ts,components/progress/*.tsx,app/progress/page.tsx,lib/features.ts,lib/i18n.ts}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:e2e:progress-real": "playwright test --config playwright.progress-real.config.ts",
-    "test:cov:findings": "vitest run src/lib/evidence-findings/client.test.ts src/components/evidence-findings/Workspace.test.tsx src/app/evidence/findings/page.test.tsx src/lib/features.test.ts src/lib/i18n.test.ts --maxWorkers=1 --coverage --coverage.include='src/{lib/evidence-findings/*.ts,components/evidence-findings/*.tsx,app/evidence/findings/page.tsx,lib/features.ts,lib/i18n.ts}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
+    "test:cov:findings": "vitest run src/lib/evidence-findings/client.test.ts src/lib/evidence-findings/occurrence.test.ts src/components/evidence-findings/Workspace.test.tsx src/app/evidence/findings/page.test.tsx src/lib/features.test.ts src/lib/i18n.test.ts --maxWorkers=1 --coverage --coverage.include='src/{lib/evidence-findings/*.ts,components/evidence-findings/*.tsx,app/evidence/findings/page.tsx,lib/features.ts,lib/i18n.ts}' --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
     "test:e2e:findings-real": "playwright test --config playwright.evidence-findings-real.config.ts",
     "test:cov:ssgf": "vitest run --config vitest.ssgf.config.ts --coverage",
     "test:e2e:ssgf-real": "playwright test --config playwright.ssgf-real.config.ts",
@@ -67,7 +67,7 @@
   },
   "dependencies": {
     "geist": "1.7.2",
-    "next": "16.4.1",
+    "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -82,16 +82,16 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-istanbul": "5.0.5",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/coverage-v8": "5.0.5",
     "esbuild": "0.28.2",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "16.4.5",
     "jsdom": "^30.1.0",
     "playwright": "1.63.0",
     "tailwindcss": "^4.3.3",
     "typedoc": "0.28.20",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.5",
+    "vitest": "5.0.5",
     "yaml": "2.9.1"
   }
 }

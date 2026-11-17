@@ -18,16 +18,27 @@ overrides:
   browserslist: 4.28.7
   esbuild: 0.28.2
   js-yaml@4.2.0: 4.3.2
-  markdown-it@14.3.2: 14.3.3
   postcss: 8.5.23
   'sharp@<0.35.5': 0.35.5
   'source-map-js@<1.2.2': 1.2.2
   undici@7.28.0: 7.29.0
-  vite@7.3.5: 7.3.7
+  'undici@>=8.0.0 <8.12.3': 8.12.3
+  'vite@>=7.0.0 <7.3.7': 7.3.7
+  'zod@<4.6.7': 4.6.7
+  'markdown-it@<14.3.3': 14.3.3
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.3
 audit:
   level: low
   ignore:
-    # braces <=3.0.3, GHSA-vfj7-8cjw-p6xm: no published fix as of 2026-10-20.
+    # braces <=3.0.3, GHSA-vfj7-8cjw-p6xm: no published fix as of 2026-11-17
+    # (registry latest 3.0.3; advisory has no patched version, updated 2026-10-23).
     # Development glob tooling only; absent from the production dependency tree.
-    # Review by 2026-10-27; remove immediately when a fixed release is installable.
+    # Review by 2026-11-24; remove immediately when a fixed release is installable.
     - GHSA-vfj7-8cjw-p6xm
+    # minimatch >=7.0.0 <11.0.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11,
+    # which typedoc cannot use (0.28.20, the latest, needs ^10.2.5; with 11 it fails
+    # "mini.matchOne is not a function"). Only the typedoc path stays at 10.x; the
+    # @typescript-eslint path is overridden to 11.0.3. Documentation tooling over our
+    # own reviewed globs; absent from the production dependency tree.
+    # Review by 2026-11-24; remove immediately when a typedoc release accepts minimatch 11.
+    - GHSA-g3hv-75wg-m249
