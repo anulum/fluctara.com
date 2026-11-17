@@ -60,9 +60,22 @@ it("keeps keyboard focus in the scene editor when removing a cue", async () => {
   expect(document.activeElement).toBe(page.getByRole("group", { name: "Visual cue 1", exact: true }).getByRole("combobox", { name: "Export field" }).element());
 });
 
+/** Page the shared account's history until this file's own export is listed; pages follow operation identifiers. */
+async function openOwnExport() {
+  const history = page.getByRole("region", { name: "Export history" });
+  const own = history.getByRole("button", { name: /Accessible AV original/ });
+  await expect.poll(() => {
+    if (own.query()) return true;
+    const more = history.getByRole("button", { name: "Load more exports" }).query();
+    if (more instanceof HTMLButtonElement && !more.disabled) more.click();
+    return false;
+  }, { timeout: 15000 }).toBe(true);
+  await own.click();
+}
+
 it("retains usable targets and original video at 320 pixels with normal and doubled text", async () => {
   await open();
-  await page.getByRole("region", { name: "Export history" }).getByRole("button", { name: /Accessible AV original/ }).click();
+  await openOwnExport();
   await page.getByRole("button", { name: "Load verified video preview", exact: true }).click();
   await expect.poll(() => document.querySelector("video")?.src.startsWith("blob:"), { timeout: 5000 }).toBe(true);
   const video = document.querySelector("video")!;

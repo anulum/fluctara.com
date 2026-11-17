@@ -12,6 +12,7 @@ import { StudioExportVideoPreview } from "../src/components/studio/StudioExportV
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import type { StudioAudioExportJob } from "../src/lib/studio-export-contract";
 import { studioProjects } from "../src/lib/studio-projects";
+import { allStudioExportJobs } from "./studio-export-history";
 
 let owner = "", job!: StudioAudioExportJob, api!: StudioAudioExports;
 const signal = () => new AbortController().signal;
@@ -62,7 +63,8 @@ it("loads and reloads original verified media without autoplay, then releases ev
   act(() => { current.dispatchEvent(new Event("error")); });
   await expect.element(page.getByRole("alert")).toHaveTextContent("This browser could not play the verified preview.");
   await expect.element(page.getByRole("link", { name: "Open motionless poster" })).toBeVisible();
-  expect((await api.list(signal())).jobs).toHaveLength(1);
+  const own = (await allStudioExportJobs(api, signal())).filter(row => row.manifest.project_id === job.manifest.project_id);
+  expect(own).toHaveLength(1);
   view.unmount();
   for (const url of currentUrls) expect(revoked).toHaveBeenCalledWith(url);
 });

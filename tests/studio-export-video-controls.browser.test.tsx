@@ -13,6 +13,7 @@ import { StudioExportVideoControls } from "../src/components/studio/StudioExport
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import { parseStudioAudiovisualCapabilities, parseStudioVideoSettings, type StudioAudiovisualCapabilities } from "../src/lib/studio-export-video-contract";
 import { studioProjects, type StudioDocument, type StudioProjectRevision } from "../src/lib/studio-projects";
+import { allStudioExportJobs } from "./studio-export-history";
 
 let owner = "", saved!: StudioProjectRevision<StudioDocument>, capabilities!: StudioAudiovisualCapabilities;
 const signal = () => new AbortController().signal;
@@ -121,13 +122,14 @@ it("keeps a withdrawn server field invalid until an available field is deliberat
 });
 
 it("refuses AAC resampling when the editor opens another actual saved audio clock", async () => {
+  const before = (await allStudioExportJobs(new StudioAudioExports(owner), signal())).map(job => job.operation_id);
   const unsupported = await studioProjects.save({ schema_version: "fluctara.studio-project.v1", title: "Original 192 kHz audio master",
     settings: { generator_schema: "audio-generators.v1", generator: "binaural", parameters: { duration_s: 3, sample_rate: 192000 } },
     source_refs: [] }, crypto.randomUUID(), null, signal());
   const view = await prepare();
   view.rerender(<StudioExportPanel owner={owner} revision={unsupported} disabled={false}/>);
   await expect.element(page.getByRole("button", { name: "Create audiovisual export", exact: true })).toBeDisabled();
-  expect((await new StudioAudioExports(owner).list(signal())).jobs).toEqual([]);
+  expect((await allStudioExportJobs(new StudioAudioExports(owner), signal())).map(job => job.operation_id)).toEqual(before);
   await page.getByRole("combobox", { name: "Format", exact: true }).selectOptions("wav");
   await expect.element(page.getByRole("button", { name: "Create audio export", exact: true })).toBeEnabled();
 });
@@ -154,6 +156,7 @@ it("keeps the full sixty-four-cue editing bound on the original saved audio cloc
 });
 
 it("retains original keys for uncertain identical video input and changes keys when its seed changes", async () => {
+  const before = (await allStudioExportJobs(new StudioAudioExports(owner), signal())).map(job => job.operation_id);
   await prepare();
   const actual = window.fetch.bind(window), keys: string[] = [], settings: unknown[] = [];
   vi.spyOn(window, "fetch").mockImplementation(async (input, init) => {
@@ -175,7 +178,7 @@ it("retains original keys for uncertain identical video input and changes keys w
   }
   expect(keys).toHaveLength(3); expect(keys[1]).toBe(keys[0]); expect(keys[2]).not.toBe(keys[0]);
   expect(settings[1]).toEqual(settings[0]); expect(settings[2]).not.toEqual(settings[0]);
-  expect((await new StudioAudioExports(owner).list(signal())).jobs).toEqual([]);
+  expect((await allStudioExportJobs(new StudioAudioExports(owner), signal())).map(job => job.operation_id)).toEqual(before);
 });
 
 it("shows an authored unavailable state and keeps standalone audio usable", async () => {
