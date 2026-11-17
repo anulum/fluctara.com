@@ -26,8 +26,15 @@ function verifyGenerator(content: Extract<StudioDocument, { schema_version: "flu
   }
   if (Math.max(1, Math.floor(Number(values.sample_rate) * Number(values.duration_s))) * 2 * (Number(values.bit_depth) / 8) > 0xffffffff - 36) throw new Error("Experience generator exceeds its original WAV bound.");
 }
+/** Portable project read from an experience file, with its hashed text and the document parsed from it. */
+export interface ParsedExperienceProject {
+  /** Portable record exactly as stored in the file; its content text is the hashed form. */
+  portable: PortableStudioProject;
+  /** Studio document parsed from the portable record's content text. */
+  content: StudioDocument;
+}
 /** Parse exact portable fields and original closed project variants without rewriting hashed text. */
-export async function parseExperienceProject(value: unknown): Promise<{ portable: PortableStudioProject; content: StudioDocument }> {
+export async function parseExperienceProject(value: unknown): Promise<ParsedExperienceProject> {
   const portable = await parsePortableStudioProject(experienceRecord(value, ["schema_version", "content_json", "sha256"]));
   const raw: unknown = JSON.parse(portable.content_json), content = parseStudioDocument(raw);
   if (content.schema_version === "fluctara.studio-project.v1") {

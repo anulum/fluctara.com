@@ -31,8 +31,15 @@ export function retainedExperienceKeys(): ExperienceKeys {
   if (new TextEncoder().encode(raw).length > 16384) throw new Error("Retained experience issuer configuration is invalid.");
   return parseExperienceKeys(JSON.parse(raw));
 }
+/** Result of a successful portable-file verification. */
+export interface VerifiedExperience {
+  /** Signed envelope exactly as read from the file, after its signature and issuer pin were checked. */
+  envelope: SignedExperienceManifest;
+  /** Manifest parsed from the envelope's canonical content, whose hash the signature covers. */
+  manifest: ExperienceManifest;
+}
 /** Verify canonical exact content, hash, signature and separately pinned issuer using WebCrypto. */
-export async function verifyExperienceManifest(value: unknown, keys: ExperienceKeys, signal: AbortSignal): Promise<{ envelope: SignedExperienceManifest; manifest: ExperienceManifest }> {
+export async function verifyExperienceManifest(value: unknown, keys: ExperienceKeys, signal: AbortSignal): Promise<VerifiedExperience> {
   signal.throwIfAborted();
   const envelope = parseSignedExperienceManifest(value), pins = parseExperienceKeys(keys);
   if (!Object.hasOwn(pins, envelope.signature.key_id) || pins[envelope.signature.key_id] !== envelope.signature.public_key_b64) throw new Error("Experience issuer is not trusted. Connect to load this installation's public issuer keys.");

@@ -20,13 +20,15 @@ export interface ExperiencePurchaseAsset {
   /** Original media type. */
   readonly media_type: string;
 }
-/** Safe companion pointer requiring its original authority before import. */
-export type ExperienceReference = {
+/** Pointer to existing workspace material; the owner's resolver checks it before import. */
+export interface WorkspaceExperienceReference {
   /** Existing workspace source/project/render namespace. */
   readonly kind: "workspace";
   /** Exact owner/lifecycle/digest checked by the existing resolver. */
   readonly reference: WorkspaceReference;
-} | {
+}
+/** Safe companion pointer requiring its original authority before import. */
+export type ExperienceReference = WorkspaceExperienceReference | {
   /** Purchased assets remain references, never copied media. */
   readonly kind: "purchase";
   /** Original account-claimed purchase. */
@@ -39,7 +41,7 @@ export type ExperienceReference = {
   readonly expires_at: string;
 };
 /** Explicit export selectors; the server supplies all purchase authority. */
-export type ExperienceReferenceSelection = Extract<ExperienceReference, { kind: "workspace" }> | {
+export type ExperienceReferenceSelection = WorkspaceExperienceReference | {
   /** Existing purchase selection. */
   readonly kind: "purchase";
   /** Account-claimed original purchase. */

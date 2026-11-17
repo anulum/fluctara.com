@@ -49,6 +49,22 @@ export interface StudioAudiovisualExportSettings {
   readonly video: StudioVideoSettings;
 }
 
+/** One server palette figure offered for audiovisual export. */
+export interface StudioAudiovisualFigure {
+  /** Server palette identifier of the figure. */
+  readonly id: string;
+  /** Title of the figure from its owning visual vocabulary. */
+  readonly title: string;
+}
+
+/** Cue and field angle reconstructed for one output video frame. */
+export interface StudioVideoScenePlacement {
+  /** Scene cue in force at the frame's audio position. */
+  readonly cue: StudioVideoScene;
+  /** Decorative field angle in radians, in [0, 2π). */
+  readonly angleRad: number;
+}
+
 /** Operator admission and actual server-projected figure choices, without an execution grant. */
 export interface StudioAudiovisualCapabilities {
   /** Exact supported discovery contract. */
@@ -58,7 +74,7 @@ export interface StudioAudiovisualCapabilities {
   /** Caller-safe explanation of the observed capability state. */
   readonly reason: string;
   /** Actual server palette identifiers and their owning vocabulary titles. */
-  readonly figures: readonly { readonly id: string; readonly title: string }[];
+  readonly figures: readonly StudioAudiovisualFigure[];
   /** Minimum width preserving the checked field pattern in the MP4 derivative. */
   readonly minimum_width: 640;
   /** Minimum height preserving the checked field pattern in the MP4 derivative. */
@@ -191,7 +207,7 @@ export function studioVideoAudioFrame(video: StudioVideoSettings, videoFrame: nu
  * @returns The selected cue and field angle in [0, 2π) radians; no brightness rate.
  * @throws Error If the original plan or output-frame index is unsupported.
  */
-export function studioVideoScenePosition(video: StudioVideoSettings, videoFrame: number, frameCount: number, sampleRateHz: number): { readonly cue: StudioVideoScene; readonly angleRad: number } {
+export function studioVideoScenePosition(video: StudioVideoSettings, videoFrame: number, frameCount: number, sampleRateHz: number): StudioVideoScenePlacement {
   const frame = studioVideoAudioFrame(video, videoFrame, frameCount, sampleRateHz);
   const cue = [...video.scenes].reverse().find(cue => cue.start_audio_frame <= frame)!;
   const seedScale = BigInt(4294967296), period = BigInt(sampleRateHz * 16);
