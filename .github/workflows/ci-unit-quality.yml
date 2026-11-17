@@ -19,7 +19,10 @@ permissions:
 jobs:
   unit-coverage:
     name: unit-coverage
-    runs-on: ubuntu-latest
+    # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): on newer
+    # images FFmpeg 8 changes the 44.1 kHz Studio export PCM (the frozen-export player
+    # comparison fails) and drops BT.709 transfer tags; the renderer changes only with a re-release.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0

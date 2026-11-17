@@ -173,8 +173,8 @@ test("reusable workflows expose only their call surface and own their jobs", () 
   expectViolation((root) => edit(root, STATIC, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n"), /must keep read-only contents permission/);
   expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  lint:\n    name: lint\n"), /job order or ownership differs/);
   expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  unit-coverage:\n    name: unit-coverage\n"), /owned by more than one workflow/);
-  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-latest\n", "    needs: unit-coverage\n    runs-on: ubuntu-latest\n"), /depends across categories on unit-coverage/);
-  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-latest\n", "    needs: [unit-coverage]\n    runs-on: ubuntu-latest\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-24.04\n", "    needs: unit-coverage\n    runs-on: ubuntu-24.04\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-24.04\n", "    needs: [unit-coverage]\n    runs-on: ubuntu-24.04\n"), /depends across categories on unit-coverage/);
   expectViolation((root) => {
     const text = readFileSync(join(root, STATIC), "utf8");
     writeFileSync(join(root, STATIC), text.slice(0, text.indexOf("jobs:")));
