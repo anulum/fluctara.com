@@ -169,7 +169,7 @@ function OwnedStudioExportPanel({ revision, disabled, owner }: StudioExportPanel
         onChange={video => setSettings({ ...settings, video })} onValidityChange={setVideoDraftValid}/>}
     </fieldset>
     <p className="mt-2 text-sm text-muted">Stereo at the saved sample rate. MP3 requires a saved rate of 32000, 44100 or 48000 Hz and compresses the declared master. Unqualified source stems are unavailable.</p>
-    <button type="button" disabled={busy || active || disabled || !revision} onClick={prepareVideo} className="mt-3 mr-3 min-h-11 rounded border border-border px-3 py-2">Check audiovisual export availability</button>
+    <button type="button" disabled={busy || active || disabled || !revision} onClick={prepareVideo} className="mt-3 mr-3 min-h-11 max-w-full rounded border border-border px-3 py-2">Check audiovisual export availability</button>
     {audiovisual && (!videoSupported || !videoDraftValid) && <p role="alert" className="mt-2 text-sm">Review video cues, frame rate and the current saved audio rate before submitting this audiovisual draft.</p>}
     <button type="button" disabled={busy || active || disabled || !revision || (settings.format === "mp3" && !mp3Supported) || (audiovisual && (!videoDraftValid || !videoSupported || !videoCapabilities?.available)) || !Number.isInteger(settings.cycles) || settings.cycles < 1 || settings.cycles > (looping ? 32 : 1)} onClick={revision ? () => submit(revision) : undefined} className="mt-3 min-h-11 rounded border border-border px-3 py-2">{audiovisual ? "Create audiovisual export" : "Create audio export"}</button>
     {job && <div className="mt-4">
