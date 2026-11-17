@@ -59,7 +59,7 @@ it("refuses aborted and malformed responses without fetching or replacing a draf
   await expect(studioProjects.list(controller.signal)).rejects.toThrow();
   expect(authenticatedFetch).not.toHaveBeenCalled();
   for(const value of [null,[],{...row,revision:0},{...row,project_id:"foreign"},{...row,sha256:"bad"}]) expect(()=>parseStudioProjectRevision(value)).toThrow();
-  for(const value of [{...content,schema_version:"old"},{...content,title:""},{...content,source_refs:[{}]},
+  for(const value of [{...content,schema_version:"old"},{...content,title:""},{...content,title:42},{...content,source_refs:[{}]},
     {...content,settings:{...content.settings,parameters:{duration_s:Infinity}}},
     {...content,settings:{...content.settings,parameters:{duration_s:true}}}]) expect(()=>parseStudioProjectContent(value)).toThrow();
   await expect(parsePortableStudioProject({})).rejects.toThrow();
