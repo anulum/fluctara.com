@@ -78,21 +78,18 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
   assert.deepEqual(auditWorkflows(), []);
 });
 
-test("the unpatched advisory exceptions are specific, dated and removed with a fixed lock", () => {
+test("the unpatched advisory exceptions are specific, dated and removed when withdrawn or fixed", () => {
   const source = readFileSync(join(projectRoot, "pnpm-workspace.yaml"), "utf8");
   const policy = parse(source);
-  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-vfj7-8cjw-p6xm", "GHSA-g3hv-75wg-m249", "GHSA-fc5q-39xc-vjpf"] });
+  assert.deepEqual(policy.audit, { level: "low", ignore: ["GHSA-g3hv-75wg-m249", "GHSA-fc5q-39xc-vjpf"] });
   assert.equal(Object.hasOwn(policy, "auditConfig"), false);
-  assert.match(source, /braces <=3\.0\.3, GHSA-vfj7-8cjw-p6xm: no published fix/);
-  assert.match(source, /Review by 2026-11-24; remove immediately when a fixed release is installable/);
-  assert.ok(Date.now() < Date.UTC(2026, 10, 25), "braces advisory disposition needs a fresh upstream review");
+  assert.doesNotMatch(source, /GHSA-vfj7-8cjw-p6xm/, "the braces advisory was withdrawn on 2026-10-23; its exception must not return");
+  assert.ok(Date.now() < Date.UTC(2026, 10, 26), "the advisory dispositions need a fresh upstream review");
   assert.match(source, /minimatch >=7\.0\.0 <11\.0\.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11/);
-  assert.match(source, /Review by 2026-11-24; remove immediately when a typedoc release accepts minimatch 11/);
+  assert.match(source, /Review by 2026-11-25; remove immediately when a typedoc release accepts minimatch 11/);
   assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.3");
   assert.match(source, /picomatch <=4\.0\.7, GHSA-fc5q-39xc-vjpf: no published fix/);
-  assert.match(source, /Review by 2026-11-24; remove immediately when a fixed picomatch is installable/);
-  const lock = parse(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8"));
-  assert.deepEqual(Object.keys(lock.packages).filter((key) => key.startsWith("braces@")), ["braces@3.0.3"]);
+  assert.match(source, /Review by 2026-11-25; remove immediately when a fixed picomatch is installable/);
 });
 
 test("the repository and an unmodified copy satisfy the contract", (context) => {

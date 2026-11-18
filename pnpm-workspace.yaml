@@ -30,21 +30,17 @@ overrides:
 audit:
   level: low
   ignore:
-    # braces <=3.0.3, GHSA-vfj7-8cjw-p6xm: no published fix as of 2026-11-17
-    # (registry latest 3.0.3; advisory has no patched version, updated 2026-10-23).
-    # Development glob tooling only; absent from the production dependency tree.
-    # Review by 2026-11-24; remove immediately when a fixed release is installable.
-    - GHSA-vfj7-8cjw-p6xm
     # minimatch >=7.0.0 <11.0.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11,
     # which typedoc cannot use (0.28.20, the latest, needs ^10.2.5; with 11 it fails
     # "mini.matchOne is not a function"). Only the typedoc path stays at 10.x; the
     # @typescript-eslint path is overridden to 11.0.3. Documentation tooling over our
     # own reviewed globs; absent from the production dependency tree.
-    # Review by 2026-11-24; remove immediately when a typedoc release accepts minimatch 11.
+    # Re-reviewed 2026-11-18: typedoc latest still 0.28.20 with ^10.2.5.
+    # Review by 2026-11-25; remove immediately when a typedoc release accepts minimatch 11.
     - GHSA-g3hv-75wg-m249
-    # picomatch <=4.0.7, GHSA-fc5q-39xc-vjpf: no published fix as of 2026-11-17
+    # picomatch <=4.0.7, GHSA-fc5q-39xc-vjpf: no published fix as of 2026-11-18
     # (registry latest 4.0.7; advisory has no patched version, updated 2026-11-17).
     # ESLint glob tooling only (eslint-config-next and typescript-eslint paths);
     # absent from the production dependency tree.
-    # Review by 2026-11-24; remove immediately when a fixed picomatch is installable.
+    # Review by 2026-11-25; remove immediately when a fixed picomatch is installable.
     - GHSA-fc5q-39xc-vjpf
