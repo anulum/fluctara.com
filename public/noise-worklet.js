@@ -17,11 +17,14 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.color = config.color ?? "pink";
     this.amplitude = Math.min(1, Math.max(0, Number(config.amplitude) || 0));
     this.active = true;
-    this.startFrame = 0;
+    this.startFrame = Math.max(0, Math.trunc(Number(config.startFrame) || 0));
     this.reset();
     this.port.onmessage = (event) => {
       if (event.data?.type === "stop") this.active = false;
-      if (event.data?.type === "reset") this.reset();
+      if (event.data?.type === "reset") {
+        this.reset();
+        this.nextFrame = Math.max(this.startFrame, currentFrame);
+      }
       if (event.data?.type === "arm") {
         this.startFrame = Math.max(0, Math.trunc(Number(event.data.startFrame) || 0));
         this.reset();
@@ -29,7 +32,7 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     };
   }
 
-  /** Restore the initial random/filter state and invalidate the previously rendered clock quantum. */
+  /** Restore the initial random/filter state at the authored sample-clock anchor. */
   reset() {
     this.state = this.initialSeed;
     this.pinkB0 = 0;
@@ -38,8 +41,8 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.brownAcc = 0;
     this.previousWhite = 0;
     this.previousBlue = 0;
-    this.lastQuantumFrame = -1;
-    this.cachedOutput = [];
+    this.nextFrame = this.startFrame;
+    this.expectedFrame = 0;
   }
 
   /** Advance the unsigned xorshift state and return one white-noise sample in [-1, 1). */
@@ -87,34 +90,31 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     return shaped * this.amplitude;
   }
 
-  /** Render a clock quantum once, replay its cached channels on repeated pulls, and retire on stop. */
+  /** Advance the seeded generator and colour filter across missed sample frames. */
+  advance(frames) {
+    for (let index = 0; index < frames; index++) this.sample();
+    this.nextFrame += frames;
+  }
+
+  /** Render seeded noise aligned to the host clock across stale worklet frames, and retire on stop. */
   process(_inputs, outputs) {
     if (!this.active) return false;
-    const quantumFrame = currentFrame;
+    // When a main-thread graph lock skips the pre-render worklet scope update,
+    // currentFrame repeats the prior block while native nodes advance one block.
+    const quantumFrame = Math.max(currentFrame, this.expectedFrame);
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
-    // Repeated rendering of one clock quantum must not consume new random state.
-    if (this.lastQuantumFrame === quantumFrame) {
-      if (this.cachedOutput.length !== channels.length ||
-          this.cachedOutput.some((channel, index) => channel.length !== channels[index].length)) return false;
-      for (let channel = 0; channel < channels.length; channel++) channels[channel].set(this.cachedOutput[channel]);
-      return true;
-    }
+    if (quantumFrame > this.nextFrame) this.advance(quantumFrame - this.nextFrame);
     for (let frame = 0; frame < frames; frame++) {
       if (quantumFrame + frame < this.startFrame) {
         for (const channel of channels) channel[frame] = 0;
         continue;
       }
       const sample = this.sample();
+      this.nextFrame += 1;
       for (const channel of channels) channel[frame] = sample;
     }
-    this.lastQuantumFrame = quantumFrame;
-    if (this.cachedOutput.length !== channels.length ||
-        this.cachedOutput.some((channel, index) => channel.length !== channels[index].length)) {
-      this.cachedOutput = channels.map(channel => channel.slice());
-    } else {
-      for (let channel = 0; channel < channels.length; channel++) this.cachedOutput[channel].set(channels[channel]);
-    }
+    this.expectedFrame = quantumFrame + frames;
     return true;
   }
 }

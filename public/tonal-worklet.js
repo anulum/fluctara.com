@@ -40,8 +40,7 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     this.rightPhase = Number(this.initialPhase.rightRad) || 0;
     this.pulsePhase = Number(this.initialPhase.pulseRad) || 0;
     this.nextFrame = this.startFrame;
-    this.lastQuantumFrame = -1;
-    this.cachedOutput = [];
+    this.expectedFrame = 0;
   }
 
   /** Evaluate the existing duty-cycle envelope, with bounded cosine edge smoothing. */
@@ -71,20 +70,14 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     this.nextFrame += frames;
   }
 
-  /** Emit stereo PCM aligned to the actual clock, including late native graph construction. */
+  /** Emit stereo PCM aligned to the actual clock, including stale worklet-scope frames. */
   process(_inputs, outputs) {
     if (!this.active) return false;
-    const quantumFrame = currentFrame;
+    // When a main-thread graph lock skips the pre-render worklet scope update,
+    // currentFrame repeats the prior block while native nodes advance one block.
+    const quantumFrame = Math.max(currentFrame, this.expectedFrame);
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
-    // A graph update can request the same quantum twice. It owns one phase
-    // advance, so replay the original PCM instead of consuming another block.
-    if (this.lastQuantumFrame === quantumFrame) {
-      if (this.cachedOutput.length !== channels.length ||
-          this.cachedOutput.some((channel, index) => channel.length !== channels[index].length)) return false;
-      for (let channel = 0; channel < channels.length; channel++) channels[channel].set(this.cachedOutput[channel]);
-      return true;
-    }
     const amplitude = Math.min(1, Math.max(0, Number(this.config.amplitude) || 0));
     if (quantumFrame > this.nextFrame) this.advance(quantumFrame - this.nextFrame);
     for (let frame = 0; frame < frames; frame++) {
@@ -102,13 +95,7 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
       }
       this.advance();
     }
-    this.lastQuantumFrame = quantumFrame;
-    if (this.cachedOutput.length !== channels.length ||
-        this.cachedOutput.some((channel, index) => channel.length !== channels[index].length)) {
-      this.cachedOutput = channels.map(channel => channel.slice());
-    } else {
-      for (let channel = 0; channel < channels.length; channel++) this.cachedOutput[channel].set(channels[channel]);
-    }
+    this.expectedFrame = quantumFrame + frames;
     return true;
   }
 }

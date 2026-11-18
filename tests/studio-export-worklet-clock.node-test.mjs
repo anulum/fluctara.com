@@ -46,60 +46,53 @@ const noiseHashes = {
 };
 for (const [color, expected] of Object.entries(noiseHashes)) {
   test(`noise ${color}: first quantum matches the independently qualified native PCM`, () => {
-    const voice = processor("noise", { seed: 42, color, amplitude: 0.25 });
-    voice.send({ type: "arm", startFrame: 256 });
+    const voice = processor("noise", { seed: 42, color, amplitude: 0.25, startFrame: 256 });
     assert.ok(voice.render(128).output.every(channel => channel.every(value => value === 0)));
     const result = voice.render(256);
     assert.equal(result.running, true);
     assert.deepEqual(result.output[0], result.output[1]);
     assert.equal(createHash("sha256").update(new Uint8Array(result.output[0].buffer)).digest("hex"), expected);
-    assert.deepEqual(voice.render(256).output, result.output);
+    const second = voice.render(384).output;
+    // Late native graph attachment catches up missed frames to match continuous emission.
+    const late = processor("noise", { seed: 42, color, amplitude: 0.25, startFrame: 256 });
+    assert.deepEqual(late.render(384).output, second);
     voice.send({ type: "reset" });
     assert.deepEqual(voice.render(256).output, result.output);
+    voice.send({ type: "arm", startFrame: 512 });
+    assert.ok(voice.render(384).output.every(channel => channel.every(value => value === 0)));
+    assert.deepEqual(voice.render(512).output, result.output);
   });
 }
 
 for (const kind of ["tonal", "noise"]) {
-  test(`${kind}: a duplicate quantum returns original PCM and leaves the next block unchanged`, () => {
+  test(`${kind}: stale worklet-scope frames advance monotonically and match a continuous clock`, () => {
     const actual = processor(kind), pristine = processor(kind);
-    const original = actual.render(0).output;
-    assert.deepEqual(original, pristine.render(0).output);
-    assert.deepEqual(actual.render(0).output, original);
+    assert.deepEqual(actual.render(0).output, pristine.render(0).output);
     assert.deepEqual(actual.render(128).output, pristine.render(128).output);
-    assert.deepEqual(actual.render(128).output, pristine.render(128).output);
-    assert.deepEqual(actual.render(256).output, pristine.render(256).output);
-    actual.send({ type: "arm", startFrame: 384 });
-    pristine.send({ type: "arm", startFrame: 384 });
+    // Main-thread graph contention can repeat currentFrame on block N+1 and jump +256 on block N+2.
+    assert.deepEqual(actual.render(128).output, pristine.render(256).output);
     assert.deepEqual(actual.render(384).output, pristine.render(384).output);
-    assert.deepEqual(actual.render(384).output, pristine.render(384).output);
+    // Consecutive stale quanta remain contiguous without phase or generator drift.
+    assert.deepEqual(actual.render(384).output, pristine.render(512).output);
+    assert.deepEqual(actual.render(384).output, pristine.render(640).output);
+    assert.deepEqual(actual.render(768).output, pristine.render(768).output);
+    actual.send({ type: "arm", startFrame: 1024 });
+    pristine.send({ type: "arm", startFrame: 1024 });
+    assert.deepEqual(actual.render(1024).output, pristine.render(1024).output);
     actual.send({ type: "reset" });
     pristine.send({ type: "reset" });
-    assert.deepEqual(actual.render(384).output, pristine.render(384).output);
+    assert.deepEqual(actual.render(1024).output, pristine.render(1024).output);
     actual.send({ type: "stop" });
-    assert.equal(actual.render(512).running, false);
+    assert.equal(actual.render(1152).running, false);
   });
-  test(`${kind}: a contradictory same-frame output shape refuses without advancing state`, () => {
-    const actual = processor(kind), pristine = processor(kind);
-    actual.render(0); pristine.render(0);
-    assert.equal(actual.render(0, 64).running, false);
-    assert.equal(actual.render(0, 128, 1).running, false);
-    assert.deepEqual(actual.render(128).output, pristine.render(128).output);
-    // A later quantum may legitimately change shape; its first render is authoritative.
-    const changed = actual.render(256, 64, 3);
-    assert.equal(changed.running, true);
-    assert.deepEqual(actual.render(256, 64, 3).output, changed.output);
-  });
-  test(`${kind}: new quanta may change frame count and channel routing while duplicate requests replay exactly`, () => {
+  test(`${kind}: quanta may change frame count and channel routing while stale frames stay contiguous`, () => {
     const actual = processor(kind), pristine = processor(kind);
     actual.render(0); pristine.render(0);
     for (const [frame, count, channels] of [[128, 64, 2], [192, 128, 1], [320, 0, 0], [320, 32, 3]]) {
-      // Empty output has no PCM or phase consumption; the next nonempty request
-      // therefore uses a fresh clock anchor to avoid contradicting the empty quantum.
-      const anchor = count === 32 ? frame + 128 : frame;
-      const emitted = actual.render(anchor, count, channels);
+      const emitted = actual.render(frame, count, channels);
       assert.equal(emitted.running, true);
-      assert.deepEqual(emitted.output, pristine.render(anchor, count, channels).output);
-      assert.deepEqual(actual.render(anchor, count, channels).output, emitted.output);
+      assert.deepEqual(emitted.output, pristine.render(frame, count, channels).output);
     }
+    assert.deepEqual(actual.render(320, 64, 2).output, pristine.render(352, 64, 2).output);
   });
 }

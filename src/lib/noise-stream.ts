@@ -42,32 +42,41 @@ export async function createNoiseStreamSource(
   seed = 42,
 ): Promise<StoppableAudioSource> {
   await loadModule(context);
-  const node = new AudioWorkletNode(context, "fluctara-noise-stream-v1", {
-    numberOfInputs: 0,
-    numberOfOutputs: 1,
-    outputChannelCount: [2],
-    processorOptions: { color: body.color, amplitude: body.amplitude, seed },
-  });
   const configuration = { color: body.color, amplitude: body.amplitude, seed };
-  describeSignalNode(context, node, { role: "generator", source: "/noise-worklet.js", declaredOutputChannels: 2, configuration });
+  let destination: AudioNode | null = null;
+  let node: AudioWorkletNode | null = null;
+  let stopped = false;
   return {
-    connect(destination) {
-      return connectSignalNodes(context, node, destination);
+    connect(nextDestination) {
+      destination = nextDestination;
+      return nextDestination;
     },
     disconnect() {
-      disconnectSignalNode(node);
+      if (node) disconnectSignalNode(node);
+      destination = null;
     },
     start(when) {
+      if (stopped || node) return;
+      if (!destination) throw new Error("noise source must be connected before start");
       const startFrame = Math.max(0, Math.round(when * context.sampleRate));
-      node.port.postMessage({
-        type: "arm",
-        startFrame,
+      node = new AudioWorkletNode(context, "fluctara-noise-stream-v1", {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions: { ...configuration, startFrame },
       });
-      describeSignalNode(context, node, { role: "generator", source: "/noise-worklet.js", declaredOutputChannels: 2, configuration: { ...configuration, startFrame } });
+      describeSignalNode(context, node, {
+        role: "generator",
+        source: "/noise-worklet.js",
+        declaredOutputChannels: 2,
+        configuration: { ...configuration, startFrame },
+      });
+      connectSignalNodes(context, node, destination);
     },
     stop() {
-      node.port.postMessage({ type: "stop" });
-      disconnectSignalNode(node);
+      stopped = true;
+      node?.port.postMessage({ type: "stop" });
+      if (node) disconnectSignalNode(node);
     },
   };
 }

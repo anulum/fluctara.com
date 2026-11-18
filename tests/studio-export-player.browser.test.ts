@@ -20,10 +20,15 @@ interface Quantum { frame: number; left: Float32Array; right: Float32Array }
 async function capture(context: AudioContext) {
   const url = URL.createObjectURL(new Blob([`
     class Capture extends AudioWorkletProcessor {
+      expected = 0;
       process(inputs) {
         const channels=inputs[0];
-        if(channels && channels[0]) this.port.postMessage({frame:currentFrame,
-          left:channels[0].slice(),right:(channels[1]||channels[0]).slice()});
+        if(channels && channels[0]) {
+          const frame=Math.max(currentFrame,this.expected);
+          this.expected=frame+channels[0].length;
+          this.port.postMessage({frame,
+            left:channels[0].slice(),right:(channels[1]||channels[0]).slice()});
+        }
         return true;
       }
     }
@@ -100,17 +105,19 @@ it.each([
     await started;
     await expect.poll(() => sink.quanta.at(-1)?.frame ?? 0, { timeout: 5000 })
       .toBeGreaterThan(anchor + job.manifest.frame_count);
-    let compared = 0, maximum = 0, sumSquared = 0;
+    let compared = 0, maximum = 0, sumSquared = 0, contiguous = true;
     let worst: { frame: number; left: number; right: number; expectedLeft: number; expectedRight: number } | null = null;
     for (const quantum of sink.quanta) for (let index = 0; index < quantum.left.length; index++) {
       const frame = quantum.frame + index - anchor;
       if (frame < 0 || frame >= job.manifest.frame_count) continue;
+      if (frame !== compared) contiguous = false;
       const left = Math.abs(quantum.left[index] - bytes.getFloat32(44 + frame * 8, true));
       const right = Math.abs(quantum.right[index] - bytes.getFloat32(48 + frame * 8, true));
       if (Math.max(left, right) > maximum) worst = { frame, left: quantum.left[index], right: quantum.right[index],
         expectedLeft: bytes.getFloat32(44 + frame * 8, true), expectedRight: bytes.getFloat32(48 + frame * 8, true) };
       maximum = Math.max(maximum, left, right); sumSquared += left * left + right * right; compared++;
     }
+    expect(contiguous).toBe(true);
     expect(compared).toBe(job.manifest.frame_count);
     console.info(JSON.stringify({ rate, curve, mode, compared, maximum, rms: Math.sqrt(sumSquared / (compared * 2)), worst }));
     expect(maximum).toBeLessThan(0.00001);

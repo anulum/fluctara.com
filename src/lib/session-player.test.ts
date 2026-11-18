@@ -744,6 +744,47 @@ describe("createSessionPlayer", () => {
     expect(h.tonal[1].start).toHaveBeenCalledWith(2.05);
   });
 
+  it("serialises multi-cycle look-ahead replenishment and ignores obsolete cycle rejections after seek", async () => {
+    const armed: ArmedScene[] = [];
+    const h = harness({ onSceneArmed: (item) => armed.push(item) });
+    const shortLoop: SessionPlan = {
+      ...twoScenePlan(true),
+      scenes: [
+        scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.5 }, { durationMs: 200, transitionInMs: 40 }),
+        scene("b", "B", { type: "noise", color: "pink", amplitude: 0.25 }, { durationMs: 200, transitionInMs: 40 }),
+      ],
+    };
+    let releaseCycleOne!: (source: FakeContinuousSource) => void;
+    h.tonalSource
+      .mockResolvedValueOnce(new FakeContinuousSource())
+      .mockImplementationOnce(() => new Promise((resolve) => { releaseCycleOne = resolve; }));
+    const player = createSessionPlayer(shortLoop, h.deps);
+    try {
+      await player.start();
+      // While cycle 1 awaits preparation, a scheduler tick must not start a duplicate cycle.
+      await vi.advanceTimersByTimeAsync(100);
+      expect(h.tonalSource).toHaveBeenCalledTimes(2);
+      releaseCycleOne(new FakeContinuousSource());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(armed.map((item) => item.cycle)).toEqual([0, 0, 1, 1, 2, 2]);
+
+      let rejectCycleThree!: (reason: Error) => void;
+      h.tonalSource.mockImplementationOnce(
+        () => new Promise((_, reject) => { rejectCycleThree = reject; }),
+      );
+      h.ctx.currentTime = 0.35;
+      await vi.advanceTimersByTimeAsync(100);
+      const sought = await player.seek(100);
+      expect(sought?.transportEpoch).toBe(2);
+      rejectCycleThree(new Error("Obsolete cycle source failed"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(player.isPlaying).toBe(true);
+      expect(player.transportEpoch).toBe(2);
+    } finally {
+      player.dispose();
+    }
+  });
+
   it("ends a finite plan from audio-clock elapsed time", async () => {
     const onEnded = vi.fn();
     const h = harness({ onEnded });

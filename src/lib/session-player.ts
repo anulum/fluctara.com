@@ -313,6 +313,7 @@ export function createSessionPlayer(
   let paused = false;
   let starting = false;
   let rebuilding = false;
+  let replenishing = false;
   let ended = false;
   let volume = clampVolume(plan.masterVolume);
 
@@ -584,7 +585,6 @@ export function createSessionPlayer(
     }
     for (const item of items) armScene(item, intendedStartS);
     scheduled.push(...items);
-    nextCycle = cycle + 1;
   }
 
   function seekOccurrences(cycle: number, planMs: number): SeekOccurrence[] {
@@ -671,6 +671,31 @@ export function createSessionPlayer(
     scheduled = keep;
   }
 
+  function replenish(): void {
+    if (
+      replenishing ||
+      !plan.loop ||
+      audioStartS + nextCycle * totalS > context!.currentTime + LOOP_LOOKAHEAD_S
+    ) {
+      return;
+    }
+    replenishing = true;
+    const cycle = nextCycle;
+    nextCycle += 1;
+    const token = generation;
+    void scheduleCycle(cycle, token).then(
+      () => {
+        if (token === generation) {
+          replenishing = false;
+          replenish();
+        }
+      },
+      () => {
+        if (token === generation) stop();
+      },
+    );
+  }
+
   function pump(): void {
     if (!playing || !context || rebuilding) return;
     retireSilentScenes();
@@ -685,15 +710,7 @@ export function createSessionPlayer(
     }
     const position = positionAt(plan, elapsed);
     if (position) deps.onPosition?.(position);
-    if (
-      plan.loop &&
-      totalS > 0 &&
-      audioStartS + nextCycle * totalS <= context.currentTime + LOOP_LOOKAHEAD_S
-    ) {
-      const cycle = nextCycle;
-      nextCycle += 1;
-      void scheduleCycle(cycle, generation).catch(() => stop());
-    }
+    replenish();
   }
 
   function detachGraph(): DetachedGraph {
@@ -753,6 +770,7 @@ export function createSessionPlayer(
     paused = false;
     starting = false;
     rebuilding = false;
+    replenishing = false;
     if (timer) {
       clearInterval(timer);
       timer = null;
@@ -820,6 +838,7 @@ export function createSessionPlayer(
       }
       scheduled.push(...firstCycle);
       nextCycle = 1;
+      replenishing = false;
       transportEpoch += 1;
       deps.onRouteReceipt?.(
         channelRouteReceipt(
@@ -953,6 +972,7 @@ export function createSessionPlayer(
         }
       }
       nextCycle = cycle + 1;
+      replenishing = false;
       transportEpoch += 1;
       rebuilding = false;
       if (context.state === "running" && oldGraph.master) {
