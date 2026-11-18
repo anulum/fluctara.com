@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Issue form routing
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: mailto:protoscience@anulum.li?subject=%5Bsecurity%5D%20fluctara.com
+    about: Report vulnerabilities privately; never in a public issue.
+  - name: Account, membership or purchase help
+    url: mailto:support@fluctara.com
+    about: Questions about using Fluctara go to support.
