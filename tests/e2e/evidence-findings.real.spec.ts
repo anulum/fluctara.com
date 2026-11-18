@@ -225,16 +225,28 @@ test("a second actual writer wins CAS and the stale browser correction is refuse
 });
 
 test("actual corrupted list data is refused and an explicit fresh read recovers", async ({ page }) => {
+  // The fault is switched off instead of unrouted: unrouting a page route while one of its
+  // requests is in flight let Playwright hand that request on to the context route above,
+  // whose continue() then failed with "Route is already handled". With fallback() every
+  // request is decided by exactly one handler.
+  let corrupt = true, inFlight = 0;
   await page.route("**/api/v1/evidence-findings?*", async (route) => {
-    const actual = await route.fetch(), body = await actual.json();
-    body[0].finding_id = "";
-    await route.fulfill({ response: actual, json: body });
+    if (!corrupt) return route.fallback();
+    inFlight += 1;
+    try {
+      const actual = await route.fetch(), body = await actual.json();
+      body[0].finding_id = "";
+      await route.fulfill({ response: actual, json: body });
+    } finally {
+      inFlight -= 1;
+    }
   });
   await page.goto("/evidence/findings");
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open finding finding.alice.0", exact: true })).toHaveCount(0);
-  // Finish every intercepted real response before removing the fault for recovery.
-  await page.unrouteAll({ behavior: "wait" });
+  // Remove the fault, then let every intercepted real response finish before the fresh read.
+  corrupt = false;
+  await expect.poll(() => inFlight).toBe(0);
   await page.getByRole("button", { name: "Reload findings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open finding finding.alice.0", exact: true })).toBeVisible();
 });
