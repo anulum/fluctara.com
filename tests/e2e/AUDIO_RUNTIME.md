@@ -69,6 +69,12 @@ confirm its process has stopped before removing a leftover state file and retryi
   middle of a breath and consumes one unit.
 
 The ordinary browser suite excludes `*.real.spec.ts`; this command runs the
-cross-repository native tests explicitly. These tests use synthetic digital audio,
+cross-repository native tests explicitly. Studio export browser suites
+(`pnpm test:cov:studio-exports` and `pnpm test:e2e:studio-exports-real`) additionally
+require `ffmpeg`, `ffprobe`, `timeout`, `prlimit`, `fluctara_engine` built with
+`maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml`,
+and either `TMPDIR` or the checkout's git-ignored `output/` on a persistent non-root
+filesystem (`ext2`/`ext3`/`ext4`, `xfs`, `btrfs`, `f2fs` or `zfs`). These tests use
+synthetic digital audio,
 not human measurements or clinical qualification. They do not establish payment
 provider readiness or production deployment status.
