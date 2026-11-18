@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+cff-version: 1.2.0
+message: "If you use the Fluctara web application in your research, please cite it as below."
+type: software
+title: "Fluctara web application"
+abstract: "Browser application of Fluctara: practice sessions, Studio, workspaces and local audio rendering."
+authors:
+  - given-names: Miroslav
+    family-names: Šotek
+    orcid: "https://orcid.org/0009-0009-3560-0851"
+    affiliation: Anulum
+repository-code: "https://github.com/anulum/fluctara.com"
+url: "https://app.fluctara.com"
+license: AGPL-3.0-or-later

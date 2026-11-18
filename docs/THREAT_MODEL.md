@@ -1,0 +1,31 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Frontend threat model
+-->
+# Threat model
+
+## Assets
+
+Account sessions (cookies, CSRF state), locally stored personal notes and preferences, purchased programme files kept
+in the Library, and the integrity of the audio the application renders.
+
+## Threats and controls
+
+| Threat | Control |
+|---|---|
+| Script injection or framing | Content-Security-Policy from Caddy (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`); React escaping; no `dangerouslySetInnerHTML` on user data |
+| Session theft or confusion across tabs | HTTP-only session cookies set by the backend; CSRF tokens on state-changing calls; one origin-wide Web Lock serialises cookie transitions; a delayed 401 cannot retry under a different account |
+| Stale or poisoned offline shell | the service-worker manifest is generated from the built bytes and versioned per build; privacy controls delete the offline cache |
+| Data left in a shared browser | account-keyed stores; **Sign out & clear** and account deletion clear every store separately and name any store the browser refused |
+| Tampered or partial release | releases are built from a green commit, transferred as an immutable directory, checked byte for byte and switched atomically with automatic rollback |
+| Dependency compromise | frozen `pnpm-lock.yaml` installs, `pnpm audit` in CI and preflight, pinned package manager |
+| Unsafe audio output | worklet amplitude and intensity parameters are clamped to [0, 1]; the packaged worklets are checked for exact PCM parity with their sources |
+
+## Out of scope
+
+Server-side authorisation, data storage and payment handling belong to the backend and its own threat model.
