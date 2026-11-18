@@ -135,15 +135,30 @@ test("main validates arguments and prints its verified result", async () => {
   assert.match(output, /"origin": "https:\/\/app\.fluctara\.com"/);
 });
 
-test("the checked-in Nginx policy exactly embeds the governed values", () => {
-  const security = readFileSync(join(projectRoot, "operations/nginx/fluctara-security-headers.conf"), "utf8");
+test("the checked-in Caddy site exactly embeds the governed values", () => {
+  const site = readFileSync(join(projectRoot, "operations/caddy/fluctara.caddy"), "utf8");
+  const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const snippet = site.match(/^\(fluctara_headers\) \{\n\theader \{\n([\s\S]*?)\n\t\}\n\}/m);
+  assert.ok(snippet, "the fluctara_headers snippet is present");
   for (const [name, value] of Object.entries(config.securityHeaders)) {
-    assert.match(security, new RegExp(`add_header ${name} ${JSON.stringify(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} always;`));
+    assert.match(snippet[1], new RegExp(`^\\t\\t${name} ${escape(JSON.stringify(value))}$`, "m"));
   }
-  const site = readFileSync(join(projectRoot, "operations/nginx/app.fluctara.com.conf"), "utf8");
-  for (const value of Object.values(config.cacheControl)) assert.ok(site.includes(`"${value}"`));
-  assert.match(site, /location = \/sw\.js[\s\S]*Service-Worker-Allowed "\/" always;/);
-  assert.match(site, /application\/manifest\+json webmanifest;/);
-  assert.match(site, /location \^~ \/api\//);
-  assert.match(site, /location \^~ \/ws\//);
+  const app = site.slice(site.indexOf("app.fluctara.com {"), site.indexOf("api.fluctara.com {"));
+  assert.match(app, /^\timport fluctara_headers$/m);
+  assert.match(app, /@compressible not path \/api\/\* \/ws\/\*\n\tencode @compressible zstd gzip/);
+  for (const value of Object.values(config.cacheControl)) assert.ok(app.includes(`"${value}"`), value);
+  assert.match(app, /header @next Cache-Control "public, max-age=31536000, immutable"/);
+  assert.match(app, /header @sw Cache-Control "no-cache, must-revalidate"/);
+  assert.match(app, /header @sw Service-Worker-Allowed "\/"/);
+  assert.match(app, /header @manifest Content-Type "application\/manifest\+json"/);
+  assert.match(app, /handle \/api\/\* \{\n\t\treverse_proxy 127\.0\.0\.1:8000\n\t\}/);
+  assert.match(app, /handle \/ws\/\* \{\n\t\treverse_proxy 127\.0\.0\.1:8000\n\t\}/);
+  // The last `header` that sets a field wins, so generic static assets must not reach
+  // the hashed Next assets or the service worker, which carry their own Cache-Control.
+  assert.match(app, /@static \{\n\t\t\tpath_regexp static [^\n]+\n\t\t\tnot path \/_next\/\* \/sw\.js\n\t\t\}/);
+  // Error routes drop the primary route's headers, so the 404 page re-applies them.
+  assert.match(app, /handle_errors 404 \{\n\t\timport fluctara_headers\n\t\theader Cache-Control "no-cache, must-revalidate"\n/);
+  const api = site.slice(site.indexOf("api.fluctara.com {"));
+  assert.match(api, new RegExp(`Strict-Transport-Security ${escape(JSON.stringify(config.securityHeaders["Strict-Transport-Security"]))}`));
+  assert.match(api, /reverse_proxy 127\.0\.0\.1:8000/);
 });

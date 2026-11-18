@@ -305,8 +305,8 @@ remain available during rollback; unavailable resolver routes must remain explic
 
 ## Deployment
 
-`pnpm serve:export` and the nginx application configuration compress public static
-text responses with gzip when requested. Fonts and images retain their original
+`pnpm serve:export` and the production Caddy site (`operations/caddy/fluctara.caddy`)
+compress public static text responses when requested (Caddy offers zstd and gzip). Fonts and images retain their original
 bytes; API and WebSocket responses remain outside this static compression policy.
 Run `pnpm test:cov:static-export` to verify negotiated responses, cache headers,
 clean routes and the CLI against the compiled export.

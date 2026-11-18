@@ -9,7 +9,7 @@ import type { NextConfig } from "next";
 
 // The app is a pure client-side SPA (every page is "use client", all data comes
 // from the FastAPI backend over fetch/WebSocket), so it ships as static files
-// served by nginx — the same model as the rest of the Fluctara estate.
+// served by Caddy (operations/caddy/fluctara.caddy) behind the same origin as the API.
 // `output: "export"` makes `next build` emit a static `out/` directory.
 const nextConfig: NextConfig = {
   output: "export",

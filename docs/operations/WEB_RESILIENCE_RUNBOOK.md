@@ -39,11 +39,15 @@ deployment, provider change, DNS change, payment operation, or publication.
   read only the CSRF double-submit value and sends it only on mutating calls.
   A 401 may cause one cookie refresh and one retry; requests stop after the
   bounded 15-second client deadline.
-- Treat `operations/nginx/app.fluctara.com.conf` and
-  `operations/nginx/fluctara-security-headers.conf` as the reviewed production
-  proxy policy. Nginx does not inherit parent `add_header` directives into a
-  location that declares its own header, so every cache-policy location
-  explicitly includes the governed security-header snippet.
+- Treat `operations/caddy/fluctara.caddy` as the reviewed production proxy
+  policy; it is installed unchanged as `/etc/caddy/sites/fluctara.caddy`. When
+  several Caddy `header` directives set one field, the last one wins, so the
+  generic static-asset matcher excludes `/_next/*` and `/sw.js`, which carry
+  their own Cache-Control. Error routes do not keep the primary route's
+  headers, so `handle_errors` applies the security headers and the HTML cache
+  policy again. API and WebSocket paths are proxied without compression.
+  Before and after every change, compare the installed file's SHA-256 with
+  the repository file, then run `pnpm web:headers:verify`.
 
 ## Pre-release gate
 

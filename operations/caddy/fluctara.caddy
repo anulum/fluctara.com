@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Reviewed production Caddy site for app.fluctara.com and api.fluctara.com.
+#
+# Installed as /etc/caddy/sites/fluctara.caddy and imported by the host Caddyfile.
+# The values come from config/web-baseline.json; scripts/verify-live-web-headers.node-test.mjs
+# checks this file and `pnpm web:headers:verify` checks the live origin.
+#
+# Two Caddy rules shape this file. When several `header` directives set the same field
+# on one response, the last one wins, so the static-asset matcher excludes the paths
+# that carry their own Cache-Control. Error routes do not keep headers set by the
+# primary route, so `handle_errors` applies the security headers again.
+
+(fluctara_headers) {
+	header {
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: https://api.fluctara.com; connect-src 'self' https://api.fluctara.com wss://api.fluctara.com; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self), payment=(self)"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+}
+
+app.fluctara.com {
+	# API and WebSocket responses stay uncompressed, as under the former Nginx policy.
+	@compressible not path /api/* /ws/*
+	encode @compressible zstd gzip
+	import fluctara_headers
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /ws/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Public 30-second previews for fluctara.com (GitHub Pages), outside every
+	# frontend release (operations/deploy_media.sh in the backend). CORS so the
+	# Web Audio analysers on the public site read the signal, not silence.
+	handle /media/preview/* {
+		uri strip_prefix /media
+		root * /opt/fluctara-media
+		header {
+			Access-Control-Allow-Origin "https://fluctara.com"
+			Vary "Origin"
+			Cache-Control "public, max-age=86400"
+			defer
+		}
+		file_server
+	}
+
+	handle {
+		root * /srv/fluctara-app/current
+		@next path /_next/*
+		header @next Cache-Control "public, max-age=31536000, immutable"
+		@sw path /sw.js
+		header @sw Cache-Control "no-cache, must-revalidate"
+		header @sw Service-Worker-Allowed "/"
+		@manifest path /manifest.webmanifest
+		header @manifest Cache-Control "public, max-age=3600"
+		header @manifest Content-Type "application/manifest+json"
+		@static {
+			path_regexp static \.(avif|css|gif|ico|jpe?g|js|mjs|png|svg|webp|woff2?)$
+			not path /_next/* /sw.js
+		}
+		header @static Cache-Control "public, max-age=3600"
+		@pages not path /_next/* /sw.js /manifest.webmanifest
+		header @pages ?Cache-Control "no-cache, must-revalidate"
+		try_files {path}.html {path} {path}/index.html
+		file_server
+	}
+
+	handle_errors 404 {
+		import fluctara_headers
+		header Cache-Control "no-cache, must-revalidate"
+		root * /srv/fluctara-app/current
+		rewrite * /404.html
+		file_server
+	}
+}
+
+api.fluctara.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8000
+}
