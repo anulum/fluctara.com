@@ -67,6 +67,9 @@ jobs:
       - name: Prove the API consumption extraction
         run: pnpm api:consumption:test
 
+      - name: Prove the ambient fixture drift check
+        run: pnpm ambient:fixtures:test
+
       - name: Prove the coverage suite runner reports every failure
         run: pnpm suites:test
 

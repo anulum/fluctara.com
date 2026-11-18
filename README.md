@@ -49,6 +49,13 @@ every failed suite, so one red suite cannot hide another. Each suite keeps its o
 thresholds. `pnpm suites:test` proves the runner. A suite below 100 % holds the
 total its last green CI run measured; that floor only ever rises, toward 100 %.
 
+The native ambient fixtures (`tests/ambient/native-packets.json`, `native-stream.bin`) are
+real packets the backend renders through `tests/ambient/build-fixtures.py`. Rendering is
+deterministic, so `pnpm ambient:fixtures` renders them again with the backend checkout's
+interpreter (`FLUCTARA_E2E_BACKEND_ROOT`, default `../FLUCTARA`; CI uses its pinned revision)
+and fails on any byte difference; `--write` replaces them after a deliberate engine change.
+`pnpm ambient:fixtures:test` proves the check.
+
 `public/robots.txt` lets every agent fetch the app, so its noindex directives are
 read, and refuses the whole app to the named AI training crawlers and to the IETF
 `__usage_ai-training` preference. `pnpm robots:test` keeps that policy in CI.

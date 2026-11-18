@@ -15,6 +15,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- A drift check for the native ambient fixtures: `pnpm ambient:fixtures` renders them again with the pinned backend and
+  fails on any byte difference (in CI after the backend is built); `pnpm ambient:fixtures:test` proves it.
 - Weekly dependency updates for npm packages and pinned GitHub Actions, and a funding file with the same sponsorship
   destinations as the backend repository.
 - Security policy, contribution guide, code of conduct, support and governance statements, code owners, issue forms
