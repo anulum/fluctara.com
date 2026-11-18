@@ -16,6 +16,7 @@
     "api:consumption": "node scripts/api-consumption.mjs",
     "api:consumption:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/api-consumption.mjs scripts/api-consumption.node-test.mjs",
     "suites:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/run-suites.mjs scripts/run-suites.node-test.mjs",
+    "robots:test": "node --test scripts/robots-policy.node-test.mjs",
     "test": "vitest run",
     "test:cov": "node scripts/run-suites.mjs test:cov:main test:cov:experiment-studio test:cov:neuron-model test:cov:cymatics test:cov:arsis test:cov:progress test:cov:findings test:cov:ssgf test:cov:sleep test:cov:studio-exports test:cov:studio-timeline test:tonal-clock ui:init:test build:config:test test:deploy-source test:cov:signal-visuals test:signal-players test:cov:signal-routing test:cov:signal-routing-shared test:cov:experience-bundles test:cov:studio-project-library",
     "test:cov:main": "vitest run --coverage",

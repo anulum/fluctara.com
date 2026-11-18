@@ -69,3 +69,6 @@ jobs:
 
       - name: Prove the coverage suite runner reports every failure
         run: pnpm suites:test
+
+      - name: Check robots.txt keeps the AI training reservation
+        run: pnpm robots:test

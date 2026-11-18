@@ -48,6 +48,10 @@ failing suite does not stop the later ones; the run fails at the end and names
 every failed suite, so one red suite cannot hide another. Each suite keeps its own
 thresholds. `pnpm suites:test` proves the runner.
 
+`public/robots.txt` lets every agent fetch the app, so its noindex directives are
+read, and refuses the whole app to the named AI training crawlers and to the IETF
+`__usage_ai-training` preference. `pnpm robots:test` keeps that policy in CI.
+
 Browser tests use full Chromium in headless mode (`channel: "chromium"`).
 Visual references must be reviewed with that renderer; the standalone headless
 shell has different rendering and has crashed while recycling test contexts.

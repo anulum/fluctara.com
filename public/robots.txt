@@ -100,3 +100,8 @@ Disallow: /
 
 User-agent: Google-CloudVertexBot
 Disallow: /
+
+# IETF AI Preferences usage category: refuses AI training to every crawler
+# operator that reads it (Microsoft from 2027-02-01). Grounding stays allowed.
+User-agent: __usage_ai-training
+Disallow: /
