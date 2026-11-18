@@ -15,8 +15,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
-- Weekly dependency updates for npm packages and pinned GitHub Actions, and a funding file naming the same links as
-  the backend's badges.
+- Weekly dependency updates for npm packages and pinned GitHub Actions, and a funding file with the same sponsorship
+  destinations as the backend repository.
 - Security policy, contribution guide, code of conduct, support and governance statements, code owners, issue forms
   and a pull-request template; editor and line-ending defaults; architecture notes, a threat model and the first
   architecture decision record.
