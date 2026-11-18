@@ -46,7 +46,8 @@ npm run build
 `test:cov` runs every coverage suite in order through `scripts/run-suites.mjs`. A
 failing suite does not stop the later ones; the run fails at the end and names
 every failed suite, so one red suite cannot hide another. Each suite keeps its own
-thresholds. `pnpm suites:test` proves the runner.
+thresholds. `pnpm suites:test` proves the runner. A suite below 100 % holds the
+total its last green CI run measured; that floor only ever rises, toward 100 %.
 
 `public/robots.txt` lets every agent fetch the app, so its noindex directives are
 read, and refuses the whole app to the named AI training crawlers and to the IETF
