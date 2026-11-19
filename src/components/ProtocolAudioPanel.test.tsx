@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const info = vi.hoisted(() => ({ fetchProtocolInfo: vi.fn() }));
 const generation = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), owners: [] as (string | undefined)[] }));
 const mixer = vi.hoisted(() => ({ downloadBlob: vi.fn() }));
+const passport = vi.hoisted(() => ({ read: vi.fn() }));
 
 vi.mock("@/lib/protocol-audio", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/protocol-audio")>()),
@@ -26,10 +27,13 @@ vi.mock("@/lib/audio-generation", () => ({
   },
 }));
 vi.mock("@/lib/mixer", () => ({ downloadBlob: mixer.downloadBlob }));
+vi.mock("@/lib/calibration-passport-api", () => ({ calibrationPassportApi: passport }));
 vi.mock("@/components/AudioPlayer", () => ({
   AudioPlayer: ({ src }: { src: string }) => <div data-testid="rendered-audio">{src}</div>,
 }));
 
+import { parsePassport } from "@/lib/calibration-passport-contracts";
+import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { ProtocolAudioPanel } from "./ProtocolAudioPanel";
 
 const number = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
@@ -42,11 +46,36 @@ beforeEach(() => {
   generation.cancel.mockReset();
   generation.owners = [];
   mixer.downloadBlob.mockReset();
+  passport.read.mockReset().mockResolvedValue(null);
   urls = 0;
   URL.createObjectURL = vi.fn(() => `blob:protocol-${++urls}`);
   URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => cleanup());
+
+describe("ProtocolAudioPanel calibration passport", () => {
+  it("offers the matched tinnitus pitch and applies it only when asked", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    expect(await screen.findByText(/Your calibration passport: 6000 Hz \(your match, 2026-11-19\)/)).toBeInTheDocument();
+    expect(number(/Tinnitus frequency/).value).toBe("4000");
+    fireEvent.click(screen.getByRole("button", { name: "Use this value" }));
+    expect(number(/Tinnitus frequency/).value).toBe("6000");
+    expect(screen.getByRole("button", { name: "Use this value" })).toBeDisabled();
+    expect(passport.read.mock.calls[0][0]).toBeInstanceOf(AbortSignal);
+  });
+
+  it("offers nothing without a usable passport value or when the passport cannot be read", async () => {
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Use this value" })).toBeNull();
+    cleanup();
+    passport.read.mockRejectedValueOnce(new Error("offline"));
+    render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
+    await act(async () => {});
+    expect(screen.queryByText(/Your calibration passport/)).toBeNull();
+  });
+});
 
 describe("ProtocolAudioPanel details", () => {
   it("shows the server's name, suggested length, contraindications and references", async () => {
@@ -115,12 +144,14 @@ describe("ProtocolAudioPanel form", () => {
     );
   });
 
-  it("keeps the duration between 1 and 60 whole minutes", () => {
+  it("keeps the duration between 1 and 60 whole minutes", async () => {
     render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
     for (const [typed, kept] of [["0", "1"], ["75", "60"], ["x", "1"], ["7.6", "8"]]) {
       fireEvent.change(number(/Duration/), { target: { value: typed } });
       expect(number(/Duration/).value).toBe(kept);
     }
+    // Let the protocol details and the passport read settle inside act.
+    await act(async () => {});
   });
 
   it("disables the notch width for sounds without a notch and refuses a notch reaching 0 Hz", async () => {

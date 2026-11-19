@@ -72,7 +72,7 @@ const EN = {
   /** Not calibrated badge. */
   notCalibrated: "No measured anchors",
   /** Explanation of how the measured anchors are obtained. */
-  anchorsHint: "The alpha frequency is measured from an EEG recording and the breathing rate from a complete resonance test on the Breathe page; both need the biometric and personalisation choices.",
+  anchorsHint: "The alpha frequency comes only from an EEG recording the server measures, and the breathing rate only from a complete breath-pacer resonance test with heart-rate data; both need the biometric and personalisation choices. The app does not run either measurement yet.",
   /** Display link section title. */
   displayTitle: "Display profile",
   /** Display link instructions. */
@@ -161,7 +161,7 @@ const SK: CalibrationMessages = {
   revision: (revision: number) => `Revízia ${revision}`,
   calibrated: "Namerané kotvy sú k dispozícii",
   notCalibrated: "Bez nameraných kotiev",
-  anchorsHint: "Alfa frekvencia sa meria zo záznamu EEG a dychová frekvencia z úplného rezonančného testu na stránke Dýchanie; obe vyžadujú biometrický a personalizačný súhlas.",
+  anchorsHint: "Alfa frekvencia pochádza len zo záznamu EEG, ktorý meria server, a dychová frekvencia len z úplného rezonančného testu dychového pacera so srdcovými údajmi; obe vyžadujú biometrický a personalizačný súhlas. Aplikácia zatiaľ ani jedno meranie nevykonáva.",
   displayTitle: "Profil displeja",
   displayHint: "Prepojte profil displeja zmeraný prístrojom, aby vizuálne sedenia používali nameraný svetelný výkon tejto obrazovky. Zobrazujú sa len vaše profily.",
   displayNone: "Zatiaľ nemáte profil displeja zmeraný prístrojom.",

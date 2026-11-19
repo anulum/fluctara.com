@@ -10,6 +10,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { AudioGeneration } from "@/lib/audio-generation";
+import { calibrationMessages } from "@/lib/calibration-messages";
+import { calibrationPassportApi } from "@/lib/calibration-passport-api";
+import { protocolSuggestion, type PassportSuggestion } from "@/lib/calibration-values";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { downloadBlob } from "@/lib/mixer";
 import {
@@ -44,6 +47,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
   const [minutes, setMinutes] = useState(10);
   const [info, setInfo] = useState<ProtocolInfo | null>(null);
   const [infoFailed, setInfoFailed] = useState(false);
+  const [suggestion, setSuggestion] = useState<PassportSuggestion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -61,6 +65,19 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
     return () => {
       current = false;
     };
+  }, [kind]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // The passport is optional here: without one (or when it cannot be read) the form keeps its defaults.
+    calibrationPassportApi.read(controller.signal).then(
+      (passport) => {
+        const offered = protocolSuggestion(kind, passport);
+        if (offered) setSuggestion(offered);
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
   }, [kind]);
 
   useEffect(
@@ -132,6 +149,22 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
         <p className="mt-2 text-xs text-muted">Cited: {info.references.join("; ")}</p>
       )}
       {infoFailed && <p className="mt-3 text-xs text-muted">Protocol details are unavailable right now.</p>}
+      {suggestion && (
+        <p className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm">
+          <span>
+            Your calibration passport: {suggestion.value} {suggestion.unit} ({calibrationMessages("en").provenance[suggestion.provenance]},{" "}
+            {suggestion.measuredAt.slice(0, 10)})
+          </span>
+          <button
+            type="button"
+            disabled={values[suggestion.key] === suggestion.value}
+            className="min-h-11 rounded-lg border border-border px-3 disabled:opacity-50"
+            onClick={() => setValue(suggestion.key, suggestion.value)}
+          >
+            Use this value
+          </button>
+        </p>
+      )}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {spec.fields.map((field) => {

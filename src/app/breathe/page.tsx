@@ -15,6 +15,8 @@ import { useAuth } from "@/lib/auth";
 import { phasesOf } from "@/lib/breath-phases";
 import { AppHeader } from "@/components/AppHeader";
 import { api, type BreathPattern } from "@/lib/api";
+import { calibrationPassportApi } from "@/lib/calibration-passport-api";
+import { resonancePattern } from "@/lib/calibration-values";
 
 export default function BreathePage() {
   const { user, hydrated } = useAuth();
@@ -25,6 +27,7 @@ export default function BreathePage() {
   const [running, setRunning] = useState(false);
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [resonance, setResonance] = useState<BreathPattern | null>(null);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -45,7 +48,19 @@ export default function BreathePage() {
     if (user) load();
   }, [user, load]);
 
-  const selected = patterns.find((p) => p.id === selectedId) ?? null;
+  // A resonance rate in the calibration passport becomes its own pattern; without one the list is unchanged.
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    calibrationPassportApi.read(controller.signal).then(
+      (passport) => setResonance(resonancePattern(passport)),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [user]);
+
+  const listed = useMemo(() => (resonance ? [resonance, ...patterns] : patterns), [resonance, patterns]);
+  const selected = listed.find((p) => p.id === selectedId) ?? null;
   const phases = useMemo(() => (selected ? phasesOf(selected) : []), [selected]);
 
   useEffect(() => {
@@ -101,7 +116,7 @@ export default function BreathePage() {
         )}
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {patterns.map((p) => (
+          {listed.map((p) => (
             <button
               key={p.id}
               type="button"

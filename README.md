@@ -236,6 +236,15 @@ profiles cannot be linked; the link records the profile's measurement time and
 names the exact profile revision (`visual.sha256:<digest>`) as its source, and
 the server refuses a profile the account does not own.
 
+Other pages use the passport only when the user asks: the gamma, HRV and
+tinnitus renders on `/protocol-audio` show the stored tinnitus match or
+resonance breathing rate (with its provenance and date, and only inside the
+field's bounds) next to a "Use this value" button, and `/breathe` lists a
+"Your resonance breathing" pattern (equal inhale and exhale at the stored rate)
+without selecting it. Neither changes a value on its own, and an unreadable
+passport leaves both pages as they were. The app does not yet run the EEG or
+resonance measurements that produce the server-measured anchors.
+
 ```bash
 pnpm test:cov:calibration
 ```

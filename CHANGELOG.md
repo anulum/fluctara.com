@@ -23,6 +23,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- The calibration passport reaches two more pages, only on request: `/protocol-audio` offers the stored tinnitus
+  match (tinnitus render) or resonance breathing rate (HRV render) with its provenance and date and a "Use this value"
+  button, inside the field's bounds only; `/breathe` lists "Your resonance breathing" at the stored rate without
+  selecting it. The `/calibration` hint no longer says the resonance test runs on the Breathe page (the app has no
+  resonance-test interface yet).
 - `/calibration` links the passport to an instrument-measured display profile of the account: the validated profile
   list (`GET /api/v1/capabilities/visual-calibrations`) marks the linked and the expired profiles, a link records the
   profile's measurement time with the exact profile revision (`visual.sha256:<digest>`) as its source, and the link

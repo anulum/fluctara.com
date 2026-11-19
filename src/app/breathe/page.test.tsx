@@ -10,6 +10,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BreathPattern } from "@/lib/api";
 import BreathePage from "./page";
+import { fullPassport } from "@/components/calibration/calibration-fixtures";
+import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { phasesOf } from "@/lib/breath-phases";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -20,6 +22,7 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 const apiMock = vi.hoisted(() => ({ breathPatterns: vi.fn() }));
+const passportApi = vi.hoisted(() => ({ read: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
@@ -27,6 +30,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/calibration-passport-api", () => ({ calibrationPassportApi: passportApi }));
 
 function pattern(over: Partial<BreathPattern>): BreathPattern {
   return {
@@ -70,6 +74,7 @@ beforeEach(() => {
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   apiMock.breathPatterns.mockReset().mockResolvedValue(PATTERNS);
+  passportApi.read.mockReset().mockResolvedValue(null);
 });
 afterEach(() => cleanup());
 
@@ -105,6 +110,35 @@ describe("BreathePage", () => {
     expect(screen.getByText(/6 breaths\/min · in 5s · out 5s/)).toBeInTheDocument();
     expect(screen.getByText("Heart-brain sync")).toBeInTheDocument();
     expect(screen.getByText("Ready")).toBeInTheDocument();
+  });
+
+  it("lists the passport's resonance rate as its own pattern without selecting it", async () => {
+    const user = userEvent.setup();
+    passportApi.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    render(<BreathePage />);
+    const resonance = await screen.findByRole("button", { name: "Your resonance breathing" });
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toContain("Heart Coherence");
+    expect(resonance.getAttribute("aria-pressed")).toBe("false");
+    await user.click(resonance);
+    expect(screen.getByText(/6 breaths\/min · in 5s · out 5s/)).toBeInTheDocument();
+    expect(screen.getByText("6.0 breaths per minute from your calibration passport (measured by a complete resonance test, 2026-11-19).")).toBeInTheDocument();
+  });
+
+  it("selects nothing when the server lists no pattern and the passport has no rate", async () => {
+    apiMock.breathPatterns.mockResolvedValueOnce({ patterns: {} });
+    render(<BreathePage />);
+    await act(async () => {});
+    expect(apiMock.breathPatterns).toHaveBeenCalled();
+    expect(screen.queryByText("Ready")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Start/ })).toBeNull();
+  });
+
+  it("keeps the server patterns alone when the passport cannot be read", async () => {
+    passportApi.read.mockRejectedValueOnce(new Error("offline"));
+    render(<BreathePage />);
+    expect(await screen.findByRole("button", { name: "Heart Coherence" })).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Your resonance breathing" })).toBeNull();
   });
 
   it("switches the selected pattern", async () => {
