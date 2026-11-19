@@ -13,6 +13,7 @@ const auth = vi.hoisted(() => ({ user: { id: "one" } as { id: string } | null, h
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => auth }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/components/calibration/CalibrationStatus", () => ({ CalibrationStatus: () => <p>Calibration passport status</p> }));
 import StudioPage from "./page";
 beforeEach(() => { auth.user = { id: "one" }; auth.hydrated = true; router.replace.mockReset(); studioTransport(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -42,6 +43,12 @@ it("clears draft and late results on account change", async () => {
   expect(screen.getByLabelText("Carrier (Hz)")).toHaveValue(400);
   expect(screen.queryByRole("heading", { name: /Result:/ })).not.toBeInTheDocument();
   expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+/** The signed-in account's calibration passport status sits above the workspace. */
+it("shows the calibration passport status", () => {
+  render(<StudioPage />);
+  expect(screen.getByText("Calibration passport status")).toBeInTheDocument();
 });
 
 /** Saved projects replace the quick-render workspace with the signed-in account's library. */

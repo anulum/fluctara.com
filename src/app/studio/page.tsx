@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { AudioResources } from "@/components/AudioResources";
+import { CalibrationStatus } from "@/components/calibration/CalibrationStatus";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { StudioProjectLibrary } from "@/components/studio/StudioProjectLibrary";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
@@ -36,6 +37,7 @@ export default function StudioPage() {
       <h2 className="text-xl font-semibold">Audio studio</h2>
       <p className="mt-2"><Link href="/studio/experience" className="underline">Open a portable experience file</Link></p>
       <AudioResources key={`resources:${user.id}`} owner={user.id}/>
+      <CalibrationStatus key={`calibration:${user.id}`} />
       <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
       <div className="mt-4 flex flex-wrap gap-4" role="group" aria-label="Studio workspace">
         <button type="button" aria-pressed={view === "quick"} onClick={() => switchFromProjects("quick")} className="underline">Quick render</button>

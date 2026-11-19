@@ -268,8 +268,8 @@ only while the personalisation choice is granted (otherwise the panel says so).
 A headphone check that found a mono downmix raises a warning on binaural
 renders.
 
-`/plans` shows a compact summary of the passport (measured anchors, hearing
-thresholds, headphone check, resonance rate, display link) with a link to
+`/plans` and `/studio` show a compact summary of the passport (measured anchors,
+hearing thresholds, headphone check, resonance rate, display link) with a link to
 `/calibration`, and the onboarding completion screen links there too.
 
 ```bash

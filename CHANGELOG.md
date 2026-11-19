@@ -33,6 +33,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `/studio` shows the calibration passport summary (measured anchors, hearing thresholds, headphone check, resonance
+  rate, display link) with a link to `/calibration`, as `/plans` does.
 - `/plans` summarises the calibration passport (measured anchors, hearing thresholds, headphone check, resonance rate,
   display link) with a link to `/calibration`; the onboarding completion screen links to it as well.
 - Interaural balance from the calibration passport: the shared player's per-ear chain takes peaking cuts
