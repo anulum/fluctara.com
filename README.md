@@ -242,8 +242,21 @@ resonance breathing rate (with its provenance and date, and only inside the
 field's bounds) next to a "Use this value" button, and `/breathe` lists a
 "Your resonance breathing" pattern (equal inhale and exhale at the stored rate)
 without selecting it. Neither changes a value on its own, and an unreadable
-passport leaves both pages as they were. The app does not yet run the EEG or
-resonance measurements that produce the server-measured anchors.
+passport leaves both pages as they were. The app does not yet run the EEG
+measurement behind the alpha-frequency anchor.
+
+The resonance breathing test on `/calibration` produces the other anchor. It
+connects a Bluetooth heart-rate strap through Web Bluetooth (the shared sensor
+bus decodes the beat-to-beat intervals), starts the breath pacer's sweep
+(`POST /api/v2/breath-pacer/resonance/test/start`: one minute at 6 breaths per
+minute, then two minutes each at 3 to 8), paces each stage with the inhale and
+exhale the server prescribes (`GET …/test/{id}`), and sends the intervals in
+five-second batches (`POST …/test/{id}/hrv`). The server scores each rate and,
+when every rate was scored and the account holds the biometric and
+personalisation choices, records the best one in the passport as
+`measured_hrv_sweep`; the page then says whether that happened. Stopping
+cancels the run and disconnects the strap, and an answer arriving after a stop
+is ignored.
 
 ```bash
 pnpm test:cov:calibration

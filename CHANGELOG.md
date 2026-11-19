@@ -23,6 +23,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- Resonance breathing test on `/calibration`: a Web Bluetooth heart-rate strap feeds beat-to-beat intervals into the
+  breath pacer's sweep (`/api/v2/breath-pacer/resonance/test/*`), the page paces each stage as the server prescribes
+  and sends five-second batches, then reports the resonance rate and whether the passport recorded it as measured
+  (`measured_hrv_sweep` needs the biometric and personalisation choices and a score at every rate). Stopping cancels
+  the run; late answers are ignored.
 - The calibration passport reaches two more pages, only on request: `/protocol-audio` offers the stored tinnitus
   match (tinnitus render) or resonance breathing rate (HRV render) with its provenance and date and a "Use this value"
   button, inside the field's bounds only; `/breathe` lists "Your resonance breathing" at the stored rate without

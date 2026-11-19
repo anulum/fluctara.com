@@ -40,5 +40,12 @@ describe("calibration messages", () => {
     expect(sk.displayOption("panel", "meter", "2026-11-01")).toBe("panel · meter · 2026-11-01");
     expect(en.displayMissing("visual.p1")).toContain("visual.p1");
     expect(sk.displayMissing("visual.p1")).toBe("Prepojený profil visual.p1 už medzi vašimi profilmi nie je.");
+    expect(sk.resonanceConnected("pás", 12)).toBe("pás pripojený · prijatých úderov: 12");
+    expect(sk.resonanceBaseline(6)).toBe("Východisko pri 6.0 dychoch za minútu");
+    expect(sk.resonanceTesting(3, 1, 6)).toBe("Frekvencia 1 z 6: 3.0 dychov za minútu");
+    expect(sk.resonanceIn(4)).toBe("Nádych · 4");
+    expect(sk.resonanceOut(2)).toBe("Výdych · 2");
+    expect(sk.resonanceCoherence(0.456)).toBe("Skóre koherencie: 0.46");
+    expect(sk.resonanceDone(5.5)).toBe("Vaša rezonančná frekvencia: 5.5 dychov za minútu.");
   });
 });

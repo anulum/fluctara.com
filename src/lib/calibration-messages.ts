@@ -72,7 +72,43 @@ const EN = {
   /** Not calibrated badge. */
   notCalibrated: "No measured anchors",
   /** Explanation of how the measured anchors are obtained. */
-  anchorsHint: "The alpha frequency comes only from an EEG recording the server measures, and the breathing rate only from a complete breath-pacer resonance test with heart-rate data; both need the biometric and personalisation choices. The app does not run either measurement yet.",
+  anchorsHint: "The alpha frequency comes only from an EEG recording the server measures, and the breathing rate only from a complete breath-pacer resonance test with heart-rate data; both need the biometric and personalisation choices. The resonance test is below; the app does not run the EEG measurement yet.",
+  /** Resonance test section title. */
+  resonanceTitle: "Resonance breathing test",
+  /** Resonance test instructions and limits. */
+  resonanceHint: "About 13 minutes: one minute at 6 breaths per minute, then two minutes each at 3, 4, 5, 6, 7 and 8. It needs a chest strap that sends beat-to-beat intervals over Web Bluetooth. The server keeps the rate with the most regular heart-rate oscillation; it enters your passport as measured only with the biometric and personalisation choices and a score at every rate. Stop if you feel dizzy.",
+  /** Web Bluetooth is missing. */
+  resonanceNoBluetooth: "This browser cannot connect a Bluetooth heart-rate sensor (Web Bluetooth is needed, for example in Chrome or Edge).",
+  /** Connect a sensor. */
+  resonanceConnect: "Connect heart-rate sensor",
+  /** A connected sensor and the beats received. */
+  resonanceConnected: (label: string, beats: number) => `${label} connected · ${beats} beats received`,
+  /** Start the test. */
+  resonanceStart: "Start the test",
+  /** Stop the test. */
+  resonanceStop: "Stop",
+  /** Baseline stage. */
+  resonanceBaseline: (perMinute: number) => `Baseline at ${perMinute.toFixed(1)} breaths per minute`,
+  /** Tested stage. */
+  resonanceTesting: (perMinute: number, step: number, total: number) => `Rate ${step} of ${total}: ${perMinute.toFixed(1)} breaths per minute`,
+  /** Inhale cue with seconds left. */
+  resonanceIn: (seconds: number) => `Breathe in · ${seconds}`,
+  /** Exhale cue with seconds left. */
+  resonanceOut: (seconds: number) => `Breathe out · ${seconds}`,
+  /** Server analysis in progress. */
+  resonanceAnalysing: "The server is analysing the rates…",
+  /** Current coherence score. */
+  resonanceCoherence: (score: number) => `Coherence score: ${score.toFixed(2)}`,
+  /** The result. */
+  resonanceDone: (perMinute: number) => `Your resonance rate: ${perMinute.toFixed(1)} breaths per minute.`,
+  /** No rate was measured. */
+  resonanceNone: "No rate received a coherence score, so the test has no result.",
+  /** Recorded in the passport. */
+  resonanceSaved: "Recorded in your calibration passport as measured.",
+  /** Not recorded in the passport. */
+  resonanceNotSaved: "Not recorded in your passport: that needs the biometric and personalisation choices and a score at every rate.",
+  /** A step failed. */
+  resonanceFailed: "The resonance test stopped:",
   /** Display link section title. */
   displayTitle: "Display profile",
   /** Display link instructions. */
@@ -161,7 +197,25 @@ const SK: CalibrationMessages = {
   revision: (revision: number) => `Revízia ${revision}`,
   calibrated: "Namerané kotvy sú k dispozícii",
   notCalibrated: "Bez nameraných kotiev",
-  anchorsHint: "Alfa frekvencia pochádza len zo záznamu EEG, ktorý meria server, a dychová frekvencia len z úplného rezonančného testu dychového pacera so srdcovými údajmi; obe vyžadujú biometrický a personalizačný súhlas. Aplikácia zatiaľ ani jedno meranie nevykonáva.",
+  anchorsHint: "Alfa frekvencia pochádza len zo záznamu EEG, ktorý meria server, a dychová frekvencia len z úplného rezonančného testu dychového pacera so srdcovými údajmi; obe vyžadujú biometrický a personalizačný súhlas. Test rezonancie je nižšie; meranie EEG aplikácia zatiaľ nevykonáva.",
+  resonanceTitle: "Test rezonančného dýchania",
+  resonanceHint: "Asi 13 minút: jedna minúta pri 6 dychoch za minútu, potom po dve minúty pri 3, 4, 5, 6, 7 a 8. Potrebuje hrudný pás, ktorý posiela intervaly medzi údermi cez Web Bluetooth. Server ponechá frekvenciu s najpravidelnejšou osciláciou srdcovej frekvencie; do pasu sa zapíše ako nameraná len s biometrickým a personalizačným súhlasom a so skóre pri každej frekvencii. Ak sa vám zatočí hlava, prestaňte.",
+  resonanceNoBluetooth: "Tento prehliadač nevie pripojiť Bluetooth snímač srdcovej frekvencie (treba Web Bluetooth, napríklad v Chrome alebo Edge).",
+  resonanceConnect: "Pripojiť snímač srdcovej frekvencie",
+  resonanceConnected: (label: string, beats: number) => `${label} pripojený · prijatých úderov: ${beats}`,
+  resonanceStart: "Spustiť test",
+  resonanceStop: "Zastaviť",
+  resonanceBaseline: (perMinute: number) => `Východisko pri ${perMinute.toFixed(1)} dychoch za minútu`,
+  resonanceTesting: (perMinute: number, step: number, total: number) => `Frekvencia ${step} z ${total}: ${perMinute.toFixed(1)} dychov za minútu`,
+  resonanceIn: (seconds: number) => `Nádych · ${seconds}`,
+  resonanceOut: (seconds: number) => `Výdych · ${seconds}`,
+  resonanceAnalysing: "Server vyhodnocuje frekvencie…",
+  resonanceCoherence: (score: number) => `Skóre koherencie: ${score.toFixed(2)}`,
+  resonanceDone: (perMinute: number) => `Vaša rezonančná frekvencia: ${perMinute.toFixed(1)} dychov za minútu.`,
+  resonanceNone: "Žiadna frekvencia nedostala skóre koherencie, test preto nemá výsledok.",
+  resonanceSaved: "Zapísané do vášho kalibračného pasu ako namerané.",
+  resonanceNotSaved: "Nezapísané do pasu: vyžaduje to biometrický a personalizačný súhlas a skóre pri každej frekvencii.",
+  resonanceFailed: "Test rezonancie sa zastavil:",
   displayTitle: "Profil displeja",
   displayHint: "Prepojte profil displeja zmeraný prístrojom, aby vizuálne sedenia používali nameraný svetelný výkon tejto obrazovky. Zobrazujú sa len vaše profily.",
   displayNone: "Zatiaľ nemáte profil displeja zmeraný prístrojom.",

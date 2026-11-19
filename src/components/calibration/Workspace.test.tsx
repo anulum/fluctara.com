@@ -29,6 +29,16 @@ function fakeDisplays(profiles: unknown[] = []) {
   return { displays, typed: displays as unknown as WorkspaceDependencies["displays"] };
 }
 
+/** Resonance dependencies whose sensor connects but whose test is never started here. */
+function idleResonance(): WorkspaceDependencies["resonance"] {
+  return {
+    api: { start: vi.fn(), state: vi.fn(), send: vi.fn() } as unknown as WorkspaceDependencies["resonance"]["api"],
+    passports: { read: vi.fn() },
+    connector: () => async () => ({ label: "strap", disconnect: async () => undefined }),
+    batchMs: 5000,
+  };
+}
+
 /** A promise with its settle functions exposed. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -63,7 +73,7 @@ describe("Workspace", () => {
     const { probe } = fakeProbe();
     const pending = deferred<CalibrationPassport>();
     api.save.mockReturnValueOnce(pending.promise);
-    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => probe }} />);
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => probe }} />);
     expect(screen.getByRole("status").textContent).toBe(messages.loading);
     await screen.findByText(messages.empty);
     await headphoneCheck([messages.heard, messages.heard, messages.heard]);
@@ -83,7 +93,7 @@ describe("Workspace", () => {
     const returned = parsePassport(fullPassport({ revision: 4 }));
     const { api, typed } = fakeApi(stored);
     api.save.mockResolvedValueOnce(returned).mockResolvedValueOnce(parsePassport(fullPassport({ revision: 5 })));
-    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => fakeProbe().probe }} />);
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(/Revision 3/);
     await press(region(messages.tinnitusTitle), messages.saveMatch);
     const [current, components] = api.save.mock.calls[0] as [CalibrationPassport, CalibrationPassport["components"]];
@@ -101,7 +111,7 @@ describe("Workspace", () => {
   it("saves the settled hearing thresholds with the named output device", async () => {
     const { api, typed } = fakeApi(null);
     api.save.mockResolvedValueOnce(parsePassport(fullPassport({ revision: 1 })));
-    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => fakeProbe().probe }} />);
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(messages.empty);
     const hearing = region(messages.hearingTitle);
     fireEvent.change(hearing.getByLabelText(messages.deviceLabel), { target: { value: "earbuds" } });
@@ -118,7 +128,7 @@ describe("Workspace", () => {
   it("points to the privacy choice when saving needs it and reports other failures", async () => {
     const { api, typed } = fakeApi(null);
     api.save.mockRejectedValueOnce(new PersonalisationChoiceRequired()).mockRejectedValueOnce(new Error("revision conflict"));
-    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => fakeProbe().probe }} />);
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(messages.empty);
     await press(region(messages.tinnitusTitle), messages.saveMatch);
     expect(screen.getByRole("alert").textContent).toContain(messages.needsChoice);
@@ -132,7 +142,7 @@ describe("Workspace", () => {
   it("deletes the passport, and keeps it on screen when deletion fails", async () => {
     const { api, typed } = fakeApi(parsePassport(fullPassport()));
     api.remove.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(true);
-    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => fakeProbe().probe }} />);
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(/Revision 3/);
     await press(region(messages.summaryTitle), messages.remove);
     expect(screen.getByRole("alert").textContent).toBe(`${messages.failed} offline`);
@@ -147,14 +157,14 @@ describe("Workspace", () => {
     const { api, typed } = fakeApi(null);
     const { probe, dispose } = fakeProbe();
     api.read.mockRejectedValueOnce(new Error("server down"));
-    const first = render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => probe }} />);
+    const first = render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => probe }} />);
     expect((await screen.findByRole("alert")).textContent).toBe(`${messages.failed} server down`);
     expect(screen.getByText(messages.empty)).toBeTruthy();
     first.unmount();
     expect(dispose).toHaveBeenCalledTimes(1);
     const late = deferred<CalibrationPassport | null>();
     api.read.mockReturnValueOnce(late.promise);
-    const second = render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, createProbe: () => probe }} />);
+    const second = render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => probe }} />);
     const signal = (api.read.mock.calls[1] as [AbortSignal])[0];
     second.unmount();
     expect(signal.aborted).toBe(true);
@@ -167,7 +177,7 @@ describe("Workspace", () => {
     api.save.mockResolvedValueOnce(parsePassport(fullPassport({ revision: 4 }))).mockResolvedValueOnce(parsePassport(fullPassport({ revision: 5 })));
     const laptop = displayProfileJson({ profile_sha256: "e".repeat(64) }, { profile_id: "visual.profile.laptop", display_id: "laptop" });
     const { displays } = fakeDisplays([displayProfileJson(), laptop]);
-    render(<Workspace messages={messages} dependencies={{ api: typed, displays: displays as unknown as WorkspaceDependencies["displays"], createProbe: () => fakeProbe().probe }} />);
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: displays as unknown as WorkspaceDependencies["displays"], resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(/Revision 3/);
     const section = region(messages.displayTitle);
     await screen.findByText(messages.displayLinked);
@@ -186,16 +196,51 @@ describe("Workspace", () => {
     const { displays } = fakeDisplays();
     displays.list.mockRejectedValueOnce(new Error("offline"));
     const typedDisplays = displays as unknown as WorkspaceDependencies["displays"];
-    const first = render(<Workspace messages={messages} dependencies={{ api: typed, displays: typedDisplays, createProbe: () => fakeProbe().probe }} />);
+    const first = render(<Workspace messages={messages} dependencies={{ api: typed, displays: typedDisplays, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(messages.empty);
     expect((await region(messages.displayTitle).findByRole("alert")).textContent).toBe(messages.displayFailed);
     first.unmount();
     const late = deferred<never>();
     displays.list.mockReturnValueOnce(late.promise);
-    const second = render(<Workspace messages={messages} dependencies={{ api: typed, displays: typedDisplays, createProbe: () => fakeProbe().probe }} />);
+    const second = render(<Workspace messages={messages} dependencies={{ api: typed, displays: typedDisplays, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     second.unmount();
     await act(async () => { late.reject(new DOMException("aborted", "AbortError")); });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the passport the resonance test returns and keeps the old one when none comes back", async () => {
+    const { typed } = fakeApi(parsePassport(fullPassport()));
+    const plan = { testId: "abcd1234", frequenciesHz: [0.1], perFrequencyS: 120, baselineS: 60 };
+    const state = { phase: "baseline", frequencyIdx: 0, inhaleS: 5, exhaleS: 5, breathsPerMin: 6, optimumHz: null };
+    let feed: (intervals: number[]) => void = () => undefined;
+    const read = vi.fn().mockResolvedValueOnce(parsePassport(fullPassport({ revision: 9 }))).mockResolvedValueOnce(null);
+    const resonance: WorkspaceDependencies["resonance"] = {
+      api: {
+        start: vi.fn().mockResolvedValue(plan),
+        state: vi.fn().mockResolvedValue(state),
+        send: vi.fn().mockResolvedValue({ phase: "complete", frequencyIdx: 1, coherence: 0.5, optimumHz: 0.1 }),
+      } as unknown as WorkspaceDependencies["resonance"]["api"],
+      passports: { read },
+      connector: () => async (onIntervals) => { feed = onIntervals; return { label: "strap", disconnect: async () => undefined }; },
+      batchMs: 5,
+    };
+    render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance, createProbe: () => fakeProbe().probe }} />);
+    await screen.findByText(/Revision 3/);
+    const section = region(messages.resonanceTitle);
+    // First run: the server recorded the rate, so the summary shows the new revision.
+    await press(section, messages.resonanceConnect);
+    await press(section, messages.resonanceStart);
+    act(() => feed([900, 905]));
+    await section.findByText(/Your resonance rate/);
+    expect(screen.getByText(/Revision 9/)).toBeTruthy();
+    // Second run: the passport cannot be read afterwards, so the summary stays as it was.
+    await press(section, messages.resonanceStop);
+    await press(section, messages.resonanceConnect);
+    await press(section, messages.resonanceStart);
+    act(() => feed([900, 905]));
+    await section.findByText(/Your resonance rate/);
+    expect(screen.getByText(/Revision 9/)).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it("uses the real passport client and reports missing browser audio by default", async () => {
@@ -206,5 +251,6 @@ describe("Workspace", () => {
     await screen.findByText(messages.displayNone);
     expect(read).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([messages.noAudio, messages.noAudio, messages.noAudio]);
+    expect(screen.getByText(messages.resonanceNoBluetooth)).toBeTruthy();
   });
 });

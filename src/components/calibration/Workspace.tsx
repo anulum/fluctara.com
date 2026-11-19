@@ -11,10 +11,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createToneProbe, type ToneProbe } from "@/lib/calibration-audio";
 import { calibrationDisplaysApi, displayLink, type DisplayProfileOption } from "@/lib/calibration-displays";
+import { resonanceTestApi } from "@/lib/calibration-resonance";
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
 import { emptyComponents, type CalibrationPassport, type PassportComponents } from "@/lib/calibration-passport-contracts";
 import type { CalibrationMessages } from "@/lib/calibration-messages";
 import { DisplayLink } from "./DisplayLink";
+import { browserConnect, ResonanceTest, type ResonanceDependencies } from "./ResonanceTest";
 import { HeadphoneCheck } from "./HeadphoneCheck";
 import { HearingTest } from "./HearingTest";
 import { PassportSummary } from "./PassportSummary";
@@ -24,17 +26,31 @@ import { TinnitusMatch } from "./TinnitusMatch";
 export interface WorkspaceDependencies {
   /** Passport API client. */ api: typeof calibrationPassportApi;
   /** Display profile client. */ displays: typeof calibrationDisplaysApi;
+  /** Resonance test server, sensor and timing. */ resonance: ResonanceDependencies;
   /** Creates the tone probe on first use, or returns ``null`` without Web Audio. */ createProbe: () => ToneProbe | null;
 }
 
-const DEFAULTS: WorkspaceDependencies = { api: calibrationPassportApi, displays: calibrationDisplaysApi, createProbe: createToneProbe };
+/** Milliseconds of heart beats collected before each batch is sent during the resonance test. */
+const RESONANCE_BATCH_MS = 5000;
+
+const DEFAULTS: WorkspaceDependencies = {
+  api: calibrationPassportApi,
+  displays: calibrationDisplaysApi,
+  resonance: {
+    api: resonanceTestApi,
+    passports: calibrationPassportApi,
+    connector: browserConnect,
+    batchMs: RESONANCE_BATCH_MS,
+  },
+  createProbe: createToneProbe,
+};
 
 /** Loads the caller's passport, runs the listening checks and saves each result as a new revision. */
 export function Workspace({ messages, dependencies = DEFAULTS }: {
   /** Interface messages. */ messages: CalibrationMessages;
   /** Server and audio dependencies. */ dependencies?: WorkspaceDependencies;
 }) {
-  const { api, displays, createProbe } = dependencies;
+  const { api, displays, resonance, createProbe } = dependencies;
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -116,6 +132,15 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
       ) : null}
       {busy ? <p role="status" className="text-sm text-muted">{messages.saving}</p> : null}
       <PassportSummary passport={passport} messages={messages} busy={busy} onRemove={() => void remove()} />
+      <ResonanceTest
+        messages={messages}
+        dependencies={resonance}
+        onFinished={(measured) => {
+          if (measured === null) return;
+          passportRef.current = measured;
+          setPassport(measured);
+        }}
+      />
       <HeadphoneCheck probe={probe} messages={messages} onDone={(headphones) => void save({ headphones })} />
       <HearingTest probe={probe} messages={messages} onDone={(hearing) => void save({ hearing })} />
       <TinnitusMatch probe={probe} messages={messages} onDone={(tinnitus) => void save({ tinnitus })} />
