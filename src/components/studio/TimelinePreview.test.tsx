@@ -27,7 +27,7 @@ beforeEach(() => {
   leases = []; players = [];
   vi.spyOn(ListeningClient.prototype, "refresh").mockRejectedValue(new Error("Allowance unavailable"));
   vi.spyOn(ListeningClient.prototype, "local").mockImplementation(async () => {
-    const lease = { started: vi.fn(async () => {}), cancel: vi.fn(async () => {}) }; leases.push(lease); return lease;
+    const lease = { admissionId: "studio-adm-1", started: vi.fn(async () => {}), cancel: vi.fn(async () => {}) }; leases.push(lease); return lease;
   });
   vi.mocked(createSessionPlayer).mockImplementation(() => { const current = transport(); players.push(current); return current; }); });
 afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -240,4 +240,19 @@ it("safely handles stale transport and Stop clicks batched with the actual end c
   await act(async () => { dependencies().onEnded?.(); fireEvent.click(pause); fireEvent.click(stop); });
   expect(screen.getByRole("status", { name: "Timeline transport" })).toHaveTextContent("No timeline playing");
   expect(players[0].pause).not.toHaveBeenCalled(); expect(players[0].dispose).toHaveBeenCalledOnce();
+});
+
+it("applies pre-selected and live optional ambient configurations with the owning admission id", async () => {
+  render(<TimelinePreview owner="account-one" revision={revision} selectedFrame={0}/>);
+  fireEvent.change(screen.getByLabelText("Optional background"), { target: { value: "procedural-gentle-rain@1.0.0" } });
+  await play();
+  const compiledArg = vi.mocked(createSessionPlayer).mock.calls.at(-1)![0];
+  expect(compiledArg.ambient?.source.source_id).toBe("procedural-gentle-rain");
+  expect(dependencies().listeningAdmissionId).toBe("studio-adm-1");
+  fireEvent.change(screen.getByLabelText("Optional background"), { target: { value: "procedural-gentle-ocean@1.0.0" } });
+  expect(players[0].setAmbient).toHaveBeenCalledWith(expect.objectContaining({
+    source: expect.objectContaining({ source_id: "procedural-gentle-ocean" }),
+  }));
+  fireEvent.change(screen.getByLabelText("Optional background"), { target: { value: "off" } });
+  expect(players[0].setAmbient).toHaveBeenLastCalledWith(null);
 });

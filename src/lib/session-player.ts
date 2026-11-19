@@ -129,6 +129,8 @@ export interface SessionPlayerDeps {
    * carrier is never an outcome here: it is not lowered to admit a bed.
    */
   onAmbientAdmission?: (admission: BedAdmission) => void;
+  /** Owning listening admission identifier used to meter multi-hour ambient chunks. */
+  listeningAdmissionId?: string;
 }
 
 /** One armed scene: where to observe it, and the exact times it is scheduled for. */
@@ -1157,6 +1159,7 @@ export function createSessionPlayer(
         (status) => deps.onAmbientStatus?.(status),
         (gain) => deps.onBedAttached?.(gain),
         carrierOf(plan),
+        deps.listeningAdmissionId,
       );
     } catch (error) {
       if (!(error instanceof AmbientConfigError)) throw error;

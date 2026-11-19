@@ -51,4 +51,7 @@ it("switches to the saved project library for the signed-in account", async () =
   expect(await screen.findByLabelText("Import project")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Saved projects" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByRole("button", { name: "Generate" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Functional carriers" }));
+  expect(screen.getByRole("button", { name: "Functional carriers" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByTestId("acoustic-dose-readout")).toBeInTheDocument();
 });

@@ -96,7 +96,8 @@ export class AmbientController {
 
   constructor(private readonly context: AudioContext, private readonly node: AudioWorkletNode,
     private readonly observe: (status: AmbientStatus) => void,
-    private readonly admitted?: (gainDb: number) => void) {
+    private readonly admitted?: (gainDb: number) => void,
+    private readonly admissionId?: string) {
     if (context.sampleRate !== 44100 && context.sampleRate !== 48000) throw new Error("Unsupported ambient sample rate");
     this.rate = context.sampleRate;
     node.port.onmessage = ({ data }: MessageEvent<unknown>) => this.progress(data);
@@ -243,7 +244,7 @@ export class AmbientController {
       const controller = new AbortController();
       this.pending.add(controller);
       const generation = this.generation;
-      void fetchAmbientChunk(request, this.source!, controller.signal).then((chunk) => {
+      void fetchAmbientChunk(request, this.source!, controller.signal, this.admissionId).then((chunk) => {
         if (!this.active || generation !== this.generation || !queue.accept(chunk)) return;
         // After the queue has taken the chunk and before the worklet is given
         // any of it: a level is only adopted from a chunk this custody actually

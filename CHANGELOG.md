@@ -29,6 +29,17 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- Optional background soundscape controls (`AmbientControls`) on `/plans`, `/session` and `/studio` with
+  `Off`, the seven qualified `30 min` (`1.0.0`) and `8 h` (`1.1.0`) sources, disabled withdrawn entries, `[-48, 0] dB`
+  requested level, opt-in per-account device preference storage, bounded `8 s` preview, calm non-alarming fallback
+  notices, and `X-Fluctara-Listening-Admission` chunk metering so 8-hour sessions do not exhaust the daily HTTP request
+  budget.
+- Functional harmonic carrier workbench (`FunctionalCarrierPanel`) on `/plans` and `/studio` alongside deterministic
+  browser/native `1/f^alpha` velvet-pink envelopes, 3-voice harmonic binaural triads, IEC 61672-1 Class-1 A-weighted
+  `LAeq` dose projection (`AcousticDoseTracker`), `-16 LUFS` / `-1 dBTP` mastering, and explicit `cultural` /
+  `exploratory` claim-stage badges (`POST /api/v1/audio/functional-carrier`,
+  `POST /api/v1/audio/functional-carrier/metrics`, `GET /api/v1/audio/functional-tunings`,
+  `GET /api/v1/audio/soundscape-library`).
 - Resonance breathing test on `/calibration`: a Web Bluetooth heart-rate strap feeds beat-to-beat intervals into the
   breath pacer's sweep (`/api/v2/breath-pacer/resonance/test/*`), the page paces each stage as the server prescribes
   and sends five-second batches, then reports the resonance rate and whether the passport recorded it as measured

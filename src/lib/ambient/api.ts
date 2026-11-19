@@ -53,11 +53,15 @@ async function readPacket(response: Response, signal: AbortSignal): Promise<Arra
   }
 }
 
+/** Header binding two-second ambient chunks to an active owning listening admission. */
+export const LISTENING_ADMISSION_HEADER = "X-Fluctara-Listening-Admission";
+
 /** Fetch with existing CSRF/session rotation, bounded reads and three transient retries. */
 export async function fetchAmbientChunk(
-  request: AmbientAnyRequest, source: AmbientSource, signal: AbortSignal,
+  request: AmbientAnyRequest, source: AmbientSource, signal: AbortSignal, admissionId?: string,
 ): Promise<AmbientChunk> {
   validateAmbientRequest(request);
+  const headers = admissionId ? { [LISTENING_ADMISSION_HEADER]: admissionId } : undefined;
   const backoff = [500, 1000, 2000];
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
@@ -69,6 +73,7 @@ export async function fetchAmbientChunk(
     try {
       const response = await authenticatedFetch("/api/v1/audio/ambient/chunks", {
         method: "POST", body: JSON.stringify(request), cache: "no-store", signal: controller.signal,
+        ...(headers ? { headers } : {}),
       });
       controller.signal.throwIfAborted();
       if (!response.ok) {

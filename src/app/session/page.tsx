@@ -26,6 +26,9 @@ import { useSessionCockpit } from "@/lib/session-cockpit";
 import { useSessionDelivery } from "@/lib/session-delivery";
 import { useSessionEvidence } from "@/lib/session-evidence";
 import { AppHeader } from "@/components/AppHeader";
+import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
+import { AmbientControls } from "@/components/ambient/AmbientControls";
+import type { AmbientStatus } from "@/lib/ambient/controller";
 import { CompiledRoutePanel } from "@/components/session/CompiledRoutePanel";
 import { NowPlaying } from "@/components/session/NowPlaying";
 import { PhasePlan } from "@/components/session/PhasePlan";
@@ -41,6 +44,7 @@ export default function SessionPage() {
   const router = useRouter();
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
   const [outputProfile, setOutputProfile] = useState<ConsumerOutputProfile | null>(null);
+  const [ambientStatus] = useState<AmbientStatus | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -287,6 +291,17 @@ export default function SessionPage() {
             onEnded={() => setElapsed(totalSeconds)}
           />
         )}
+
+        <AmbientControls
+          key={`session-ambient:${user.id}`}
+          accountId={user.id}
+          running={false}
+          status={ambientStatus}
+          admission={null}
+          onChange={() => undefined}
+        />
+
+        <FunctionalCarrierPanel key={`session-functional:${user.id}`} accountId={user.id} />
         </section>
       </main>
     </div>

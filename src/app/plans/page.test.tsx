@@ -26,6 +26,7 @@ const playerMock = vi.hoisted(() => ({
   dispose: vi.fn(),
   setVolume: vi.fn(),
   setPan: vi.fn(),
+  setAmbient: vi.fn(),
   setChannelRoute: vi.fn(),
   getChannelRoute: vi.fn(),
   getPosition: vi.fn(),
@@ -92,6 +93,7 @@ beforeEach(() => {
   playerMock.dispose.mockReset();
   playerMock.setVolume.mockReset();
   playerMock.setPan.mockReset();
+  playerMock.setAmbient.mockReset();
   playerMock.isMonoDestination = false;
   playerMock.deps = null;
   playerMock.created = 0;
@@ -252,5 +254,21 @@ describe("PlansPage", () => {
     );
     await user.click(screen.getByRole("button", { name: "Stop session" }));
     expect(screen.queryByTestId("mono-destination-warning")).toBeNull();
+  });
+
+  it("threads listening admission id and live optional background updates to the session player", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    await user.selectOptions(
+      screen.getByLabelText("Optional background"),
+      "procedural-gentle-stream@1.0.0",
+    );
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(
+      (playerMock.deps as unknown as { listeningAdmissionId?: string })?.listeningAdmissionId,
+    ).toBe("plan-admission");
+    await user.selectOptions(screen.getByLabelText("Optional background"), "off");
+    expect(playerMock.setAmbient).toHaveBeenLastCalledWith(null);
+    expect(screen.getByTestId("functional-claim-badge")).toBeInTheDocument();
   });
 });

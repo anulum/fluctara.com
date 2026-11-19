@@ -16,6 +16,10 @@ import type { StudioProjectRevision } from "@/lib/studio-projects";
 import { ChannelRouteError, type ChannelRouteV1 } from "@/lib/channel-route";
 import type { ReadPlaybackSignal } from "@/lib/inspection/signal";
 import { SignalInspector } from "@/components/inspection/SignalInspector";
+import { AmbientControls } from "@/components/ambient/AmbientControls";
+import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
+import type { AmbientStatus } from "@/lib/ambient/controller";
+import type { BedAdmission } from "@/lib/ambient/headroom";
 import { TimelineRouteControls } from "./TimelineRouteControls";
 
 /** Inputs owned by the current account's Studio editor. */
@@ -49,6 +53,9 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
   const [error, setError] = useState<string | null>(null);
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null);
   const [routeContext, setRouteContext] = useState(0);
+  const [ambientStatus, setAmbientStatus] = useState<AmbientStatus | null>(null);
+  const [ambientAdmission, setAmbientAdmission] = useState<BedAdmission | null>(null);
+  const ambientConfig = useRef<AmbientPlanConfigV1 | null>(null);
   const cancellations = useRef(new Set<ListeningLease>());
   const account = useRef(listening);
   const mounted = useRef(false);
@@ -74,7 +81,12 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
     if (owned) void release(owned);
     player.current?.dispose(); player.current = null;
     activeRecord.current = null;
+    setAmbientStatus(null); setAmbientAdmission(null);
   }, [release]);
+  const applyAmbient = useCallback((nextConfig: AmbientPlanConfigV1 | null) => {
+    ambientConfig.current = nextConfig;
+    player.current?.setAmbient(nextConfig);
+  }, []);
   useEffect(() => {
     account.current = listening; mounted.current = true;
     cancellations.current.clear();
@@ -109,8 +121,12 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
           if (player.current === next) setError("Audio is playing; listening allowance could not be refreshed.");
         });
       };
-      const next: SessionPlayer = createSessionPlayer(compiled.plan, {
+      const planToPlay = ambientConfig.current ? { ...compiled.plan, ambient: ambientConfig.current } : compiled.plan;
+      const next: SessionPlayer = createSessionPlayer(planToPlay, {
         sceneVolume: compiled.sceneVolume,
+        listeningAdmissionId: admitted.admissionId,
+        onAmbientStatus: setAmbientStatus,
+        onAmbientAdmission: setAmbientAdmission,
         contextFactory: () => {
           const context = new AudioContext({ sampleRate: saved.content.sample_rate_hz });
           if (context.sampleRate !== saved.content.sample_rate_hz) { void context.close(); throw new Error("This device cannot play the authored sample rate."); }
@@ -172,8 +188,9 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
       <button type="button" onClick={() => { for (const owned of cancellations.current) void release(owned); }}>Retry allowance update</button>
     </div>}
     <TimelineRouteControls key={`${owner}:${routeContext}`} disabled={active === null || busy} onApply={applyRoute}/>
+    <AmbientControls key={`ambient:${owner}`} accountId={owner} running={active !== null} paused={paused} seeking={busy} status={ambientStatus} admission={ambientAdmission} onChange={applyAmbient}/>
     {(draft || revision) && <SignalInspector key={`inspector:${owner}`} read={readSignal} draft={draft ?? revision!.content} saved={revision} selectedFrame={selectedFrame} refusal={routeRefusal} onEditScene={onEditScene}/>}
     <SignalVisuals key={`visuals:${owner}`} source={observation}/>
-    <p className="mt-3 text-sm text-muted">Playback retains the revision shown above while you edit. Play a saved revision to apply changes. New playback and saved exports use stereo identity; temporary preview routing uses the controls above. Ambient is unavailable. Signal visuals and the inspector observe the current playback without changing it.</p>
+    <p className="mt-3 text-sm text-muted">Playback retains the revision shown above while you edit. Play a saved revision to apply changes. New playback and saved exports use stereo identity; temporary preview routing uses the controls above. Optional background is separately controlled above. Signal visuals and the inspector observe the current playback without changing it.</p>
   </section>;
 }

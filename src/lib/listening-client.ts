@@ -21,6 +21,8 @@ export interface ListeningStatus {
 
 /** A single start intent, retained across retries but never reused for a new session. */
 export interface ListeningLease {
+  /** Durable server-issued admission identifier when admitted online. */
+  admissionId?: string;
   src?: string;
   started: () => Promise<void>;
   cancel: () => Promise<void>;
@@ -102,6 +104,7 @@ export class ListeningClient {
       await this.refresh();
     };
     return {
+      admissionId,
       src,
       started: () => {
         started = true;

@@ -9,6 +9,7 @@
 import { clearHistoryQueues } from "./history-offline-queue";
 import { clearAudioIntents } from "./audio-intents";
 import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
+import { clearAllAmbientPreferences } from "./ambient/preferences";
 
 const FUNCTIONAL_KEYS = [
   "fluctara-theme",
@@ -109,7 +110,7 @@ export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> 
     ["unsynced notes", clearHistoryQueues],
     ["offline cache", clearCaches],
     ["service workers", unregisterServiceWorkers],
-    ["preferences", () => clearKeys(FUNCTIONAL_KEYS)],
+    ["preferences", () => [...clearKeys(FUNCTIONAL_KEYS), ...clearAllAmbientPreferences()]],
     ["render IDs", clearAudioIntents],
   ]);
   const keys = (store: BrowserStore) => (values.get(store) as string[] | undefined) ?? [];

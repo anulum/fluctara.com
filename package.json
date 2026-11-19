@@ -66,6 +66,7 @@
     "test:e2e:signal-visuals-real": "playwright test --config playwright.visuals-real.config.ts",
     "bench:signal-visuals": "node benchmarks/signal-visuals.mjs",
     "bench:quadrature-cymatics": "node benchmarks/quadrature-cymatics.mjs",
+    "bench:functional-carriers": "node benchmarks/functional-carriers.mjs",
     "test:signal-players": "vitest run --config vitest.signal-visuals.config.ts --project actual-signal-players",
     "test:cov:signal-routing": "vitest run --config vitest.signal-routing.config.ts --coverage",
     "test:e2e:signal-routing-real": "playwright test --config playwright.routing-real.config.ts",

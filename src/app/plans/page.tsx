@@ -12,7 +12,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
+import { AmbientControls } from "@/components/ambient/AmbientControls";
+import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
+import type { AmbientStatus } from "@/lib/ambient/controller";
+import type { BedAdmission } from "@/lib/ambient/headroom";
 import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
 import { bandForBeat } from "@/lib/bands";
 import { getBuiltInPlan, PLAN_CATALOGUE, type Scene } from "@/lib/session-plans";
@@ -56,7 +61,11 @@ export default function PlansPage() {
   const [volume, setVolume] = useState(0.8);
   const [balance, setBalance] = useState(0);
   const [monoDestination, setMonoDestination] = useState(false);
+  const [seeking, setSeeking] = useState(false);
+  const [ambientStatus, setAmbientStatus] = useState<AmbientStatus | null>(null);
+  const [ambientAdmission, setAmbientAdmission] = useState<BedAdmission | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const ambientConfigRef = useRef<AmbientPlanConfigV1 | null>(null);
   const playerRef = useRef<SessionPlayer | null>(null);
   const generationRef = useRef(0);
   const startingRef = useRef(false);
@@ -87,9 +96,21 @@ export default function PlansPage() {
     teardown();
     setRunning(false);
     setPaused(false);
+    setSeeking(false);
     setMonoDestination(false);
+    setAmbientStatus(null);
+    setAmbientAdmission(null);
     setPosition(null);
   }, [teardown]);
+
+  const onAmbientChange = useCallback((nextConfig: AmbientPlanConfigV1 | null) => {
+    ambientConfigRef.current = nextConfig;
+    if (!nextConfig) {
+      setAmbientStatus(null);
+      setAmbientAdmission(null);
+    }
+    playerRef.current?.setAmbient?.(nextConfig);
+  }, []);
 
   const start = useCallback(async () => {
     if (!plan || startingRef.current || playerRef.current) return;
@@ -105,13 +126,22 @@ export default function PlansPage() {
         return;
       }
       leaseRef.current = lease;
-      const player = createSessionPlayer(plan, {
+      const planToPlay = ambientConfigRef.current
+        ? { ...plan, ambient: ambientConfigRef.current }
+        : plan;
+      const player = createSessionPlayer(planToPlay, {
+        listeningAdmissionId: lease.admissionId,
         onPosition: setPosition,
+        onAmbientStatus: setAmbientStatus,
+        onAmbientAdmission: setAmbientAdmission,
         onEnded: () => {
           teardown();
           setRunning(false);
           setPaused(false);
+          setSeeking(false);
           setMonoDestination(false);
+          setAmbientStatus(null);
+          setAmbientAdmission(null);
           setPosition(null);
         },
       });
@@ -159,10 +189,13 @@ export default function PlansPage() {
     const player = playerRef.current;
     if (!player) return;
     setError(null);
+    setSeeking(true);
     try {
       await player.seek(valueMs);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not seek the session");
+    } finally {
+      setSeeking(false);
     }
   }, []);
 
@@ -301,6 +334,17 @@ export default function PlansPage() {
             />
           </label>
 
+          <AmbientControls
+            key={`ambient:${user.id}`}
+            accountId={user.id}
+            running={running}
+            paused={paused}
+            seeking={seeking}
+            status={ambientStatus}
+            admission={ambientAdmission}
+            onChange={onAmbientChange}
+          />
+
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={() => (running ? stop() : void start())}
@@ -380,6 +424,8 @@ export default function PlansPage() {
             })}
           </ul>
         </section>
+
+        <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id} />
       </main>
     </div>
   );

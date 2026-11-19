@@ -175,6 +175,7 @@ export function createBedAdapter(
   observe: (status: AmbientStatus) => void,
   onAttached?: (gain: GainNode) => void,
   carrier?: WireCarrier,
+  admissionId?: string,
 ): BedAdapter {
   validateAmbientPlanConfig(initial);
   let config = initial;
@@ -292,7 +293,7 @@ export function createBedAdapter(
         if (controller !== activeController) return;
         admittedGainDb = gainDb;
         if (!cancelFade) rampTo(Math.min(config.gainDb, gainDb), LEVEL_RAMP_S);
-      });
+      }, admissionId);
       controller = activeController;
       controller.start(config.source, epoch, revision, anchor,
         carrier === undefined ? undefined : { carrier, requestedGainDb: config.gainDb });

@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { AudioResources } from "@/components/AudioResources";
+import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { StudioProjectLibrary } from "@/components/studio/StudioProjectLibrary";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 
@@ -20,10 +21,15 @@ import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 export default function StudioPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
-  const [projects, setProjects] = useState(false);
+  const [view, setView] = useState<"quick" | "projects" | "functional">("quick");
   const [projectDirty, setProjectDirty] = useState(false);
   useEffect(() => { if (hydrated && !user) router.replace("/login"); }, [hydrated, user, router]);
   if (!hydrated || !user) return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  const switchFromProjects = (target: "quick" | "functional") => {
+    if (view !== "projects" || !projectDirty || window.confirm("Discard unsaved changes in this page?")) {
+      setView(target);
+    }
+  };
   return <div className="flex-1">
     <AppHeader />
     <main className="mx-auto max-w-3xl px-6 py-8">
@@ -31,11 +37,16 @@ export default function StudioPage() {
       <p className="mt-2"><Link href="/studio/experience" className="underline">Open a portable experience file</Link></p>
       <AudioResources key={`resources:${user.id}`} owner={user.id}/>
       <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
-      <div className="mt-4 flex gap-4" role="group" aria-label="Studio workspace">
-        <button type="button" aria-pressed={!projects} onClick={()=>{if(!projectDirty||window.confirm("Discard unsaved changes in this page?"))setProjects(false);}} className="underline">Quick render</button>
-        <button type="button" aria-pressed={projects} onClick={()=>setProjects(true)} className="underline">Saved projects</button>
+      <div className="mt-4 flex flex-wrap gap-4" role="group" aria-label="Studio workspace">
+        <button type="button" aria-pressed={view === "quick"} onClick={() => switchFromProjects("quick")} className="underline">Quick render</button>
+        <button type="button" aria-pressed={view === "projects"} onClick={() => setView("projects")} className="underline">Saved projects</button>
+        <button type="button" aria-pressed={view === "functional"} onClick={() => switchFromProjects("functional")} className="underline">Functional carriers</button>
       </div>
-      {projects ? <StudioProjectLibrary owner={user.id} key={`projects:${user.id}`} onDirty={setProjectDirty}/> : <StudioWorkspace owner={user.id} key={`workspace:${user.id}`} />}
+      {view === "projects"
+        ? <StudioProjectLibrary owner={user.id} key={`projects:${user.id}`} onDirty={setProjectDirty}/>
+        : view === "functional"
+          ? <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id}/>
+          : <StudioWorkspace owner={user.id} key={`workspace:${user.id}`} />}
     </main>
   </div>;
 }
