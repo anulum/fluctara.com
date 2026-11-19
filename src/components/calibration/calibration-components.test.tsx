@@ -8,8 +8,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
+import { displayLink, parseDisplayProfiles } from "@/lib/calibration-displays";
 import { calibrationMessages } from "@/lib/calibration-messages";
-import { fakeProbe, fullPassport } from "./calibration-fixtures";
+import { displayProfileJson, fakeProbe, fullPassport } from "./calibration-fixtures";
+import { DisplayLink } from "./DisplayLink";
 import { HeadphoneCheck, headphoneResult } from "./HeadphoneCheck";
 import { HEARING_RUNS, HearingTest } from "./HearingTest";
 import { componentValue, PassportSummary } from "./PassportSummary";
@@ -146,5 +148,46 @@ describe("PassportSummary", () => {
     render(<PassportSummary passport={{ ...partial, components: { ...partial.components, headphones: { ...partial.components.headphones!, left_channel_heard: false } } }} messages={messages} busy onRemove={vi.fn()} />);
     expect(screen.getByText(messages.notCalibrated)).toBeTruthy();
     expect(screen.getByText(/✗ ✓ ✓/)).toBeTruthy();
+  });
+});
+
+describe("DisplayLink", () => {
+  const options = parseDisplayProfiles([
+    displayProfileJson(),
+    displayProfileJson({ profile_sha256: "d".repeat(64) }, { profile_id: "visual.profile.old", display_id: "old-panel", expires_at: "2020-01-01T00:00:00Z" }),
+    displayProfileJson({ profile_sha256: "e".repeat(64) }, { profile_id: "visual.profile.laptop", display_id: "laptop" }),
+  ]);
+  const props = { messages, busy: false, failed: false, checkedAt: Date.parse("2026-11-19T12:00:00Z"), onLink: vi.fn(), onUnlink: vi.fn() };
+
+  it("shows loading, failure and an empty list", () => {
+    const view = render(<DisplayLink {...props} options={null} linked={null} />);
+    expect(screen.getByRole("status").textContent).toBe(messages.loading);
+    view.rerender(<DisplayLink {...props} options={null} failed linked={null} />);
+    expect(screen.getByRole("alert").textContent).toBe(messages.displayFailed);
+    view.rerender(<DisplayLink {...props} options={[]} linked={null} />);
+    expect(screen.getByText(messages.displayNone)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("marks the linked and expired profiles, links another and removes the link", () => {
+    const onLink = vi.fn();
+    const onUnlink = vi.fn();
+    render(<DisplayLink {...props} options={options} linked={displayLink(options[0])} onLink={onLink} onUnlink={onUnlink} />);
+    expect(screen.getByText(messages.displayLinked)).toBeTruthy();
+    expect(screen.getByText(messages.displayExpired)).toBeTruthy();
+    expect(screen.getByText(messages.displayOption("laptop", "colorimeter-7", "2026-11-01"))).toBeTruthy();
+    const links = screen.getAllByRole("button", { name: messages.displayLink });
+    expect(links).toHaveLength(1);
+    fireEvent.click(links[0]);
+    expect(onLink).toHaveBeenCalledWith(options[2]);
+    fireEvent.click(screen.getByRole("button", { name: messages.displayUnlink }));
+    expect(onUnlink).toHaveBeenCalled();
+  });
+
+  it("says when the linked profile is no longer among the account's profiles", () => {
+    render(<DisplayLink {...props} options={[options[2]]} linked={displayLink(options[0])} busy />);
+    expect(screen.getByText(messages.displayMissing("visual.profile.display-1"))).toBeTruthy();
+    expect((screen.getByRole("button", { name: messages.displayLink }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: messages.displayUnlink }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

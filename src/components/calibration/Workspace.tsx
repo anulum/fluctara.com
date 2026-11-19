@@ -10,9 +10,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createToneProbe, type ToneProbe } from "@/lib/calibration-audio";
+import { calibrationDisplaysApi, displayLink, type DisplayProfileOption } from "@/lib/calibration-displays";
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
 import { emptyComponents, type CalibrationPassport, type PassportComponents } from "@/lib/calibration-passport-contracts";
 import type { CalibrationMessages } from "@/lib/calibration-messages";
+import { DisplayLink } from "./DisplayLink";
 import { HeadphoneCheck } from "./HeadphoneCheck";
 import { HearingTest } from "./HearingTest";
 import { PassportSummary } from "./PassportSummary";
@@ -21,22 +23,25 @@ import { TinnitusMatch } from "./TinnitusMatch";
 /** Server and audio dependencies, replaceable in tests. */
 export interface WorkspaceDependencies {
   /** Passport API client. */ api: typeof calibrationPassportApi;
+  /** Display profile client. */ displays: typeof calibrationDisplaysApi;
   /** Creates the tone probe on first use, or returns ``null`` without Web Audio. */ createProbe: () => ToneProbe | null;
 }
 
-const DEFAULTS: WorkspaceDependencies = { api: calibrationPassportApi, createProbe: createToneProbe };
+const DEFAULTS: WorkspaceDependencies = { api: calibrationPassportApi, displays: calibrationDisplaysApi, createProbe: createToneProbe };
 
 /** Loads the caller's passport, runs the listening checks and saves each result as a new revision. */
 export function Workspace({ messages, dependencies = DEFAULTS }: {
   /** Interface messages. */ messages: CalibrationMessages;
   /** Server and audio dependencies. */ dependencies?: WorkspaceDependencies;
 }) {
-  const { api, createProbe } = dependencies;
+  const { api, displays, createProbe } = dependencies;
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "saved" | "choice" | "error"; text: string } | null>(null);
   const [probe] = useState<ToneProbe | null>(() => createProbe());
+  const [displayList, setDisplayList] = useState<{ options: DisplayProfileOption[]; readAt: number } | null>(null);
+  const [displaysFailed, setDisplaysFailed] = useState(false);
   const passportRef = useRef<CalibrationPassport | null>(null);
 
   useEffect(() => {
@@ -54,6 +59,16 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
       });
     return () => controller.abort();
   }, [api, messages]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    displays.list(controller.signal)
+      .then((options) => setDisplayList({ options, readAt: Date.now() }))
+      .catch(() => {
+        if (!controller.signal.aborted) setDisplaysFailed(true);
+      });
+    return () => controller.abort();
+  }, [displays]);
 
   useEffect(() => () => { void probe?.dispose(); }, [probe]);
 
@@ -104,6 +119,16 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
       <HeadphoneCheck probe={probe} messages={messages} onDone={(headphones) => void save({ headphones })} />
       <HearingTest probe={probe} messages={messages} onDone={(hearing) => void save({ hearing })} />
       <TinnitusMatch probe={probe} messages={messages} onDone={(tinnitus) => void save({ tinnitus })} />
+      <DisplayLink
+        options={displayList?.options ?? null}
+        checkedAt={displayList?.readAt ?? 0}
+        failed={displaysFailed}
+        linked={passport?.components.display ?? null}
+        messages={messages}
+        busy={busy}
+        onLink={(option) => void save({ display: displayLink(option) })}
+        onUnlink={() => void save({ display: null })}
+      />
     </div>
   );
 }

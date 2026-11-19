@@ -23,6 +23,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `/calibration` links the passport to an instrument-measured display profile of the account: the validated profile
+  list (`GET /api/v1/capabilities/visual-calibrations`) marks the linked and the expired profiles, a link records the
+  profile's measurement time with the exact profile revision (`visual.sha256:<digest>`) as its source, and the link
+  can be removed. A profile list that cannot be read is reported in its own section.
 - Calibration passport page (`/calibration`, Account navigation, English and Slovak) on
   `GET`/`POST`/`DELETE /api/v1/calibration/passport`: a headphone channel and phase check, an adaptive per-ear
   hearing-threshold staircase at 1000, 2000, 4000 and 500 Hz capped at −20 dBFS, and an optional tinnitus pitch and

@@ -230,6 +230,12 @@ those. Saving needs the personalisation choice, and the page links to Privacy
 and data when it is missing. The response parser refuses unknown fields,
 provenance values and inconsistent anchor flags.
 
+The page also links the passport to one of the account's instrument-measured
+display profiles (`GET /api/v1/capabilities/visual-calibrations`). Expired
+profiles cannot be linked; the link records the profile's measurement time and
+names the exact profile revision (`visual.sha256:<digest>`) as its source, and
+the server refuses a profile the account does not own.
+
 ```bash
 pnpm test:cov:calibration
 ```

@@ -55,3 +55,21 @@ export function fakeProbe(): FakeProbe {
   const dispose = vi.fn().mockResolvedValue(undefined);
   return { probe: { play, dispose } as unknown as ToneProbe, play, dispose };
 }
+
+/** One server display profile as the visual calibration list returns it (only the fields the link reads vary). */
+export function displayProfileJson(overrides: Record<string, unknown> = {}, input: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schema: "fluctara.visual-calibration-profile.v1",
+    revision: 1,
+    profile_sha256: "c".repeat(64),
+    input: {
+      profile_id: "visual.profile.display-1",
+      display_id: "studio-monitor",
+      instrument_id: "colorimeter-7",
+      measured_at: "2026-11-01T10:00:00Z",
+      expires_at: "2099-01-01T00:00:00Z",
+      ...input,
+    },
+    ...overrides,
+  };
+}

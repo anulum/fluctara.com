@@ -73,6 +73,26 @@ const EN = {
   notCalibrated: "No measured anchors",
   /** Explanation of how the measured anchors are obtained. */
   anchorsHint: "The alpha frequency is measured from an EEG recording and the breathing rate from a complete resonance test on the Breathe page; both need the biometric and personalisation choices.",
+  /** Display link section title. */
+  displayTitle: "Display profile",
+  /** Display link instructions. */
+  displayHint: "Link a display profile measured with an instrument, so visual sessions use this screen's measured light output. Only your own profiles are listed.",
+  /** No display profile exists. */
+  displayNone: "You have no instrument-measured display profile yet.",
+  /** Display profiles could not be read. */
+  displayFailed: "Your display profiles could not be read.",
+  /** Link a profile. */
+  displayLink: "Link this display",
+  /** Remove the display link. */
+  displayUnlink: "Remove display link",
+  /** The linked profile. */
+  displayLinked: "Linked",
+  /** An expired profile. */
+  displayExpired: "Expired: measure again",
+  /** One profile line. */
+  displayOption: (display: string, instrument: string, date: string) => `${display} · ${instrument} · ${date}`,
+  /** The linked profile is no longer among the account's profiles. */
+  displayMissing: (profile: string) => `The linked profile ${profile} is no longer among your profiles.`,
   /** Component labels. */
   components: {
     /** Individual alpha frequency. */ iaf: "Alpha frequency",
@@ -142,6 +162,16 @@ const SK: CalibrationMessages = {
   calibrated: "Namerané kotvy sú k dispozícii",
   notCalibrated: "Bez nameraných kotiev",
   anchorsHint: "Alfa frekvencia sa meria zo záznamu EEG a dychová frekvencia z úplného rezonančného testu na stránke Dýchanie; obe vyžadujú biometrický a personalizačný súhlas.",
+  displayTitle: "Profil displeja",
+  displayHint: "Prepojte profil displeja zmeraný prístrojom, aby vizuálne sedenia používali nameraný svetelný výkon tejto obrazovky. Zobrazujú sa len vaše profily.",
+  displayNone: "Zatiaľ nemáte profil displeja zmeraný prístrojom.",
+  displayFailed: "Vaše profily displeja sa nepodarilo načítať.",
+  displayLink: "Prepojiť tento displej",
+  displayUnlink: "Zrušiť prepojenie displeja",
+  displayLinked: "Prepojené",
+  displayExpired: "Platnosť vypršala: zmerajte znova",
+  displayOption: (display: string, instrument: string, date: string) => `${display} · ${instrument} · ${date}`,
+  displayMissing: (profile: string) => `Prepojený profil ${profile} už medzi vašimi profilmi nie je.`,
   components: { iaf: "Alfa frekvencia", breath_resonance: "Rezonančné dýchanie", hearing: "Prahy počutia", headphones: "Kontrola slúchadiel", tinnitus: "Výška tinnitu", display: "Profil displeja" },
   provenance: {
     measured_eeg: "namerané serverom z EEG",

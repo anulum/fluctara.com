@@ -36,5 +36,9 @@ describe("calibration messages", () => {
     expect(sk.notAudible("right", 500)).toContain("Pravé ucho");
     expect(en.revision(2)).toBe("Revision 2");
     expect(sk.revision(2)).toBe("Revízia 2");
+    expect(en.displayOption("panel", "meter", "2026-11-01")).toBe("panel · meter · 2026-11-01");
+    expect(sk.displayOption("panel", "meter", "2026-11-01")).toBe("panel · meter · 2026-11-01");
+    expect(en.displayMissing("visual.p1")).toContain("visual.p1");
+    expect(sk.displayMissing("visual.p1")).toBe("Prepojený profil visual.p1 už medzi vašimi profilmi nie je.");
   });
 });
