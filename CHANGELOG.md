@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The optional ambient background could show "Background preview could not load." for a preview that had already
+  ended normally, when its bed reported once more after the 8 s limit or Stop; stopping a preview now makes such late
+  reports stale. The functional-carrier and ambient modules are held at 100 % coverage by `test:cov:functional-audio`,
+  which is part of `test:cov`.
 - Calibrated visual-dose execution samples compiled segments at display frame centres on the vsync grid, re-aligns
   audio-clock drift only by whole cycles at cycle boundaries with Schmitt hysteresis, quantises audiovisual phase
   offsets to integer frame slots (`360° / framesPerCycle`), and disables the phase slider while output is running so
