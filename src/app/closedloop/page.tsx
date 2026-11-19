@@ -4,8 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Closed-loop biofeedback: a simulated HRV source drives the
-// server's adaptation rules, whose frequency_update retunes a live tone.
+// Fluctara — Closed-loop biofeedback: server macro adaptation and sub-5 ms WebAssembly AudioWorklet actuation.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +18,13 @@ import {
   simulateRrInterval,
   type ClosedLoopMessage,
 } from "@/lib/closedloop";
+import {
+  startClosedLoopWorkletSession,
+  type AudioRouteAssessment,
+  type ClosedLoopWorkletMode,
+  type ClosedLoopWorkletSession,
+  type ClosedLoopWorkletTelemetry,
+} from "@/lib/closedloop-worklet-engine";
 import {
   createEntrainmentTone,
   type EntrainmentTone,
@@ -34,18 +40,58 @@ import {
 const CARRIER_HZ = 200;
 const INITIAL_BEAT_HZ = 10;
 const INGEST_INTERVAL_MS = 1000;
+const WORKLET_PUMP_MS = 40;
 const RECONNECT_MS = 1000;
 const MAX_LOG = 8;
+
+type EngineChoice = "server_macro" | ClosedLoopWorkletMode;
+type RoutePreset = "wired" | "bluetooth_a2dp" | "high_latency_wired";
 
 interface Adaptation {
   targetHz: number;
   at: number;
 }
 
+const PARADIGM_OPTIONS: ReadonlyArray<{ id: EngineChoice; label: string }> = [
+  { id: "server_macro", label: "Server macro" },
+  { id: "sws_plas", label: "SWS PLAS (0.85 Hz)" },
+  { id: "theta_gamma_pac", label: "EEG θ–γ PAC (6→40 Hz)" },
+  { id: "rsa_baroreflex", label: "0.1 Hz RSA" },
+];
+
+function routePresetProfile(preset: RoutePreset): {
+  sinkLabel: string;
+  transportKind: "wired" | "bluetooth_a2dp";
+  outputLatencyOverrideMs: number | null;
+} {
+  if (preset === "bluetooth_a2dp") {
+    return {
+      sinkLabel: "Bluetooth A2DP Wireless Headphones",
+      transportKind: "bluetooth_a2dp",
+      outputLatencyOverrideMs: 140,
+    };
+  }
+  if (preset === "high_latency_wired") {
+    return {
+      sinkLabel: "Buffered External Output",
+      transportKind: "wired",
+      outputLatencyOverrideMs: 65,
+    };
+  }
+  return {
+    sinkLabel: "Wired Studio Headphones",
+    transportKind: "wired",
+    outputLatencyOverrideMs: null,
+  };
+}
+
+/** Closed-loop biofeedback workspace supporting both server macro rules and sub-5 ms AudioWorklet modes. */
 export default function ClosedLoopPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
   const [running, setRunning] = useState(false);
+  const [engineChoice, setEngineChoice] = useState<EngineChoice>("server_macro");
+  const [routePreset, setRoutePreset] = useState<RoutePreset>("wired");
   const [coherence, setCoherence] = useState(0.6);
   const [targetHz, setTargetHz] = useState(INITIAL_BEAT_HZ);
   const [lastRr, setLastRr] = useState<number | null>(null);
@@ -53,21 +99,32 @@ export default function ClosedLoopPage() {
   const [error, setError] = useState<string | null>(null);
   const [bleSession, setBleSession] = useState<BrowserSensorSession | null>(null);
   const [liveProjection, setLiveProjection] = useState<ProjectedChannelSummary | null>(null);
+  const [workletTelemetry, setWorkletTelemetry] = useState<ClosedLoopWorkletTelemetry | null>(null);
+  const [routeAssessment, setRouteAssessment] = useState<AudioRouteAssessment | null>(null);
+  const [workletSharedSab, setWorkletSharedSab] = useState(false);
   const [bleSupported] = useState(() => detectBrowserSensorSupport().webBluetooth);
 
   const wsRef = useRef<WebSocket | null>(null);
   const bleSessionRef = useRef<BrowserSensorSession | null>(null);
   const toneRef = useRef<EntrainmentTone | null>(null);
+  const workletRef = useRef<ClosedLoopWorkletSession | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const workletTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wantRunningRef = useRef(false);
   const connectRef = useRef<(() => void) | null>(null);
   const coherenceRef = useRef(coherence);
+  const engineChoiceRef = useRef<EngineChoice>(engineChoice);
   const tickRef = useRef(0);
+  const sampleCursorRef = useRef(0);
 
   useEffect(() => {
     coherenceRef.current = coherence;
   }, [coherence]);
+
+  useEffect(() => {
+    engineChoiceRef.current = engineChoice;
+  }, [engineChoice]);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -85,6 +142,10 @@ export default function ClosedLoopPage() {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    if (workletTimerRef.current) {
+      clearInterval(workletTimerRef.current);
+      workletTimerRef.current = null;
+    }
     if (wsRef.current) {
       wsRef.current.onmessage = null;
       try {
@@ -96,6 +157,10 @@ export default function ClosedLoopPage() {
     }
     toneRef.current?.dispose();
     toneRef.current = null;
+    if (workletRef.current) {
+      void workletRef.current.dispose();
+      workletRef.current = null;
+    }
     if (bleSessionRef.current) {
       void bleSessionRef.current.disconnect();
       bleSessionRef.current = null;
@@ -139,6 +204,46 @@ export default function ClosedLoopPage() {
     );
   }, []);
 
+  const pumpWorkletSensors = useCallback((session: ClosedLoopWorkletSession) => {
+    const mode = engineChoiceRef.current;
+    if (!bleSessionRef.current) {
+      const coh = Math.max(0.1, coherenceRef.current);
+      if (mode === "sws_plas") {
+        const samples = new Float64Array(10);
+        for (let i = 0; i < 10; i += 1) {
+          const t = (sampleCursorRef.current + i) / 250;
+          samples[i] = 60 * coh * Math.cos(2 * Math.PI * 0.85 * t);
+        }
+        sampleCursorRef.current += 10;
+        session.ingestSamples({ slotIdx: 0, samples, sampleRateHz: 250, clockUncertaintyNs: 500_000 });
+      } else if (mode === "theta_gamma_pac") {
+        const samples = new Float64Array(10);
+        for (let i = 0; i < 10; i += 1) {
+          const t = (sampleCursorRef.current + i) / 250;
+          samples[i] = 35 * coh * Math.cos(2 * Math.PI * 6.0 * t);
+        }
+        sampleCursorRef.current += 10;
+        session.ingestSamples({ slotIdx: 1, samples, sampleRateHz: 250, clockUncertaintyNs: 500_000 });
+      } else {
+        sampleCursorRef.current += 1;
+        if (sampleCursorRef.current % 25 === 1) {
+          const rr = simulateRrInterval(coh, sampleCursorRef.current / 25);
+          setLastRr(rr);
+          session.ingestSamples({
+            slotIdx: 2,
+            samples: [rr],
+            sampleRateHz: 1,
+            clockUncertaintyNs: 1_000_000,
+          });
+        }
+      }
+    }
+    const snap = session.readTelemetry();
+    if (snap) {
+      setWorkletTelemetry(snap);
+    }
+  }, []);
+
   const pairBleSensor = useCallback(async () => {
     setError(null);
     const nav = navigator as unknown as { bluetooth?: NavigatorBluetoothLike };
@@ -151,8 +256,11 @@ export default function ClosedLoopPage() {
         bluetooth: nav.bluetooth,
         streamId: "ble.hr",
         onFrame: (frame, parsed) => {
-          const latestRr = parsed.rrIntervalsMs.at(-1) ?? (parsed.heartRateBpm > 0 ? 60000 / parsed.heartRateBpm : null);
+          const latestRr =
+            parsed.rrIntervalsMs.at(-1) ??
+            (parsed.heartRateBpm > 0 ? 60000 / parsed.heartRateBpm : null);
           if (latestRr !== null) setLastRr(latestRr);
+          workletRef.current?.ingestSignalFrame(frame);
           const ws = wsRef.current;
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ action: "ingest", frame }));
@@ -166,68 +274,106 @@ export default function ClosedLoopPage() {
     }
   }, []);
 
-  const unplugBleSensor = useCallback(async () => {
-    const current = bleSessionRef.current;
+  const unplugBleSensor = useCallback(async (current: BrowserSensorSession) => {
     bleSessionRef.current = null;
     setBleSession(null);
     setLiveProjection(null);
-    if (current) {
-      await current.disconnect();
-      const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
-      }
+    workletRef.current?.unplugSlot(2);
+    await current.disconnect();
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
     }
   }, []);
 
   // Open the socket and wire its handlers. A drop while the user still wants to
   // run (a flaky network, an idle timeout) reconnects transparently rather than
   // ending the session; an explicit stop clears the intent so it does not.
-  const connect = useCallback(
-    () => {
-      const ws = new WebSocket(closedLoopUrl());
-      wsRef.current = ws;
-      ws.onopen = () => {
-        ws.send(JSON.stringify({ action: "start" }));
-        setRunning(true);
-        if (!timerRef.current) {
-          timerRef.current = setInterval(tick, INGEST_INTERVAL_MS);
-        }
-      };
-      ws.onmessage = (e: MessageEvent) =>
-        handleMessage(JSON.parse(e.data) as ClosedLoopMessage);
-      ws.onerror = () => setError("Connection error");
-      ws.onclose = () => {
-        if (timerRef.current) {
-          clearInterval(timerRef.current);
-          timerRef.current = null;
-        }
-        wsRef.current = null;
-        if (wantRunningRef.current) {
-          reconnectRef.current = setTimeout(
-            () => connectRef.current?.(),
-            RECONNECT_MS,
-          );
-        } else {
-          setRunning(false);
-        }
-      };
-    },
-    [handleMessage, tick],
-  );
+  const connect = useCallback(() => {
+    const ws = new WebSocket(closedLoopUrl());
+    wsRef.current = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ action: "start" }));
+      setRunning(true);
+      if (!timerRef.current) {
+        timerRef.current = setInterval(tick, INGEST_INTERVAL_MS);
+      }
+    };
+    ws.onmessage = (e: MessageEvent) =>
+      handleMessage(JSON.parse(e.data) as ClosedLoopMessage);
+    ws.onerror = () => setError("Connection error");
+    ws.onclose = () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      wsRef.current = null;
+      if (wantRunningRef.current) {
+        reconnectRef.current = setTimeout(
+          () => connectRef.current?.(),
+          RECONNECT_MS,
+        );
+      } else {
+        setRunning(false);
+      }
+    };
+  }, [handleMessage, tick]);
 
   useEffect(() => {
     connectRef.current = connect;
   }, [connect]);
 
+  const selectParadigm = useCallback((next: EngineChoice) => {
+    setEngineChoice(next);
+    if (next !== "server_macro" && workletRef.current) {
+      workletRef.current.setMode(next);
+    }
+  }, []);
+
+  const selectRoutePreset = useCallback((next: RoutePreset) => {
+    setRoutePreset(next);
+    if (workletRef.current) {
+      const updated = workletRef.current.updateRouteProfile(routePresetProfile(next));
+      setRouteAssessment(updated);
+    }
+  }, []);
+
   const start = useCallback(async () => {
     setError(null);
     wantRunningRef.current = true;
-    const tone = createEntrainmentTone(CARRIER_HZ, targetHz);
-    toneRef.current = tone;
-    await tone?.start(0.4);
+    sampleCursorRef.current = 0;
+
+    if (engineChoice !== "server_macro") {
+      try {
+        const profile = routePresetProfile(routePreset);
+        const session = await startClosedLoopWorkletSession({
+          mode: engineChoice,
+          volume: 0.45,
+          sinkLabel: profile.sinkLabel,
+          transportKind: profile.transportKind,
+          outputLatencyOverrideMs: profile.outputLatencyOverrideMs,
+          onTelemetry: (snap) => setWorkletTelemetry(snap),
+        });
+        workletRef.current = session;
+        setWorkletSharedSab(session.usesSharedArrayBuffer);
+        setRouteAssessment(session.routeAssessment());
+        workletTimerRef.current = setInterval(() => pumpWorkletSensors(session), WORKLET_PUMP_MS);
+      } catch (err) {
+        wantRunningRef.current = false;
+        setError(
+          err instanceof Error ? err.message : "Could not start WebAssembly AudioWorklet engine",
+        );
+        return;
+      }
+    } else {
+      setWorkletTelemetry(null);
+      setRouteAssessment(null);
+      const tone = createEntrainmentTone(CARRIER_HZ, targetHz);
+      toneRef.current = tone;
+      await tone?.start(0.4);
+    }
     connect();
-  }, [connect, targetHz]);
+  }, [connect, engineChoice, pumpWorkletSensors, routePreset, targetHz]);
 
   const stop = useCallback(() => {
     wantRunningRef.current = false;
@@ -246,6 +392,11 @@ export default function ClosedLoopPage() {
   }
 
   const heartRate = lastRr ? Math.round(60000 / lastRr) : null;
+  const isWorkletMode = engineChoice !== "server_macro";
+  const tier1Selected = engineChoice === "sws_plas" || engineChoice === "theta_gamma_pac";
+  const refusalNotice =
+    workletTelemetry?.refusalReason ??
+    (tier1Selected ? (routeAssessment?.refusalReason ?? null) : null);
 
   return (
     <div className="flex-1">
@@ -254,9 +405,9 @@ export default function ClosedLoopPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Closed-loop biofeedback</h2>
         <p className="mt-1 text-sm text-muted">
-          A simulated heart-rate source streams HRV to the engine; its adaptation
-          rules retune the live entrainment tone in real time. Connect real
-          hardware over BLE to replace the simulator.
+          Choose server-adapted macro tone rules or the local WebAssembly AudioWorklet engine for
+          sub-5 ms slow-wave up-state clicks (SWS PLAS), EEG theta-gamma coupling (PAC), and 0.1 Hz
+          cardiorespiratory baroreflex pacing.
         </p>
 
         {error && (
@@ -265,9 +416,29 @@ export default function ClosedLoopPage() {
           </p>
         )}
 
+        {refusalNotice && (
+          <div
+            role="alert"
+            className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300"
+          >
+            {refusalNotice}
+          </div>
+        )}
+
+        {routeAssessment?.isMonoDestination && (
+          <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-300">
+            Mono audio destination detected: dichotic left/right carrier separation requires stereo
+            headphones with OS mono-audio disabled.
+          </p>
+        )}
+
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="font-mono text-2xl">{targetHz.toFixed(2)}</p>
+            <p className="font-mono text-2xl">
+              {isWorkletMode && workletTelemetry
+                ? workletTelemetry.effectiveRhythmHz.toFixed(2)
+                : targetHz.toFixed(2)}
+            </p>
             <p className="text-[10px] uppercase tracking-wide text-muted">Target beat Hz</p>
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
@@ -283,6 +454,57 @@ export default function ClosedLoopPage() {
         </div>
 
         <div className="mt-6 rounded-xl border border-border bg-surface p-5">
+          <div className="mb-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">
+              Actuation engine
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Actuation engine">
+              {PARADIGM_OPTIONS.map((opt) => {
+                const selected = engineChoice === opt.id;
+                const lockedWhileMacro =
+                  running &&
+                  ((engineChoice === "server_macro" && opt.id !== "server_macro") ||
+                    (engineChoice !== "server_macro" && opt.id === "server_macro"));
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={lockedWhileMacro}
+                    aria-pressed={selected}
+                    onClick={() => selectParadigm(opt.id)}
+                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                      selected
+                        ? "border-accent bg-accent/15 text-accent"
+                        : "border-border text-muted hover:text-foreground disabled:opacity-40"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {isWorkletMode && (
+            <label className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
+              <span className="w-32 shrink-0">Audio route</span>
+              <select
+                aria-label="Audio output route"
+                value={routePreset}
+                onChange={(e) => selectRoutePreset(e.target.value as RoutePreset)}
+                className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground"
+              >
+                <option value="wired">Wired / USB headphones (&lt; 40 ms)</option>
+                <option value="bluetooth_a2dp">
+                  Bluetooth A2DP wireless (&gt; 40 ms uncalibrated)
+                </option>
+                <option value="high_latency_wired">
+                  Buffered sink (65 ms &gt; 40 ms bound)
+                </option>
+              </select>
+            </label>
+          )}
+
           <label className="flex items-center gap-3 text-sm text-muted">
             <span className="w-24 shrink-0">Coherence</span>
             <input
@@ -307,7 +529,7 @@ export default function ClosedLoopPage() {
             {bleSession ? (
               <button
                 type="button"
-                onClick={() => void unplugBleSensor()}
+                onClick={() => void unplugBleSensor(bleSession)}
                 className="rounded-full border border-border px-4 py-2 text-xs font-medium text-muted hover:text-foreground"
               >
                 Unplug BLE sensor
@@ -322,7 +544,49 @@ export default function ClosedLoopPage() {
                 Connect BLE heart rate
               </button>
             )}
+            {workletTelemetry?.trustState === "off" && (
+              <button
+                type="button"
+                onClick={() => workletRef.current?.resetTrust()}
+                className="rounded-full border border-amber-500/40 px-4 py-2 text-xs font-medium text-amber-300 hover:border-amber-400"
+              >
+                Reset trust gate
+              </button>
+            )}
           </div>
+
+          {isWorkletMode && workletTelemetry && (
+            <div className="mt-4 grid gap-3 rounded-lg border border-border bg-background/60 p-3 font-mono text-xs sm:grid-cols-4">
+              <div>
+                <p className="text-[10px] uppercase text-muted">Trust gate</p>
+                <p>{workletTelemetry.trustState}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-muted">
+                  Worklet ({workletSharedSab ? "SAB ring" : "Port"})
+                </p>
+                <p>{workletTelemetry.actuationLatencyMs.toFixed(2)} ms</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-muted">Ear φ · Kuramoto R</p>
+                <p>
+                  {workletTelemetry.predictedEarPhaseRad.toFixed(2)} rad ·{" "}
+                  {workletTelemetry.kuramotoOrderR.toFixed(2)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-muted">
+                  {workletTelemetry.mode === "sws_plas" ? "PLAS bursts" : "Envelope"}
+                </p>
+                <p>
+                  {workletTelemetry.mode === "sws_plas"
+                    ? workletTelemetry.plasBurstCount
+                    : `${Math.round(workletTelemetry.envelopeGain * 100)}%`}
+                </p>
+              </div>
+            </div>
+          )}
+
           {liveProjection && (
             <p className="mt-3 font-mono text-xs text-muted">
               Sensor bus: {liveProjection.tier} · φ {liveProjection.phase_rad.toFixed(2)} rad · q{" "}

@@ -25,6 +25,30 @@ const toneMock = vi.hoisted(() => ({
   dispose: vi.fn(),
   created: 0,
 }));
+const workletMockState = vi.hoisted(() => ({
+  failMessage: null as string | null,
+  failNonError: false,
+  usesSharedArrayBuffer: true,
+  assessment: {
+    outputLatencyMs: 8,
+    totalLatencyMs: 12,
+    isBluetoothA2dp: false,
+    isMonoDestination: false,
+    tier1Admissible: true,
+    refusalReason: null as string | null,
+  },
+  telemetry: null as import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry | null,
+  onTelemetryCb: null as
+    | ((t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void)
+    | null,
+  setMode: vi.fn(),
+  updateRouteProfile: vi.fn(),
+  ingestSamples: vi.fn(),
+  ingestSignalFrame: vi.fn(),
+  unplugSlot: vi.fn(),
+  resetTrust: vi.fn(),
+  dispose: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({
@@ -42,6 +66,41 @@ vi.mock("@/lib/entrainment-tone", async (importOriginal) => {
     createEntrainmentTone: () => {
       toneMock.created += 1;
       return toneMock;
+    },
+  };
+});
+vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/closedloop-worklet-engine")>();
+  return {
+    ...actual,
+    startClosedLoopWorkletSession: async (opts: {
+      onTelemetry?: (t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void;
+    }) => {
+      if (workletMockState.failNonError) {
+        throw "raw-worklet-error";
+      }
+      if (workletMockState.failMessage) {
+        throw new Error(workletMockState.failMessage);
+      }
+      workletMockState.onTelemetryCb = opts.onTelemetry ?? null;
+      return {
+        get usesSharedArrayBuffer() {
+          return workletMockState.usesSharedArrayBuffer;
+        },
+        routeAssessment: () => workletMockState.assessment,
+        setMode: workletMockState.setMode,
+        updateRouteProfile: (u: unknown) => {
+          workletMockState.updateRouteProfile(u);
+          return workletMockState.assessment;
+        },
+        ingestSamples: workletMockState.ingestSamples,
+        ingestSignalFrame: workletMockState.ingestSignalFrame,
+        unplugSlot: workletMockState.unplugSlot,
+        loadCompiledProgram: vi.fn(),
+        resetTrust: workletMockState.resetTrust,
+        readTelemetry: () => workletMockState.telemetry,
+        dispose: workletMockState.dispose,
+      };
     },
   };
 });
@@ -85,6 +144,26 @@ beforeEach(() => {
   toneMock.start.mockClear();
   toneMock.dispose.mockReset();
   toneMock.created = 0;
+  workletMockState.failMessage = null;
+  workletMockState.failNonError = false;
+  workletMockState.usesSharedArrayBuffer = true;
+  workletMockState.assessment = {
+    outputLatencyMs: 8,
+    totalLatencyMs: 12,
+    isBluetoothA2dp: false,
+    isMonoDestination: false,
+    tier1Admissible: true,
+    refusalReason: null,
+  };
+  workletMockState.telemetry = null;
+  workletMockState.onTelemetryCb = null;
+  workletMockState.setMode.mockReset();
+  workletMockState.updateRouteProfile.mockReset();
+  workletMockState.ingestSamples.mockReset();
+  workletMockState.ingestSignalFrame.mockReset();
+  workletMockState.unplugSlot.mockReset();
+  workletMockState.resetTrust.mockReset();
+  workletMockState.dispose.mockClear();
   FakeWebSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
 });
@@ -181,6 +260,10 @@ describe("ClosedLoopPage", () => {
       expect(ingest).toBeTruthy();
       expect(typeof ingest.data.hr_rr_ms).toBe("number");
       expect(ingest.data.eeg_channels[0]).toHaveLength(300);
+      // Closing readyState skips synthetic ingest on subsequent ticks
+      lastWs().readyState = 2;
+      act(() => vi.advanceTimersByTime(1000));
+      expect(lastWs().sent.filter((s) => JSON.parse(s).action === "ingest")).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
@@ -302,8 +385,9 @@ describe("ClosedLoopPage", () => {
     expect(frameIngests).toHaveLength(2);
     expect(frameIngests[1].frame.schema).toBe("fluctara.frame.v1");
 
-    // Emit ingested message with live projection
+    // Emit adaptation without projection channels, then ingested message with live projection
     act(() => {
+      lastWs().emit({ type: "adaptation", event: null, projection: null });
       lastWs().emit({
         type: "ingested",
         event: null,
@@ -337,6 +421,10 @@ describe("ClosedLoopPage", () => {
       await screen.findByText(/Sensor bus: tier1_sub_cycle_phase_lock · φ 2.10 rad · q 91%/),
     ).toBeInTheDocument();
 
+    // Send 0 BPM packet without RR, and stop session first so offline unplug path is also exercised
+    act(() => {
+      charListener!({ target: { value: new DataView(new Uint8Array([0x00, 0]).buffer) } } as unknown as Event);
+    });
     await user.click(screen.getByRole("button", { name: "Unplug BLE sensor" }));
     expect(disconnectCount).toBe(1);
     expect(JSON.parse(lastWs().sent.at(-1)!)).toEqual({
@@ -344,10 +432,19 @@ describe("ClosedLoopPage", () => {
       stream_id: "ble.hr",
     });
 
+    // Pair while session is stopped (no active WS), emit packet, then unplug offline
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+    await user.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
+    act(() => {
+      charListener!({ target: { value: new DataView(new Uint8Array([0x00, 65]).buffer) } } as unknown as Event);
+    });
+    await user.click(screen.getByRole("button", { name: "Unplug BLE sensor" }));
+    expect(disconnectCount).toBe(2);
+
     // Pair again and verify unmount cleans up bleSessionRef
     await user.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
     unmount();
-    expect(disconnectCount).toBe(2);
+    expect(disconnectCount).toBe(3);
   });
 
   it("surfaces BLE pairing errors and unavailable navigator.bluetooth", async () => {
@@ -375,5 +472,181 @@ describe("ClosedLoopPage", () => {
     };
     await user.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
     expect(await screen.findByText("Bluetooth permission denied")).toBeInTheDocument();
+  });
+
+  it("drives SWS PLAS, Theta-Gamma PAC, and 0.1 Hz RSA AudioWorklet modes, A2DP refusal, and trust reset", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("navigator", {
+        bluetooth: {
+          requestDevice: async () => ({
+            id: "h10-w",
+            name: "Polar H10",
+            gatt: {
+              connected: true,
+              connect: async () => ({
+                getPrimaryService: async () => ({
+                  getCharacteristic: async () => ({
+                    startNotifications: async function () {
+                      return this;
+                    },
+                    stopNotifications: async function () {
+                      return this;
+                    },
+                    addEventListener: () => undefined,
+                    removeEventListener: () => undefined,
+                  }),
+                }),
+              }),
+              disconnect: () => undefined,
+            },
+          }),
+        },
+      });
+      const { unmount } = render(<ClosedLoopPage />);
+      fireEvent.click(screen.getByRole("button", { name: "SWS PLAS (0.85 Hz)" }));
+      fireEvent.change(screen.getByLabelText("Audio output route"), {
+        target: { value: "bluetooth_a2dp" },
+      });
+
+      workletMockState.assessment = {
+        outputLatencyMs: 140,
+        totalLatencyMs: 144,
+        isBluetoothA2dp: true,
+        isMonoDestination: true,
+        tier1Admissible: false,
+        refusalReason:
+          "Bluetooth A2DP wireless output introduces variable codec buffering above 40 ms.",
+      };
+      workletMockState.telemetry = {
+        mode: "sws_plas",
+        trustState: "off",
+        routingTier: "tier1_sub_cycle_phase_lock",
+        routeRefusal: "bluetooth_a2dp_refused",
+        refusalReason:
+          "Bluetooth A2DP wireless output introduces variable codec buffering above 40 ms.",
+        sensorPhaseRad: 1.2,
+        predictedEarPhaseRad: 1.4,
+        sensorQuality: 0.92,
+        phaseUncertaintyRad: 0.05,
+        kuramotoOrderR: 0.78,
+        totalLatencyMs: 144,
+        actuationLatencyMs: 2.67,
+        plasBurstCount: 3,
+        envelopeGain: 0,
+        effectiveRhythmHz: 0.85,
+        renderedFrames: 1024,
+        ingestedPackets: 8,
+      };
+
+      fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => {
+        lastWs().onopen?.();
+        lastWs().onopen?.(); // duplicate open does not double-schedule timer
+      });
+      // First pump with null telemetry (routeAssessment refusal fallback), then populated telemetry
+      const initialTel = workletMockState.telemetry;
+      workletMockState.telemetry = null;
+      act(() => vi.advanceTimersByTime(40));
+      expect(screen.getByRole("alert").textContent).toMatch(/Bluetooth A2DP/);
+      workletMockState.telemetry = initialTel;
+      act(() => vi.advanceTimersByTime(40));
+
+      expect(workletMockState.ingestSamples).toHaveBeenCalledWith(
+        expect.objectContaining({ slotIdx: 0, sampleRateHz: 250 }),
+      );
+      expect(screen.getByRole("alert").textContent).toMatch(/Bluetooth A2DP/);
+      expect(screen.getByText(/Mono audio destination detected/)).toBeInTheDocument();
+      expect(screen.getByText("SAB ring", { exact: false })).toBeInTheDocument();
+      expect(screen.getByText("3")).toBeInTheDocument();
+
+      // Reset latched OFF trust gate
+      fireEvent.click(screen.getByRole("button", { name: "Reset trust gate" }));
+      expect(workletMockState.resetTrust).toHaveBeenCalledTimes(1);
+
+      // Switch live to Theta-Gamma PAC and Buffered 65 ms route, then Wired route
+      fireEvent.click(screen.getByRole("button", { name: "EEG θ–γ PAC (6→40 Hz)" }));
+      expect(workletMockState.setMode).toHaveBeenCalledWith("theta_gamma_pac");
+      fireEvent.change(screen.getByLabelText("Audio output route"), {
+        target: { value: "high_latency_wired" },
+      });
+      fireEvent.change(screen.getByLabelText("Audio output route"), {
+        target: { value: "wired" },
+      });
+      expect(workletMockState.updateRouteProfile).toHaveBeenCalledTimes(2);
+
+      workletMockState.telemetry = {
+        ...workletMockState.telemetry!,
+        mode: "theta_gamma_pac",
+        trustState: "admit",
+        routeRefusal: "none",
+        refusalReason: null,
+        envelopeGain: 0.65,
+        effectiveRhythmHz: 6.0,
+      };
+      act(() => workletMockState.onTelemetryCb?.(workletMockState.telemetry!));
+      act(() => vi.advanceTimersByTime(40));
+      expect(workletMockState.ingestSamples).toHaveBeenCalledWith(
+        expect.objectContaining({ slotIdx: 1, sampleRateHz: 250 }),
+      );
+      expect(screen.getByText("65%")).toBeInTheDocument();
+
+      // Switch live to 0.1 Hz RSA baroreflex and pump RR interval
+      fireEvent.click(screen.getByRole("button", { name: "0.1 Hz RSA" }));
+      expect(workletMockState.setMode).toHaveBeenCalledWith("rsa_baroreflex");
+      act(() => vi.advanceTimersByTime(1000));
+      expect(workletMockState.ingestSamples).toHaveBeenCalledWith(
+        expect.objectContaining({ slotIdx: 2, sampleRateHz: 1 }),
+      );
+
+      // Simulate transient WS drop followed by Stop during reconnect backoff (clears reconnectRef)
+      act(() => lastWs().onclose?.());
+      fireEvent.click(screen.getByRole("button", { name: "Stop session" }));
+      expect(workletMockState.dispose).toHaveBeenCalledTimes(1);
+
+      // Restart with MessagePort fallback (usesSharedArrayBuffer = false) + paired BLE sensor (skips synthetic pump)
+      workletMockState.usesSharedArrayBuffer = false;
+      fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => lastWs().onopen?.());
+      fireEvent.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
+      await act(async () => {
+        for (let k = 0; k < 8; k += 1) await Promise.resolve();
+      });
+      expect(screen.getByRole("button", { name: "Unplug BLE sensor" })).toBeInTheDocument();
+      workletMockState.ingestSamples.mockClear();
+      act(() => lastWs().emit({ type: "frequency_update", target_hz: 6.0 }));
+      act(() => vi.advanceTimersByTime(40));
+      expect(workletMockState.ingestSamples).not.toHaveBeenCalled();
+      expect(screen.getByText("Worklet (Port)")).toBeInTheDocument();
+
+      unmount();
+      expect(workletMockState.dispose).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("handles AudioWorklet startup failures cleanly", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await user.click(screen.getByRole("button", { name: "EEG θ–γ PAC (6→40 Hz)" }));
+
+    workletMockState.failMessage = "Could not load closed-loop WebAssembly module (HTTP 503)";
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(await screen.findByText(/HTTP 503/)).toBeInTheDocument();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+
+    workletMockState.failMessage = null;
+    workletMockState.failNonError = true;
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(
+      await screen.findByText("Could not start WebAssembly AudioWorklet engine"),
+    ).toBeInTheDocument();
   });
 });

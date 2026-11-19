@@ -304,6 +304,20 @@ authored/current parameters and saved/playing revision relationships. Search,
 bounded pages and text tables support inspection without changing playback.
 Temporary preview routing uses the existing validated player command.
 
+### Closed-loop AudioWorklet workspace
+
+`/closedloop` offers both server-adapted macro entrainment rules over `/ws/closedloop` and a
+local WebAssembly `AudioWorklet` engine (`public/closedloop-worklet.js`,
+`public/fluctara_wasm_bg.wasm`, `src/lib/closedloop-worklet-engine.ts`) executing inside
+`AudioWorkletGlobalScope` with lock-free `SharedArrayBuffer` SPSC ring transport (falling back to
+`MessagePort` when cross-origin isolation is absent). Supported real-time paradigms cover
+slow-oscillation up-state pink-noise bursts (`SWS PLAS`), EEG theta-gamma phase-amplitude coupling
+(`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`). Uncalibrated Bluetooth `A2DP`
+sinks and combined sensor-to-ear latencies above `40 ms` are automatically refused for sub-cycle
+Tier-1 modes (`SWS PLAS` and `PAC`), and latched `ControlTrustGate` `off` states require an
+explicit operator reset. All outputs are mathematical DSP and control signals, not clinical
+measurements.
+
 ## Workspace reference client
 
 `src/lib/workspace-reference-client.ts` discovers and resolves exact versioned
@@ -324,7 +338,7 @@ Run `pnpm test:cov:static-export` to verify negotiated responses, cache headers,
 clean routes and the CLI against the compiled export.
 
 `pnpm build` uses the Webpack production bundler to keep the complete export
-within the existing JavaScript and total-byte budgets, compacts whitespace in the three audio worklets,
+within the existing JavaScript and total-byte budgets, compacts whitespace in the five audio worklets,
 then finalises the service-worker manifest from the resulting bytes. Worklet
 source files and their licence notices are retained; identifier mangling and
 syntax optimisation are disabled. `pnpm web:gate:self-test` includes exact PCM

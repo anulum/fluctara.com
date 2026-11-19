@@ -19,8 +19,9 @@ import { minifyAudioWorklets } from "./minify-audio-worklets.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
-const names = ["ambient-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
+const names = ["ambient-worklet.js", "closedloop-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
 const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
+const closedLoopWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_wasm_bg.wasm")));
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-worklet-export-"));
@@ -34,7 +35,7 @@ function fixture(t) {
 test("compacts actual worklets deterministically, retaining notices and source files", async (t) => {
   const { root } = fixture(t);
   const metrics = await minifyAudioWorklets(root);
-  assert.equal(metrics.length, 4);
+  assert.equal(metrics.length, 5);
   let saved = 0;
   for (const { name, beforeBytes, afterBytes } of metrics) {
     const source = originals.get(name);
@@ -62,7 +63,7 @@ test("service-worker content identity includes the final compacted bytes", async
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 4);
+  assert.equal(after.assets, 5);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"/${name}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
@@ -91,7 +92,7 @@ test("real CLI handles explicit and default export paths; import performs no wri
     const { root, directory } = fixture(t);
     const args = explicit ? [script, root] : [script];
     const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
-    assert.equal(result.length, 4);
+    assert.equal(result.length, 5);
     assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
   }
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
@@ -103,7 +104,8 @@ function host(source, rate, options) {
   let registration;
   const reports = [];
   const context = createContext({
-    Float32Array, currentFrame: 0, sampleRate: rate,
+    WebAssembly, Float32Array, Float64Array, Int32Array, Uint8Array, SharedArrayBuffer, Atomics,
+    currentFrame: 0, sampleRate: rate,
     AudioWorkletProcessor: class { port = { postMessage: (message) => reports.push(structuredClone(message)) }; },
     registerProcessor: (name, type) => { registration = name; Constructor = type; },
   });
@@ -150,6 +152,13 @@ test("shipped and original processors produce identical PCM, messages and stop b
     for (const color of ["white", "pink", "brown", "blue", "violet"]) {
       scenarios.push({ name: "noise-worklet.js", options: { color, amplitude: 0.27, seed: 12345 } });
     }
+    for (const mode of ["theta_gamma_pac", "rsa_baroreflex"]) {
+      scenarios.push({
+        name: "closedloop-worklet.js",
+        options: { wasmModule: closedLoopWasmModule, mode, outputLatencyMs: 6, isBluetoothA2dp: false },
+        closedLoopSlot: mode === "theta_gamma_pac" ? 1 : 2,
+      });
+    }
     for (const packet of packets.filter(({ request }) => request.sample_rate_hz === rate)) {
       const bytes = Buffer.from(packet.packet, "base64");
       const offset = 4 + bytes.readUInt32LE(0);
@@ -157,7 +166,7 @@ test("shipped and original processors produce identical PCM, messages and stop b
       for (let frame = 0; frame < pcm.length; frame++) pcm[frame] = bytes.readFloatLE(offset + frame * 4);
       scenarios.push({ name: "ambient-worklet.js", options: {}, pcm, start: packet.request.start_frame });
     }
-    for (const { name, options, pcm, start } of scenarios) {
+    for (const { name, options, pcm, start, closedLoopSlot } of scenarios) {
       const pair = [host(originals.get(name), rate, options), host(readFileSync(join(root, name), "utf8"), rate, options)];
       assert.equal(pair[0].registration, pair[1].registration);
       for (const processor of pair) {
@@ -165,6 +174,19 @@ test("shipped and original processors produce identical PCM, messages and stop b
           processor.send({ type: "reset", generation: 1, startFrame: start, endFrame: start + pcm.length });
           processor.send({ type: "chunk", generation: 1, startFrame: start, pcm });
           processor.send({ type: "arm", generation: 1, contextFrame: 128, contentFrame: start });
+        } else if (closedLoopSlot !== undefined) {
+          const samples = closedLoopSlot === 1
+            ? Array.from({ length: 125 }, (_, n) => 35 * Math.cos((2 * Math.PI * 6 * n) / 250))
+            : [980, 1015, 995];
+          processor.send({
+            type: "ingest",
+            slotIdx: closedLoopSlot,
+            samples,
+            sampleRateHz: closedLoopSlot === 1 ? 250 : 1,
+            clockUncertaintyNs: 500_000,
+            qualityFlagCode: 0,
+            enqueueMs: 0,
+          });
         } else processor.send({ type: "arm", startFrame: 128 });
       }
       const capture = pair.map((processor) => processor.render(1024));
@@ -176,5 +198,5 @@ test("shipped and original processors produce identical PCM, messages and stop b
       cases++;
     }
   }
-  assert.equal(cases, 44);
+  assert.equal(cases, 48);
 });

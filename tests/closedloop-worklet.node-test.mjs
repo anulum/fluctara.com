@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Sub-5 ms WebAssembly AudioWorklet processor behavioural and 100% coverage suite.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
+import test from "node:test";
+
+const workletPath = fileURLToPath(new URL("../public/closedloop-worklet.js", import.meta.url));
+const wasmPath = fileURLToPath(new URL("../public/fluctara_wasm_bg.wasm", import.meta.url));
+const workletSource = readFileSync(workletPath, "utf8");
+const wasmBytes = readFileSync(wasmPath);
+const wasmModule = new WebAssembly.Module(wasmBytes);
+
+const RING_SAB_BYTES = 32 + 64 * 72 * 8;
+const TELEMETRY_SAB_BYTES = 8 + 16 * 8;
+
+/**
+ * Instantiate the shipped worklet inside an isolated AudioWorkletGlobalScope VM
+ * without TextDecoder, TextEncoder, fetch, or URL globals.
+ */
+function createWorkletHost(rate, processorOptions, includeSharedArrayBuffer = true) {
+  let ProcessorCtor;
+  const posted = [];
+  const globals = {
+    WebAssembly,
+    Float32Array,
+    Float64Array,
+    Int32Array,
+    Uint8Array,
+    Atomics,
+    Math,
+    Number,
+    Boolean,
+    Array,
+    TypeError,
+    RangeError,
+    sampleRate: rate,
+    currentFrame: 0,
+    AudioWorkletProcessor: class {
+      port = {
+        onmessage: null,
+        postMessage: (msg) => posted.push(structuredClone(msg)),
+      };
+    },
+    registerProcessor(name, ctor) {
+      assert.equal(name, "fluctara-closedloop-worklet-v1");
+      ProcessorCtor = ctor;
+    },
+  };
+  if (includeSharedArrayBuffer) {
+    globals.SharedArrayBuffer = SharedArrayBuffer;
+  }
+  const ctx = createContext(globals);
+  runInContext(workletSource, ctx, { filename: workletPath });
+  const instance = new ProcessorCtor(processorOptions ? { processorOptions } : undefined);
+  return {
+    ctx,
+    instance,
+    posted,
+    send(msg) {
+      instance.port.onmessage({ data: msg });
+    },
+    render(frame, length = 128, channelCount = 2) {
+      ctx.currentFrame = frame;
+      const out = Array.from({ length: channelCount }, () => new Float32Array(length));
+      const keepAlive = instance.process([], [out]);
+      return { out, keepAlive };
+    },
+  };
+}
+
+test("refuses missing WebAssembly.Module and out-of-range sample rates", () => {
+  assert.throws(() => createWorkletHost(48000, undefined), /WebAssembly\.Module/);
+  assert.throws(() => createWorkletHost(48000, {}), /WebAssembly\.Module/);
+  assert.throws(() => createWorkletHost(2000, { wasmModule }), /allocate WASM engine/);
+
+  // Minimal valid WASM binary importing env.f ()->i32 and exporting closedloop_worklet_create (i32,i32)->i32 calling env.f (returns 0).
+  const stubCallerWasm = new WebAssembly.Module(
+    new Uint8Array([
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+      0x01, 0x0b, 0x02, 0x60, 0x00, 0x01, 0x7f, 0x60, 0x02, 0x7f, 0x7f, 0x01, 0x7f,
+      0x02, 0x09, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x01, 0x66, 0x00, 0x00,
+      0x03, 0x02, 0x01, 0x01,
+      0x07, 0x1d, 0x01, 0x19, 0x63, 0x6c, 0x6f, 0x73, 0x65, 0x64, 0x6c, 0x6f,
+      0x6f, 0x70, 0x5f, 0x77, 0x6f, 0x72, 0x6b, 0x6c, 0x65, 0x74, 0x5f, 0x63,
+      0x72, 0x65, 0x61, 0x74, 0x65, 0x00, 0x01,
+      0x0a, 0x06, 0x01, 0x04, 0x00, 0x10, 0x00, 0x0b,
+    ]),
+  );
+  assert.throws(() => createWorkletHost(48000, { wasmModule: stubCallerWasm }), /allocate WASM engine/);
+});
+
+test("executes SWS PLAS, Theta-Gamma PAC, and RSA over lock-free SharedArrayBuffer ring under 5 ms", () => {
+  const sensorRingSab = new SharedArrayBuffer(RING_SAB_BYTES);
+  const telemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
+  const ringHeader = new Int32Array(sensorRingSab, 0, 8);
+  const ringSlots = new Float64Array(sensorRingSab, 32, 64 * 72);
+  const telemetrySeq = new Int32Array(telemetrySab, 0, 2);
+  const telemetryData = new Float64Array(telemetrySab, 8, 16);
+
+  function pushSabPacket(slotIdx, samples, rateHz, uncertaintyNs, qualityCode, enqueueMs) {
+    const writeSeq = Atomics.load(ringHeader, 0);
+    const base = (writeSeq & 63) * 72;
+    ringSlots[base] = slotIdx;
+    ringSlots[base + 1] = rateHz;
+    ringSlots[base + 2] = samples.length;
+    ringSlots[base + 3] = uncertaintyNs;
+    ringSlots[base + 4] = qualityCode;
+    ringSlots[base + 5] = enqueueMs;
+    for (let i = 0; i < samples.length; i++) {
+      ringSlots[base + 8 + i] = samples[i];
+    }
+    Atomics.store(ringHeader, 0, (writeSeq + 1) | 0);
+  }
+
+  const host = createWorkletHost(48000, {
+    wasmModule,
+    mode: "sws_plas",
+    outputLatencyMs: 6,
+    isBluetoothA2dp: false,
+    sensorRingSab,
+    telemetrySab,
+    reportEveryQuanta: 4,
+  });
+
+  // Empty-frame and zero-sample ring slot edge cases
+  assert.equal(host.instance.process([], [[]]), true);
+  assert.equal(host.instance.process([], []), true);
+  pushSabPacket(0, [], 250, 0, 0, 0);
+
+  // Stream 4 seconds of 0.85 Hz slow-oscillation EEG via SharedArrayBuffer SPSC ring
+  let eegCursor = 0;
+  let audioFrame = 0;
+  let maxAbs = 0;
+  for (let step = 0; step < 40; step++) {
+    const chunk = new Float64Array(25);
+    for (let i = 0; i < 25; i++) {
+      chunk[i] = 60 * Math.cos((2 * Math.PI * 0.85 * (eegCursor + i)) / 250);
+    }
+    eegCursor += 25;
+    const enqueueMs = (audioFrame / 48000) * 1000;
+    pushSabPacket(0, chunk, 250, 500_000, 0, enqueueMs);
+
+    for (let q = 0; q < 37; q++) {
+      const { out, keepAlive } = host.render(audioFrame, 128, 3);
+      assert.equal(keepAlive, true);
+      for (let i = 0; i < 128; i++) {
+        maxAbs = Math.max(maxAbs, Math.abs(out[0][i]));
+        assert.ok(Math.abs(out[2][i] - (out[0][i] + out[1][i]) * 0.5) < 1e-7);
+      }
+      audioFrame += 128;
+    }
+  }
+
+  assert.equal(Atomics.load(telemetrySeq, 0) % 2, 0);
+  assert.ok(telemetryData[11] >= 1, "expected at least one SWS PLAS burst");
+  assert.ok(maxAbs > 0.02, "expected audible pink-noise burst");
+  assert.ok(telemetryData[10] > 0 && telemetryData[10] < 5, "actuation latency must be < 5 ms");
+  assert.ok(host.posted.some((m) => m.type === "telemetry"));
+
+  // Trigger latched OFF via 4 invalid packets, then recover via atomic ring trust reset
+  for (let k = 0; k < 4; k++) {
+    pushSabPacket(0, [10], 250, 0, 2, (audioFrame / 48000) * 1000 + k);
+  }
+  host.render(audioFrame, 128);
+  audioFrame += 128;
+  assert.equal(telemetryData[1], 2); // Off
+
+  Atomics.add(ringHeader, 3, 1);
+  pushSabPacket(0, [50, 52, 54], 250, 0, 0, (audioFrame / 48000) * 1000);
+  host.render(audioFrame, 128);
+  assert.equal(telemetryData[1], 0); // Admit
+});
+
+test("covers MessagePort fallback, A2DP refusal, custom program loading, and clean stop", () => {
+  const validProgramJson = JSON.stringify({
+    schema: "fluctara.compiled-kuramoto-program.v1",
+    model_name: "fluctara.compiled-kuramoto-sakaguchi-prc",
+    model_version: "1.0.0",
+    program_sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    calibrated: false,
+    illustrative: true,
+    frequency_recipe: "worklet_test_2node",
+    seed: 42,
+    dt_s: 0.001,
+    objective: "phase_synchronisation",
+    node_names: ["theta", "gamma"],
+    omega_rad_s: [37.69911184307752, 251.32741228718345],
+    sigma: [0.01, 0.01],
+    prc_kinds: ["type_ii", "type_ii"],
+    initial_phases_rad: [0, 0],
+    edges: [{ src: 0, dst: 1, coupling_rad_s: 1.5, delay_s: 0.005, phase_offset_rad: 0, plastic: false }],
+    stimulus_channels: [{ channel_id: "ch0", initial_phase_rad: 0, omega_rad_s: 37.7, drive: 0 }],
+    stimulus_links: [{ osc_idx: 0, stim_idx: 0, gain_rad_s: 1.0, phase_offset_rad: 0 }],
+    observation_channel_count: 4,
+    observation_links: [{ osc_idx: 0, obs_idx: 1, weight_rad_s: 2.0 }],
+    target_indices: [0, 1],
+    cluster_indices: [],
+    metastability_window: 16,
+  });
+  const validUtf8 = new TextEncoder().encode(validProgramJson);
+
+  const host = createWorkletHost(
+    48000,
+    {
+      wasmModule,
+      mode: 1,
+      programUtf8: validUtf8,
+      postPortTelemetry: false,
+    },
+    false,
+  );
+
+  // Ignore non-object / unknown messages
+  host.send(null);
+  host.send("invalid");
+  host.send({ type: "unknown_command" });
+  host.send({ type: "ingest", samples: [] });
+  host.send({ type: "program", utf8Bytes: "not-bytes" });
+
+  // Multi-block (> 1024 samples) MessagePort ingestion + mono output channel handling
+  const bigTheta = Array.from({ length: 1200 }, (_, i) =>
+    30 * Math.cos((2 * Math.PI * 6 * i) / 250),
+  );
+  host.send({
+    type: "ingest",
+    slotIdx: 1,
+    samples: bigTheta,
+    sampleRateHz: 250,
+    clockUncertaintyNs: 500_000,
+    qualityFlagCode: 0,
+    enqueueMs: 0,
+  });
+  host.send({}); // default fallbacks on missing type
+  host.send({ type: "ingest", samples: [25, 28] }); // default fallbacks on ingest fields
+
+  // Configure slot with and without kuramotoObsIdx & unitIsSeconds
+  host.send({
+    type: "configure_slot",
+    slotIdx: 2,
+    estimatorModeCode: 2,
+    centerHz: 0.1,
+    transportLatencyS: 0.01,
+    transportJitterS: 0.002,
+    kuramotoObsIdx: 2,
+    unitIsSeconds: true,
+  });
+  host.send({ type: "configure_slot" });
+
+  // PAC, PLAS, and route messages (A2DP refusal vs wired)
+  host.send({ type: "pac", targetThetaPhaseRad: 0.5, modulationDepth: 0.9 });
+  host.send({ type: "pac" });
+  host.send({ type: "plas", targetPhaseRad: 0.2, minAmplitudeUv: 12 });
+  host.send({ type: "plas" });
+  host.send({ type: "route", outputLatencyMs: 140, isBluetoothA2dp: true });
+  const refusedMono = host.render(0, 128, 1);
+  assert.ok(refusedMono.out[0].every((v) => v === 0));
+
+  // Switch to RSA mode (mode code 2 and string) and render with repeated currentFrame (monotonic guard)
+  host.send({ type: "mode", mode: 2 });
+  host.send({ type: "mode", mode: "theta_gamma_pac" });
+  host.send({ type: "mode", mode: "rsa_baroreflex" });
+  host.send({
+    type: "ingest",
+    slotIdx: 2,
+    samples: [0.98, 1.01],
+    sampleRateHz: 1,
+    clockUncertaintyNs: 1000,
+    qualityFlagCode: 0,
+    enqueueMs: 3,
+  });
+  host.render(0, 128, 2); // repeated frame 0 exercises Math.max(currentFrame, expectedFrame)
+
+  // Program reload (valid, empty, oversized)
+  host.send({ type: "program", utf8Bytes: validUtf8 });
+  host.send({ type: "program", utf8Bytes: new Uint8Array(0) });
+  host.send({ type: "program", utf8Bytes: new Uint8Array(300_000) });
+  assert.deepEqual(
+    host.posted.filter((m) => m.type === "program_loaded").map((m) => m.ok),
+    [true, false, false],
+  );
+
+  host.send({ type: "unplug_slot", slotIdx: 2 });
+  host.send({ type: "unplug_slot" });
+  host.send({ type: "route" });
+  host.send({ type: "reset_trust" });
+  host.send({ type: "reset" });
+
+  // Stop destroys handle and returns false on subsequent process()
+  host.send({ type: "stop" });
+  host.send({ type: "mode", mode: "sws_plas" }); // ignored after stop
+  assert.equal(host.render(512, 128).keepAlive, false);
+  assert.ok(host.posted.some((m) => m.type === "stopped"));
+});

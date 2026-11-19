@@ -1,0 +1,640 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — 100% coverage unit and integration tests for closedloop-worklet-engine
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  CLOSEDLOOP_TELEMETRY_SAB_BYTES,
+  CLOSEDLOOP_WASM_ASSET_PATH,
+  CLOSEDLOOP_WORKLET_MODULE_PATH,
+  CLOSEDLOOP_WORKLET_PROCESSOR_NAME,
+  SENSOR_RING_CAPACITY,
+  SENSOR_RING_SAB_BYTES,
+  assessAudioRouteLatency,
+  clearCachedClosedLoopWasmModule,
+  createClosedLoopTelemetryReader,
+  createSensorSampleRingBuffer,
+  decodeClosedLoopTelemetry,
+  loadClosedLoopWasmModule,
+  startClosedLoopWorkletSession,
+  type AudioWorkletNodeConstructorLike,
+  type WorkletAudioContextLike,
+  type WorkletAudioNodeLike,
+  type WorkletGainNodeLike,
+  type WorkletNodeLike,
+} from "./closedloop-worklet-engine";
+import { buildSignalFrame } from "./sensor-bus";
+
+const wasmBytes = readFileSync(resolve(process.cwd(), "public/fluctara_wasm_bg.wasm"));
+const realWasmModule = new WebAssembly.Module(wasmBytes);
+
+function makeFakeContext(opts: {
+  state?: string;
+  withRamps?: boolean;
+  maxChannelCount?: number;
+  withWorklet?: boolean;
+  failAddModule?: boolean;
+  baseLatency?: number;
+  outputLatency?: number;
+} = {}) {
+  const events: string[] = [];
+  const makeNode = (label: string): WorkletAudioNodeLike => ({
+    connect: () => {
+      events.push(`connect:${label}`);
+    },
+    disconnect: () => {
+      events.push(`disconnect:${label}`);
+    },
+  });
+  const makeGain = (label: string): WorkletGainNodeLike => ({
+    ...makeNode(label),
+    gain:
+      opts.withRamps === false
+        ? { value: 1 }
+        : {
+            value: 1,
+            setValueAtTime: (v: number) => {
+              events.push(`set:${label}:${v}`);
+            },
+            linearRampToValueAtTime: (v: number) => {
+              events.push(`ramp:${label}:${v}`);
+            },
+          },
+  });
+
+  let closed = false;
+  const ctx: WorkletAudioContextLike & { events: string[]; closed: () => boolean } = {
+    events,
+    closed: () => closed,
+    state: opts.state ?? "running",
+    sampleRate: 48_000,
+    currentTime: 1.5,
+    baseLatency: opts.baseLatency ?? 0.004,
+    outputLatency: opts.outputLatency ?? 0.004,
+    destination: {
+      ...makeNode("destination"),
+      maxChannelCount: opts.maxChannelCount ?? 2,
+    },
+    audioWorklet:
+      opts.withWorklet === false
+        ? undefined
+        : {
+            addModule: async (url: string) => {
+              events.push(`addModule:${url}`);
+              if (opts.failAddModule) throw new Error("module load failed");
+            },
+          },
+    resume: async () => {
+      ctx.state = "running";
+      events.push("resume");
+    },
+    close: async () => {
+      closed = true;
+      ctx.state = "closed";
+      events.push("close");
+    },
+    createGain: () => makeGain("gain"),
+    createChannelSplitter: () => makeNode("splitter"),
+    createChannelMerger: () => makeNode("merger"),
+  };
+  return ctx;
+}
+
+function makeFakeWorkletCtor() {
+  const sentMessages: unknown[] = [];
+  const ports: Array<WorkletNodeLike["port"]> = [];
+  let lastOptions: Record<string, unknown> | undefined;
+
+  const Ctor: AudioWorkletNodeConstructorLike = class {
+    port: WorkletNodeLike["port"];
+    constructor(
+      _ctx: WorkletAudioContextLike,
+      name: string,
+      options?: { processorOptions?: Record<string, unknown> },
+    ) {
+      expect(name).toBe(CLOSEDLOOP_WORKLET_PROCESSOR_NAME);
+      lastOptions = options?.processorOptions;
+      const portObj: WorkletNodeLike["port"] = {
+        postMessage: (msg: unknown) => {
+          sentMessages.push(msg);
+        },
+        onmessage: null,
+      };
+      this.port = portObj;
+      ports.push(portObj);
+    }
+    connect() {}
+    disconnect() {}
+  };
+
+  return {
+    Ctor,
+    sentMessages,
+    ports,
+    getLastOptions: () => lastOptions,
+  };
+}
+
+afterEach(() => {
+  clearCachedClosedLoopWasmModule();
+  vi.unstubAllGlobals();
+});
+
+describe("closedloop-worklet-engine", () => {
+  it("compiles, caches, and clears the real WebAssembly module, handling HTTP failures", async () => {
+    let calls = 0;
+    const arrayBuf = wasmBytes.buffer.slice(
+      wasmBytes.byteOffset,
+      wasmBytes.byteOffset + wasmBytes.byteLength,
+    );
+    vi.stubGlobal("fetch", async (url: string) => {
+      expect(url).toBe(CLOSEDLOOP_WASM_ASSET_PATH);
+      calls += 1;
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => arrayBuf,
+      };
+    });
+
+    const m1 = await loadClosedLoopWasmModule();
+    const m2 = await loadClosedLoopWasmModule();
+    expect(m1).toBeInstanceOf(WebAssembly.Module);
+    expect(m2).toBe(m1);
+    expect(calls).toBe(1);
+
+    // Custom fetcher bypasses global cache
+    const mCustom = await loadClosedLoopWasmModule(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => arrayBuf,
+    }));
+    expect(mCustom).toBeInstanceOf(WebAssembly.Module);
+
+    clearCachedClosedLoopWasmModule();
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 503,
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }));
+    await expect(loadClosedLoopWasmModule()).rejects.toThrow(/HTTP 503/);
+  });
+
+  it("manages lock-free SPSC SharedArrayBuffer packets, chunking, overflow drops, and missing SAB", () => {
+    expect(() => createSensorSampleRingBuffer(new SharedArrayBuffer(16))).toThrow(RangeError);
+
+    const ring = createSensorSampleRingBuffer()!;
+    expect(ring).not.toBeNull();
+    expect(ring.buffer.byteLength).toBe(SENSOR_RING_SAB_BYTES);
+    expect(ring.pushSamples({ slotIdx: 0, samples: [], sampleRateHz: 250, enqueueMs: 0 })).toEqual({
+      writtenSlots: 0,
+      dropped: false,
+    });
+
+    // 130 samples chunks into 3 ring slots (64 + 64 + 2)
+    const samples130 = Array.from({ length: 130 }, (_, i) => i * 0.5);
+    const res = ring.pushSamples({
+      slotIdx: 1,
+      samples: samples130,
+      sampleRateHz: 250,
+      clockUncertaintyNs: 500_000,
+      quality: "warning",
+      enqueueMs: 12.5,
+    });
+    expect(res).toEqual({ writtenSlots: 3, dropped: false });
+    expect(ring.pendingSlots()).toBe(3);
+
+    // Fill remaining 61 slots + overflow 1 slot
+    for (let k = 0; k < SENSOR_RING_CAPACITY - 3; k += 1) {
+      ring.pushSamples({ slotIdx: 0, samples: [1], sampleRateHz: 250, quality: "invalid", enqueueMs: k });
+    }
+    const overflow = ring.pushSamples({ slotIdx: 0, samples: [99], sampleRateHz: 250, enqueueMs: 99 });
+    expect(overflow).toEqual({ writtenSlots: 0, dropped: true });
+    expect(ring.droppedCount()).toBe(1);
+
+    ring.signalTrustReset();
+    const header = new Int32Array(ring.buffer, 0, 8);
+    expect(Atomics.load(header, 3)).toBe(1);
+
+    // Reuse existing valid SharedArrayBuffer
+    const preallocRing = createSensorSampleRingBuffer(new SharedArrayBuffer(SENSOR_RING_SAB_BYTES));
+    expect(preallocRing).not.toBeNull();
+
+    // Missing SharedArrayBuffer & throwing SharedArrayBuffer constructor
+    vi.stubGlobal("SharedArrayBuffer", undefined);
+    expect(createSensorSampleRingBuffer()).toBeNull();
+    vi.stubGlobal(
+      "SharedArrayBuffer",
+      function () {
+        throw new SecurityErrorMock();
+      },
+    );
+    expect(createSensorSampleRingBuffer()).toBeNull();
+  });
+
+  it("decodes all telemetry combinations and enforces seqlock consistency", () => {
+    const empty = decodeClosedLoopTelemetry([]);
+    expect(empty.mode).toBe("sws_plas");
+    expect(empty.trustState).toBe("hold");
+    expect(empty.routingTier).toBe("inactive");
+    expect(empty.routeRefusal).toBe("none");
+    expect(empty.refusalReason).toBeNull();
+
+    const pacA2dp = decodeClosedLoopTelemetry([
+      1, 0, 1, 1, 1.2, 1.5, 0.9, 0.1, 0.8, 145, 2.7, 0, 0.6, 6.0, 512, 4,
+    ]);
+    expect(pacA2dp.mode).toBe("theta_gamma_pac");
+    expect(pacA2dp.trustState).toBe("admit");
+    expect(pacA2dp.routingTier).toBe("tier1_sub_cycle_phase_lock");
+    expect(pacA2dp.routeRefusal).toBe("bluetooth_a2dp_refused");
+    expect(pacA2dp.refusalReason).toMatch(/Bluetooth A2DP/);
+
+    const rsaOffLat = decodeClosedLoopTelemetry([
+      2, 2, 2, 2, 0.5, 0.6, 0.4, 0.7, 0.5, 55, 3.1, 2, 0, 0.1, 1024, 8,
+    ]);
+    expect(rsaOffLat.mode).toBe("rsa_baroreflex");
+    expect(rsaOffLat.trustState).toBe("off");
+    expect(rsaOffLat.routingTier).toBe("tier2_macro_control");
+    expect(rsaOffLat.routeRefusal).toBe("total_latency_exceeded_40ms");
+    expect(rsaOffLat.refusalReason).toMatch(/40 ms/);
+
+    const tier2Ref = decodeClosedLoopTelemetry([0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(tier2Ref.routeRefusal).toBe("tier2_insufficient_for_sub_cycle");
+    expect(tier2Ref.refusalReason).toMatch(/30 degrees/);
+
+    expect(() => createClosedLoopTelemetryReader(new SharedArrayBuffer(16))).toThrow(RangeError);
+    const preallocReader = createClosedLoopTelemetryReader(
+      new SharedArrayBuffer(CLOSEDLOOP_TELEMETRY_SAB_BYTES),
+    );
+    expect(preallocReader).not.toBeNull();
+    const reader = createClosedLoopTelemetryReader()!;
+    expect(reader.buffer.byteLength).toBe(CLOSEDLOOP_TELEMETRY_SAB_BYTES);
+    expect(reader.read()).toBeNull(); // seq === 0
+
+    const seq = new Int32Array(reader.buffer, 0, 2);
+    const data = new Float64Array(reader.buffer, 8, 16);
+    Atomics.store(seq, 0, 1); // odd write in progress
+    expect(reader.read()).toBeNull();
+
+    data[0] = 1;
+    data[1] = 0;
+    data[10] = 2.67;
+    Atomics.store(seq, 0, 2); // committed even seq
+    const snap = reader.read()!;
+    expect(snap.mode).toBe("theta_gamma_pac");
+    expect(snap.actuationLatencyMs).toBeCloseTo(2.67, 2);
+
+    // Concurrent writer torn seqlock retry exhaustion returns null cleanly
+    const loadSpy = vi.spyOn(
+      Atomics as unknown as { load: (ta: Int32Array, index: number) => number },
+      "load",
+    );
+    let flip = 2;
+    loadSpy.mockImplementation(() => {
+      flip += 2;
+      return flip;
+    });
+    expect(reader.read()).toBeNull();
+    loadSpy.mockRestore();
+
+    vi.stubGlobal("SharedArrayBuffer", undefined);
+    expect(createClosedLoopTelemetryReader()).toBeNull();
+    vi.stubGlobal(
+      "SharedArrayBuffer",
+      function () {
+        throw new Error("isolated context required");
+      },
+    );
+    expect(createClosedLoopTelemetryReader()).toBeNull();
+  });
+
+  it("assesses audio output latency, Bluetooth A2DP sinks, calibrated overrides, and mono downmix", () => {
+    const wired = assessAudioRouteLatency({
+      baseLatencyS: 0.004,
+      outputLatencyS: 0.004,
+      sampleRateHz: 48_000,
+      maxChannelCount: 2,
+      sinkLabel: "Studio USB DAC",
+      sensorLatencyMs: 4,
+    });
+    expect(wired.tier1Admissible).toBe(true);
+    expect(wired.isBluetoothA2dp).toBe(false);
+    expect(wired.isMonoDestination).toBe(false);
+    expect(wired.refusalReason).toBeNull();
+
+    const a2dpLabel = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      maxChannelCount: 1,
+      sinkLabel: "AirPods Pro Bluetooth",
+    });
+    expect(a2dpLabel.isBluetoothA2dp).toBe(true);
+    expect(a2dpLabel.isMonoDestination).toBe(true);
+    expect(a2dpLabel.tier1Admissible).toBe(false);
+    expect(a2dpLabel.refusalReason).toMatch(/Bluetooth A2DP/);
+
+    const calibratedWireless = assessAudioRouteLatency({
+      sampleRateHz: 0, // fallback to 48k
+      baseLatencyS: -1, // fallback to 0
+      outputLatencyS: NaN, // fallback to 0
+      sensorLatencyMs: -5, // fallback to 0
+      sinkLabel: "Wireless Low-Latency Dongle",
+      calibratedLoopbackUnder40Ms: true,
+    });
+    expect(calibratedWireless.tier1Admissible).toBe(true);
+
+    const highLat = assessAudioRouteLatency({
+      baseLatencyS: 0.025,
+      outputLatencyS: 0.025,
+      sampleRateHz: 48_000,
+    });
+    expect(highLat.tier1Admissible).toBe(false);
+    expect(highLat.refusalReason).toMatch(/40 ms/);
+  });
+
+  it("drives a full closed-loop worklet session over both SAB ring and MessagePort fallback", async () => {
+    const ctx = makeFakeContext({ state: "suspended", withRamps: true });
+    const harness = makeFakeWorkletCtor();
+    const receivedTelemetry: number[] = [];
+
+    const session = await startClosedLoopWorkletSession({
+      mode: "theta_gamma_pac",
+      volume: 0.5,
+      leftGain: 0.9,
+      rightGain: 0.85,
+      compiledProgramJson: '{"schema":"fluctara.compiled-kuramoto-program.v1"}',
+      wasmModule: realWasmModule,
+      context: ctx,
+      WorkletNodeCtor: harness.Ctor,
+      onTelemetry: (t) => receivedTelemetry.push(t.renderedFrames),
+    });
+
+    expect(ctx.events).toContain(`addModule:${CLOSEDLOOP_WORKLET_MODULE_PATH}`);
+    expect(ctx.events).toContain("resume");
+    expect(session.usesSharedArrayBuffer).toBe(true);
+    expect(session.routeAssessment().tier1Admissible).toBe(true);
+
+    // Second session on the SAME context skips duplicate addModule registration
+    const sessionSameCtx = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: ctx,
+      WorkletNodeCtor: harness.Ctor,
+    });
+    expect(ctx.events.filter((e) => e.startsWith("addModule:"))).toHaveLength(1);
+    await sessionSameCtx.dispose();
+
+    // Session without SharedArrayBuffer and without AudioParam ramp methods
+    const session2 = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: makeFakeContext({ withRamps: false }),
+      WorkletNodeCtor: harness.Ctor,
+      disableSharedRing: true,
+    });
+    expect(session2.usesSharedArrayBuffer).toBe(false);
+    expect(session2.readTelemetry()).toBeNull();
+    session2.ingestSamples({ slotIdx: 0, samples: [1.5, 2.5], sampleRateHz: 250 });
+
+    // Exercise SAB ring ingestion + SignalFrame routing across all modalities/layouts/qualities
+    session.ingestSamples({ slotIdx: 1, samples: [], sampleRateHz: 250 });
+    session.ingestSamples({ slotIdx: 1, samples: [10, 20], sampleRateHz: 250 });
+
+    const swsFrame = buildSignalFrame({
+      streamId: "eeg.so",
+      sourceId: "sim",
+      sourceKind: "neuro.eeg",
+      epochId: "ep1",
+      sequence: 1,
+      numeratorHz: 250,
+      channels: [
+        { index: 0, channel_id: "fpz", measure_id: "eeg.slow_wave", unit_ucum: "uV" },
+        { index: 1, channel_id: "fz", measure_id: "eeg.theta", unit_ucum: "uV" },
+        { index: 2, channel_id: "cz", measure_id: "eeg.delta", unit_ucum: "uV" },
+        { index: 3, channel_id: "ibi", measure_id: "cardiac.ibi", unit_ucum: "s" },
+        { index: 4, channel_id: "hr", measure_id: "cardiac.interbeat", unit_ucum: "bpm" },
+        { index: 5, channel_id: "br", measure_id: "breath.flow", unit_ucum: "au" },
+      ],
+      channelValues: [
+        [45, 50],
+        [20, 25],
+        [30, 35],
+        [0.9, 0.95],
+        [65, 66],
+        [0.1, 0.2],
+      ],
+      quality: [{ code: "drift", severity: "warning" }],
+    });
+    session.ingestSignalFrame(swsFrame);
+    session.ingestSignalFrame({ ...swsFrame, quality: [] });
+
+    const sampleMajorRespAndRr = {
+      ...buildSignalFrame({
+        streamId: "cardio.resp",
+        sourceId: "sim",
+        sourceKind: "cardio",
+        epochId: "ep1",
+        sequence: 2,
+        numeratorHz: 1,
+        channels: [
+          { index: 0, channel_id: "rr", measure_id: "cardiac.rr", unit_ucum: "ms" },
+          { index: 1, channel_id: "belt", measure_id: "respiration.effort", unit_ucum: "au" },
+        ],
+        channelValues: [[1000], [0.5]],
+        quality: [{ code: "lead_off", severity: "invalid" }],
+      }),
+      layout: "sample_major" as const,
+    };
+    session2.ingestSignalFrame(sampleMajorRespAndRr);
+    session2.ingestSignalFrame({ ...swsFrame, channels: [], sample_count: 0 });
+
+    // Update route overrides (wired low, wired > 40 ms, A2DP)
+    expect(
+      session.updateRouteProfile({ outputLatencyOverrideMs: 12, transportKind: "wired" })
+        .tier1Admissible,
+    ).toBe(true);
+    expect(
+      session.updateRouteProfile({ outputLatencyOverrideMs: 55, transportKind: "wired" })
+        .tier1Admissible,
+    ).toBe(false);
+    expect(
+      session.updateRouteProfile({
+        sinkLabel: "Bluetooth Headset",
+        transportKind: "bluetooth_a2dp",
+        outputLatencyOverrideMs: 20,
+      }).isBluetoothA2dp,
+    ).toBe(true);
+    expect(session.updateRouteProfile({ outputLatencyOverrideMs: null }).isBluetoothA2dp).toBe(
+      true,
+    );
+
+    // Control messages + SAB telemetry read + port telemetry callback
+    session.setMode("rsa_baroreflex");
+    session.unplugSlot(1);
+    session.loadCompiledProgram("");
+    session.loadCompiledProgram('{"schema":"test"}');
+    session.resetTrust();
+    session2.resetTrust(); // MessagePort reset_trust branch
+
+    const telSab = harness.getLastOptions();
+    expect(telSab).toBeDefined();
+    harness.ports[0]!.onmessage?.({ data: null });
+    harness.ports[0]!.onmessage?.({ data: { type: "other" } });
+    harness.ports[0]!.onmessage?.({
+      data: { type: "telemetry", values: [2, 0, 1, 0, 1, 1, 0.9, 0.1, 0.7, 10, 2.5, 0, 0.8, 0.1, 256, 2] },
+    });
+    // Also exercise port telemetry when options.onTelemetry was omitted (session2 = ports[2])
+    harness.ports[2]!.onmessage?.({
+      data: { type: "telemetry", values: [0, 0, 1, 0, 0, 0, 1, 0, 0.5, 8, 2.6, 1, 0.5, 0.85, 128, 1] },
+    });
+    expect(session2.readTelemetry()?.renderedFrames).toBe(128);
+    expect(receivedTelemetry).toEqual([256]);
+    expect(session.readTelemetry()?.renderedFrames).toBe(256);
+
+    expect(harness.sentMessages.length).toBeGreaterThan(0);
+
+    await session.dispose();
+    await session.dispose(); // idempotent
+    // Post-dispose calls are no-ops
+    session.setMode("sws_plas");
+    session.ingestSamples({ slotIdx: 0, samples: [1], sampleRateHz: 250 });
+    session.unplugSlot(0);
+    session.loadCompiledProgram('{"a":1}');
+    session.resetTrust();
+    session.updateRouteProfile({ sinkLabel: "ignored" });
+
+    await session2.dispose();
+    expect(ctx.closed()).toBe(false); // injected context is not closed by session
+  });
+
+  it("cleans up owned AudioContext on missing AudioWorklet or failed module registration", async () => {
+    const harness = makeFakeWorkletCtor();
+    await expect(startClosedLoopWorkletSession()).rejects.toThrow(
+      /AudioWorkletNode is not available/,
+    );
+    vi.stubGlobal("AudioWorkletNode", harness.Ctor);
+    await expect(startClosedLoopWorkletSession()).rejects.toThrow(/Web Audio API/);
+
+    const ownedNoWorklet = makeFakeContext({ withWorklet: false });
+    vi.stubGlobal("AudioContext", function () {
+      return ownedNoWorklet;
+    });
+    await expect(startClosedLoopWorkletSession({ wasmModule: realWasmModule })).rejects.toThrow(
+      /AudioWorklet is not supported/,
+    );
+    expect(ownedNoWorklet.closed()).toBe(true);
+
+    const ownedFailMod = makeFakeContext({ failAddModule: true });
+    vi.stubGlobal("webkitAudioContext", function () {
+      return ownedFailMod;
+    });
+    vi.stubGlobal("AudioContext", undefined);
+    await expect(startClosedLoopWorkletSession({ wasmModule: realWasmModule })).rejects.toThrow(
+      /module load failed/,
+    );
+    expect(ownedFailMod.closed()).toBe(true);
+
+    const ownedOk = makeFakeContext({ withRamps: false });
+    vi.stubGlobal("AudioContext", function () {
+      return ownedOk;
+    });
+
+    // Injected context without worklet or failing addModule does not close caller-owned context
+    const injectedNoWorklet = makeFakeContext({ withWorklet: false });
+    await expect(
+      startClosedLoopWorkletSession({
+        wasmModule: realWasmModule,
+        context: injectedNoWorklet,
+        WorkletNodeCtor: harness.Ctor,
+      }),
+    ).rejects.toThrow(/AudioWorklet is not supported/);
+    expect(injectedNoWorklet.closed()).toBe(false);
+
+    const injectedFailMod = makeFakeContext({ failAddModule: true });
+    await expect(
+      startClosedLoopWorkletSession({
+        wasmModule: realWasmModule,
+        context: injectedFailMod,
+        WorkletNodeCtor: makeFakeWorkletCtor().Ctor,
+      }),
+    ).rejects.toThrow(/module load failed/);
+    expect(injectedFailMod.closed()).toBe(false);
+
+    // Owned context that is already closed skips redundant close() calls
+    const ownedAlreadyClosed = makeFakeContext({ state: "closed", withWorklet: false });
+    vi.stubGlobal("AudioContext", function () {
+      return ownedAlreadyClosed;
+    });
+    vi.stubGlobal("AudioWorkletNode", makeFakeWorkletCtor().Ctor);
+    await expect(startClosedLoopWorkletSession({ wasmModule: realWasmModule })).rejects.toThrow(
+      /AudioWorklet is not supported/,
+    );
+
+    const ownedClosedFailMod = makeFakeContext({ state: "closed", failAddModule: true });
+    vi.stubGlobal("AudioContext", function () {
+      return ownedClosedFailMod;
+    });
+    await expect(startClosedLoopWorkletSession({ wasmModule: realWasmModule })).rejects.toThrow(
+      /module load failed/,
+    );
+
+    vi.stubGlobal("AudioWorkletNode", harness.Ctor);
+    vi.stubGlobal("AudioContext", function () {
+      return ownedOk;
+    });
+    const ownedSession = await startClosedLoopWorkletSession({ wasmModule: realWasmModule });
+    const opts = harness.getLastOptions()!;
+    const telSab = opts.telemetrySab as SharedArrayBuffer;
+    const seq = new Int32Array(telSab, 0, 2);
+    const vals = new Float64Array(telSab, 8, 16);
+    vals[14] = 128;
+    Atomics.store(seq, 0, 2);
+    expect(ownedSession.readTelemetry()?.renderedFrames).toBe(128);
+    await ownedSession.dispose();
+    expect(ownedOk.closed()).toBe(true);
+
+    // Owned context closed externally prior to dispose(), loading WASM via fetcher fallback
+    const ownedPreClosed = makeFakeContext({ withRamps: false });
+    vi.stubGlobal("AudioContext", function () {
+      return ownedPreClosed;
+    });
+    const rawBuf = wasmBytes.buffer.slice(
+      wasmBytes.byteOffset,
+      wasmBytes.byteOffset + wasmBytes.byteLength,
+    );
+    const preClosedSession = await startClosedLoopWorkletSession({
+      fetcher: async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => rawBuf,
+      }),
+    });
+    ownedPreClosed.state = "closed";
+    await preClosedSession.dispose();
+
+    // Failing WASM fetch inside startClosedLoopWorkletSession closes the owned AudioContext
+    const ownedFailWasm = makeFakeContext({ withRamps: false });
+    vi.stubGlobal("AudioContext", function () {
+      return ownedFailWasm;
+    });
+    await expect(
+      startClosedLoopWorkletSession({
+        fetcher: async () => ({
+          ok: false,
+          status: 502,
+          arrayBuffer: async () => new ArrayBuffer(0),
+        }),
+      }),
+    ).rejects.toThrow(/HTTP 502/);
+    expect(ownedFailWasm.closed()).toBe(true);
+  });
+});
+
+class SecurityErrorMock extends Error {
+  constructor() {
+    super("SharedArrayBuffer disabled");
+  }
+}

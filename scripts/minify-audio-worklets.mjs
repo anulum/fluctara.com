@@ -11,11 +11,17 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { transform } from "esbuild";
 
-const worklets = ["ambient-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
+const worklets = [
+  "ambient-worklet.js",
+  "closedloop-worklet.js",
+  "noise-worklet.js",
+  "tonal-worklet.js",
+  "vagal-worklet.js",
+];
 
 /**
  * Compact exported worklets before the service-worker content digest is made.
- * @param {string} root Static export directory containing the four worklets.
+ * @param {string} root Static export directory containing the five worklets.
  * @returns {Promise<Array<{name: string, beforeBytes: number, afterBytes: number}>>}
  * Per-file byte counts. Source modules and their seven-line notices are preserved;
  * syntax optimisation, identifier mangling and bundling are disabled. Refuse
