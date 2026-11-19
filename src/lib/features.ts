@@ -97,6 +97,7 @@ export const FEATURES: Feature[] = [
   { key: "cymatics", navGroup: "create", label: "Cymatics", category: "Insight", status: "lab", href: "/cymatics", navKey: "cymatics", description: "Create mathematical studies, follow explicitly selected playing audio, save controls and download exact PNG/replay JSON results." },
   { key: "discover", navGroup: "create", label: "Discover", category: "Account", status: "available", href: "/discover", navKey: "discover", description: "Explore available tools, previews and research features." },
   { key: "setup", navGroup: "account", label: "Setup", category: "Account", status: "available", href: "/onboarding", navKey: "setup", description: "Set up your account and listening preferences." },
+  { key: "calibration", navGroup: "account", label: "Calibration passport", category: "Account", status: "lab", href: "/calibration", navKey: "calibration", description: "Check your headphones, measure your hearing thresholds per ear and keep your calibration with its source." },
 
   // ── Account ───────────────────────────────────────────────────────────
   // `profiles` is a stable registry/telemetry key; only the product term and

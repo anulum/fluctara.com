@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Calibration passport interface messages
+
+const EN = {
+  /** Page context label. */
+  kicker: "Personal calibration",
+  /** Page title. */
+  title: "Calibration passport",
+  /** What the passport is and where the values come from. */
+  intro: "Measure how you hear on this pair of headphones and keep the results with their source. Measured alpha frequency and breathing rate come only from the server's own measurements.",
+  /** Limits on clinical meaning and listening safety. */
+  limits: "These are listening checks relative to this output device, not an audiogram or a diagnosis. Set your system volume to a comfortable level first; probe tones never exceed −20 dB re full scale. Stop if anything is uncomfortable.",
+  /** Waiting for the account. */
+  waitAuth: "Checking your account…",
+  /** Sign-in link. */
+  signIn: "Sign in to use the calibration passport",
+  /** Loading the stored passport. */
+  loading: "Loading your passport…",
+  /** Web Audio is not available. */
+  noAudio: "This browser cannot play the probe tones.",
+  /** Headphone check heading. */
+  headphonesTitle: "Headphone check",
+  /** Headphone check instructions. */
+  headphonesHint: "Three short tones: left only, right only, then both ears in opposite phase. Answer each honestly.",
+  /** Prompts for each headphone probe. */
+  headphoneQuestions: {
+    /** After the left-only tone. */ left: "Did you hear the tone in your left ear?",
+    /** After the right-only tone. */ right: "Did you hear the tone in your right ear?",
+    /** After the opposite-phase tone, which a mono downmix cancels. */ antiphase: "Did you hear the last tone clearly?",
+  },
+  /** Start a check or test. */
+  start: "Start",
+  /** Replay the current probe. */
+  replay: "Play again",
+  /** Positive answer. */
+  heard: "Yes, I heard it",
+  /** Negative answer. */
+  notHeard: "No",
+  /** Hearing test heading. */
+  hearingTitle: "Hearing thresholds",
+  /** Hearing test instructions. */
+  hearingHint: "For each ear and tone, answer whether you heard the beep. The tone gets quieter after a yes and louder after a no.",
+  /** Output device label field. */
+  deviceLabel: "Headphones or speakers used",
+  /** Current probe description. */
+  probe: (ear: string, frequency: number) => `${ear === "left" ? "Left" : "Right"} ear, ${frequency} Hz`,
+  /** A tone that could not be heard at the safe ceiling. */
+  notAudible: (ear: string, frequency: number) => `${ear === "left" ? "Left" : "Right"} ear, ${frequency} Hz: not heard at a safe level (not stored).`,
+  /** Tinnitus heading. */
+  tinnitusTitle: "Tinnitus pitch (optional)",
+  /** Tinnitus instructions. */
+  tinnitusHint: "If you have tinnitus, move the pitch until the tone resembles it, then save. Skip this if you do not.",
+  /** Tinnitus pitch slider label. */
+  pitch: "Pitch (Hz)",
+  /** Tinnitus loudness slider label. */
+  loudness: "Loudness (dB re full scale)",
+  /** Save the tinnitus match. */
+  saveMatch: "Save this match",
+  /** Passport summary heading. */
+  summaryTitle: "Your passport",
+  /** No passport yet. */
+  empty: "Nothing recorded yet.",
+  /** Revision line. */
+  revision: (revision: number) => `Revision ${revision}`,
+  /** Calibrated badge. */
+  calibrated: "Measured anchors present",
+  /** Not calibrated badge. */
+  notCalibrated: "No measured anchors",
+  /** Explanation of how the measured anchors are obtained. */
+  anchorsHint: "The alpha frequency is measured from an EEG recording and the breathing rate from a complete resonance test on the Breathe page; both need the biometric and personalisation choices.",
+  /** Component labels. */
+  components: {
+    /** Individual alpha frequency. */ iaf: "Alpha frequency",
+    /** Resonance breathing rate. */ breath_resonance: "Resonance breathing",
+    /** Hearing thresholds per ear and tone. */ hearing: "Hearing thresholds",
+    /** Headphone channel and phase check. */ headphones: "Headphone check",
+    /** Tinnitus pitch and loudness match. */ tinnitus: "Tinnitus pitch",
+    /** Visual calibration profile of the display. */ display: "Display profile",
+  },
+  /** Provenance labels. */
+  provenance: {
+    /** Server measurement from an EEG recording. */ measured_eeg: "measured from EEG by the server",
+    /** Server measurement from a complete resonance test. */ measured_hrv_sweep: "measured by a complete resonance test",
+    /** Population default, not a measurement. */ population_estimate: "population estimate",
+    /** Value typed by the user. */ user_entered: "entered by you",
+    /** Hearing staircase answers. */ behavioral_psychophysics: "your listening answers",
+    /** Headphone check answers. */ behavioral_check: "your listening answers",
+    /** Tinnitus match. */ behavioral_match: "your match",
+    /** Instrument measurement. */ instrument_measured: "instrument measurement",
+  },
+  /** Delete the passport. */
+  remove: "Delete passport",
+  /** Saving progress. */
+  saving: "Saving…",
+  /** Saved confirmation. */
+  saved: "Saved to your passport.",
+  /** Missing personalisation choice. */
+  needsChoice: "Saving needs the personalisation choice. Turn it on under Privacy and data, then save again.",
+  /** Link to the privacy page. */
+  privacyLink: "Open Privacy and data",
+  /** Generic failure prefix. */
+  failed: "Could not complete this step:",
+};
+
+/** All calibration interface messages. */
+export type CalibrationMessages = typeof EN;
+
+const SK: CalibrationMessages = {
+  kicker: "Osobná kalibrácia",
+  title: "Kalibračný pas",
+  intro: "Zmerajte, ako počujete na týchto slúchadlách, a uchovajte výsledky aj s ich pôvodom. Namerané alfa frekvencia a dychová frekvencia pochádzajú len z vlastných meraní servera.",
+  limits: "Ide o posluchové kontroly vzhľadom na toto výstupné zariadenie, nie o audiogram ani diagnózu. Najprv nastavte príjemnú systémovú hlasitosť; skúšobné tóny nikdy neprekročia −20 dB voči plnému rozsahu. Ak je čokoľvek nepríjemné, prestaňte.",
+  waitAuth: "Overuje sa účet…",
+  signIn: "Prihláste sa a použite kalibračný pas",
+  loading: "Načítava sa váš pas…",
+  noAudio: "Tento prehliadač nevie prehrať skúšobné tóny.",
+  headphonesTitle: "Kontrola slúchadiel",
+  headphonesHint: "Tri krátke tóny: len vľavo, len vpravo, potom oboma ušami v opačnej fáze. Odpovedajte úprimne.",
+  headphoneQuestions: { left: "Počuli ste tón v ľavom uchu?", right: "Počuli ste tón v pravom uchu?", antiphase: "Počuli ste posledný tón zreteľne?" },
+  start: "Začať",
+  replay: "Prehrať znova",
+  heard: "Áno, počul(a) som",
+  notHeard: "Nie",
+  hearingTitle: "Prahy počutia",
+  hearingHint: "Pre každé ucho a tón odpovedzte, či ste pípnutie počuli. Po áno sa tón stíši, po nie zosilnie.",
+  deviceLabel: "Použité slúchadlá alebo reproduktory",
+  probe: (ear: string, frequency: number) => `${ear === "left" ? "Ľavé" : "Pravé"} ucho, ${frequency} Hz`,
+  notAudible: (ear: string, frequency: number) => `${ear === "left" ? "Ľavé" : "Pravé"} ucho, ${frequency} Hz: pri bezpečnej úrovni nepočuť (neuložené).`,
+  tinnitusTitle: "Výška tinnitu (voliteľné)",
+  tinnitusHint: "Ak máte tinnitus, posúvajte výšku, kým sa mu tón nepodobá, a uložte. Ak nie, preskočte.",
+  pitch: "Výška (Hz)",
+  loudness: "Hlasitosť (dB voči plnému rozsahu)",
+  saveMatch: "Uložiť túto zhodu",
+  summaryTitle: "Váš pas",
+  empty: "Zatiaľ nič nie je zaznamenané.",
+  revision: (revision: number) => `Revízia ${revision}`,
+  calibrated: "Namerané kotvy sú k dispozícii",
+  notCalibrated: "Bez nameraných kotiev",
+  anchorsHint: "Alfa frekvencia sa meria zo záznamu EEG a dychová frekvencia z úplného rezonančného testu na stránke Dýchanie; obe vyžadujú biometrický a personalizačný súhlas.",
+  components: { iaf: "Alfa frekvencia", breath_resonance: "Rezonančné dýchanie", hearing: "Prahy počutia", headphones: "Kontrola slúchadiel", tinnitus: "Výška tinnitu", display: "Profil displeja" },
+  provenance: {
+    measured_eeg: "namerané serverom z EEG",
+    measured_hrv_sweep: "namerané úplným rezonančným testom",
+    population_estimate: "populačný odhad",
+    user_entered: "zadané vami",
+    behavioral_psychophysics: "vaše posluchové odpovede",
+    behavioral_check: "vaše posluchové odpovede",
+    behavioral_match: "vaša zhoda",
+    instrument_measured: "meranie prístrojom",
+  },
+  remove: "Vymazať pas",
+  saving: "Ukladá sa…",
+  saved: "Uložené do vášho pasu.",
+  needsChoice: "Uloženie vyžaduje personalizačný súhlas. Zapnite ho v časti Súkromie a údaje a uložte znova.",
+  privacyLink: "Otvoriť Súkromie a údaje",
+  failed: "Tento krok sa nepodarilo dokončiť:",
+};
+
+/** Use the interface language, falling back to English. */
+export function calibrationMessages(language: string): CalibrationMessages {
+  return language === "sk" ? SK : EN;
+}

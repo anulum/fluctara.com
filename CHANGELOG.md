@@ -23,6 +23,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- Calibration passport page (`/calibration`, Account navigation, English and Slovak) on
+  `GET`/`POST`/`DELETE /api/v1/calibration/passport`: a headphone channel and phase check, an adaptive per-ear
+  hearing-threshold staircase at 1000, 2000, 4000 and 500 Hz capped at −20 dBFS, and an optional tinnitus pitch and
+  loudness match. Each result is saved as a new revision against the revision read; server-measured alpha frequency
+  and breathing resonance are carried forward untouched. A missing personalisation choice links to Privacy and data.
+  `pnpm test:cov:calibration` holds the workflow at 100 % coverage.
 - Data-compiled conduction-delayed Kuramoto-Sakaguchi-PRC mode on `/scpn` (`POST /api/v1/scpn/compile` and
   `GET /api/v1/scpn/layers/frequency-band?mode=compiled`), exposing `phase_synchronisation` and
   `cluster_desynchronisation` objectives, optional personal calibration anchors, SHA-256 program provenance,

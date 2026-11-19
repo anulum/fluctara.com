@@ -102,6 +102,15 @@ describe("feature registry", () => {
     expect(messagesFor("sk").app.nav.neuron_model).toBe("Model neurónu");
   });
 
+  it("registers the calibration passport under Account with an existing page and both shell languages", () => {
+    const feature = FEATURES.find((entry) => entry.key === "calibration");
+    expect(feature).toMatchObject({ navGroup: "account", category: "Account", status: "lab", href: "/calibration", navKey: "calibration" });
+    expect(NAVIGATION).toContain(feature);
+    expect(existsSync("src/app/calibration/page.tsx")).toBe(true);
+    expect(messagesFor("en").app.nav.calibration).toBe("Calibration passport");
+    expect(messagesFor("sk").app.nav.calibration).toBe("Kalibračný pas");
+  });
+
   it("registers Cymatics in Create with an existing page and both shell languages", () => {
     const feature = FEATURES.find((entry) => entry.key === "cymatics");
     expect(feature).toMatchObject({ navGroup: "create", status: "lab", href: "/cymatics", navKey: "cymatics" });

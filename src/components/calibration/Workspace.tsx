@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Calibration passport workspace
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { createToneProbe, type ToneProbe } from "@/lib/calibration-audio";
+import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
+import { emptyComponents, type CalibrationPassport, type PassportComponents } from "@/lib/calibration-passport-contracts";
+import type { CalibrationMessages } from "@/lib/calibration-messages";
+import { HeadphoneCheck } from "./HeadphoneCheck";
+import { HearingTest } from "./HearingTest";
+import { PassportSummary } from "./PassportSummary";
+import { TinnitusMatch } from "./TinnitusMatch";
+
+/** Server and audio dependencies, replaceable in tests. */
+export interface WorkspaceDependencies {
+  /** Passport API client. */ api: typeof calibrationPassportApi;
+  /** Creates the tone probe on first use, or returns ``null`` without Web Audio. */ createProbe: () => ToneProbe | null;
+}
+
+const DEFAULTS: WorkspaceDependencies = { api: calibrationPassportApi, createProbe: createToneProbe };
+
+/** Loads the caller's passport, runs the listening checks and saves each result as a new revision. */
+export function Workspace({ messages, dependencies = DEFAULTS }: {
+  /** Interface messages. */ messages: CalibrationMessages;
+  /** Server and audio dependencies. */ dependencies?: WorkspaceDependencies;
+}) {
+  const { api, createProbe } = dependencies;
+  const [passport, setPassport] = useState<CalibrationPassport | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "saved" | "choice" | "error"; text: string } | null>(null);
+  const [probe] = useState<ToneProbe | null>(() => createProbe());
+  const passportRef = useRef<CalibrationPassport | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.read(controller.signal)
+      .then((current) => {
+        passportRef.current = current;
+        setPassport(current);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setNotice({ kind: "error", text: `${messages.failed} ${String((error as Error).message)}` });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoaded(true);
+      });
+    return () => controller.abort();
+  }, [api, messages]);
+
+  useEffect(() => () => { void probe?.dispose(); }, [probe]);
+
+  async function save(update: Partial<PassportComponents>) {
+    const current = passportRef.current;
+    const components = { ...(current?.components ?? emptyComponents()), ...update };
+    setBusy(true);
+    setNotice(null);
+    try {
+      const saved = await api.save(current, components, new AbortController().signal);
+      passportRef.current = saved;
+      setPassport(saved);
+      setNotice({ kind: "saved", text: messages.saved });
+    } catch (error) {
+      setNotice(error instanceof PersonalisationChoiceRequired
+        ? { kind: "choice", text: messages.needsChoice }
+        : { kind: "error", text: `${messages.failed} ${(error as Error).message}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await api.remove(new AbortController().signal);
+      passportRef.current = null;
+      setPassport(null);
+    } catch (error) {
+      setNotice({ kind: "error", text: `${messages.failed} ${(error as Error).message}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!loaded) return <p role="status">{messages.loading}</p>;
+  return (
+    <div className="space-y-5">
+      {notice ? (
+        <p role={notice.kind === "saved" ? "status" : "alert"} className="rounded-lg border border-border p-3 text-sm">
+          {notice.text}
+          {notice.kind === "choice" ? <> <Link href="/privacy" className="text-accent underline">{messages.privacyLink}</Link></> : null}
+        </p>
+      ) : null}
+      {busy ? <p role="status" className="text-sm text-muted">{messages.saving}</p> : null}
+      <PassportSummary passport={passport} messages={messages} busy={busy} onRemove={() => void remove()} />
+      <HeadphoneCheck probe={probe} messages={messages} onDone={(headphones) => void save({ headphones })} />
+      <HearingTest probe={probe} messages={messages} onDone={(hearing) => void save({ hearing })} />
+      <TinnitusMatch probe={probe} messages={messages} onDone={(tinnitus) => void save({ tinnitus })} />
+    </div>
+  );
+}

@@ -211,6 +211,29 @@ The existing artifact budgets remain unchanged.
 
 Use `src/lib/api.ts` for backend calls. Use the existing page test pattern for every new product screen. Do not fabricate data to close parity gaps; render honest empty or unavailable states when the backend does not expose a real engine yet.
 
+### Calibration passport
+
+`/calibration`, under Account, keeps one revisioned calibration passport per
+account through `GET`, `POST` and `DELETE /api/v1/calibration/passport`. It runs
+three listening checks on the current output device: a headphone check (left,
+right, then both ears in opposite phase, which reveals a mono downmix), an
+adaptive hearing-threshold staircase per ear at 1000, 2000, 4000 and 500 Hz,
+and an optional tinnitus pitch and loudness match. Probe tones never exceed
+−20 dB re full scale. Thresholds are relative to the named device, not an
+audiogram, and the page says so. A tone the listener cannot hear at that
+ceiling is reported as unsettled instead of being stored.
+
+Each save is a new revision against the revision the page read. Components the
+page does not measure, including the server-measured alpha frequency and
+breathing resonance, are carried forward unchanged; the server alone writes
+those. Saving needs the personalisation choice, and the page links to Privacy
+and data when it is missing. The response parser refuses unknown fields,
+provenance values and inconsistent anchor flags.
+
+```bash
+pnpm test:cov:calibration
+```
+
 ## COSMOS chart readings
 
 Sky and Natal chart offer on-demand traditional readings of a selected body's
