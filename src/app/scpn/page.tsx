@@ -4,11 +4,10 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — SCPN physics core: drive the live UPDE engine, watch the 16 coupled
-// layers phase-lock (the Kuramoto order parameter), and read the entrainment
-// audio mapping and SEC Lyapunov coherence the engine derives. Real computation
-// only — the active backend (Rust UPDE or Python fallback) is shown as-is, and
-// metrics the backend does not provide are marked unavailable, never faked.
+// Fluctara — SCPN physics core: drive either the classic 16-layer UPDE solver or
+// the data-compiled conduction-delayed Kuramoto-Sakaguchi-PRC v1.0.0 network,
+// inspect real phase trajectories, subnetwork order parameters, metastability,
+// entrainment audio mappings, and SEC Lyapunov readings with full provenance.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,17 +18,30 @@ import {
   isScpnAudio,
   isScpnSec,
   type ScpnAudio,
+  type ScpnCompiledObjective,
   type ScpnLayer,
   type ScpnSec,
 } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
 
+type EngineMode = "upde" | "compiled";
+
 interface ScpnView {
+  mode: EngineMode;
   backend: string;
   hasRust: boolean;
   theta: number[];
   rGlobal: number;
   stepCount: number;
+  rTarget: number | null;
+  rCluster: number | null;
+  metastability: number | null;
+  meanCouplingK: number | null;
+  programSha256: string | null;
+  modelName: string | null;
+  modelVersion: string | null;
+  calibrated: boolean | null;
+  illustrative: boolean | null;
   audio: ScpnAudio | null;
   sec: ScpnSec | null;
   layers: ScpnLayer[];
@@ -51,13 +63,17 @@ async function readSec(): Promise<ScpnSec | null> {
     .catch(() => null);
 }
 
-/** The state that changes as the simulation advances (phases, coherence, mappings). */
+/** Read dynamic state (phases, coherence, subnetwork observables, mappings). */
 async function readDynamic() {
   const [st, audio, sec] = await Promise.all([api.scpnState(), readAudio(), readSec()]);
   return {
     theta: st.theta,
     rGlobal: st.r_global,
     stepCount: st.step_count,
+    rTarget: st.r_target ?? null,
+    rCluster: st.r_cluster ?? null,
+    metastability: st.metastability ?? null,
+    meanCouplingK: st.mean_coupling_k ?? null,
     audio,
     sec,
   };
@@ -69,12 +85,19 @@ function coherenceTone(r: number): string {
   return "text-muted";
 }
 
-/** Kuramoto phase wheel: each layer is a point on the unit circle at its phase,
- *  and the mean resultant vector's length is the order parameter. */
+function parseOptionalNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Kuramoto phase wheel: each node is a point on the unit circle at its phase. */
 function PhaseWheel({ theta, rGlobal }: { theta: number[]; rGlobal: number }) {
   const pts = theta.map((a) => ({ x: Math.cos(a), y: -Math.sin(a) }));
-  const cx = pts.reduce((s, p) => s + p.x, 0) / (pts.length || 1);
-  const cy = pts.reduce((s, p) => s + p.y, 0) / (pts.length || 1);
+  const denom = pts.length > 0 ? pts.length : 1;
+  const cx = pts.reduce((s, p) => s + p.x, 0) / denom;
+  const cy = pts.reduce((s, p) => s + p.y, 0) / denom;
   return (
     <svg
       viewBox="-1.2 -1.2 2.4 2.4"
@@ -82,7 +105,15 @@ function PhaseWheel({ theta, rGlobal }: { theta: number[]; rGlobal: number }) {
       role="img"
       aria-label="SCPN layer phases on the unit circle"
     >
-      <circle cx={0} cy={0} r={1} fill="none" stroke="currentColor" strokeWidth={0.01} className="text-border" />
+      <circle
+        cx={0}
+        cy={0}
+        r={1}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={0.01}
+        className="text-border"
+      />
       <line
         x1={0}
         y1={0}
@@ -116,12 +147,20 @@ const BAND_TONE: Record<string, string> = {
   gamma: "text-red-400",
 };
 
+/** Interactive SCPN physics-core screen supporting classic UPDE and compiled Kuramoto v1. */
 export default function ScpnPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  const [mode, setMode] = useState<EngineMode>("upde");
   const [dt, setDt] = useState(0.01);
   const [fieldPressure, setFieldPressure] = useState(0.1);
   const [noiseAmplitude, setNoiseAmplitude] = useState(0.05);
+  const [compiledDt, setCompiledDt] = useState(0.001);
+  const [structuralGain, setStructuralGain] = useState(1.2);
+  const [objective, setObjective] = useState<ScpnCompiledObjective>("phase_synchronisation");
+  const [iafInput, setIafInput] = useState("");
+  const [respiratoryInput, setRespiratoryInput] = useState("");
+  const [calibratedFlag, setCalibratedFlag] = useState(false);
   const [nSteps, setNSteps] = useState(50);
   const [view, setView] = useState<ScpnView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -140,35 +179,100 @@ export default function ScpnPage() {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
-  const init = useCallback(
+  const initUpde = useCallback(
     () =>
       api
         .scpnInit(dtRef.current, fpRef.current, noiseRef.current)
         .then(async (info) => {
-          const [dyn, layersResp] = await Promise.all([readDynamic(), api.scpnLayers()]);
+          const [dyn, layersResp] = await Promise.all([readDynamic(), api.scpnLayers("upde")]);
           setView({
+            mode: "upde",
             backend: info.backend,
             hasRust: info.has_rust,
+            programSha256: null,
+            modelName: null,
+            modelVersion: null,
+            calibrated: null,
+            illustrative: null,
             layers: layersResp.layers,
             ...dyn,
           });
           setError(null);
         })
-        .catch((e) =>
-          setError(e instanceof Error ? e.message : "Could not start the SCPN engine"),
-        ),
+        .catch((e) => setError(String((e as Error).message))),
     [],
   );
 
-  useEffect(() => {
-    if (!user) return;
-    void init();
-  }, [user, init]);
-
-  const reinitialise = async () => {
+  const compileKuramoto = async (
+    nextObjective: ScpnCompiledObjective = objective,
+  ): Promise<void> => {
     setBusy(true);
     try {
-      await init();
+      const compiled = await api.scpnCompile({
+        objective: nextObjective,
+        dt_s: compiledDt,
+        structural_gain: structuralGain,
+        noise_sigma: noiseAmplitude,
+        iaf_hz: parseOptionalNumber(iafInput),
+        respiratory_resonance_hz: parseOptionalNumber(respiratoryInput),
+        calibrated_from_measurement: calibratedFlag,
+      });
+      const [sec, layersResp] = await Promise.all([readSec(), api.scpnLayers("compiled")]);
+      setView({
+        mode: "compiled",
+        backend: compiled.backend,
+        hasRust: compiled.has_rust,
+        theta: compiled.snapshot.theta,
+        rGlobal: compiled.snapshot.r_global,
+        stepCount: compiled.snapshot.step_count,
+        rTarget: compiled.snapshot.r_target ?? null,
+        rCluster: compiled.snapshot.r_cluster ?? null,
+        metastability: compiled.snapshot.metastability ?? null,
+        meanCouplingK: compiled.snapshot.mean_coupling_k ?? null,
+        programSha256: compiled.program_sha256,
+        modelName: compiled.model_name,
+        modelVersion: compiled.model_version,
+        calibrated: compiled.calibrated,
+        illustrative: compiled.illustrative,
+        audio: compiled.audio_mapping,
+        sec,
+        layers: layersResp.layers,
+      });
+      setError(null);
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    void initUpde();
+  }, [user, initUpde]);
+
+  const switchMode = async (target: EngineMode) => {
+    setMode(target);
+    if (target === "compiled") {
+      await compileKuramoto(objective);
+    } else {
+      setBusy(true);
+      try {
+        await initUpde();
+      } finally {
+        setBusy(false);
+      }
+    }
+  };
+
+  const reinitialise = async () => {
+    if (mode === "compiled") {
+      await compileKuramoto(objective);
+      return;
+    }
+    setBusy(true);
+    try {
+      await initUpde();
     } finally {
       setBusy(false);
     }
@@ -180,9 +284,9 @@ export default function ScpnPage() {
     try {
       await api.scpnStep(nSteps);
       const dyn = await readDynamic();
-      setView((prev) => (prev ? { ...prev, ...dyn } : prev));
+      setView((prev) => ({ ...prev!, ...dyn }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not advance the engine");
+      setError(String((e as Error).message));
     } finally {
       setBusy(false);
     }
@@ -200,11 +304,36 @@ export default function ScpnPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">SCPN physics core</h2>
         <p className="mt-1 text-sm text-muted">
-          The live UPDE engine integrates sixteen coupled layers. Watch them phase-lock
-          — the order parameter rises towards 1 as coherence builds — and read the beat
-          frequency and SEC Lyapunov coherence the engine derives from that state. Step
-          the solver and the phases move for real.
+          Drive either the classic sixteen-layer UPDE solver or the data-compiled
+          conduction-delayed Kuramoto-Sakaguchi-PRC network. Step the solver to observe real
+          phase trajectories, subnetwork order parameters, audio mappings, and SEC Lyapunov
+          readings.
         </p>
+
+        <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Solver model">
+          <button
+            type="button"
+            onClick={() => void switchMode("upde")}
+            disabled={busy}
+            aria-pressed={mode === "upde"}
+            className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
+              mode === "upde" ? "border-accent text-accent" : "border-border text-muted"
+            }`}
+          >
+            Classic 16-layer UPDE
+          </button>
+          <button
+            type="button"
+            onClick={() => void switchMode("compiled")}
+            disabled={busy}
+            aria-pressed={mode === "compiled"}
+            className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
+              mode === "compiled" ? "border-accent text-accent" : "border-border text-muted"
+            }`}
+          >
+            Compiled Kuramoto-Sakaguchi-PRC
+          </button>
+        </div>
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -216,12 +345,44 @@ export default function ScpnPage() {
           !error && <p className="mt-6 text-sm text-muted">Starting the engine…</p>
         ) : (
           <>
-            <div className="mt-4 flex items-center gap-2 text-[11px] text-muted">
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted">
               <span className="rounded-full border border-border px-2 py-0.5 font-mono">
-                {view.hasRust ? "Rust UPDE engine" : view.backend}
+                {view.mode === "compiled"
+                  ? view.hasRust
+                    ? "Rust CompiledKuramotoV1"
+                    : view.backend
+                  : view.hasRust
+                    ? "Rust UPDE engine"
+                    : view.backend}
               </span>
+              {view.programSha256 && (
+                <span
+                  title={view.programSha256}
+                  className="rounded-full border border-border px-2 py-0.5 font-mono"
+                >
+                  {view.modelName} v{view.modelVersion} · sha256:{view.programSha256.slice(0, 12)}…
+                </span>
+              )}
+              {view.calibrated !== null && (
+                <span className="rounded-full border border-border px-2 py-0.5">
+                  {view.calibrated ? "Calibrated anchors" : "Uncalibrated defaults"}
+                </span>
+              )}
+              {view.illustrative !== null && (
+                <span className="rounded-full border border-border px-2 py-0.5">
+                  {view.illustrative ? "Illustrative connectome prior" : "Empirical structural prior"}
+                </span>
+              )}
               <span>step {view.stepCount}</span>
             </div>
+
+            {view.mode === "compiled" && (
+              <p className="mt-3 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+                Mathematical coupled-oscillator simulation only; model synchronisation or cluster
+                desynchronisation metrics do not measure neural tissue or establish clinical
+                effects.
+              </p>
+            )}
 
             {/* Phase wheel + headline coherence */}
             <div className="mt-4 flex flex-wrap items-center gap-6 rounded-xl border border-border bg-surface p-5">
@@ -240,6 +401,20 @@ export default function ScpnPage() {
                 )}
               </div>
             </div>
+
+            {view.mode === "compiled" && (
+              <section className="mt-6">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+                  Compiled subnetwork observables
+                </h3>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {stat((view.rTarget ?? 0).toFixed(3), "Target order R_S")}
+                  {stat((view.rCluster ?? 0).toFixed(3), "Cluster order R_C")}
+                  {stat((view.metastability ?? 0).toFixed(4), "Metastability")}
+                  {stat(`${(view.meanCouplingK ?? 0).toFixed(3)} rad/s`, "Mean coupling K")}
+                </div>
+              </section>
+            )}
 
             {/* Audio mapping */}
             <section className="mt-6">
@@ -284,16 +459,118 @@ export default function ScpnPage() {
 
             {/* Controls */}
             <section className="mt-6 rounded-xl border border-border bg-surface p-5">
-              <Slider label="Field pressure" min={0} max={2} step={0.05} value={fieldPressure} onChange={setFieldPressure} />
-              <Slider label="Noise" min={0} max={0.5} step={0.01} value={noiseAmplitude} onChange={setNoiseAmplitude} />
-              <Slider label="Timestep dt" min={0.001} max={0.05} step={0.001} value={dt} onChange={setDt} format={(v) => v.toFixed(3)} />
+              {mode === "upde" ? (
+                <>
+                  <Slider
+                    label="Field pressure"
+                    min={0}
+                    max={2}
+                    step={0.05}
+                    value={fieldPressure}
+                    onChange={setFieldPressure}
+                  />
+                  <Slider
+                    label="Noise"
+                    min={0}
+                    max={0.5}
+                    step={0.01}
+                    value={noiseAmplitude}
+                    onChange={setNoiseAmplitude}
+                  />
+                  <Slider
+                    label="Timestep dt"
+                    min={0.001}
+                    max={0.05}
+                    step={0.001}
+                    value={dt}
+                    onChange={setDt}
+                    format={(v) => v.toFixed(3)}
+                  />
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      <span>Objective</span>
+                      <select
+                        aria-label="Compiled objective"
+                        value={objective}
+                        onChange={(e) => setObjective(e.target.value as ScpnCompiledObjective)}
+                        className="rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-text"
+                      >
+                        <option value="phase_synchronisation">Phase synchronisation</option>
+                        <option value="cluster_desynchronisation">Cluster desynchronisation</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      <span>IAF anchor (Hz)</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="10.0 default"
+                        aria-label="IAF anchor (Hz)"
+                        value={iafInput}
+                        onChange={(e) => setIafInput(e.target.value)}
+                        className="rounded-lg border border-border bg-bg px-2 py-1.5 font-mono text-sm text-text"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      <span>Resonance breathing (Hz)</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.10 default"
+                        aria-label="Resonance breathing (Hz)"
+                        value={respiratoryInput}
+                        onChange={(e) => setRespiratoryInput(e.target.value)}
+                        className="rounded-lg border border-border bg-bg px-2 py-1.5 font-mono text-sm text-text"
+                      />
+                    </label>
+                  </div>
+                  <label className="mt-3 flex items-center gap-2 text-xs text-muted">
+                    <input
+                      type="checkbox"
+                      checked={calibratedFlag}
+                      onChange={(e) => setCalibratedFlag(e.target.checked)}
+                      aria-label="Measured personal calibration"
+                    />
+                    <span>Measured personal calibration anchors supplied</span>
+                  </label>
+                  <Slider
+                    label="Structural gain"
+                    min={0.1}
+                    max={5}
+                    step={0.1}
+                    value={structuralGain}
+                    onChange={setStructuralGain}
+                  />
+                  <Slider
+                    label="Noise"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={noiseAmplitude}
+                    onChange={setNoiseAmplitude}
+                  />
+                  <Slider
+                    label="Compiled dt"
+                    min={0.0005}
+                    max={0.01}
+                    step={0.0005}
+                    value={compiledDt}
+                    onChange={setCompiledDt}
+                    format={(v) => v.toFixed(4)}
+                  />
+                </>
+              )}
+
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
                   onClick={() => void reinitialise()}
                   disabled={busy}
                   className="rounded-full border border-border px-5 py-2 text-sm hover:border-accent disabled:opacity-60"
                 >
-                  Re-initialise
+                  {mode === "compiled" ? "Compile program" : "Re-initialise"}
                 </button>
                 <label className="flex items-center gap-2 text-sm text-muted">
                   <span>steps</span>
@@ -320,7 +597,7 @@ export default function ScpnPage() {
             {/* Layer catalogue */}
             <section className="mt-6">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                The sixteen layers
+                {view.mode === "compiled" ? "Compiled network nodes" : "The sixteen layers"}
               </h3>
               <div className="mt-3 overflow-hidden rounded-xl border border-border">
                 <table className="w-full text-sm">

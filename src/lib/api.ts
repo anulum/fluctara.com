@@ -1793,11 +1793,90 @@ export interface ScpnInfo {
   backend: string;
 }
 
-/** A read of the live UPDE phase state. */
+/** A read of the live UPDE or compiled Kuramoto-Sakaguchi-PRC phase state. */
 export interface ScpnState {
   theta: number[];
   r_global: number;
   step_count: number;
+  /** Elapsed simulation time in seconds when returned by step/snapshot. */
+  t?: number;
+  /** Target-subnetwork order parameter R_S in [0, 1] when compiled mode is active. */
+  r_target?: number;
+  /** Cluster-subnetwork order parameter R_C in [0, 1] when compiled mode is active. */
+  r_cluster?: number;
+  /** Windowed Shanahan metastability variance over R_S when compiled mode is active. */
+  metastability?: number;
+  /** Mean directed coupling weight K in rad/s across compiled edges. */
+  mean_coupling_k?: number;
+  /** Count of currently active (quality > 0) runtime sensor observations. */
+  active_observations?: number;
+  /** Canonical 64-hex SHA-256 digest of the active compiled program. */
+  program_sha256?: string;
+  /** Whether personal calibration anchors were supplied from measurement. */
+  calibrated?: boolean;
+  /** Whether the structural connectome prior is illustrative rather than empirical. */
+  illustrative?: boolean;
+  /** Canonical compiled model identifier. */
+  model_name?: string;
+  /** Semantic version of the compiled model kernel. */
+  model_version?: string;
+}
+
+/** Objective mode supported by the data-compiled Kuramoto-Sakaguchi-PRC compiler. */
+export type ScpnCompiledObjective = "phase_synchronisation" | "cluster_desynchronisation";
+
+/** Request parameters accepted by `POST /api/v1/scpn/compile`. */
+export interface ScpnCompileParams {
+  /** Entrainment synchronisation or staggered cluster desynchronisation objective. */
+  objective?: ScpnCompiledObjective;
+  /** Integration step size in seconds. */
+  dt_s?: number;
+  /** Deterministic 64-bit integer seed for reproducible Wiener increments. */
+  seed?: number;
+  /** Multiplier applied to structural prior coupling weights. */
+  structural_gain?: number;
+  /** Uniform Wiener diffusion scale in rad/sqrt(s). */
+  noise_sigma?: number;
+  /** Initial normalised actuation envelope drive in [0, 1]. */
+  stimulus_drive?: number;
+  /** Optional measured Individual Alpha Frequency in Hz. */
+  iaf_hz?: number | null;
+  /** Optional measured cardiorespiratory resonance frequency in Hz. */
+  respiratory_resonance_hz?: number | null;
+  /** Whether personal calibration values derive from real measurement. */
+  calibrated_from_measurement?: boolean;
+}
+
+/** Attested response returned by `POST /api/v1/scpn/compile`. */
+export interface ScpnCompiledResponse {
+  /** Compilation status string ("compiled"). */
+  status: string;
+  /** Whether execution uses the native Rust CompiledKuramotoV1 kernel. */
+  has_rust: boolean;
+  /** Active solver backend identifier. */
+  backend: string;
+  /** Canonical compiled model name. */
+  model_name: string;
+  /** Semantic version of the compiled model. */
+  model_version: string;
+  /** Canonical 64-hex SHA-256 digest of the compiled program artefact. */
+  program_sha256: string;
+  /** True only when measured personal calibration anchors were supplied. */
+  calibrated: boolean;
+  /** True when compiled from the literature-anchored illustrative connectome prior. */
+  illustrative: boolean;
+  /** Versioned frequency-anchor recipe identifier. */
+  frequency_recipe: string;
+  /** Active compiled objective. */
+  objective: ScpnCompiledObjective;
+  /** Ordered oscillator parcel names. */
+  node_names: string[];
+  /** Number of non-zero directed coupling edges. */
+  edge_count: number;
+  /** Initial t = 0 observable snapshot. */
+  snapshot: ScpnState;
+  /** Derived entrainment audio mapping parameters. */
+  audio_mapping: ScpnAudio;
 }
 
 /** The audio parameters the engine maps the current coherence to. */
@@ -3331,7 +3410,15 @@ export const api = {
       true,
     ),
 
-  /** Advance the UPDE solver by n steps. */
+  /** Compile and activate a SHA-256-attested Kuramoto-Sakaguchi-PRC program. */
+  scpnCompile: (params: ScpnCompileParams = {}) =>
+    request<ScpnCompiledResponse>(
+      "/api/v1/scpn/compile",
+      { method: "POST", body: JSON.stringify(params) },
+      true,
+    ),
+
+  /** Advance the UPDE or compiled Kuramoto solver by n steps. */
   scpnStep: (nSteps: number) =>
     request<{ snapshot: ScpnState & { t: number }; audio_mapping?: ScpnAudio }>(
       `/api/v1/scpn/step?n_steps=${nSteps}`,
@@ -3350,10 +3437,12 @@ export const api = {
   scpnSec: (dt = 0.01) =>
     request<ScpnSec | { error: string }>(`/api/v1/scpn/sec?dt=${dt}`, {}, true),
 
-  /** The 16 SCPN layers with their intrinsic frequency and brainwave band. */
-  scpnLayers: () =>
+  /** The 16 SCPN or compiled-prior nodes with their intrinsic frequency and brainwave band. */
+  scpnLayers: (mode: "upde" | "compiled" = "upde") =>
     request<{ layers: ScpnLayer[]; count: number }>(
-      "/api/v1/scpn/layers/frequency-band",
+      mode === "compiled"
+        ? "/api/v1/scpn/layers/frequency-band?mode=compiled"
+        : "/api/v1/scpn/layers/frequency-band",
       {},
       true,
     ),

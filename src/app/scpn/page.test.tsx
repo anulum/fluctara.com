@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Tests for the SCPN physics-core screen
+// Fluctara — Tests for the SCPN physics-core screen (classic UPDE and compiled Kuramoto v1)
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ const authState = vi.hoisted(() => ({
 }));
 const apiMock = vi.hoisted(() => ({
   scpnInit: vi.fn(),
+  scpnCompile: vi.fn(),
   scpnStep: vi.fn(),
   scpnState: vi.fn(),
   scpnAudio: vi.fn(),
@@ -28,7 +29,6 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
-// The type guards are real; only the network methods are mocked.
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, api: apiMock };
@@ -56,12 +56,44 @@ const LAYERS = {
   layers: [
     { layer: 1, name: "Quantum Biological", omega_rad_s: 1.329, frequency_hz: 0.211, band: "delta" },
     { layer: 2, name: "Neurochemical", omega_rad_s: 251.327, frequency_hz: 40.0, band: "gamma" },
+    { layer: 3, name: "Autonomic Band", omega_rad_s: 0.628, frequency_hz: 0.1, band: "infraslow" },
   ],
-  count: 2,
+  count: 3,
+};
+
+const COMPILED_SHA = "8c503782f8d0a5d448d7d8ceeef4a70b87cd77dc11a97e8178e1f73f13b89a0f";
+const COMPILED_RESPONSE = {
+  status: "compiled",
+  has_rust: true,
+  backend: "rust-compiled-kuramoto-v1",
+  model_name: "fluctara.compiled-kuramoto-sakaguchi-prc",
+  model_version: "1.0.0",
+  program_sha256: COMPILED_SHA,
+  calibrated: false,
+  illustrative: true,
+  frequency_recipe: "klimesch-1999-genus-smr-hrv.v1",
+  objective: "phase_synchronisation" as const,
+  node_names: ["auditory_a1_left", "auditory_a1_right"],
+  edge_count: 142,
+  snapshot: {
+    theta: THETA,
+    t: 0.0,
+    r_global: 0.64,
+    step_count: 0,
+    r_target: 0.71,
+    r_cluster: 0.58,
+    metastability: 0.0042,
+    mean_coupling_k: 1.235,
+  },
+  audio_mapping: {
+    ...AUDIO,
+    brainwave_band: "custom_band",
+  },
 };
 
 function primeHappyPath() {
   apiMock.scpnInit.mockResolvedValue({ status: "initialized", has_rust: true, backend: "rust" });
+  apiMock.scpnCompile.mockResolvedValue(COMPILED_RESPONSE);
   apiMock.scpnStep.mockResolvedValue({ snapshot: { ...STATE, t: 0.5 }, audio_mapping: AUDIO });
   apiMock.scpnState.mockResolvedValue(STATE);
   apiMock.scpnAudio.mockResolvedValue(AUDIO);
@@ -92,59 +124,120 @@ describe("ScpnPage", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("initialises the engine and renders coherence, mappings and layers", async () => {
+  it("initialises the UPDE engine and renders coherence, mappings and layers", async () => {
     render(<ScpnPage />);
     await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalled());
-    // Order parameter + phase wheel.
     expect(await screen.findByText("0.420")).toBeInTheDocument();
     expect(screen.getByLabelText("SCPN layer phases on the unit circle")).toBeInTheDocument();
     expect(screen.getByText("Rust UPDE engine")).toBeInTheDocument();
-    // Audio mapping.
     expect(screen.getByText("10.50 Hz")).toBeInTheDocument();
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("42%")).toBeInTheDocument();
-    // SEC.
     expect(screen.getByText("0.770")).toBeInTheDocument();
-    // Layer catalogue.
     expect(screen.getByText("Neurochemical")).toBeInTheDocument();
     expect(screen.getByText("40.000 Hz")).toBeInTheDocument();
+    expect(screen.getByText("infraslow")).toBeInTheDocument();
   });
 
-  it("steps the solver on demand", async () => {
+  it("steps the solver on demand and handles empty phase lists gracefully", async () => {
     const user = userEvent.setup();
     render(<ScpnPage />);
     await screen.findByText("0.420");
-    apiMock.scpnState.mockResolvedValue({ ...STATE, r_global: 0.91, step_count: 100 });
+    apiMock.scpnState.mockResolvedValue({ theta: [], r_global: 0.91, step_count: 100 });
     await user.click(screen.getByRole("button", { name: "Step solver" }));
     await waitFor(() => expect(apiMock.scpnStep).toHaveBeenCalledWith(50));
     expect(await screen.findByText("0.910")).toBeInTheDocument();
   });
 
-  it("re-initialises with the current parameters", async () => {
-    const user = userEvent.setup();
-    render(<ScpnPage />);
-    await screen.findByText("0.420");
-    apiMock.scpnInit.mockClear();
-    await user.click(screen.getByRole("button", { name: "Re-initialise" }));
-    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalled());
-  });
-
-  it("steps with the chosen number of steps", async () => {
-    const user = userEvent.setup();
-    render(<ScpnPage />);
-    await screen.findByText("0.420");
-    fireEvent.change(screen.getByLabelText("Steps to advance"), { target: { value: "200" } });
-    await user.click(screen.getByRole("button", { name: "Step solver" }));
-    await waitFor(() => expect(apiMock.scpnStep).toHaveBeenCalledWith(200));
-  });
-
-  it("re-initialises with an adjusted field pressure", async () => {
+  it("re-initialises UPDE with adjusted sliders and custom step counts", async () => {
     render(<ScpnPage />);
     await screen.findByText("0.420");
     fireEvent.change(screen.getByLabelText("Field pressure"), { target: { value: "1.5" } });
+    fireEvent.change(screen.getByLabelText("Noise"), { target: { value: "0.12" } });
+    fireEvent.change(screen.getByLabelText("Timestep dt"), { target: { value: "0.02" } });
+    fireEvent.change(screen.getByLabelText("Steps to advance"), { target: { value: "0" } });
     apiMock.scpnInit.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Re-initialise" }));
-    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledWith(0.01, 1.5, 0.05));
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledWith(0.02, 1.5, 0.12));
+
+    fireEvent.click(screen.getByRole("button", { name: "Step solver" }));
+    await waitFor(() => expect(apiMock.scpnStep).toHaveBeenCalledWith(1));
+  });
+
+  it("switches to Compiled Kuramoto-Sakaguchi-PRC, exposes provenance and calibration, and switches back", async () => {
+    const user = userEvent.setup();
+    render(<ScpnPage />);
+    await screen.findByText("0.420");
+
+    await user.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    await waitFor(() => expect(apiMock.scpnCompile).toHaveBeenCalled());
+    expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+    expect(screen.getByText("Uncalibrated defaults")).toBeInTheDocument();
+    expect(screen.getByText("Illustrative connectome prior")).toBeInTheDocument();
+    expect(screen.getByText(/sha256:8c503782f8d0/)).toBeInTheDocument();
+    expect(screen.getByText("0.710")).toBeInTheDocument();
+    expect(screen.getByText("0.580")).toBeInTheDocument();
+    expect(screen.getByText("0.0042")).toBeInTheDocument();
+    expect(screen.getByText("1.235 rad/s")).toBeInTheDocument();
+    expect(screen.getByText("Compiled network nodes")).toBeInTheDocument();
+
+    // Configure calibrated cluster_desynchronisation and re-compile on Python fallback with empirical prior.
+    fireEvent.change(screen.getByLabelText("Compiled objective"), {
+      target: { value: "cluster_desynchronisation" },
+    });
+    fireEvent.change(screen.getByLabelText("IAF anchor (Hz)"), { target: { value: "10.4" } });
+    fireEvent.change(screen.getByLabelText("Resonance breathing (Hz)"), {
+      target: { value: "not-a-number" },
+    });
+    fireEvent.click(screen.getByLabelText("Measured personal calibration"));
+    fireEvent.change(screen.getByLabelText("Structural gain"), { target: { value: "2.0" } });
+    fireEvent.change(screen.getByLabelText("Noise"), { target: { value: "0.25" } });
+    fireEvent.change(screen.getByLabelText("Compiled dt"), { target: { value: "0.002" } });
+
+    apiMock.scpnCompile.mockResolvedValueOnce({
+      ...COMPILED_RESPONSE,
+      has_rust: false,
+      backend: "python-reference-compiled-kuramoto-v1",
+      calibrated: true,
+      illustrative: false,
+      objective: "cluster_desynchronisation",
+      snapshot: {
+        theta: THETA,
+        t: 0.0,
+        r_global: 0.55,
+        step_count: 0,
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Compile program" }));
+    await waitFor(() =>
+      expect(apiMock.scpnCompile).toHaveBeenLastCalledWith({
+        objective: "cluster_desynchronisation",
+        dt_s: 0.002,
+        structural_gain: 2.0,
+        noise_sigma: 0.25,
+        iaf_hz: 10.4,
+        respiratory_resonance_hz: null,
+        calibrated_from_measurement: true,
+      }),
+    );
+    expect(await screen.findByText("python-reference-compiled-kuramoto-v1")).toBeInTheDocument();
+    expect(screen.getByText("Calibrated anchors")).toBeInTheDocument();
+    expect(screen.getByText("Empirical structural prior")).toBeInTheDocument();
+    expect(screen.getByText("0.000 rad/s")).toBeInTheDocument();
+
+    // Switch back to classic UPDE mode.
+    apiMock.scpnInit.mockClear();
+    await user.click(screen.getByRole("button", { name: "Classic 16-layer UPDE" }));
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalled());
+  });
+
+  it("surfaces compile errors cleanly", async () => {
+    const user = userEvent.setup();
+    render(<ScpnPage />);
+    await screen.findByText("0.420");
+    apiMock.scpnCompile.mockRejectedValueOnce(new Error("compile refused"));
+    await user.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    expect(await screen.findByText("compile refused")).toBeInTheDocument();
   });
 
   it("treats a failed audio request as unavailable", async () => {
@@ -164,7 +257,15 @@ describe("ScpnPage", () => {
   });
 
   it("marks SEC unavailable when the engine cannot provide it", async () => {
-    apiMock.scpnSec.mockRejectedValue(new Error("SEC not available for Python SCPN live engine"));
+    apiMock.scpnSec.mockRejectedValueOnce(new Error("SEC not available for Python SCPN live engine"));
+    render(<ScpnPage />);
+    expect(
+      await screen.findByText("The SEC functional is only available on the Rust engine."),
+    ).toBeInTheDocument();
+  });
+
+  it("marks SEC unavailable when the backend returns an error payload", async () => {
+    apiMock.scpnSec.mockResolvedValueOnce({ error: "SEC not available for stochastic bridge" });
     render(<ScpnPage />);
     expect(
       await screen.findByText("The SEC functional is only available on the Rust engine."),
