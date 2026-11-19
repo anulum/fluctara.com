@@ -15,8 +15,11 @@ import type {
 import {
   assessRefreshHarmonicity,
   assessVisualDose,
+  detectRepetitiveFlashHz,
   driveForLuminance,
   isDocumentReducedMotion,
+  safeSubharmonicHz,
+  screenFlashTimeline,
   visualCommandAt,
   visualTimingEvidence,
 } from "./visual-dose";
@@ -632,11 +635,152 @@ describe("harmonic refresh anti-aliasing and reduced-motion detection", () => {
     });
 
     // 20 Hz multi-cycle flicker (25 ms ON / 25 ms OFF) on a harmonic 120 Hz display is blocked directly.
-    const provocative20Hz = withChannels([periodic40HzChannel(25_000_000, 25_000_000)]);
+    const provocative20Hz = withChannels([periodic40HzChannel(25_000_000, 25_000_000, 20)]);
     expect(assess({ result: provocative20Hz, profiles: [fixed120] })).toMatchObject({
       kind: "blocked",
       title: "Flash frequency in photoparoxysmal band",
       flashFrequencyHz: 20,
+    });
+
+    // Subharmonic fallback helper matches Python safe_subharmonic_hz bit-for-bit.
+    expect(safeSubharmonicHz(2.5)).toEqual({
+      effectiveVisualHz: 2.5,
+      harmonicDivisor: 1,
+      gatedToSubharmonic: false,
+    });
+    expect(safeSubharmonicHz(40)).toEqual({
+      effectiveVisualHz: 2.5,
+      harmonicDivisor: 16,
+      gatedToSubharmonic: true,
+    });
+    expect(safeSubharmonicHz(15)).toEqual({
+      effectiveVisualHz: 1.875,
+      harmonicDivisor: 8,
+      gatedToSubharmonic: true,
+    });
+    expect(safeSubharmonicHz(0)).toEqual({
+      effectiveVisualHz: 0,
+      harmonicDivisor: 1,
+      gatedToSubharmonic: true,
+    });
+    expect(() => safeSubharmonicHz(10, 0)).toThrow(RangeError);
+    expect(assessRefreshHarmonicity(20, 120)).toMatchObject({
+      harmonic: false,
+      effectiveVisualHz: 2.5,
+      harmonicDivisor: 8,
+      gatedToSubharmonic: true,
+    });
+
+    // Shared cross-language adversarial & periodic fixture set:
+    function buildChannelFromPairs(pairs: ReadonlyArray<[number, number]>): Channel {
+      let offset = 0;
+      return withChannel({
+        segments: pairs.map(([duration_ns, value], idx) => {
+          const seg = {
+            segment_id: `seg-${idx}`,
+            offset_ns: offset,
+            duration_ns,
+            quantity_id: "luminance",
+            target: { value, unit_ucum: "cd/m2" },
+          };
+          offset += duration_ns;
+          return seg;
+        }),
+      });
+    }
+
+    // 1. Alternating 45/55 ms periods (~20 Hz, non-periodic) -> blocked on delivery path.
+    const bimodal20Pairs: Array<[number, number]> = [];
+    for (let i = 0; i < 10; i++) {
+      bimodal20Pairs.push([22_000_000, 45], [23_000_000, 0.2], [27_000_000, 45], [28_000_000, 0.2]);
+    }
+    const bimodal20Ch = buildChannelFromPairs(bimodal20Pairs);
+    expect(detectRepetitiveFlashHz(bimodal20Ch)).toBeCloseTo(20, 6);
+    expect(assess({ result: withChannels([bimodal20Ch]), profiles: [fixed120] })).toMatchObject({
+      kind: "blocked",
+      title: "Flash frequency in photoparoxysmal band",
+    });
+
+    // 2. One slow lead-in pair (500 ms, 10.0), (500 ms, 10.5), then 20 Hz train -> blocked.
+    const slowLead20Pairs: Array<[number, number]> = [
+      [500_000_000, 10],
+      [500_000_000, 10.5],
+    ];
+    for (let i = 0; i < 20; i++) {
+      slowLead20Pairs.push([25_000_000, 45], [25_000_000, 0.2]);
+    }
+    const slowLead20Ch = buildChannelFromPairs(slowLead20Pairs);
+    expect(detectRepetitiveFlashHz(slowLead20Ch)).toBeCloseTo(20, 6);
+    expect(assess({ result: withChannels([slowLead20Ch]), profiles: [fixed120] })).toMatchObject({
+      kind: "blocked",
+      title: "Flash frequency in photoparoxysmal band",
+    });
+
+    // 3. Three-level staircase 45.0 / 20.0 / 0.2 at 16.7 ms each (~20 Hz dark-bright cycle) -> blocked.
+    const staircase20Pairs: Array<[number, number]> = [];
+    for (let i = 0; i < 20; i++) {
+      staircase20Pairs.push([16_700_000, 45], [16_700_000, 20], [16_700_000, 0.2]);
+    }
+    const staircase20Ch = buildChannelFromPairs(staircase20Pairs);
+    expect(detectRepetitiveFlashHz(staircase20Ch)).toBeCloseTo(1_000_000_000 / 50_100_000, 6);
+    expect(assess({ result: withChannels([staircase20Ch]), profiles: [fixed120] })).toMatchObject({
+      kind: "blocked",
+      title: "Flash frequency in photoparoxysmal band",
+    });
+
+    // 4. Periodic 40 Hz 1/3-duty train starting after a 2 s steady dark segment -> ready on 120 Hz.
+    const steadyLead40Pairs: Array<[number, number]> = [[2_000_000_000, 0.2]];
+    for (let i = 0; i < 40; i++) {
+      steadyLead40Pairs.push([8_333_333, 45], [16_666_667, 0.2]);
+    }
+    const steadyLead40Ch = buildChannelFromPairs(steadyLead40Pairs);
+    expect(detectRepetitiveFlashHz(steadyLead40Ch)).toBeCloseTo(40, 6);
+    expect(assess({ result: withChannels([steadyLead40Ch]), profiles: [fixed120] })).toMatchObject({
+      kind: "ready",
+      flashFrequencyHz: 40,
+    });
+
+    // 5. Bimodal 22.5/27.5 ms periods averaging 40 Hz (aliases to 20 Hz subharmonic) -> blocked.
+    const bimodal40Pairs: Array<[number, number]> = [];
+    for (let i = 0; i < 20; i++) {
+      bimodal40Pairs.push(
+        [11_000_000, 45],
+        [11_500_000, 0.2],
+        [13_500_000, 45],
+        [14_000_000, 0.2],
+      );
+    }
+    const bimodal40Ch = buildChannelFromPairs(bimodal40Pairs);
+    expect(assess({ result: withChannels([bimodal40Ch]), profiles: [fixed160] })).toMatchObject({
+      kind: "blocked",
+      title: "Irregular flash train above 3 Hz",
+    });
+
+    // 6. Multi-rate separated bursts (40 Hz then 2 s steady then 50 Hz) -> non-periodic -> blocked.
+    const multiRatePairs: Array<[number, number]> = [];
+    for (let i = 0; i < 10; i++) multiRatePairs.push([12_500_000, 45], [12_500_000, 0.2]);
+    multiRatePairs.push([2_000_000_000, 0.2]);
+    for (let i = 0; i < 10; i++) multiRatePairs.push([10_000_000, 45], [10_000_000, 0.2]);
+    const multiRateScreen = screenFlashTimeline(buildChannelFromPairs(multiRatePairs).segments);
+    expect(multiRateScreen.exceedsGeneralFlashLimit).toBe(true);
+    expect(multiRateScreen.periodic).toBe(false);
+    expect(multiRateScreen.flashHz).toBeCloseTo(50, 6);
+
+    // 7. Zero-duration and non-finite direct screening edge cases.
+    expect(
+      screenFlashTimeline([
+        { duration_ns: 0, target: { value: 45 } },
+        { duration_ns: 0, target: { value: 0.2 } },
+      ]).flashHz,
+    ).toBeNull();
+    expect(
+      screenFlashTimeline([
+        { duration_ns: 25_000_000, target: { value: Number.NaN } },
+      ]),
+    ).toMatchObject({
+      exceedsGeneralFlashLimit: true,
+      periodic: false,
+      flashHz: null,
     });
   });
 

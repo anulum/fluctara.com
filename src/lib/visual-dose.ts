@@ -19,19 +19,51 @@ export const VISUAL_MODALITIES = new Set(["visual_display", "optical_emitter"]);
 /** ITU-R BT.1702-3 Guideline 1 upper flash-rate boundary (hertz) for unqualified modulation. */
 export const MAXIMUM_GENERAL_FLASH_HZ = 3;
 
-/** Lower bound (hertz) for qualified harmonic gamma flicker; flashes in (3, 30) Hz are refused directly. */
+/**
+ * Lower bound (hertz) for investigational gamma flicker on calibrated harmonic displays.
+ *
+ * Direct repetitive flashes in `(3, 30) Hz` fall in the primary photoparoxysmal provocation
+ * band reported by the Epilepsy Foundation Working Group consensus (Fisher et al., *Epilepsia*
+ * 46(9):1426–1441, 2005) and are refused even on harmonic displays. Because clinical
+ * photosensitivity is also reported up to 60–65 Hz in part of the photosensitive population
+ * (Harding & Jeavons, 1994; ITU-R BT.1702-3, 2023), clearing `>= 30 Hz` is not a safety claim:
+ * protocols at `>= 30 Hz` remain investigational and require explicit user screening,
+ * reduced-motion opt-out, and instrument-qualified harmonic refresh gating.
+ */
 export const MINIMUM_QUALIFIED_GAMMA_HZ = 30;
 
-/** Relative tolerance when matching integer refresh multiples and quantized frame durations. */
+/** Relative tolerance when matching integer refresh multiples and quantised frame durations. */
 const HARMONIC_TOLERANCE = 0.02;
+
+/** Sliding window length in nanoseconds (1 s) for ITU-R BT.1702-3 opposing-change flash counting. */
+const FLASH_WINDOW_NS = 1_000_000_000;
+
+/** Maximum opposing luminance changes permitted in any 1 s window (3 flashes = 6 transitions). */
+const MAXIMUM_FLASH_TRANSITIONS_PER_WINDOW = 6;
 
 /** One compiled visual channel emitted by the multimodal compiler contract. */
 export type VisualIrChannel = PersonalConstraintResult["compilation"]["ir"]["channels"][number];
+
+/** Sub-3 Hz octave-folded fallback computed by {@link safeSubharmonicHz}. */
+export interface SubharmonicFallback {
+  /** Folded visual frequency in hertz (`<= ceilingHz`, or `0` for non-positive/non-finite input). */
+  effectiveVisualHz: number;
+  /** Power-of-two octave divisor applied to `frequencyHz`. */
+  harmonicDivisor: number;
+  /** Whether `frequencyHz` had to be gated below `ceilingHz`. */
+  gatedToSubharmonic: boolean;
+}
 
 /** Harmonic refresh-rate divisibility decision preventing subharmonic strobe aliasing. */
 export interface RefreshHarmonicityAssessment {
   /** Whether the display refresh period divides the requested flash period without aliasing. */
   harmonic: boolean;
+  /** Delivered visual frequency in hertz (`flashHz` when harmonic or `<= 3 Hz`, else folded `<= 3 Hz`). */
+  effectiveVisualHz: number;
+  /** Power-of-two octave divisor applied when `gatedToSubharmonic` is `true` (`1` otherwise). */
+  harmonicDivisor: number;
+  /** Whether a runtime synthesizer would fold `flashHz` below 3 Hz (`assessVisualDose` blocks immutable IR). */
+  gatedToSubharmonic: boolean;
   /** Integer display frames per flash cycle when harmonic above 3 Hz, or `null` otherwise. */
   framesPerCycle: number | null;
   /** Integer bright-state display frames per cycle (`floor(N/2)`), or `null` otherwise. */
@@ -42,6 +74,20 @@ export interface RefreshHarmonicityAssessment {
   dutyCycle: number | null;
   /** Human-readable explanation of the harmonicity or refusal decision. */
   reason: string;
+}
+
+/** Sliding 1-second opposing-luminance-change screening for a visual segment timeline. */
+export interface FlashTimelineAssessment {
+  /** Whether any 1-second window holds more than three flashes (`>= 7` opposing luminance changes). */
+  exceedsGeneralFlashLimit: boolean;
+  /** Whether every `> 3` flashes/s window belongs to one strictly periodic pulse train. */
+  periodic: boolean;
+  /** Whole-cycle flash rate in hertz from the densest 1-second window (`0` when sub-threshold/invalid). */
+  cycleHz: number;
+  /** Detected flash frequency above 3 Hz, or `null` when sub-threshold or non-finite. */
+  flashHz: number | null;
+  /** Maximum opposing-change pair count observed in any 1-second window. */
+  peakWindowFlashes: number;
 }
 
 /** Conservative visual-executor decision for one exact compiled setup. */
@@ -89,12 +135,39 @@ export function isDocumentReducedMotion(): boolean {
 }
 
 /**
+ * Fold `frequencyHz` by powers of two until at or below `ceilingHz` (matching Python `safe_subharmonic_hz`).
+ */
+export function safeSubharmonicHz(
+  frequencyHz: number,
+  ceilingHz = MAXIMUM_GENERAL_FLASH_HZ,
+): SubharmonicFallback {
+  if (!Number.isFinite(ceilingHz) || ceilingHz <= 0) {
+    throw new RangeError("ceilingHz must be finite and positive");
+  }
+  if (!Number.isFinite(frequencyHz) || frequencyHz <= 0) {
+    return { effectiveVisualHz: 0, harmonicDivisor: 1, gatedToSubharmonic: true };
+  }
+  if (frequencyHz <= ceilingHz) {
+    return { effectiveVisualHz: frequencyHz, harmonicDivisor: 1, gatedToSubharmonic: false };
+  }
+  const octaves = Math.ceil(Math.log2(frequencyHz / ceilingHz));
+  const harmonicDivisor = 2 ** octaves;
+  return {
+    effectiveVisualHz: frequencyHz / harmonicDivisor,
+    harmonicDivisor,
+    gatedToSubharmonic: true,
+  };
+}
+
+/**
  * Check whether a display refresh rate can present `flashHz` without subharmonic beat aliasing.
  *
  * Above 3 Hz (ITU-R BT.1702-3 Guideline 1), non-integer ratios such as 40 Hz on 60 Hz (1.5 frames)
  * or 144 Hz (3.6 frames) alias into the 15–25 Hz photoparoxysmal provocation band (20 Hz and 24 Hz).
  * Odd integer multiples such as 120 Hz for 40 Hz (3 frames/cycle) require a 1/3 duty cycle
- * (1 frame ON, 2 frames OFF) rather than alternating 2-frame and 1-frame pulses.
+ * (1 frame ON, 2 frames OFF) rather than alternating 2-frame and 1-frame pulses. When `harmonic`
+ * is `false`, `effectiveVisualHz` reports the sub-3 Hz octave fallback for continuous visualisers,
+ * whereas {@link assessVisualDose} refuses immutable compiled IR segments outright.
  */
 export function assessRefreshHarmonicity(
   flashHz: number,
@@ -102,9 +175,13 @@ export function assessRefreshHarmonicity(
   variableRefresh = false,
   maximumRefreshHz?: number,
 ): RefreshHarmonicityAssessment {
+  const fallback = safeSubharmonicHz(flashHz);
   if (!Number.isFinite(flashHz) || flashHz <= 0 || !Number.isFinite(refreshHz) || refreshHz <= 0) {
     return {
       harmonic: false,
+      effectiveVisualHz: 0,
+      harmonicDivisor: 1,
+      gatedToSubharmonic: true,
       framesPerCycle: null,
       onFrames: null,
       offFrames: null,
@@ -115,6 +192,9 @@ export function assessRefreshHarmonicity(
   if (flashHz <= MAXIMUM_GENERAL_FLASH_HZ) {
     return {
       harmonic: true,
+      effectiveVisualHz: flashHz,
+      harmonicDivisor: 1,
+      gatedToSubharmonic: false,
       framesPerCycle: null,
       onFrames: null,
       offFrames: null,
@@ -125,6 +205,9 @@ export function assessRefreshHarmonicity(
   if (flashHz < MINIMUM_QUALIFIED_GAMMA_HZ) {
     return {
       harmonic: false,
+      effectiveVisualHz: fallback.effectiveVisualHz,
+      harmonicDivisor: fallback.harmonicDivisor,
+      gatedToSubharmonic: true,
       framesPerCycle: null,
       onFrames: null,
       offFrames: null,
@@ -140,6 +223,9 @@ export function assessRefreshHarmonicity(
   ) {
     return {
       harmonic: false,
+      effectiveVisualHz: fallback.effectiveVisualHz,
+      harmonicDivisor: fallback.harmonicDivisor,
+      gatedToSubharmonic: true,
       framesPerCycle: null,
       onFrames: null,
       offFrames: null,
@@ -153,6 +239,9 @@ export function assessRefreshHarmonicity(
   if (framesPerCycle < 2 || Math.abs(ratio - framesPerCycle) / framesPerCycle > HARMONIC_TOLERANCE) {
     return {
       harmonic: false,
+      effectiveVisualHz: fallback.effectiveVisualHz,
+      harmonicDivisor: fallback.harmonicDivisor,
+      gatedToSubharmonic: true,
       framesPerCycle: null,
       onFrames: null,
       offFrames: null,
@@ -164,6 +253,9 @@ export function assessRefreshHarmonicity(
   const offFrames = framesPerCycle - onFrames;
   return {
     harmonic: true,
+    effectiveVisualHz: flashHz,
+    harmonicDivisor: 1,
+    gatedToSubharmonic: false,
     framesPerCycle,
     onFrames,
     offFrames,
@@ -222,21 +314,128 @@ function requiredRefresh(channels: VisualIrChannel[], flashHz: number | null): n
   return flashHz !== null ? shortestScanHz * (1 - HARMONIC_TOLERANCE) : shortestScanHz * 1.2;
 }
 
-function detectRepetitiveFlashHz(channel: VisualIrChannel): number | null {
-  const { segments } = channel;
-  if (segments.length < 4) return null;
-  const pairCount = Math.floor(segments.length / 2);
-  const firstPairNs = segments[0].duration_ns + segments[1].duration_ns;
-  if (firstPairNs <= 0 || segments[0].target.value === segments[1].target.value) return null;
-  for (let i = 0; i < pairCount; i++) {
-    const a = segments[2 * i];
-    const b = segments[2 * i + 1];
-    if (a.target.value === b.target.value) return null;
-    const periodNs = a.duration_ns + b.duration_ns;
-    if (Math.abs(periodNs - firstPairNs) / firstPairNs > HARMONIC_TOLERANCE) return null;
+function isPeriodicWindow(win: number[]): boolean {
+  const evenHalf = win[1] - win[0];
+  const oddHalf = win[2] - win[1];
+  for (let i = 0; i < win.length - 1; i++) {
+    const half = win[i + 1] - win[i];
+    const ref = i % 2 === 0 ? evenHalf : oddHalf;
+    if (Math.abs(half - ref) / ref > HARMONIC_TOLERANCE) return false;
   }
-  const flashHz = 1_000_000_000 / firstPairNs;
-  return flashHz > MAXIMUM_GENERAL_FLASH_HZ ? flashHz : null;
+  return true;
+}
+
+/**
+ * Screen ordered `(duration_ns, target.value)` segments over all sliding 1-second windows.
+ *
+ * Matches Python `screen_flash_timeline` in `fluctara.visualization.photosensitivity`:
+ * coalesces equal-luminance plateaus, collapses monotonic same-sign staircase steps to
+ * their reversal boundaries, and checks every 1-second window exceeding three flashes.
+ */
+export function screenFlashTimeline(
+  segments: ReadonlyArray<{ duration_ns: number; target: { value: number } }>,
+): FlashTimelineAssessment {
+  const plateaus: Array<{ durationNs: number; value: number }> = [];
+  for (const segment of segments) {
+    const { duration_ns: durationNs } = segment;
+    const { value } = segment.target;
+    if (!Number.isFinite(durationNs) || !Number.isFinite(value)) {
+      return {
+        exceedsGeneralFlashLimit: true,
+        periodic: false,
+        cycleHz: 0,
+        flashHz: null,
+        peakWindowFlashes: Number.POSITIVE_INFINITY,
+      };
+    }
+    if (durationNs <= 0) continue;
+    const previous = plateaus.at(-1);
+    if (previous && previous.value === value) {
+      previous.durationNs += durationNs;
+    } else {
+      plateaus.push({ durationNs, value });
+    }
+  }
+
+  const transitionsNs: number[] = [];
+  let elapsedNs = 0;
+  let direction = 0;
+  for (let i = 0; i < plateaus.length - 1; i++) {
+    elapsedNs += plateaus[i].durationNs;
+    const stepDir = plateaus[i + 1].value > plateaus[i].value ? 1 : -1;
+    if (stepDir !== direction) {
+      transitionsNs.push(elapsedNs);
+      direction = stepDir;
+    }
+  }
+
+  if (transitionsNs.length === 0) {
+    return {
+      exceedsGeneralFlashLimit: false,
+      periodic: false,
+      cycleHz: 0,
+      flashHz: null,
+      peakWindowFlashes: 0,
+    };
+  }
+
+  let right = 0;
+  let peakWindowFlashes = 0;
+  let exceeds = false;
+  let allWindowsPeriodic = true;
+  let referencePeriodicHz: number | null = null;
+  let bestCount = 0;
+  let bestHz = 0;
+
+  for (let left = 0; left < transitionsNs.length; left++) {
+    const limitNs = transitionsNs[left] + FLASH_WINDOW_NS;
+    while (right < transitionsNs.length && transitionsNs[right] < limitNs) {
+      right += 1;
+    }
+    const count = right - left;
+    const flashes = count / 2;
+    if (flashes > peakWindowFlashes) peakWindowFlashes = flashes;
+    if (count > MAXIMUM_FLASH_TRANSITIONS_PER_WINDOW) {
+      exceeds = true;
+      const win = transitionsNs.slice(left, right);
+      const fullCycles = Math.floor((count - 1) / 2);
+      const spanNs = win[2 * fullCycles] - win[0];
+      const winHz = (fullCycles * 1_000_000_000) / spanNs;
+      if (!isPeriodicWindow(win)) {
+        allWindowsPeriodic = false;
+      } else if (referencePeriodicHz === null) {
+        referencePeriodicHz = winHz;
+      } else if (Math.abs(winHz - referencePeriodicHz) / referencePeriodicHz > HARMONIC_TOLERANCE) {
+        allWindowsPeriodic = false;
+      }
+      if (count > bestCount || (count === bestCount && winHz > bestHz)) {
+        bestCount = count;
+        bestHz = winHz;
+      }
+    }
+  }
+
+  if (!exceeds) {
+    return {
+      exceedsGeneralFlashLimit: false,
+      periodic: false,
+      cycleHz: 0,
+      flashHz: null,
+      peakWindowFlashes,
+    };
+  }
+  return {
+    exceedsGeneralFlashLimit: true,
+    periodic: allWindowsPeriodic,
+    cycleHz: bestHz,
+    flashHz: bestHz,
+    peakWindowFlashes,
+  };
+}
+
+/** Return the cycle flash rate above 3 Hz in `channel`, or `null` if `<= 3` flashes/s. */
+export function detectRepetitiveFlashHz(channel: VisualIrChannel): number | null {
+  return screenFlashTimeline(channel.segments).flashHz;
 }
 
 /** Decide whether compiled visual IR can actuate this exact measured display. */
@@ -384,8 +583,9 @@ export function assessVisualDose({
       profile,
     );
   }
-  const flashHz = detectRepetitiveFlashHz(channels[0]);
-  const refresh = requiredRefresh(channels, flashHz);
+  const timeline = screenFlashTimeline(channels[0].segments);
+  const flashHz = timeline.flashHz;
+  const refresh = requiredRefresh(channels, timeline.periodic ? flashHz : null);
   if (refresh === null || profile.input.refresh.minimum_hz < refresh) {
     return blocked(
       "Display timing is insufficient",
@@ -396,16 +596,28 @@ export function assessVisualDose({
       flashHz,
     );
   }
-  if (flashHz !== null) {
+  if (timeline.exceedsGeneralFlashLimit) {
+    if (!timeline.periodic) {
+      return blocked(
+        timeline.cycleHz < MINIMUM_QUALIFIED_GAMMA_HZ
+          ? "Flash frequency in photoparoxysmal band"
+          : "Irregular flash train above 3 Hz",
+        "Visual channels exceeding 3 flashes per second must form one strictly periodic pulse train at or above 30 Hz.",
+        channels,
+        profile,
+        refresh,
+        flashHz,
+      );
+    }
     const harmonicity = assessRefreshHarmonicity(
-      flashHz,
+      timeline.cycleHz,
       profile.input.refresh.minimum_hz,
       profile.input.refresh.variable_refresh,
       profile.input.refresh.maximum_hz,
     );
     if (!harmonicity.harmonic) {
       return blocked(
-        flashHz < MINIMUM_QUALIFIED_GAMMA_HZ
+        timeline.cycleHz < MINIMUM_QUALIFIED_GAMMA_HZ
           ? "Flash frequency in photoparoxysmal band"
           : "Display refresh is not harmonic",
         harmonicity.reason,

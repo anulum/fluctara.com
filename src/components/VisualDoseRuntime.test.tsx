@@ -356,7 +356,7 @@ describe("VisualDoseRuntime", () => {
     );
 
     // Uncovered interval gap in segments stops fail-closed.
-    const gapped = make40HzOneThirdResult(2);
+    const gapped = make40HzOneThirdResult(4);
     gapped.compilation.ir.channels[0].segments[0].offset_ns = 5_000_000;
     rerender(
       <VisualDoseRuntime
@@ -377,7 +377,7 @@ describe("VisualDoseRuntime", () => {
     );
 
     // Mutated segment outside transfer range during active run stops fail-closed.
-    const liveMutated = make40HzOneThirdResult(2);
+    const liveMutated = make40HzOneThirdResult(4);
     rerender(
       <VisualDoseRuntime
         result={liveMutated}
