@@ -314,6 +314,7 @@ export function createSessionPlayer(
   let transportEpoch = 0;
   let playing = false;
   let paused = false;
+  let pausing = false;
   let starting = false;
   let rebuilding = false;
   let replenishing = false;
@@ -774,6 +775,7 @@ export function createSessionPlayer(
     transportEpoch += 1;
     playing = false;
     paused = false;
+    pausing = false;
     starting = false;
     rebuilding = false;
     replenishing = false;
@@ -864,10 +866,10 @@ export function createSessionPlayer(
   }
 
   async function pause(): Promise<void> {
-    if (!playing || paused || !context || context.state === "closed") return;
-    const token = generation;
+    if (!playing || paused || pausing || !context || context.state === "closed") return;
     const audioContext = context;
     const currentMaster = master!;
+    pausing = true;
     if (audioContext.state === "running") {
       const now = audioContext.currentTime;
       holdAudioParam(currentMaster.gain, now);
@@ -875,15 +877,12 @@ export function createSessionPlayer(
       if (typeof audioContext.createConstantSource === "function") {
         await new Promise<void>((resolve) => {
           const gate = audioContext.createConstantSource();
-          const silent = audioContext.createGain();
-          silent.gain.value = 0;
-          gate.connect(silent);
-          silent.connect(audioContext.destination);
+          gate.offset.value = 0;
+          gate.connect(audioContext.destination);
           const finish = () => {
             cancelPauseGate = null;
             gate.onended = null;
             gate.disconnect();
-            silent.disconnect();
             resolve();
           };
           cancelPauseGate = finish;
@@ -891,30 +890,50 @@ export function createSessionPlayer(
           gate.start(now);
           gate.stop(now + STOP_RAMP_S);
         });
+      } else {
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            clearTimeout(timerId);
+            cancelPauseGate = null;
+            resolve();
+          };
+          const timerId = setTimeout(finish, STOP_RAMP_S * 1_000);
+          cancelPauseGate = finish;
+        });
       }
     }
-    if (token !== generation) return;
+    if (!pausing) return;
     await audioContext.suspend();
-    if (token === generation) paused = true;
+    if (pausing) {
+      pausing = false;
+      paused = true;
+    }
   }
 
   async function resume(): Promise<void> {
-    if (!playing || !paused || !context || context.state === "closed") return;
+    if (!playing || (!paused && !pausing) || !context || context.state === "closed") return;
     // The controller's contract requires custody to be revalidated before a
     // suspended context resumes: a bed whose catalogue entry was withdrawn
     // while paused must not come back. A stale bed drops itself here; the
     // carrier resumes either way.
+    const wasPaused = paused;
+    pausing = false;
+    cancelPauseGate?.();
     const token = generation;
     const audioContext = context;
     if (bed) await bed.prepareForResume().catch(() => false);
     if (token !== generation || context !== audioContext || !playing) return;
     const currentMaster = master!;
     const resumeAt = audioContext.currentTime;
-    currentMaster.gain.cancelScheduledValues(resumeAt);
-    currentMaster.gain.setValueAtTime(0, resumeAt);
+    if (wasPaused) {
+      currentMaster.gain.cancelScheduledValues(resumeAt);
+      currentMaster.gain.setValueAtTime(0, resumeAt);
+    } else {
+      holdAudioParam(currentMaster.gain, resumeAt);
+    }
     currentMaster.gain.linearRampToValueAtTime(volume, resumeAt + STOP_RAMP_S);
     await audioContext.resume();
-    if (token === generation && playing) paused = false;
+    paused = false;
   }
 
   function quantizedSeek(requestedMs: number): {
@@ -944,6 +963,8 @@ export function createSessionPlayer(
     );
     const absoluteMs = (absoluteFrame * 1_000) / context.sampleRate;
     const token = ++generation;
+    pausing = false;
+    cancelPauseGate?.();
     rebuilding = true;
     let pendingMaster: GainNode | null = null;
     let pendingAnalyser: AnalyserNode | null = null;

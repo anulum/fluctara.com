@@ -86,6 +86,17 @@ class FakeChannelNode {
   disconnect = vi.fn();
 }
 
+class FakeConstantSource {
+  offset = new FakeParam();
+  onended: (() => void) | null = null;
+  connect = vi.fn();
+  disconnect = vi.fn();
+  start = vi.fn();
+  stop = vi.fn(() => {
+    queueMicrotask(() => this.onended?.());
+  });
+}
+
 class FakeContext {
   currentTime = 0;
   sampleRate = 48_000;
@@ -134,6 +145,9 @@ class FakeContext {
     const node = new FakeChannelNode();
     this.mergers.push(node);
     return node;
+  }
+  createConstantSource() {
+    return new FakeConstantSource();
   }
 }
 
@@ -840,10 +854,48 @@ describe("createSessionPlayer", () => {
     );
     const pendingPause = player.pause();
     await Promise.resolve();
+    await Promise.resolve();
     player.stop();
     releaseSuspend();
     await pendingPause;
     expect(player.isPaused).toBe(false);
+  });
+
+  it("cancels an in-flight 12 ms pause ramp on resume and awaits timer fallback without ConstantSourceNode", async () => {
+    const h = harness();
+    // Hold the ConstantSourceNode gate open so resume() arrives mid-ramp.
+    const heldGate = new FakeConstantSource();
+    heldGate.stop = vi.fn();
+    vi.spyOn(h.ctx, "createConstantSource").mockReturnValueOnce(heldGate);
+
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    h.ctx.currentTime = 0.3;
+
+    const inFlightPause = player.pause();
+    // Duplicate pause() while pausing is a no-op.
+    await expect(player.pause()).resolves.toBeUndefined();
+    expect(h.ctx.suspend).not.toHaveBeenCalled();
+
+    // Calling resume() during the 12 ms pause ramp cancels the gate, ramps back to volume, and never suspends.
+    h.ctx.currentTime = 0.305;
+    await player.resume();
+    await inFlightPause;
+    expect(h.ctx.suspend).not.toHaveBeenCalled();
+    expect(player.isPaused).toBe(false);
+    expect(h.ctx.gains[0].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.8, 0.317);
+
+    // Without createConstantSource, pause() waits the full 12 ms timer before calling suspend().
+    (h.ctx as { createConstantSource?: unknown }).createConstantSource = undefined;
+    h.ctx.currentTime = 0.5;
+    const timerPause = player.pause();
+    await vi.advanceTimersByTimeAsync(11);
+    expect(h.ctx.suspend).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await timerPause;
+    expect(h.ctx.suspend).toHaveBeenCalledTimes(1);
+    expect(player.isPaused).toBe(true);
+    player.dispose();
   });
 
   it("cancels every pre-scheduled scene on a rapid stop", async () => {
