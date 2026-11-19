@@ -29,10 +29,12 @@ export function linuxDevId(dev: number | bigint): string {
   const b8 = BigInt(8);
   const b12 = BigInt(12);
   const b32 = BigInt(32);
-  const maskFff = BigInt(0xfff);
-  const maskFf = BigInt(0xff);
-  const major = ((value >> b8) & maskFff) | ((value >> b32) & ~maskFff);
-  const minor = (value & maskFf) | ((value >> b12) & ~maskFf);
+  const majorLowMask = BigInt(0xfff);
+  const majorHighMask = BigInt(0xfffff000);
+  const minorLowMask = BigInt(0xff);
+  const minorHighMask = BigInt(0xffffff00);
+  const major = ((value >> b8) & majorLowMask) | ((value >> b32) & majorHighMask);
+  const minor = (value & minorLowMask) | ((value >> b12) & minorHighMask);
   return `${major}:${minor}`;
 }
 
@@ -74,7 +76,7 @@ export function selectDurableScratchParent(
     }
   }
   throw new Error(
-    "Studio export tests require TMPDIR or output/playwright on a persistent non-root filesystem (ext2/3/4, xfs, btrfs, f2fs, zfs).",
+    "Studio export tests require FLUCTARA_STUDIO_QUALIFICATION_DIR, TMPDIR, or output/playwright on a persistent non-root filesystem (ext2/3/4, xfs, btrfs, f2fs, zfs).",
   );
 }
 

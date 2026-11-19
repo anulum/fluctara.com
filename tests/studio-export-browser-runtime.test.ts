@@ -23,9 +23,16 @@ function makedev(major: number, minor: number): bigint {
   const b8 = BigInt(8);
   const b12 = BigInt(12);
   const b32 = BigInt(32);
-  const maskFff = BigInt(0xfff);
-  const maskFf = BigInt(0xff);
-  return ((maj & maskFff) << b8) | (min & maskFf) | ((maj & ~maskFff) << b32) | ((min & ~maskFf) << b12);
+  const majorLowMask = BigInt(0xfff);
+  const majorHighMask = BigInt(0xfffff000);
+  const minorLowMask = BigInt(0xff);
+  const minorHighMask = BigInt(0xffffff00);
+  return (
+    ((maj & majorLowMask) << b8) |
+    (min & minorLowMask) |
+    ((maj & majorHighMask) << b32) |
+    ((min & minorHighMask) << b12)
+  );
 }
 
 const FIXTURE_MOUNTINFO = [
@@ -38,10 +45,15 @@ const FIXTURE_MOUNTINFO = [
 ].join("\n");
 
 describe("Studio export local runtime mount selection and preflight", () => {
-  it("encodes Linux major:minor device IDs including extended device numbers", () => {
+  it("encodes Linux major:minor device IDs including extended device numbers and major >= 4096", () => {
     expect(linuxDevId(Number(makedev(8, 5)))).toBe("8:5");
     expect(linuxDevId(Number(makedev(8, 17)))).toBe("8:17");
     expect(linuxDevId(makedev(259, 512))).toBe("259:512");
+    // Kernel encoding for major = 4096 (0x1000), minor = 257 (0x101):
+    // ((0x1000 & 0xfffff000) << 32) | ((0x101 & 0xffffff00) << 12) | (0x101 & 0xff) = 0x100000100001.
+    expect(makedev(4096, 257)).toBe(BigInt("0x100000100001"));
+    expect(linuxDevId(BigInt("0x100000100001"))).toBe("4096:257");
+    expect(linuxDevId(makedev(65535, 1048575))).toBe("65535:1048575");
   });
 
   it("extracts persistent filesystem device IDs and bounds mountinfo size", () => {
@@ -104,7 +116,9 @@ describe("Studio export local runtime mount selection and preflight", () => {
         lstat: () => ({ isSymbolicLink: () => false }),
         exists: path => path === "/tmp",
       }),
-    ).toThrow("persistent non-root filesystem");
+    ).toThrow(
+      "FLUCTARA_STUDIO_QUALIFICATION_DIR, TMPDIR, or output/playwright on a persistent non-root filesystem",
+    );
   });
 
   it("preflights backend Studio export streams and host tools without building", () => {
