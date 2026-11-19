@@ -23,6 +23,13 @@ import {
   createEntrainmentTone,
   type EntrainmentTone,
 } from "@/lib/entrainment-tone";
+import {
+  connectBleHeartRateSensor,
+  detectBrowserSensorSupport,
+  type BrowserSensorSession,
+  type NavigatorBluetoothLike,
+  type ProjectedChannelSummary,
+} from "@/lib/sensor-bus";
 
 const CARRIER_HZ = 200;
 const INITIAL_BEAT_HZ = 10;
@@ -44,8 +51,12 @@ export default function ClosedLoopPage() {
   const [lastRr, setLastRr] = useState<number | null>(null);
   const [log, setLog] = useState<Adaptation[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [bleSession, setBleSession] = useState<BrowserSensorSession | null>(null);
+  const [liveProjection, setLiveProjection] = useState<ProjectedChannelSummary | null>(null);
+  const [bleSupported] = useState(() => detectBrowserSensorSupport().webBluetooth);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const bleSessionRef = useRef<BrowserSensorSession | null>(null);
   const toneRef = useRef<EntrainmentTone | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,6 +96,10 @@ export default function ClosedLoopPage() {
     }
     toneRef.current?.dispose();
     toneRef.current = null;
+    if (bleSessionRef.current) {
+      void bleSessionRef.current.disconnect();
+      bleSessionRef.current = null;
+    }
   }, []);
 
   useEffect(() => () => teardown(), [teardown]);
@@ -98,6 +113,12 @@ export default function ClosedLoopPage() {
       setLog((entries) =>
         [{ targetHz: hz, at: tickRef.current }, ...entries].slice(0, MAX_LOG),
       );
+    } else if (msg.type === "ingested" || msg.type === "adaptation") {
+      const proj = (msg as { projection?: { channels?: ProjectedChannelSummary[] } | null })
+        .projection;
+      if (proj?.channels?.[0]) {
+        setLiveProjection(proj.channels[0]);
+      }
     } else if (msg.type === "error") {
       setError((msg as { msg: string }).msg);
     }
@@ -105,7 +126,7 @@ export default function ClosedLoopPage() {
 
   const tick = useCallback(() => {
     const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN || bleSessionRef.current) return;
     tickRef.current += 1;
     const t = tickRef.current;
     const rr = simulateRrInterval(coherenceRef.current, t);
@@ -116,6 +137,47 @@ export default function ClosedLoopPage() {
         data: { hr_rr_ms: rr, eeg_channels: [simulateEegFrame(t)] },
       }),
     );
+  }, []);
+
+  const pairBleSensor = useCallback(async () => {
+    setError(null);
+    const nav = navigator as unknown as { bluetooth?: NavigatorBluetoothLike };
+    if (!nav.bluetooth) {
+      setError("Web Bluetooth is not available in this browser");
+      return;
+    }
+    try {
+      const session = await connectBleHeartRateSensor({
+        bluetooth: nav.bluetooth,
+        streamId: "ble.hr",
+        onFrame: (frame, parsed) => {
+          const latestRr = parsed.rrIntervalsMs.at(-1) ?? (parsed.heartRateBpm > 0 ? 60000 / parsed.heartRateBpm : null);
+          if (latestRr !== null) setLastRr(latestRr);
+          const ws = wsRef.current;
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: "ingest", frame }));
+          }
+        },
+      });
+      bleSessionRef.current = session;
+      setBleSession(session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not connect BLE sensor");
+    }
+  }, []);
+
+  const unplugBleSensor = useCallback(async () => {
+    const current = bleSessionRef.current;
+    bleSessionRef.current = null;
+    setBleSession(null);
+    setLiveProjection(null);
+    if (current) {
+      await current.disconnect();
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
+      }
+    }
   }, []);
 
   // Open the socket and wire its handlers. A drop while the user still wants to
@@ -214,7 +276,9 @@ export default function ClosedLoopPage() {
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
             <p className="font-mono text-2xl">{heartRate ?? "—"}</p>
-            <p className="text-[10px] uppercase tracking-wide text-muted">Sim. HR bpm</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted">
+              {bleSession ? `Live HR bpm (${bleSession.label})` : "Sim. HR bpm"}
+            </p>
           </div>
         </div>
 
@@ -233,14 +297,38 @@ export default function ClosedLoopPage() {
             />
             <span className="w-10 text-right font-mono">{Math.round(coherence * 100)}%</span>
           </label>
-          <div className="mt-4">
+          <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               onClick={() => (running ? stop() : void start())}
               className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
             >
               {running ? "Stop session" : "Start session"}
             </button>
+            {bleSession ? (
+              <button
+                type="button"
+                onClick={() => void unplugBleSensor()}
+                className="rounded-full border border-border px-4 py-2 text-xs font-medium text-muted hover:text-foreground"
+              >
+                Unplug BLE sensor
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!bleSupported}
+                onClick={() => void pairBleSensor()}
+                className="rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground hover:border-accent disabled:opacity-40"
+              >
+                Connect BLE heart rate
+              </button>
+            )}
           </div>
+          {liveProjection && (
+            <p className="mt-3 font-mono text-xs text-muted">
+              Sensor bus: {liveProjection.tier} · φ {liveProjection.phase_rad.toFixed(2)} rad · q{" "}
+              {Math.round(liveProjection.quality * 100)}%
+            </p>
+          )}
         </div>
 
         <section className="mt-8">

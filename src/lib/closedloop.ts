@@ -15,6 +15,7 @@
 // frequency_update. Real biometric hardware needs a BLE bridge, so this module
 // also provides a deterministic simulated source for development.
 import { API_BASE } from "./config";
+import type { FrameProjectionSummary } from "./sensor-bus";
 
 /** A frequency_update pushed when the adapted entrainment target changes. */
 export interface FrequencyUpdate {
@@ -26,36 +27,73 @@ export interface FrequencyUpdate {
 
 /** A raw adaptation event (always sent alongside any frequency change). */
 export interface AdaptationMessage {
+  /** Discriminator tag for adaptation events. */
   type: "adaptation";
+  /** Adaptation rule outcome payload. */
   event: {
+    /** Rule action string emitted by the coordinator. */
     action: string;
+    /** Unix timestamp when the event was recorded. */
     timestamp?: number;
+    /** Latest entrainment verification score, when present. */
     evs_score?: number | null;
-    metrics?: number[];
+    /** Normalized state estimates evaluated by the adaptation rules. */
+    metrics?: Record<string, number | null> | number[];
   };
+  /** Optional causal sensor-bus projection summary when driven by a SignalFrame. */
+  projection?: FrameProjectionSummary | null;
 }
 
+/** Confirmation emitted when the closed-loop session starts. */
 export interface StartedMessage {
+  /** Discriminator tag for started confirmation. */
   type: "started";
 }
+/** Confirmation emitted when the closed-loop session stops. */
 export interface StoppedMessage {
+  /** Discriminator tag for stopped confirmation. */
   type: "stopped";
 }
+/** Confirmation emitted when an ingested packet or SignalFrame triggers no rule change. */
 export interface IngestedMessage {
+  /** Discriminator tag for ingested frames without rule firing. */
   type: "ingested";
+  /** Null adaptation event marker. */
   event: null;
+  /** Whether the ControlTrustGate admitted the SignalFrame. */
+  admitted?: boolean;
+  /** Trust-gate admission state string. */
+  admission?: string;
+  /** Trust-gate decision rationale. */
+  reason?: string;
+  /** Causal sensor projection summary for an admitted SignalFrame. */
+  projection?: FrameProjectionSummary | null;
 }
+/** Confirmation emitted when a live sensor stream is hot-unplugged. */
+export interface SensorUnpluggedMessage {
+  /** Discriminator tag for sensor unplug confirmation. */
+  type: "sensor_unplugged";
+  /** Identifier of the unplugged sensor stream. */
+  stream_id: string;
+  /** Kuramoto observation indices zeroed during detachment. */
+  detached_kuramoto_slots: number[];
+}
+/** Caller-safe error message returned on the closed-loop WebSocket. */
 export interface ErrorMessage {
+  /** Discriminator tag for error frames. */
   type: "error";
+  /** Authored caller-safe refusal or fault sentence. */
   msg: string;
 }
 
+/** Union of JSON messages received from /ws/closedloop. */
 export type ClosedLoopMessage =
   | FrequencyUpdate
   | AdaptationMessage
   | StartedMessage
   | StoppedMessage
   | IngestedMessage
+  | SensorUnpluggedMessage
   | ErrorMessage
   | { type: string; [key: string]: unknown };
 

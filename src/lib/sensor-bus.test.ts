@@ -1,0 +1,628 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Unit tests for the browser-native universal sensor bus
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  BLE_HEART_RATE_MEASUREMENT_UUID,
+  BLE_HEART_RATE_SERVICE_UUID,
+  SCIENTIFIC_TIME_SCHEMA_V1,
+  SIGNAL_FRAME_SCHEMA_V1,
+  bleHeartRateToSignalFrame,
+  buildSignalFrame,
+  connectBleHeartRateSensor,
+  connectSerialNdjsonSensor,
+  detectBrowserSensorSupport,
+  devicesSocketUrl,
+  listSensorPlugins,
+  parseBleHeartRateMeasurement,
+  parseSerialSensorLine,
+  registerSensorPlugin,
+  resetCustomSensorPlugins,
+  type BleCharacteristicLike,
+  type NavigatorBluetoothLike,
+  type NavigatorSerialLike,
+} from "./sensor-bus";
+
+afterEach(() => {
+  resetCustomSensorPlugins();
+  vi.unstubAllGlobals();
+});
+
+describe("devicesSocketUrl & detectBrowserSensorSupport", () => {
+  it("builds a cookie-authenticated /ws/devices URL and handles SSR absence of window", () => {
+    expect(devicesSocketUrl()).toMatch(/^wss?:\/\/.*\/ws\/devices$/);
+    expect(devicesSocketUrl()).not.toContain("token");
+    vi.stubGlobal("window", undefined);
+    expect(devicesSocketUrl()).toBe("/ws/devices");
+  });
+
+  it("detects Web Bluetooth and Web Serial availability across navigator shapes", () => {
+    expect(detectBrowserSensorSupport({ bluetooth: {}, serial: {} })).toEqual({
+      webBluetooth: true,
+      webSerial: true,
+    });
+    expect(detectBrowserSensorSupport({})).toEqual({
+      webBluetooth: false,
+      webSerial: false,
+    });
+    expect(detectBrowserSensorSupport()).toEqual({
+      webBluetooth: false,
+      webSerial: false,
+    });
+    vi.stubGlobal("navigator", undefined);
+    expect(detectBrowserSensorSupport()).toEqual({
+      webBluetooth: false,
+      webSerial: false,
+    });
+  });
+});
+
+describe("buildSignalFrame", () => {
+  const ch0 = [{ index: 0, channel_id: "c0", measure_id: "eeg.alpha", unit_ucum: "uV" }];
+
+  it("constructs both live and simulated fluctara.frame.v1 payloads", () => {
+    const live = buildSignalFrame({
+      streamId: "eeg.live",
+      sourceId: "headset-1",
+      sourceKind: "eeg.ble",
+      epochId: "ep-1",
+      sequence: 3,
+      numeratorHz: 250,
+      channels: ch0,
+      channelValues: [[1.5, -2.0]],
+    });
+    expect(live.schema).toBe(SIGNAL_FRAME_SCHEMA_V1);
+    expect(live.time.schema).toBe(SCIENTIFIC_TIME_SCHEMA_V1);
+    expect(live.time.role).toBe("gateway_arrival");
+    expect(live.time.origin).toBe("host_monotonic");
+    expect(live.sample_count).toBe(2);
+
+    vi.stubGlobal("performance", undefined);
+    const sim = buildSignalFrame({
+      streamId: "eeg.sim",
+      sourceId: "sim-1",
+      sourceKind: "sensor.sim",
+      epochId: "ep-2",
+      sequence: 0,
+      numeratorHz: 500,
+      denominator: 2,
+      simulated: true,
+      uncertaintyNs: 100_000,
+      channels: ch0,
+      channelValues: [[0.5]],
+    });
+    expect(sim.time.role).toBe("synthetic_simulation");
+    expect(sim.time.origin).toBe("synthetic");
+    expect(sim.time.ticks).toBe(0);
+  });
+
+  it("rejects out-of-bound identifiers, rates, channel shapes, and non-finite values", () => {
+    expect(() =>
+      buildSignalFrame({
+        streamId: "",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 0,
+        numeratorHz: 10,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/streamId/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "x".repeat(129),
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 0,
+        numeratorHz: 10,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/streamId/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: -1,
+        numeratorHz: 10,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/sequence/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 0,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/positive integers/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 10,
+        denominator: 0,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/positive integers/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 1,
+        denominator: 2,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/\[1, 4000\]/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 4001,
+        channels: ch0,
+        channelValues: [[1]],
+      }),
+    ).toThrow(/\[1, 4000\]/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 10,
+        channels: [],
+        channelValues: [],
+      }),
+    ).toThrow(/non-empty/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 10,
+        channels: ch0,
+        channelValues: [[]],
+      }),
+    ).toThrow(/at least one sample/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 10,
+        channels: [
+          ...ch0,
+          { index: 1, channel_id: "c1", measure_id: "eeg.alpha", unit_ucum: "uV" },
+        ],
+        channelValues: [[1, 2], [1]],
+      }),
+    ).toThrow(/identical sample counts/);
+    expect(() =>
+      buildSignalFrame({
+        streamId: "ok",
+        sourceId: "s",
+        sourceKind: "k",
+        epochId: "e",
+        sequence: 1,
+        numeratorHz: 10,
+        channels: ch0,
+        channelValues: [[Number.NaN]],
+      }),
+    ).toThrow(/finite/);
+  });
+});
+
+describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
+  it("parses 8-bit/16-bit BPM, contact bits, energy expended, and 1/1024-s RR intervals", () => {
+    expect(() => parseBleHeartRateMeasurement(new DataView(new ArrayBuffer(1)))).toThrow(
+      /at least 2 bytes/,
+    );
+    const trunc16 = new Uint8Array([0x01, 0x40]);
+    expect(() => parseBleHeartRateMeasurement(new DataView(trunc16.buffer))).toThrow(/truncated 16-bit/);
+    const truncEnergy = new Uint8Array([0x08, 60, 0x01]);
+    expect(() => parseBleHeartRateMeasurement(new DataView(truncEnergy.buffer))).toThrow(
+      /truncated energy/,
+    );
+
+    // flags = 0x01 (uint16 HR) | 0x06 (contact supported & detected) | 0x08 (energy) | 0x10 (RR) = 0x1f
+    const buf = new ArrayBuffer(9);
+    const dv = new DataView(buf);
+    dv.setUint8(0, 0x1f);
+    dv.setUint16(1, 62, true);
+    dv.setUint16(3, 145, true);
+    dv.setUint16(5, 1024, true); // 1000 ms
+    dv.setUint16(7, 512, true); // 500 ms
+    const parsed = parseBleHeartRateMeasurement(dv);
+    expect(parsed).toEqual({
+      heartRateBpm: 62,
+      energyExpendedKj: 145,
+      contactSupported: true,
+      contactDetected: true,
+      rrIntervalsMs: [1000, 500],
+    });
+    const rrFrame = bleHeartRateToSignalFrame(parsed, {
+      streamId: "ble.hr",
+      sourceId: "h10",
+      epochId: "ep",
+      sequence: 1,
+      ticksNs: 1000,
+    });
+    expect(rrFrame.channels[0].measure_id).toBe("cardiac.rr");
+    expect(rrFrame.samples.values).toEqual([1000, 500]);
+    expect(rrFrame.quality[0].severity).toBe("information");
+
+    // flags = 0x04 (8-bit HR, contact supported & NOT detected, no RR)
+    const lost = parseBleHeartRateMeasurement(new DataView(new Uint8Array([0x04, 75]).buffer));
+    expect(lost.contactSupported).toBe(true);
+    expect(lost.contactDetected).toBe(false);
+    const hrFrame = bleHeartRateToSignalFrame(lost, {
+      streamId: "ble.hr",
+      sourceId: "h10",
+      epochId: "ep",
+      sequence: 2,
+    });
+    expect(hrFrame.channels[0].measure_id).toBe("cardiac.hr");
+    expect(hrFrame.quality[0].severity).toBe("invalid");
+
+    // Contact not supported -> empty quality annotations
+    const plain = parseBleHeartRateMeasurement(new DataView(new Uint8Array([0x00, 68]).buffer));
+    const plainFrame = bleHeartRateToSignalFrame(plain, {
+      streamId: "ble.hr",
+      sourceId: "h10",
+      epochId: "ep",
+      sequence: 3,
+    });
+    expect(plainFrame.quality).toEqual([]);
+  });
+
+  it("connects, streams notifications, and disconnects cleanly via Web Bluetooth", async () => {
+    const noGattBt: NavigatorBluetoothLike = {
+      requestDevice: async () => ({ id: "d0", gatt: null }),
+    };
+    await expect(
+      connectBleHeartRateSensor({ bluetooth: noGattBt, onFrame: () => undefined }),
+    ).rejects.toThrow(/GATT server/);
+
+    let savedListener: ((ev: Event) => void) | null = null;
+    let disconnectCalls = 0;
+    let connectedFlag = true;
+    const characteristic: BleCharacteristicLike = {
+      value: new DataView(new Uint8Array([0x10, 60, 0x00, 0x04]).buffer), // 1024/1024s = 1000ms
+      startNotifications: async () => characteristic,
+      stopNotifications: async () => {
+        throw new Error("radio gone");
+      },
+      addEventListener: (_type, fn) => {
+        savedListener = fn;
+      },
+      removeEventListener: () => {
+        savedListener = null;
+      },
+    };
+    const bt: NavigatorBluetoothLike = {
+      requestDevice: async (opts) => {
+        expect(opts.filters[0].services[0]).toBe(BLE_HEART_RATE_SERVICE_UUID);
+        return {
+          id: "",
+          name: null,
+          gatt: {
+            get connected() {
+              return connectedFlag;
+            },
+            connect: async () => ({
+              getPrimaryService: async (svc) => {
+                expect(svc).toBe(BLE_HEART_RATE_SERVICE_UUID);
+                return {
+                  getCharacteristic: async (ch) => {
+                    expect(ch).toBe(BLE_HEART_RATE_MEASUREMENT_UUID);
+                    return characteristic;
+                  },
+                };
+              },
+            }),
+            disconnect: () => {
+              disconnectCalls += 1;
+            },
+          },
+        };
+      },
+    };
+
+    const frames: number[][] = [];
+    const session = await connectBleHeartRateSensor({
+      bluetooth: bt,
+      onFrame: (f) => frames.push(f.samples.values),
+    });
+    expect(session.label).toBe("ble-hr-device");
+
+    // Fallback to characteristic.value when event target lacks value
+    savedListener!({ target: null } as unknown as Event);
+    expect(frames).toEqual([[1000]]);
+
+    // Null view on both target and characteristic is ignored safely
+    characteristic.value = null;
+    savedListener!({ target: { value: null } } as unknown as Event);
+    expect(frames).toHaveLength(1);
+
+    // Event target carries DataView directly
+    const directView = new DataView(new Uint8Array([0x00, 64]).buffer);
+    savedListener!({ target: { value: directView } } as unknown as Event);
+    expect(frames).toEqual([[1000], [64]]);
+
+    await session.disconnect();
+    expect(disconnectCalls).toBe(1);
+
+    // Second session where peripheral radio already dropped (connected === false) and named device
+    connectedFlag = false;
+    const namedBt: NavigatorBluetoothLike = {
+      requestDevice: async () => ({
+        id: "polar-1",
+        name: "Polar H10",
+        gatt: {
+          connected: false,
+          connect: async () => ({
+            getPrimaryService: async () => ({
+              getCharacteristic: async () => ({
+                ...characteristic,
+                stopNotifications: async () => characteristic,
+              }),
+            }),
+          }),
+          disconnect: () => {
+            disconnectCalls += 1;
+          },
+        },
+      }),
+    };
+    const session2 = await connectBleHeartRateSensor({
+      bluetooth: namedBt,
+      streamId: "custom.ble",
+      epochId: "ep-custom",
+      onFrame: () => undefined,
+    });
+    expect(session2.label).toBe("Polar H10");
+    await session2.disconnect();
+    expect(disconnectCalls).toBe(1);
+  });
+});
+
+describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
+  it("lists built-in plugins and registers custom descriptors", () => {
+    expect(listSensorPlugins().map((p) => p.pluginId)).toEqual([
+      "ble.heart_rate_0x180d",
+      "serial.ndjson_frame_v1",
+    ]);
+    expect(() =>
+      registerSensorPlugin({
+        pluginId: "   ",
+        displayName: "Bad",
+        transport: "web_serial",
+        defaultStreamId: "x",
+        modality: "x",
+      }),
+    ).toThrow(/pluginId/);
+    registerSensorPlugin({
+      pluginId: "anulum.optical_v1",
+      displayName: "ANULUM Optical Bridge",
+      transport: "web_serial",
+      defaultStreamId: "anulum.opt",
+      modality: "fnirs.hbo",
+    });
+    expect(listSensorPlugins()).toHaveLength(3);
+  });
+
+  it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {
+    const canonical = buildSignalFrame({
+      streamId: "ser.1",
+      sourceId: "u1",
+      sourceKind: "serial",
+      epochId: "ep",
+      sequence: 1,
+      numeratorHz: 100,
+      channels: [{ index: 0, channel_id: "c0", measure_id: "eeg", unit_ucum: "uV" }],
+      channelValues: [[1, 2]],
+      ticksNs: 10,
+    });
+    expect(
+      parseSerialSensorLine(JSON.stringify(canonical), {
+        streamId: "d",
+        sourceId: "s",
+        epochId: "e",
+        sequence: 2,
+      }),
+    ).toEqual(canonical);
+
+    const compact = parseSerialSensorLine(
+      JSON.stringify({
+        stream_id: "ser.custom",
+        sample_rate_hz: 500,
+        measure_id: "eeg.gamma",
+        unit_ucum: "uV",
+        channels: [
+          [10, 20],
+          [30, 40],
+        ],
+      }),
+      { streamId: "d", sourceId: "s", epochId: "e", sequence: 4 },
+    );
+    expect(compact.stream_id).toBe("ser.custom");
+    expect(compact.sampling_rate.numerator_hz).toBe(500);
+    expect(compact.channels).toHaveLength(2);
+
+    const defaults = parseSerialSensorLine(JSON.stringify({ channels: [[5]] }), {
+      streamId: "ser.def",
+      sourceId: "s",
+      epochId: "e",
+      sequence: 5,
+    });
+    expect(defaults.stream_id).toBe("ser.def");
+    expect(defaults.sampling_rate.numerator_hz).toBe(250);
+
+    expect(() =>
+      parseSerialSensorLine(JSON.stringify({ channels: [] }), {
+        streamId: "d",
+        sourceId: "s",
+        epochId: "e",
+        sequence: 1,
+      }),
+    ).toThrow(/non-empty channels/);
+    expect(() =>
+      parseSerialSensorLine(JSON.stringify({ channels: ["bad"] }), {
+        streamId: "d",
+        sourceId: "s",
+        epochId: "e",
+        sequence: 1,
+      }),
+    ).toThrow(/sample array/);
+  });
+
+  it("streams Web Serial NDJSON chunks, reports parse/read errors, and closes cleanly", async () => {
+    let closedNoRead = false;
+    const unreadableSerial: NavigatorSerialLike = {
+      requestPort: async () => ({
+        open: async () => undefined,
+        close: async () => {
+          closedNoRead = true;
+        },
+        readable: null,
+      }),
+    };
+    await expect(
+      connectSerialNdjsonSensor({ serial: unreadableSerial, onFrame: () => undefined }),
+    ).rejects.toThrow(/readable stream/);
+    expect(closedNoRead).toBe(true);
+
+    const encoder = new TextEncoder();
+    const chunks: Array<{ value?: Uint8Array; done: boolean }> = [
+      { value: undefined, done: false },
+      { value: encoder.encode('\n{"channels":[[1,2]]}\n{bad_json}\n'), done: false },
+      { done: true },
+    ];
+    let idx = 0;
+    const serialOk: NavigatorSerialLike = {
+      requestPort: async () => ({
+        open: async () => undefined,
+        close: async () => {
+          throw new Error("already closed");
+        },
+        readable: {
+          getReader: () => ({
+            read: async () => chunks[idx++] ?? { done: true },
+            releaseLock: () => undefined,
+            cancel: async () => {
+              throw new Error("already cancelled");
+            },
+          }),
+        },
+      }),
+    };
+    const rx: string[] = [];
+    const errs: string[] = [];
+    const s1 = await connectSerialNdjsonSensor({
+      serial: serialOk,
+      onFrame: (f) => rx.push(f.stream_id),
+      onError: (e) => errs.push(e.message),
+    });
+    await vi.waitFor(() => expect(rx).toEqual(["serial.biosignal"]));
+    await s1.disconnect();
+    expect(errs).toHaveLength(1);
+
+    // Non-Error parse throw & non-Error read throw while active
+    let readStep = 0;
+    const serialErrs: NavigatorSerialLike = {
+      requestPort: async () => ({
+        open: async () => undefined,
+        close: async () => undefined,
+        readable: {
+          getReader: () => ({
+            read: async () => {
+              readStep += 1;
+              if (readStep === 1) {
+                throw "usb_unplugged";
+              }
+              return { done: true };
+            },
+            releaseLock: () => undefined,
+            cancel: async () => undefined,
+          }),
+        },
+      }),
+    };
+    const readErrMsgs: string[] = [];
+    const s2 = await connectSerialNdjsonSensor({
+      serial: serialErrs,
+      streamId: "ser.2",
+      epochId: "ep-2",
+      baudRate: 230_400,
+      onFrame: () => {
+        throw "callback_string_throw";
+      },
+      onError: (e) => readErrMsgs.push(e.message),
+    });
+    await vi.waitFor(() => expect(readErrMsgs).toEqual(["Serial sensor read failed"]));
+    await s2.disconnect();
+
+    // Cover non-Error throw inside line processing + real Error read throw
+    let step3 = 0;
+    const serialCallbackThrow: NavigatorSerialLike = {
+      requestPort: async () => ({
+        open: async () => undefined,
+        close: async () => undefined,
+        readable: {
+          getReader: () => ({
+            read: async () => {
+              step3 += 1;
+              if (step3 === 1) {
+                return { value: encoder.encode('{"channels":[[7]]}\n'), done: false };
+              }
+              throw new Error("cable pulled");
+            },
+            releaseLock: () => undefined,
+            cancel: async () => undefined,
+          }),
+        },
+      }),
+    };
+    const msgs3: string[] = [];
+    const s3 = await connectSerialNdjsonSensor({
+      serial: serialCallbackThrow,
+      onFrame: () => {
+        throw "non_error_line_fault";
+      },
+      onError: (e) => msgs3.push(e.message),
+    });
+    await vi.waitFor(() =>
+      expect(msgs3).toEqual(["Invalid serial sensor line", "cable pulled"]),
+    );
+    await s3.disconnect();
+  });
+});

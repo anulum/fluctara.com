@@ -117,6 +117,7 @@ describe("DevicesPage", () => {
     expect(await screen.findByRole("button", { name: /Synthetic EEG/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Muse 2/ })).toBeInTheDocument();
     expect(screen.getByText("No devices connected.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Browser sensor bus" })).toBeInTheDocument();
     expect(screen.getByText("Consumer audio output")).toBeInTheDocument();
   });
 

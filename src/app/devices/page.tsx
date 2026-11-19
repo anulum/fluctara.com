@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
+import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPanel";
 import {
   api,
   type CapabilityDescriptor,
@@ -356,6 +357,7 @@ export default function DevicesPage() {
             </ul>
           )}
         </section>
+        <BrowserSensorBusPanel />
         <ConsumerOutputPanel />
       </main>
     </div>
