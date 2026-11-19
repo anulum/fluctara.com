@@ -15,6 +15,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- Calibrated visual-dose execution samples compiled segments at display frame centres on the vsync grid, re-aligns
+  audio-clock drift only by whole cycles at cycle boundaries with Schmitt hysteresis, quantises audiovisual phase
+  offsets to integer frame slots (`360° / framesPerCycle`), and disables the phase slider while output is running so
+  per-cycle ON-frame counts remain invariant under timestamp jitter and clock drift.
+- Cymatics local audio following forwards a callable `AudioClockReader` reference from `AudioPlayer` to
+  `QuadratureFieldCanvas` instead of invoking the reader as a React state updater at mount.
 - The single-neuron model view (`/neuron-model`) accepts the backend's new `plv_status: insufficient_cycles` for a run
   or grid point shorter than one full input cycle and says so ("Unavailable: less than one full input cycle", Slovak
   "Nedostupné: menej než jeden celý cyklus vstupu") instead of showing a phase-locking value; such points are left out

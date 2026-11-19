@@ -449,7 +449,7 @@ describe("VisualDoseRuntime", () => {
     unmount();
   });
 
-  it("locks 40 Hz presentation to AudioClockReader and applies live cortical phase offset", () => {
+  it("locks 40 Hz presentation to AudioClockReader on the vsync frame grid, quantises and disables the phase slider during a dose, and keeps 1 ON frame/cycle across 1,000 jittered cycles", () => {
     let clockSnap: ReturnType<NonNullable<Parameters<typeof VisualDoseRuntime>[0]["audioClock"]>> = {
       playing: true,
       contextTimeS: 10.0,
@@ -458,7 +458,7 @@ describe("VisualDoseRuntime", () => {
       outputLatencyS: 0.01,
     };
     const onDelivered = vi.fn();
-    render(
+    const { rerender } = render(
       <VisualDoseRuntime
         result={make40HzOneThirdResult(6)}
         capability={CAPABILITY}
@@ -471,23 +471,32 @@ describe("VisualDoseRuntime", () => {
     );
 
     const slider = screen.getByRole("slider", { name: "Audiovisual phase offset (degrees)" });
-    fireEvent.change(slider, { target: { value: "-120" } });
+    expect(slider).toHaveAttribute("min", "-120");
+    expect(slider).toHaveAttribute("max", "120");
+    expect(slider).toHaveAttribute("step", "120");
+    expect(slider).not.toBeDisabled();
+
+    // Intermediate degrees snap to exact 360 / framesPerCycle = 120° slot multiples:
+    fireEvent.change(slider, { target: { value: "55" } });
     const field = screen.getByTestId("visual-field");
+    expect(field).toHaveAttribute("data-phase-offset-deg", "0");
+    fireEvent.change(slider, { target: { value: "-120" } });
     expect(field).toHaveAttribute("data-phase-offset-deg", "-120");
 
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    expect(slider).toBeDisabled();
 
-    // Frame 0 with -120° phase shift lands on the OFF portion of the 3-frame 40 Hz cycle:
+    // Frame 0 with -120° phase shift samples slot 2 at its centre (20.833 ms -> OFF):
     flushFrame(1000);
     expect(field).toHaveAttribute("data-audio-locked", "true");
     expect(field).toHaveAttribute("data-drive", "0.000000");
 
-    // Frame 1 (+8.5 ms) lands cleanly inside the shifted ON frame:
+    // Frame 1 (+8.5 ms) samples slot 0 at its centre (4.167 ms -> ON):
     flushFrame(1008.5);
     expect(field).toHaveAttribute("data-drive", "0.500000");
 
-    // Non-finite contextTimeS falls back cleanly:
+    // Non-finite contextTimeS falls back cleanly, and stopping re-enables the phase slider:
     clockSnap = {
       playing: true,
       contextTimeS: Number.NaN,
@@ -496,6 +505,7 @@ describe("VisualDoseRuntime", () => {
       outputLatencyS: 0,
     };
     fireEvent.click(screen.getByRole("button", { name: "Stop visual output" }));
+    expect(slider).not.toBeDisabled();
     expect(field).toHaveAttribute("data-audio-locked", "false");
     fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
     flushFrame(2000);
@@ -505,5 +515,103 @@ describe("VisualDoseRuntime", () => {
     clockSnap = null;
     flushFrame(2000 + 1000 / 120);
     expect(field).toHaveAttribute("data-audio-locked", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Stop visual output" }));
+
+    // 1,000-cycle (3,000-frame) end-to-end runtime verification under +-2 ms audio jitter + 50 ppm drift:
+    const longResult = make40HzOneThirdResult(1_010);
+    let prng = 0x1234_5678;
+    const nextSignedUnit = () => {
+      prng = (Math.imul(prng, 1_664_525) + 1_013_904_223) >>> 0;
+      return (prng / 0xffff_ffff) * 2 - 1;
+    };
+
+    for (const allowedDeg of [-120, 0, 120] as const) {
+      rerender(
+        <VisualDoseRuntime
+          result={longResult}
+          capability={CAPABILITY}
+          qualification={QUALIFICATION}
+          profiles={[PROFILE_120]}
+          audioClock={() => clockSnap}
+          onDelivered={onDelivered}
+          onStopped={vi.fn()}
+        />,
+      );
+      fireEvent.change(slider, { target: { value: String(allowedDeg) } });
+      expect(field).toHaveAttribute("data-phase-offset-deg", String(allowedDeg));
+      fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+
+      let onInCycle = 0;
+      for (let k = 0; k < 3_000; k++) {
+        const hostMs = 5_000 + k * (1_000 / 120);
+        const rafMs = Math.floor(hostMs / 0.1) * 0.1;
+        const jitterSec = (nextSignedUnit() * 2.0) / 1_000;
+        const driftedSec = ((k * (1_000 / 120)) / 1_000) * (1 + 50e-6);
+        clockSnap = {
+          playing: true,
+          contextTimeS: 20 + driftedSec + jitterSec,
+          outputContextTimeS: 20 + driftedSec + jitterSec,
+          outputPerformanceTimeMs: rafMs,
+          outputLatencyS: 0.012,
+        };
+        if (k < 10) {
+          flushFrame(rafMs);
+        } else {
+          const entry = rafQueue.entries().next().value as [number, RafCallback];
+          rafQueue.delete(entry[0]);
+          entry[1](rafMs);
+        }
+        if (field.getAttribute("data-drive") === "0.500000") onInCycle += 1;
+        if ((k + 1) % 3 === 0) {
+          expect(onInCycle).toBe(1);
+          onInCycle = 0;
+        }
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Stop visual output" }));
+    }
+
+    // Cover null-capability, mismatched-profile, empty-profile, and inactive-channel framesPerCycle branches:
+    rerender(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(2)}
+        capability={null}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={onDelivered}
+        onStopped={vi.fn()}
+      />,
+    );
+    expect(slider).toHaveAttribute("step", "5");
+
+    rerender(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(2)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[
+          { ...PROFILE_120, input: { ...PROFILE_120.input, display_id: "other-display" } },
+          { ...PROFILE_120, input: { ...PROFILE_120.input, capability_revision: 99 } },
+          { ...PROFILE_120, input: { ...PROFILE_120.input, qualification_id: "other-qual" } },
+          { ...PROFILE_120, input: { ...PROFILE_120.input, qualification_version: 99 } },
+        ]}
+        onDelivered={onDelivered}
+        onStopped={vi.fn()}
+      />,
+    );
+    expect(slider).toHaveAttribute("step", "5");
+
+    const emptyChannelsResult = make40HzOneThirdResult(1);
+    emptyChannelsResult.compilation.ir.channels = [];
+    rerender(
+      <VisualDoseRuntime
+        result={emptyChannelsResult}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={onDelivered}
+        onStopped={vi.fn()}
+      />,
+    );
+    expect(slider).toHaveAttribute("step", "5");
   });
 });

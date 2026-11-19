@@ -19,6 +19,7 @@ import {
   detectRepetitiveFlashHz,
   driveForLuminance,
   isDocumentReducedMotion,
+  quantiseCorticalPhaseOffsetDeg,
   readAudioContextClock,
   resolveAudioLockedVisualTimeNs,
   safeSubharmonicHz,
@@ -797,11 +798,52 @@ describe("harmonic refresh anti-aliasing and reduced-motion detection", () => {
 });
 
 describe("audio-clock-locked photonic timing and cortical phase offset", () => {
-  it("clamps cortical phase offset degrees and reads Web Audio clock timestamps and latency", () => {
+  it("clamps and quantises cortical phase offset degrees and reads Web Audio clock timestamps", () => {
     expect(clampCorticalPhaseOffsetDeg(Number.NaN)).toBe(0);
+    expect(clampCorticalPhaseOffsetDeg(-0)).toBe(0);
     expect(clampCorticalPhaseOffsetDeg(-240)).toBe(-180);
     expect(clampCorticalPhaseOffsetDeg(240)).toBe(180);
     expect(clampCorticalPhaseOffsetDeg(45)).toBe(45);
+
+    expect(quantiseCorticalPhaseOffsetDeg(45, null)).toEqual({
+      phaseOffsetDeg: 45,
+      stepDeg: 5,
+      maxAbsDeg: 180,
+      frameSlotShift: 0,
+    });
+    expect(quantiseCorticalPhaseOffsetDeg(-30, 1)).toEqual({
+      phaseOffsetDeg: -30,
+      stepDeg: 5,
+      maxAbsDeg: 180,
+      frameSlotShift: 0,
+    });
+    // 120 Hz / 40 Hz = 3 frames/cycle -> 120° step, symmetric [-120°, +120°]:
+    expect(quantiseCorticalPhaseOffsetDeg(0, 3)).toEqual({
+      phaseOffsetDeg: 0,
+      stepDeg: 120,
+      maxAbsDeg: 120,
+      frameSlotShift: 0,
+    });
+    expect(quantiseCorticalPhaseOffsetDeg(-20, 3).phaseOffsetDeg).toBe(0);
+    expect(quantiseCorticalPhaseOffsetDeg(-180, 3)).toEqual({
+      phaseOffsetDeg: -120,
+      stepDeg: 120,
+      maxAbsDeg: 120,
+      frameSlotShift: -1,
+    });
+    expect(quantiseCorticalPhaseOffsetDeg(180, 3)).toEqual({
+      phaseOffsetDeg: 120,
+      stepDeg: 120,
+      maxAbsDeg: 120,
+      frameSlotShift: 1,
+    });
+    // 160 Hz / 40 Hz = 4 frames/cycle -> 90° step, symmetric [-180°, +180°]:
+    expect(quantiseCorticalPhaseOffsetDeg(-95, 4)).toEqual({
+      phaseOffsetDeg: -90,
+      stepDeg: 90,
+      maxAbsDeg: 180,
+      frameSlotShift: -1,
+    });
 
     const fullCtx = {
       currentTime: 2.5,
@@ -841,27 +883,31 @@ describe("audio-clock-locked photonic timing and cortical phase offset", () => {
     });
   });
 
-  it("locks visual lookup time to getOutputTimestamp() - outputLatency and shifts cortical phase", () => {
-    // Unlocked fallback without audio clock:
+  it("samples at display frame centres and handles periodic and non-periodic boundary conditions", () => {
+    // Unlocked fallback without audio clock samples frame 1 at (2 + 0.5) * 8.333 ms with -120° shift:
     const unlocked = resolveAudioLockedVisualTimeNs({
       rafTimestampMs: 1008.333,
       visualStartMs: 1000,
       durationNs: 100_000_000,
       flashFrequencyHz: 40,
+      refreshHz: Number.NaN,
       phaseOffsetDeg: -120,
+      cycleSlip: Number.NaN,
     });
     expect(unlocked.audioLocked).toBe(false);
     expect(unlocked.acousticTimeSec).toBeNull();
-    // 8.333 ms - 8.333333 ms wraps inside the first 25 ms cycle cleanly:
-    expect(unlocked.lookupNs).toBeGreaterThanOrEqual(0);
-    expect(unlocked.lookupNs).toBeLessThan(25_000_000);
+    expect(unlocked.quantisedPhaseOffsetDeg).toBe(-120);
+    // Frame 1 shifted by -1 slot -> slot 0 centre = 4,166,666.67 ns:
+    expect(unlocked.lookupNs).toBeCloseTo(25_000_000 / 6, 0);
 
-    // Locked to getOutputTimestamp() + outputLatency:
+    // Locked to getOutputTimestamp() - outputLatency on 160 Hz (4 frames/cycle, 90° step):
     const locked = resolveAudioLockedVisualTimeNs({
-      rafTimestampMs: 1020,
+      rafTimestampMs: 1018.75,
       visualStartMs: 1000,
       durationNs: 100_000_000,
       flashFrequencyHz: 40,
+      refreshHz: 160,
+      vsyncFrame: 3,
       phaseOffsetDeg: 90,
       audioClock: {
         playing: true,
@@ -873,39 +919,268 @@ describe("audio-clock-locked photonic timing and cortical phase offset", () => {
       audioAnchorSec: 4.99,
     });
     expect(locked.audioLocked).toBe(true);
-    expect(locked.acousticTimeSec).toBeCloseTo(5.01, 6);
-    expect(locked.elapsedNs).toBeCloseTo(20_000_000, 0);
-    // 20 ms + 6.25 ms wraps inside [0, 25 ms) -> 1.25 ms:
-    expect(locked.lookupNs).toBeCloseTo(1_250_000, 0);
+    expect(locked.acousticTimeSec).toBeCloseTo(5.00875, 6);
+    expect(locked.elapsedNs).toBeCloseTo(18_750_000, 0);
+    // Slot 3 + 1 mod 4 = slot 0 -> centre (0 + 0.5) * 6.25 ms = 3,125,000 ns:
+    expect(locked.lookupNs).toBeCloseTo(3_125_000, 0);
 
-    // Context-time fallback when outputContextTimeS is null, plus candidateNs >= durationNs clamp:
-    const truncated = resolveAudioLockedVisualTimeNs({
-      rafTimestampMs: 1010,
+    // Truncated programme duration boundaries on periodic channel:
+    // 1) candidateNs >= durationNs while unshiftedCentreNs < durationNs -> falls back to unshiftedCentreNs:
+    const fallbackUnshifted = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1000,
       visualStartMs: 1000,
       durationNs: 15_000_000,
       flashFrequencyHz: 40,
-      phaseOffsetDeg: 180,
-      audioClock: {
-        playing: true,
-        contextTimeS: 1.01,
-        outputContextTimeS: null,
-        outputPerformanceTimeMs: null,
-        outputLatencyS: 0,
-      },
-      audioAnchorSec: 1.0,
+      refreshHz: 120,
+      vsyncFrame: 0,
+      phaseOffsetDeg: -120,
     });
-    expect(truncated.audioLocked).toBe(true);
-    // 10 ms + 12.5 ms = 22.5 ms >= 15 ms durationNs -> preserves elapsedNs (10 ms):
-    expect(truncated.lookupNs).toBeCloseTo(10_000_000, 0);
+    expect(fallbackUnshifted.lookupNs).toBeCloseTo(25_000_000 / 6, 0);
 
-    // Completed duration returns elapsedNs directly without cycle wrapping:
+    // 2) both candidateNs and unshiftedCentreNs >= durationNs while elapsedNs < durationNs -> elapsedNs:
+    const fallbackElapsed = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1000,
+      visualStartMs: 1000,
+      durationNs: 2_000_000,
+      flashFrequencyHz: 40,
+      refreshHz: 120,
+      vsyncFrame: 0,
+      phaseOffsetDeg: 0,
+    });
+    expect(fallbackElapsed.lookupNs).toBe(0);
+
+    // 3) Completed periodic duration returns elapsedNs directly:
     const completed = resolveAudioLockedVisualTimeNs({
       rafTimestampMs: 1200,
       visualStartMs: 1000,
       durationNs: 100_000_000,
       flashFrequencyHz: 40,
-      phaseOffsetDeg: 90,
+      phaseOffsetDeg: 120,
     });
     expect(completed.lookupNs).toBe(completed.elapsedNs);
+
+    // Non-periodic channel (`flashFrequencyHz: null`) with whole-frame hysteresis, short tail, and completion:
+    const nonPeriodicHysteresis = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1030,
+      visualStartMs: 1000,
+      durationNs: 100_000_000,
+      flashFrequencyHz: null,
+      refreshHz: 100,
+      vsyncFrame: 1,
+      audioClock: {
+        playing: true,
+        contextTimeS: 1.03,
+        outputContextTimeS: null,
+        outputPerformanceTimeMs: null,
+        outputLatencyS: 0,
+      },
+      audioAnchorSec: 1.0,
+      cycleSlip: 0,
+    });
+    expect(nonPeriodicHysteresis.cycleSlip).toBe(2);
+    expect(nonPeriodicHysteresis.lookupNs).toBeCloseTo(35_000_000, 0);
+
+    const nonPeriodicTail = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1000,
+      visualStartMs: 1000,
+      durationNs: 2_000_000,
+      flashFrequencyHz: null,
+      refreshHz: 100,
+      vsyncFrame: 0,
+    });
+    expect(nonPeriodicTail.lookupNs).toBe(0);
+
+    const nonPeriodicDone = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1200,
+      visualStartMs: 1000,
+      durationNs: 50_000_000,
+      flashFrequencyHz: null,
+      refreshHz: 100,
+      vsyncFrame: 6,
+    });
+    expect(nonPeriodicDone.lookupNs).toBe(nonPeriodicDone.elapsedNs);
+  });
+
+  it("keeps the per-cycle ON-frame count invariant across >= 1,200 cycles under +-2 ms audio jitter, 50/500 ppm drift, and 0.1 ms / 5 us / 119.98 Hz host timing", () => {
+    const onNs = 8_333_333;
+    const offNs = 16_666_667;
+    const cycleNs = onNs + offNs;
+
+    function runSimulation({
+      cycles,
+      nominalRefreshHz,
+      actualDisplayHz,
+      coarsenMs,
+      audioMode,
+      jitterMs = 0,
+      driftPpm = 0,
+      phaseOffsetDeg = 0,
+      onDurationNs = onNs,
+    }: {
+      cycles: number;
+      nominalRefreshHz: number;
+      actualDisplayHz: number;
+      coarsenMs: number;
+      audioMode: boolean;
+      jitterMs?: number;
+      driftPpm?: number;
+      phaseOffsetDeg?: number;
+      onDurationNs?: number;
+    }) {
+      const framesPerCycle = Math.round(nominalRefreshHz / 40);
+      const totalFrames = cycles * framesPerCycle;
+      const durationNs = (cycles + 10) * cycleNs;
+      const nominalFrameMs = 1_000 / nominalRefreshHz;
+      const actualFrameMs = 1_000 / actualDisplayHz;
+      const startMs = Math.floor(1_000 / coarsenMs) * coarsenMs;
+
+      let prng = 0x9e37_79b9;
+      const nextSignedUnit = () => {
+        prng = (Math.imul(prng, 1_664_525) + 1_013_904_223) >>> 0;
+        return (prng / 0xffff_ffff) * 2 - 1;
+      };
+
+      let vsyncFrame = 0;
+      let priorRaf: number | null = null;
+      let cycleSlip = 0;
+      let audioAnchorSec: number | null = null;
+      const cycleOnCounts: number[] = [];
+      let onInCycle = 0;
+
+      for (let k = 0; k < totalFrames; k++) {
+        const rawMs = 1_000 + k * actualFrameMs;
+        const rafMs = Math.floor(rawMs / coarsenMs) * coarsenMs;
+        if (priorRaf !== null) {
+          vsyncFrame += Math.max(1, Math.round((rafMs - priorRaf) / nominalFrameMs));
+        }
+        priorRaf = rafMs;
+
+        const audioClock = audioMode
+          ? {
+              playing: true,
+              contextTimeS:
+                10 +
+                ((k * actualFrameMs) / 1_000) * (1 + driftPpm * 1e-6) +
+                (nextSignedUnit() * jitterMs) / 1_000,
+              outputContextTimeS:
+                10 +
+                ((k * actualFrameMs) / 1_000) * (1 + driftPpm * 1e-6) +
+                (nextSignedUnit() * jitterMs) / 1_000,
+              outputPerformanceTimeMs: rafMs,
+              outputLatencyS: 0.01,
+            }
+          : null;
+
+        if (audioClock && audioAnchorSec === null) {
+          const initial = resolveAudioLockedVisualTimeNs({
+            rafTimestampMs: rafMs,
+            visualStartMs: startMs,
+            durationNs,
+            flashFrequencyHz: 40,
+            refreshHz: nominalRefreshHz,
+            vsyncFrame,
+            phaseOffsetDeg,
+            audioClock,
+            audioAnchorSec: null,
+            cycleSlip: 0,
+          });
+          audioAnchorSec = initial.acousticTimeSec! - initial.elapsedNs / 1_000_000_000;
+        }
+
+        const timing = resolveAudioLockedVisualTimeNs({
+          rafTimestampMs: rafMs,
+          visualStartMs: startMs,
+          durationNs,
+          flashFrequencyHz: 40,
+          refreshHz: nominalRefreshHz,
+          vsyncFrame,
+          phaseOffsetDeg,
+          audioClock,
+          audioAnchorSec,
+          cycleSlip,
+        });
+        cycleSlip = timing.cycleSlip;
+
+        const isOn = timing.lookupNs % cycleNs < onDurationNs;
+        if (isOn) onInCycle += 1;
+        if ((k + 1) % framesPerCycle === 0) {
+          cycleOnCounts.push(onInCycle);
+          onInCycle = 0;
+        }
+      }
+
+      let patternChanges = 0;
+      for (let i = 1; i < cycleOnCounts.length; i++) {
+        if (cycleOnCounts[i] !== cycleOnCounts[i - 1]) patternChanges += 1;
+      }
+      return { cycleOnCounts, patternChanges, finalCycleSlip: cycleSlip };
+    }
+
+    // 1. P2 check: host-unlocked path on 120.00 Hz (0.1 ms & 5 us coarsening) and 119.98 Hz delivers 1 ON (not 2) with 0 changes:
+    for (const [actualDisplayHz, coarsenMs] of [
+      [120.0, 0.1],
+      [120.0, 0.005],
+      [119.98, 0.1],
+    ] as const) {
+      const res = runSimulation({
+        cycles: 1_200,
+        nominalRefreshHz: 120,
+        actualDisplayHz,
+        coarsenMs,
+        audioMode: false,
+      });
+      expect(res.patternChanges).toBe(0);
+      expect(res.cycleOnCounts.every((c) => c === 1)).toBe(true);
+    }
+
+    // 2. P1 check: audio-locked +-2 ms jitter + +-50 ppm drift at EVERY allowed offset on 120 Hz (-120, 0, +120):
+    for (const deg of [-120, 0, 120] as const) {
+      for (const driftPpm of [50, -50] as const) {
+        const res = runSimulation({
+          cycles: 1_200,
+          nominalRefreshHz: 120,
+          actualDisplayHz: 119.98,
+          coarsenMs: 0.1,
+          audioMode: true,
+          jitterMs: 2.0,
+          driftPpm,
+          phaseOffsetDeg: deg,
+        });
+        expect(res.patternChanges).toBe(0);
+        expect(res.cycleOnCounts.every((c) => c === 1)).toBe(true);
+      }
+    }
+
+    // 3. P1 check on 160 Hz (50% duty = 2 ON / 2 OFF) across all 5 allowed offsets (-180, -90, 0, +90, +180):
+    for (const deg of [-180, -90, 0, 90, 180] as const) {
+      const res = runSimulation({
+        cycles: 1_000,
+        nominalRefreshHz: 160,
+        actualDisplayHz: 160,
+        coarsenMs: 0.1,
+        audioMode: true,
+        jitterMs: 2.0,
+        driftPpm: 50,
+        phaseOffsetDeg: deg,
+        onDurationNs: 12_500_000,
+      });
+      expect(res.patternChanges).toBe(0);
+      expect(res.cycleOnCounts.every((c) => c === 2)).toBe(true);
+    }
+
+    // 4. Whole-cycle Schmitt hysteresis re-alignment (+500 ppm over 2,400 cycles = +30 ms > 0.75 * 25 ms):
+    const realigned = runSimulation({
+      cycles: 2_400,
+      nominalRefreshHz: 120,
+      actualDisplayHz: 120,
+      coarsenMs: 0.1,
+      audioMode: true,
+      jitterMs: 2.0,
+      driftPpm: 500,
+      phaseOffsetDeg: 0,
+    });
+    expect(realigned.finalCycleSlip).toBe(1);
+    expect(realigned.patternChanges).toBe(0);
+    expect(realigned.cycleOnCounts.every((c) => c === 1)).toBe(true);
   });
 });

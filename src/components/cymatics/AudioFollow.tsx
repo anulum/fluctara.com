@@ -89,10 +89,17 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
   const [consent, setConsent] = useState<ImageControls | null>(null);
   const [localField, setLocalField] = useState<ImageControls | null>(null);
   const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
-  const [audioClock, setAudioClock] = useState<AudioClockReader | null>(null);
   const [allowed, setAllowed] = useState(false);
+  const audioClockRef = useRef<AudioClockReader | null>(null);
   const sourceRef = useRef<string | null>(null);
   const consentRef = useRef<ImageControls | null>(null);
+  const handleAudioClock = useCallback((reader: AudioClockReader | null) => {
+    audioClockRef.current = reader;
+  }, []);
+  const readAudioClock = useCallback<AudioClockReader>(
+    () => audioClockRef.current?.() ?? null,
+    [],
+  );
   const revoke = useCallback(() => {
     consentRef.current = null;
     setConsent(null);
@@ -127,9 +134,9 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
     </label>
     {!allowed && <p role="status" className="text-sm text-muted">{m.blocked}</p>}
     {source && <><p className="break-all text-sm text-muted">{source.name}</p><AudioPlayer src={source.url} playbackAllowed={allowed && !disabled} showWaveform={false} labels={m}
-      onAudioClock={setAudioClock} onStop={revoke} onPause={revoke} onEnded={revoke}
+      onAudioClock={handleAudioClock} onStop={revoke} onPause={revoke} onEnded={revoke}
       renderAnalysis={(analyser, playing) => <div className="space-y-3">
-        <QuadratureFieldCanvas active={(localField === base || consent === base) && playing && allowed && !disabled} analyser={analyser} audioClock={audioClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
+        <QuadratureFieldCanvas active={(localField === base || consent === base) && playing && allowed && !disabled} analyser={analyser} audioClock={readAudioClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
         <Observation analyser={analyser} playing={playing} consent={consent === base && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />
       </div>} /></>}
   </section>;

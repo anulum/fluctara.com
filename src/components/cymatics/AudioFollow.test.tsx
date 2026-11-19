@@ -129,3 +129,97 @@ it("allows local 60/120 FPS isoluminant field consent on all studies including S
   expect(screen.getByText("60°")).toBeVisible();
   expect(globalThis.fetch).not.toHaveBeenCalled();
 });
+
+it("forwards a callable AudioClockReader from AudioPlayer to QuadratureFieldCanvas that returns the live Web Audio output clock", async () => {
+  const getOutputTimestamp = vi.fn(() => ({ contextTime: 4.25, performanceTime: 1_000 }));
+  const mockAnalyser = {
+    fftSize: 256,
+    frequencyBinCount: 128,
+    context: {
+      sampleRate: 48_000,
+      currentTime: 4.26,
+      outputLatency: 0.015,
+      getOutputTimestamp,
+    },
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    getFloatFrequencyData: vi.fn((buf: Float32Array) => buf.fill(-80)),
+    getFloatTimeDomainData: vi.fn((buf: Float32Array) => buf.fill(0)),
+  };
+  const gainParam = {
+    value: 1,
+    cancelScheduledValues: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+  };
+  const makeGain = () => ({ gain: { ...gainParam }, connect: vi.fn(), disconnect: vi.fn() });
+  class MockAudioContext {
+    state = "running";
+    sampleRate = 48_000;
+    currentTime = 4.26;
+    outputLatency = 0.015;
+    destination = { maxChannelCount: 2 };
+    getOutputTimestamp = getOutputTimestamp;
+    resume = vi.fn(async () => undefined);
+    close = vi.fn(async () => undefined);
+    createMediaElementSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    createChannelSplitter = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    createChannelMerger = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    createGain = vi.fn(() => makeGain());
+    createAnalyser = vi.fn(() => mockAnalyser);
+  }
+  vi.stubGlobal("AudioContext", MockAudioContext);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((contextId: string) => {
+    if (contextId === "2d") {
+      return {
+        createImageData: (w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4),
+          width: w,
+          height: h,
+        }),
+        putImageData: vi.fn(),
+      } as unknown as CanvasRenderingContext2D;
+    }
+    return null;
+  }) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    Object.defineProperty(this, "paused", { configurable: true, get: () => false });
+    Object.defineProperty(this, "ended", { configurable: true, get: () => false });
+    this.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  });
+
+  const rafQueue: FrameRequestCallback[] = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+
+  const view = render(
+    <AudioFollow base={{ ...defaultControls(), study: defaultStudy("chladni") }} m={m} receive={vi.fn()} disabled={false} />,
+  );
+  choose("clock-locked.wav");
+  const localBox = screen.getByRole("checkbox", { name: m.liveFieldConsent });
+  await waitFor(() => expect(localBox).toBeEnabled());
+  fireEvent.click(localBox);
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: m.play }));
+  });
+
+  await waitFor(() => expect(rafQueue.length).toBeGreaterThan(0));
+  expect(getOutputTimestamp).not.toHaveBeenCalled();
+
+  act(() => {
+    const tick = rafQueue.shift()!;
+    tick(1_010);
+  });
+
+  // Proves QuadratureFieldCanvas called a live AudioClockReader returning AudioPlayer's snapshot (not null):
+  expect(getOutputTimestamp).toHaveBeenCalled();
+
+  // Clearing the file unmounts AudioPlayer, resetting the audio-clock ref cleanly to null:
+  fireEvent.change(screen.getByLabelText(m.audioFile), { target: { files: [] } });
+  view.unmount();
+});

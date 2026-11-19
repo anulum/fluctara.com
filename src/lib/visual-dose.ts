@@ -140,22 +140,76 @@ export interface AudioClockSnapshot {
 /** Read-only callback returning the active Web Audio clock snapshot, or `null` when unavailable. */
 export type AudioClockReader = () => AudioClockSnapshot | null;
 
-/** Audio-locked visual presentation timestamp and phase-shifted segment lookup coordinate. */
+/** Audio-locked visual presentation timestamp and frame-centre segment lookup coordinate. */
 export interface AudioLockedVisualTiming {
-  /** Monotonic elapsed programme duration in nanoseconds (`>= 0`). */
+  /** Cycle-aligned programme position at the start of the current display frame in nanoseconds (`>= 0`). */
   readonly elapsedNs: number;
-  /** Phase-shifted command lookup coordinate in nanoseconds. */
+  /** Frame-centre command lookup coordinate `(frame + 0.5) * frameNs` in nanoseconds. */
   readonly lookupNs: number;
   /** Ear-arrival acoustic clock position in seconds at `rafTimestampMs`, or `null` when unlocked. */
   readonly acousticTimeSec: number | null;
   /** True when presentation timing is locked to an advancing Web Audio output clock. */
   readonly audioLocked: boolean;
+  /** Whole-frame offset between the acoustic clock and the current cycle-aligned vsync grid. */
+  readonly audioOffsetFrames: number;
+  /** Updated integer alignment offset (`cycleSlip` in whole cycles when periodic, whole frames otherwise). */
+  readonly cycleSlip: number;
+  /** Quantised audiovisual cortical phase offset in degrees (`360 / framesPerCycle` step when periodic). */
+  readonly quantisedPhaseOffsetDeg: number;
+}
+
+/** Discrete frame-slot quantisation of an audiovisual cortical phase offset. */
+export interface QuantisedPhaseOffset {
+  /** Quantised phase offset in degrees within `[-maxAbsDeg, maxAbsDeg]`. */
+  readonly phaseOffsetDeg: number;
+  /** Phase step per display frame in degrees (`360 / framesPerCycle`, or `5` when non-periodic). */
+  readonly stepDeg: number;
+  /** Maximum symmetric slider bound in degrees (`floor(framesPerCycle / 2) * stepDeg`, or `180`). */
+  readonly maxAbsDeg: number;
+  /** Signed integer display-frame shift within each cycle (`0` when non-periodic). */
+  readonly frameSlotShift: number;
 }
 
 /** Clamp a requested audiovisual cortical phase offset into `[-180, 180]` degrees. */
 export function clampCorticalPhaseOffsetDeg(degrees: number): number {
   if (!Number.isFinite(degrees)) return 0;
-  return Math.min(180, Math.max(-180, degrees));
+  const clamped = Math.min(180, Math.max(-180, degrees));
+  return clamped === 0 ? 0 : clamped;
+}
+
+/**
+ * Quantise a cortical phase offset to exact display-frame multiples `360 / framesPerCycle`.
+ *
+ * When `framesPerCycle` is `null` or `< 2` (sub-3 Hz or non-periodic channels), preserves continuous
+ * `[-180, 180]` clamping with a `5°` UI step and zero discrete slot shift.
+ */
+export function quantiseCorticalPhaseOffsetDeg(
+  degrees: number,
+  framesPerCycle: number | null,
+): QuantisedPhaseOffset {
+  const clamped = clampCorticalPhaseOffsetDeg(degrees);
+  if (framesPerCycle === null || !Number.isFinite(framesPerCycle) || framesPerCycle < 2) {
+    return {
+      phaseOffsetDeg: clamped,
+      stepDeg: 5,
+      maxAbsDeg: 180,
+      frameSlotShift: 0,
+    };
+  }
+  const slots = Math.trunc(framesPerCycle);
+  const stepDeg = 360 / slots;
+  const maxSlots = Math.floor(slots / 2);
+  const maxAbsDeg = maxSlots * stepDeg;
+  const rawShift = Math.round(clamped / stepDeg);
+  const boundedShift = Math.min(maxSlots, Math.max(-maxSlots, rawShift));
+  const frameSlotShift = boundedShift === 0 ? 0 : boundedShift;
+  const phaseOffsetDeg = frameSlotShift === 0 ? 0 : frameSlotShift * stepDeg;
+  return {
+    phaseOffsetDeg,
+    stepDeg,
+    maxAbsDeg,
+    frameSlotShift,
+  };
 }
 
 /** Read an {@link AudioClockSnapshot} from a Web Audio context without mutating transport state. */
@@ -199,32 +253,56 @@ export function readAudioContextClock(
 }
 
 /**
- * Lock photonic frame presentation to `AudioContext.getOutputTimestamp()` minus hardware
- * `outputLatency`, with configurable audiovisual cortical phase offset in `[-180, 180]` degrees.
- *
- * Falls back cleanly to `rafTimestampMs - visualStartMs` when no audio transport is playing.
+ * Sample compiled visual commands on the display vsync frame grid at frame centres `(frame + 0.5) * T`,
+ * locking long-horizon drift to `AudioContext.getOutputTimestamp() - outputLatency` in whole cycles
+ * with half-cycle Schmitt hysteresis (`0.75 * cycleNs`) so output-timestamp jitter and clock drift
+ * never alter the per-cycle ON-frame pattern.
  */
 export function resolveAudioLockedVisualTimeNs({
   rafTimestampMs,
   visualStartMs,
   durationNs,
   flashFrequencyHz,
+  refreshHz = 120,
+  vsyncFrame,
   phaseOffsetDeg = 0,
   audioClock = null,
   audioAnchorSec = null,
+  cycleSlip = 0,
 }: {
   rafTimestampMs: number;
   visualStartMs: number;
   durationNs: number;
   flashFrequencyHz: number | null;
+  refreshHz?: number;
+  vsyncFrame?: number;
   phaseOffsetDeg?: number;
   audioClock?: AudioClockSnapshot | null;
   audioAnchorSec?: number | null;
+  cycleSlip?: number;
 }): AudioLockedVisualTiming {
+  const safeRefreshHz = Number.isFinite(refreshHz) && refreshHz > 0 ? refreshHz : 120;
+  const harmonicFrames =
+    flashFrequencyHz !== null && Number.isFinite(flashFrequencyHz) && flashFrequencyHz > 0
+      ? assessRefreshHarmonicity(flashFrequencyHz, safeRefreshHz).framesPerCycle
+      : null;
+  const cycleNs =
+    harmonicFrames !== null && flashFrequencyHz !== null ? 1_000_000_000 / flashFrequencyHz : null;
+  const frameNs =
+    harmonicFrames !== null && cycleNs !== null
+      ? cycleNs / harmonicFrames
+      : 1_000_000_000 / safeRefreshHz;
+
   const hostElapsedNs = Math.max(0, (rafTimestampMs - visualStartMs) * 1_000_000);
-  let elapsedNs = hostElapsedNs;
+  const frameIndex =
+    vsyncFrame !== undefined && Number.isFinite(vsyncFrame)
+      ? Math.max(0, Math.trunc(vsyncFrame))
+      : Math.max(0, Math.round(hostElapsedNs / frameNs));
+
   let acousticTimeSec: number | null = null;
   let audioLocked = false;
+  let nextCycleSlip = Number.isFinite(cycleSlip) ? Math.trunc(cycleSlip) : 0;
+  let audioOffsetFrames = 0;
 
   if (audioClock && audioClock.playing && Number.isFinite(audioClock.contextTimeS)) {
     const extrapolatedSec =
@@ -234,31 +312,99 @@ export function resolveAudioLockedVisualTimeNs({
         : audioClock.contextTimeS;
     acousticTimeSec = extrapolatedSec - Math.max(0, audioClock.outputLatencyS);
     audioLocked = true;
+
     if (audioAnchorSec !== null && Number.isFinite(audioAnchorSec)) {
-      elapsedNs = Math.max(0, (acousticTimeSec - audioAnchorSec) * 1_000_000_000);
+      const acousticElapsedNs = Math.max(0, (acousticTimeSec - audioAnchorSec) * 1_000_000_000);
+      if (harmonicFrames !== null && cycleNs !== null) {
+        const slotInCycle = frameIndex % harmonicFrames;
+        const preAlignedNs = (frameIndex + nextCycleSlip * harmonicFrames) * frameNs;
+        const preResidualNs = acousticElapsedNs - preAlignedNs;
+        // Re-align strictly by whole cycles at cycle boundaries when drift exceeds 0.75 cycles
+        // (half-cycle + quarter-cycle Schmitt hysteresis deadband), never by single frames.
+        if (slotInCycle === 0 && Math.abs(preResidualNs) > 0.75 * cycleNs) {
+          nextCycleSlip += Math.round(preResidualNs / cycleNs);
+        }
+        const postResidualNs =
+          acousticElapsedNs - (frameIndex + nextCycleSlip * harmonicFrames) * frameNs;
+        audioOffsetFrames = Math.round(postResidualNs / frameNs);
+      } else {
+        const preResidualNs = acousticElapsedNs - (frameIndex + nextCycleSlip) * frameNs;
+        if (Math.abs(preResidualNs) > 1.5 * frameNs) {
+          nextCycleSlip += Math.round(preResidualNs / frameNs);
+        }
+        const postResidualNs = acousticElapsedNs - (frameIndex + nextCycleSlip) * frameNs;
+        audioOffsetFrames = Math.round(postResidualNs / frameNs);
+      }
     }
+  } else {
+    nextCycleSlip = 0;
   }
 
-  const clampedDeg = clampCorticalPhaseOffsetDeg(phaseOffsetDeg);
-  if (
-    clampedDeg === 0 ||
-    flashFrequencyHz === null ||
-    !Number.isFinite(flashFrequencyHz) ||
-    flashFrequencyHz <= 0 ||
-    elapsedNs >= durationNs ||
-    durationNs <= 0
-  ) {
-    return { elapsedNs, lookupNs: elapsedNs, acousticTimeSec, audioLocked };
+  const quantised = quantiseCorticalPhaseOffsetDeg(phaseOffsetDeg, harmonicFrames);
+  const quantisedPhaseOffsetDeg = quantised.phaseOffsetDeg;
+
+  if (harmonicFrames !== null && cycleNs !== null) {
+    const vsyncCycle = Math.floor(frameIndex / harmonicFrames);
+    const slotInCycle = frameIndex % harmonicFrames;
+    const alignedCycle = Math.max(0, vsyncCycle + nextCycleSlip);
+    const elapsedNs = alignedCycle * cycleNs + slotInCycle * frameNs;
+    if (elapsedNs >= durationNs || durationNs <= 0) {
+      return {
+        elapsedNs,
+        lookupNs: elapsedNs,
+        acousticTimeSec,
+        audioLocked,
+        audioOffsetFrames,
+        cycleSlip: nextCycleSlip,
+        quantisedPhaseOffsetDeg,
+      };
+    }
+    const shiftedSlot =
+      (((slotInCycle + quantised.frameSlotShift) % harmonicFrames) + harmonicFrames) %
+      harmonicFrames;
+    const candidateNs = alignedCycle * cycleNs + (shiftedSlot + 0.5) * frameNs;
+    const unshiftedCentreNs = alignedCycle * cycleNs + (slotInCycle + 0.5) * frameNs;
+    const lookupNs =
+      candidateNs < durationNs
+        ? candidateNs
+        : unshiftedCentreNs < durationNs
+          ? unshiftedCentreNs
+          : elapsedNs;
+    return {
+      elapsedNs,
+      lookupNs,
+      acousticTimeSec,
+      audioLocked,
+      audioOffsetFrames,
+      cycleSlip: nextCycleSlip,
+      quantisedPhaseOffsetDeg,
+    };
   }
 
-  const cycleNs = 1_000_000_000 / flashFrequencyHz;
-  const cycleIndex = Math.floor(elapsedNs / cycleNs);
-  const cycleBaseNs = cycleIndex * cycleNs;
-  const deltaNs = (clampedDeg / 360) * cycleNs;
-  const wrappedInCycleNs = (((elapsedNs - cycleBaseNs + deltaNs) % cycleNs) + cycleNs) % cycleNs;
-  const candidateNs = cycleBaseNs + wrappedInCycleNs;
-  const lookupNs = candidateNs < durationNs ? candidateNs : elapsedNs;
-  return { elapsedNs, lookupNs, acousticTimeSec, audioLocked };
+  const alignedFrame = Math.max(0, frameIndex + nextCycleSlip);
+  const elapsedNs = alignedFrame * frameNs;
+  if (elapsedNs >= durationNs || durationNs <= 0) {
+    return {
+      elapsedNs,
+      lookupNs: elapsedNs,
+      acousticTimeSec,
+      audioLocked,
+      audioOffsetFrames,
+      cycleSlip: nextCycleSlip,
+      quantisedPhaseOffsetDeg,
+    };
+  }
+  const centreNs = (alignedFrame + 0.5) * frameNs;
+  const lookupNs = centreNs < durationNs ? centreNs : elapsedNs;
+  return {
+    elapsedNs,
+    lookupNs,
+    acousticTimeSec,
+    audioLocked,
+    audioOffsetFrames,
+    cycleSlip: nextCycleSlip,
+    quantisedPhaseOffsetDeg,
+  };
 }
 
 /** True when either system media preferences or the document accessibility root request reduced motion. */

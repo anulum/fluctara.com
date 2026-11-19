@@ -15,11 +15,13 @@ import type {
   VisualCalibrationProfile,
 } from "@/lib/api";
 import {
+  VISUAL_MODALITIES,
   assessRefreshHarmonicity,
   assessVisualDose,
-  clampCorticalPhaseOffsetDeg,
+  detectRepetitiveFlashHz,
   driveForLuminance,
   isDocumentReducedMotion,
+  quantiseCorticalPhaseOffsetDeg,
   resolveAudioLockedVisualTimeNs,
   visualCommandAt,
   visualTimingEvidence,
@@ -75,6 +77,8 @@ export function VisualDoseRuntime({
   const fieldRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef(0);
   const startRef = useRef(0);
+  const vsyncFrameRef = useRef(0);
+  const cycleSlipRef = useRef(0);
   const audioAnchorRef = useRef<number | null>(null);
   const phaseOffsetRef = useRef(0);
   const priorFrameRef = useRef<number | null>(null);
@@ -95,12 +99,42 @@ export function VisualDoseRuntime({
     [result, capability, qualification, profiles, reducedMotion, screeningConfirmed],
   );
 
+  const framesPerCycle = useMemo(() => {
+    const visualChannels = result.compilation.ir.channels.filter((ch) =>
+      VISUAL_MODALITIES.has(ch.modality_id),
+    );
+    if (visualChannels.length !== 1) return null;
+    const flashHz = detectRepetitiveFlashHz(visualChannels[0]);
+    if (flashHz === null) return null;
+    if (!capability || !qualification) return null;
+    const matchedProfile = profiles.find(
+      (item) =>
+        item.input.display_id === capability.descriptor_id &&
+        item.input.capability_revision === capability.revision &&
+        item.input.qualification_id === qualification.qualification_id &&
+        item.input.qualification_version === qualification.version,
+    );
+    if (!matchedProfile) return null;
+    return assessRefreshHarmonicity(
+      flashHz,
+      matchedProfile.input.refresh.minimum_hz,
+      matchedProfile.input.refresh.variable_refresh,
+      matchedProfile.input.refresh.maximum_hz,
+    ).framesPerCycle;
+  }, [result, capability, qualification, profiles]);
+
+  const quantisedPhase = useMemo(
+    () => quantiseCorticalPhaseOffsetDeg(phaseOffsetDeg, framesPerCycle),
+    [phaseOffsetDeg, framesPerCycle],
+  );
+
   const stop = useCallback(
     (reason: string) => {
       const session = activeSessionRef.current;
       if (!session) return;
       activeSessionRef.current = null;
       audioAnchorRef.current = null;
+      cycleSlipRef.current = 0;
       setRunning(false);
       window.cancelAnimationFrame(frameRef.current);
       applyFieldDrive(fieldRef.current, 0, false);
@@ -154,15 +188,17 @@ export function VisualDoseRuntime({
     if (!assessment.profile || assessment.kind !== "ready") return;
     const channel = assessment.channels[0];
     const profile = assessment.profile;
+    const nominalRefreshHz = profile.input.refresh.minimum_hz;
+    const nominalFrameMs = 1_000 / nominalRefreshHz;
     activeSessionRef.current = { channel, profile };
     intervalsRef.current = [];
     priorFrameRef.current = null;
     deliveredRef.current = false;
-    // The RAF timestamp denotes the start of its rendering frame and may be a
-    // few milliseconds earlier than performance.now() when scheduled mid-frame.
-    // Anchor elapsed time to the first callback to avoid a false negative gap.
     startRef.current = Number.NaN;
+    vsyncFrameRef.current = 0;
+    cycleSlipRef.current = 0;
     audioAnchorRef.current = null;
+    phaseOffsetRef.current = quantisedPhase.phaseOffsetDeg;
     setRunning(true);
     setRuntimeStatus("Starting calibrated visual output…");
 
@@ -170,24 +206,33 @@ export function VisualDoseRuntime({
       if (!activeSessionRef.current) return;
       if (!Number.isFinite(startRef.current)) startRef.current = timestamp;
       const prior = priorFrameRef.current;
-      if (prior !== null) intervalsRef.current.push(timestamp - prior);
+      if (prior !== null) {
+        const deltaMs = timestamp - prior;
+        intervalsRef.current.push(deltaMs);
+        vsyncFrameRef.current += Math.max(1, Math.round(deltaMs / nominalFrameMs));
+      }
       priorFrameRef.current = timestamp;
 
       const clockSnapshot = audioClock?.() ?? null;
       if (!clockSnapshot || !clockSnapshot.playing) {
         audioAnchorRef.current = null;
+        cycleSlipRef.current = 0;
       } else if (audioAnchorRef.current === null) {
         const initial = resolveAudioLockedVisualTimeNs({
           rafTimestampMs: timestamp,
           visualStartMs: startRef.current,
           durationNs: result.compilation.ir.timing.duration_ns,
           flashFrequencyHz: assessment.flashFrequencyHz,
+          refreshHz: nominalRefreshHz,
+          vsyncFrame: vsyncFrameRef.current,
           phaseOffsetDeg: phaseOffsetRef.current,
           audioClock: clockSnapshot,
           audioAnchorSec: null,
+          cycleSlip: 0,
         });
         if (initial.acousticTimeSec !== null) {
           audioAnchorRef.current = initial.acousticTimeSec - initial.elapsedNs / 1_000_000_000;
+          cycleSlipRef.current = 0;
         }
       }
 
@@ -196,10 +241,14 @@ export function VisualDoseRuntime({
         visualStartMs: startRef.current,
         durationNs: result.compilation.ir.timing.duration_ns,
         flashFrequencyHz: assessment.flashFrequencyHz,
+        refreshHz: nominalRefreshHz,
+        vsyncFrame: vsyncFrameRef.current,
         phaseOffsetDeg: phaseOffsetRef.current,
         audioClock: clockSnapshot,
         audioAnchorSec: audioAnchorRef.current,
+        cycleSlip: cycleSlipRef.current,
       });
+      cycleSlipRef.current = timing.cycleSlip;
 
       if (timing.elapsedNs >= result.compilation.ir.timing.duration_ns) {
         stop("Visual programme completed and stopped locally.");
@@ -221,7 +270,11 @@ export function VisualDoseRuntime({
         return;
       }
       if (intervalsRef.current.length >= 8) {
-        const evidence = visualTimingEvidence(intervalsRef.current, profile);
+        const liveWindow =
+          intervalsRef.current.length > 120
+            ? intervalsRef.current.slice(-120)
+            : intervalsRef.current;
+        const evidence = visualTimingEvidence(liveWindow, profile);
         const harmonicOk =
           assessment.flashFrequencyHz === null ||
           assessRefreshHarmonicity(
@@ -271,7 +324,7 @@ export function VisualDoseRuntime({
         data-running={running}
         data-drive="0.000000"
         data-audio-locked="false"
-        data-phase-offset-deg={phaseOffsetDeg}
+        data-phase-offset-deg={quantisedPhase.phaseOffsetDeg}
         className="mt-4 h-40 w-full rounded-lg border border-border"
         style={{ backgroundColor: "rgb(0 0 0)" }}
       />
@@ -281,19 +334,23 @@ export function VisualDoseRuntime({
           <span className="shrink-0">Audiovisual phase offset (degrees)</span>
           <input
             type="range"
-            min={-180}
-            max={180}
-            step={5}
-            value={phaseOffsetDeg}
+            min={-quantisedPhase.maxAbsDeg}
+            max={quantisedPhase.maxAbsDeg}
+            step={quantisedPhase.stepDeg}
+            disabled={running}
+            value={quantisedPhase.phaseOffsetDeg}
             aria-label="Audiovisual phase offset (degrees)"
             onChange={(event) => {
-              const next = clampCorticalPhaseOffsetDeg(Number(event.target.value));
+              const next = quantiseCorticalPhaseOffsetDeg(
+                Number(event.target.value),
+                framesPerCycle,
+              ).phaseOffsetDeg;
               phaseOffsetRef.current = next;
               setPhaseOffsetDeg(next);
             }}
-            className="min-w-0 flex-1 accent-accent"
+            className="min-w-0 flex-1 accent-accent disabled:cursor-not-allowed disabled:opacity-40"
           />
-          <span className="w-12 text-right font-mono">{phaseOffsetDeg}°</span>
+          <span className="w-12 text-right font-mono">{quantisedPhase.phaseOffsetDeg}°</span>
         </label>
       )}
 
