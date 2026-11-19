@@ -62,18 +62,23 @@ const LAYERS = {
 };
 
 const COMPILED_SHA = "8c503782f8d0a5d448d7d8ceeef4a70b87cd77dc11a97e8178e1f73f13b89a0f";
+const PASSPORT_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0";
 const COMPILED_RESPONSE = {
-  status: "compiled",
+  status: "compiled" as const,
   has_rust: true,
   backend: "rust-compiled-kuramoto-v1",
   model_name: "fluctara.compiled-kuramoto-sakaguchi-prc",
   model_version: "1.0.0",
   program_sha256: COMPILED_SHA,
+  seed_decimal: "42",
   calibrated: false,
+  passport_sha256: null,
+  iaf_source_record_id: null,
+  breath_resonance_source_record_id: null,
   illustrative: true,
   frequency_recipe: "klimesch-1999-genus-smr-hrv.v1",
   objective: "phase_synchronisation" as const,
-  node_names: ["auditory_a1_left", "auditory_a1_right"],
+  node_names: Array.from({ length: 16 }, (_, idx) => `node_${idx}`),
   edge_count: 142,
   snapshot: {
     theta: THETA,
@@ -170,9 +175,20 @@ describe("ScpnPage", () => {
     await screen.findByText("0.420");
 
     await user.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
-    await waitFor(() => expect(apiMock.scpnCompile).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(apiMock.scpnCompile).toHaveBeenCalledWith({
+        objective: "phase_synchronisation",
+        dt_s: 0.001,
+        seed_decimal: "42",
+        structural_gain: 1.2,
+        noise_sigma: 0.05,
+        iaf_hz: null,
+        respiratory_resonance_hz: null,
+      }),
+    );
     expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
-    expect(screen.getByText("Uncalibrated defaults")).toBeInTheDocument();
+    expect(screen.getByText("User-entered / default anchors")).toBeInTheDocument();
+    expect(screen.getByText("seed:42")).toBeInTheDocument();
     expect(screen.getByText("Illustrative connectome prior")).toBeInTheDocument();
     expect(screen.getByText(/sha256:8c503782f8d0/)).toBeInTheDocument();
     expect(screen.getByText("0.710")).toBeInTheDocument();
@@ -180,16 +196,22 @@ describe("ScpnPage", () => {
     expect(screen.getByText("0.0042")).toBeInTheDocument();
     expect(screen.getByText("1.235 rad/s")).toBeInTheDocument();
     expect(screen.getByText("Compiled network nodes")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Measured personal calibration")).not.toBeInTheDocument();
 
-    // Configure calibrated cluster_desynchronisation and re-compile on Python fallback with empirical prior.
+    // Configure cluster_desynchronisation with user-entered anchors and large uint64 seed (> 2^53),
+    // and verify server-verified calibration badge when the backend returns passport_sha256.
     fireEvent.change(screen.getByLabelText("Compiled objective"), {
       target: { value: "cluster_desynchronisation" },
     });
-    fireEvent.change(screen.getByLabelText("IAF anchor (Hz)"), { target: { value: "10.4" } });
-    fireEvent.change(screen.getByLabelText("Resonance breathing (Hz)"), {
+    fireEvent.change(screen.getByLabelText("Seed (uint64)"), {
+      target: { value: "9007199254740993" },
+    });
+    fireEvent.change(screen.getByLabelText("User-entered IAF anchor (Hz)"), {
+      target: { value: "10.4" },
+    });
+    fireEvent.change(screen.getByLabelText("User-entered breathing anchor (Hz)"), {
       target: { value: "not-a-number" },
     });
-    fireEvent.click(screen.getByLabelText("Measured personal calibration"));
     fireEvent.change(screen.getByLabelText("Structural gain"), { target: { value: "2.0" } });
     fireEvent.change(screen.getByLabelText("Noise"), { target: { value: "0.25" } });
     fireEvent.change(screen.getByLabelText("Compiled dt"), { target: { value: "0.002" } });
@@ -198,7 +220,11 @@ describe("ScpnPage", () => {
       ...COMPILED_RESPONSE,
       has_rust: false,
       backend: "python-reference-compiled-kuramoto-v1",
+      seed_decimal: "9007199254740993",
       calibrated: true,
+      passport_sha256: PASSPORT_SHA,
+      iaf_source_record_id: "iaf-eeg-1",
+      breath_resonance_source_record_id: "hrv-sweep-1",
       illustrative: false,
       objective: "cluster_desynchronisation",
       snapshot: {
@@ -213,17 +239,32 @@ describe("ScpnPage", () => {
       expect(apiMock.scpnCompile).toHaveBeenLastCalledWith({
         objective: "cluster_desynchronisation",
         dt_s: 0.002,
+        seed_decimal: "9007199254740993",
         structural_gain: 2.0,
         noise_sigma: 0.25,
         iaf_hz: 10.4,
         respiratory_resonance_hz: null,
-        calibrated_from_measurement: true,
       }),
     );
     expect(await screen.findByText("python-reference-compiled-kuramoto-v1")).toBeInTheDocument();
-    expect(screen.getByText("Calibrated anchors")).toBeInTheDocument();
+    expect(screen.getByText("Server-verified calibration")).toBeInTheDocument();
+    expect(screen.getByText("seed:9007199254740993")).toBeInTheDocument();
     expect(screen.getByText("Empirical structural prior")).toBeInTheDocument();
     expect(screen.getByText("0.000 rad/s")).toBeInTheDocument();
+
+    // Omitting Seed (uint64) sends no seed_decimal field so server default applies.
+    fireEvent.change(screen.getByLabelText("Seed (uint64)"), { target: { value: "   " } });
+    await user.click(screen.getByRole("button", { name: "Compile program" }));
+    await waitFor(() =>
+      expect(apiMock.scpnCompile).toHaveBeenLastCalledWith({
+        objective: "cluster_desynchronisation",
+        dt_s: 0.002,
+        structural_gain: 2.0,
+        noise_sigma: 0.25,
+        iaf_hz: 10.4,
+        respiratory_resonance_hz: null,
+      }),
+    );
 
     // Switch back to classic UPDE mode.
     apiMock.scpnInit.mockClear();

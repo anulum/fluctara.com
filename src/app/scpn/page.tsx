@@ -22,6 +22,7 @@ import {
   type ScpnLayer,
   type ScpnSec,
 } from "@/lib/api";
+import { decimalScpnSeed } from "@/lib/scpn-contracts";
 import { AppHeader } from "@/components/AppHeader";
 
 type EngineMode = "upde" | "compiled";
@@ -38,6 +39,8 @@ interface ScpnView {
   metastability: number | null;
   meanCouplingK: number | null;
   programSha256: string | null;
+  seedDecimal: string | null;
+  passportSha256: string | null;
   modelName: string | null;
   modelVersion: string | null;
   calibrated: boolean | null;
@@ -90,6 +93,12 @@ function parseOptionalNumber(raw: string): number | null {
   if (!trimmed) return null;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseOptionalSeedDecimal(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  return decimalScpnSeed(trimmed);
 }
 
 /** Kuramoto phase wheel: each node is a point on the unit circle at its phase. */
@@ -160,7 +169,7 @@ export default function ScpnPage() {
   const [objective, setObjective] = useState<ScpnCompiledObjective>("phase_synchronisation");
   const [iafInput, setIafInput] = useState("");
   const [respiratoryInput, setRespiratoryInput] = useState("");
-  const [calibratedFlag, setCalibratedFlag] = useState(false);
+  const [seedInput, setSeedInput] = useState("42");
   const [nSteps, setNSteps] = useState(50);
   const [view, setView] = useState<ScpnView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -190,6 +199,8 @@ export default function ScpnPage() {
             backend: info.backend,
             hasRust: info.has_rust,
             programSha256: null,
+            seedDecimal: null,
+            passportSha256: null,
             modelName: null,
             modelVersion: null,
             calibrated: null,
@@ -208,14 +219,15 @@ export default function ScpnPage() {
   ): Promise<void> => {
     setBusy(true);
     try {
+      const seedDecimal = parseOptionalSeedDecimal(seedInput);
       const compiled = await api.scpnCompile({
         objective: nextObjective,
         dt_s: compiledDt,
+        ...(seedDecimal !== undefined ? { seed_decimal: seedDecimal } : {}),
         structural_gain: structuralGain,
         noise_sigma: noiseAmplitude,
         iaf_hz: parseOptionalNumber(iafInput),
         respiratory_resonance_hz: parseOptionalNumber(respiratoryInput),
-        calibrated_from_measurement: calibratedFlag,
       });
       const [sec, layersResp] = await Promise.all([readSec(), api.scpnLayers("compiled")]);
       setView({
@@ -230,6 +242,8 @@ export default function ScpnPage() {
         metastability: compiled.snapshot.metastability ?? null,
         meanCouplingK: compiled.snapshot.mean_coupling_k ?? null,
         programSha256: compiled.program_sha256,
+        seedDecimal: compiled.seed_decimal,
+        passportSha256: compiled.passport_sha256,
         modelName: compiled.model_name,
         modelVersion: compiled.model_version,
         calibrated: compiled.calibrated,
@@ -364,8 +378,20 @@ export default function ScpnPage() {
                 </span>
               )}
               {view.calibrated !== null && (
-                <span className="rounded-full border border-border px-2 py-0.5">
-                  {view.calibrated ? "Calibrated anchors" : "Uncalibrated defaults"}
+                <span
+                  title={
+                    view.passportSha256
+                      ? `passport sha256:${view.passportSha256}`
+                      : "No server-verified calibration passport attached"
+                  }
+                  className="rounded-full border border-border px-2 py-0.5"
+                >
+                  {view.calibrated ? "Server-verified calibration" : "User-entered / default anchors"}
+                </span>
+              )}
+              {view.seedDecimal && (
+                <span className="rounded-full border border-border px-2 py-0.5 font-mono">
+                  seed:{view.seedDecimal}
                 </span>
               )}
               {view.illustrative !== null && (
@@ -489,7 +515,7 @@ export default function ScpnPage() {
                 </>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="flex flex-col gap-1 text-xs text-muted">
                       <span>Objective</span>
                       <select
@@ -503,39 +529,46 @@ export default function ScpnPage() {
                       </select>
                     </label>
                     <label className="flex flex-col gap-1 text-xs text-muted">
-                      <span>IAF anchor (Hz)</span>
+                      <span>Seed (uint64)</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="42 default"
+                        aria-label="Seed (uint64)"
+                        value={seedInput}
+                        onChange={(e) => setSeedInput(e.target.value)}
+                        className="rounded-lg border border-border bg-bg px-2 py-1.5 font-mono text-sm text-text"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      <span>User-entered IAF anchor (Hz)</span>
                       <input
                         type="text"
                         inputMode="decimal"
                         placeholder="10.0 default"
-                        aria-label="IAF anchor (Hz)"
+                        aria-label="User-entered IAF anchor (Hz)"
                         value={iafInput}
                         onChange={(e) => setIafInput(e.target.value)}
                         className="rounded-lg border border-border bg-bg px-2 py-1.5 font-mono text-sm text-text"
                       />
                     </label>
                     <label className="flex flex-col gap-1 text-xs text-muted">
-                      <span>Resonance breathing (Hz)</span>
+                      <span>User-entered breathing anchor (Hz)</span>
                       <input
                         type="text"
                         inputMode="decimal"
                         placeholder="0.10 default"
-                        aria-label="Resonance breathing (Hz)"
+                        aria-label="User-entered breathing anchor (Hz)"
                         value={respiratoryInput}
                         onChange={(e) => setRespiratoryInput(e.target.value)}
                         className="rounded-lg border border-border bg-bg px-2 py-1.5 font-mono text-sm text-text"
                       />
                     </label>
                   </div>
-                  <label className="mt-3 flex items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={calibratedFlag}
-                      onChange={(e) => setCalibratedFlag(e.target.checked)}
-                      aria-label="Measured personal calibration"
-                    />
-                    <span>Measured personal calibration anchors supplied</span>
-                  </label>
+                  <p className="mt-2 text-[11px] text-muted">
+                    Typed frequency values act as user-entered model anchors only; server-verified
+                    calibration requires a recorded account Calibration Passport.
+                  </p>
                   <Slider
                     label="Structural gain"
                     min={0.1}

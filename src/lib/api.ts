@@ -17,6 +17,26 @@ import {
   type EvidenceComparisonExport,
 } from "./inspection/comparison";
 import { parseObservationReplay, type ObservationReplay } from "./inspection/observation";
+import {
+  encodeScpnCompileRequest,
+  isScpnAudio,
+  isScpnSec,
+  validateScpnAudioOrError,
+  validateScpnCompiledResponse,
+  validateScpnInfo,
+  validateScpnLayersResponse,
+  validateScpnSecOrError,
+  validateScpnState,
+  validateScpnStepResponse,
+  type ScpnAudio,
+  type ScpnCompiledObjective,
+  type ScpnCompiledResponse,
+  type ScpnCompileParams,
+  type ScpnInfo,
+  type ScpnLayer,
+  type ScpnSec,
+  type ScpnState,
+} from "./scpn-contracts";
 import { API_BASE } from "./config";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
@@ -1786,133 +1806,18 @@ export interface SessionRecording {
   samples: RecordingSample[];
 }
 
-/** Which SCPN backend answered — the Rust UPDE engine or the Python fallback. */
-export interface ScpnInfo {
-  status: string;
-  has_rust: boolean;
-  backend: string;
-}
-
-/** A read of the live UPDE or compiled Kuramoto-Sakaguchi-PRC phase state. */
-export interface ScpnState {
-  theta: number[];
-  r_global: number;
-  step_count: number;
-  /** Elapsed simulation time in seconds when returned by step/snapshot. */
-  t?: number;
-  /** Target-subnetwork order parameter R_S in [0, 1] when compiled mode is active. */
-  r_target?: number;
-  /** Cluster-subnetwork order parameter R_C in [0, 1] when compiled mode is active. */
-  r_cluster?: number;
-  /** Windowed Shanahan metastability variance over R_S when compiled mode is active. */
-  metastability?: number;
-  /** Mean directed coupling weight K in rad/s across compiled edges. */
-  mean_coupling_k?: number;
-  /** Count of currently active (quality > 0) runtime sensor observations. */
-  active_observations?: number;
-  /** Canonical 64-hex SHA-256 digest of the active compiled program. */
-  program_sha256?: string;
-  /** Whether personal calibration anchors were supplied from measurement. */
-  calibrated?: boolean;
-  /** Whether the structural connectome prior is illustrative rather than empirical. */
-  illustrative?: boolean;
-  /** Canonical compiled model identifier. */
-  model_name?: string;
-  /** Semantic version of the compiled model kernel. */
-  model_version?: string;
-}
-
-/** Objective mode supported by the data-compiled Kuramoto-Sakaguchi-PRC compiler. */
-export type ScpnCompiledObjective = "phase_synchronisation" | "cluster_desynchronisation";
-
-/** Request parameters accepted by `POST /api/v1/scpn/compile`. */
-export interface ScpnCompileParams {
-  /** Entrainment synchronisation or staggered cluster desynchronisation objective. */
-  objective?: ScpnCompiledObjective;
-  /** Integration step size in seconds. */
-  dt_s?: number;
-  /** Deterministic 64-bit integer seed for reproducible Wiener increments. */
-  seed?: number;
-  /** Multiplier applied to structural prior coupling weights. */
-  structural_gain?: number;
-  /** Uniform Wiener diffusion scale in rad/sqrt(s). */
-  noise_sigma?: number;
-  /** Initial normalised actuation envelope drive in [0, 1]. */
-  stimulus_drive?: number;
-  /** Optional measured Individual Alpha Frequency in Hz. */
-  iaf_hz?: number | null;
-  /** Optional measured cardiorespiratory resonance frequency in Hz. */
-  respiratory_resonance_hz?: number | null;
-  /** Whether personal calibration values derive from real measurement. */
-  calibrated_from_measurement?: boolean;
-}
-
-/** Attested response returned by `POST /api/v1/scpn/compile`. */
-export interface ScpnCompiledResponse {
-  /** Compilation status string ("compiled"). */
-  status: string;
-  /** Whether execution uses the native Rust CompiledKuramotoV1 kernel. */
-  has_rust: boolean;
-  /** Active solver backend identifier. */
-  backend: string;
-  /** Canonical compiled model name. */
-  model_name: string;
-  /** Semantic version of the compiled model. */
-  model_version: string;
-  /** Canonical 64-hex SHA-256 digest of the compiled program artefact. */
-  program_sha256: string;
-  /** True only when measured personal calibration anchors were supplied. */
-  calibrated: boolean;
-  /** True when compiled from the literature-anchored illustrative connectome prior. */
-  illustrative: boolean;
-  /** Versioned frequency-anchor recipe identifier. */
-  frequency_recipe: string;
-  /** Active compiled objective. */
-  objective: ScpnCompiledObjective;
-  /** Ordered oscillator parcel names. */
-  node_names: string[];
-  /** Number of non-zero directed coupling edges. */
-  edge_count: number;
-  /** Initial t = 0 observable snapshot. */
-  snapshot: ScpnState;
-  /** Derived entrainment audio mapping parameters. */
-  audio_mapping: ScpnAudio;
-}
-
-/** The audio parameters the engine maps the current coherence to. */
-export interface ScpnAudio {
-  entrainment_intensity: number;
-  beat_hz: number;
-  brainwave_band: string;
-  spatial_angle_deg: number;
-  theurgic_mode: boolean;
-}
-
-/** The SEC (Lyapunov functional) reading — only the Rust engine provides it. */
-export interface ScpnSec {
-  v: number;
-  v_normalised: number;
-  r_global: number;
-  dv_dt: number;
-  coherence_score: number;
-}
-
-/** One of the 16 SCPN layers with its intrinsic frequency and brainwave band. */
-export interface ScpnLayer {
-  layer: number;
-  name: string;
-  omega_rad_s: number;
-  frequency_hz: number;
-  band: string;
-}
-
-/** True when an audio/SEC response carries real values rather than an unavailability marker. */
-export function isScpnAudio(x: ScpnAudio | { error: string }): x is ScpnAudio {
-  return typeof (x as ScpnAudio).beat_hz === "number";
-}
-export function isScpnSec(x: ScpnSec | { error: string }): x is ScpnSec {
-  return typeof (x as ScpnSec).coherence_score === "number";
-}
+export {
+  isScpnAudio,
+  isScpnSec,
+  type ScpnAudio,
+  type ScpnCompiledObjective,
+  type ScpnCompiledResponse,
+  type ScpnCompileParams,
+  type ScpnInfo,
+  type ScpnLayer,
+  type ScpnSec,
+  type ScpnState,
+};
 
 /** Equatorial (RA/dec) coordinates of a catalogued cosmic body. */
 export interface CosmicEquatorial {
@@ -3404,48 +3309,49 @@ export const api = {
 
   /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
   scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
-    request<ScpnInfo>(
+    request<unknown>(
       `/api/v1/scpn/init?dt=${dt}&field_pressure=${fieldPressure}&noise_amplitude=${noiseAmplitude}`,
       { method: "POST" },
       true,
-    ),
+    ).then(validateScpnInfo),
 
   /** Compile and activate a SHA-256-attested Kuramoto-Sakaguchi-PRC program. */
   scpnCompile: (params: ScpnCompileParams = {}) =>
-    request<ScpnCompiledResponse>(
+    request<unknown>(
       "/api/v1/scpn/compile",
-      { method: "POST", body: JSON.stringify(params) },
+      { method: "POST", body: encodeScpnCompileRequest(params) },
       true,
-    ),
+    ).then(validateScpnCompiledResponse),
 
   /** Advance the UPDE or compiled Kuramoto solver by n steps. */
   scpnStep: (nSteps: number) =>
-    request<{ snapshot: ScpnState & { t: number }; audio_mapping?: ScpnAudio }>(
+    request<unknown>(
       `/api/v1/scpn/step?n_steps=${nSteps}`,
       { method: "POST" },
       true,
-    ),
+    ).then(validateScpnStepResponse),
 
-  /** Read the current UPDE phase state without advancing it. */
-  scpnState: () => request<ScpnState>("/api/v1/scpn/state", {}, true),
+  /** Read the current UPDE or compiled phase state without advancing it. */
+  scpnState: () =>
+    request<unknown>("/api/v1/scpn/state", {}, true).then(validateScpnState),
 
   /** The audio mapping of the current coherence (or an unavailability marker). */
   scpnAudio: () =>
-    request<ScpnAudio | { error: string }>("/api/v1/scpn/audio", {}, true),
+    request<unknown>("/api/v1/scpn/audio", {}, true).then(validateScpnAudioOrError),
 
   /** The SEC Lyapunov reading (Rust engine only; 501 on the Python fallback). */
   scpnSec: (dt = 0.01) =>
-    request<ScpnSec | { error: string }>(`/api/v1/scpn/sec?dt=${dt}`, {}, true),
+    request<unknown>(`/api/v1/scpn/sec?dt=${dt}`, {}, true).then(validateScpnSecOrError),
 
   /** The 16 SCPN or compiled-prior nodes with their intrinsic frequency and brainwave band. */
   scpnLayers: (mode: "upde" | "compiled" = "upde") =>
-    request<{ layers: ScpnLayer[]; count: number }>(
+    request<unknown>(
       mode === "compiled"
         ? "/api/v1/scpn/layers/frequency-band?mode=compiled"
         : "/api/v1/scpn/layers/frequency-band",
       {},
       true,
-    ),
+    ).then(validateScpnLayersResponse),
 
   /**
    * The extended cosmic catalogue, optionally filtered by body type and/or
