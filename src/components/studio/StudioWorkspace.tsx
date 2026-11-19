@@ -12,11 +12,20 @@ import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { GENERATORS, QUALITY_PRESETS, defaultParams, type Quality } from "@/lib/generators";
 import { inspectStudioAudio, loadGeneratorConstraints, prepareStudioRequest,
   type GeneratorConstraints, type RenderedAudio, type StudioRequest } from "@/lib/studio-request";
+import { iafRateField, iafStudioValue, type IafAnchor } from "@/lib/calibration-iaf";
+import { calibrationMessages } from "@/lib/calibration-messages";
 import { GeneratorParameters } from "./GeneratorParameters";
 import { RenderResult } from "./RenderResult";
 
-/** Own one account's draft and cancellable render; late responses have no UI or URL effects. */
-export function StudioWorkspace({ owner }: { owner?: string } = {}) {
+/**
+ * Own one account's draft and cancellable render; late responses have no UI or URL effects.
+ * With the passport's alpha frequency, a button offers it as the beat or pulse rate; nothing
+ * is filled in without that press.
+ */
+export function StudioWorkspace({ owner, iaf = null }: {
+  /** Account whose draft and renders this is. */ owner?: string;
+  /** The passport's alpha frequency, when one was measured or entered. */ iaf?: IafAnchor | null;
+} = {}) {
   const generation = useMemo(() => new AudioGeneration(owner), [owner]);
   useEffect(() => () => generation.cancel(), [generation]);
   const [generator, setGenerator] = useState(GENERATORS[0]);
@@ -33,6 +42,7 @@ export function StudioWorkspace({ owner }: { owner?: string } = {}) {
   const controller = useRef<AbortController | null>(null);
   const revision = useRef(0);
   const url = useRef<string | null>(null);
+  const iafField = iaf === null ? null : iafRateField(generator.id);
 
   useEffect(() => {
     const request = new AbortController();
@@ -95,6 +105,12 @@ export function StudioWorkspace({ owner }: { owner?: string } = {}) {
       <p className="mt-3 text-sm text-muted">{generator.description}</p>
       <GeneratorParameters generator={generator} values={values} constraints={constraints?.[generator.endpoint]}
         onChange={(key, value) => setValues((previous) => ({ ...previous, [key]: value }))} />
+      {iaf !== null && iafField !== null && (
+        <button type="button" className="mt-3 inline-flex min-h-11 items-center text-sm text-accent underline"
+          onClick={() => setValues((previous) => ({ ...previous, [iafField]: iafStudioValue(iaf.hz) }))}>
+          Use my alpha frequency ({iaf.hz.toFixed(2)} Hz, {calibrationMessages("en").provenance[iaf.provenance]})
+        </button>
+      )}
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <label className="flex min-w-0 flex-col gap-1 text-sm"><span className="text-muted">Duration (s)</span>
           <input type="number" required value={duration} step="any" min={constraints?.[generator.endpoint].duration_s.minimum}

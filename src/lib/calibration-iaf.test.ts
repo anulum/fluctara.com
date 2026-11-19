@@ -7,7 +7,15 @@
 // Fluctara — Tests for tuning a plan's alpha scenes to the passport's alpha frequency
 import { describe, expect, it } from "vitest";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
-import { ALPHA_HIGH_HZ, ALPHA_LOW_HZ, alphaSceneCount, iafAnchor, withIafAlpha } from "./calibration-iaf";
+import {
+  ALPHA_HIGH_HZ,
+  ALPHA_LOW_HZ,
+  alphaSceneCount,
+  iafAnchor,
+  iafRateField,
+  iafStudioValue,
+  withIafAlpha,
+} from "./calibration-iaf";
 import { parsePassport } from "./calibration-passport-contracts";
 import { alphaFocusPlan, scene, type SessionPlan } from "./session-plans";
 
@@ -59,5 +67,15 @@ describe("withIafAlpha", () => {
     )).toEqual([ALPHA_LOW_HZ - 0.5, 9.88, 9.88, 20, "solfeggio", "noise"]);
     expect(tuned.scenes[1].body).toMatchObject({ carrierHz: 200, amplitude: 0.5 });
     expect(mixed.scenes[1].body).toMatchObject({ beatHz: ALPHA_HIGH_HZ });
+  });
+});
+
+describe("studio fields", () => {
+  it("names the beat or pulse field and rounds to its step", () => {
+    expect(iafRateField("binaural")).toBe("beat_hz");
+    expect(iafRateField("isochronic")).toBe("pulse_hz");
+    expect(iafRateField("noise")).toBeNull();
+    expect(iafStudioValue(10.24)).toBe(10.2);
+    expect(iafStudioValue(9.96)).toBe(10);
   });
 });

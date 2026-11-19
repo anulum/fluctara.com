@@ -56,3 +56,15 @@ export function withIafAlpha(plan: SessionPlan, iafHz: number): SessionPlan {
     }),
   };
 }
+
+/** The studio parameter an alpha frequency can fill: a binaural beat or an isochronic pulse. */
+export function iafRateField(generatorId: string): "beat_hz" | "pulse_hz" | null {
+  if (generatorId === "binaural") return "beat_hz";
+  if (generatorId === "isochronic") return "pulse_hz";
+  return null;
+}
+
+/** ``hz`` on the studio fields' 0.1 Hz step. */
+export function iafStudioValue(hz: number): number {
+  return Math.round(hz * 10) / 10;
+}

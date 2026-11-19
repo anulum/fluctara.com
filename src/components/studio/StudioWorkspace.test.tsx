@@ -158,6 +158,23 @@ describe("Studio request lifecycle", () => {
     await generate();
   });
 
+  it("offers the passport's alpha frequency as the beat or pulse only on a press", async () => {
+    render(<StudioWorkspace iaf={{ hz: 10.24, provenance: "measured_eeg" }} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+    const offer = "Use my alpha frequency (10.24 Hz, measured from EEG by the server)";
+    expect(screen.getByLabelText("Beat (Hz)")).toHaveValue(10);
+    fireEvent.click(screen.getByRole("button", { name: offer }));
+    expect(screen.getByLabelText("Beat (Hz)")).toHaveValue(10.2);
+    fireEvent.click(screen.getByRole("button", { name: "Isochronic" }));
+    fireEvent.click(screen.getByRole("button", { name: offer }));
+    expect(screen.getByLabelText("Pulse (Hz)")).toHaveValue(10.2);
+    fireEvent.click(screen.getByRole("button", { name: "Noise" }));
+    expect(screen.queryByRole("button", { name: offer })).not.toBeInTheDocument();
+    cleanup();
+    await openStudio();
+    expect(screen.queryByRole("button", { name: /alpha frequency/ })).not.toBeInTheDocument();
+  });
+
   it("retains original settings after generator change and never autoplays", async () => {
     await openStudio(); await generate();
     expect(document.querySelector("audio")).not.toHaveAttribute("autoplay");

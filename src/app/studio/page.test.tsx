@@ -8,14 +8,25 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { studioAudio, studioTransport } from "@/components/studio/test-fixtures";
+import { fullPassport } from "@/components/calibration/calibration-fixtures";
+import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const auth = vi.hoisted(() => ({ user: { id: "one" } as { id: string } | null, hydrated: true }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => auth }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
-vi.mock("@/components/calibration/CalibrationStatus", () => ({ CalibrationStatus: () => <p>Calibration passport status</p> }));
+const passportMock = vi.hoisted(() => ({ value: null as CalibrationPassport | null }));
+vi.mock("@/components/calibration/CalibrationStatus", async () => {
+  const { useEffect } = await import("react");
+  return {
+    CalibrationStatus: ({ onPassport }: { onPassport?: (passport: CalibrationPassport | null) => void }) => {
+      useEffect(() => { onPassport?.(passportMock.value); }, [onPassport]);
+      return <p>Calibration passport status</p>;
+    },
+  };
+});
 import StudioPage from "./page";
-beforeEach(() => { auth.user = { id: "one" }; auth.hydrated = true; router.replace.mockReset(); studioTransport(); });
+beforeEach(() => { auth.user = { id: "one" }; auth.hydrated = true; router.replace.mockReset(); studioTransport(); passportMock.value = null; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 /** An unresolved auth state must not redirect; a verified guest must. */
@@ -46,9 +57,22 @@ it("clears draft and late results on account change", async () => {
 });
 
 /** The signed-in account's calibration passport status sits above the workspace. */
-it("shows the calibration passport status", () => {
+it("shows the calibration passport status", async () => {
+  passportMock.value = null;
   render(<StudioPage />);
   expect(screen.getByText("Calibration passport status")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+  expect(screen.queryByRole("button", { name: /alpha frequency/ })).not.toBeInTheDocument();
+});
+
+/** A measured alpha frequency in the passport reaches the quick-render workspace as an offer. */
+it("hands the passport's alpha frequency to the workspace", async () => {
+  passportMock.value = parsePassport(fullPassport());
+  render(<StudioPage />);
+  expect(await screen.findByRole("button", {
+    name: "Use my alpha frequency (10.20 Hz, measured from EEG by the server)",
+  })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
 });
 
 /** Saved projects replace the quick-render workspace with the signed-in account's library. */

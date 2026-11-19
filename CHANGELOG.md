@@ -33,6 +33,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- The studio's quick render offers the passport's alpha frequency (measured from EEG or entered by the listener) as
+  the binaural beat or isochronic pulse, on the 0.1 Hz step of those fields; it is filled in only when the button is
+  pressed.
 - `/plans` offers, when the calibration passport holds an alpha frequency measured from EEG or entered by the listener,
   to tune the selected plan's alpha scenes (binaural beats and isochronic pulses from 8 to 13 Hz) to that frequency.
   The option is off until ticked, names the value and how it was obtained, and leaves every other scene, carrier,

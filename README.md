@@ -274,7 +274,9 @@ hearing thresholds, headphone check, resonance rate, display link) with a link t
 passport holds an alpha frequency measured from EEG or entered by the listener,
 `/plans` offers to tune the selected plan's alpha scenes (binaural beats and
 isochronic pulses from 8 to 13 Hz) to it; the option is off until ticked and
-nothing else in the plan changes.
+nothing else in the plan changes. The studio's quick render offers the same value
+as the binaural beat or isochronic pulse, filled in only when you press the
+button.
 
 ```bash
 pnpm test:cov:calibration
