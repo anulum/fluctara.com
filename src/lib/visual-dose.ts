@@ -19,6 +19,9 @@ export const VISUAL_MODALITIES = new Set(["visual_display", "optical_emitter"]);
 /** ITU-R BT.1702-3 Guideline 1 upper flash-rate boundary (hertz) for unqualified modulation. */
 export const MAXIMUM_GENERAL_FLASH_HZ = 3;
 
+/** Lower bound (hertz) for qualified harmonic gamma flicker; flashes in (3, 30) Hz are refused directly. */
+export const MINIMUM_QUALIFIED_GAMMA_HZ = 30;
+
 /** Relative tolerance when matching integer refresh multiples and quantized frame durations. */
 const HARMONIC_TOLERANCE = 0.02;
 
@@ -117,6 +120,16 @@ export function assessRefreshHarmonicity(
       offFrames: null,
       dutyCycle: null,
       reason: "Modulation at or below 3 Hz does not require integer refresh locking.",
+    };
+  }
+  if (flashHz < MINIMUM_QUALIFIED_GAMMA_HZ) {
+    return {
+      harmonic: false,
+      framesPerCycle: null,
+      onFrames: null,
+      offFrames: null,
+      dutyCycle: null,
+      reason: `Direct repetitive flicker at ${flashHz.toFixed(1)} Hz falls inside the (3, 30) Hz photoparoxysmal provocation band and is refused even on a harmonic display.`,
     };
   }
   if (
@@ -392,7 +405,9 @@ export function assessVisualDose({
     );
     if (!harmonicity.harmonic) {
       return blocked(
-        "Display refresh is not harmonic",
+        flashHz < MINIMUM_QUALIFIED_GAMMA_HZ
+          ? "Flash frequency in photoparoxysmal band"
+          : "Display refresh is not harmonic",
         harmonicity.reason,
         channels,
         profile,

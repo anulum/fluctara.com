@@ -537,6 +537,10 @@ describe("harmonic refresh anti-aliasing and reduced-motion detection", () => {
     expect(assessRefreshHarmonicity(40, 120, true).harmonic).toBe(false);
     expect(assessRefreshHarmonicity(40, 144).harmonic).toBe(false);
     expect(assessRefreshHarmonicity(40, 60).harmonic).toBe(false);
+    expect(assessRefreshHarmonicity(20, 120)).toMatchObject({
+      harmonic: false,
+      framesPerCycle: null,
+    });
   });
 
   it("enforces harmonic refresh and integer-frame duty on multi-cycle 40 Hz visual IR", () => {
@@ -625,6 +629,14 @@ describe("harmonic refresh anti-aliasing and reduced-motion detection", () => {
     expect(assess({ result: slowBreathing, profiles: [fixed144] })).toMatchObject({
       kind: "ready",
       flashFrequencyHz: null,
+    });
+
+    // 20 Hz multi-cycle flicker (25 ms ON / 25 ms OFF) on a harmonic 120 Hz display is blocked directly.
+    const provocative20Hz = withChannels([periodic40HzChannel(25_000_000, 25_000_000)]);
+    expect(assess({ result: provocative20Hz, profiles: [fixed120] })).toMatchObject({
+      kind: "blocked",
+      title: "Flash frequency in photoparoxysmal band",
+      flashFrequencyHz: 20,
     });
   });
 
