@@ -39,15 +39,17 @@ Select an audio file and press **Play** in the shared audio player. The file rem
 
 If the browser cannot play the file, the player shows the app's translated playback-refusal message. Select a supported file and press Play again. Selecting a replacement does not start it automatically.
 
-Enable **live image updates and sending numeric audio frames** deliberately. Bounded frames from the actual analyser then go to the authenticated spectrum API. The existing backend computes the spectrum; the browser does not implement another FFT. Frames are sampled sequentially, with at least one second between completed observations.
+Enable **local 60/120 FPS isoluminant field (no audio frames sent)** to render a real-time WebGPU/WebGL2 (with 2D canvas fallback) constant-luminance quadrature Chladni, Faraday, Lissajous, trace or dihedral sacred-geometry field directly from the browser's native `AnalyserNode` and `AudioContext.getOutputTimestamp()` + `outputLatency` clock, with configurable audiovisual phase offset (`-180°` to `+180°`). All six palettes are projected onto the ITU-R BT.1702-3 constant relative-luminance plane (`Y = 0.18`) with linear red ratio capped below `0.80` (`<= 0.72`), sending zero audio frames over the network.
+
+Enable **live image updates and sending numeric audio frames** deliberately when you also want exportable still snapshots updated from playback. Bounded frames from the actual analyser then go to the authenticated spectrum API. The existing backend computes the still-study spectrum; the browser does not implement another FFT. Frames are sampled sequentially, with at least one second between completed observations.
 
 - Spectrum renders the supplied observed PCM frame.
 - Faraday uses the detected peak as an artistic driver.
 - Chladni updates its frequency annotation while keeping your modal indices.
-- Lissajous, the declared-tone oscilloscope and static SCPN keep their independent controls. Select Spectrum to inspect the playing signal.
+- Lissajous, the declared-tone oscilloscope and static SCPN keep their independent still controls while remaining available in the local 60/120 FPS isoluminant field. Select Spectrum to inspect the playing signal as an exportable still.
 
-Silence has no detected peak and leaves the last still image unchanged. Pause, Stop, completion, source replacement, account changes and unmount stop following. Hiding the page or enabling OS/app reduced motion also pauses playback and revokes consent. Returning to the page does not restart playback or following. Static rendering remains available.
+Silence has no detected peak and leaves the last still image unchanged. Pause, Stop, completion, source replacement, account changes and unmount stop following and local motion. Hiding the page or enabling OS/app reduced motion also pauses playback and revokes consent. Returning to the page does not restart playback or following. Static rendering remains available.
 
-If a following request fails, the last still remains available and following consent is revoked. Enable following again deliberately after the connection recovers. The previous error clears when the next observation succeeds.
+If the initial snapshot request fails, the last still remains available and snapshot consent is revoked. Once live following is established, transient mid-stream network hiccups retry automatically without revoking consent or interrupting the local 60/120 FPS field; a sustained outage revokes snapshot consent cleanly, and the error clears when a subsequent explicit retry succeeds.
 
 These mathematical/artistic images do not qualify visual stimulation, calibrated plate/fluid physics or a health intervention. The separate visual gallery and delivery qualification retain their own limits.

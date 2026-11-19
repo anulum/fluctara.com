@@ -7,6 +7,7 @@
 // Fluctara — Presentation of one compiled route and its custody records.
 "use client";
 
+import { useCallback, useRef } from "react";
 import Link from "next/link";
 import type {
   CapabilityDescriptor,
@@ -17,7 +18,7 @@ import type {
   ReadinessInputs,
   VisualCalibrationProfile,
 } from "@/lib/api";
-import type { VisualDoseEvidence } from "@/lib/visual-dose";
+import type { AudioClockReader, VisualDoseEvidence } from "@/lib/visual-dose";
 import type { ListeningClient } from "@/lib/listening-client";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { VisualDoseRuntime } from "@/components/VisualDoseRuntime";
@@ -98,6 +99,15 @@ export function CompiledRoutePanel({
   onVisualDelivered,
   onVisualStopped,
 }: CompiledRoutePanelProps) {
+  const audioClockRef = useRef<AudioClockReader | null>(null);
+  const handleAudioClock = useCallback((reader: AudioClockReader | null) => {
+    audioClockRef.current = reader;
+  }, []);
+  const readAudioClock = useCallback<AudioClockReader>(
+    () => audioClockRef.current?.() ?? null,
+    [],
+  );
+
   return (
     <div className="mt-5 rounded-xl border border-accent/40 bg-surface p-5">
       <h2 className="font-medium">Compiled route</h2>
@@ -163,6 +173,7 @@ export function CompiledRoutePanel({
             key={`${accountId}:${compiledSrc}`}
             src={compiledSrc}
             prepareSource={(intent) => listening.stream(intent, compiledSrc)}
+            onAudioClock={handleAudioClock}
             onPlay={onPlay}
             onStop={onStop}
             onEnded={onEnded}
@@ -180,6 +191,7 @@ export function CompiledRoutePanel({
           capability={capability}
           qualification={qualification}
           profiles={visualCalibrations}
+          audioClock={readAudioClock}
           onDelivered={onVisualDelivered}
           onStopped={onVisualStopped}
         />

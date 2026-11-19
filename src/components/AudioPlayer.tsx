@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
 import { SignalVisuals } from "./visuals/SignalVisuals";
 import type { AudioObservationReader } from "@/lib/audio-observation";
+import { readAudioContextClock, type AudioClockReader } from "@/lib/visual-dose";
 import { WaveformScope } from "./WaveformScope";
 
 function fmtClock(seconds: number): string {
@@ -42,6 +43,8 @@ interface AudioPlayerProps {
   showWaveform?: boolean;
   /** Offer optional actual-signal visuals; opening them never starts playback. */
   showSignalVisuals?: boolean;
+  /** Receive a read-only Web Audio output-clock reader for audiovisual phase locking. */
+  onAudioClock?: (reader: AudioClockReader | null) => void;
   renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
   labels?: AudioPlayerLabels;
 }
@@ -82,6 +85,7 @@ function AudioPlayerForSource({
   playbackAllowed = true,
   showWaveform = true,
   showSignalVisuals = false,
+  onAudioClock,
   renderAnalysis,
   labels = DEFAULT_LABELS,
 }: AudioPlayerProps & { src: string }) {
@@ -111,6 +115,19 @@ function AudioPlayerForSource({
     return { node: graph.analyser, epoch: observationEpoch.current,
       frame: Math.round(audio.currentTime * graph.analyser.context.sampleRate), playing: !audio.paused && !audio.ended };
   }, []);
+
+  const audioClock = useCallback<AudioClockReader>(() => {
+    const graph = graphRef.current, audio = audioRef.current;
+    if (!graph || !audio || !observationActive.current) return null;
+    return readAudioContextClock(graph.analyser.context, !audio.paused && !audio.ended);
+  }, []);
+
+  useEffect(() => {
+    onAudioClock?.(audioClock);
+    return () => {
+      onAudioClock?.(null);
+    };
+  }, [audioClock, onAudioClock]);
 
   const ensureGraph = (): AudioGraph | null => {
     const audio = audioRef.current;

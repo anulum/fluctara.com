@@ -263,3 +263,38 @@ it("autoplays once through Strict Mode effect replay", async () => {
   expect(prepare).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("Play")).not.toBeDisabled();
 });
+
+it("publishes an AudioClockReader on mount, reads live context timing when playing, and clears on unmount", async () => {
+  graphMock.analyser = {
+    context: {
+      currentTime: 4.25,
+      outputLatency: 0.015,
+      getOutputTimestamp: () => ({ contextTime: 4.24, performanceTime: 900 }),
+    },
+  } as unknown as AnalyserNode;
+  let clockReader: (() => unknown) | null = null;
+  const view = render(
+    <AudioPlayer
+      src="/clock-test.wav"
+      onAudioClock={(reader) => {
+        clockReader = reader;
+      }}
+    />,
+  );
+  expect(clockReader).not.toBeNull();
+  expect(clockReader!()).toBeNull();
+
+  fireEvent.click(screen.getByLabelText("Play"));
+  await waitFor(() => expect(graphMock.resume).toHaveBeenCalledOnce());
+  Object.defineProperty(audioEl(), "paused", { configurable: true, get: () => false });
+  fireEvent.play(audioEl());
+  expect(clockReader!()).toMatchObject({
+    playing: true,
+    contextTimeS: 4.25,
+    outputContextTimeS: 4.24,
+    outputLatencyS: 0.015,
+  });
+
+  view.unmount();
+  expect(clockReader).toBeNull();
+});

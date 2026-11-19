@@ -134,6 +134,14 @@ export interface Messages {
   audioPrivacy: string;
   /** Explicit motion and PCM-transmission consent label. */
   consent: string;
+  /** Local-only 60/120 FPS WebGPU/WebGL2 isoluminant quadrature field consent label. */
+  liveFieldConsent: string;
+  /** Audiovisual cortical phase-offset slider label in degrees. */
+  phaseOffset: string;
+  /** Active local 60/120 FPS isoluminant field readout prefix. */
+  liveFieldActive: string;
+  /** Mid-stream transient network retry status retaining active follow consent. */
+  retrying: string;
   /** Visibility/reduced-motion stop and deliberate reactivation explanation. */
   blocked: string;
   /** Unavailable real-analyser status. */
@@ -203,7 +211,12 @@ const EN: Messages = {
   presets: { delta_deep: "Delta example", theta_meditate: "Theta example", alpha_relax: "Alpha example", beta_focus: "Beta example", gamma_insight: "Gamma example", solfeggio_528: "Solfeggio 528", solfeggio_396: "Solfeggio 396", root_chakra: "Root chakra tradition", heart_chakra: "Heart chakra tradition", third_eye: "Third-eye tradition", schumann: "Schumann nominal reference" },
   tradition: "Cultural tradition", example: "Frequency example", nominal: "Nominal reference, not a live reading",
   audio: "Follow playing audio", audioFile: "Choose local audio", audioPrivacy: "Your audio file stays in this browser. After you enable follow, bounded numeric PCM frames are sent to the authenticated spectrum/image API. Saving a followed spectrum explicitly retains its numeric snapshot. Playback and consent are never saved.",
-  consent: "Enable live image updates and sending numeric audio frames", blocked: "Follow is stopped when this page is hidden or reduced motion is enabled. Return and enable it again deliberately. Static rendering remains available.", noAnalyser: "This browser cannot provide the shared player's audio analyser.",
+  consent: "Enable live image updates and sending numeric audio frames",
+  liveFieldConsent: "Enable local 60/120 FPS isoluminant field (no audio frames sent)",
+  phaseOffset: "Audiovisual phase offset (degrees)",
+  liveFieldActive: "Isoluminant quadrature field active",
+  retrying: "Temporary connection hiccup; retrying snapshot sync while retaining consent",
+  blocked: "Follow is stopped when this page is hidden or reduced motion is enabled. Return and enable it again deliberately. Static rendering remains available.", noAnalyser: "This browser cannot provide the shared player's audio analyser.",
   follow: "Follow", following: "Following actual playback", stopped: "Follow stopped", silence: "No detected peak; retaining the last still image", peak: "Audio estimate (Hz)",
   mappings: "Follow uses actual PCM for Spectrum, or its detected peak as the Faraday artistic driver / Chladni annotation. Lissajous, declared-tone oscilloscope and static SCPN retain their own controls; choose Spectrum to inspect the playing signal.",
   play: "Play", pause: "Pause", stop: "Stop", seek: "Seek", volume: "Volume", balance: "Balance", ready: "Playback ready", started: "Playback started", paused: "Playback paused", complete: "Playback complete", playFailure: "Playback could not start. Try Play again.",
@@ -237,7 +250,12 @@ const SK: Messages = {
   presets: { delta_deep: "Príklad delta", theta_meditate: "Príklad theta", alpha_relax: "Príklad alfa", beta_focus: "Príklad beta", gamma_insight: "Príklad gama", solfeggio_528: "Solfeggio 528", solfeggio_396: "Solfeggio 396", root_chakra: "Tradícia koreňovej čakry", heart_chakra: "Tradícia srdcovej čakry", third_eye: "Tradícia tretieho oka", schumann: "Schumannova nominálna referencia" },
   tradition: "Kultúrna tradícia", example: "Frekvenčný príklad", nominal: "Nominálna referencia, nie živé meranie",
   audio: "Sledovať prehrávaný zvuk", audioFile: "Vybrať lokálny zvuk", audioPrivacy: "Audio súbor zostáva v tomto prehliadači. Po zapnutí sledovania sa ohraničené číselné PCM rámce odosielajú do autentifikovaného API spektra/obrazu. Uloženie sledovaného spektra výslovne uchová jeho číselný snímok. Prehrávanie ani súhlas sa neukladajú.",
-  consent: "Zapnúť živé zmeny obrazu a odosielanie číselných audio rámcov", blocked: "Sledovanie sa zastaví pri skrytí stránky alebo zapnutí obmedzeného pohybu. Po návrate ho opäť vedome zapnite. Statické vykreslenie zostáva dostupné.", noAnalyser: "Tento prehliadač neposkytuje audio analyzátor spoločného prehrávača.",
+  consent: "Zapnúť živé zmeny obrazu a odosielanie číselných audio rámcov",
+  liveFieldConsent: "Zapnúť lokálne 60/120 FPS izoluminantné pole (bez odosielania audio rámcov)",
+  phaseOffset: "Audiovizuálny fázový posun (stupne)",
+  liveFieldActive: "Izoluminantné kvadratúrne pole aktívne",
+  retrying: "Dočasný výpadok spojenia; opakuje sa synchronizácia snímky so zachovaním súhlasu",
+  blocked: "Sledovanie sa zastaví pri skrytí stránky alebo zapnutí obmedzeného pohybu. Po návrate ho opäť vedome zapnite. Statické vykreslenie zostáva dostupné.", noAnalyser: "Tento prehliadač neposkytuje audio analyzátor spoločného prehrávača.",
   follow: "Sledovanie", following: "Sleduje sa skutočné prehrávanie", stopped: "Sledovanie zastavené", silence: "Žiadny detegovaný vrchol; zachováva sa posledný statický obraz", peak: "Odhad zo zvuku (Hz)",
   mappings: "Spektrum používa skutočné PCM. Detegovaný vrchol mení umelecký parameter Faradayovho poľa alebo poznámku Chladniho štúdie. Lissajous, osciloskop deklarovaných tónov a statické SCPN zachovávajú vlastné ovládanie; na preskúmanie prehrávaného signálu vyberte Spektrum.",
   play: "Prehrať", pause: "Pozastaviť", stop: "Zastaviť", seek: "Pozícia", volume: "Hlasitosť", balance: "Vyváženie", ready: "Prehrávanie pripravené", started: "Prehrávanie spustené", paused: "Prehrávanie pozastavené", complete: "Prehrávanie dokončené", playFailure: "Zvuk sa nepodarilo spustiť. Skúste znovu Prehrať.",

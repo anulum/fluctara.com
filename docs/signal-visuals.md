@@ -111,24 +111,24 @@ five warm-ups, twenty measurements with actual audio-clock advancement between
 them, and native animation receipts. Reports record source hashes, browser and
 host identity, process CPU, drawing times and missed observation intervals.
 
-On 2026-10-08, Google Chrome 154.0.8037.57 on the shared Samsung host (Intel
-i5-11600K) completed both sample rates. The following values are the largest row
-median and largest row 95th percentile across each quality's 108 combinations;
-they are not percentiles pooled across the entire matrix.
+On 2026-11-19, Google Chrome 157.0.8103.50 on the shared Samsung host (Intel
+i5-11600K) completed all 324 combinations across both sample rates. The
+following values are the largest row median and largest row 95th percentile
+across each quality's 108 combinations; they are not percentiles pooled across
+the entire matrix.
 
 | Quality | Largest row median | Largest row p95 | Largest missed-interval count |
 | --- | ---: | ---: | ---: |
-| Low | 7.5 ms | 20.7 ms | 0 |
-| Medium | 18.9 ms | 27.2 ms | 1 |
-| High | 45.8 ms | 59.7 ms | 4 |
+| Low | 5.3 ms | 8.7 ms | 0 |
+| Medium | 14.6 ms | 16.9 ms | 1 |
+| High | 24.7 ms | 32.6 ms | 1 |
 
-The same browser also completed all 324 combinations with source from commit
-`0ec788dc727461c0a2178fa97f8486919def0ca6`. Median paired-row median differences
-rounded to 0.0 ms in each quality. Baseline largest row medians were
-7.1, 18.1 and 47.2 ms for low, medium and high. Baseline and final candidate
-were measured in separate windows on the same day; these shared-host measurements
-cannot attribute timing variation to a source change. To replay a baseline at a selected
-rate, append `44100 --baseline-ref <exact-40-character-commit>` or its `48000`
+Earlier measurements on 2026-10-08 with Google Chrome 154.0.8037.57 on the same
+host (and baseline commit `0ec788dc727461c0a2178fa97f8486919def0ca6`) recorded
+largest row medians of 7.5, 18.9 and 45.8 ms (baseline 7.1, 18.1 and 47.2 ms).
+Shared-host measurements across separate windows cannot attribute timing
+variation to a source change alone. To replay a baseline at a selected rate,
+append `44100 --baseline-ref <exact-40-character-commit>` or its `48000`
 equivalent to the benchmark command. Both source versions must pass the same
 native acceptance checks and retain their raw samples and source hashes.
 

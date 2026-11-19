@@ -182,3 +182,42 @@ it("revokes follow after an actual transport failure and clears the error on suc
   await expect.element(page.getByRole("button", { name: m.play, exact: true })).toBeEnabled();
   expect(audio().paused).toBe(true);
 });
+
+it("absorbs transient mid-stream network hiccups without revoking user consent, and revokes on sustained outage", async () => {
+  render(<AudioFollow base={base} m={m} receive={receive} disabled={false} />);
+  await page.getByLabelText(m.audioFile).upload(localTone(440));
+  await page.getByRole("button", { name: m.play, exact: true }).click();
+  await expect.poll(() => audio().currentTime).toBeGreaterThan(0);
+
+  const localFieldBox = page.getByRole("checkbox", { name: m.liveFieldConsent });
+  await localFieldBox.click();
+  await expect.element(localFieldBox).toBeChecked();
+  await expect.element(page.getByTestId("cymatics-quadrature-canvas")).toHaveAttribute(
+    "data-backend",
+    "webgl2",
+  );
+
+  // Establish confirmed follow first:
+  await consent().click();
+  await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThanOrEqual(1);
+  const countBeforeHiccup = received.length;
+
+  // Inject a transient mid-stream spectrum failure: consent MUST remain checked and retry automatically!
+  await commands.failCymaticsSpectrum(true);
+  await expect
+    .element(page.getByText(m.retrying, { exact: true }), { timeout: 4000 })
+    .toBeVisible();
+  await expect.element(consent()).toBeChecked();
+  await expect.element(localFieldBox).toBeChecked();
+
+  // Heal the connection before exhausting retries: snapshot sync recovers cleanly!
+  await commands.failCymaticsSpectrum(false);
+  await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThan(countBeforeHiccup);
+  await expect.element(page.getByText(m.retrying, { exact: true })).not.toBeInTheDocument();
+  await expect.element(consent()).toBeChecked();
+
+  // Sustained outage (3 consecutive failures) eventually revokes snapshot consent cleanly:
+  await commands.failCymaticsSpectrum(true);
+  await expect.element(page.getByRole("alert"), { timeout: 5000 }).toHaveTextContent(m.failed);
+  await expect.element(consent()).not.toBeChecked();
+});

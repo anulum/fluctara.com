@@ -448,4 +448,62 @@ describe("VisualDoseRuntime", () => {
 
     unmount();
   });
+
+  it("locks 40 Hz presentation to AudioClockReader and applies live cortical phase offset", () => {
+    let clockSnap: ReturnType<NonNullable<Parameters<typeof VisualDoseRuntime>[0]["audioClock"]>> = {
+      playing: true,
+      contextTimeS: 10.0,
+      outputContextTimeS: 10.0,
+      outputPerformanceTimeMs: 1000,
+      outputLatencyS: 0.01,
+    };
+    const onDelivered = vi.fn();
+    render(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(6)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        audioClock={() => clockSnap}
+        onDelivered={onDelivered}
+        onStopped={vi.fn()}
+      />,
+    );
+
+    const slider = screen.getByRole("slider", { name: "Audiovisual phase offset (degrees)" });
+    fireEvent.change(slider, { target: { value: "-120" } });
+    const field = screen.getByTestId("visual-field");
+    expect(field).toHaveAttribute("data-phase-offset-deg", "-120");
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+
+    // Frame 0 with -120° phase shift lands on the OFF portion of the 3-frame 40 Hz cycle:
+    flushFrame(1000);
+    expect(field).toHaveAttribute("data-audio-locked", "true");
+    expect(field).toHaveAttribute("data-drive", "0.000000");
+
+    // Frame 1 (+8.5 ms) lands cleanly inside the shifted ON frame:
+    flushFrame(1008.5);
+    expect(field).toHaveAttribute("data-drive", "0.500000");
+
+    // Non-finite contextTimeS falls back cleanly:
+    clockSnap = {
+      playing: true,
+      contextTimeS: Number.NaN,
+      outputContextTimeS: null,
+      outputPerformanceTimeMs: null,
+      outputLatencyS: 0,
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Stop visual output" }));
+    expect(field).toHaveAttribute("data-audio-locked", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    flushFrame(2000);
+    expect(field).toHaveAttribute("data-audio-locked", "false");
+
+    // Stopping audio mid-session clears audio lock without interrupting visual frames:
+    clockSnap = null;
+    flushFrame(2000 + 1000 / 120);
+    expect(field).toHaveAttribute("data-audio-locked", "false");
+  });
 });

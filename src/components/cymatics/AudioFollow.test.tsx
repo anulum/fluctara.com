@@ -110,3 +110,22 @@ it("releases the selected local object URL and subscriptions on unmount", async 
   expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith(`blob:local-follow-${serial}`);
   act(() => { motion.dispatchEvent(new Event("change")); });
 });
+
+it("allows local 60/120 FPS isoluminant field consent on all studies including SCPN without network calls", async () => {
+  const scpnControls = { ...defaultControls(), study: defaultStudy("scpn") };
+  render(<AudioFollow base={scpnControls} m={m} receive={vi.fn()} disabled={false} />);
+  choose("scpn-local.wav");
+  const localBox = screen.getByRole("checkbox", { name: m.liveFieldConsent });
+  await waitFor(() => expect(localBox).toBeEnabled());
+  expect(checkbox()).toBeDisabled();
+
+  fireEvent.click(localBox);
+  expect(localBox).toBeChecked();
+  fireEvent.click(localBox);
+  expect(localBox).not.toBeChecked();
+
+  const phaseSlider = screen.getByRole("slider", { name: m.phaseOffset });
+  fireEvent.change(phaseSlider, { target: { value: "60" } });
+  expect(screen.getByText("60°")).toBeVisible();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});

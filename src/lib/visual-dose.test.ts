@@ -15,9 +15,12 @@ import type {
 import {
   assessRefreshHarmonicity,
   assessVisualDose,
+  clampCorticalPhaseOffsetDeg,
   detectRepetitiveFlashHz,
   driveForLuminance,
   isDocumentReducedMotion,
+  readAudioContextClock,
+  resolveAudioLockedVisualTimeNs,
   safeSubharmonicHz,
   screenFlashTimeline,
   visualCommandAt,
@@ -790,5 +793,119 @@ describe("harmonic refresh anti-aliasing and reduced-motion detection", () => {
     document.documentElement.dataset.reduceMotion = "true";
     expect(isDocumentReducedMotion()).toBe(true);
     delete document.documentElement.dataset.reduceMotion;
+  });
+});
+
+describe("audio-clock-locked photonic timing and cortical phase offset", () => {
+  it("clamps cortical phase offset degrees and reads Web Audio clock timestamps and latency", () => {
+    expect(clampCorticalPhaseOffsetDeg(Number.NaN)).toBe(0);
+    expect(clampCorticalPhaseOffsetDeg(-240)).toBe(-180);
+    expect(clampCorticalPhaseOffsetDeg(240)).toBe(180);
+    expect(clampCorticalPhaseOffsetDeg(45)).toBe(45);
+
+    const fullCtx = {
+      currentTime: 2.5,
+      outputLatency: 0.012,
+      getOutputTimestamp: () => ({ contextTime: 2.48, performanceTime: 1000 }),
+    } as unknown as BaseAudioContext;
+    expect(readAudioContextClock(fullCtx, true)).toEqual({
+      playing: true,
+      contextTimeS: 2.5,
+      outputContextTimeS: 2.48,
+      outputPerformanceTimeMs: 1000,
+      outputLatencyS: 0.012,
+    });
+
+    const baseLatencyCtx = {
+      currentTime: 1.0,
+      baseLatency: 0.008,
+      getOutputTimestamp: () => ({ contextTime: 0, performanceTime: 0 }),
+    } as unknown as BaseAudioContext;
+    expect(readAudioContextClock(baseLatencyCtx, false)).toEqual({
+      playing: false,
+      contextTimeS: 1.0,
+      outputContextTimeS: null,
+      outputPerformanceTimeMs: null,
+      outputLatencyS: 0.008,
+    });
+
+    const minimalCtx = {
+      currentTime: Number.NaN,
+    } as unknown as BaseAudioContext;
+    expect(readAudioContextClock(minimalCtx, true)).toEqual({
+      playing: true,
+      contextTimeS: 0,
+      outputContextTimeS: null,
+      outputPerformanceTimeMs: null,
+      outputLatencyS: 0,
+    });
+  });
+
+  it("locks visual lookup time to getOutputTimestamp() - outputLatency and shifts cortical phase", () => {
+    // Unlocked fallback without audio clock:
+    const unlocked = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1008.333,
+      visualStartMs: 1000,
+      durationNs: 100_000_000,
+      flashFrequencyHz: 40,
+      phaseOffsetDeg: -120,
+    });
+    expect(unlocked.audioLocked).toBe(false);
+    expect(unlocked.acousticTimeSec).toBeNull();
+    // 8.333 ms - 8.333333 ms wraps inside the first 25 ms cycle cleanly:
+    expect(unlocked.lookupNs).toBeGreaterThanOrEqual(0);
+    expect(unlocked.lookupNs).toBeLessThan(25_000_000);
+
+    // Locked to getOutputTimestamp() + outputLatency:
+    const locked = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1020,
+      visualStartMs: 1000,
+      durationNs: 100_000_000,
+      flashFrequencyHz: 40,
+      phaseOffsetDeg: 90,
+      audioClock: {
+        playing: true,
+        contextTimeS: 5.05,
+        outputContextTimeS: 5.0,
+        outputPerformanceTimeMs: 1000,
+        outputLatencyS: 0.01,
+      },
+      audioAnchorSec: 4.99,
+    });
+    expect(locked.audioLocked).toBe(true);
+    expect(locked.acousticTimeSec).toBeCloseTo(5.01, 6);
+    expect(locked.elapsedNs).toBeCloseTo(20_000_000, 0);
+    // 20 ms + 6.25 ms wraps inside [0, 25 ms) -> 1.25 ms:
+    expect(locked.lookupNs).toBeCloseTo(1_250_000, 0);
+
+    // Context-time fallback when outputContextTimeS is null, plus candidateNs >= durationNs clamp:
+    const truncated = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1010,
+      visualStartMs: 1000,
+      durationNs: 15_000_000,
+      flashFrequencyHz: 40,
+      phaseOffsetDeg: 180,
+      audioClock: {
+        playing: true,
+        contextTimeS: 1.01,
+        outputContextTimeS: null,
+        outputPerformanceTimeMs: null,
+        outputLatencyS: 0,
+      },
+      audioAnchorSec: 1.0,
+    });
+    expect(truncated.audioLocked).toBe(true);
+    // 10 ms + 12.5 ms = 22.5 ms >= 15 ms durationNs -> preserves elapsedNs (10 ms):
+    expect(truncated.lookupNs).toBeCloseTo(10_000_000, 0);
+
+    // Completed duration returns elapsedNs directly without cycle wrapping:
+    const completed = resolveAudioLockedVisualTimeNs({
+      rafTimestampMs: 1200,
+      visualStartMs: 1000,
+      durationNs: 100_000_000,
+      flashFrequencyHz: 40,
+      phaseOffsetDeg: 90,
+    });
+    expect(completed.lookupNs).toBe(completed.elapsedNs);
   });
 });

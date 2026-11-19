@@ -13,26 +13,33 @@ import type { ListeningClient } from "@/lib/listening-client";
 const playerMock = vi.hoisted(() => ({
   src: null as string | null,
   prepareSource: undefined as ((intent: string) => unknown) | undefined,
+  onAudioClock: undefined as ((reader: (() => unknown) | null) => void) | undefined,
   onPlay: undefined as (() => void) | undefined,
   onStop: undefined as (() => void) | undefined,
   onEnded: undefined as (() => void) | undefined,
+}));
+const visualMock = vi.hoisted(() => ({
+  audioClock: undefined as (() => unknown) | undefined,
 }));
 vi.mock("@/components/AudioPlayer", () => ({
   AudioPlayer: ({
     src,
     prepareSource,
+    onAudioClock,
     onPlay,
     onStop,
     onEnded,
   }: {
     src: string;
     prepareSource?: (intent: string) => unknown;
+    onAudioClock?: (reader: (() => unknown) | null) => void;
     onPlay?: () => void;
     onStop?: () => void;
     onEnded?: () => void;
   }) => {
     playerMock.src = src;
     playerMock.prepareSource = prepareSource;
+    playerMock.onAudioClock = onAudioClock;
     playerMock.onPlay = onPlay;
     playerMock.onStop = onStop;
     playerMock.onEnded = onEnded;
@@ -40,7 +47,10 @@ vi.mock("@/components/AudioPlayer", () => ({
   },
 }));
 vi.mock("@/components/VisualDoseRuntime", () => ({
-  VisualDoseRuntime: () => <div data-testid="visual-runtime" />,
+  VisualDoseRuntime: ({ audioClock }: { audioClock?: () => unknown }) => {
+    visualMock.audioClock = audioClock;
+    return <div data-testid="visual-runtime" />;
+  },
 }));
 vi.mock("@/components/DeliveryExplanation", () => ({
   DeliveryExplanation: () => <div data-testid="explanation" />,
@@ -238,5 +248,23 @@ describe("CompiledRoutePanel", () => {
       panel({ compileRequest: { requested_at: "2026-08-11T12:01:00Z" } as never }),
     );
     expect(screen.getByTestId("explanation")).toBeInTheDocument();
+  });
+
+  it("bridges the bound player's audio output clock into the visual runtime", () => {
+    render(
+      panel({
+        compiledSrc: "/api/v1/stream/audio?token=t",
+        compiled: {
+          ...COMPILED,
+          modalities: ["audio_air", "visual_display"],
+        } as unknown as PersonalConstraintResult,
+      }),
+    );
+    expect(visualMock.audioClock?.()).toBeNull();
+    const snap = { playing: true, contextTimeS: 3.5 };
+    act(() => playerMock.onAudioClock?.(() => snap));
+    expect(visualMock.audioClock?.()).toBe(snap);
+    act(() => playerMock.onAudioClock?.(null));
+    expect(visualMock.audioClock?.()).toBeNull();
   });
 });

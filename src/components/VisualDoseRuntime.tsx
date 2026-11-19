@@ -17,10 +17,13 @@ import type {
 import {
   assessRefreshHarmonicity,
   assessVisualDose,
+  clampCorticalPhaseOffsetDeg,
   driveForLuminance,
   isDocumentReducedMotion,
+  resolveAudioLockedVisualTimeNs,
   visualCommandAt,
   visualTimingEvidence,
+  type AudioClockReader,
   type VisualDoseEvidence,
   type VisualIrChannel,
 } from "@/lib/visual-dose";
@@ -30,6 +33,8 @@ interface VisualDoseRuntimeProps {
   capability: CapabilityDescriptor | null;
   qualification: QualificationClaim | null;
   profiles: VisualCalibrationProfile[];
+  /** Optional read-only Web Audio output-clock reader for audiovisual phase locking. */
+  audioClock?: AudioClockReader;
   onDelivered: (channelId: string, evidence: VisualDoseEvidence) => Promise<void> | void;
   onStopped: (channelId: string, evidence: VisualDoseEvidence | null, reason: string) => Promise<void> | void;
 }
@@ -40,10 +45,15 @@ interface ActiveVisualSession {
 }
 
 /** Paint a normalised [0, 1] optical drive directly onto the calibrated field element. */
-export function applyFieldDrive(element: HTMLDivElement | null, drive: number): void {
+export function applyFieldDrive(
+  element: HTMLDivElement | null,
+  drive: number,
+  audioLocked = false,
+): void {
   if (!element) return;
   const level = Math.round(drive * 255);
   element.dataset.drive = drive.toFixed(6);
+  element.dataset.audioLocked = String(audioLocked);
   element.style.backgroundColor = `rgb(${level} ${level} ${level})`;
 }
 
@@ -53,16 +63,20 @@ export function VisualDoseRuntime({
   capability,
   qualification,
   profiles,
+  audioClock,
   onDelivered,
   onStopped,
 }: VisualDoseRuntimeProps) {
   const [screeningConfirmed, setScreeningConfirmed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() => isDocumentReducedMotion());
   const [running, setRunning] = useState(false);
+  const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
   const [runtimeStatus, setRuntimeStatus] = useState("Visual output has not started.");
   const fieldRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef(0);
   const startRef = useRef(0);
+  const audioAnchorRef = useRef<number | null>(null);
+  const phaseOffsetRef = useRef(0);
   const priorFrameRef = useRef<number | null>(null);
   const intervalsRef = useRef<number[]>([]);
   const deliveredRef = useRef(false);
@@ -86,9 +100,10 @@ export function VisualDoseRuntime({
       const session = activeSessionRef.current;
       if (!session) return;
       activeSessionRef.current = null;
+      audioAnchorRef.current = null;
       setRunning(false);
       window.cancelAnimationFrame(frameRef.current);
-      applyFieldDrive(fieldRef.current, 0);
+      applyFieldDrive(fieldRef.current, 0, false);
       setRuntimeStatus(reason);
       const evidence =
         intervalsRef.current.length > 0
@@ -147,6 +162,7 @@ export function VisualDoseRuntime({
     // few milliseconds earlier than performance.now() when scheduled mid-frame.
     // Anchor elapsed time to the first callback to avoid a false negative gap.
     startRef.current = Number.NaN;
+    audioAnchorRef.current = null;
     setRunning(true);
     setRuntimeStatus("Starting calibrated visual output…");
 
@@ -156,18 +172,50 @@ export function VisualDoseRuntime({
       const prior = priorFrameRef.current;
       if (prior !== null) intervalsRef.current.push(timestamp - prior);
       priorFrameRef.current = timestamp;
-      const elapsedNs = (timestamp - startRef.current) * 1_000_000;
-      if (elapsedNs >= result.compilation.ir.timing.duration_ns) {
+
+      const clockSnapshot = audioClock?.() ?? null;
+      if (!clockSnapshot || !clockSnapshot.playing) {
+        audioAnchorRef.current = null;
+      } else if (audioAnchorRef.current === null) {
+        const initial = resolveAudioLockedVisualTimeNs({
+          rafTimestampMs: timestamp,
+          visualStartMs: startRef.current,
+          durationNs: result.compilation.ir.timing.duration_ns,
+          flashFrequencyHz: assessment.flashFrequencyHz,
+          phaseOffsetDeg: phaseOffsetRef.current,
+          audioClock: clockSnapshot,
+          audioAnchorSec: null,
+        });
+        if (initial.acousticTimeSec !== null) {
+          audioAnchorRef.current = initial.acousticTimeSec - initial.elapsedNs / 1_000_000_000;
+        }
+      }
+
+      const timing = resolveAudioLockedVisualTimeNs({
+        rafTimestampMs: timestamp,
+        visualStartMs: startRef.current,
+        durationNs: result.compilation.ir.timing.duration_ns,
+        flashFrequencyHz: assessment.flashFrequencyHz,
+        phaseOffsetDeg: phaseOffsetRef.current,
+        audioClock: clockSnapshot,
+        audioAnchorSec: audioAnchorRef.current,
+      });
+
+      if (timing.elapsedNs >= result.compilation.ir.timing.duration_ns) {
         stop("Visual programme completed and stopped locally.");
         return;
       }
-      const command = visualCommandAt(channel, elapsedNs);
+      const command = visualCommandAt(channel, timing.lookupNs);
       if (!command) {
         stop("Stopped because compiled visual timing has an uncovered interval.");
         return;
       }
       try {
-        applyFieldDrive(fieldRef.current, driveForLuminance(profile.input.transfer, command.target.value));
+        applyFieldDrive(
+          fieldRef.current,
+          driveForLuminance(profile.input.transfer, command.target.value),
+          timing.audioLocked,
+        );
       } catch {
         stop("Stopped because a visual command left the measured optical envelope.");
         return;
@@ -222,9 +270,32 @@ export function VisualDoseRuntime({
         data-testid="visual-field"
         data-running={running}
         data-drive="0.000000"
+        data-audio-locked="false"
+        data-phase-offset-deg={phaseOffsetDeg}
         className="mt-4 h-40 w-full rounded-lg border border-border"
         style={{ backgroundColor: "rgb(0 0 0)" }}
       />
+
+      {!reducedMotion && (
+        <label className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted">
+          <span className="shrink-0">Audiovisual phase offset (degrees)</span>
+          <input
+            type="range"
+            min={-180}
+            max={180}
+            step={5}
+            value={phaseOffsetDeg}
+            aria-label="Audiovisual phase offset (degrees)"
+            onChange={(event) => {
+              const next = clampCorticalPhaseOffsetDeg(Number(event.target.value));
+              phaseOffsetRef.current = next;
+              setPhaseOffsetDeg(next);
+            }}
+            className="min-w-0 flex-1 accent-accent"
+          />
+          <span className="w-12 text-right font-mono">{phaseOffsetDeg}°</span>
+        </label>
+      )}
 
       {!reducedMotion && (
         <label className="mt-4 flex items-start gap-3 text-sm">
