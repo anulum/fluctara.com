@@ -22,7 +22,7 @@ export default defineConfig({
         extends: false,
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+        oxc: config.oxc,
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: {
           name: "arsis-browser", include: ["src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}"],

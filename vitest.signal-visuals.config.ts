@@ -11,11 +11,11 @@ import { signalBrowserProject, signalPlayerProject } from "./tests/signal-visual
 
 /** Qualify native browser audio and canvas with the unchanged complete coverage gate. */
 export default defineConfig({
-  resolve: config.resolve, esbuild: config.esbuild,
+  resolve: config.resolve, oxc: config.oxc,
   test: {
     setupFiles: ["./vitest.setup.ts"],
     projects: [
-      { extends: false, resolve: config.resolve, esbuild: config.esbuild, test: { name: "visual-gallery", environment: "jsdom", setupFiles: ["./vitest.setup.ts"],
+      { extends: false, resolve: config.resolve, oxc: config.oxc, test: { name: "visual-gallery", environment: "jsdom", setupFiles: ["./vitest.setup.ts"],
         sequence: { groupOrder: 2 },
         include: ["src/components/visuals/VisualGallery.test.tsx"] } },
       signalBrowserProject(config),

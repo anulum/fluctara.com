@@ -12,7 +12,7 @@ import { signalRoutingProject } from "./tests/signal-routing-browser-project";
 /** Exercise the real native audio graph with the complete new-owner coverage gate. */
 export default defineConfig({
   resolve: config.resolve,
-  esbuild: config.esbuild,
+  oxc: config.oxc,
   test: {
     fileParallelism: false,
     maxWorkers: 1,

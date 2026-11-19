@@ -15,11 +15,11 @@ routing.test.include.push("tests/studio-timeline.browser.test.ts");
 
 /** Combine real native/UI journeys with existing fault and lifecycle qualification. */
 export default defineConfig({
-  resolve: config.resolve, esbuild: config.esbuild,
+  resolve: config.resolve, oxc: config.oxc,
   test: {
     fileParallelism: false, maxWorkers: 1,
     projects: [routing, signalBrowserProject(config), {
-      extends: false, resolve: config.resolve, esbuild: config.esbuild,
+      extends: false, resolve: config.resolve, oxc: config.oxc,
       test: { name: "routing-owner-faults", environment: "jsdom", globals: true,
         setupFiles: ["./vitest.setup.ts"], testTimeout: 15000,
         include: ["src/lib/session-player*.test.ts", "src/lib/{tonal-stream,noise-stream,studio-automation,studio-timeline,studio-projects}.test.ts", "src/components/studio/*.test.tsx"],

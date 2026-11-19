@@ -21,7 +21,7 @@ export default defineConfig({
       signalRoutingProject(config),
       { test: { name: "studio-jsdom", include: ["src/lib/studio-{timeline,automation,projects}.test.ts", "src/components/studio/*.test.tsx"], exclude: ["**/*.browser.test.{ts,tsx}"] } },
       {
-        extends: false, resolve: config.resolve, esbuild: config.esbuild,
+        extends: false, resolve: config.resolve, oxc: config.oxc,
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         test: {
           name: "studio-pcm", include: ["tests/studio-timeline.browser.test.ts"],

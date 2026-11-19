@@ -11,8 +11,8 @@ import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
 import { routingBrowserCommands } from "./signal-routing-browser-commands";
 
 /** Exercise identical native sources under the aggregate and dedicated coverage gates. */
-export function signalRoutingProject(config: Pick<ViteUserConfig, "resolve" | "esbuild">) {
-  return { extends: false as const, resolve: config.resolve, esbuild: config.esbuild,
+export function signalRoutingProject(config: Pick<ViteUserConfig, "resolve" | "oxc">) {
+  return { extends: false as const, resolve: config.resolve, oxc: config.oxc,
     optimizeDeps: { include: ["react-dom"] },
     define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
     server: { proxy: { "/api/": "http://127.0.0.1:8837" } },

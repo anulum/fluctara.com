@@ -12,7 +12,7 @@ import { cymaticsBrowserCommands } from "./tests/cymatics-browser-runtime";
 import { studioExportBrowserCommands } from "./tests/studio-export-browser-commands";
 
 export default defineConfig({
-  resolve: config.resolve, esbuild: config.esbuild,
+  resolve: config.resolve, oxc: config.oxc,
   test: {
     environment: "jsdom", setupFiles: ["./vitest.setup.ts"],
     include: ["tests/studio-export*.test.{ts,tsx}"], maxWorkers: 1,
@@ -20,7 +20,7 @@ export default defineConfig({
       { test: { name: "studio-export-contract", environment: "jsdom",
         setupFiles: ["./vitest.setup.ts"], include: ["tests/studio-export*.test.{ts,tsx}", "src/lib/studio-automation.test.ts"],
         exclude: ["**/*.browser.test.{ts,tsx}"] } },
-      { extends: false, resolve: config.resolve, esbuild: config.esbuild,
+      { extends: false, resolve: config.resolve, oxc: config.oxc,
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: { name: "studio-export-browser", include: ["tests/studio-export*.browser.test.{ts,tsx}"],

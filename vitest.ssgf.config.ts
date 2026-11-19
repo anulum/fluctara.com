@@ -21,7 +21,7 @@ export default defineConfig({
         extends: false,
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         resolve: config.resolve,
-        esbuild: config.esbuild,
+        oxc: config.oxc,
         server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
           name: "ssgf-browser", include: ["src/components/ssgf/Workspace.browser.test.tsx", "src/lib/ssgf/stream.browser.test.ts"],

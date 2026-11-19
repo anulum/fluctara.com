@@ -10,6 +10,7 @@ import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import type { BrowserCommandContext } from "vitest/node";
 import { cymaticsBrowserCommands } from "./tests/cymatics-browser-runtime";
+import config from "./vitest.config";
 
 /** Clear only the actual disposable context cookies before checking sign-in refusal. */
 async function clearProjectCookies({ context }: BrowserCommandContext): Promise<void> {
@@ -27,14 +28,14 @@ async function projectTransport({ page }: BrowserCommandContext, mode: "pass" | 
   });
 }
 const resolve = { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } };
-const esbuild = { jsx: "automatic" as const, jsxImportSource: "react" };
+const oxc = config.oxc;
 export default defineConfig({
-  resolve, esbuild,
+  resolve, oxc,
   test: {
     maxWorkers: 1, fileParallelism: false,
     projects: [
       { test: { name: "project-library-dom", environment: "jsdom", globals: true, setupFiles: ["./vitest.setup.ts"], include: ["src/components/studio/StudioProjectLibrary.test.tsx", "src/lib/studio-projects.test.ts", "src/lib/workspace-reference.test.ts"] } },
-      { extends: false, resolve, esbuild, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+      { extends: false, resolve, oxc, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         optimizeDeps: { include: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@testing-library/react", "next/link"] },
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: { name: "project-library-http", include: ["tests/studio-project-library.browser.test.tsx"], globalSetup: ["./tests/studio-export-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"], testTimeout: 15000, fileParallelism: false,

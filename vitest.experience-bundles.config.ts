@@ -10,20 +10,21 @@ import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import { cymaticsBrowserCommands } from "./tests/cymatics-browser-runtime";
 import { experienceBrowserCommands } from "./tests/experience-bundle-browser-commands";
+import config from "./vitest.config";
 const resolve = { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } };
-const esbuild = { jsx: "automatic" as const, jsxImportSource: "react" };
+const oxc = config.oxc;
 export default defineConfig({
-  resolve, esbuild,
+  resolve, oxc,
   test: {
     maxWorkers: 1, fileParallelism: false, attachmentsDir: "output/playwright/experience-bundles-attachments",
     projects: [
       { test: { name: "experience-contract", environment: "node", include: ["tests/experience-bundle-*.test.{ts,tsx}"], exclude: ["**/*.browser.test.{ts,tsx}"] } },
-      { extends: false, resolve, esbuild, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+      { extends: false, resolve, oxc, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         test: { name: "experience-file-browser", include: ["tests/experience-bundle-archive.browser.test.ts", "tests/experience-bundle-identity.browser.test.ts"], fileParallelism: false,
           browser: { enabled: true, headless: true, provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }), instances: [{ browser: "chromium" }] },
         },
       },
-      { extends: false, resolve, esbuild, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+      { extends: false, resolve, oxc, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         optimizeDeps: { include: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@testing-library/react", "next/link"] },
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: { name: "experience-http-browser", include: ["tests/experience-bundle-client.browser.test.ts", "tests/experience-bundle-workspace.browser.test.tsx", "tests/experience-bundle-export.browser.test.tsx"],
@@ -31,7 +32,7 @@ export default defineConfig({
           browser: { enabled: true, headless: true, provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }), instances: [{ browser: "chromium" }], commands: { ...cymaticsBrowserCommands, ...experienceBrowserCommands } },
         },
       },
-      { extends: false, resolve, esbuild, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
+      { extends: false, resolve, oxc, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         optimizeDeps: { include: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@testing-library/react", "next/link"] },
         server: { proxy: { "/api/": "http://127.0.0.1:8818" } },
         test: { name: "experience-disabled-http-browser", include: ["tests/experience-bundle-export-disabled.browser.test.tsx"],

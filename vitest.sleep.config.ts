@@ -18,7 +18,7 @@ export default defineConfig({
     projects: [
       { test: { name: "sleep-journal", include: ["src/{lib/sleep,components/sleep}/**/*.test.{ts,tsx}", "src/app/sleep/page.test.tsx", "src/lib/features.test.ts", "src/lib/i18n.test.ts", "src/lib/i18n.node.test.ts", "src/components/AppHeader.ssgf.test.tsx"],
         exclude: ["**/*.browser.test.{ts,tsx}"] } },
-      { extends: false, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") }, resolve: config.resolve, esbuild: config.esbuild,
+      { extends: false, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") }, resolve: config.resolve, oxc: config.oxc,
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: { name: "sleep-browser", include: ["src/components/sleep/Workspace.browser.test.tsx"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"],

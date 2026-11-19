@@ -12,14 +12,19 @@ import { ssgfBrowserCommands, ssgfBrowserProvider } from "./tests/ssgf-browser-r
 import { signalBrowserProject, signalPlayerProject } from "./tests/signal-visual-browser-project";
 import { signalRoutingProject } from "./tests/signal-routing-browser-project";
 
+// Shared Oxc React automatic JSX transform configuration for Vite 8 test projects.
+const reactOxc = {
+  jsx: {
+    runtime: "automatic",
+    importSource: "react",
+  },
+} as const;
+
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "react",
-  },
+  oxc: reactOxc,
   test: {
     environment: "jsdom",
     exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs", "tests/licence-delivery-guard.test.mjs"],
@@ -41,7 +46,7 @@ export default defineConfig({
         extends: false,
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+        oxc: reactOxc,
         server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
           name: "cymatics-browser",
@@ -63,15 +68,15 @@ export default defineConfig({
       },
       signalPlayerProject({
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+        oxc: reactOxc,
       }),
       signalBrowserProject({
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+        oxc: reactOxc,
       }),
       signalRoutingProject({
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-        esbuild: { jsx: "automatic", jsxImportSource: "react" },
+        oxc: reactOxc,
       }),
     ],
     coverage: {

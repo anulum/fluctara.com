@@ -11,8 +11,8 @@ import { signalVisualBrowserCommands } from "./signal-visual-browser-commands";
 import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
 
 /** Qualify native visibility, audio and canvas under both aggregate and dedicated gates. */
-export function signalBrowserProject(config: Pick<ViteUserConfig, "resolve" | "esbuild">) {
-  return { extends: false as const, resolve: config.resolve, esbuild: config.esbuild,
+export function signalBrowserProject(config: Pick<ViteUserConfig, "resolve" | "oxc">) {
+  return { extends: false as const, resolve: config.resolve, oxc: config.oxc,
     define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
     test: { name: "actual-signal-browser", include: ["tests/signal-visual*.browser.test.{ts,tsx}"],
       sequence: { groupOrder: 3 },
@@ -25,8 +25,8 @@ export function signalBrowserProject(config: Pick<ViteUserConfig, "resolve" | "e
 }
 
 /** Exercise shared components against one real disposable authenticated backend. */
-export function signalPlayerProject(config: Pick<ViteUserConfig, "resolve" | "esbuild">) {
-  return { extends: false as const, resolve: config.resolve, esbuild: config.esbuild,
+export function signalPlayerProject(config: Pick<ViteUserConfig, "resolve" | "oxc">) {
+  return { extends: false as const, resolve: config.resolve, oxc: config.oxc,
     define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
     server: { proxy: { "/api/": "http://127.0.0.1:8827" } },
     test: { name: "actual-signal-players", include: ["tests/signal-visual-player.browser.test.tsx"],
