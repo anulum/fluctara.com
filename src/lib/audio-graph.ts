@@ -11,6 +11,9 @@
 // the favoured ear for stereo inputs, collapsing dichotic binaural beats into monaural AM.
 // This graph routes source → master gain → 2-channel splitter → diagonal [leftGain, rightGain]
 // → 2-channel merger → analyser → destination so left and right carriers never cross-mix.
+// Optional per-ear peaking cuts (interaural balance from the calibration passport) sit between
+// the splitter and each ear's gain; they only ever attenuate.
+import { bandQ, COMPENSATION_BANDWIDTH_OCTAVES, type CompensationBand, type EarCompensation } from "./calibration-compensation";
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -34,6 +37,10 @@ export interface AudioGraph {
   setBalance(value: number): void;
   /** Inspect the last applied `[leftGain, rightGain]` diagonal multipliers. */
   getBalanceGains(): readonly [number, number];
+  /** Apply per-ear peaking cuts (``null`` removes them); applies at once, so set it before playback. */
+  setEarCompensation(compensation: EarCompensation | null): void;
+  /** The per-ear cuts last applied, or ``null``. */
+  getEarCompensation(): EarCompensation | null;
   /** True when the hardware/OS audio destination exposes only a single output channel. */
   readonly isMonoDestination: boolean;
   /** Analyser node for the oscilloscope and signal observer. */
@@ -116,8 +123,27 @@ export function createAudioGraph(element: HTMLAudioElement): AudioGraph | null {
 
   source.connect(gain);
   gain.connect(splitter);
-  splitter.connect(leftGain, 0, 0);
-  splitter.connect(rightGain, 1, 0);
+  let filters: BiquadFilterNode[] = [];
+  let appliedCompensation: EarCompensation | null = null;
+  // Route one splitter output through its ear's peaking cuts (none: straight through) to that ear's gain.
+  const route = (bands: readonly CompensationBand[], target: GainNode, output: number) => {
+    let previous: AudioNode | null = null;
+    for (const band of bands) {
+      const filter = context.createBiquadFilter();
+      filter.type = "peaking";
+      filter.frequency.value = band.frequencyHz;
+      filter.Q.value = bandQ(COMPENSATION_BANDWIDTH_OCTAVES);
+      filter.gain.value = Math.min(0, band.gainDb);
+      filters.push(filter);
+      if (previous) previous.connect(filter);
+      else splitter.connect(filter, output, 0);
+      previous = filter;
+    }
+    if (previous) previous.connect(target);
+    else splitter.connect(target, output, 0);
+  };
+  route([], leftGain, 0);
+  route([], rightGain, 1);
   leftGain.connect(merger, 0, 0);
   rightGain.connect(merger, 0, 1);
   merger.connect(analyser);
@@ -137,6 +163,15 @@ export function createAudioGraph(element: HTMLAudioElement): AudioGraph | null {
       applyAudioParam(rightGain.gain, nextRight, context);
     },
     getBalanceGains: () => appliedBalance,
+    setEarCompensation: (compensation: EarCompensation | null) => {
+      splitter.disconnect();
+      for (const filter of filters) filter.disconnect();
+      filters = [];
+      route(compensation?.left ?? [], leftGain, 0);
+      route(compensation?.right ?? [], rightGain, 1);
+      appliedCompensation = compensation;
+    },
+    getEarCompensation: () => appliedCompensation,
     isMonoDestination,
     analyser,
     resume: () => (context.state === "closed" ? Promise.resolve() : context.resume()),

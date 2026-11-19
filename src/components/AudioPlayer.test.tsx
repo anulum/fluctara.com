@@ -14,6 +14,8 @@ const graphMock = vi.hoisted(() => ({
   setVolume: vi.fn(),
   setBalance: vi.fn(),
   getBalanceGains: vi.fn(() => [1, 1] as const),
+  setEarCompensation: vi.fn(),
+  getEarCompensation: vi.fn(() => null),
   isMonoDestination: false,
   resume: vi.fn().mockResolvedValue(undefined),
   dispose: vi.fn(),
@@ -41,6 +43,7 @@ beforeEach(() => {
   createAudioGraph.mockClear();
   graphMock.setVolume.mockClear();
   graphMock.setBalance.mockClear();
+  graphMock.setEarCompensation.mockClear();
   graphMock.isMonoDestination = false;
   graphMock.resume.mockClear();
 });
@@ -53,6 +56,17 @@ describe("AudioPlayer", () => {
   it("renders nothing without a source", () => {
     render(<AudioPlayer src={null} />);
     expect(screen.queryByLabelText("Play")).not.toBeInTheDocument();
+  });
+
+  it("applies per-ear cuts when the graph is created and whenever they change", async () => {
+    const user = userEvent.setup();
+    const compensation = { left: [{ frequencyHz: 2000, gainDb: -8 }], right: [] };
+    const view = render(<AudioPlayer src="blob:x" earCompensation={compensation} />);
+    expect(graphMock.setEarCompensation).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText("Play"));
+    expect(graphMock.setEarCompensation).toHaveBeenCalledWith(compensation);
+    view.rerender(<AudioPlayer src="blob:x" earCompensation={null} />);
+    expect(graphMock.setEarCompensation).toHaveBeenLastCalledWith(null);
   });
 
   it("creates the graph and plays from the transport control", async () => {

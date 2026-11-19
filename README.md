@@ -258,6 +258,16 @@ personalisation choices, records the best one in the passport as
 cancels the run and disconnects the strap, and an answer arriving after a stop
 is ignored.
 
+Protocol renders on `/protocol-audio` also read the passport's hearing
+thresholds and headphone check. When a tone was measured in both ears and the
+ears differ by at least 6 dB, the panel offers "Balance my ears": a peaking cut
+of the better ear by the difference (at most 12 dB, one octave wide) in the
+shared player's per-ear chain, so the two ears hear a binaural layer at the
+same sensation level. It never boosts, it is off until ticked, and it is offered
+only while the personalisation choice is granted (otherwise the panel says so).
+A headphone check that found a mono downmix raises a warning on binaural
+renders.
+
 ```bash
 pnpm test:cov:calibration
 ```

@@ -12,6 +12,7 @@ const info = vi.hoisted(() => ({ fetchProtocolInfo: vi.fn() }));
 const generation = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), owners: [] as (string | undefined)[] }));
 const mixer = vi.hoisted(() => ({ downloadBlob: vi.fn() }));
 const passport = vi.hoisted(() => ({ read: vi.fn() }));
+const privacy = vi.hoisted(() => ({ privacyConsents: vi.fn() }));
 
 vi.mock("@/lib/protocol-audio", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/protocol-audio")>()),
@@ -28,8 +29,14 @@ vi.mock("@/lib/audio-generation", () => ({
 }));
 vi.mock("@/lib/mixer", () => ({ downloadBlob: mixer.downloadBlob }));
 vi.mock("@/lib/calibration-passport-api", () => ({ calibrationPassportApi: passport }));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { ...actual.api, privacyConsents: privacy.privacyConsents } };
+});
 vi.mock("@/components/AudioPlayer", () => ({
-  AudioPlayer: ({ src }: { src: string }) => <div data-testid="rendered-audio">{src}</div>,
+  AudioPlayer: ({ src, earCompensation }: { src: string; earCompensation?: unknown }) => (
+    <div data-testid="rendered-audio" data-compensation={JSON.stringify(earCompensation ?? null)}>{src}</div>
+  ),
 }));
 
 import { parsePassport } from "@/lib/calibration-passport-contracts";
@@ -47,6 +54,7 @@ beforeEach(() => {
   generation.owners = [];
   mixer.downloadBlob.mockReset();
   passport.read.mockReset().mockResolvedValue(null);
+  privacy.privacyConsents.mockReset().mockResolvedValue([]);
   urls = 0;
   URL.createObjectURL = vi.fn(() => `blob:protocol-${++urls}`);
   URL.revokeObjectURL = vi.fn();
@@ -74,6 +82,69 @@ describe("ProtocolAudioPanel calibration passport", () => {
     render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
     await act(async () => {});
     expect(screen.queryByText(/Your calibration passport/)).toBeNull();
+  });
+});
+
+/** A full passport whose hearing differs between the ears and whose headphone check found a mono downmix. */
+function asymmetricPassport(mono: boolean) {
+  const base = fullPassport();
+  const components = base.components as Record<string, Record<string, unknown>>;
+  return parsePassport({
+    ...base,
+    components: {
+      ...components,
+      hearing: { ...components.hearing, thresholds: [
+        { ear: "left", frequency_hz: 2000, threshold_dbfs: -60 },
+        { ear: "right", frequency_hz: 2000, threshold_dbfs: -70 },
+      ] },
+      headphones: { ...components.headphones, phase_check_passed: !mono, mono_downmix_detected: mono },
+    },
+  });
+}
+
+const GRANTED = [{ purpose_id: "PUR-PERSONALISE", granted: true, state: "granted" }];
+
+describe("ProtocolAudioPanel hearing balance and headphone check", () => {
+  it("offers ear balancing with the personalisation choice and passes it to playback only when ticked", async () => {
+    passport.read.mockResolvedValueOnce(asymmetricPassport(false));
+    privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
+    generation.generate.mockResolvedValue(new Blob(["wav"]));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    expect(await screen.findByText(/Cuts only, never boosts: right −10 dB at 2000 Hz/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByTestId("rendered-audio").dataset.compensation).toBe("null");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Balance my ears/ }));
+    expect(JSON.parse(screen.getByTestId("rendered-audio").dataset.compensation as string)).toEqual({
+      left: [], right: [{ frequencyHz: 2000, gainDb: -10 }],
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says when the choice is missing, warns about a mono downmix, and skips the choice for balanced ears", async () => {
+    passport.read.mockResolvedValueOnce(asymmetricPassport(true));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    expect(await screen.findByText(/that needs the personalisation choice/)).toBeInTheDocument();
+    expect(screen.getByRole("alert").textContent).toContain("mono downmix");
+    expect(screen.queryByRole("checkbox", { name: /Balance my ears/ })).toBeNull();
+    cleanup();
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
+    await screen.findByText(/Your calibration passport/);
+    expect(privacy.privacyConsents).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ProtocolAudioPanel hearing balance after unmount", () => {
+  it("ignores a personalisation answer that arrives after the panel closed", async () => {
+    let answer!: (value: unknown[]) => void;
+    passport.read.mockResolvedValueOnce(asymmetricPassport(false));
+    privacy.privacyConsents.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { unmount } = render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    expect(privacy.privacyConsents).toHaveBeenCalledTimes(1);
+    unmount();
+    await act(async () => { answer(GRANTED); });
+    expect(screen.queryByRole("checkbox", { name: /Balance my ears/ })).toBeNull();
   });
 });
 

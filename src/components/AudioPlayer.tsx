@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
+import type { EarCompensation } from "@/lib/calibration-compensation";
 import { SignalVisuals } from "./visuals/SignalVisuals";
 import type { AudioObservationReader } from "@/lib/audio-observation";
 import { readAudioContextClock, type AudioClockReader } from "@/lib/visual-dose";
@@ -45,6 +46,8 @@ interface AudioPlayerProps {
   showSignalVisuals?: boolean;
   /** Receive a read-only Web Audio output-clock reader for audiovisual phase locking. */
   onAudioClock?: (reader: AudioClockReader | null) => void;
+  /** Per-ear peaking cuts from the calibration passport, applied only while given (they never boost). */
+  earCompensation?: EarCompensation | null;
   renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
   labels?: AudioPlayerLabels;
 }
@@ -86,6 +89,7 @@ function AudioPlayerForSource({
   showWaveform = true,
   showSignalVisuals = false,
   onAudioClock,
+  earCompensation = null,
   renderAnalysis,
   labels = DEFAULT_LABELS,
 }: AudioPlayerProps & { src: string }) {
@@ -129,6 +133,10 @@ function AudioPlayerForSource({
     };
   }, [audioClock, onAudioClock]);
 
+  useEffect(() => {
+    graphRef.current?.setEarCompensation(earCompensation);
+  }, [earCompensation]);
+
   const ensureGraph = (): AudioGraph | null => {
     const audio = audioRef.current;
     if (audio && !graphRef.current) {
@@ -136,6 +144,7 @@ function AudioPlayerForSource({
       if (graph) {
         graph.setVolume(volume);
         graph.setBalance(balance);
+        graph.setEarCompensation(earCompensation);
         graphRef.current = graph;
         setMonoDestination(Boolean(graph.isMonoDestination));
         setAnalyser(graph.analyser);

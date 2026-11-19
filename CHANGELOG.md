@@ -29,6 +29,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- Interaural balance from the calibration passport: the shared player's per-ear chain takes peaking cuts
+  (`AudioGraph.setEarCompensation`, never a boost), and `/protocol-audio` offers "Balance my ears" when the hearing
+  thresholds differ by at least 6 dB between the ears at a tone (cut of the better ear, at most 12 dB, one octave
+  wide), only while the personalisation choice is granted and only when ticked. A passport headphone check that found
+  a mono downmix raises a warning on binaural renders.
 - Optional background soundscape controls (`AmbientControls`) on `/plans`, `/session` and `/studio` with
   `Off`, the seven qualified `30 min` (`1.0.0`) and `8 h` (`1.1.0`) sources, disabled withdrawn entries, `[-48, 0] dB`
   requested level, opt-in per-account device preference storage, bounded `8 s` preview, calm non-alarming fallback

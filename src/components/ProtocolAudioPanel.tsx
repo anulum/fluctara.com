@@ -12,7 +12,10 @@ import { AudioPlayer } from "@/components/AudioPlayer";
 import { AudioGeneration } from "@/lib/audio-generation";
 import { calibrationMessages } from "@/lib/calibration-messages";
 import { calibrationPassportApi } from "@/lib/calibration-passport-api";
-import { protocolSuggestion, type PassportSuggestion } from "@/lib/calibration-values";
+import { protocolSuggestion } from "@/lib/calibration-values";
+import { compensationSummary, interauralCompensation, personalisationGranted } from "@/lib/calibration-compensation";
+import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
+import { api } from "@/lib/api";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { downloadBlob } from "@/lib/mixer";
 import {
@@ -47,7 +50,9 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
   const [minutes, setMinutes] = useState(10);
   const [info, setInfo] = useState<ProtocolInfo | null>(null);
   const [infoFailed, setInfoFailed] = useState(false);
-  const [suggestion, setSuggestion] = useState<PassportSuggestion | null>(null);
+  const [passport, setPassport] = useState<CalibrationPassport | null>(null);
+  const [personalise, setPersonalise] = useState<boolean | null>(null);
+  const [balanceEars, setBalanceEars] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -70,15 +75,22 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
   useEffect(() => {
     const controller = new AbortController();
     // The passport is optional here: without one (or when it cannot be read) the form keeps its defaults.
-    calibrationPassportApi.read(controller.signal).then(
-      (passport) => {
-        const offered = protocolSuggestion(kind, passport);
-        if (offered) setSuggestion(offered);
-      },
-      () => undefined,
-    );
+    // The personalisation choice is read only when the passport could balance the ears.
+    calibrationPassportApi.read(controller.signal)
+      .then(async (stored) => {
+        if (stored === null) return;
+        setPassport(stored);
+        if (interauralCompensation(stored.components.hearing) === null) return;
+        const decisions = await api.privacyConsents();
+        if (!controller.signal.aborted) setPersonalise(personalisationGranted(decisions));
+      })
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [kind]);
+  }, []);
+
+  const suggestion = protocolSuggestion(kind, passport);
+  const compensation = personalise && passport ? interauralCompensation(passport.components.hearing) : null;
+  const monoDownmix = passport?.components.headphones?.mono_downmix_detected === true;
 
   useEffect(
     () => () => {
@@ -242,6 +254,28 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
           Headphones required for the binaural layer: over speakers the two tones mix in the air.
         </p>
       )}
+      {needsHeadphones(kind, values) && monoDownmix && (
+        <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+          Your last headphone check found a mono downmix: this output plays both channels in both ears, so the binaural
+          layer cannot work. Turn off mono audio in your system settings and check again on the Calibration page.
+        </p>
+      )}
+      {compensation && (
+        <label className="mt-3 flex items-start gap-3 text-sm">
+          <input type="checkbox" checked={balanceEars} onChange={(event) => setBalanceEars(event.target.checked)} />
+          <span>
+            <span className="font-medium">Balance my ears from my hearing thresholds</span>
+            <span className="block text-xs text-muted">
+              Cuts only, never boosts: {compensationSummary(compensation)}. Applied to playback of this render.
+            </span>
+          </span>
+        </label>
+      )}
+      {personalise === false && (
+        <p className="mt-3 text-xs text-muted">
+          Your passport could balance your ears for playback; that needs the personalisation choice under Privacy and data.
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
           {error}
@@ -272,7 +306,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
       {rendered && (
         <div className="mt-4 space-y-2">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
-          <AudioPlayer src={rendered.url} />
+          <AudioPlayer src={rendered.url} earCompensation={balanceEars ? compensation : null} />
           <button type="button" onClick={() => downloadBlob(rendered.blob, rendered.name)} className="rounded-lg border border-border px-3 py-1.5 text-sm">
             Download WAV
           </button>
