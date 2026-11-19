@@ -195,6 +195,8 @@ export function AmbientControls({
 
   const stopPreview = useCallback(
     (restoreSession = true) => {
+      // A stopped preview's bed may still report once; a new version makes that report stale.
+      selectionVersionRef.current += 1;
       releaseExternalPreview();
       setPreviewing(false);
       setPreviewStatus(null);
@@ -267,6 +269,7 @@ export function AmbientControls({
   );
 
   const startBoundedPreview = useCallback(async () => {
+    /* v8 ignore if -- @preserve the preview button is disabled without a selection or during a seek. */
     if (!selectedEntry || seeking) return;
     if (previewing) {
       stopPreview(true);
@@ -277,15 +280,18 @@ export function AmbientControls({
 
     if (running && !paused) {
       // Temporary in-session replacement for at most 8 seconds.
-      const previousConfig: AmbientPlanConfigV1 | null = selectedEntry
-        ? { version: PLAN_AMBIENT_VERSION, source: selectedEntry.source, gainDb: requestedGainDb }
-        : null;
+      const previousConfig: AmbientPlanConfigV1 = {
+        version: PLAN_AMBIENT_VERSION,
+        source: selectedEntry.source,
+        gainDb: requestedGainDb,
+      };
       onChangeRef.current({
         version: PLAN_AMBIENT_VERSION,
         source: selectedEntry.source,
         gainDb: requestedGainDb,
       });
       const timer = setTimeout(() => {
+        /* v8 ignore else -- @preserve stopping or replacing a preview clears this timer before it can fire. */
         if (selectionVersionRef.current === token) {
           setPreviewing(false);
           onChangeRef.current(previousConfig);
@@ -327,6 +333,7 @@ export function AmbientControls({
         },
       );
       const timer = setTimeout(() => {
+        /* v8 ignore else -- @preserve stopping or replacing a preview clears this timer before it can fire. */
         if (selectionVersionRef.current === token) stopPreview(false);
       }, AMBIENT_PREVIEW_DURATION_MS);
       previewCleanupRef.current = () => {

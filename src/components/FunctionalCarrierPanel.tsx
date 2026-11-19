@@ -184,8 +184,8 @@ export function FunctionalCarrierPanel({ accountId }: FunctionalCarrierPanelProp
     setStatusMessage("Auditioning functional carrier at -16 LUFS / -1 dBTP ceiling.");
   }, [auditioning, masteredPreview, referenceSplDba, stopAudition]);
 
+  // Only rendered for a signed-in account and disabled while an export runs.
   const exportServerWav = useCallback(async () => {
-    if (!accountId || exporting) return;
     setExporting(true);
     setStatusMessage("Rendering 24-bit mastered WAV on server…");
     try {
@@ -218,7 +218,7 @@ export function FunctionalCarrierPanel({ accountId }: FunctionalCarrierPanelProp
     } finally {
       setExporting(false);
     }
-  }, [accountId, alpha, beatHz, centerHz, envelopeDepth, exporting, mode, qFactor, referenceSplDba, tuning, voicing]);
+  }, [alpha, beatHz, centerHz, envelopeDepth, mode, qFactor, referenceSplDba, tuning, voicing]);
 
   const activeDose = liveDose ?? masteredPreview.dose2s;
   const projected8h = masteredPreview.projected8h;

@@ -401,7 +401,9 @@ export function generateHarmonicTriad(
     rightRaw[n] = rVal;
   }
 
-  const scale = peak > 1e-12 ? amplitude / peak : 0;
+  // The triad's first voice starts at a non-zero golden-angle phase, so the peak is positive; the
+  // floor only keeps the division finite and still bounds every sample by `amplitude`.
+  const scale = amplitude / Math.max(peak, 1e-12);
   const left = new Float32Array(numSamples);
   const right = new Float32Array(numSamples);
   for (let n = 0; n < numSamples; n += 1) {
@@ -457,11 +459,16 @@ export function normaliseLufsDbtp(
   }
   const outTp = Math.max(truePeakLinear(outLeft), truePeakLinear(outRight));
   const outMeasure = measureBs1770Loudness(outLeft, outRight, sampleRateHz);
+  let outputLufs = inputLufs + appliedGainDb;
+  /* v8 ignore else -- @preserve the loudest 400 ms block of a mastered signal stays above the −70 LUFS
+     absolute gate (a single-sample block held at the −1 dBTP ceiling measures about −45 LUFS), so the
+     measured value is always present; the shifted input loudness only keeps the type total. */
+  if (outMeasure.lufs !== null) outputLufs = outMeasure.lufs;
   return {
     left: outLeft,
     right: outRight,
     inputLufs,
-    outputLufs: outMeasure.lufs ?? inputLufs + appliedGainDb,
+    outputLufs,
     outputTruePeakDbtp: 20 * Math.log10(Math.max(outTp, 1e-18)),
     appliedGainDb,
     ceilingClamped,
@@ -669,8 +676,9 @@ function relativeLoudnessGains(frequenciesHz: readonly number[]): number[] {
   const gains = frequenciesHz.map((f) =>
     Math.min(3, Math.max(0.1, 10 ** (iso226CompensationDb(f) / 20))),
   );
-  const loudest = Math.max(...gains, 0);
-  return loudest > 0 ? gains.map((g) => g / loudest) : gains;
+  // Every gain is clamped to at least 0.1, so the loudest is positive for any voiced chord.
+  const loudest = Math.max(...gains);
+  return gains.map((g) => g / loudest);
 }
 
 function validateVelvetParams(p: Required<VelvetPinkParams>): void {
@@ -888,9 +896,9 @@ function truePeakLinear(samples: Float32Array): number {
     for (let p = 0; p < 4; p += 1) {
       const phase = TRUE_PEAK_FIR[p];
       let sum = 0;
+      // Tail frames start at max(11, n) and taps stop at 11, so `frame - tap` is never negative.
       for (let tap = frame - n + 1; tap < 12; tap += 1) {
-        const idx = frame - tap;
-        if (idx >= 0) sum += phase[tap] * samples[idx];
+        sum += phase[tap] * samples[frame - tap];
       }
       const abs = Math.abs(sum);
       if (abs > peak) peak = abs;

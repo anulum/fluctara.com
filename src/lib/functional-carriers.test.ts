@@ -183,4 +183,35 @@ describe("functional harmonic carriers and velvet-pink envelopes", () => {
     await expect(renderServerFunctionalCarrierWav({})).rejects.toThrow("HTTP 422");
     await expect(projectServerAcousticDose(78, 1)).rejects.toThrow("HTTP 422");
   });
+
+  it("keeps the ceiling when the true peak lies between samples at either buffer edge", () => {
+    // Two equal samples overshoot between them (about 1.25×); at the very start and end only the
+    // head and tail windows of the true-peak meter see that overshoot.
+    const edges = new Float32Array(42);
+    edges.set([0.8, 0.8], 0);
+    edges.set([0.85, 0.85], 40);
+    const short = new Float32Array([0.5, 0.5, -0.5, -0.5, 0.5]);
+    // Longer than one 400 ms gating block, so the meter runs its gates and finds nothing above them.
+    const silence = new Float32Array(24_000);
+    expect(() => normaliseLufsDbtp(silence, silence.slice(), 48_000)).toThrow("cannot normalise silent audio");
+    for (const signal of [edges, short]) {
+      const mastered = normaliseLufsDbtp(signal, signal.slice(), 48_000);
+      expect(mastered.outputTruePeakDbtp).toBeLessThanOrEqual(-1 + 1e-6);
+    }
+  });
+
+  it("falls back to the mastering targets and an exploratory stage when render headers are missing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })));
+    expect(await renderServerFunctionalCarrierWav({})).toMatchObject({
+      integratedLufs: -16, truePeakDbtp: -1, estimatedLaeqDba: null, claimStage: "exploratory",
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]), {
+      status: 200, headers: { "X-Fluctara-LAeq-dBA": "silent", "X-Fluctara-Claim-Stage": "exploratory" },
+    })));
+    expect((await renderServerFunctionalCarrierWav({})).estimatedLaeqDba).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]), {
+      status: 200, headers: { "X-Fluctara-LAeq-dBA": "loud" },
+    })));
+    expect((await renderServerFunctionalCarrierWav({})).estimatedLaeqDba).toBeNull();
+  });
 });

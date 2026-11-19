@@ -152,6 +152,52 @@ describe("ambient preferences and catalogue governance", () => {
     await expect(fetchAmbientCatalogue()).rejects.toThrow("Invalid ambient catalogue payload");
   });
 
+  it("ignores malformed catalogue rows and reads every server lifecycle", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          sources: [
+            null,
+            "procedural-gentle-rain@1.0.0",
+            { source_id: 7, version: "1.0.0", lifecycle: "active" },
+            { source_id: "procedural-gentle-rain", version: 1, lifecycle: "active" },
+            { source_id: "procedural-gentle-rain", version: "1.0.0", lifecycle: "paused" },
+            { source_id: "procedural-gentle-ocean", version: "1.0.0", lifecycle: "superseded" },
+            { source_id: "procedural-gentle-wind", version: "1.0.0", lifecycle: "active" },
+          ],
+        }),
+      ),
+    );
+    const refreshed = await fetchAmbientCatalogue();
+    const lifecycle = (key: string) => refreshed.find((entry) => entry.key === key)?.lifecycle;
+    // Rows with a wrong type or an unknown lifecycle say nothing, so the pinned entry counts as withdrawn.
+    expect(lifecycle("procedural-gentle-rain@1.0.0")).toBe("withdrawn");
+    expect(lifecycle("procedural-gentle-ocean@1.0.0")).toBe("superseded");
+    expect(lifecycle("procedural-gentle-wind@1.0.0")).toBe("active");
+  });
+
+  it("treats unreadable or absent browser storage as no preference", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    expect(readAmbientPreference("acct-storage", activeAmbientSources())).toMatchObject({
+      remembered: false,
+      source: null,
+    });
+    vi.restoreAllMocks();
+    localStorage.setItem(ambientPreferenceKey("acct-x"), "kept");
+    removeAmbientPreference(undefined);
+    expect(localStorage.getItem(ambientPreferenceKey("acct-x"))).toBe("kept");
+    vi.stubGlobal("window", undefined);
+    writeAmbientPreference("acct-ssr", null, -24);
+    removeAmbientPreference("acct-ssr");
+    expect(clearAllAmbientPreferences()).toEqual([]);
+    vi.unstubAllGlobals();
+    expect(localStorage.getItem(ambientPreferenceKey("acct-ssr"))).toBeNull();
+    expect(localStorage.getItem(ambientPreferenceKey("acct-x"))).toBe("kept");
+  });
+
   it("sends X-Fluctara-Listening-Admission header when fetchAmbientChunk receives admissionId", async () => {
     let capturedHeaders: HeadersInit | undefined;
     vi.stubGlobal(
