@@ -33,6 +33,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `/plans` summarises the calibration passport (measured anchors, hearing thresholds, headphone check, resonance rate,
+  display link) with a link to `/calibration`; the onboarding completion screen links to it as well.
 - Interaural balance from the calibration passport: the shared player's per-ear chain takes peaking cuts
   (`AudioGraph.setEarCompensation`, never a boost), and `/protocol-audio` offers "Balance my ears" when the hearing
   thresholds differ by at least 6 dB between the ears at a tone (cut of the better ear, at most 12 dB, one octave

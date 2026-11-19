@@ -619,6 +619,9 @@ export default function OnboardingPage() {
               <Link href="/privacy" className="min-h-11 rounded-full border border-border px-5 py-3 text-sm">
                 Inspect, correct, delete or export
               </Link>
+              <Link href="/calibration" className="min-h-11 rounded-full border border-border px-5 py-3 text-sm">
+                Check headphones and measure hearing
+              </Link>
               {!revoked && (
                 <button
                   type="button"

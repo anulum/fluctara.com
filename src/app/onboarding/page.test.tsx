@@ -207,6 +207,10 @@ describe("OnboardingPage calibration journey", () => {
       "href",
       "/privacy",
     );
+    expect(screen.getByRole("link", { name: "Check headphones and measure hearing" })).toHaveAttribute(
+      "href",
+      "/calibration",
+    );
     expect(apiMock.recordPrivacyConsent).toHaveBeenCalledWith({
       purpose: "PUR-PERSONALISE",
       granted: true,

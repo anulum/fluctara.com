@@ -15,6 +15,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
+import { CalibrationStatus } from "@/components/calibration/CalibrationStatus";
 import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
 import type { AmbientStatus } from "@/lib/ambient/controller";
 import type { BedAdmission } from "@/lib/ambient/headroom";
@@ -237,6 +238,7 @@ export default function PlansPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Session plans</h2>
         <ListeningAllowance key={user.id} client={listening} />
+        <CalibrationStatus key={`calibration-${user.id}`} />
         <p className="mt-1 text-sm text-muted">
           Pre-baked arrangements of scenes — warmup, peak band, taper — stitched
           together with constant-power crossfades so the frequency never jumps.

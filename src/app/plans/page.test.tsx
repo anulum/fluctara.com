@@ -48,6 +48,7 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+vi.mock("@/components/calibration/CalibrationStatus", () => ({ CalibrationStatus: () => <p>Calibration passport status</p> }));
 vi.mock("@/lib/session-player", () => ({
   createSessionPlayer: (_plan: unknown, deps: typeof playerMock.deps) => {
     playerMock.deps = deps;
@@ -120,6 +121,7 @@ describe("PlansPage", () => {
     const select = screen.getByLabelText("Plan") as HTMLSelectElement;
     expect(select.options.length).toBe(4);
     expect(screen.getByText("Warmup → 10 Hz alpha peak → taper")).toBeInTheDocument();
+    expect(screen.getByText("Calibration passport status")).toBeInTheDocument();
   });
 
   it("starts a session and toggles the transport", async () => {
