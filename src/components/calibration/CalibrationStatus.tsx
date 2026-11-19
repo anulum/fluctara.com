@@ -17,6 +17,9 @@ function readOwnPassport(signal: AbortSignal): Promise<CalibrationPassport | nul
   return calibrationPassportApi.read(signal);
 }
 
+/** Default for ``onPassport``: a module-level constant so the reading effect runs once. */
+function ignorePassport(): void {}
+
 type Loaded = { kind: "loading" } | { kind: "none" } | { kind: "failed" } | { kind: "ready"; passport: CalibrationPassport };
 
 /** One line per measured part of the passport, in plain English. */
@@ -33,20 +36,25 @@ export function calibrationSummary(passport: CalibrationPassport): string[] {
 }
 
 /** Reads the account's calibration passport once and shows what it holds, with a link to change it. */
-export function CalibrationStatus({ read = readOwnPassport }: {
+export function CalibrationStatus({ read = readOwnPassport, onPassport = ignorePassport }: {
   /** Passport reader, replaceable in tests. */ read?: (signal: AbortSignal) => Promise<CalibrationPassport | null>;
+  /** Told the passport once it is read (``null`` when none exists); must be a stable function. */
+  onPassport?: (passport: CalibrationPassport | null) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   useEffect(() => {
     const controller = new AbortController();
     read(controller.signal).then(
-      (passport) => setLoaded(passport ? { kind: "ready", passport } : { kind: "none" }),
+      (passport) => {
+        setLoaded(passport ? { kind: "ready", passport } : { kind: "none" });
+        onPassport(passport);
+      },
       () => {
         if (!controller.signal.aborted) setLoaded({ kind: "failed" });
       },
     );
     return () => controller.abort();
-  }, [read]);
+  }, [read, onPassport]);
 
   return (
     <section aria-labelledby="calibration-status" className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm">

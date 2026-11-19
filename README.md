@@ -270,7 +270,11 @@ renders.
 
 `/plans` and `/studio` show a compact summary of the passport (measured anchors,
 hearing thresholds, headphone check, resonance rate, display link) with a link to
-`/calibration`, and the onboarding completion screen links there too.
+`/calibration`, and the onboarding completion screen links there too. When the
+passport holds an alpha frequency measured from EEG or entered by the listener,
+`/plans` offers to tune the selected plan's alpha scenes (binaural beats and
+isochronic pulses from 8 to 13 Hz) to it; the option is off until ticked and
+nothing else in the plan changes.
 
 ```bash
 pnpm test:cov:calibration

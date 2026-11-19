@@ -58,6 +58,19 @@ describe("CalibrationStatus", () => {
     expect(await screen.findByText("Your calibration passport cannot be read right now.")).toBeTruthy();
   });
 
+  it("tells the page the passport it read, or that there is none", async () => {
+    const passport = parsePassport(fullPassport());
+    const onPassport = vi.fn();
+    render(<CalibrationStatus read={async () => passport} onPassport={onPassport} />);
+    await act(async () => {});
+    expect(onPassport).toHaveBeenCalledWith(passport);
+    cleanup();
+    const none = vi.fn();
+    render(<CalibrationStatus read={async () => null} onPassport={none} />);
+    await act(async () => {});
+    expect(none).toHaveBeenCalledWith(null);
+  });
+
   it("reads the signed-in account's passport by default", async () => {
     const read = vi.spyOn(calibrationPassportApi, "read").mockResolvedValue(null);
     render(<CalibrationStatus />);

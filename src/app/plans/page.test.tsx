@@ -9,6 +9,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanPosition } from "@/lib/session-timeline";
+import { fullPassport } from "@/components/calibration/calibration-fixtures";
+import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
+import type { SessionPlan } from "@/lib/session-plans";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -17,6 +20,7 @@ const authState = vi.hoisted(() => ({
     | null,
   hydrated: true,
 }));
+const passportMock = vi.hoisted(() => ({ value: null as CalibrationPassport | null }));
 const playerMock = vi.hoisted(() => ({
   start: vi.fn().mockResolvedValue(undefined),
   pause: vi.fn().mockResolvedValue(undefined),
@@ -41,6 +45,7 @@ const playerMock = vi.hoisted(() => ({
     onEnded?: () => void;
   },
   created: 0,
+  plan: null as SessionPlan | null,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -48,9 +53,18 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
-vi.mock("@/components/calibration/CalibrationStatus", () => ({ CalibrationStatus: () => <p>Calibration passport status</p> }));
+vi.mock("@/components/calibration/CalibrationStatus", async () => {
+  const { useEffect } = await import("react");
+  return {
+    CalibrationStatus: ({ onPassport }: { onPassport?: (passport: CalibrationPassport | null) => void }) => {
+      useEffect(() => { onPassport?.(passportMock.value); }, [onPassport]);
+      return <p>Calibration passport status</p>;
+    },
+  };
+});
 vi.mock("@/lib/session-player", () => ({
-  createSessionPlayer: (_plan: unknown, deps: typeof playerMock.deps) => {
+  createSessionPlayer: (plan: SessionPlan, deps: typeof playerMock.deps) => {
+    playerMock.plan = plan;
     playerMock.deps = deps;
     playerMock.created += 1;
     return playerMock;
@@ -98,6 +112,8 @@ beforeEach(() => {
   playerMock.isMonoDestination = false;
   playerMock.deps = null;
   playerMock.created = 0;
+  playerMock.plan = null;
+  passportMock.value = null;
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -122,6 +138,33 @@ describe("PlansPage", () => {
     expect(select.options.length).toBe(4);
     expect(screen.getByText("Warmup → 10 Hz alpha peak → taper")).toBeInTheDocument();
     expect(screen.getByText("Calibration passport status")).toBeInTheDocument();
+  });
+
+  it("offers alpha tuning only with a measured alpha frequency and plays the tuned plan", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    expect(screen.queryByRole("checkbox", { name: /alpha frequency/ })).not.toBeInTheDocument();
+    cleanup();
+    passportMock.value = parsePassport(fullPassport());
+    render(<PlansPage />);
+    const tune = await screen.findByRole("checkbox", {
+      name: "Tune the 3 alpha scenes to my alpha frequency (10.20 Hz, measured from EEG by the server)",
+    });
+    await user.click(tune);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(playerMock.plan?.scenes.map((scene) => scene.body.type === "binaural" ? scene.body.beatHz : null))
+      .toEqual([10.2, 10.2, 10.2]);
+    expect(tune).toBeDisabled();
+  });
+
+  it("plays the plan as authored when the alpha option stays off", async () => {
+    const user = userEvent.setup();
+    passportMock.value = parsePassport(fullPassport());
+    render(<PlansPage />);
+    await screen.findByRole("checkbox", { name: /alpha frequency/ });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(playerMock.plan?.scenes.map((scene) => scene.body.type === "binaural" ? scene.body.beatHz : null))
+      .toEqual([12, 10, 13]);
   });
 
   it("starts a session and toggles the transport", async () => {

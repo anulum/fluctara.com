@@ -33,6 +33,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `/plans` offers, when the calibration passport holds an alpha frequency measured from EEG or entered by the listener,
+  to tune the selected plan's alpha scenes (binaural beats and isochronic pulses from 8 to 13 Hz) to that frequency.
+  The option is off until ticked, names the value and how it was obtained, and leaves every other scene, carrier,
+  amplitude and timing as authored; a population estimate is not offered.
 - `/studio` shows the calibration passport summary (measured anchors, hearing thresholds, headphone check, resonance
   rate, display link) with a link to `/calibration`, as `/plans` does.
 - `/plans` summarises the calibration passport (measured anchors, hearing thresholds, headphone check, resonance rate,

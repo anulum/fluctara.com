@@ -16,6 +16,9 @@ import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
 import { CalibrationStatus } from "@/components/calibration/CalibrationStatus";
+import { alphaSceneCount, iafAnchor, withIafAlpha } from "@/lib/calibration-iaf";
+import { calibrationMessages } from "@/lib/calibration-messages";
+import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
 import type { AmbientStatus } from "@/lib/ambient/controller";
 import type { BedAdmission } from "@/lib/ambient/headroom";
@@ -66,6 +69,8 @@ export default function PlansPage() {
   const [ambientStatus, setAmbientStatus] = useState<AmbientStatus | null>(null);
   const [ambientAdmission, setAmbientAdmission] = useState<BedAdmission | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [passport, setPassport] = useState<CalibrationPassport | null>(null);
+  const [tuneAlpha, setTuneAlpha] = useState(false);
   const ambientConfigRef = useRef<AmbientPlanConfigV1 | null>(null);
   const playerRef = useRef<SessionPlayer | null>(null);
   const generationRef = useRef(0);
@@ -75,6 +80,12 @@ export default function PlansPage() {
 
   const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
   const totalMs = plan ? totalPlanDurationMs(plan) : 0;
+  const anchor = useMemo(() => iafAnchor(passport), [passport]);
+  const alphaScenes = useMemo(() => (plan ? alphaSceneCount(plan) : 0), [plan]);
+  const tuneToAnchor = useMemo(
+    () => (anchor !== null && alphaScenes > 0 && tuneAlpha ? anchor.hz : null),
+    [anchor, alphaScenes, tuneAlpha],
+  );
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -127,9 +138,10 @@ export default function PlansPage() {
         return;
       }
       leaseRef.current = lease;
+      const tuned = tuneToAnchor === null ? plan : withIafAlpha(plan, tuneToAnchor);
       const planToPlay = ambientConfigRef.current
-        ? { ...plan, ambient: ambientConfigRef.current }
-        : plan;
+        ? { ...tuned, ambient: ambientConfigRef.current }
+        : tuned;
       const player = createSessionPlayer(planToPlay, {
         listeningAdmissionId: lease.admissionId,
         onPosition: setPosition,
@@ -162,7 +174,7 @@ export default function PlansPage() {
     } finally {
       if (generation === generationRef.current) startingRef.current = false;
     }
-  }, [plan, totalMs, listening, volume, balance, teardown, stop]);
+  }, [plan, tuneToAnchor, totalMs, listening, volume, balance, teardown, stop]);
 
   const onVolume = useCallback((v: number) => {
     setVolume(v);
@@ -238,7 +250,7 @@ export default function PlansPage() {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Session plans</h2>
         <ListeningAllowance key={user.id} client={listening} />
-        <CalibrationStatus key={`calibration-${user.id}`} />
+        <CalibrationStatus key={`calibration-${user.id}`} onPassport={setPassport} />
         <p className="mt-1 text-sm text-muted">
           Pre-baked arrangements of scenes — warmup, peak band, taper — stitched
           together with constant-power crossfades so the frequency never jumps.
@@ -279,6 +291,21 @@ export default function PlansPage() {
             </select>
           </label>
           <p className="mt-2 text-xs text-muted">{plan.description}</p>
+          {anchor !== null && alphaScenes > 0 && (
+            <label className="mt-3 flex min-h-11 items-center gap-3 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={tuneAlpha}
+                onChange={(e) => setTuneAlpha(e.target.checked)}
+                disabled={running}
+                className="accent-accent"
+              />
+              <span>
+                Tune the {alphaScenes === 1 ? "alpha scene" : `${alphaScenes} alpha scenes`} to my alpha frequency
+                ({anchor.hz.toFixed(2)} Hz, {calibrationMessages("en").provenance[anchor.provenance]})
+              </span>
+            </label>
+          )}
 
           <label className="mt-5 flex items-center gap-3 text-sm text-muted">
             <span className="w-24 shrink-0">Volume</span>
