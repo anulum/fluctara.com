@@ -7,7 +7,7 @@
 // Fluctara — Calibrated visual executor with local fail-closed stop
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CapabilityDescriptor,
   PersonalConstraintResult,
@@ -15,11 +15,14 @@ import type {
   VisualCalibrationProfile,
 } from "@/lib/api";
 import {
+  assessRefreshHarmonicity,
   assessVisualDose,
   driveForLuminance,
+  isDocumentReducedMotion,
   visualCommandAt,
   visualTimingEvidence,
   type VisualDoseEvidence,
+  type VisualIrChannel,
 } from "@/lib/visual-dose";
 
 interface VisualDoseRuntimeProps {
@@ -29,6 +32,19 @@ interface VisualDoseRuntimeProps {
   profiles: VisualCalibrationProfile[];
   onDelivered: (channelId: string, evidence: VisualDoseEvidence) => Promise<void> | void;
   onStopped: (channelId: string, evidence: VisualDoseEvidence | null, reason: string) => Promise<void> | void;
+}
+
+interface ActiveVisualSession {
+  channel: VisualIrChannel;
+  profile: VisualCalibrationProfile;
+}
+
+/** Paint a normalised [0, 1] optical drive directly onto the calibrated field element. */
+export function applyFieldDrive(element: HTMLDivElement | null, drive: number): void {
+  if (!element) return;
+  const level = Math.round(drive * 255);
+  element.dataset.drive = drive.toFixed(6);
+  element.style.backgroundColor = `rgb(${level} ${level} ${level})`;
 }
 
 /** Execute one qualified visual IR channel and preserve browser timing evidence. */
@@ -41,24 +57,16 @@ export function VisualDoseRuntime({
   onStopped,
 }: VisualDoseRuntimeProps) {
   const [screeningConfirmed, setScreeningConfirmed] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState(() => isDocumentReducedMotion());
   const [running, setRunning] = useState(false);
-  const [drive, setDrive] = useState(0);
   const [runtimeStatus, setRuntimeStatus] = useState("Visual output has not started.");
+  const fieldRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef(0);
   const startRef = useRef(0);
   const priorFrameRef = useRef<number | null>(null);
   const intervalsRef = useRef<number[]>([]);
   const deliveredRef = useRef(false);
-  const runningRef = useRef(false);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReducedMotion(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
+  const activeSessionRef = useRef<ActiveVisualSession | null>(null);
 
   const assessment = useMemo(
     () =>
@@ -73,21 +81,43 @@ export function VisualDoseRuntime({
     [result, capability, qualification, profiles, reducedMotion, screeningConfirmed],
   );
 
-  const stop = (reason: string) => {
-    if (!runningRef.current) return;
-    runningRef.current = false;
-    setRunning(false);
-    window.cancelAnimationFrame(frameRef.current);
-    setDrive(0);
-    setRuntimeStatus(reason);
-    const channel = assessment.channels[0];
-    const profile = assessment.profile;
-    const evidence =
-      profile && intervalsRef.current.length > 0
-        ? visualTimingEvidence(intervalsRef.current, profile)
-        : null;
-    if (channel) void onStopped(channel.channel_id, evidence, reason);
-  };
+  const stop = useCallback(
+    (reason: string) => {
+      const session = activeSessionRef.current;
+      if (!session) return;
+      activeSessionRef.current = null;
+      setRunning(false);
+      window.cancelAnimationFrame(frameRef.current);
+      applyFieldDrive(fieldRef.current, 0);
+      setRuntimeStatus(reason);
+      const evidence =
+        intervalsRef.current.length > 0
+          ? visualTimingEvidence(intervalsRef.current, session.profile)
+          : null;
+      void onStopped(session.channel.channel_id, evidence, reason);
+    },
+    [onStopped],
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      const nextReduced = isDocumentReducedMotion();
+      setReducedMotion(nextReduced);
+      if (nextReduced) stop("Stopped because reduced-motion preference became active.");
+    };
+    update();
+    media.addEventListener("change", update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-reduce-motion"],
+    });
+    return () => {
+      media.removeEventListener("change", update);
+      observer.disconnect();
+    };
+  }, [stop]);
 
   useEffect(() => {
     const visibilityStop = () => {
@@ -95,20 +125,21 @@ export function VisualDoseRuntime({
     };
     document.addEventListener("visibilitychange", visibilityStop);
     return () => document.removeEventListener("visibilitychange", visibilityStop);
-  });
+  }, [stop]);
 
   useEffect(
     () => () => {
-      runningRef.current = false;
+      activeSessionRef.current = null;
       window.cancelAnimationFrame(frameRef.current);
     },
     [],
   );
 
   const start = () => {
-    if (assessment.kind !== "ready" || !assessment.profile) return;
+    if (!assessment.profile || assessment.kind !== "ready") return;
     const channel = assessment.channels[0];
     const profile = assessment.profile;
+    activeSessionRef.current = { channel, profile };
     intervalsRef.current = [];
     priorFrameRef.current = null;
     deliveredRef.current = false;
@@ -116,12 +147,11 @@ export function VisualDoseRuntime({
     // few milliseconds earlier than performance.now() when scheduled mid-frame.
     // Anchor elapsed time to the first callback to avoid a false negative gap.
     startRef.current = Number.NaN;
-    runningRef.current = true;
     setRunning(true);
     setRuntimeStatus("Starting calibrated visual output…");
 
     const tick = (timestamp: number) => {
-      if (!runningRef.current) return;
+      if (!activeSessionRef.current) return;
       if (!Number.isFinite(startRef.current)) startRef.current = timestamp;
       const prior = priorFrameRef.current;
       if (prior !== null) intervalsRef.current.push(timestamp - prior);
@@ -137,19 +167,31 @@ export function VisualDoseRuntime({
         return;
       }
       try {
-        setDrive(driveForLuminance(profile.input.transfer, command.target.value));
+        applyFieldDrive(fieldRef.current, driveForLuminance(profile.input.transfer, command.target.value));
       } catch {
         stop("Stopped because a visual command left the measured optical envelope.");
         return;
       }
       if (intervalsRef.current.length >= 8) {
         const evidence = visualTimingEvidence(intervalsRef.current, profile);
+        const harmonicOk =
+          assessment.flashFrequencyHz === null ||
+          assessRefreshHarmonicity(
+            assessment.flashFrequencyHz,
+            evidence.observed_refresh_hz,
+            evidence.variable_refresh_observed,
+          ).harmonic;
         if (
           assessment.requiredRefreshHz === null ||
           evidence.observed_refresh_hz < assessment.requiredRefreshHz ||
-          evidence.maximum_frame_interval_ms > 1_000 / assessment.requiredRefreshHz * 2
+          evidence.maximum_frame_interval_ms > (1_000 / assessment.requiredRefreshHz) * 2 ||
+          !harmonicOk
         ) {
-          stop("Stopped because observed browser frame timing cannot reproduce the programme.");
+          stop(
+            harmonicOk
+              ? "Stopped because observed browser frame timing cannot reproduce the programme."
+              : "Stopped because observed browser frame timing would alias the flicker frequency.",
+          );
           return;
         }
         if (!deliveredRef.current) {
@@ -175,12 +217,13 @@ export function VisualDoseRuntime({
       </p>
 
       <div
+        ref={fieldRef}
         aria-hidden="true"
         data-testid="visual-field"
         data-running={running}
-        data-drive={drive.toFixed(6)}
+        data-drive="0.000000"
         className="mt-4 h-40 w-full rounded-lg border border-border"
-        style={{ backgroundColor: `rgb(${Math.round(drive * 255)} ${Math.round(drive * 255)} ${Math.round(drive * 255)})` }}
+        style={{ backgroundColor: "rgb(0 0 0)" }}
       />
 
       {!reducedMotion && (

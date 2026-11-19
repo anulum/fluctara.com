@@ -106,13 +106,17 @@ it("honours actual reduced motion and a native background tab without inventing 
     await expect.element(page.getByRole("button", { name: "Resume visuals", exact: true })).toBeVisible();
     await commands.signalReducedMotion(false);
     await page.getByRole("button", { name: "Resume visuals", exact: true }).click();
+    document.documentElement.dataset.reduceMotion = "true";
+    await expect.element(page.getByRole("button", { name: "Resume visuals", exact: true })).toBeVisible();
+    delete document.documentElement.dataset.reduceMotion;
+    await page.getByRole("button", { name: "Resume visuals", exact: true }).click();
     await commands.signalBackground(true);
     await expect.poll(() => document.visibilityState).toBe("hidden");
     await expect.element(page.getByRole("status", { name: "Signal visual status" })).toHaveTextContent("hidden");
     await commands.signalBackground(false);
     await expect.poll(() => document.visibilityState).toBe("visible");
     await expect.element(page.getByRole("status", { name: "Signal visual status" })).toHaveTextContent("Start audio");
-  } finally { await commands.signalBackground(false); await commands.signalReducedMotion(false); cleanup(); }
+  } finally { delete document.documentElement.dataset.reduceMotion; await commands.signalBackground(false); await commands.signalReducedMotion(false); cleanup(); }
 });
 
 it("retires actual native canvas context loss while leaving the existing audio running", async () => {

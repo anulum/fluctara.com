@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — VisualDoseRuntime DOM-ref drive, reduced-motion, and harmonic timing tests
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  CapabilityDescriptor,
+  PersonalConstraintResult,
+  QualificationClaim,
+  VisualCalibrationProfile,
+} from "@/lib/api";
+import { VisualDoseRuntime, applyFieldDrive } from "./VisualDoseRuntime";
+
+type RafCallback = (timestamp: number) => void;
+
+const CAPABILITY = {
+  descriptor_id: "display-1",
+  revision: 4,
+  state: "present",
+} as CapabilityDescriptor;
+
+const QUALIFICATION = {
+  qualification_id: "qualification.visual-1",
+  version: 3,
+  status: "qualified",
+  target: { device_id: "display-1" },
+} as QualificationClaim;
+
+const PROFILE_120: VisualCalibrationProfile = {
+  schema: "fluctara.visual-calibration-profile.v1",
+  revision: 1,
+  profile_sha256: "1".repeat(64),
+  input: {
+    idempotency_key: "measurement-1",
+    profile_id: "profile-1",
+    expected_revision: 0,
+    display_id: "display-1",
+    display_fingerprint: "2".repeat(64),
+    capability_revision: 4,
+    qualification_id: "qualification.visual-1",
+    qualification_version: 3,
+    calibration_id: "calibration.visual-1",
+    instrument_id: "meter-1",
+    instrument_calibration_ref: "lab-record-1",
+    measured_at: "2026-08-13T08:00:00Z",
+    expires_at: "2030-08-13T08:00:00Z",
+    transfer: [
+      { drive: 0, luminance_cd_m2: 0.2, cie_x: 0.31, cie_y: 0.33 },
+      { drive: 0.5, luminance_cd_m2: 45, cie_x: 0.31, cie_y: 0.33 },
+      { drive: 1, luminance_cd_m2: 120, cie_x: 0.31, cie_y: 0.33 },
+    ],
+    geometry: {
+      viewing_distance_m: 0.7,
+      horizontal_field_deg: 35,
+      vertical_field_deg: 22,
+      ambient_illuminance_lx: 80,
+    },
+    refresh: { minimum_hz: 120, maximum_hz: 120, variable_refresh: false },
+    uncertainty: {
+      luminance_percent: 2,
+      chromaticity_xy: 0.002,
+      timing_ms: 0.1,
+      coverage_factor: 2,
+    },
+  },
+};
+
+function make40HzOneThirdResult(cycles = 6): PersonalConstraintResult {
+  const segments: PersonalConstraintResult["compilation"]["ir"]["channels"][number]["segments"] = [];
+  let offset = 0;
+  for (let i = 0; i < cycles; i++) {
+    segments.push({
+      segment_id: `on-${i}`,
+      offset_ns: offset,
+      duration_ns: 8_333_333,
+      quantity_id: "luminance",
+      target: { value: 45, unit_ucum: "cd/m2" },
+    });
+    offset += 8_333_333;
+    segments.push({
+      segment_id: `off-${i}`,
+      offset_ns: offset,
+      duration_ns: 16_666_667,
+      quantity_id: "luminance",
+      target: { value: 0.2, unit_ucum: "cd/m2" },
+    });
+    offset += 16_666_667;
+  }
+  return {
+    schema: "fluctara.personal-constraint-result.v1",
+    capability_id: "display-1",
+    capability_revision: 4,
+    qualification_id: "qualification.visual-1",
+    qualification_version: 3,
+    compilation: {
+      ir: {
+        ir_id: "ir-40hz",
+        timing: { duration_ns: offset },
+        channels: [
+          {
+            channel_id: "visual-main",
+            modality_id: "visual_display",
+            emitted_energy_modality_id: null,
+            site: { site_id: "visual_field" },
+            delivery_mode: "live_output",
+            qualification_state: "qualified_output",
+            route: {
+              device_profile_id: "display-1",
+              setup_profile_id: "setup-1",
+              actuator_id: "display.pixels",
+              physical_channel_ids: ["display.pixels"],
+              calibration_ref: "calibration.visual-1",
+            },
+            command_ttl_ns: 20_000_000,
+            stop_group_id: "visual",
+            safety_policy_ref_ids: ["safety-v1"],
+            limits: [
+              {
+                limit_id: "visual-luminance",
+                quantity_id: "luminance",
+                unit_ucum: "cd/m2",
+                minimum: 0.2,
+                maximum: 120,
+                certainty: "qualified_device_profile",
+                policy_ref_id: "safety-v1",
+                source_refs: ["profile"],
+              },
+            ],
+            segments,
+          },
+        ],
+      },
+    },
+  } as PersonalConstraintResult;
+}
+
+describe("VisualDoseRuntime", () => {
+  let rafQueue: Map<number, RafCallback>;
+  let nextRafId: number;
+  let mediaReduced: boolean;
+  let mediaListeners: Set<() => void>;
+
+  beforeEach(() => {
+    rafQueue = new Map();
+    nextRafId = 1;
+    mediaReduced = false;
+    mediaListeners = new Set();
+    delete document.documentElement.dataset.reduceMotion;
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(
+        (query: string) =>
+          ({
+            matches: query === "(prefers-reduced-motion: reduce)" ? mediaReduced : false,
+            media: query,
+            addEventListener: (_event: string, cb: () => void) => mediaListeners.add(cb),
+            removeEventListener: (_event: string, cb: () => void) => mediaListeners.delete(cb),
+          }) as unknown as MediaQueryList,
+      ),
+    });
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id: number) => {
+      rafQueue.delete(id);
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete document.documentElement.dataset.reduceMotion;
+    vi.restoreAllMocks();
+  });
+
+  function flushFrame(timestampMs: number) {
+    const entry = rafQueue.entries().next().value as [number, RafCallback] | undefined;
+    if (!entry) throw new Error("Expected a pending animation frame");
+    rafQueue.delete(entry[0]);
+    act(() => {
+      entry[1](timestampMs);
+    });
+  }
+
+  it("updates visual-field DOM drive directly at 120 Hz, delivers timing evidence, and completes cleanly", () => {
+    const onDelivered = vi.fn();
+    const onStopped = vi.fn();
+    render(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(5)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={onDelivered}
+        onStopped={onStopped}
+      />,
+    );
+
+    const startBtn = screen.getByRole("button", { name: "Start visual output" });
+    expect(startBtn).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(startBtn).toBeEnabled();
+    fireEvent.click(startBtn);
+
+    const field = screen.getByTestId("visual-field");
+    expect(field).toHaveAttribute("data-running", "true");
+
+    // 9 frames at 8.333 ms (120 Hz): frame 0 ON (drive 0.5), frame 1 OFF (drive 0), frame 2 OFF, frame 3 ON...
+    for (let i = 0; i <= 8; i++) {
+      flushFrame(1000 + i * (1000 / 120));
+      if (i === 0) {
+        expect(field).toHaveAttribute("data-drive", "0.500000");
+        expect(field.style.backgroundColor).toBe("rgb(128, 128, 128)");
+      }
+      if (i === 1) {
+        expect(field).toHaveAttribute("data-drive", "0.000000");
+      }
+    }
+    expect(onDelivered).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Running with host-observed frame timing.",
+    );
+
+    // Additional valid frame does not re-emit onDelivered; completion stops and resets drive to 0.
+    flushFrame(1000 + 9 * (1000 / 120));
+    expect(onDelivered).toHaveBeenCalledTimes(1);
+    flushFrame(1200);
+    expect(onStopped).toHaveBeenCalledWith(
+      "visual-main",
+      expect.objectContaining({ calibration_id: "calibration.visual-1" }),
+      "Visual programme completed and stopped locally.",
+    );
+    expect(field).toHaveAttribute("data-drive", "0.000000");
+  });
+
+  it("stops immediately when dataset.reduceMotion or visibility changes mid-session, or on user Stop", async () => {
+    const onStopped = vi.fn();
+    render(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(6)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    flushFrame(500);
+
+    await act(async () => {
+      document.documentElement.dataset.reduceMotion = "true";
+    });
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      null,
+      "Stopped because reduced-motion preference became active.",
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+
+    await act(async () => {
+      delete document.documentElement.dataset.reduceMotion;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    flushFrame(600);
+    flushFrame(608.333);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      expect.any(Object),
+      "Stopped because the page lost visibility.",
+    );
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop visual output" }));
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      null,
+      "Stopped locally by the user.",
+    );
+  });
+
+  it("fails closed on non-harmonic observed refresh, slow refresh, uncovered intervals, and optical-envelope faults", () => {
+    const onStopped = vi.fn();
+    const { rerender, unmount } = render(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(10)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+
+    // Simulate 144 Hz observed browser frames (~6.944 ms): >= requiredRefresh (90 Hz), but non-harmonic for 40 Hz!
+    for (let i = 0; i <= 8; i++) {
+      flushFrame(2000 + i * (1000 / 144));
+    }
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      expect.any(Object),
+      "Stopped because observed browser frame timing would alias the flicker frequency.",
+    );
+
+    // Simulate slow 60 Hz observed frames on a non-repetitive 2-segment channel (10 ms -> 120 Hz required): fails requiredRefreshHz check.
+    const twoSegResult = make40HzOneThirdResult(1);
+    twoSegResult.compilation.ir.timing.duration_ns = 500_000_000;
+    twoSegResult.compilation.ir.channels[0].segments[0].duration_ns = 10_000_000;
+    twoSegResult.compilation.ir.channels[0].segments[1].offset_ns = 10_000_000;
+    twoSegResult.compilation.ir.channels[0].segments[1].duration_ns = 490_000_000;
+    rerender(
+      <VisualDoseRuntime
+        result={twoSegResult}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    for (let i = 0; i <= 8; i++) {
+      flushFrame(3000 + i * (1000 / 60));
+    }
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      expect.any(Object),
+      "Stopped because observed browser frame timing cannot reproduce the programme.",
+    );
+
+    // Uncovered interval gap in segments stops fail-closed.
+    const gapped = make40HzOneThirdResult(2);
+    gapped.compilation.ir.channels[0].segments[0].offset_ns = 5_000_000;
+    rerender(
+      <VisualDoseRuntime
+        result={gapped}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    flushFrame(4000);
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      null,
+      "Stopped because compiled visual timing has an uncovered interval.",
+    );
+
+    // Mutated segment outside transfer range during active run stops fail-closed.
+    const liveMutated = make40HzOneThirdResult(2);
+    rerender(
+      <VisualDoseRuntime
+        result={liveMutated}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    liveMutated.compilation.ir.channels[0].segments[0].target.value = 999;
+    flushFrame(5000);
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      null,
+      "Stopped because a visual command left the measured optical envelope.",
+    );
+
+    // Guard branches: applyFieldDrive(null), stale RAF tick after stop, and DOM-tampered Start click when unscreened or blocked.
+    applyFieldDrive(null, 0.5);
+
+    const readyAgain = make40HzOneThirdResult(4);
+    rerender(
+      <VisualDoseRuntime
+        result={readyAgain}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    const staleEntry = rafQueue.entries().next().value as [number, RafCallback];
+    fireEvent.click(screen.getByRole("button", { name: "Stop visual output" }));
+    act(() => {
+      staleEntry[1](6000);
+    });
+
+    const blocked144: VisualCalibrationProfile = {
+      ...PROFILE_120,
+      input: {
+        ...PROFILE_120.input,
+        refresh: { minimum_hz: 144, maximum_hz: 144, variable_refresh: false },
+      },
+    };
+    rerender(
+      <VisualDoseRuntime
+        result={readyAgain}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[blocked144]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    const tamperedBlockedStart = screen.getByRole("button", { name: "Start visual output" });
+    tamperedBlockedStart.removeAttribute("disabled");
+    fireEvent.click(tamperedBlockedStart);
+    expect(rafQueue.size).toBe(0);
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    const tamperedUnscreenedStart = screen.getByRole("button", { name: "Start visual output" });
+    tamperedUnscreenedStart.removeAttribute("disabled");
+    fireEvent.click(tamperedUnscreenedStart);
+    expect(rafQueue.size).toBe(0);
+
+    unmount();
+  });
+});

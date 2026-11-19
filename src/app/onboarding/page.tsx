@@ -11,6 +11,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import {
+  persistAccessibilityPreferences,
+  readAccessibilityPreferences,
+} from "@/lib/accessibility";
 import { api, type SovereigntyProfileField } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
@@ -461,6 +465,21 @@ export default function OnboardingPage() {
         new Date().toISOString(),
       );
       const revision = await api.appendBodyProfileRevision(request);
+      if (approvedDraft.visualMotion !== "prefer_not_to_say") {
+        const systemReduced =
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const reducedMotion =
+          approvedDraft.visualMotion === "reduce"
+            ? true
+            : approvedDraft.visualMotion === "standard"
+              ? false
+              : systemReduced;
+        persistAccessibilityPreferences({
+          ...readAccessibilityPreferences(),
+          reducedMotion,
+        });
+      }
       setCompletion({
         recommendation: recommendPreset(goals, approvedDraft.goals),
         digest: revision.digest,
@@ -500,6 +519,15 @@ export default function OnboardingPage() {
           `Personalisation permission was withdrawn, but the saved fields still need deletion: ${detail}. Open Privacy to retry against current data.`,
         );
         return;
+      }
+      if (saved.fieldIds.includes("FLD-VIS-MOTION")) {
+        const systemReduced =
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        persistAccessibilityPreferences({
+          ...readAccessibilityPreferences(),
+          reducedMotion: systemReduced,
+        });
       }
       setRevoked(true);
     } catch (reason: unknown) {

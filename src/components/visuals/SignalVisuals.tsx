@@ -8,6 +8,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { AudioObservationReader } from "@/lib/audio-observation";
+import { isDocumentReducedMotion } from "@/lib/visual-dose";
 import { createVisualRuntime, type VisualRuntime, type VisualRuntimeEvent, type VisualRuntimeOptions } from "@/lib/visuals/visual-runtime";
 import { VisualControls } from "./VisualControls";
 
@@ -40,16 +41,18 @@ function Workspace({ source }: { source: AudioObservationReader }) {
   const container = useRef<HTMLDivElement | null>(null);
   const runtime = useRef<VisualRuntime | null>(null);
   const [options, setOptions] = useState(INITIAL);
-  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [paused, setPaused] = useState(() => isDocumentReducedMotion());
   const [event, setEvent] = useState<VisualRuntimeEvent>({ status: "waiting" });
   const [fullscreen, setFullscreen] = useState(false), [fullscreenError, setFullscreenError] = useState(false);
   useEffect(() => {
     if (!canvas) return;
     const owned = createVisualRuntime(canvas, source, INITIAL, setEvent,
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      isDocumentReducedMotion());
     runtime.current = owned;
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const reduce = () => { if (query.matches) { owned.pause(true); setPaused(true); } };
+    const reduce = () => { if (isDocumentReducedMotion()) { owned.pause(true); setPaused(true); } };
+    const observer = new MutationObserver(reduce);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduce-motion"] });
     const full = () => setFullscreen(document.fullscreenElement === (container.current?.closest("[data-audio-workspace]") ?? container.current));
     const escape = (event: KeyboardEvent) => {
       const target = container.current?.closest("[data-audio-workspace]") ?? container.current;
@@ -59,7 +62,7 @@ function Workspace({ source }: { source: AudioObservationReader }) {
     };
     query.addEventListener("change", reduce); document.addEventListener("fullscreenchange", full);
     document.addEventListener("keydown", escape);
-    return () => { runtime.current = null; owned.dispose(); query.removeEventListener("change", reduce); document.removeEventListener("fullscreenchange", full); document.removeEventListener("keydown", escape); };
+    return () => { runtime.current = null; owned.dispose(); observer.disconnect(); query.removeEventListener("change", reduce); document.removeEventListener("fullscreenchange", full); document.removeEventListener("keydown", escape); };
   }, [canvas, source]);
   /** Enter or leave native full-screen with a visible refusal and independent transport. */
   const toggleFullscreen = async () => {

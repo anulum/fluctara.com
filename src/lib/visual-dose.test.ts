@@ -13,8 +13,10 @@ import type {
   VisualCalibrationProfile,
 } from "./api";
 import {
+  assessRefreshHarmonicity,
   assessVisualDose,
   driveForLuminance,
+  isDocumentReducedMotion,
   visualCommandAt,
   visualTimingEvidence,
 } from "./visual-dose";
@@ -476,5 +478,161 @@ describe("visual host timing evidence", () => {
 
   it("counts host-observed dropped frames", () => {
     expect(visualTimingEvidence([8.33, 8.34, 16.67, 8.33], PROFILE).dropped_frames).toBe(1);
+  });
+});
+
+describe("harmonic refresh anti-aliasing and reduced-motion detection", () => {
+  function periodic40HzChannel(onNs: number, offNs: number, cycles = 4): Channel {
+    const segments: Channel["segments"] = [];
+    let offset = 0;
+    for (let i = 0; i < cycles; i++) {
+      segments.push({
+        segment_id: `on-${i}`,
+        offset_ns: offset,
+        duration_ns: onNs,
+        quantity_id: "luminance",
+        target: { value: 45, unit_ucum: "cd/m2" },
+      });
+      offset += onNs;
+      segments.push({
+        segment_id: `off-${i}`,
+        offset_ns: offset,
+        duration_ns: offNs,
+        quantity_id: "luminance",
+        target: { value: 0.2, unit_ucum: "cd/m2" },
+      });
+      offset += offNs;
+    }
+    return withChannel({ segments });
+  }
+
+  it("admits 40 Hz GENUS on 120 Hz at 1/3 duty and on 80/160/240 Hz at 50% duty", () => {
+    expect(assessRefreshHarmonicity(40, 120)).toMatchObject({
+      harmonic: true,
+      framesPerCycle: 3,
+      onFrames: 1,
+      offFrames: 2,
+      dutyCycle: 1 / 3,
+    });
+    for (const [hz, frames] of [
+      [80, 2],
+      [160, 4],
+      [240, 6],
+    ] as const) {
+      expect(assessRefreshHarmonicity(40, hz)).toMatchObject({
+        harmonic: true,
+        framesPerCycle: frames,
+        onFrames: frames / 2,
+        offFrames: frames / 2,
+        dutyCycle: 0.5,
+      });
+    }
+    expect(assessRefreshHarmonicity(2.5, 60)).toMatchObject({
+      harmonic: true,
+      framesPerCycle: null,
+    });
+    expect(assessRefreshHarmonicity(0, 120).harmonic).toBe(false);
+    expect(assessRefreshHarmonicity(40, Number.NaN).harmonic).toBe(false);
+    expect(assessRefreshHarmonicity(40, 120, true, 144).harmonic).toBe(false);
+    expect(assessRefreshHarmonicity(40, 120, true).harmonic).toBe(false);
+    expect(assessRefreshHarmonicity(40, 144).harmonic).toBe(false);
+    expect(assessRefreshHarmonicity(40, 60).harmonic).toBe(false);
+  });
+
+  it("enforces harmonic refresh and integer-frame duty on multi-cycle 40 Hz visual IR", () => {
+    const fixed120 = withProfileInput({
+      refresh: { minimum_hz: 120, maximum_hz: 120, variable_refresh: false },
+    });
+    const fixed144 = withProfileInput({
+      refresh: { minimum_hz: 144, maximum_hz: 144, variable_refresh: false },
+    });
+    const fixed160 = withProfileInput({
+      refresh: { minimum_hz: 160, maximum_hz: 160, variable_refresh: false },
+    });
+
+    // 120 Hz with 1/3 duty (8.333 ms ON, 16.667 ms OFF = 1 ON / 2 OFF) is ready.
+    const oneThird40Hz = withChannels([periodic40HzChannel(8_333_333, 16_666_667)]);
+    expect(assess({ result: oneThird40Hz, profiles: [fixed120] })).toMatchObject({
+      kind: "ready",
+      flashFrequencyHz: 40,
+    });
+
+    // 120 Hz with 50% duty (12.5 ms ON, 12.5 ms OFF) alternates 2 ON / 1 OFF -> 20 Hz subharmonic -> blocked.
+    const halfDuty40Hz = withChannels([periodic40HzChannel(12_500_000, 12_500_000)]);
+    expect(assess({ result: halfDuty40Hz, profiles: [fixed120] })).toMatchObject({
+      kind: "blocked",
+      title: "Compiled duty cycle aliases on this refresh rate",
+    });
+
+    // 160 Hz with 50% duty (2 ON / 2 OFF) is exact -> ready.
+    expect(assess({ result: halfDuty40Hz, profiles: [fixed160] })).toMatchObject({
+      kind: "ready",
+      flashFrequencyHz: 40,
+    });
+
+    // 144 Hz non-harmonic display is refused for 40 Hz strobe.
+    expect(assess({ result: halfDuty40Hz, profiles: [fixed144] })).toMatchObject({
+      kind: "blocked",
+      title: "Display refresh is not harmonic",
+    });
+
+    // VRR 120–144 Hz is refused for 40 Hz strobe.
+    expect(assess({ result: oneThird40Hz, profiles: [PROFILE] })).toMatchObject({
+      kind: "blocked",
+      title: "Display refresh is not harmonic",
+    });
+
+    // Non-alternating or variable-period multi-segment channels do not trigger periodic strobe classification.
+    const constantSegments = withChannels([
+      withChannel({
+        segments: [0, 1, 2, 3].map((i) => ({
+          segment_id: `const-${i}`,
+          offset_ns: i * 10_000_000,
+          duration_ns: 10_000_000,
+          quantity_id: "luminance",
+          target: { value: 45, unit_ucum: "cd/m2" },
+        })),
+      }),
+    ]);
+    expect(assess({ result: constantSegments, profiles: [fixed120] }).flashFrequencyHz).toBeNull();
+
+    const aperiodicSegments = withChannels([
+      withChannel({
+        segments: [
+          { segment_id: "s0", offset_ns: 0, duration_ns: 10_000_000, quantity_id: "luminance", target: { value: 45, unit_ucum: "cd/m2" } },
+          { segment_id: "s1", offset_ns: 10_000_000, duration_ns: 10_000_000, quantity_id: "luminance", target: { value: 0.2, unit_ucum: "cd/m2" } },
+          { segment_id: "s2", offset_ns: 20_000_000, duration_ns: 30_000_000, quantity_id: "luminance", target: { value: 45, unit_ucum: "cd/m2" } },
+          { segment_id: "s3", offset_ns: 50_000_000, duration_ns: 30_000_000, quantity_id: "luminance", target: { value: 0.2, unit_ucum: "cd/m2" } },
+        ],
+      }),
+    ]);
+    expect(assess({ result: aperiodicSegments, profiles: [fixed120] }).flashFrequencyHz).toBeNull();
+
+    const middleFlatSegments = withChannels([
+      withChannel({
+        segments: [
+          { segment_id: "m0", offset_ns: 0, duration_ns: 10_000_000, quantity_id: "luminance", target: { value: 45, unit_ucum: "cd/m2" } },
+          { segment_id: "m1", offset_ns: 10_000_000, duration_ns: 10_000_000, quantity_id: "luminance", target: { value: 0.2, unit_ucum: "cd/m2" } },
+          { segment_id: "m2", offset_ns: 20_000_000, duration_ns: 10_000_000, quantity_id: "luminance", target: { value: 45, unit_ucum: "cd/m2" } },
+          { segment_id: "m3", offset_ns: 30_000_000, duration_ns: 10_000_000, quantity_id: "luminance", target: { value: 45, unit_ucum: "cd/m2" } },
+        ],
+      }),
+    ]);
+    expect(assess({ result: middleFlatSegments, profiles: [fixed120] }).flashFrequencyHz).toBeNull();
+
+    // Sub-3 Hz multi-cycle breathing (2 Hz = 250 ms ON / 250 ms OFF) is below the flash boundary.
+    const slowBreathing = withChannels([periodic40HzChannel(250_000_000, 250_000_000)]);
+    expect(assess({ result: slowBreathing, profiles: [fixed144] })).toMatchObject({
+      kind: "ready",
+      flashFrequencyHz: null,
+    });
+  });
+
+  it("detects reduced motion from either document dataset or prefers-reduced-motion", () => {
+    delete document.documentElement.dataset.reduceMotion;
+    expect(isDocumentReducedMotion()).toBe(false);
+    document.documentElement.dataset.reduceMotion = "true";
+    expect(isDocumentReducedMotion()).toBe(true);
+    delete document.documentElement.dataset.reduceMotion;
   });
 });

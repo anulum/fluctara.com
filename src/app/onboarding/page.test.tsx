@@ -198,6 +198,10 @@ describe("OnboardingPage calibration journey", () => {
     await user.click(save);
 
     expect(await screen.findByText("Calibration saved")).toBeVisible();
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(JSON.parse(localStorage.getItem("fluctara_accessibility") ?? "{}")).toMatchObject({
+      reducedMotion: true,
+    });
     expect(screen.getByText("Calibration receipt · revision 1")).toBeVisible();
     expect(screen.getByRole("link", { name: "Inspect, correct, delete or export" })).toHaveAttribute(
       "href",
@@ -215,6 +219,7 @@ describe("OnboardingPage calibration journey", () => {
 
     await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));
     expect(await screen.findByText("Calibration revoked and saved fields deleted")).toBeVisible();
+    expect(document.documentElement.dataset.reduceMotion).toBe("false");
     expect(apiMock.withdrawPrivacyConsent).toHaveBeenCalledWith("PUR-PERSONALISE");
     expect(apiMock.deletePrivacyFields).toHaveBeenCalledWith({
       domain: "body_profile",
@@ -264,6 +269,40 @@ describe("OnboardingPage calibration journey", () => {
     );
     await user.click(screen.getByRole("button", { name: "Start over" }));
     expect(screen.getByRole("heading", { name: "Your setup, at your pace" })).toBeVisible();
+  });
+
+  it("synchronises standard motion and leaves accessibility untouched on prefer_not_to_say", async () => {
+    const user = userEvent.setup();
+    saveOnboardingDraft(localStorage, {
+      ...newOnboardingDraft("std-motion"),
+      step: 7,
+      visualMotion: "standard",
+      consent: true,
+    });
+    document.documentElement.dataset.reduceMotion = "true";
+    render(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    expect(document.documentElement.dataset.reduceMotion).toBe("false");
+    cleanup();
+
+    localStorage.setItem(
+      "fluctara_accessibility",
+      JSON.stringify({ reducedMotion: true, highContrast: false, dyslexiaFont: false, fontScale: 1 }),
+    );
+    document.documentElement.dataset.reduceMotion = "true";
+    saveOnboardingDraft(localStorage, {
+      ...newOnboardingDraft("skip-motion"),
+      step: 7,
+      visualMotion: "prefer_not_to_say",
+      consent: true,
+    });
+    render(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
   });
 
   it("keeps the saved draft on typed and untyped submission failures", async () => {

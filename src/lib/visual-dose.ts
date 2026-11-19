@@ -16,8 +16,30 @@ import type {
 /** Capability modalities that may carry calibrated visual-dose commands. */
 export const VISUAL_MODALITIES = new Set(["visual_display", "optical_emitter"]);
 
+/** ITU-R BT.1702-3 Guideline 1 upper flash-rate boundary (hertz) for unqualified modulation. */
+export const MAXIMUM_GENERAL_FLASH_HZ = 3;
+
+/** Relative tolerance when matching integer refresh multiples and quantized frame durations. */
+const HARMONIC_TOLERANCE = 0.02;
+
 /** One compiled visual channel emitted by the multimodal compiler contract. */
 export type VisualIrChannel = PersonalConstraintResult["compilation"]["ir"]["channels"][number];
+
+/** Harmonic refresh-rate divisibility decision preventing subharmonic strobe aliasing. */
+export interface RefreshHarmonicityAssessment {
+  /** Whether the display refresh period divides the requested flash period without aliasing. */
+  harmonic: boolean;
+  /** Integer display frames per flash cycle when harmonic above 3 Hz, or `null` otherwise. */
+  framesPerCycle: number | null;
+  /** Integer bright-state display frames per cycle (`floor(N/2)`), or `null` otherwise. */
+  onFrames: number | null;
+  /** Integer dark-state display frames per cycle (`N - floor(N/2)`), or `null` otherwise. */
+  offFrames: number | null;
+  /** Exact frame-quantised duty cycle (`onFrames / framesPerCycle`), or `null` otherwise. */
+  dutyCycle: number | null;
+  /** Human-readable explanation of the harmonicity or refusal decision. */
+  reason: string;
+}
 
 /** Conservative visual-executor decision for one exact compiled setup. */
 export interface VisualDoseAssessment {
@@ -27,6 +49,8 @@ export interface VisualDoseAssessment {
   channels: VisualIrChannel[];
   profile: VisualCalibrationProfile | null;
   requiredRefreshHz: number | null;
+  /** Repetitive flash frequency above 3 Hz detected in the compiled channel, or `null`. */
+  flashFrequencyHz: number | null;
   investigational: boolean;
 }
 
@@ -50,11 +74,101 @@ export interface VisualDoseEvidence {
   efficacy_unverified: true;
 }
 
+/** True when either system media preferences or the document accessibility root request reduced motion. */
+export function isDocumentReducedMotion(): boolean {
+  const systemReduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const documentReduced =
+    typeof document !== "undefined" && document.documentElement.dataset.reduceMotion === "true";
+  return systemReduced || documentReduced;
+}
+
+/**
+ * Check whether a display refresh rate can present `flashHz` without subharmonic beat aliasing.
+ *
+ * Above 3 Hz (ITU-R BT.1702-3 Guideline 1), non-integer ratios such as 40 Hz on 60 Hz (1.5 frames)
+ * or 144 Hz (3.6 frames) alias into the 15–25 Hz photoparoxysmal provocation band (20 Hz and 24 Hz).
+ * Odd integer multiples such as 120 Hz for 40 Hz (3 frames/cycle) require a 1/3 duty cycle
+ * (1 frame ON, 2 frames OFF) rather than alternating 2-frame and 1-frame pulses.
+ */
+export function assessRefreshHarmonicity(
+  flashHz: number,
+  refreshHz: number,
+  variableRefresh = false,
+  maximumRefreshHz?: number,
+): RefreshHarmonicityAssessment {
+  if (!Number.isFinite(flashHz) || flashHz <= 0 || !Number.isFinite(refreshHz) || refreshHz <= 0) {
+    return {
+      harmonic: false,
+      framesPerCycle: null,
+      onFrames: null,
+      offFrames: null,
+      dutyCycle: null,
+      reason: "Positive finite flash and display refresh frequencies are required.",
+    };
+  }
+  if (flashHz <= MAXIMUM_GENERAL_FLASH_HZ) {
+    return {
+      harmonic: true,
+      framesPerCycle: null,
+      onFrames: null,
+      offFrames: null,
+      dutyCycle: null,
+      reason: "Modulation at or below 3 Hz does not require integer refresh locking.",
+    };
+  }
+  if (
+    variableRefresh &&
+    (maximumRefreshHz === undefined ||
+      !Number.isFinite(maximumRefreshHz) ||
+      Math.abs(maximumRefreshHz - refreshHz) > 0.5)
+  ) {
+    return {
+      harmonic: false,
+      framesPerCycle: null,
+      onFrames: null,
+      offFrames: null,
+      dutyCycle: null,
+      reason:
+        "Variable refresh rates drift across non-harmonic frame intervals and can alias high-rate flicker into 15–25 Hz beats. Lock the display to a fixed harmonic refresh rate.",
+    };
+  }
+  const ratio = refreshHz / flashHz;
+  const framesPerCycle = Math.round(ratio);
+  if (framesPerCycle < 2 || Math.abs(ratio - framesPerCycle) / framesPerCycle > HARMONIC_TOLERANCE) {
+    return {
+      harmonic: false,
+      framesPerCycle: null,
+      onFrames: null,
+      offFrames: null,
+      dutyCycle: null,
+      reason: `A ${refreshHz.toFixed(0)} Hz display is not an integer multiple of ${flashHz.toFixed(1)} Hz and would alias into subharmonic beats; use a fixed harmonic refresh rate (for 40 Hz: 80, 120, 160, or 240 Hz).`,
+    };
+  }
+  const onFrames = Math.floor(framesPerCycle / 2);
+  const offFrames = framesPerCycle - onFrames;
+  return {
+    harmonic: true,
+    framesPerCycle,
+    onFrames,
+    offFrames,
+    dutyCycle: onFrames / framesPerCycle,
+    reason:
+      framesPerCycle % 2 === 0
+        ? `Harmonic ${framesPerCycle}-frame cycle (${onFrames} ON / ${offFrames} OFF, 50 % duty).`
+        : `Harmonic ${framesPerCycle}-frame cycle (${onFrames} ON / ${offFrames} OFF, 1/${framesPerCycle} duty avoiding subharmonic alternation).`,
+  };
+}
+
 function blocked(
   title: string,
   detail: string,
   channels: VisualIrChannel[],
   profile: VisualCalibrationProfile | null = null,
+  requiredRefreshHz: number | null = null,
+  flashFrequencyHz: number | null = null,
 ): VisualDoseAssessment {
   return {
     kind: "blocked",
@@ -62,7 +176,8 @@ function blocked(
     detail,
     channels,
     profile,
-    requiredRefreshHz: null,
+    requiredRefreshHz,
+    flashFrequencyHz,
     investigational: true,
   };
 }
@@ -83,14 +198,32 @@ function finiteTransfer(transfer: VisualTransferPoint[]): boolean {
   });
 }
 
-function requiredRefresh(channels: VisualIrChannel[]): number | null {
+function requiredRefresh(channels: VisualIrChannel[], flashHz: number | null): number | null {
   const durations = channels.flatMap((channel) =>
     channel.segments.map((segment) => segment.duration_ns),
   );
   if (durations.length === 0 || durations.some((duration) => duration <= 0)) return null;
-  // Each shortest command state must survive at least one complete display scan,
-  // with 20% margin for browser scheduling and the measured refresh envelope.
-  return (1_000_000_000 / Math.min(...durations)) * 1.2;
+  const shortestScanHz = 1_000_000_000 / Math.min(...durations);
+  // Frame-quantised periodic strobes lock directly to integer display scans
+  // (within HARMONIC_TOLERANCE); unquantised envelopes keep a 20% scheduling margin.
+  return flashHz !== null ? shortestScanHz * (1 - HARMONIC_TOLERANCE) : shortestScanHz * 1.2;
+}
+
+function detectRepetitiveFlashHz(channel: VisualIrChannel): number | null {
+  const { segments } = channel;
+  if (segments.length < 4) return null;
+  const pairCount = Math.floor(segments.length / 2);
+  const firstPairNs = segments[0].duration_ns + segments[1].duration_ns;
+  if (firstPairNs <= 0 || segments[0].target.value === segments[1].target.value) return null;
+  for (let i = 0; i < pairCount; i++) {
+    const a = segments[2 * i];
+    const b = segments[2 * i + 1];
+    if (a.target.value === b.target.value) return null;
+    const periodNs = a.duration_ns + b.duration_ns;
+    if (Math.abs(periodNs - firstPairNs) / firstPairNs > HARMONIC_TOLERANCE) return null;
+  }
+  const flashHz = 1_000_000_000 / firstPairNs;
+  return flashHz > MAXIMUM_GENERAL_FLASH_HZ ? flashHz : null;
 }
 
 /** Decide whether compiled visual IR can actuate this exact measured display. */
@@ -122,6 +255,7 @@ export function assessVisualDose({
       channels,
       profile: null,
       requiredRefreshHz: null,
+      flashFrequencyHz: null,
       investigational: false,
     };
   }
@@ -140,6 +274,7 @@ export function assessVisualDose({
       channels,
       profile: null,
       requiredRefreshHz: null,
+      flashFrequencyHz: null,
       investigational: true,
     };
   }
@@ -151,6 +286,7 @@ export function assessVisualDose({
       channels,
       profile: null,
       requiredRefreshHz: null,
+      flashFrequencyHz: null,
       investigational: true,
     };
   }
@@ -235,17 +371,51 @@ export function assessVisualDose({
       profile,
     );
   }
-  const refresh = requiredRefresh(channels);
+  const flashHz = detectRepetitiveFlashHz(channels[0]);
+  const refresh = requiredRefresh(channels, flashHz);
   if (refresh === null || profile.input.refresh.minimum_hz < refresh) {
-    return {
-      ...blocked(
-        "Display timing is insufficient",
-        "Measured minimum refresh cannot reproduce the shortest compiled command state.",
+    return blocked(
+      "Display timing is insufficient",
+      "Measured minimum refresh cannot reproduce the shortest compiled command state.",
+      channels,
+      profile,
+      refresh,
+      flashHz,
+    );
+  }
+  if (flashHz !== null) {
+    const harmonicity = assessRefreshHarmonicity(
+      flashHz,
+      profile.input.refresh.minimum_hz,
+      profile.input.refresh.variable_refresh,
+      profile.input.refresh.maximum_hz,
+    );
+    if (!harmonicity.harmonic) {
+      return blocked(
+        "Display refresh is not harmonic",
+        harmonicity.reason,
         channels,
         profile,
-      ),
-      requiredRefreshHz: refresh,
-    };
+        refresh,
+        flashHz,
+      );
+    }
+    const frameNs = 1_000_000_000 / profile.input.refresh.minimum_hz;
+    const quantizedToFrames = channels[0].segments.every((segment) => {
+      const frames = segment.duration_ns / frameNs;
+      const rounded = Math.round(frames);
+      return rounded >= 1 && Math.abs(frames - rounded) / rounded <= HARMONIC_TOLERANCE;
+    });
+    if (!quantizedToFrames) {
+      return blocked(
+        "Compiled duty cycle aliases on this refresh rate",
+        `Each pulse state must span an integer number of ${profile.input.refresh.minimum_hz.toFixed(0)} Hz display frames (${harmonicity.reason}) so cycle lengths never alternate into subharmonic beats.`,
+        channels,
+        profile,
+        refresh,
+        flashHz,
+      );
+    }
   }
   return {
     kind: "ready",
@@ -254,6 +424,7 @@ export function assessVisualDose({
     channels,
     profile,
     requiredRefreshHz: refresh,
+    flashFrequencyHz: flashHz,
     investigational: true,
   };
 }
