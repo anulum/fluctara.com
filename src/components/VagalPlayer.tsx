@@ -111,6 +111,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
   const [live, setLive] = useState<LiveState>("stopped");
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [monoDestination, setMonoDestination] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [rendered, setRendered] = useState<{ url: string; blob: Blob; name: string } | null>(null);
@@ -156,6 +157,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
     try {
       const context = contextRef.current ?? contextFactory();
       contextRef.current = context;
+      setMonoDestination(context.destination?.maxChannelCount === 1);
       if (context.state === "suspended") await context.resume();
       const playback = await startVagalPlayback(context, voiceRef.current, { fadeSeconds });
       playbackRef.current = playback;
@@ -305,6 +307,14 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
         {voice.delivery === "binaural" && (
           <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
             Headphones required: over speakers the two tones mix in the air and the difference is heard as ordinary loudness pulsing.
+          </p>
+        )}
+        {voice.delivery === "binaural" && monoDestination && (
+          <p
+            data-testid="mono-destination-warning"
+            className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400"
+          >
+            Mono audio output detected (1 channel). Stereo headphones with system Mono Audio turned off are required to preserve left/right binaural separation.
           </p>
         )}
       </fieldset>

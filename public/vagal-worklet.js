@@ -34,6 +34,8 @@ const DEFAULT_CARRIER_HZ = 432;
 const CROSSFADE_SECONDS = 0.04;
 /** Length of a level glide after an intensity change, and the fallback fade. */
 const ADJUST_SECONDS = 0.05;
+/** Raised-cosine de-click edge length (12 ms) for periodic on/off gating. */
+const GATE_EDGE_SECONDS = 0.012;
 /** Longest fade-in or fade-out. */
 const MAX_FADE_SECONDS = 60;
 
@@ -86,13 +88,27 @@ function rhythmPhase(mode, t) {
 }
 
 /**
+ * Raised-cosine 0.5 Hz half-duty gate (1 s on, 1 s off) with 12 ms edges.
+ * @param {number} t Sample time in seconds.
+ * @returns {number} Envelope weight in [0, 1].
+ */
+function antiInflammatoryGate(t) {
+  const cycle = t * 0.5 - Math.floor(t * 0.5);
+  if (cycle >= 0.5) return 0;
+  const edge = 0.5 * GATE_EDGE_SECONDS;
+  if (cycle < edge) return 0.5 * (1 - Math.cos((Math.PI * cycle) / edge));
+  if (cycle > 0.5 - edge) return 0.5 * (1 - Math.cos((Math.PI * (0.5 - cycle)) / edge));
+  return 1;
+}
+
+/**
  * Write the left and right samples of a voice, before its level, into `out`.
  * @param {VagalVoice} voice The voice to sample.
  * @param {number} t Sample time in seconds.
  * @param {number[]} out Two-element array receiving left and right.
  */
 function sample(voice, t, out) {
-  const gate = voice.mode !== "anti_inflammatory" || Math.sin(2 * Math.PI * 0.5 * t) > 0 ? 1 : 0;
+  const gate = voice.mode === "anti_inflammatory" ? antiInflammatoryGate(t) : 1;
   const carrierPhase = 2 * Math.PI * voice.carrierHz * t;
   const phase = rhythmPhase(voice.mode, t);
   if (voice.delivery === "binaural") {

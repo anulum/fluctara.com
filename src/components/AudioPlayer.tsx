@@ -96,6 +96,7 @@ function AudioPlayerForSource({
   const confirmedRef = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [monoDestination, setMonoDestination] = useState(false);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -119,6 +120,7 @@ function AudioPlayerForSource({
         graph.setVolume(volume);
         graph.setBalance(balance);
         graphRef.current = graph;
+        setMonoDestination(Boolean(graph.isMonoDestination));
         setAnalyser(graph.analyser);
       }
     }
@@ -272,6 +274,14 @@ function AudioPlayerForSource({
       />
 
       {error && <p role="alert" className="mb-3 text-sm text-red-400">{error}</p>}
+      {monoDestination && (
+        <p
+          data-testid="mono-destination-warning"
+          className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400"
+        >
+          Mono audio output detected (1 channel). Stereo headphones with system Mono Audio turned off are required to preserve left/right binaural separation.
+        </p>
+      )}
 
       <p className="sr-only" aria-live="polite" role="status">
         {playbackStatus}

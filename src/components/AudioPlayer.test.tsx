@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const graphMock = vi.hoisted(() => ({
   setVolume: vi.fn(),
   setBalance: vi.fn(),
+  getBalanceGains: vi.fn(() => [1, 1] as const),
+  isMonoDestination: false,
   resume: vi.fn().mockResolvedValue(undefined),
   dispose: vi.fn(),
   analyser: {} as AnalyserNode,
@@ -39,6 +41,7 @@ beforeEach(() => {
   createAudioGraph.mockClear();
   graphMock.setVolume.mockClear();
   graphMock.setBalance.mockClear();
+  graphMock.isMonoDestination = false;
   graphMock.resume.mockClear();
 });
 afterEach(() => {
@@ -187,6 +190,17 @@ describe("AudioPlayer", () => {
     expect(onTimeUpdate).toHaveBeenCalled();
     fireEvent.ended(audio);
     expect(onEnded).toHaveBeenCalled();
+  });
+
+  it("surfaces a dichotic headphone warning when the audio destination is mono", async () => {
+    graphMock.isMonoDestination = true;
+    const user = userEvent.setup();
+    render(<AudioPlayer src="blob:x" />);
+    expect(screen.queryByTestId("mono-destination-warning")).toBeNull();
+    await user.click(screen.getByLabelText("Play"));
+    expect(screen.getByTestId("mono-destination-warning")).toHaveTextContent(
+      "Mono audio output detected",
+    );
   });
 });
 

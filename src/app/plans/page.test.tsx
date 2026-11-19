@@ -32,6 +32,7 @@ const playerMock = vi.hoisted(() => ({
   getWaveform: vi.fn(),
   isPlaying: false,
   isPaused: false,
+  isMonoDestination: false,
   volume: 0.8,
   transportEpoch: 0,
   deps: null as null | {
@@ -91,6 +92,7 @@ beforeEach(() => {
   playerMock.dispose.mockReset();
   playerMock.setVolume.mockReset();
   playerMock.setPan.mockReset();
+  playerMock.isMonoDestination = false;
   playerMock.deps = null;
   playerMock.created = 0;
 });
@@ -237,5 +239,18 @@ describe("PlansPage", () => {
     await user.click(screen.getByRole("button", { name: "Start session" }));
     unmount();
     expect(playerMock.dispose).toHaveBeenCalled();
+  });
+
+  it("shows and clears the mono-destination warning across session lifecycle", async () => {
+    playerMock.isMonoDestination = true;
+    const user = userEvent.setup();
+    render(<PlansPage />);
+    expect(screen.queryByTestId("mono-destination-warning")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(await screen.findByTestId("mono-destination-warning")).toHaveTextContent(
+      "Mono audio output detected",
+    );
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+    expect(screen.queryByTestId("mono-destination-warning")).toBeNull();
   });
 });

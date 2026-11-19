@@ -55,6 +55,7 @@ export default function PlansPage() {
   const [position, setPosition] = useState<PlanPosition | null>(null);
   const [volume, setVolume] = useState(0.8);
   const [balance, setBalance] = useState(0);
+  const [monoDestination, setMonoDestination] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const playerRef = useRef<SessionPlayer | null>(null);
   const generationRef = useRef(0);
@@ -86,6 +87,7 @@ export default function PlansPage() {
     teardown();
     setRunning(false);
     setPaused(false);
+    setMonoDestination(false);
     setPosition(null);
   }, [teardown]);
 
@@ -109,6 +111,7 @@ export default function PlansPage() {
           teardown();
           setRunning(false);
           setPaused(false);
+          setMonoDestination(false);
           setPosition(null);
         },
       });
@@ -117,6 +120,7 @@ export default function PlansPage() {
       playerRef.current = player;
       await player.start();
       if (generation !== generationRef.current) return;
+      setMonoDestination(Boolean(player.isMonoDestination));
       void lease.started().catch(() => undefined);
     } catch (e) {
       if (generation === generationRef.current) {
@@ -208,6 +212,14 @@ export default function PlansPage() {
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
             {error}
+          </p>
+        )}
+        {monoDestination && (
+          <p
+            data-testid="mono-destination-warning"
+            className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-400"
+          >
+            Mono audio output detected (1 channel). Stereo headphones with system Mono Audio turned off are required to preserve left/right binaural separation.
           </p>
         )}
 

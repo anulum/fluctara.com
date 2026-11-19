@@ -393,8 +393,10 @@ describe("createSessionPlayer", () => {
     expect(armed[0].stopAtS).toBeCloseTo(1.25, 9);
     expect(armed[1].startS).toBeCloseTo(1.05, 9);
     expect(armed[1].boundaryS).toBeCloseTo(2.05, 9);
-    // The last scene of a non-looping plan is silenced at its boundary.
-    expect(armed[1].stopAtS).toBeCloseTo(2.05, 9);
+    // The last scene of a non-looping plan ramps cleanly to silence over 12 ms at its boundary.
+    expect(armed[1].stopAtS).toBeCloseTo(2.062, 9);
+    expect(h.ctx.gains[2].gain.setValueAtTime).toHaveBeenCalledWith(1, 2.05);
+    expect(h.ctx.gains[2].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 2.062);
 
     for (const item of armed) {
       const gain = item.gain as unknown as { connect: ReturnType<typeof vi.fn> };
@@ -809,16 +811,39 @@ describe("createSessionPlayer", () => {
 
   it("suspends and resumes without advancing the audio timeline", async () => {
     const h = harness();
+    h.ctx.destination = { maxChannelCount: 1 };
     const player = createSessionPlayer(twoScenePlan(), h.deps);
+    expect(player.isMonoDestination).toBe(false);
     await player.start();
+    expect(player.isMonoDestination).toBe(true);
     h.ctx.currentTime = 0.55;
     await player.pause();
     expect(player.isPaused).toBe(true);
+    expect(h.ctx.gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 0.562);
     expect(player.getPosition()?.totalElapsedMs).toBeCloseTo(500);
     await player.resume();
     expect(player.isPaused).toBe(false);
+    expect(h.ctx.gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0, 0.55);
+    expect(h.ctx.gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0.8, 0.562);
     expect(h.ctx.suspend).toHaveBeenCalledTimes(1);
     expect(h.ctx.resume).toHaveBeenCalledTimes(1);
+    // Also exercise pause when the context is already suspended before pause() runs.
+    h.ctx.state = "suspended";
+    await player.pause();
+    expect(player.isPaused).toBe(true);
+    await player.resume();
+    expect(player.isPaused).toBe(false);
+    // Stopping while AudioContext.suspend() is pending must not leave paused=true.
+    let releaseSuspend!: () => void;
+    h.ctx.suspend.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { releaseSuspend = resolve; }),
+    );
+    const pendingPause = player.pause();
+    await Promise.resolve();
+    player.stop();
+    releaseSuspend();
+    await pendingPause;
+    expect(player.isPaused).toBe(false);
   });
 
   it("cancels every pre-scheduled scene on a rapid stop", async () => {

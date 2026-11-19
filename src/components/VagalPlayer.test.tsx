@@ -37,8 +37,13 @@ vi.mock("@/components/AudioPlayer", () => ({
 
 import { VAGUS_GENERATOR_PATH, VagalPlayer } from "./VagalPlayer";
 
-function fakeContext(state: AudioContextState = "suspended") {
-  return { state, resume: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined) };
+function fakeContext(state: AudioContextState = "suspended", maxChannelCount = 2) {
+  return {
+    state,
+    destination: { maxChannelCount },
+    resume: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
 }
 
 function mount(context = fakeContext()) {
@@ -225,6 +230,16 @@ describe("VagalPlayer live playback", () => {
     expect(live.stop).toHaveBeenCalledWith(0.05);
     expect(context.close).toHaveBeenCalledOnce();
     expect(generation.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("warns when binaural delivery runs on a single-channel mono destination", async () => {
+    mount(fakeContext("running", 1));
+    fireEvent.click(screen.getByRole("radio", { name: /Binaural/ }));
+    expect(screen.queryByTestId("mono-destination-warning")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Play live" })));
+    expect(screen.getByTestId("mono-destination-warning")).toHaveTextContent(
+      "Mono audio output detected",
+    );
   });
 });
 

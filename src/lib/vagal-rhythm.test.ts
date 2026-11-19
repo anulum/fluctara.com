@@ -5,6 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for vagal rhythm voices, render requests and live playback control
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CARRIER_MAX_HZ,
@@ -160,5 +163,60 @@ describe("startVagalPlayback", () => {
     await expect(startVagalPlayback(context, voice())).rejects.toThrow("offline");
     await expect(startVagalPlayback(context, voice())).resolves.toBeDefined();
     expect(addModule).toHaveBeenCalledTimes(2);
+  });
+
+  it("smooths anti_inflammatory 0.5 Hz burst edges with a 12 ms raised-cosine ramp in vagal-worklet.js", () => {
+    const workletPath = resolve(process.cwd(), "public/vagal-worklet.js");
+    const source = readFileSync(workletPath, "utf8");
+    const rate = 8_000;
+    let ProcessorCtor!: new (opts: { processorOptions: unknown }) => {
+      process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean;
+    };
+    const vmCtx = createContext({
+      sampleRate: rate,
+      AudioWorkletProcessor: class {
+        port = { onmessage: null, postMessage: () => undefined };
+      },
+      registerProcessor(name: string, ctor: typeof ProcessorCtor) {
+        expect(name).toBe("fluctara-vagal-rhythm-v1");
+        ProcessorCtor = ctor;
+      },
+    });
+    runInContext(source, vmCtx, { filename: workletPath });
+
+    // Start at t = 1.9 s (frame 15200) with a tiny 1 ms fade so level == 1 well before t = 2.0 s,
+    // then render through the t = 2.0 s turn-on and t = 3.0 s turn-off edges.
+    const proc = new ProcessorCtor({
+      processorOptions: {
+        voice: { mode: "anti_inflammatory", delivery: "binaural", carrierHz: 400, intensity: 1 },
+        fadeSeconds: 0.001,
+        clockFrame: Math.round(1.9 * rate),
+      },
+    });
+    const total = Math.round(1.3 * rate);
+    const left = new Float32Array(total);
+    const right = new Float32Array(total);
+    expect(proc.process([], [[left, right]])).toBe(true);
+
+    // Rest interval [1.92 s, 1.999 s] is strictly silent.
+    const restSlice = left.subarray(Math.round(0.02 * rate), Math.round(0.099 * rate));
+    expect(Math.max(...restSlice.map(Math.abs))).toBe(0);
+
+    // At t = 2.006 s (halfway up the 12 ms raised-cosine edge), envelope is ~0.5 rather than 1.
+    const midRisePeak = Math.max(
+      ...left.subarray(Math.round(0.105 * rate), Math.round(0.107 * rate)).map(Math.abs),
+    );
+    expect(midRisePeak).toBeGreaterThan(0.35);
+    expect(midRisePeak).toBeLessThan(0.65);
+
+    // Across the t = 2.0 s turn-on and t = 3.0 s turn-off edges, sample-to-sample step never
+    // exceeds the pure 400 Hz carrier's own slew rate (eliminating rectangular clicks).
+    const maxCarrierSlew = (2 * Math.PI * 400) / rate + 0.02;
+    for (let i = 1; i < total; i++) {
+      expect(Math.abs(left[i] - left[i - 1])).toBeLessThanOrEqual(maxCarrierSlew);
+    }
+    // Rest interval after t = 3.0 s ([3.01 s, 3.19 s]) returns to exact silence.
+    const postOffSlice = left.subarray(Math.round(1.11 * rate), Math.round(1.29 * rate));
+    expect(Math.max(...postOffSlice.map(Math.abs))).toBe(0);
   });
 });

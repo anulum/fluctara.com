@@ -6,33 +6,106 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the Web Audio graph
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAudioGraph, isAudioGraphSupported } from "./audio-graph";
+import {
+  AUDIO_GRAPH_RAMP_S,
+  createAudioGraph,
+  diagonalBalanceGains,
+  isAudioGraphSupported,
+} from "./audio-graph";
 
-function fakeContext() {
-  const connect = vi.fn();
-  const gain = { gain: { value: 1 }, connect };
-  const panner = { pan: { value: 0 }, connect };
-  const analyser = { fftSize: 0, connect };
-  const source = { connect };
+interface FakeParam {
+  value: number;
+  setValueAtTime?: ReturnType<typeof vi.fn>;
+  linearRampToValueAtTime?: ReturnType<typeof vi.fn>;
+  cancelScheduledValues?: ReturnType<typeof vi.fn>;
+  cancelAndHoldAtTime?: ReturnType<typeof vi.fn>;
+}
+
+function makeGain(withAutomation: boolean, withCancelAndHold = false) {
+  const param: FakeParam = withAutomation
+    ? {
+        value: 1,
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn((target: number) => {
+          param.value = target;
+        }),
+        cancelScheduledValues: vi.fn(),
+        ...(withCancelAndHold ? { cancelAndHoldAtTime: vi.fn() } : {}),
+      }
+    : { value: 1 };
+  return {
+    gain: param,
+    channelCount: 2,
+    channelCountMode: "max",
+    channelInterpretation: "speakers",
+    connect: vi.fn(),
+  };
+}
+
+function fakeContext(options: {
+  maxChannelCount?: number;
+  state?: AudioContextState;
+  withAutomation?: boolean;
+  withCancelAndHold?: boolean;
+} = {}) {
+  const {
+    maxChannelCount = 2,
+    state = "running",
+    withAutomation = true,
+    withCancelAndHold = false,
+  } = options;
+  const gains = [
+    makeGain(withAutomation, withCancelAndHold),
+    makeGain(withAutomation, withCancelAndHold),
+    makeGain(withAutomation, withCancelAndHold),
+  ];
+  let gainIndex = 0;
+  const splitter = {
+    get channelInterpretation() {
+      return "discrete";
+    },
+    set channelInterpretation(_value: string) {
+      throw new DOMException(
+        "ChannelSplitter: channelInterpretation cannot be changed from 'discrete'",
+        "InvalidStateError",
+      );
+    },
+    connect: vi.fn(),
+  };
+  const merger = { connect: vi.fn() };
+  const analyser = { fftSize: 0, connect: vi.fn() };
+  const source = { connect: vi.fn() };
   const ctx = {
-    state: "running" as AudioContextState,
-    destination: {},
+    state,
+    currentTime: 1.25,
+    destination: { maxChannelCount },
     createMediaElementSource: vi.fn(() => source),
-    createGain: vi.fn(() => gain),
-    createStereoPanner: vi.fn(() => panner),
+    createGain: vi.fn(() => gains[gainIndex++]),
+    createChannelSplitter: vi.fn(() => splitter),
+    createChannelMerger: vi.fn(() => merger),
     createAnalyser: vi.fn(() => analyser),
     resume: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
   };
-  return { ctx, gain, panner, analyser };
+  return {
+    ctx,
+    masterGain: gains[0],
+    leftGain: gains[1],
+    rightGain: gains[2],
+    splitter,
+    merger,
+    analyser,
+  };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("isAudioGraphSupported", () => {
-  it("is false when AudioContext is absent", () => {
+  it("is false when window or AudioContext is absent", () => {
     vi.stubGlobal("AudioContext", undefined);
     vi.stubGlobal("webkitAudioContext", undefined);
+    expect(isAudioGraphSupported()).toBe(false);
+    vi.stubGlobal("window", undefined);
     expect(isAudioGraphSupported()).toBe(false);
   });
 
@@ -48,6 +121,21 @@ describe("isAudioGraphSupported", () => {
   });
 });
 
+describe("diagonalBalanceGains", () => {
+  it("computes attenuation-only diagonal gains with zero cross-channel mixing", () => {
+    expect(diagonalBalanceGains(0)).toEqual([1, 1]);
+    expect(diagonalBalanceGains(Number.NaN)).toEqual([1, 1]);
+    const [leftForRightPan, rightForRightPan] = diagonalBalanceGains(0.5);
+    expect(leftForRightPan).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(rightForRightPan).toBe(1);
+    const [leftForLeftPan, rightForLeftPan] = diagonalBalanceGains(-0.5);
+    expect(leftForLeftPan).toBe(1);
+    expect(rightForLeftPan).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(diagonalBalanceGains(5)[0]).toBeCloseTo(0, 12);
+    expect(diagonalBalanceGains(-5)[1]).toBeCloseTo(0, 12);
+  });
+});
+
 describe("createAudioGraph", () => {
   it("returns null when Web Audio is unavailable", () => {
     vi.stubGlobal("AudioContext", undefined);
@@ -55,8 +143,9 @@ describe("createAudioGraph", () => {
     expect(createAudioGraph(document.createElement("audio"))).toBeNull();
   });
 
-  it("wires the graph and exposes clamped controls", async () => {
-    const { ctx, gain, panner, analyser } = fakeContext();
+  it("wires a diagonal splitter/merger route without StereoPannerNode and ramps AudioParams", async () => {
+    const { ctx, masterGain, leftGain, rightGain, splitter, merger, analyser } =
+      fakeContext();
     vi.stubGlobal(
       "AudioContext",
       function FakeAudioContext() {
@@ -67,16 +156,35 @@ describe("createAudioGraph", () => {
     expect(graph).not.toBeNull();
     expect(analyser.fftSize).toBe(2048);
     expect(graph!.analyser).toBe(analyser);
+    expect(graph!.isMonoDestination).toBe(false);
+    expect(graph!.getBalanceGains()).toEqual([1, 1]);
+    expect(masterGain.channelCount).toBe(2);
+    expect(masterGain.channelCountMode).toBe("explicit");
+    expect(masterGain.channelInterpretation).toBe("speakers");
+    expect(splitter.channelInterpretation).toBe("discrete");
+    expect(splitter.connect).toHaveBeenCalledWith(leftGain, 0, 0);
+    expect(splitter.connect).toHaveBeenCalledWith(rightGain, 1, 0);
+    expect(leftGain.connect).toHaveBeenCalledWith(merger, 0, 0);
+    expect(rightGain.connect).toHaveBeenCalledWith(merger, 0, 1);
 
     graph!.setVolume(0.5);
-    expect(gain.gain.value).toBe(0.5);
+    expect(masterGain.gain.cancelScheduledValues).toHaveBeenCalledWith(1.25);
+    expect(masterGain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+      0.5,
+      1.25 + AUDIO_GRAPH_RAMP_S,
+    );
     graph!.setVolume(9);
-    expect(gain.gain.value).toBe(1); // clamped to 1
+    expect(masterGain.gain.value).toBe(1);
 
-    graph!.setBalance(-0.4);
-    expect(panner.pan.value).toBe(-0.4);
-    graph!.setBalance(-9);
-    expect(panner.pan.value).toBe(-1); // clamped to -1
+    graph!.setBalance(-0.5);
+    expect(graph!.getBalanceGains()[0]).toBe(1);
+    expect(graph!.getBalanceGains()[1]).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(leftGain.gain.value).toBe(1);
+    expect(rightGain.gain.value).toBeCloseTo(Math.SQRT1_2, 12);
+
+    graph!.setBalance(0.5);
+    expect(leftGain.gain.value).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(rightGain.gain.value).toBe(1);
 
     await graph!.resume();
     expect(ctx.resume).toHaveBeenCalled();
@@ -84,9 +192,30 @@ describe("createAudioGraph", () => {
     expect(ctx.close).toHaveBeenCalled();
   });
 
+  it("supports cancelAndHoldAtTime, suspended direct assignment, and mono destination detection", () => {
+    const runningHold = fakeContext({ maxChannelCount: 1, withCancelAndHold: true });
+    vi.stubGlobal("AudioContext", function HoldContext() {
+      return runningHold.ctx;
+    });
+    const monoGraph = createAudioGraph(document.createElement("audio"))!;
+    expect(monoGraph.isMonoDestination).toBe(true);
+    monoGraph.setVolume(0.4);
+    expect(runningHold.masterGain.gain.cancelAndHoldAtTime).toHaveBeenCalledWith(1.25);
+
+    const suspended = fakeContext({ state: "suspended", withAutomation: false });
+    vi.stubGlobal("AudioContext", function SuspendedContext() {
+      return suspended.ctx;
+    });
+    const fallbackGraph = createAudioGraph(document.createElement("audio"))!;
+    fallbackGraph.setVolume(0.25);
+    fallbackGraph.setBalance(-1);
+    expect(suspended.masterGain.gain.value).toBe(0.25);
+    expect(suspended.leftGain.gain.value).toBe(1);
+    expect(suspended.rightGain.gain.value).toBeCloseTo(0, 12);
+  });
+
   it("does not resume or close an already-closed context", async () => {
-    const { ctx } = fakeContext();
-    ctx.state = "closed";
+    const { ctx } = fakeContext({ state: "closed" });
     vi.stubGlobal(
       "AudioContext",
       function FakeAudioContext() {

@@ -201,6 +201,8 @@ export interface SessionPlayer {
   /** Read one page of this transport's actual owned native connections; null when no audio is active. */
   getSignalGraph(page?: number): SignalGraphSnapshot | null;
   getOutputLatency(): OutputLatency;
+  /** True when the active output destination exposes only one hardware channel. */
+  readonly isMonoDestination: boolean;
   readonly isPlaying: boolean;
   readonly isPaused: boolean;
   readonly volume: number;
@@ -302,6 +304,7 @@ export function createSessionPlayer(
   let phaseCycles: CyclePhaseMap[] = [];
   let scheduled: PreparedScene[] = [];
   let timer: ReturnType<typeof setInterval> | null = null;
+  let cancelPauseGate: (() => void) | null = null;
   /** Audio-context time at absolute plan frame zero. */
   let audioStartS = 0;
   /** Hold UI position at a seek target until its future audio anchor arrives. */
@@ -429,9 +432,10 @@ export function createSessionPlayer(
       stopAtS = boundaryS + fadeOutS;
       item.retireAtS = stopAtS + CLEANUP_TAIL_S;
     } else {
-      item.gain.gain.setValueAtTime(0, boundaryS);
-      stopAtS = boundaryS;
-      item.retireAtS = boundaryS + CLEANUP_TAIL_S;
+      item.gain.gain.setValueAtTime(1, boundaryS);
+      item.gain.gain.linearRampToValueAtTime(0, boundaryS + STOP_RAMP_S);
+      stopAtS = boundaryS + STOP_RAMP_S;
+      item.retireAtS = stopAtS + CLEANUP_TAIL_S;
     }
     describeSignalNode(context!, item.gain, { role: "scene-envelope", source: null, declaredOutputChannels: null,
       configuration: { startFrame: Math.round(startS * context!.sampleRate), stopFrame: Math.round(stopAtS * context!.sampleRate) } });
@@ -515,7 +519,9 @@ export function createSessionPlayer(
       );
       stopAtS += fadeOutS;
     } else {
-      item.gain.gain.setValueAtTime(0, boundaryS);
+      item.gain.gain.setValueAtTime(1, boundaryS);
+      item.gain.gain.linearRampToValueAtTime(0, boundaryS + STOP_RAMP_S);
+      stopAtS += STOP_RAMP_S;
     }
     item.retireAtS = stopAtS + CLEANUP_TAIL_S;
     describeSignalNode(context!, item.gain, { role: "scene-envelope", source: null, declaredOutputChannels: null,
@@ -771,6 +777,7 @@ export function createSessionPlayer(
     starting = false;
     rebuilding = false;
     replenishing = false;
+    cancelPauseGate?.();
     if (timer) {
       clearInterval(timer);
       timer = null;
@@ -858,8 +865,37 @@ export function createSessionPlayer(
 
   async function pause(): Promise<void> {
     if (!playing || paused || !context || context.state === "closed") return;
-    await context.suspend();
-    if (playing) paused = true;
+    const token = generation;
+    const audioContext = context;
+    const currentMaster = master!;
+    if (audioContext.state === "running") {
+      const now = audioContext.currentTime;
+      holdAudioParam(currentMaster.gain, now);
+      currentMaster.gain.linearRampToValueAtTime(0, now + STOP_RAMP_S);
+      if (typeof audioContext.createConstantSource === "function") {
+        await new Promise<void>((resolve) => {
+          const gate = audioContext.createConstantSource();
+          const silent = audioContext.createGain();
+          silent.gain.value = 0;
+          gate.connect(silent);
+          silent.connect(audioContext.destination);
+          const finish = () => {
+            cancelPauseGate = null;
+            gate.onended = null;
+            gate.disconnect();
+            silent.disconnect();
+            resolve();
+          };
+          cancelPauseGate = finish;
+          gate.onended = finish;
+          gate.start(now);
+          gate.stop(now + STOP_RAMP_S);
+        });
+      }
+    }
+    if (token !== generation) return;
+    await audioContext.suspend();
+    if (token === generation) paused = true;
   }
 
   async function resume(): Promise<void> {
@@ -872,6 +908,11 @@ export function createSessionPlayer(
     const audioContext = context;
     if (bed) await bed.prepareForResume().catch(() => false);
     if (token !== generation || context !== audioContext || !playing) return;
+    const currentMaster = master!;
+    const resumeAt = audioContext.currentTime;
+    currentMaster.gain.cancelScheduledValues(resumeAt);
+    currentMaster.gain.setValueAtTime(0, resumeAt);
+    currentMaster.gain.linearRampToValueAtTime(volume, resumeAt + STOP_RAMP_S);
     await audioContext.resume();
     if (token === generation && playing) paused = false;
   }
@@ -1208,6 +1249,9 @@ export function createSessionPlayer(
         requestedVolume: volume, playing: !paused }, master, page);
     },
     getOutputLatency,
+    get isMonoDestination() {
+      return context?.destination.maxChannelCount === 1;
+    },
     get isPlaying() {
       return playing;
     },
