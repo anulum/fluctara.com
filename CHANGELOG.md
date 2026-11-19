@@ -13,6 +13,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed
+
+- The single-neuron model view (`/neuron-model`) accepts the backend's new `plv_status: insufficient_cycles` for a run
+  or grid point shorter than one full input cycle and says so ("Unavailable: less than one full input cycle", Slovak
+  "Nedostupné: menej než jeden celý cyklus vstupu") instead of showing a phase-locking value; such points are left out
+  of the grid chart and their table cell names the reason. The response parser checks every point's status and
+  refuses a non-zero PLV marked unavailable.
+
 ### Added
 
 - Data-compiled conduction-delayed Kuramoto-Sakaguchi-PRC mode on `/scpn` (`POST /api/v1/scpn/compile` and

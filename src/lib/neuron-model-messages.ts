@@ -136,6 +136,8 @@ const EN = {
   plv: "Phase locking value (PLV)",
   /** Insufficient-spike alignment status. */
   unavailablePlv: "Unavailable: fewer than two spikes",
+  /** Under-one-cycle alignment status. */
+  unavailablePlvCycles: "Unavailable: less than one full input cycle",
   /** Synthetic threshold-crossing rate label. */
   firing: "Threshold crossings per second",
   /** Synthetic spike-count label. */
@@ -207,7 +209,7 @@ const SK: ModelMessages = {
   ready: "Výsledok modelu sa načítal.", reset: "Predvolené nastavenia sa obnovili lokálne.", empty: "Spustite simuláciu alebo porovnanie, potom si môžete výsledok prezrieť a exportovať.",
   activity: { load: "Načítavajú sa nastavenia…", save: "Ukladajú sa nastavenia…", delete: "Vymazávajú sa nastavenia…", simulate: "Prebieha simulácia…", sweep: "Vypočítava sa frekvenčná mriežka…", bands: "Porovnáva sa päť vstupov…" },
   result: "Výsledok jednej simulácie", gridResult: "Výsledok frekvenčnej mriežky", bandResult: "Výsledky piatich pevných vstupov",
-  plv: "Hodnota fázového zosúladenia (PLV)", unavailablePlv: "Nedostupné: menej než dva impulzy", firing: "Prekročenia prahu za sekundu", spikes: "Počet impulzov", potential: "Priemerný potenciál (jednotky modelu)", steps: "Vykonané kroky", duration: "Trvanie", interval: "Krok", frequency: "Frekvencia vstupu", qualityLabel: "Heuristická kategória",
+  plv: "Hodnota fázového zosúladenia (PLV)", unavailablePlv: "Nedostupné: menej než dva impulzy", unavailablePlvCycles: "Nedostupné: menej než jeden celý cyklus vstupu", firing: "Prekročenia prahu za sekundu", spikes: "Počet impulzov", potential: "Priemerný potenciál (jednotky modelu)", steps: "Vykonané kroky", duration: "Trvanie", interval: "Krok", frequency: "Frekvencia vstupu", qualityLabel: "Heuristická kategória",
   quality: { weak: "Slabé", moderate: "Stredné", strong: "Silné" },
   best: "Prvý maximálny bod na tejto mriežke modelu", ranking: "Poradie PLV modelu", band: "Ilustračný vstup pásma",
   chart: "Syntetické fázové zosúladenie na požadovanej frekvenčnej mriežke", table: "Skutočné body frekvenčnej mriežky", timestamp: "Vypočítané", version: "Verzia modelu", runSeed: "Presné použité semienko", signIn: "Prihláste sa do pracovného prostredia", waitAuth: "Overuje sa účet…", source: "Definícia integrate-and-fire",

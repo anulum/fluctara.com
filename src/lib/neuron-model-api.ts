@@ -12,7 +12,7 @@ import {
   encodePreferences, validatePreferences, validateSimulation,
   type SimulationControls, type ModelPreferences, type SyntheticContext,
   type SimulationResponse, type SweepResponse, type BandsResponse,
-  type FrequencyPoint, type ModelQuality, type ComparisonModel,
+  type FrequencyPoint, type ModelQuality, type ComparisonModel, type PlvStatus,
 } from "./neuron-model-contracts";
 
 function record(value: unknown): Record<string, unknown> {
@@ -44,13 +44,21 @@ function integer(value: unknown, minimum: number, maximum: number): number {
   return result;
 }
 
+function plvStatus(value: unknown, plv: number): PlvStatus {
+  if (value !== "available" && value !== "insufficient_spikes" && value !== "insufficient_cycles") throw new Error("Invalid model PLV status");
+  if (value !== "available" && plv !== 0) throw new Error("Unavailable PLV must be zero");
+  return value;
+}
+
 function point(value: unknown): FrequencyPoint {
   const row = record(value);
+  const phase_locking_value = finiteNumber(row.phase_locking_value, 0, 1);
   return {
     frequency_hz: finiteNumber(row.frequency_hz, 0.1, 100),
-    phase_locking_value: finiteNumber(row.phase_locking_value, 0, 1),
+    phase_locking_value,
     firing_rate_hz: finiteNumber(row.firing_rate_hz, 0, 100_000),
     entrainment_quality: quality(row.entrainment_quality),
+    plv_status: plvStatus(row.plv_status, phase_locking_value),
   };
 }
 
@@ -70,11 +78,11 @@ function simulationResponse(value: unknown, controls: SimulationControls): Simul
       row.implementation !== declaration.implementation || row.entrainment_freq_hz !== controls.entrainment_freq_hz ||
       row.duration_s !== controls.duration_s || row.dt_ms !== controls.dt_ms || model.tau_mem_ms !== controls.tau_mem ||
       model.noise_std !== controls.noise_std || model.dt_ms !== controls.dt_ms) throw new Error("Model controls do not match");
-  if (row.plv_status !== "available" && row.plv_status !== "insufficient_spikes") throw new Error("Invalid model PLV status");
   const spike_count = integer(row.spike_count, 0, 100_000);
-  if ((spike_count >= 2) !== (row.plv_status === "available")) throw new Error("Inconsistent model PLV status");
   const plv = finiteNumber(row.phase_locking_value, 0, 1);
-  if (row.plv_status === "insufficient_spikes" && plv !== 0) throw new Error("Unavailable PLV must be zero");
+  const plv_status = plvStatus(row.plv_status, plv);
+  // An available PLV needs two spikes; an unavailable one may still follow many (outside whole cycles).
+  if (plv_status === "available" && spike_count < 2) throw new Error("Inconsistent model PLV status");
   return {
     ...declaration, timestamp: timestamp(root.timestamp),
     simulation: {
@@ -83,7 +91,7 @@ function simulationResponse(value: unknown, controls: SimulationControls): Simul
       mean_membrane_potential: finiteNumber(row.mean_membrane_potential, -Number.MAX_VALUE, Number.MAX_VALUE),
       entrainment_freq_hz: controls.entrainment_freq_hz, model_version: MODEL_VERSION,
       implementation: "python-standard-library", seed, duration_s: controls.duration_s,
-      dt_ms: controls.dt_ms, steps: integer(row.steps, 1, 100_000), plv_status: row.plv_status,
+      dt_ms: controls.dt_ms, steps: integer(row.steps, 1, 100_000), plv_status,
     },
   };
 }

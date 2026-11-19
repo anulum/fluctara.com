@@ -56,8 +56,11 @@ export interface SimulationResult {
   /** Simulated duration in seconds. */ duration_s: number;
   /** Integration step size in milliseconds. */ dt_ms: number;
   /** Number of actual integration steps. */ steps: number;
-  /** Whether enough synthetic spikes exist for phase alignment. */ plv_status: "available" | "insufficient_spikes";
+  /** Whether a phase alignment was computed (whole input cycles with at least two spikes). */ plv_status: PlvStatus;
 }
+
+/** "available", or why no PLV exists: under one whole input cycle, or under two spikes within the whole cycles. */
+export type PlvStatus = "available" | "insufficient_spikes" | "insufficient_cycles";
 
 /** One actual point in a frequency grid or fixed band comparison. */
 export interface FrequencyPoint {
@@ -65,6 +68,7 @@ export interface FrequencyPoint {
   /** Synthetic spike-phase alignment magnitude from 0 to 1. */ phase_locking_value: number;
   /** Actual synthetic spikes per simulated second. */ firing_rate_hz: number;
   /** Heuristic synthetic alignment category, without efficacy meaning. */ entrainment_quality: ModelQuality;
+  /** Whether this point's PLV was computed; an unavailable PLV is zero. */ plv_status: PlvStatus;
 }
 
 /** Fixed controls used by comparison operations, separate from the editable run. */

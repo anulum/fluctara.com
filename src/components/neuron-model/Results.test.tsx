@@ -48,3 +48,16 @@ it("retains unavailable PLV and equal endpoint coordinates in the Slovak view", 
   expect(points.every((point) => point.startsWith("180,"))).toBe(true);
   expect(within(screen.getByRole("table", { name: messages.table })).getAllByRole("row")).toHaveLength(6);
 });
+
+it("names why a PLV is unavailable and leaves those points out of the chart", async () => {
+  const controls = defaultPreferences(); controls.simulation.entrainment_freq_hz = 0.5;
+  controls.min_freq = 0.1; controls.max_freq = 10; controls.steps = 5;
+  const simulation = await neuronModelApi.simulate(controls.simulation, signal());
+  const sweep = await neuronModelApi.sweep(controls, signal()); const messages = modelMessages("en");
+  render(<Results results={{ simulation: { controls: controls.simulation, response: simulation }, sweep: { controls, response: sweep } }} messages={messages} language="en" />);
+  const unavailable = sweep.frequency_response.filter((point) => point.plv_status !== "available");
+  expect(unavailable.length).toBeGreaterThan(0);
+  expect(screen.getAllByText(messages.unavailablePlvCycles)).toHaveLength(1 + unavailable.length);
+  const points = screen.getByRole("img", { name: messages.chart }).querySelector("polyline")!.getAttribute("points")!.split(" ");
+  expect(points).toHaveLength(5 - unavailable.length);
+});

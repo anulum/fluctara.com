@@ -66,6 +66,18 @@ describe("actual model API client", () => {
     expect((await neuronModelApi.sweep(controls, signal())).optimal_frequency_hz).toBe(1);
   });
 
+  it("reports a PLV over less than one whole input cycle as unavailable, run and grid alike", async () => {
+    const controls = defaultPreferences(); controls.simulation.entrainment_freq_hz = 0.5;
+    const result = await neuronModelApi.simulate(controls.simulation, signal());
+    expect(result.simulation.spike_count).toBeGreaterThan(1);
+    expect([result.simulation.plv_status, result.simulation.phase_locking_value]).toEqual(["insufficient_cycles", 0]);
+    controls.min_freq = 0.1; controls.max_freq = 10; controls.steps = 5;
+    const sweep = await neuronModelApi.sweep(controls, signal());
+    expect(sweep.frequency_response[0]).toMatchObject({ plv_status: "insufficient_cycles", phase_locking_value: 0 });
+    expect(sweep.frequency_response.at(-1)!.plv_status).toBe("available");
+    expect((await neuronModelApi.bands(signal())).bands.every((band) => band.plv_status === "available")).toBe(true);
+  });
+
   it("refuses anonymous real requests and propagates an actual abort", async () => {
     selectAccount(null); await expect(neuronModelApi.load(signal())).rejects.toThrow();
     selectAccount(0);
@@ -111,7 +123,8 @@ describe("actual model API client", () => {
       [["simulation", "model_version"], "obsolete"], [["simulation", "implementation"], "other"],
       [["simulation", "entrainment_freq_hz"], 11], [["simulation", "duration_s"], 1], [["simulation", "dt_ms"], 1],
       [["model_config", "tau_mem_ms"], 21], [["model_config", "noise_std"], 0.1], [["model_config", "dt_ms"], 1],
-      [["simulation", "plv_status"], "unknown"], [["simulation", "spike_count"], 2.5],
+      [["simulation", "plv_status"], "unknown"], [["simulation", "plv_status"], "insufficient_cycles"],
+      [["simulation", "spike_count"], 2.5],
       [["simulation", "spike_count"], 0], [["simulation", "entrainment_quality"], "excellent"],
       [["simulation", "steps"], 0.5], [["timestamp"], 123], [["timestamp"], "invalid date"],
     ] as [string[], unknown][]) await refuse(simulation, path, value, simulate);
@@ -124,6 +137,7 @@ describe("actual model API client", () => {
       [["frequency_response"], {}], [["frequency_response"], []], [["frequency_range_hz", "min"], 2], [["frequency_range_hz", "max"], 49],
       [["frequency_response", 0, "frequency_hz"], 2], [["frequency_response", 9, "frequency_hz"], 49],
       [["frequency_response", 5, "frequency_hz"], 1], [["peak_plv"], -1], [["optimal_frequency_hz"], 100],
+      [["frequency_response", 0, "plv_status"], "unknown"], [["frequency_response", 9, "plv_status"], "insufficient_cycles"],
       [["model_info", "tau_mem_ms"], 21], [["model_info", "stimulus_amplitude"], 0.6],
       [["model_info", "duration_s"], 2], [["model_info", "dt_ms"], 1], [["model_info", "seed_decimal"], "1"],
     ] as [(string | number)[], unknown][]) await refuse(sweep, path, value, grid);
