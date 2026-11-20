@@ -256,3 +256,48 @@ it("applies pre-selected and live optional ambient configurations with the ownin
   fireEvent.change(screen.getByLabelText("Optional background"), { target: { value: "off" } });
   expect(players[0].setAmbient).toHaveBeenLastCalledWith(null);
 });
+
+it("lets the lock screen drive the saved timeline's transport and waits while a command runs", async () => {
+  type Handler = ((details: MediaSessionActionDetails) => void) | null;
+  const handlers = new Map<string, Handler>();
+  const session = {
+    metadata: null as { init: MediaMetadataInit } | null,
+    playbackState: "none" as MediaSessionPlaybackState,
+    setActionHandler: (action: string, handler: Handler) => { handlers.set(action, handler); },
+    setPositionState: vi.fn(),
+  };
+  const fire = (action: string, details: Partial<MediaSessionActionDetails> = {}) =>
+    handlers.get(action)?.({ action, ...details } as MediaSessionActionDetails);
+  Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+  vi.stubGlobal("MediaMetadata", class { constructor(readonly init: MediaMetadataInit) {} });
+  try {
+    render(<TimelinePreview owner="account-one" revision={revision} selectedFrame={null}/>);
+    expect(session.metadata).toBeNull();
+    await play();
+    expect(session.metadata?.init).toEqual({ title: "Carrier composition", artist: "Fluctara" });
+    expect(session.playbackState).toBe("playing");
+    let finishPause!: () => void;
+    const pauseNow = vi.mocked(players[0].pause).getMockImplementation()!;
+    vi.mocked(players[0].pause).mockImplementationOnce(() => new Promise<void>(done => { finishPause = () => { void pauseNow().then(() => done()); }; }));
+    act(() => fire("pause"));
+    act(() => fire("pause"));
+    act(() => fire("seekto", { seekTime: 1 }));
+    expect(players[0].pause).toHaveBeenCalledOnce();
+    expect(players[0].seek).not.toHaveBeenCalled();
+    await act(async () => { finishPause(); });
+    await act(async () => {});
+    act(() => fire("pause"));
+    expect(players[0].pause).toHaveBeenCalledOnce();
+    await act(async () => fire("play"));
+    await act(async () => fire("play"));
+    expect(players[0].resume).toHaveBeenCalledOnce();
+    await act(async () => fire("seekto", { seekTime: 1.5 }));
+    expect(players[0].seek).toHaveBeenCalledWith(1500);
+    act(() => fire("stop"));
+    expect(screen.getByRole("status", { name: "Timeline transport" })).toHaveTextContent("No timeline playing");
+    expect(players[0].dispose).toHaveBeenCalledOnce();
+    expect(session.metadata).toBeNull();
+  } finally {
+    Reflect.deleteProperty(navigator, "mediaSession");
+  }
+});

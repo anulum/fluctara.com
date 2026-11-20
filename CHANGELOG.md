@@ -47,6 +47,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   timeline, the lock screen offers only pause and stop, and both fade it out as the page's Stop does. Its audio context
   plays as playback audio and resumes after a system interruption while the voice runs. A rendered vagal WAV is titled
   "Rendered vagal rhythm" on the lock screen.
+- The studio's saved-timeline preview shows the timeline's title on the lock screen while a revision plays; pause,
+  resume, seek and stop there use the preview's own transport and, like its buttons, wait while a command runs.
 - The ARSIS tone player on `/arsis` and the rendered protocol audio on `/protocol-audio` show the same lock-screen
   controls, titled with the tone's aim and frequency or the protocol's name, driving the players' own transport.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps

@@ -21,6 +21,7 @@ import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
 import type { AmbientStatus } from "@/lib/ambient/controller";
 import type { BedAdmission } from "@/lib/ambient/headroom";
 import { TimelineRouteControls } from "./TimelineRouteControls";
+import { useMediaSession } from "@/lib/media-session";
 
 /** Inputs owned by the current account's Studio editor. */
 interface TimelinePreviewProps {
@@ -48,6 +49,8 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
   const [activeFrames, setActiveFrames] = useState(0);
   const [active, setActive] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
+  /** Title and sample rate of the revision that is playing, for the lock screen. */
+  const [playingMeta, setPlayingMeta] = useState<{ title: string; rate: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +147,7 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
         intent.current = null;
         confirm();
         setActive(saved.revision);
+        setPlayingMeta({ title: saved.content.title, rate: saved.content.sample_rate_hz });
       }
     } catch {
       if (epoch.current === token) {
@@ -173,6 +177,19 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
     finally { if (epoch.current === token) setBusy(false); }
   };
   const seekFrame = selectedFrame !== null && Number.isSafeInteger(selectedFrame) && selectedFrame >= 0 && selectedFrame < activeFrames ? selectedFrame : null;
+  const stopTimeline = () => { epoch.current++; intent.current = null; dispose(); setActive(null); setBusy(false); setPaused(false); };
+  // The lock screen drives the same transport as the buttons, and like them waits while a command runs.
+  useMediaSession(
+    active !== null && playingMeta
+      ? { title: playingMeta.title, playing: !paused, positionS: position / playingMeta.rate, durationS: activeFrames / playingMeta.rate }
+      : null,
+    {
+      play: () => { if (!busy && paused) void transport(current => current.resume()); },
+      pause: () => { if (!busy && !paused) void transport(current => current.pause()); },
+      stop: stopTimeline,
+      seekTo: seconds => { if (!busy) void transport(current => current.seek(seconds * 1000)); },
+    },
+  );
   return <section data-audio-workspace aria-label="Timeline playback" className="mt-5 rounded border border-border p-3">
     <p role="status" aria-label="Timeline transport">{active === null ? "No timeline playing" : `Playing saved revision ${active} · frame ${position}${paused ? " · paused" : ""}`}</p>
     <ListeningAllowance client={listening}/>
@@ -180,7 +197,7 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
       <button type="button" disabled={!revision || busy || unconfirmedCancellations > 0} onClick={revision ? () => void play(revision) : undefined}>Play saved timeline{revision ? ` r${revision.revision}` : ""}</button>
       <button type="button" disabled={active === null || busy} onClick={() => void transport(current => paused ? current.resume() : current.pause())}>{paused ? "Resume timeline" : "Pause timeline"}</button>
       <button type="button" disabled={active === null || busy || seekFrame === null} onClick={seekFrame === null ? undefined : () => void transport(current => current.seek(seekFrame * 1000 / activeRate.current))}>Seek to inspected frame</button>
-      <button type="button" disabled={!busy && active === null} onClick={() => { epoch.current++; intent.current = null; dispose(); setActive(null); setBusy(false); setPaused(false); }}>Stop timeline</button>
+      <button type="button" disabled={!busy && active === null} onClick={stopTimeline}>Stop timeline</button>
     </div>
     {error && <p role="alert">{error}</p>}
     {unconfirmedCancellations > 0 && <div>
