@@ -394,7 +394,7 @@ export function AmbientControls({
             Repository-owned procedural textures mixed below the carrier without altering carrier phase.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
             aria-pressed={horizon === "standard_30m"}
@@ -422,14 +422,14 @@ export function AmbientControls({
         </div>
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
-        <label className="block text-sm text-muted">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="block min-w-0 text-sm text-muted">
           <span className="mb-1 block text-xs">Background texture</span>
           <select
             aria-label="Optional background"
             value={selectedKey}
             onChange={(e) => applySelection(e.target.value, requestedGainDb)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
+            className="w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
           >
             <option value="off">Off</option>
             {visibleEntries.map((entry) => (
@@ -444,12 +444,12 @@ export function AmbientControls({
           </select>
         </label>
 
-        <div className="flex items-end">
+        <div className="flex min-w-0 items-end">
           <button
             type="button"
             disabled={!selectedEntry || seeking}
             onClick={() => void startBoundedPreview()}
-            className="rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground hover:border-accent disabled:opacity-50"
+            className="min-w-0 max-w-full break-words rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground hover:border-accent disabled:opacity-50"
           >
             {activePreview ? "Stop preview" : "Preview background (8 s)"}
           </button>
@@ -487,9 +487,9 @@ export function AmbientControls({
             checked={remember}
             onChange={(e) => onToggleRemember(e.target.checked)}
             aria-label="Remember background on this device"
-            className="h-11 w-11 shrink-0 accent-accent"
+            className="h-[44px] w-[44px] shrink-0 accent-accent"
           />
-          <span>Remember on this device (account-scoped; never starts playback automatically)</span>
+          <span className="min-w-0 break-words">Remember on this device (account-scoped; never starts playback automatically)</span>
         </label>
       )}
 
