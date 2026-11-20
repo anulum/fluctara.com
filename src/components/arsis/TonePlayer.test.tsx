@@ -64,6 +64,15 @@ it("does not announce a pause that completes after Stop", async () => {
   expect(screen.getByRole("button", { name: m.play })).toBeEnabled();
 });
 
+it("reports a tone length it cannot play instead of starting", async () => {
+  player.start.mockClear();
+  render(<TonePlayer account="u" protocol={protocol} m={m} />);
+  fireEvent.change(screen.getByLabelText(m.minutes), { target: { value: "" } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: m.play })); });
+  expect(screen.getByRole("alert")).toHaveTextContent(m.playbackFailed);
+  expect(player.start).not.toHaveBeenCalled();
+});
+
 it("lets the lock screen pause, resume, seek and stop the tone", async () => {
   type Handler = ((details: MediaSessionActionDetails) => void) | null;
   const handlers = new Map<string, Handler>();

@@ -7,7 +7,7 @@
 // Fluctara — Listening admission client
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ListeningClient } from "./listening-client";
+import { isConnectionFailure, ListeningClient } from "./listening-client";
 import {
   OFFLINE_LEASE_SCHEMA, OFFLINE_LEASE_STORAGE_KEY, offlineAccountDigest, type SignedOfflineLease,
 } from "./offline-listening-lease";
@@ -206,5 +206,29 @@ describe("signed offline lease", () => {
     status = free;
     await client.refresh();
     expect(kept()).toBeNull();
+  });
+});
+
+describe("offline readiness", () => {
+  it("reports the kept lease's terms for its account only", async () => {
+    const now = Date.now();
+    const server = await issuer();
+    const lease = await server.lease("u", now - 60_000, now + 23 * HOUR);
+    serve({
+      [LISTENING]: () => Response.json(paid),
+      [`${LISTENING}/offline-lease`]: () => Response.json(lease),
+      [`${LISTENING}/offline-keys`]: () => Response.json(server.keys),
+    });
+    await new ListeningClient("u").refresh();
+    await expect(new ListeningClient("u").offlineLease()).resolves.toMatchObject({ tier: "PREMIUM", maxDurationS: 3600 });
+    await expect(new ListeningClient("v").offlineLease()).resolves.toBeNull();
+    await expect(new ListeningClient(undefined).offlineLease()).resolves.toBeNull();
+  });
+
+  it("tells a lost connection apart from an answer of the server", async () => {
+    serve({});
+    const lost = await new ListeningClient("u").refresh().catch((error: unknown) => error);
+    expect(isConnectionFailure(lost)).toBe(true);
+    expect(isConnectionFailure(new Error("Membership is temporarily unavailable"))).toBe(false);
   });
 });

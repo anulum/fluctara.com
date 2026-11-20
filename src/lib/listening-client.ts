@@ -8,6 +8,7 @@
 import { authenticatedFetch, streamSrc } from "./api";
 import {
   forgetOfflineLease, keepOfflineLease, keptOfflineLease, parseLeaseKeys, parseSignedLease, verifyOfflineLease,
+  type OfflineLeaseTerms,
 } from "./offline-listening-lease";
 
 /** Verified account policy and server-counted UTC-week allowance. */
@@ -32,6 +33,11 @@ export interface ListeningLease {
 }
 
 class ListeningUnavailable extends Error {}
+
+/** True when `error` is a lost connection rather than an answer from the server. */
+export function isConnectionFailure(error: unknown): boolean {
+  return error instanceof ListeningUnavailable;
+}
 
 async function request(path: string, body?: object): Promise<Record<string, unknown>> {
   let response: Response;
@@ -149,6 +155,15 @@ export class ListeningClient {
       },
       cancel: () => started ? Promise.resolve() : transition("cancel"),
     };
+  }
+
+  /**
+   * Terms of the offline lease this browser keeps for the account, or `null` when none verifies now.
+   *
+   * The same check admits a local start after a reload without a connection.
+   */
+  offlineLease(): Promise<OfflineLeaseTerms | null> {
+    return this.accountId ? keptOfflineLease(this.accountId, Date.now()) : Promise.resolve(null);
   }
 
   /** Reserve a local plan; offline, only this tab's verified paid snapshot or the kept signed lease admits it. */

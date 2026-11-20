@@ -80,6 +80,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   more than 5 minutes before the last check is refused. A browser without Ed25519 in Web Crypto, or a server without
   signing keys, keeps the previous online-only behaviour. The lease is removed when the account changes, on sign-out,
   and by the privacy page's clearing controls (new store "offline listening lease").
+- Where local sessions start (`/plans`, the ARSIS tone player and the studio's timeline preview), a plan that allows
+  offline use shows until when this browser's offline lease lets a local session start without a connection, and for
+  sessions up to which length, or that an offline start after a reload is unavailable in this browser. Without a
+  connection the allowance says that the lease still admits a local session instead of asking for a connection.
+  Streamed audio on `/session` shows no such line, since it never starts offline.
 - A reload while the browser reports itself offline keeps the account this browser last confirmed instead of signing
   it out locally; the session is confirmed again as soon as the connection is reported back. A failed session read
   while the browser reports a connection still clears the account.

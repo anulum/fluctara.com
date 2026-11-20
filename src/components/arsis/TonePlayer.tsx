@@ -95,7 +95,7 @@ export function TonePlayer({ account, protocol, m }: { account: string; protocol
   );
   return <section aria-label={m.playback} className="space-y-4 rounded-xl border border-border bg-surface p-5">
     <h2 className="text-xl font-semibold">{m.playback} · {protocol.frequency_hz} Hz</h2><p className="text-sm leading-6 text-muted">{m.toneNote}</p>
-    <ListeningAllowance client={listening} /><p role="status">{pending ? m.busy : m[announcement]}</p>{error && <p role="alert">{m.playbackFailed}</p>}
+    <ListeningAllowance client={listening} localStarts /><p role="status">{pending ? m.busy : m[announcement]}</p>{error && <p role="alert">{m.playbackFailed}</p>}
     <fieldset disabled={pending || running || reserved} className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-2 text-sm"><span>{m.method}</span><select aria-label={m.method} className="min-h-11 rounded border border-border bg-background px-3" value={method} onChange={(event) => setMethod(event.target.value as "binaural" | "isochronic")}><option value="binaural">{m.binaural}</option><option value="isochronic">{m.isochronic}</option></select></label>
       <label className="grid gap-2 text-sm"><span>{m.minutes}</span><input className="min-h-11 rounded border border-border bg-background px-3" type="number" min={1} max={60} step={1} value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label>

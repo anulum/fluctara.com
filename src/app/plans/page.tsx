@@ -120,7 +120,7 @@ export default function PlansPage() {
 
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Session plans</h2>
-        <ListeningAllowance key={user.id} client={listening} />
+        <ListeningAllowance key={user.id} client={listening} localStarts />
         <CalibrationStatus key={`calibration-${user.id}`} onPassport={setPassport} />
         <p className="mt-1 text-sm text-muted">
           Pre-baked arrangements of scenes — warmup, peak band, taper — stitched

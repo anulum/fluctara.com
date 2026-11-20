@@ -192,7 +192,7 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
   );
   return <section data-audio-workspace aria-label="Timeline playback" className="mt-5 rounded border border-border p-3">
     <p role="status" aria-label="Timeline transport">{active === null ? "No timeline playing" : `Playing saved revision ${active} · frame ${position}${paused ? " · paused" : ""}`}</p>
-    <ListeningAllowance client={listening}/>
+    <ListeningAllowance client={listening} localStarts />
     <div className="mt-3 flex flex-wrap gap-3">
       <button type="button" disabled={!revision || busy || unconfirmedCancellations > 0} onClick={revision ? () => void play(revision) : undefined}>Play saved timeline{revision ? ` r${revision.revision}` : ""}</button>
       <button type="button" disabled={active === null || busy} onClick={() => void transport(current => paused ? current.resume() : current.pause())}>{paused ? "Resume timeline" : "Pause timeline"}</button>
