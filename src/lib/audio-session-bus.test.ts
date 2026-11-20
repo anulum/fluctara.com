@@ -13,6 +13,7 @@ import {
   activeAudioSession,
   claimAudioSession,
   commandAudioSession,
+  endEveryAudioSession,
   subscribeAudioSession,
   useActiveAudioSession,
   useAudioSession,
@@ -60,8 +61,8 @@ function installSession(stopSupported = false): FakeSession {
 }
 
 const held: AudioSessionClaim[] = [];
-function claim(state: MediaSessionView, act: MediaSessionActions): AudioSessionClaim {
-  const claimed = claimAudioSession(state, act);
+function claim(state: MediaSessionView, act: MediaSessionActions, href: string | null = null): AudioSessionClaim {
+  const claimed = claimAudioSession(state, act, href);
   held.push(claimed);
   return claimed;
 }
@@ -178,6 +179,19 @@ describe("shared session controls", () => {
     first.release();
     commandAudioSession(firstId, "stop");
     expect(full.stop).toHaveBeenCalledOnce();
+  });
+
+  it("names the page a session returns to and ends every session newest first", () => {
+    const order: string[] = [];
+    const bar = claim(view({ title: "Bar only" }), { pause: vi.fn(), stop: () => order.push("bar") });
+    claim(view({ title: "Plan" }), { pause: vi.fn(), stop: () => order.push("plan") }, "/plans");
+    expect(activeAudioSession()?.href).toBe("/plans");
+    claim(view({ title: "Broken" }), { pause: vi.fn(), stop: () => { order.push("broken"); throw new Error("already gone"); } });
+    expect(activeAudioSession()?.href).toBeNull();
+    endEveryAudioSession();
+    expect(order).toEqual(["broken", "plan", "bar"]);
+    bar.release();
+    expect(activeAudioSession()?.view.title).toBe("Broken");
   });
 
   it("keeps the bar's session without a Media Session API", () => {

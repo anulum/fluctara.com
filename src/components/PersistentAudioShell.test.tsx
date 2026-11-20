@@ -12,6 +12,9 @@ import { claimAudioSession, type AudioSessionClaim } from "@/lib/audio-session-b
 import type { MediaSessionActions, MediaSessionView } from "@/lib/media-session";
 import { PersistentAudioShell } from "./PersistentAudioShell";
 
+const route = vi.hoisted(() => ({ pathname: "/library" as string | null }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+
 const view = (overrides: Partial<MediaSessionView> = {}): MediaSessionView => ({
   title: "Morning focus", playing: true, positionS: 12.4, durationS: 600, ...overrides,
 });
@@ -21,10 +24,10 @@ function controls() {
 }
 
 const held: AudioSessionClaim[] = [];
-function claim(state: MediaSessionView, actions: MediaSessionActions): AudioSessionClaim {
+function claim(state: MediaSessionView, actions: MediaSessionActions, href: string | null = null): AudioSessionClaim {
   let claimed: AudioSessionClaim | undefined;
   act(() => {
-    claimed = claimAudioSession(state, actions);
+    claimed = claimAudioSession(state, actions, href);
   });
   held.push(claimed as AudioSessionClaim);
   return claimed as AudioSessionClaim;
@@ -65,6 +68,7 @@ afterEach(() => {
     for (const claimed of held.splice(0)) claimed.release();
   });
   Reflect.deleteProperty(navigator, "wakeLock");
+  route.pathname = "/library";
 });
 
 describe("PersistentAudioShell", () => {
@@ -92,6 +96,16 @@ describe("PersistentAudioShell", () => {
     expect(actions.stop).toHaveBeenCalledOnce();
     act(() => session.release());
     expect(screen.queryByRole("region", { name: "Now playing" })).not.toBeInTheDocument();
+  });
+
+  it("links back to the session's own page from every other page", () => {
+    const bar = render(<PersistentAudioShell />);
+    claim(view({ title: "Morning focus" }), controls(), "/plans");
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute("href", "/plans");
+    route.pathname = "/plans";
+    bar.rerender(<PersistentAudioShell />);
+    expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
   });
 
   it("offers only stop for a live session without a timeline", () => {

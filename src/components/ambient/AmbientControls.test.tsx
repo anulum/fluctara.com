@@ -142,6 +142,36 @@ describe("AmbientControls", () => {
     );
   });
 
+  it("shows the running session's background on mount instead of the saved one and does not report it back", () => {
+    const pick = vi.fn();
+    const chooser = render(
+      <AmbientControls accountId="user-amb" running={false} status={null} admission={null} onChange={pick} />,
+    );
+    fireEvent.change(screen.getByLabelText("Optional background"), {
+      target: { value: "procedural-gentle-stream@1.0.0" },
+    });
+    fireEvent.click(screen.getByLabelText("Remember background on this device"));
+    fireEvent.change(screen.getByLabelText("Background level (dB)"), { target: { value: "-30" } });
+    const playing = pick.mock.calls.at(-1)?.[0];
+    expect(playing).toEqual(expect.objectContaining({ gainDb: -30 }));
+    chooser.unmount();
+
+    const onChange = vi.fn();
+    const adopted = render(
+      <AmbientControls accountId="user-amb" running status={null} admission={null} onChange={onChange} current={playing} />,
+    );
+    expect(screen.getByLabelText("Optional background")).toHaveValue("procedural-gentle-stream@1.0.0");
+    expect(screen.getByLabelText("Background level (dB)")).toHaveValue("-30");
+    expect(onChange).not.toHaveBeenCalled();
+    adopted.unmount();
+
+    render(
+      <AmbientControls accountId="user-amb" running status={null} admission={null} onChange={onChange} current={null} />,
+    );
+    expect(screen.getByLabelText("Optional background")).toHaveValue("off");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("clears stale saved preferences on mount and bounds in-session preview to 8 seconds", () => {
     vi.useFakeTimers();
     localStorage.setItem(

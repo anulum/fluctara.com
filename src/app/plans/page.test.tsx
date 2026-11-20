@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanPosition } from "@/lib/session-timeline";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
+import { stopPlanSession } from "@/lib/plan-session";
 import { PLAN_CATALOGUE, type SessionPlan } from "@/lib/session-plans";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -85,6 +86,8 @@ function position(sceneIndex: number, totalElapsedMs: number): PlanPosition {
   };
 }
 
+let accountNumber = 0;
+
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
     const path = String(_url);
@@ -98,7 +101,9 @@ beforeEach(() => {
     });
   }));
   router.replace.mockReset();
-  authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  // Each test is its own account, so the session store starts from the defaults.
+  accountNumber += 1;
+  authState.user = { id: `account-${accountNumber}`, email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   playerMock.start.mockReset().mockResolvedValue(undefined);
   playerMock.pause.mockReset().mockResolvedValue(undefined);
@@ -115,7 +120,7 @@ beforeEach(() => {
   playerMock.plan = null;
   passportMock.value = null;
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); stopPlanSession(); vi.unstubAllGlobals(); });
 
 describe("PlansPage", () => {
   it("redirects to /login when there is no user", () => {
@@ -280,12 +285,46 @@ describe("PlansPage", () => {
     expect(screen.getByText("pink noise")).toBeInTheDocument();
   });
 
-  it("disposes the player on unmount", async () => {
+  it("keeps the session playing after the page is left and shows it again on return", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<PlansPage />);
+    const first = render(<PlansPage />);
+    await user.selectOptions(screen.getByLabelText("Plan"), "theta-meditation-40");
     await user.click(screen.getByRole("button", { name: "Start session" }));
-    unmount();
-    expect(playerMock.dispose).toHaveBeenCalled();
+    act(() => playerMock.deps?.onPosition?.(position(1, 200_000)));
+    first.unmount();
+    expect(playerMock.dispose).not.toHaveBeenCalled();
+    render(<PlansPage />);
+    expect(screen.getByRole("button", { name: "Stop session" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Plan")).toHaveValue("theta-meditation-40");
+    expect(screen.getByLabelText("Plan")).toBeDisabled();
+    expect(screen.getAllByText(/^3:20 \/ /)).toHaveLength(2);
+    expect(playerMock.created).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+    expect(playerMock.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the session's background when the page is shown again", async () => {
+    const user = userEvent.setup();
+    const first = render(<PlansPage />);
+    await user.selectOptions(screen.getByLabelText("Optional background"), "procedural-gentle-stream@1.0.0");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    first.unmount();
+    playerMock.setAmbient.mockClear();
+    render(<PlansPage />);
+    expect(screen.getByLabelText("Optional background")).toHaveValue("procedural-gentle-stream@1.0.0");
+    expect(playerMock.setAmbient).not.toHaveBeenCalled();
+  });
+
+  it("stops the session and resets the choices when another account signs in", async () => {
+    const user = userEvent.setup();
+    const view = render(<PlansPage />);
+    fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.5" } });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    authState.user = { id: "someone-else", email: "s@b.c", display_name: "Other" };
+    view.rerender(<PlansPage />);
+    expect(playerMock.dispose).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
+    expect(screen.getByText("80%")).toBeInTheDocument();
   });
 
   it("shows and clears the mono-destination warning across session lifecycle", async () => {

@@ -7,6 +7,8 @@
 // Fluctara — Bar that keeps the playing session's title, time and controls in view on every page
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { commandAudioSession, useActiveAudioSession } from "@/lib/audio-session-bus";
 import { canKeepScreenOn, keepScreenOn } from "@/lib/screen-wake-lock";
@@ -28,12 +30,14 @@ function clock(seconds: number): string {
 /**
  * Show the session that holds the shared controls, with pause, stop and an opt-in screen lock.
  *
- * The bar renders nothing while no session plays. "Keep screen on" applies to the current
+ * The bar renders nothing while no session plays. A session that keeps playing after its page
+ * is left links back to that page from everywhere else. "Keep screen on" applies to the current
  * session only, holds the screen only while it plays, and is asked for again after the page
  * returns from the background.
  */
 export function PersistentAudioShell() {
   const session = useActiveAudioSession();
+  const pathname = usePathname();
   const wakeLockAvailable = useSyncExternalStore(noSubscription, () => canKeepScreenOn(navigator), () => false);
   const [keepOnFor, setKeepOnFor] = useState<number | null>(null);
   const [refusedFor, setRefusedFor] = useState<number | null>(null);
@@ -47,7 +51,7 @@ export function PersistentAudioShell() {
   }, [holdScreen, sessionId]);
 
   if (session === null) return null;
-  const { id, view, canPlay } = session;
+  const { id, view, canPlay, href } = session;
   const time = view.durationS > 0 ? `${clock(view.positionS)} / ${clock(view.durationS)}` : clock(view.positionS);
 
   return (
@@ -71,6 +75,14 @@ export function PersistentAudioShell() {
           >
             {view.playing ? "Pause" : "Resume"}
           </button>
+        )}
+        {href !== null && href !== pathname && (
+          <Link
+            href={href}
+            className="inline-flex min-h-[44px] items-center rounded-full border border-border px-4 text-sm text-foreground"
+          >
+            Open session
+          </Link>
         )}
         <button
           type="button"

@@ -8,10 +8,9 @@
 // scene-boundary crossfades, tracking the live scene/elapsed/next status.
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { useAudioSession } from "@/lib/audio-session-bus";
 import { AppHeader } from "@/components/AppHeader";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
@@ -20,21 +19,22 @@ import { CalibrationStatus } from "@/components/calibration/CalibrationStatus";
 import { alphaSceneCount, iafAnchor, withIafAlpha } from "@/lib/calibration-iaf";
 import { calibrationMessages } from "@/lib/calibration-messages";
 import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
-import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
-import type { AmbientStatus } from "@/lib/ambient/controller";
-import type { BedAdmission } from "@/lib/ambient/headroom";
-import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
+import { ListeningClient } from "@/lib/listening-client";
 import { bandForBeat } from "@/lib/bands";
 import { getBuiltInPlan, PLAN_CATALOGUE, type Scene } from "@/lib/session-plans";
 import {
-  createSessionPlayer,
-  type SessionPlayer,
-} from "@/lib/session-player";
-import {
-  nextScene,
-  totalPlanDurationMs,
-  type PlanPosition,
-} from "@/lib/session-timeline";
+  seekPlanSession,
+  selectPlan,
+  setPlanAlphaTuning,
+  setPlanAmbient,
+  setPlanBalance,
+  setPlanVolume,
+  startPlanSession,
+  stopPlanSession,
+  togglePlanPause,
+  usePlanSession,
+} from "@/lib/plan-session";
+import { nextScene, totalPlanDurationMs } from "@/lib/session-timeline";
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -59,25 +59,23 @@ export default function PlansPage() {
   const { user, hydrated } = useAuth();
   const listening = useMemo(() => new ListeningClient(user?.id), [user?.id]);
   const router = useRouter();
-  const [planId, setPlanId] = useState(PLAN_CATALOGUE[0].id);
-  const [running, setRunning] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [position, setPosition] = useState<PlanPosition | null>(null);
-  const [volume, setVolume] = useState(0.8);
-  const [balance, setBalance] = useState(0);
-  const [monoDestination, setMonoDestination] = useState(false);
-  const [seeking, setSeeking] = useState(false);
-  const [ambientStatus, setAmbientStatus] = useState<AmbientStatus | null>(null);
-  const [ambientAdmission, setAmbientAdmission] = useState<BedAdmission | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The session lives outside the page, so it keeps playing while the listener browses.
+  const {
+    planId,
+    tuneAlpha,
+    volume,
+    balance,
+    ambient,
+    running,
+    paused,
+    seeking,
+    position,
+    monoDestination,
+    ambientStatus,
+    ambientAdmission,
+    error,
+  } = usePlanSession(user?.id ?? null);
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
-  const [tuneAlpha, setTuneAlpha] = useState(false);
-  const ambientConfigRef = useRef<AmbientPlanConfigV1 | null>(null);
-  const playerRef = useRef<SessionPlayer | null>(null);
-  const generationRef = useRef(0);
-  const startingRef = useRef(false);
-  const intentRef = useRef<string | null>(null);
-  const leaseRef = useRef<ListeningLease | null>(null);
 
   const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
   const totalMs = plan ? totalPlanDurationMs(plan) : 0;
@@ -91,159 +89,6 @@ export default function PlansPage() {
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
-
-  const teardown = useCallback(() => {
-    generationRef.current += 1;
-    startingRef.current = false;
-    intentRef.current = null;
-    const lease = leaseRef.current;
-    leaseRef.current = null;
-    if (lease) void lease.cancel().catch(() => undefined);
-    playerRef.current?.dispose();
-    playerRef.current = null;
-  }, []);
-
-  useEffect(() => () => teardown(), [teardown, listening]);
-
-  const stop = useCallback(() => {
-    teardown();
-    setRunning(false);
-    setPaused(false);
-    setSeeking(false);
-    setMonoDestination(false);
-    setAmbientStatus(null);
-    setAmbientAdmission(null);
-    setPosition(null);
-  }, [teardown]);
-
-  const onAmbientChange = useCallback((nextConfig: AmbientPlanConfigV1 | null) => {
-    ambientConfigRef.current = nextConfig;
-    if (!nextConfig) {
-      setAmbientStatus(null);
-      setAmbientAdmission(null);
-    }
-    playerRef.current?.setAmbient?.(nextConfig);
-  }, []);
-
-  const start = useCallback(async () => {
-    if (!plan || startingRef.current || playerRef.current) return;
-    setError(null);
-    startingRef.current = true;
-    setRunning(true);
-    const generation = generationRef.current;
-    intentRef.current ??= crypto.randomUUID();
-    try {
-      const lease = await listening.local(intentRef.current, plan.id, totalMs / 1000);
-      if (generation !== generationRef.current) {
-        void lease.cancel().catch(() => undefined);
-        return;
-      }
-      leaseRef.current = lease;
-      const tuned = tuneToAnchor === null ? plan : withIafAlpha(plan, tuneToAnchor);
-      const planToPlay = ambientConfigRef.current
-        ? { ...tuned, ambient: ambientConfigRef.current }
-        : tuned;
-      const player = createSessionPlayer(planToPlay, {
-        listeningAdmissionId: lease.admissionId,
-        onPosition: setPosition,
-        onAmbientStatus: setAmbientStatus,
-        onAmbientAdmission: setAmbientAdmission,
-        onEnded: () => {
-          teardown();
-          setRunning(false);
-          setPaused(false);
-          setSeeking(false);
-          setMonoDestination(false);
-          setAmbientStatus(null);
-          setAmbientAdmission(null);
-          setPosition(null);
-        },
-      });
-      player.setVolume(volume);
-      player.setPan(balance);
-      playerRef.current = player;
-      await player.start();
-      if (generation !== generationRef.current) return;
-      setMonoDestination(Boolean(player.isMonoDestination));
-      void lease.started().catch(() => undefined);
-    } catch (e) {
-      if (generation === generationRef.current) {
-        setError(e instanceof Error ? e.message : "Could not start the session");
-        if (leaseRef.current) stop();
-        else setRunning(false); // Retain the intent after an uncertain network response.
-      }
-    } finally {
-      if (generation === generationRef.current) startingRef.current = false;
-    }
-  }, [plan, tuneToAnchor, totalMs, listening, volume, balance, teardown, stop]);
-
-  const onVolume = useCallback((v: number) => {
-    setVolume(v);
-    playerRef.current?.setVolume(v);
-  }, []);
-
-  const togglePause = useCallback(async () => {
-    const player = playerRef.current;
-    if (!player) return;
-    setError(null);
-    try {
-      if (paused) {
-        await player.resume();
-        setPaused(false);
-      } else {
-        await player.pause();
-        setPaused(true);
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not change playback state");
-    }
-  }, [paused]);
-
-  const onSeek = useCallback(async (valueMs: number) => {
-    const player = playerRef.current;
-    if (!player) return;
-    setError(null);
-    setSeeking(true);
-    try {
-      await player.seek(valueMs);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not seek the session");
-    } finally {
-      setSeeking(false);
-    }
-  }, []);
-
-  const onBalance = useCallback((value: number) => {
-    setBalance(value);
-    try {
-      playerRef.current?.setPan(value);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not change channel balance");
-    }
-  }, []);
-
-  // The lock screen and media keys drive the same controls as the page.
-  useAudioSession(
-    running && plan
-      ? {
-          title: plan.name,
-          playing: !paused,
-          positionS: (position?.totalElapsedMs ?? 0) / 1000,
-          durationS: totalMs / 1000,
-        }
-      : null,
-    {
-      play: () => {
-        if (paused) void togglePause();
-      },
-      pause: () => {
-        if (!paused) void togglePause();
-      },
-      stop,
-      seekTo: (seconds) => void onSeek(Math.round(seconds * 1000)),
-    },
-  );
 
   if (!hydrated || !user) {
     return (
@@ -262,6 +107,9 @@ export default function PlansPage() {
     );
   }
 
+  const start = () => {
+    void startPlanSession(listening, tuneToAnchor === null ? plan : withIafAlpha(plan, tuneToAnchor));
+  };
   const current = position ? plan.scenes[position.sceneIndex] : null;
   const upcoming = position ? nextScene(plan, position) : null;
   const progress = totalMs > 0 && position ? position.totalElapsedMs / totalMs : 0;
@@ -298,10 +146,7 @@ export default function PlansPage() {
             <span className="mb-2 block">Plan</span>
             <select
               value={planId}
-              onChange={(e) => {
-                stop();
-                setPlanId(e.target.value);
-              }}
+              onChange={(e) => selectPlan(e.target.value)}
               disabled={running}
               aria-label="Plan"
               className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground disabled:opacity-50"
@@ -319,7 +164,7 @@ export default function PlansPage() {
               <input
                 type="checkbox"
                 checked={tuneAlpha}
-                onChange={(e) => setTuneAlpha(e.target.checked)}
+                onChange={(e) => setPlanAlphaTuning(e.target.checked)}
                 disabled={running}
                 className="accent-accent"
               />
@@ -338,7 +183,7 @@ export default function PlansPage() {
               max={1}
               step={0.01}
               value={volume}
-              onChange={(e) => onVolume(Number(e.target.value))}
+              onChange={(e) => setPlanVolume(Number(e.target.value))}
               aria-label="Volume"
               className="flex-1 accent-accent"
             />
@@ -353,7 +198,7 @@ export default function PlansPage() {
               max={0.95}
               step={0.05}
               value={balance}
-              onChange={(e) => onBalance(Number(e.target.value))}
+              onChange={(e) => setPlanBalance(Number(e.target.value))}
               aria-label="Channel balance"
               className="flex-1 accent-accent"
             />
@@ -378,7 +223,7 @@ export default function PlansPage() {
               max={Math.max(0, totalMs)}
               step={1000 / 48_000}
               value={Math.min(totalMs, position?.totalElapsedMs ?? 0)}
-              onChange={(e) => void onSeek(Number(e.target.value))}
+              onChange={(e) => void seekPlanSession(Number(e.target.value))}
               disabled={!running}
               aria-label="Session position"
               aria-valuetext={`${clock(position?.totalElapsedMs ?? 0)} of ${clock(totalMs)}`}
@@ -394,19 +239,20 @@ export default function PlansPage() {
             seeking={seeking}
             status={ambientStatus}
             admission={ambientAdmission}
-            onChange={onAmbientChange}
+            current={running ? ambient : undefined}
+            onChange={setPlanAmbient}
           />
 
           <div className="mt-5 flex flex-wrap gap-3">
             <button
-              onClick={() => (running ? stop() : void start())}
+              onClick={() => (running ? stopPlanSession() : start())}
               className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
             >
               {running ? "Stop session" : "Start session"}
             </button>
             {running && (
               <button
-                onClick={() => void togglePause()}
+                onClick={() => void togglePlanPause()}
                 className="rounded-full border border-border bg-surface-2 px-6 py-2.5 text-sm font-medium text-foreground"
               >
                 {paused ? "Resume session" : "Pause session"}

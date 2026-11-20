@@ -61,6 +61,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   last and return to the earlier one when it stops. Where the browser offers the Screen Wake Lock API, "Keep screen
   on" holds the screen on for the current session while it plays, lets it turn off on pause, Stop or untick, asks
   again when the page is shown again, and says so when the browser declines.
+- A `/plans` session keeps playing while the listener moves to other pages. The bar links back with "Open session";
+  on return the page shows the running session again with its plan, position, volume, balance and background
+  (the background controls show what the session plays instead of the saved choice). The session stops when the
+  account signs out or another account signs in, and the next account starts from the default choices.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
   sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
   playing session resumes when the interruption ends or when the page is shown again; a session the listener paused

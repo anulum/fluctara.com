@@ -61,6 +61,12 @@ export interface AmbientControlsProps {
   admission: BedAdmission | null;
   /** Apply or clear the ambient configuration on the active `SessionPlayer`. */
   onChange: (config: AmbientPlanConfigV1 | null) => void;
+  /**
+   * Background the running session already plays (`null` for none), read once when the
+   * controls mount: they show it instead of the stored preference and do not report it back.
+   * Omitted when no session runs.
+   */
+  current?: AmbientPlanConfigV1 | null;
   /** Optional opt-in to query `/api/v1/audio/soundscape-library` on mount. */
   refreshCatalogueOnMount?: boolean;
 }
@@ -118,6 +124,7 @@ export function AmbientControls({
   status,
   admission,
   onChange,
+  current,
   refreshCatalogueOnMount = false,
 }: AmbientControlsProps) {
   const [entries, setEntries] = useState<readonly AmbientCatalogueEntry[]>(
@@ -128,12 +135,15 @@ export function AmbientControls({
     () => readAmbientPreference(accountId, activeAmbientSources(PINNED_AMBIENT_CATALOGUE)),
     [accountId],
   );
+  // A remount beside a running session shows the background that session plays.
+  const [adopted] = useState(current);
+  const startingSource = adopted === undefined ? initialPref.source : adopted?.source;
   const [selectedKey, setSelectedKey] = useState<string>(
-    initialPref.source
-      ? `${initialPref.source.source_id}@${initialPref.source.source_version}`
-      : "off",
+    startingSource ? `${startingSource.source_id}@${startingSource.source_version}` : "off",
   );
-  const [requestedGainDb, setRequestedGainDb] = useState<number>(initialPref.requestedGainDb);
+  const [requestedGainDb, setRequestedGainDb] = useState<number>(
+    adopted?.gainDb ?? initialPref.requestedGainDb,
+  );
   const [remember, setRemember] = useState<boolean>(initialPref.remembered);
   const [prefNotice, setPrefNotice] = useState<string | null>(
     initialPref.rejectedReason === "stale"
@@ -159,11 +169,13 @@ export function AmbientControls({
     [entries, selectedKey],
   );
 
-  // Sync initial preference configuration upward once without auto-starting audio.
+  // Sync initial preference configuration upward once without auto-starting audio; a
+  // background adopted from the running session is already the session's.
   const didInitSyncRef = useRef(false);
   useEffect(() => {
     if (didInitSyncRef.current) return;
     didInitSyncRef.current = true;
+    if (adopted !== undefined) return;
     if (selectedEntry) {
       onChangeRef.current({
         version: PLAN_AMBIENT_VERSION,
@@ -173,7 +185,7 @@ export function AmbientControls({
     } else {
       onChangeRef.current(null);
     }
-  }, [requestedGainDb, selectedEntry]);
+  }, [adopted, requestedGainDb, selectedEntry]);
 
   // Optional catalogue lifecycle refresh when explicitly requested by the host surface.
   useEffect(() => {

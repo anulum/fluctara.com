@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_EPOCH_KEY } from "./session-transition";
 
 const USER = { id: "account-a", email: "a@example.test", display_name: "A" };
+const PLAYING = { title: "Morning focus", playing: true, positionS: 30, durationS: 1200 };
 
 interface Server {
   online: boolean;
@@ -81,6 +82,20 @@ describe("sign-out the server never confirmed", () => {
     await settle();
     expect(result.current.user?.id).toBe(USER.id);
     expect(result.current.hydrated).toBe(true);
+  });
+
+  it("stops a session kept playing across pages when the account signs out", async () => {
+    const server = { online: true, logoutStatus: 200, signedIn: true };
+    const { result } = await signedInHook(server);
+    const { claimAudioSession } = await import("./audio-session-bus");
+    const stop = vi.fn();
+    // Like every player, the session withdraws its claim when it is stopped.
+    const playing = claimAudioSession(PLAYING, { pause: vi.fn(), stop: () => { stop(); playing.release(); } });
+    await act(async () => { await result.current.logout(); });
+    await settle();
+    expect(result.current.user).toBeNull();
+    expect(stop).toHaveBeenCalledOnce();
+    playing.release();
   });
 
   it("signs out on a retry once the connection returns", async () => {
@@ -172,6 +187,38 @@ describe("a reload without a connection", () => {
     await settle();
     expect(sessionReads()).toBe(reads);
     expect(result.current.user).toBeNull();
+  });
+
+  it("keeps a playing session while the same account is confirmed again", async () => {
+    browserOnline = false;
+    const server = { online: false, logoutStatus: 200, signedIn: true };
+    const { result } = await reload(server);
+    const { claimAudioSession } = await import("./audio-session-bus");
+    const stop = vi.fn();
+    // Like every player, the session withdraws its claim when it is stopped.
+    const playing = claimAudioSession(PLAYING, { pause: vi.fn(), stop: () => { stop(); playing.release(); } });
+    server.online = true;
+    browserOnline = true;
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await settle();
+    expect(sessionReads()).toBe(2);
+    expect(result.current.user?.id).toBe(USER.id);
+    expect(stop).not.toHaveBeenCalled();
+    playing.release();
+  });
+
+  it("stops a playing session when the session confirms another account", async () => {
+    localStorage.setItem("fluctara_user", JSON.stringify({ ...USER, id: "account-b" }));
+    serve({ online: true, logoutStatus: 200, signedIn: true });
+    const { claimAudioSession } = await import("./audio-session-bus");
+    const { useAuth } = await import("./auth");
+    const stop = vi.fn();
+    // Like every player, the session withdraws its claim when it is stopped.
+    const playing = claimAudioSession(PLAYING, { pause: vi.fn(), stop: () => { stop(); playing.release(); } });
+    const hook = renderHook(() => useAuth());
+    await waitFor(() => expect(hook.result.current.user?.id).toBe(USER.id));
+    expect(stop).toHaveBeenCalledOnce();
+    playing.release();
   });
 
   it("forgets the lease of an earlier account when the session confirms another one", async () => {

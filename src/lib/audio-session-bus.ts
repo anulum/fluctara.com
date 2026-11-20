@@ -25,6 +25,8 @@ export interface ActiveAudioSession {
   readonly canPlay: boolean;
   /** True when the session has a timeline to move along. */
   readonly canSeek: boolean;
+  /** Page that holds the session's full controls, or `null` when they live only where it plays. */
+  readonly href: string | null;
 }
 
 /** A player's hold on the shared controls, from the moment it starts until it ends. */
@@ -40,6 +42,7 @@ export type AudioSessionCommand = "play" | "pause" | "stop";
 
 interface Claim {
   readonly id: number;
+  readonly href: string | null;
   view: MediaSessionView;
   actions: MediaSessionActions;
 }
@@ -71,9 +74,11 @@ function snapshotOf(claim: Claim): ActiveAudioSession {
     view: { ...claim.view, positionS: Math.floor(claim.view.positionS) },
     canPlay: claim.actions.play !== undefined,
     canSeek: claim.actions.seekTo !== undefined,
+    href: claim.href,
   };
 }
 
+// A claim's page never changes, so the same id means the same `href`.
 function sameSession(a: ActiveAudioSession | null, b: ActiveAudioSession | null): boolean {
   if (a === null || b === null) return a === b;
   return (
@@ -139,11 +144,16 @@ function publish(): void {
  *
  * The most recent claim still held owns the lock screen, the media keys and the persistent
  * bar; when it is released, the one before it takes them back. A handler left on the lock
- * screen by a session that no longer holds the controls does nothing.
+ * screen by a session that no longer holds the controls does nothing. `href` names the page
+ * a session that outlives its page returns to.
  */
-export function claimAudioSession(view: MediaSessionView, actions: MediaSessionActions): AudioSessionClaim {
+export function claimAudioSession(
+  view: MediaSessionView,
+  actions: MediaSessionActions,
+  href: string | null = null,
+): AudioSessionClaim {
   lastId += 1;
-  const claim: Claim = { id: lastId, view, actions };
+  const claim: Claim = { id: lastId, href, view, actions };
   claims.push(claim);
   publish();
   let held = true;
@@ -187,6 +197,21 @@ export function commandAudioSession(id: number, command: AudioSessionCommand): v
   if (command === "play") actions?.play?.();
   else if (command === "pause") actions?.pause();
   else actions?.stop();
+}
+
+/**
+ * Stop every session through its own control, newest first, as when the account changes.
+ *
+ * A control that throws does not keep the sessions after it playing.
+ */
+export function endEveryAudioSession(): void {
+  for (const claim of [...claims].reverse()) {
+    try {
+      claim.actions.stop();
+    } catch {
+      // The remaining sessions still stop; the failing player keeps its own error handling.
+    }
+  }
 }
 
 const noActiveSession = (): ActiveAudioSession | null => null;

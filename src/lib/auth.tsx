@@ -13,6 +13,7 @@ import { sessionEpoch, subscribeSessionChanges } from "./session-transition";
 import { useSyncExternalStore } from "react";
 import { api, isMfaRequired, type User } from "./api";
 import { assertPasskey } from "./webauthn";
+import { endEveryAudioSession } from "./audio-session-bus";
 import { forgetOfflineLease } from "./offline-listening-lease";
 
 // A non-secret cache of the user object for instant first paint; the actual
@@ -36,14 +37,18 @@ function notify(): void {
   listeners.forEach((listener) => listener());
 }
 
-// The offline listening lease lives exactly as long as the cached account it was issued to.
+// The offline listening lease and any playing session live exactly as long as the cached
+// account they belong to; a session kept playing across pages stops on sign-out.
 function cacheUser(user: User | null): void {
   const previous = cachedUser;
   cachedUser = user;
   if (typeof window === "undefined") return;
   if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
   else window.localStorage.removeItem(USER_KEY);
-  if (!user || user.id !== previous?.id) forgetOfflineLease();
+  if (!user || user.id !== previous?.id) {
+    forgetOfflineLease();
+    endEveryAudioSession();
+  }
 }
 
 // An offline reload keeps the account this browser last confirmed, so a paid plan's
