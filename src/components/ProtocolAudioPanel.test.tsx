@@ -34,8 +34,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, api: { ...actual.api, privacyConsents: privacy.privacyConsents } };
 });
 vi.mock("@/components/AudioPlayer", () => ({
-  AudioPlayer: ({ src, earCompensation }: { src: string; earCompensation?: unknown }) => (
-    <div data-testid="rendered-audio" data-compensation={JSON.stringify(earCompensation ?? null)}>{src}</div>
+  AudioPlayer: ({ src, earCompensation, mediaTitle }: { src: string; earCompensation?: unknown; mediaTitle?: string }) => (
+    <div data-testid="rendered-audio" data-compensation={JSON.stringify(earCompensation ?? null)} data-media-title={mediaTitle}>{src}</div>
   ),
 }));
 
@@ -257,6 +257,7 @@ describe("ProtocolAudioPanel rendering", () => {
     const blob = new Blob(["wav"]);
     await act(async () => finish(blob));
     expect(screen.getByTestId("rendered-audio")).toHaveTextContent("blob:protocol-1");
+    expect(screen.getByTestId("rendered-audio")).toHaveAttribute("data-media-title", "Tinnitus sound");
     expect(screen.getByText("protocol_tinnitus_neuromodulation_600s.wav")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download WAV" }));
     expect(mixer.downloadBlob).toHaveBeenCalledWith(blob, "protocol_tinnitus_neuromodulation_600s.wav");

@@ -47,6 +47,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   timeline, the lock screen offers only pause and stop, and both fade it out as the page's Stop does. Its audio context
   plays as playback audio and resumes after a system interruption while the voice runs. A rendered vagal WAV is titled
   "Rendered vagal rhythm" on the lock screen.
+- The ARSIS tone player on `/arsis` and the rendered protocol audio on `/protocol-audio` show the same lock-screen
+  controls, titled with the tone's aim and frequency or the protocol's name, driving the players' own transport.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
   sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
   playing session resumes when the interruption ends or when the page is shown again; a session the listener paused

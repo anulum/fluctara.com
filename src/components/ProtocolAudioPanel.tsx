@@ -306,7 +306,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
       {rendered && (
         <div className="mt-4 space-y-2">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
-          <AudioPlayer src={rendered.url} earCompensation={balanceEars ? compensation : null} />
+          <AudioPlayer src={rendered.url} earCompensation={balanceEars ? compensation : null} mediaTitle={spec.title} />
           <button type="button" onClick={() => downloadBlob(rendered.blob, rendered.name)} className="rounded-lg border border-border px-3 py-1.5 text-sm">
             Download WAV
           </button>

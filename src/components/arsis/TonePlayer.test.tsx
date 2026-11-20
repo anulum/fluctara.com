@@ -45,7 +45,11 @@ const protocol: Protocol = {
   description: "",
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "mediaSession");
+});
 
 it("does not announce a pause that completes after Stop", async () => {
   render(<TonePlayer account="u" protocol={protocol} m={m} />);
@@ -58,4 +62,43 @@ it("does not announce a pause that completes after Stop", async () => {
   expect(screen.getByRole("status")).toHaveTextContent(m.stopped);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("button", { name: m.play })).toBeEnabled();
+});
+
+it("lets the lock screen pause, resume, seek and stop the tone", async () => {
+  type Handler = ((details: MediaSessionActionDetails) => void) | null;
+  const handlers = new Map<string, Handler>();
+  const session = {
+    metadata: null as { init: MediaMetadataInit } | null,
+    playbackState: "none" as MediaSessionPlaybackState,
+    setActionHandler: (action: string, handler: Handler) => {
+      handlers.set(action, handler);
+    },
+    setPositionState: vi.fn(),
+  };
+  Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+  vi.stubGlobal("MediaMetadata", class { constructor(readonly init: MediaMetadataInit) {} });
+  const fire = (action: string, details: Partial<MediaSessionActionDetails> = {}) =>
+    handlers.get(action)?.({ action, ...details } as MediaSessionActionDetails);
+  player.pause.mockClear();
+  player.resume.mockClear();
+  render(<TonePlayer account="u" protocol={protocol} m={m} />);
+  expect(session.metadata).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: m.play })); });
+  expect(session.metadata?.init).toEqual({ title: "Focus · 10 Hz", artist: "Fluctara" });
+  expect(session.playbackState).toBe("playing");
+  act(() => fire("pause"));
+  await act(async () => { pause.release(); });
+  expect(player.pause).toHaveBeenCalledOnce();
+  expect(session.playbackState).toBe("paused");
+  await act(async () => fire("pause"));
+  expect(player.pause).toHaveBeenCalledOnce();
+  await act(async () => fire("play"));
+  expect(player.resume).toHaveBeenCalledOnce();
+  await act(async () => fire("play"));
+  expect(player.resume).toHaveBeenCalledOnce();
+  await act(async () => fire("seekto", { seekTime: 12.5 }));
+  expect(player.seek).toHaveBeenCalledWith(12500);
+  act(() => fire("stop"));
+  expect(screen.getByRole("status")).toHaveTextContent(m.stopped);
+  expect(session.metadata).toBeNull();
 });

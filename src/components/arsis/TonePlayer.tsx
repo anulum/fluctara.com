@@ -12,7 +12,8 @@ import { createSessionPlayer, type SessionPlayer } from "@/lib/session-player";
 import type { SessionPlan } from "@/lib/session-plans";
 import { tonePlan } from "@/lib/arsis/tone";
 import type { Protocol } from "@/lib/arsis/contracts";
-import type { Messages } from "@/lib/arsis/messages";
+import { label, type Messages } from "@/lib/arsis/messages";
+import { useMediaSession } from "@/lib/media-session";
 
 /** Play one explicit frozen interpretation; disposal owns pending admission and audio resources. */
 export function TonePlayer({ account, protocol, m }: { account: string; protocol: Protocol; m: Messages }) {
@@ -80,6 +81,18 @@ export function TonePlayer({ account, protocol, m }: { account: string; protocol
     const attempt = epoch.current; setError(false);
     try { await owned.seek(value); } catch { if (attempt === epoch.current) setError(true); }
   };
+  // The lock screen and media keys drive the same transport as the buttons below.
+  useMediaSession(
+    running
+      ? { title: `${label(m, protocol.goal)} · ${protocol.frequency_hz} Hz`, playing: !paused, positionS: elapsed / 1000, durationS: Number(minutes) * 60 }
+      : null,
+    {
+      play: () => { if (paused) void toggle(); },
+      pause: () => { if (!paused) void toggle(); },
+      stop: () => finish("stopped"),
+      seekTo: (seconds) => void seek(Math.round(seconds * 1000)),
+    },
+  );
   return <section aria-label={m.playback} className="space-y-4 rounded-xl border border-border bg-surface p-5">
     <h2 className="text-xl font-semibold">{m.playback} · {protocol.frequency_hz} Hz</h2><p className="text-sm leading-6 text-muted">{m.toneNote}</p>
     <ListeningAllowance client={listening} /><p role="status">{pending ? m.busy : m[announcement]}</p>{error && <p role="alert">{m.playbackFailed}</p>}
