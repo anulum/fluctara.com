@@ -35,12 +35,7 @@ audit:
     # "mini.matchOne is not a function"). Only the typedoc path stays at 10.x; the
     # @typescript-eslint path is overridden to 11.0.3. Documentation tooling over our
     # own reviewed globs; absent from the production dependency tree.
-    # Re-reviewed 2026-11-18: typedoc latest still 0.28.20 with ^10.2.5.
-    # Review by 2026-11-25; remove immediately when a typedoc release accepts minimatch 11.
+    # Re-reviewed 2026-11-20: typedoc latest still 0.28.20 with ^10.2.5; the advisory is
+    # not withdrawn and 11.0.1 remains its first patched version.
+    # Review by 2026-12-04; remove immediately when a typedoc release accepts minimatch 11.
     - GHSA-g3hv-75wg-m249
-    # picomatch <=4.0.7, GHSA-fc5q-39xc-vjpf: no published fix as of 2026-11-18
-    # (registry latest 4.0.7; advisory has no patched version, updated 2026-11-17).
-    # ESLint glob tooling only (eslint-config-next and typescript-eslint paths);
-    # absent from the production dependency tree.
-    # Review by 2026-11-25; remove immediately when a fixed picomatch is installable.
-    - GHSA-fc5q-39xc-vjpf
