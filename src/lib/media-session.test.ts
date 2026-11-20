@@ -96,6 +96,20 @@ describe("media session binding", () => {
     expect(session.metadata).toBeNull();
   });
 
+  it("offers no play or seek handler to a live session that cannot pause or seek", () => {
+    const session = new FakeSession();
+    session.unsupported.clear();
+    const pause = vi.fn();
+    const stop = vi.fn();
+    bindMediaSession(session as unknown as MediaSession, "Vagal rhythm", { pause, stop });
+    expect(session.handlers.get("play")).toBeNull();
+    expect(session.handlers.get("seekto")).toBeNull();
+    session.fire("pause");
+    session.fire("stop");
+    expect(pause).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it("shows play state and a position kept inside the session length", () => {
     const session = new FakeSession();
     showMediaPosition(session as unknown as MediaSession, view({ positionS: 900 }));
@@ -161,5 +175,26 @@ describe("useMediaSession", () => {
     expect(act.stop).toHaveBeenCalledOnce();
     hook.unmount();
     expect(session.handlers.get("stop")).toBeNull();
+  });
+
+  it("rebinds when the offered actions change and ignores a handler left from before", () => {
+    const session = new FakeSession();
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+    const live = { pause: vi.fn(), stop: vi.fn() };
+    const full = actions();
+    const hook = renderHook(({ act }) => useMediaSession(view(), act), {
+      initialProps: { act: full as MediaSessionActions },
+    });
+    const stalePlay = session.handlers.get("play");
+    const staleSeek = session.handlers.get("seekto");
+    hook.rerender({ act: live });
+    expect(session.handlers.get("play")).toBeNull();
+    expect(session.handlers.get("seekto")).toBeNull();
+    stalePlay?.({ action: "play" } as MediaSessionActionDetails);
+    staleSeek?.({ action: "seekto", seekTime: 5 } as MediaSessionActionDetails);
+    expect(full.play).not.toHaveBeenCalled();
+    expect(full.seekTo).not.toHaveBeenCalled();
+    session.fire("pause");
+    expect(live.pause).toHaveBeenCalledOnce();
   });
 });

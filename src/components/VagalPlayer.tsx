@@ -12,6 +12,8 @@ import { AudioPlayer } from "@/components/AudioPlayer";
 import { AudioGeneration } from "@/lib/audio-generation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { downloadBlob } from "@/lib/mixer";
+import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "@/lib/audio-interruption";
+import { useMediaSession } from "@/lib/media-session";
 import {
   CARRIER_MAX_HZ,
   CARRIER_MIN_HZ,
@@ -122,6 +124,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
   const startedAt = useRef(0);
   const renderAbort = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
+  const stopWatchingRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     voiceRef.current = voice;
@@ -132,6 +135,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
     () => () => {
       void playbackRef.current?.stop(VAGAL_FADES[0].seconds);
       playbackRef.current = null;
+      stopWatchingRef.current?.();
       void contextRef.current?.close();
       renderAbort.current?.abort();
       generation.cancel();
@@ -151,11 +155,19 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
     return () => window.clearInterval(timer);
   }, [live, minutes, fadeSeconds]);
 
+  // The first live start creates the context as playback audio and resumes it after interruptions.
+  const openContext = () => {
+    requestPlaybackAudioSession(navigator as Navigator & AudioSessionNavigator);
+    const created = contextFactory();
+    stopWatchingRef.current = watchAudioInterruptions(created, () => playbackRef.current !== null, document);
+    return created;
+  };
+
   const play = async () => {
     setError(null);
     setLive("starting");
     try {
-      const context = contextRef.current ?? contextFactory();
+      const context = contextRef.current ?? openContext();
       contextRef.current = context;
       setMonoDestination(context.destination?.maxChannelCount === 1);
       if (context.state === "suspended") await context.resume();
@@ -219,6 +231,15 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
   const info = VAGAL_MODE_INFO[voice.mode];
   const glide = voice.mode === "anti_stress" ? " ± 1.5" : "";
   const running = live === "starting" || live === "playing";
+  const stopLive = () => void fadeOut(playbackRef, fadeSeconds, setLive);
+
+  // A live voice has no pause or timeline: the lock screen's pause and stop both fade it out.
+  useMediaSession(
+    live === "playing"
+      ? { title: `Vagal rhythm · ${info.label}`, playing: true, positionS: elapsed, durationS: minutes * 60 }
+      : null,
+    { pause: stopLive, stop: stopLive },
+  );
 
   return (
     <div className="mt-6 space-y-6">
@@ -363,7 +384,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => void (running ? fadeOut(playbackRef, fadeSeconds, setLive) : play())}
+          onClick={() => (running ? stopLive() : void play())}
           disabled={live === "starting" || live === "stopping"}
           className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
         >
@@ -397,7 +418,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
       {rendered && (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
-          <AudioPlayer src={rendered.url} />
+          <AudioPlayer src={rendered.url} mediaTitle="Rendered vagal rhythm" />
           <button
             type="button"
             onClick={() => downloadBlob(rendered.blob, rendered.name)}

@@ -7,7 +7,7 @@
 // Fluctara — Tests for the vagal rhythm player
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { VagalVoice } from "@/lib/vagal-rhythm";
+import { DEFAULT_VAGAL_VOICE, VAGAL_MODE_INFO, type VagalVoice } from "@/lib/vagal-rhythm";
 
 const live = vi.hoisted(() => ({
   startVagalPlayback: vi.fn(),
@@ -32,18 +32,20 @@ vi.mock("@/lib/audio-generation", () => ({
 }));
 vi.mock("@/lib/mixer", () => ({ downloadBlob: mixer.downloadBlob }));
 vi.mock("@/components/AudioPlayer", () => ({
-  AudioPlayer: ({ src }: { src: string }) => <div data-testid="rendered-audio">{src}</div>,
+  AudioPlayer: ({ src, mediaTitle }: { src: string; mediaTitle?: string }) => (
+    <div data-testid="rendered-audio" data-media-title={mediaTitle}>{src}</div>
+  ),
 }));
 
 import { VAGUS_GENERATOR_PATH, VagalPlayer } from "./VagalPlayer";
 
 function fakeContext(state: AudioContextState = "suspended", maxChannelCount = 2) {
-  return {
-    state,
+  return Object.assign(new EventTarget(), {
+    state: state as string,
     destination: { maxChannelCount },
     resume: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
-  };
+  });
 }
 
 function mount(context = fakeContext()) {
@@ -264,6 +266,7 @@ describe("VagalPlayer rendering", () => {
     const blob = new Blob(["wav"]);
     await act(async () => finish(blob));
     expect(screen.getByTestId("rendered-audio")).toHaveTextContent("blob:render-1");
+    expect(screen.getByTestId("rendered-audio")).toHaveAttribute("data-media-title", "Rendered vagal rhythm");
     expect(screen.getByText("vagus_low_frequency_433hz_binaural_600s.wav")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download WAV" }));
     expect(mixer.downloadBlob).toHaveBeenCalledWith(blob, "vagus_low_frequency_433hz_binaural_600s.wav");
@@ -287,5 +290,70 @@ describe("VagalPlayer rendering", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Stop waiting" })));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Render 10 min WAV" })).toBeEnabled();
+  });
+});
+
+describe("VagalPlayer on the lock screen", () => {
+  type Handler = ((details: MediaSessionActionDetails) => void) | null;
+
+  function installSession() {
+    const handlers = new Map<string, Handler>();
+    const session = {
+      metadata: null as { init: MediaMetadataInit } | null,
+      playbackState: "none" as MediaSessionPlaybackState,
+      setActionHandler: (action: string, handler: Handler) => {
+        handlers.set(action, handler);
+      },
+      setPositionState: vi.fn(),
+    };
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+    vi.stubGlobal("MediaMetadata", class { constructor(readonly init: MediaMetadataInit) {} });
+    const fire = (action: string) => handlers.get(action)?.({ action } as MediaSessionActionDetails);
+    return { session, handlers, fire };
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "mediaSession");
+    Reflect.deleteProperty(navigator, "audioSession");
+  });
+
+  it("fades a live voice out from the lock screen and offers no pause or seek it cannot honour", async () => {
+    const { session, handlers, fire } = installSession();
+    const audioSession = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { configurable: true, value: audioSession });
+    const { context } = mount();
+    const move = (state: string) => {
+      context.state = state;
+      context.dispatchEvent(new Event("statechange"));
+    };
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Play live" })));
+    expect(audioSession.type).toBe("playback");
+    expect(session.metadata?.init.title).toBe(`Vagal rhythm · ${VAGAL_MODE_INFO[DEFAULT_VAGAL_VOICE.mode].label}`);
+    expect(session.playbackState).toBe("playing");
+    expect(handlers.get("play")).toBeNull();
+    expect(handlers.get("seekto")).toBeNull();
+    move("interrupted");
+    move("suspended");
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    await act(async () => fire("pause"));
+    expect(live.stop).toHaveBeenCalledWith(5);
+    expect(session.metadata).toBeNull();
+    move("interrupted");
+    move("suspended");
+    expect(context.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops a live voice from the lock screen's stop and stops watching on unmount", async () => {
+    const { fire } = installSession();
+    const { context, unmount } = mount();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Play live" })));
+    await act(async () => fire("stop"));
+    expect(live.stop).toHaveBeenCalledWith(5);
+    unmount();
+    context.state = "interrupted";
+    context.dispatchEvent(new Event("statechange"));
+    context.state = "suspended";
+    context.dispatchEvent(new Event("statechange"));
+    expect(context.resume).toHaveBeenCalledOnce();
   });
 });

@@ -43,6 +43,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   controls with the protocol's name or "Compiled session"; they appear on the first play and disappear on Stop or at
   the end. Rendered and streamed audio played through the shared player also asks for a playback audio session and
   resumes after a system interruption while it is still playing.
+- The live vagal rhythm on `/vagus` shows on the lock screen while it plays; because a live voice has no pause or
+  timeline, the lock screen offers only pause and stop, and both fade it out as the page's Stop does. Its audio context
+  plays as playback audio and resumes after a system interruption while the voice runs. A rendered vagal WAV is titled
+  "Rendered vagal rhythm" on the lock screen.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
   sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
   playing session resumes when the interruption ends or when the page is shown again; a session the listener paused
