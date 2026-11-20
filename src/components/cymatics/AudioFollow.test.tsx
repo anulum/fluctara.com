@@ -153,7 +153,7 @@ it("forwards a callable AudioClockReader from AudioPlayer to QuadratureFieldCanv
     linearRampToValueAtTime: vi.fn(),
   };
   const makeGain = () => ({ gain: { ...gainParam }, connect: vi.fn(), disconnect: vi.fn() });
-  class MockAudioContext {
+  class MockAudioContext extends EventTarget {
     state = "running";
     sampleRate = 48_000;
     currentTime = 4.26;
