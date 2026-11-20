@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanPosition } from "@/lib/session-timeline";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
-import type { SessionPlan } from "@/lib/session-plans";
+import { PLAN_CATALOGUE, type SessionPlan } from "@/lib/session-plans";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -315,5 +315,49 @@ describe("PlansPage", () => {
     await user.selectOptions(screen.getByLabelText("Optional background"), "off");
     expect(playerMock.setAmbient).toHaveBeenLastCalledWith(null);
     expect(screen.getByTestId("functional-claim-badge")).toBeInTheDocument();
+  });
+
+  it("lets the lock screen pause, resume, seek and stop the same session", async () => {
+    type Handler = ((details: MediaSessionActionDetails) => void) | null;
+    const handlers = new Map<string, Handler>();
+    const session = {
+      metadata: null as { init: MediaMetadataInit } | null,
+      playbackState: "none" as MediaSessionPlaybackState,
+      setActionHandler: (action: string, handler: Handler) => {
+        handlers.set(action, handler);
+      },
+      setPositionState: vi.fn(),
+    };
+    const fire = (action: string, details: Partial<MediaSessionActionDetails> = {}) =>
+      handlers.get(action)?.({ action, ...details } as MediaSessionActionDetails);
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+    vi.stubGlobal("MediaMetadata", class { constructor(readonly init: MediaMetadataInit) {} });
+    try {
+      const user = userEvent.setup();
+      render(<PlansPage />);
+      expect(handlers.size).toBe(0);
+      await user.click(screen.getByRole("button", { name: "Start session" }));
+      expect(session.metadata?.init).toEqual({ title: PLAN_CATALOGUE[0].name, artist: "Fluctara" });
+      expect(session.playbackState).toBe("playing");
+      expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 1200, position: 0, playbackRate: 1 });
+      await act(async () => fire("pause"));
+      expect(playerMock.pause).toHaveBeenCalledOnce();
+      expect(session.playbackState).toBe("paused");
+      await act(async () => fire("pause"));
+      expect(playerMock.pause).toHaveBeenCalledOnce();
+      await act(async () => fire("play"));
+      expect(playerMock.resume).toHaveBeenCalledOnce();
+      await act(async () => fire("play"));
+      expect(playerMock.resume).toHaveBeenCalledOnce();
+      await act(async () => fire("seekto", { seekTime: 61.25 }));
+      expect(playerMock.seek).toHaveBeenCalledWith(61250);
+      act(() => fire("stop"));
+      expect(playerMock.dispose).toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
+      expect(session.metadata).toBeNull();
+      expect(session.playbackState).toBe("none");
+    } finally {
+      Reflect.deleteProperty(navigator, "mediaSession");
+    }
   });
 });

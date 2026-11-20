@@ -40,7 +40,7 @@ class ChannelNode {
   connect = vi.fn();
   disconnect = vi.fn();
 }
-class Context {
+class Context extends EventTarget {
   currentTime = 0;
   sampleRate = 48_000;
   state: AudioContextState = "running";

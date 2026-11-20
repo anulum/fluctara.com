@@ -36,6 +36,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `/plans` sessions appear on the lock screen and in the system media controls with the plan's title, play state and
+  position; pause, resume, seek and stop there act like the page's own buttons, and the controls disappear when the
+  session stops.
+- Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
+  sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
+  playing session resumes when the interruption ends or when the page is shown again; a session the listener paused
+  stays paused.
 - A paid plan that allows offline use keeps one server-signed listening lease in this browser
   (`fluctara_offline_listening_lease_v1`), so a local plan can still start after a reload without a connection. The
   lease is checked with Ed25519 against the keys the server lists, is bound to the signed-in account, lasts at most

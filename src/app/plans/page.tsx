@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { useMediaSession } from "@/lib/media-session";
 import { AppHeader } from "@/components/AppHeader";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
@@ -221,6 +222,28 @@ export default function PlansPage() {
       setError(e instanceof Error ? e.message : "Could not change channel balance");
     }
   }, []);
+
+  // The lock screen and media keys drive the same controls as the page.
+  useMediaSession(
+    running && plan
+      ? {
+          title: plan.name,
+          playing: !paused,
+          positionS: (position?.totalElapsedMs ?? 0) / 1000,
+          durationS: totalMs / 1000,
+        }
+      : null,
+    {
+      play: () => {
+        if (paused) void togglePause();
+      },
+      pause: () => {
+        if (!paused) void togglePause();
+      },
+      stop,
+      seekTo: (seconds) => void onSeek(Math.round(seconds * 1000)),
+    },
+  );
 
   if (!hydrated || !user) {
     return (

@@ -97,12 +97,12 @@ class FakeConstantSource {
   });
 }
 
-class FakeContext {
+class FakeContext extends EventTarget {
   currentTime = 0;
   sampleRate = 48_000;
   baseLatency = 0.01;
   outputLatency = 0.02;
-  state: AudioContextState = "running";
+  state: AudioContextState | "interrupted" = "running";
   destination = {};
   // Present so the ambient adapter's worklet load can be observed. It rejects,
   // which is the point: an ambient failure must not touch the carrier.
@@ -1169,5 +1169,50 @@ describe("createSessionPlayer", () => {
 
     const empty = { ...twoScenePlan(), scenes: [] };
     await expect(createSessionPlayer(empty, harness().deps).start()).rejects.toThrow(/positive-duration/);
+  });
+
+  it("plays as playback audio and resumes after a system interruption, never after its own pause", async () => {
+    const audioSession = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { configurable: true, value: audioSession });
+    const move = (ctx: FakeContext, state: FakeContext["state"]) => {
+      ctx.state = state;
+      ctx.dispatchEvent(new Event("statechange"));
+    };
+    try {
+      const h = harness();
+      const player = createSessionPlayer(twoScenePlan(), h.deps);
+      await player.start();
+      expect(audioSession.type).toBe("playback");
+      move(h.ctx, "interrupted");
+      move(h.ctx, "suspended");
+      expect(h.ctx.resume).toHaveBeenCalledTimes(1);
+      move(h.ctx, "running");
+      await player.pause();
+      move(h.ctx, "suspended");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(h.ctx.resume).toHaveBeenCalledTimes(1);
+      player.dispose();
+      move(h.ctx, "interrupted");
+      move(h.ctx, "suspended");
+      expect(h.ctx.resume).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, "audioSession");
+    }
+  });
+
+  it("watches only the replacement once a closed context is reopened", async () => {
+    createSessionPlayer(twoScenePlan(), harness().deps).dispose();
+    const h = harness();
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    await player.start();
+    player.stop();
+    h.ctx.state = "closed";
+    await player.start();
+    h.ctx.state = "interrupted";
+    h.ctx.dispatchEvent(new Event("statechange"));
+    h.ctx.state = "suspended";
+    h.ctx.dispatchEvent(new Event("statechange"));
+    expect(h.ctx.resume).toHaveBeenCalledTimes(1);
+    player.dispose();
   });
 });

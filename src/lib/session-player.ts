@@ -56,6 +56,7 @@ import {
   type CyclePhaseMap,
 } from "./tonal-phase";
 import { createTonalStreamSource, prepareTonalStream } from "./tonal-stream";
+import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "./audio-interruption";
 import {
   applyRouteGraph,
   cleanupRouteGraph,
@@ -318,6 +319,8 @@ export function createSessionPlayer(
   let paused = false;
   let pausing = false;
   let starting = false;
+  /** Stops watching the current context for system interruptions. */
+  let stopWatchingInterruptions: (() => void) | null = null;
   let rebuilding = false;
   let replenishing = false;
   let ended = false;
@@ -789,6 +792,15 @@ export function createSessionPlayer(
     teardownGraph(true);
   }
 
+  /** Create the audio context as playback audio and resume it after system interruptions. */
+  function openContext(): AudioContext {
+    stopWatchingInterruptions?.();
+    requestPlaybackAudioSession(navigator as Navigator & AudioSessionNavigator);
+    const created = makeContext();
+    stopWatchingInterruptions = watchAudioInterruptions(created, () => playing && !paused && !pausing, document);
+    return created;
+  }
+
   async function start(): Promise<void> {
     if (playing || starting) return;
     if (plan.scenes.length === 0 || totalS <= 0) {
@@ -798,7 +810,7 @@ export function createSessionPlayer(
     starting = true;
     ended = false;
     const token = ++generation;
-    context = context && context.state !== "closed" ? context : makeContext();
+    context = context && context.state !== "closed" ? context : openContext();
     phaseCycles = [];
     try {
       if (outputNode && outputNode.context !== context) {
@@ -1082,6 +1094,8 @@ export function createSessionPlayer(
 
   function dispose(): void {
     stop();
+    stopWatchingInterruptions?.();
+    stopWatchingInterruptions = null;
     bed?.dispose();
     bed = null;
     if (context && context.state !== "closed") void context.close();
