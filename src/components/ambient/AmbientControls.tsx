@@ -456,8 +456,8 @@ export function AmbientControls({
         </div>
       </div>
 
-      <label className="mt-3 flex items-center gap-3 text-sm text-muted">
-        <span className="w-28 shrink-0 text-xs">Background level</span>
+      <label className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+        <span className="basis-full text-xs sm:basis-auto sm:w-28 sm:shrink-0">Background level</span>
         <input
           type="range"
           min={MIN_BED_GAIN_DB}
@@ -467,9 +467,9 @@ export function AmbientControls({
           disabled={!selectedEntry}
           onChange={(e) => onGainSlider(Number(e.target.value))}
           aria-label="Background level (dB)"
-          className="flex-1 accent-accent disabled:opacity-50"
+          className="min-w-0 flex-1 accent-accent disabled:opacity-50"
         />
-        <span className="w-20 text-right font-mono text-xs">
+        <span className="shrink-0 text-right font-mono text-xs">
           {requestedGainDb.toFixed(1)} dB
         </span>
       </label>
@@ -487,7 +487,7 @@ export function AmbientControls({
             checked={remember}
             onChange={(e) => onToggleRemember(e.target.checked)}
             aria-label="Remember background on this device"
-            className="accent-accent"
+            className="h-11 w-11 shrink-0 accent-accent"
           />
           <span>Remember on this device (account-scoped; never starts playback automatically)</span>
         </label>

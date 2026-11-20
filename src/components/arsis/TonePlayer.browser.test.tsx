@@ -173,7 +173,7 @@ it("ignores late native pause outcomes and queued controls after Stop, retaining
   AudioContext.prototype.suspend = async function () {
     await originalSuspend.call(this); const index = releases.length;
     await new Promise<void>((done) => { releases.push(done); });
-    if (index === 1) throw new Error("Injected late native pause failure");
+    if (index === 0) throw new Error("Injected late native pause failure");
   };
   try {
     render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
@@ -182,7 +182,8 @@ it("ignores late native pause outcomes and queued controls after Stop, retaining
     expect((await listening.refresh()).usage.used).toBe(before.usage.used + 1);
     const pause = screen.getByRole("button", { name: m.pause }), stop = screen.getByRole("button", { name: m.stop }), seek = screen.getByLabelText(m.seek);
     act(() => { fireEvent.click(pause); fireEvent.click(pause); });
-    await expect.poll(() => releases.length, { timeout: 5000 }).toBe(2);
+    // A second pause while the first is still suspending joins it rather than suspending again.
+    await expect.poll(() => releases.length, { timeout: 5000 }).toBe(1);
     act(() => { fireEvent.click(stop); fireEvent.click(pause); fireEvent.change(seek, { target: { value: "1000" } }); });
     for (const release of releases) release();
     await expect.element(page.getByText(m.stopped, { exact: true })).toBeVisible();

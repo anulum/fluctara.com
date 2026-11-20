@@ -222,6 +222,7 @@ describe("Studio export local runtime mount selection and preflight", () => {
         process.env.FLUCTARA_STUDIO_QUALIFICATION_DIR = explicitDir;
         const teardown = await setupStudioExportBrowser(fakeProject, 8817, {
           preflight: () => {},
+          mountProbe,
           startBackend: async () => {
             const activeRoot = String(provided.get("studioExportRuntimeRoot"));
             expect(activeRoot.startsWith(explicitDir)).toBe(true);

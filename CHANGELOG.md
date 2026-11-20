@@ -15,6 +15,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The optional ambient background's "Remember on this device" box is now a 44 px target, and its level row wraps on
+  narrow screens and enlarged text instead of widening the page.
 - The optional ambient background could show "Background preview could not load." for a preview that had already
   ended normally, when its bed reported once more after the 8 s limit or Stop; stopping a preview now makes such late
   reports stale. The functional-carrier and ambient modules are held at 100 % coverage by `test:cov:functional-audio`,
