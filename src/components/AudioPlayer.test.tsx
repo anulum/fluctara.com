@@ -312,3 +312,73 @@ it("publishes an AudioClockReader on mount, reads live context timing when playi
   view.unmount();
   expect(clockReader).toBeNull();
 });
+
+describe("AudioPlayer lock-screen session", () => {
+  type Handler = ((details: MediaSessionActionDetails) => void) | null;
+
+  function installSession() {
+    const handlers = new Map<string, Handler>();
+    const session = {
+      metadata: null as { init: MediaMetadataInit } | null,
+      playbackState: "none" as MediaSessionPlaybackState,
+      setActionHandler: (action: string, handler: Handler) => {
+        handlers.set(action, handler);
+      },
+      setPositionState: vi.fn(),
+    };
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+    vi.stubGlobal("MediaMetadata", class { constructor(readonly init: MediaMetadataInit) {} });
+    const fire = (action: string, details: Partial<MediaSessionActionDetails> = {}) =>
+      handlers.get(action)?.({ action, ...details } as MediaSessionActionDetails);
+    return { session, fire };
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "mediaSession");
+    vi.unstubAllGlobals();
+  });
+
+  it("offers the lock screen the player's own controls from the first play until stop", async () => {
+    const { session, fire } = installSession();
+    render(<AudioPlayer src="blob:x" mediaTitle="Calm breathing" />);
+    expect(session.metadata).toBeNull();
+    act(() => {
+      fireEvent.play(audioEl());
+    });
+    expect(session.metadata?.init).toEqual({ title: "Calm breathing", artist: "Fluctara" });
+    expect(session.playbackState).toBe("playing");
+    act(() => fire("pause"));
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    act(() => {
+      fireEvent.pause(audioEl());
+    });
+    expect(session.playbackState).toBe("paused");
+    await act(async () => fire("play"));
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    act(() => fire("seekto", { seekTime: 30 }));
+    expect(audioEl().currentTime).toBe(30);
+    act(() => fire("stop"));
+    expect(audioEl().currentTime).toBe(0);
+    expect(session.metadata).toBeNull();
+    expect(session.playbackState).toBe("none");
+  });
+
+  it("withdraws at the natural end and stays silent without a title", () => {
+    const { session } = installSession();
+    const view = render(<AudioPlayer src="blob:x" mediaTitle="Night" />);
+    act(() => {
+      fireEvent.play(audioEl());
+    });
+    expect(session.metadata?.init.title).toBe("Night");
+    act(() => {
+      fireEvent.ended(audioEl());
+    });
+    expect(session.metadata).toBeNull();
+    view.unmount();
+    render(<AudioPlayer src="blob:y" />);
+    act(() => {
+      fireEvent.play(audioEl());
+    });
+    expect(session.metadata).toBeNull();
+  });
+});

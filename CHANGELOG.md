@@ -39,6 +39,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 - `/plans` sessions appear on the lock screen and in the system media controls with the plan's title, play state and
   position; pause, resume, seek and stop there act like the page's own buttons, and the controls disappear when the
   session stops.
+- `/session` playback (the protocol player and the compiled-route player) shows the same lock-screen and media-key
+  controls with the protocol's name or "Compiled session"; they appear on the first play and disappear on Stop or at
+  the end. Rendered and streamed audio played through the shared player also asks for a playback audio session and
+  resumes after a system interruption while it is still playing.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
   sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
   playing session resumes when the interruption ends or when the page is shown again; a session the listener paused

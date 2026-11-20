@@ -77,7 +77,11 @@ function fakeContext(options: {
   const merger = { connect: vi.fn() };
   const analyser = { fftSize: 0, connect: vi.fn() };
   const source = { connect: vi.fn() };
+  const events = new EventTarget();
   const ctx = {
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
     state,
     currentTime: 1.25,
     destination: { maxChannelCount },
@@ -264,5 +268,40 @@ describe("createAudioGraph", () => {
     graph!.dispose();
     expect(ctx.resume).not.toHaveBeenCalled();
     expect(ctx.close).not.toHaveBeenCalled();
+  });
+
+  it("plays as playback audio and resumes after an interruption only while the element still plays", () => {
+    const { ctx } = fakeContext();
+    vi.stubGlobal("AudioContext", function FakeAudioContext() {
+      return ctx;
+    });
+    const audioSession = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { configurable: true, value: audioSession });
+    const move = (state: string) => {
+      (ctx as { state: string }).state = state;
+      ctx.dispatchEvent(new Event("statechange"));
+    };
+    try {
+      const element = document.createElement("audio");
+      let paused = false;
+      Object.defineProperty(element, "paused", { configurable: true, get: () => paused });
+      const graph = createAudioGraph(element)!;
+      expect(audioSession.type).toBe("playback");
+      move("interrupted");
+      move("suspended");
+      expect(ctx.resume).toHaveBeenCalledOnce();
+      move("running");
+      paused = true;
+      move("interrupted");
+      move("suspended");
+      expect(ctx.resume).toHaveBeenCalledOnce();
+      paused = false;
+      graph.dispose();
+      move("interrupted");
+      move("suspended");
+      expect(ctx.resume).toHaveBeenCalledOnce();
+    } finally {
+      Reflect.deleteProperty(navigator, "audioSession");
+    }
   });
 });

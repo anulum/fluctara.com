@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
+import { useMediaSession } from "@/lib/media-session";
 import type { EarCompensation } from "@/lib/calibration-compensation";
 import { SignalVisuals } from "./visuals/SignalVisuals";
 import type { AudioObservationReader } from "@/lib/audio-observation";
@@ -50,6 +51,8 @@ interface AudioPlayerProps {
   earCompensation?: EarCompensation | null;
   renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
   labels?: AudioPlayerLabels;
+  /** Title the lock screen shows from the first play until stop or the end; omitted leaves the system's own controls. */
+  mediaTitle?: string;
 }
 
 /** Localised transport labels and live announcements for the shared player. */
@@ -92,6 +95,7 @@ function AudioPlayerForSource({
   earCompensation = null,
   renderAnalysis,
   labels = DEFAULT_LABELS,
+  mediaTitle,
 }: AudioPlayerProps & { src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<AudioGraph | null>(null);
@@ -112,6 +116,7 @@ function AudioPlayerForSource({
   const [volume, setVolume] = useState(0.8);
   const [balance, setBalance] = useState(0);
   const [playbackStatus, setPlaybackStatus] = useState(labels.ready);
+  const [inSession, setInSession] = useState(false);
 
   const observation = useCallback<AudioObservationReader>(() => {
     const graph = graphRef.current, audio = audioRef.current;
@@ -220,6 +225,7 @@ function AudioPlayerForSource({
     }
     releaseSource();
     setPlaying(false);
+    setInSession(false);
     setCurrentTime(0);
     setPlaybackStatus(labels.transportStopped);
     onStop?.();
@@ -269,6 +275,11 @@ function AudioPlayerForSource({
     queueMicrotask(() => setPending(false));
   }, [playbackAllowed]);
 
+  useMediaSession(
+    mediaTitle && inSession ? { title: mediaTitle, playing, positionS: currentTime, durationS: duration } : null,
+    { play: () => void play(), pause, stop, seekTo: seek },
+  );
+
   return (
     <div data-audio-workspace className="rounded-xl border border-border bg-surface p-4">
       <audio
@@ -278,6 +289,7 @@ function AudioPlayerForSource({
         onPlay={() => {
           observationActive.current = true;
           setPlaying(true);
+          setInSession(true);
           setPlaybackStatus(labels.started);
           onPlay?.();
         }}
@@ -288,6 +300,7 @@ function AudioPlayerForSource({
         onEnded={() => {
           releaseSource();
           setPlaying(false);
+          setInSession(false);
           setPlaybackStatus(labels.complete);
           onEnded?.();
         }}

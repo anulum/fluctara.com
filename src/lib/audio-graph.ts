@@ -13,6 +13,7 @@
 // → 2-channel merger → analyser → destination so left and right carriers never cross-mix.
 // Optional per-ear peaking cuts (interaural balance from the calibration passport) sit between
 // the splitter and each ear's gain; they only ever attenuate.
+import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "./audio-interruption";
 import { bandQ, COMPENSATION_BANDWIDTH_OCTAVES, type CompensationBand, type EarCompensation } from "./calibration-compensation";
 
 type AudioContextCtor = typeof AudioContext;
@@ -100,12 +101,21 @@ export function isAudioGraphSupported(): boolean {
 /**
  * Build the volume, diagonal stereo-identity balance, and analyser graph for an audio element.
  * Returns null when Web Audio is unavailable, so the caller can fall back to plain playback.
+ *
+ * The graph plays as playback audio where the Audio Session API exists, and its context is
+ * resumed after a system interruption while the element is still playing; `dispose` stops that.
  */
 export function createAudioGraph(element: HTMLAudioElement): AudioGraph | null {
   const Ctx = audioContextCtor();
   if (!Ctx) return null;
 
+  requestPlaybackAudioSession(navigator as Navigator & AudioSessionNavigator);
   const context = new Ctx();
+  const stopWatchingInterruptions = watchAudioInterruptions(
+    context,
+    () => !element.paused && !element.ended,
+    document,
+  );
   const source = context.createMediaElementSource(element);
   const gain = context.createGain();
   // Explicit two-channel speaker interpretation on the pre-splitter GainNode upmixes
@@ -176,6 +186,7 @@ export function createAudioGraph(element: HTMLAudioElement): AudioGraph | null {
     analyser,
     resume: () => (context.state === "closed" ? Promise.resolve() : context.resume()),
     dispose: () => {
+      stopWatchingInterruptions();
       if (context.state !== "closed") void context.close();
     },
   };

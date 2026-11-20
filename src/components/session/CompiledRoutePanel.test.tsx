@@ -26,6 +26,7 @@ vi.mock("@/components/AudioPlayer", () => ({
     src,
     prepareSource,
     onAudioClock,
+    mediaTitle,
     onPlay,
     onStop,
     onEnded,
@@ -33,6 +34,7 @@ vi.mock("@/components/AudioPlayer", () => ({
     src: string;
     prepareSource?: (intent: string) => unknown;
     onAudioClock?: (reader: (() => unknown) | null) => void;
+    mediaTitle?: string;
     onPlay?: () => void;
     onStop?: () => void;
     onEnded?: () => void;
@@ -43,7 +45,7 @@ vi.mock("@/components/AudioPlayer", () => ({
     playerMock.onPlay = onPlay;
     playerMock.onStop = onStop;
     playerMock.onEnded = onEnded;
-    return <div data-testid="player">{src}</div>;
+    return <div data-testid="player" data-media-title={mediaTitle}>{src}</div>;
   },
 }));
 vi.mock("@/components/VisualDoseRuntime", () => ({
@@ -206,6 +208,7 @@ describe("CompiledRoutePanel", () => {
       panel({ compiledSrc: "/api/v1/stream/audio?token=t", onPlay, onStop, onEnded }),
     );
     expect(screen.getByTestId("player")).toHaveTextContent("/api/v1/stream/audio?token=t");
+    expect(screen.getByTestId("player")).toHaveAttribute("data-media-title", "Compiled session");
     act(() => playerMock.onPlay?.());
     act(() => playerMock.onStop?.());
     act(() => playerMock.onEnded?.());

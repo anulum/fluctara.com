@@ -174,6 +174,7 @@ export function CompiledRoutePanel({
             src={compiledSrc}
             prepareSource={(intent) => listening.stream(intent, compiledSrc)}
             onAudioClock={handleAudioClock}
+            mediaTitle="Compiled session"
             onPlay={onPlay}
             onStop={onStop}
             onEnded={onEnded}

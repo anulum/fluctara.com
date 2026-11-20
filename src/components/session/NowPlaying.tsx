@@ -127,6 +127,7 @@ export function NowPlaying({
             src={src}
             prepareSource={(intent) => listening.stream(intent, src)}
             autoPlay
+            mediaTitle={protocol.name}
             onTimeUpdate={onTimeUpdate}
             onEnded={onEnded}
           />

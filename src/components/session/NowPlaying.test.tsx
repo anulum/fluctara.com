@@ -23,12 +23,14 @@ vi.mock("@/components/AudioPlayer", () => ({
     src,
     prepareSource,
     autoPlay,
+    mediaTitle,
     onTimeUpdate,
     onEnded,
   }: {
     src: string;
     prepareSource?: (intent: string) => unknown;
     autoPlay?: boolean;
+    mediaTitle?: string;
     onTimeUpdate?: (seconds: number) => void;
     onEnded?: () => void;
   }) => {
@@ -37,7 +39,7 @@ vi.mock("@/components/AudioPlayer", () => ({
     playerMock.autoPlay = Boolean(autoPlay);
     playerMock.onTimeUpdate = onTimeUpdate;
     playerMock.onEnded = onEnded;
-    return <div data-testid="player">{src}</div>;
+    return <div data-testid="player" data-media-title={mediaTitle}>{src}</div>;
   },
 }));
 
@@ -141,6 +143,7 @@ describe("NowPlaying", () => {
   it("hands the signed stream to the shared player and starts it", () => {
     render(panel({ src: "/api/v1/stream/audio?token=t" }));
     expect(screen.getByTestId("player")).toHaveTextContent("/api/v1/stream/audio?token=t");
+    expect(screen.getByTestId("player")).toHaveAttribute("data-media-title", "Deep Focus & Flow");
     expect(playerMock.autoPlay).toBe(true);
   });
 
