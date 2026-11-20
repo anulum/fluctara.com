@@ -130,6 +130,21 @@ function syncLockScreen(snapshot: ActiveAudioSession | null): void {
   showMediaPosition(binding.session, snapshot.view);
 }
 
+function pauseQuietly(claim: Claim): void {
+  try {
+    claim.actions.pause();
+  } catch {
+    // A player that cannot pause keeps its own error handling; the others still pause.
+  }
+}
+
+// The session that starts playing holds the controls; every other playing session pauses.
+function takeFocus(claim: Claim): void {
+  claims.splice(claims.indexOf(claim), 1);
+  claims.push(claim);
+  for (const other of [...claims]) if (other !== claim && other.view.playing) pauseQuietly(other);
+}
+
 function publish(): void {
   const holder = claims.at(-1);
   const next = holder ? snapshotOf(holder) : null;
@@ -142,10 +157,11 @@ function publish(): void {
 /**
  * Hold the shared controls for a starting session until the returned claim is released.
  *
- * The most recent claim still held owns the lock screen, the media keys and the persistent
- * bar; when it is released, the one before it takes them back. A handler left on the lock
- * screen by a session that no longer holds the controls does nothing. `href` names the page
- * a session that outlives its page returns to.
+ * One session plays at a time: a claim that plays, or later starts playing again, pauses every
+ * other playing session through its own control (a live voice without pause ends) and holds the
+ * lock screen, the media keys and the persistent bar. When it is released, the one before it
+ * takes them back. A handler left on the lock screen by a session that no longer holds the
+ * controls does nothing. `href` names the page a session that outlives its page returns to.
  */
 export function claimAudioSession(
   view: MediaSessionView,
@@ -155,13 +171,16 @@ export function claimAudioSession(
   lastId += 1;
   const claim: Claim = { id: lastId, href, view, actions };
   claims.push(claim);
+  if (view.playing) takeFocus(claim);
   publish();
   let held = true;
   return {
     update(nextView, nextActions) {
       if (!held) return;
+      const resumed = nextView.playing && !claim.view.playing;
       claim.view = nextView;
       claim.actions = nextActions;
+      if (resumed) takeFocus(claim);
       publish();
     },
     release() {
@@ -212,6 +231,17 @@ export function endEveryAudioSession(): void {
       // The remaining sessions still stop; the failing player keeps its own error handling.
     }
   }
+}
+
+/**
+ * Pause every playing session through its own control, as a measurement that needs silence does.
+ *
+ * Returns true when a session was playing. A live voice without pause ends.
+ */
+export function pauseEveryAudioSession(): boolean {
+  const playing = claims.filter((claim) => claim.view.playing);
+  for (const claim of playing) pauseQuietly(claim);
+  return playing.length > 0;
 }
 
 const noActiveSession = (): ActiveAudioSession | null => null;

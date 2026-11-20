@@ -57,14 +57,18 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   controls, titled with the tone's aim and frequency or the protocol's name, driving the players' own transport.
 - A bar at the bottom of every page shows the session that is playing, with its title, elapsed and total time, Pause
   or Resume where the session can continue, and Stop; it drives the player's own controls and disappears when the
-  session ends. When two players sound at once, the lock screen, the media keys and the bar follow the one started
-  last and return to the earlier one when it stops. Where the browser offers the Screen Wake Lock API, "Keep screen
+  session ends. One session plays at a time: a player that starts, or resumes, pauses the one already playing (a live
+  vagal voice fades out instead) and takes over the lock screen, the media keys and the bar, which return to the
+  earlier session, paused, when it stops. Where the browser offers the Screen Wake Lock API, "Keep screen
   on" holds the screen on for the current session while it plays, lets it turn off on pause, Stop or untick, asks
   again when the page is shown again, and says so when the browser declines.
 - A `/plans` session keeps playing while the listener moves to other pages. The bar links back with "Open session";
   on return the page shows the running session again with its plan, position, volume, balance and background
   (the background controls show what the session plays instead of the saved choice). The session stops when the
   account signs out or another account signs in, and the next account starts from the default choices.
+- Calibration tones (headphone check, hearing test, tinnitus match) start in silence: a listening session still
+  playing, such as a plan kept playing from another page, is paused and the tone waits 100 ms for it to fall silent;
+  the session stays paused until the listener resumes it.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
   sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
   playing session resumes when the interruption ends or when the page is shown again; a session the listener paused

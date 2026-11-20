@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Level-capped calibration tone probe
 
+import { pauseEveryAudioSession } from "./audio-session-bus";
 import { STAIRCASE_CEILING_DBFS } from "./hearing-staircase";
 
 /** Where a probe tone is routed. ``antiphase`` plays the tone inverted in the right ear. */
@@ -21,6 +22,12 @@ export interface ProbeTone {
 
 /** Fade length that keeps a probe free of onset and offset clicks. */
 const RAMP_S = 0.02;
+
+/**
+ * Wait after pausing a listening session before a probe sounds: longer than the session
+ * player's 12 ms pause ramp and its gate, so the measurement starts in silence.
+ */
+export const SILENCE_SETTLE_MS = 100;
 
 /** Linear gain for a level in dB re full scale, capped at the probe ceiling. */
 export function probeGain(levelDbfs: number): number {
@@ -43,8 +50,14 @@ export class ToneProbe {
     this.context = context;
   }
 
-  /** Play one probe and resolve when it has finished. */
+  /**
+   * Play one probe and resolve when it has finished.
+   *
+   * A measurement needs silence: a listening session still playing, such as a plan kept playing
+   * from another page, is paused first and stays paused until the listener resumes it.
+   */
   async play(tone: ProbeTone): Promise<void> {
+    if (pauseEveryAudioSession()) await new Promise((resolve) => setTimeout(resolve, SILENCE_SETTLE_MS));
     if (this.context.state === "suspended") await this.context.resume();
     const frequency = Math.min(16_000, Math.max(125, tone.frequencyHz));
     const seconds = Math.min(3, Math.max(0.1, tone.durationMs / 1000));

@@ -14,6 +14,7 @@ import {
   claimAudioSession,
   commandAudioSession,
   endEveryAudioSession,
+  pauseEveryAudioSession,
   subscribeAudioSession,
   useActiveAudioSession,
   useAudioSession,
@@ -124,26 +125,61 @@ describe("shared session controls", () => {
     const session = installSession(true);
     const older = actions();
     const newer = actions();
-    const first = claim(view({ title: "Morning plan" }), older);
+    const first = claim(view({ title: "Morning plan", playing: false }), older);
     const stalePause = session.handlers.get("pause");
-    const second = claim(view({ title: "Tone" }), newer);
+    const second = claim(view({ title: "Tone", playing: false }), newer);
     expect(session.metadata?.init.title).toBe("Tone");
     stalePause?.({ action: "pause" } as MediaSessionActionDetails);
     expect(older.pause).not.toHaveBeenCalled();
     session.fire("stop");
     expect(newer.stop).toHaveBeenCalledOnce();
-    first.update(view({ title: "Morning plan", positionS: 40 }), older);
+    first.update(view({ title: "Morning plan", playing: false, positionS: 40 }), older);
     expect(activeAudioSession()?.view.title).toBe("Tone");
     second.release();
     expect(session.metadata?.init.title).toBe("Morning plan");
     expect(activeAudioSession()?.view.positionS).toBe(40);
     session.fire("pause");
     expect(older.pause).toHaveBeenCalledOnce();
-    const third = claim(view({ title: "Preview" }), newer);
+    const third = claim(view({ title: "Preview", playing: false }), newer);
     first.release();
     expect(activeAudioSession()?.view.title).toBe("Preview");
     third.release();
     expect(activeAudioSession()).toBeNull();
+  });
+
+  it("plays one session at a time: a session that starts or resumes pauses the others and holds the controls", () => {
+    const plan = actions();
+    const tone = actions();
+    const live = { pause: vi.fn(() => { throw new Error("already fading"); }), stop: vi.fn() };
+    const planClaim = claim(view({ title: "Morning plan" }), plan);
+    const liveClaim = claim(view({ title: "Vagal rhythm" }), live);
+    expect(plan.pause).toHaveBeenCalledOnce();
+    liveClaim.release();
+    planClaim.update(view({ title: "Morning plan", playing: false }), plan);
+    const toneClaim = claim(view({ title: "Tone" }), tone);
+    expect(plan.pause).toHaveBeenCalledOnce();
+    planClaim.update(view({ title: "Morning plan", playing: true }), plan);
+    expect(tone.pause).toHaveBeenCalledOnce();
+    expect(activeAudioSession()?.view.title).toBe("Morning plan");
+    toneClaim.update(view({ title: "Tone", playing: false }), tone);
+    planClaim.update(view({ title: "Morning plan", playing: true, positionS: 20 }), plan);
+    expect(tone.pause).toHaveBeenCalledOnce();
+    expect(live.pause).not.toHaveBeenCalled();
+  });
+
+  it("pauses every playing session for a measurement and says whether one played", () => {
+    expect(pauseEveryAudioSession()).toBe(false);
+    const quiet = actions();
+    const failing = { pause: vi.fn(() => { throw new Error("gone"); }), stop: vi.fn() };
+    const playing = actions();
+    claim(view({ title: "Paused plan", playing: false }), quiet);
+    claim(view({ title: "Broken" }), failing);
+    claim(view({ title: "Playing" }), playing);
+    failing.pause.mockClear();
+    expect(pauseEveryAudioSession()).toBe(true);
+    expect(failing.pause).toHaveBeenCalledOnce();
+    expect(playing.pause).toHaveBeenCalledOnce();
+    expect(quiet.pause).not.toHaveBeenCalled();
   });
 
   it("ignores updates and releases from a claim that has already ended", () => {
@@ -312,7 +348,7 @@ describe("useAudioSession", () => {
     expect(live.pause).toHaveBeenCalledOnce();
   });
 
-  it("hands the lock screen back to the earlier player when the later one stops", () => {
+  it("pauses the earlier player when a later one plays and hands the lock screen back when it stops", () => {
     const session = installSession();
     const plan = actions();
     const tone = actions();
@@ -321,10 +357,11 @@ describe("useAudioSession", () => {
       initialProps: { state: view({ title: "Tone" }) as MediaSessionView | null },
     });
     expect(session.metadata?.init.title).toBe("Tone");
+    expect(plan.pause).toHaveBeenCalledOnce();
     toneHook.rerender({ state: null });
     expect(session.metadata?.init.title).toBe("Morning plan");
     session.fire("pause");
-    expect(plan.pause).toHaveBeenCalledOnce();
+    expect(plan.pause).toHaveBeenCalledTimes(2);
     expect(tone.pause).not.toHaveBeenCalled();
     planHook.unmount();
     toneHook.unmount();

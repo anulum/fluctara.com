@@ -6,7 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Level-capped calibration tone probe tests
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createToneProbe, probeGain, ToneProbe, type ProbeContext } from "./calibration-audio";
+import { claimAudioSession } from "./audio-session-bus";
+import { createToneProbe, probeGain, SILENCE_SETTLE_MS, ToneProbe, type ProbeContext } from "./calibration-audio";
 
 interface FakeNode { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }
 
@@ -64,6 +65,32 @@ describe("ToneProbe", () => {
     expect(gains[0].connect).toHaveBeenCalledTimes(1);
     expect(oscillators[0].stop).toHaveBeenCalledWith(expect.closeTo(1.01 + 0.1, 6));
     expect(mergers[0].disconnect).toHaveBeenCalled();
+  });
+
+  it("pauses a listening session still playing and waits before the tone, and does not wait in silence", async () => {
+    vi.useFakeTimers();
+    try {
+      const pause = vi.fn();
+      const playing = claimAudioSession(
+        { title: "Morning focus", playing: true, positionS: 30, durationS: 1200 },
+        { pause, stop: vi.fn() },
+      );
+      const { context, oscillators } = fakeContext();
+      const probe = new ToneProbe(context);
+      const measured = probe.play({ frequencyHz: 1000, levelDbfs: -40, route: "both", durationMs: 200 });
+      expect(pause).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(SILENCE_SETTLE_MS - 1);
+      expect(oscillators).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await measured;
+      expect(oscillators).toHaveLength(1);
+      playing.release();
+      await probe.play({ frequencyHz: 1000, levelDbfs: -40, route: "both", durationMs: 200 });
+      expect(oscillators).toHaveLength(2);
+      expect(pause).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("routes right, both and anti-phase tones and resumes a suspended context", async () => {
