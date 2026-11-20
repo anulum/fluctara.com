@@ -13,7 +13,7 @@ import type { SessionPlan } from "@/lib/session-plans";
 import { tonePlan } from "@/lib/arsis/tone";
 import type { Protocol } from "@/lib/arsis/contracts";
 import { label, type Messages } from "@/lib/arsis/messages";
-import { useMediaSession } from "@/lib/media-session";
+import { useAudioSession } from "@/lib/audio-session-bus";
 
 /** Play one explicit frozen interpretation; disposal owns pending admission and audio resources. */
 export function TonePlayer({ account, protocol, m }: { account: string; protocol: Protocol; m: Messages }) {
@@ -82,7 +82,7 @@ export function TonePlayer({ account, protocol, m }: { account: string; protocol
     try { await owned.seek(value); } catch { if (attempt === epoch.current) setError(true); }
   };
   // The lock screen and media keys drive the same transport as the buttons below.
-  useMediaSession(
+  useAudioSession(
     running
       ? { title: `${label(m, protocol.goal)} · ${protocol.frequency_hz} Hz`, playing: !paused, positionS: elapsed / 1000, durationS: Number(minutes) * 60 }
       : null,

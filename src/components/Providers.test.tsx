@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the client provider boundary
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const authState = vi.hoisted(() => ({
@@ -24,6 +24,7 @@ vi.mock("@/lib/api", () => ({
   api: apiMock,
 }));
 
+import { claimAudioSession } from "@/lib/audio-session-bus";
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
@@ -78,6 +79,28 @@ describe("Providers", () => {
       </Providers>,
     );
     expect(screen.getByText("child content")).toBeInTheDocument();
+  });
+
+  it("shows the persistent audio bar after the page while a session plays", () => {
+    render(
+      <Providers>
+        <main>page</main>
+      </Providers>,
+    );
+    expect(screen.queryByRole("region", { name: "Now playing" })).not.toBeInTheDocument();
+    let release = () => {};
+    act(() => {
+      const claimed = claimAudioSession(
+        { title: "Morning focus", playing: true, positionS: 5, durationS: 60 },
+        { pause: vi.fn(), stop: vi.fn() },
+      );
+      release = () => claimed.release();
+    });
+    const bar = screen.getByRole("region", { name: "Now playing" });
+    expect(screen.getByRole("main").compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar).toHaveTextContent("Morning focus");
+    act(() => release());
+    expect(screen.queryByRole("region", { name: "Now playing" })).not.toBeInTheDocument();
   });
 
   it("registers the production service worker on secure origins", async () => {

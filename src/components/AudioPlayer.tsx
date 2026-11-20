@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
-import { useMediaSession } from "@/lib/media-session";
+import { useAudioSession } from "@/lib/audio-session-bus";
 import type { EarCompensation } from "@/lib/calibration-compensation";
 import { SignalVisuals } from "./visuals/SignalVisuals";
 import type { AudioObservationReader } from "@/lib/audio-observation";
@@ -275,7 +275,7 @@ function AudioPlayerForSource({
     queueMicrotask(() => setPending(false));
   }, [playbackAllowed]);
 
-  useMediaSession(
+  useAudioSession(
     mediaTitle && inSession ? { title: mediaTitle, playing, positionS: currentTime, durationS: duration } : null,
     { play: () => void play(), pause, stop, seekTo: seek },
   );

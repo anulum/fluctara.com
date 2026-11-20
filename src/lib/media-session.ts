@@ -6,8 +6,6 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lock-screen and media-key controls for an active listening session
 
-import { useEffect, useRef } from "react";
-
 /** What the lock screen shows for one active session. */
 export interface MediaSessionView {
   /** Session title shown on the lock screen and in the system media controls. */
@@ -90,38 +88,4 @@ export function showMediaPosition(session: MediaSession, view: MediaSessionView)
   } catch {
     // Browsers without position state, or ones that reject it, still show the title and actions.
   }
-}
-
-/**
- * Keep the lock screen and media keys in step with a page's session; `null` withdraws them.
- *
- * The actions are read from the latest render, so the handlers are bound once per session title
- * and set of offered actions, and the position is published once per elapsed second.
- */
-export function useMediaSession(view: MediaSessionView | null, actions: MediaSessionActions): void {
-  const latest = useRef(actions);
-  useEffect(() => {
-    latest.current = actions;
-  });
-  const title = view?.title ?? null;
-  const canPlay = actions.play !== undefined;
-  const canSeek = actions.seekTo !== undefined;
-  const playing = view?.playing ?? false;
-  const second = view ? Math.floor(view.positionS) : 0;
-  const durationS = view?.durationS ?? 0;
-  useEffect(() => {
-    const session = mediaSessionOf(navigator);
-    if (title === null || !session) return;
-    return bindMediaSession(session, title, {
-      play: canPlay ? () => latest.current.play?.() : undefined,
-      pause: () => latest.current.pause(),
-      stop: () => latest.current.stop(),
-      seekTo: canSeek ? (seconds) => latest.current.seekTo?.(seconds) : undefined,
-    });
-  }, [title, canPlay, canSeek]);
-  useEffect(() => {
-    const session = mediaSessionOf(navigator);
-    if (title === null || !session) return;
-    showMediaPosition(session, { title, playing, positionS: second, durationS });
-  }, [title, playing, second, durationS]);
 }

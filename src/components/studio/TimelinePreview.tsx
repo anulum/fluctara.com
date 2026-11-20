@@ -21,7 +21,7 @@ import type { AmbientPlanConfigV1 } from "@/lib/ambient/bed-adapter";
 import type { AmbientStatus } from "@/lib/ambient/controller";
 import type { BedAdmission } from "@/lib/ambient/headroom";
 import { TimelineRouteControls } from "./TimelineRouteControls";
-import { useMediaSession } from "@/lib/media-session";
+import { useAudioSession } from "@/lib/audio-session-bus";
 
 /** Inputs owned by the current account's Studio editor. */
 interface TimelinePreviewProps {
@@ -179,7 +179,7 @@ function OwnedTimelinePreview({ revision, selectedFrame, owner, draft, onEditSce
   const seekFrame = selectedFrame !== null && Number.isSafeInteger(selectedFrame) && selectedFrame >= 0 && selectedFrame < activeFrames ? selectedFrame : null;
   const stopTimeline = () => { epoch.current++; intent.current = null; dispose(); setActive(null); setBusy(false); setPaused(false); };
   // The lock screen drives the same transport as the buttons, and like them waits while a command runs.
-  useMediaSession(
+  useAudioSession(
     active !== null && playingMeta
       ? { title: playingMeta.title, playing: !paused, positionS: position / playingMeta.rate, durationS: activeFrames / playingMeta.rate }
       : null,

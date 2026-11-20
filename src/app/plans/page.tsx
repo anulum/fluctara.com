@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { useMediaSession } from "@/lib/media-session";
+import { useAudioSession } from "@/lib/audio-session-bus";
 import { AppHeader } from "@/components/AppHeader";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
@@ -224,7 +224,7 @@ export default function PlansPage() {
   }, []);
 
   // The lock screen and media keys drive the same controls as the page.
-  useMediaSession(
+  useAudioSession(
     running && plan
       ? {
           title: plan.name,

@@ -4,10 +4,11 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Shared account, accessibility and service-worker lifecycle
+// Fluctara — Shared account, accessibility, service-worker lifecycle and the persistent audio bar
 "use client";
 
 import { MembershipAccessProvider } from "./MembershipAccessProvider";
+import { PersistentAudioShell } from "./PersistentAudioShell";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -48,5 +49,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       .catch(() => undefined);
   }, []);
 
-  return <MembershipAccessProvider>{children}</MembershipAccessProvider>;
+  return (
+    <MembershipAccessProvider>
+      {children}
+      <PersistentAudioShell />
+    </MembershipAccessProvider>
+  );
 }

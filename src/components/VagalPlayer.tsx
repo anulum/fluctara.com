@@ -13,7 +13,7 @@ import { AudioGeneration } from "@/lib/audio-generation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { downloadBlob } from "@/lib/mixer";
 import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "@/lib/audio-interruption";
-import { useMediaSession } from "@/lib/media-session";
+import { useAudioSession } from "@/lib/audio-session-bus";
 import {
   CARRIER_MAX_HZ,
   CARRIER_MIN_HZ,
@@ -234,7 +234,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
   const stopLive = () => void fadeOut(playbackRef, fadeSeconds, setLive);
 
   // A live voice has no pause or timeline: the lock screen's pause and stop both fade it out.
-  useMediaSession(
+  useAudioSession(
     live === "playing"
       ? { title: `Vagal rhythm · ${info.label}`, playing: true, positionS: elapsed, durationS: minutes * 60 }
       : null,

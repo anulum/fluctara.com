@@ -373,8 +373,11 @@ test.describe("compiled-session cockpit", () => {
 
     await page.locator("audio").dispatchEvent("play");
     await expect(page.getByText(/delivery receipt reconciled/i)).toBeVisible();
-    await page.getByRole("button", { name: "Stop" }).click();
+    const nowPlaying = page.getByRole("region", { name: "Now playing" });
+    await expect(nowPlaying).toContainText("Compiled session");
+    await page.getByRole("main").getByRole("button", { name: "Stop" }).click();
     await expect(page.getByText("Stopped locally.")).toBeVisible();
+    await expect(nowPlaying).toHaveCount(0);
     await expect(page.getByText(/session is stopped locally; the receipt update failed/i)).toBeVisible();
   });
 });

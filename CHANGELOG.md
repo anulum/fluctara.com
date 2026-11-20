@@ -55,6 +55,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   resume, seek and stop there use the preview's own transport and, like its buttons, wait while a command runs.
 - The ARSIS tone player on `/arsis` and the rendered protocol audio on `/protocol-audio` show the same lock-screen
   controls, titled with the tone's aim and frequency or the protocol's name, driving the players' own transport.
+- A bar at the bottom of every page shows the session that is playing, with its title, elapsed and total time, Pause
+  or Resume where the session can continue, and Stop; it drives the player's own controls and disappears when the
+  session ends. When two players sound at once, the lock screen, the media keys and the bar follow the one started
+  last and return to the earlier one when it stops. Where the browser offers the Screen Wake Lock API, "Keep screen
+  on" holds the screen on for the current session while it plays, lets it turn off on pause, Stop or untick, asks
+  again when the page is shown again, and says so when the browser declines.
 - Session playback asks for a playback audio session where the browser offers the Audio Session API (iOS), so it keeps
   sounding with the ringer switch on silent and after the screen locks. After a system interruption such as a call, a
   playing session resumes when the interruption ends or when the page is shown again; a session the listener paused
