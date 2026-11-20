@@ -13,6 +13,7 @@ import { sessionEpoch, subscribeSessionChanges } from "./session-transition";
 import { useSyncExternalStore } from "react";
 import { api, isMfaRequired, type User } from "./api";
 import { assertPasskey } from "./webauthn";
+import { forgetOfflineLease } from "./offline-listening-lease";
 
 // A non-secret cache of the user object for instant first paint; the actual
 // session lives in the httpOnly cookie and is confirmed by /me on load.
@@ -35,16 +36,27 @@ function notify(): void {
   listeners.forEach((listener) => listener());
 }
 
+// The offline listening lease lives exactly as long as the cached account it was issued to.
 function cacheUser(user: User | null): void {
+  const previous = cachedUser;
   cachedUser = user;
   if (typeof window === "undefined") return;
   if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
   else window.localStorage.removeItem(USER_KEY);
+  if (!user || user.id !== previous?.id) forgetOfflineLease();
+}
+
+// An offline reload keeps the account this browser last confirmed, so a paid plan's
+// signed offline lease can still start a local plan. The session is confirmed again
+// as soon as the browser reports the connection back.
+function confirmAfterReconnect(): void {
+  if (!explicitAuth) reconcileSession(true);
 }
 
 // Confirm the session once: paint the cached user immediately, then verify (or
 // clear) it against the cookie via /me. `hydrated` flips true once that resolves,
-// so protected routes wait for the real answer before redirecting.
+// so protected routes wait for the real answer before redirecting. A /me that fails
+// while the browser reports itself offline keeps the cached user until reconnection.
 function bootstrap(): void {
   if (bootstrapped || typeof window === "undefined") return;
   bootstrapped = true;
@@ -66,7 +78,12 @@ function bootstrap(): void {
       if (!explicitAuth) cacheUser(u);
     })
     .catch(() => {
-      if (!explicitAuth) cacheUser(null);
+      if (explicitAuth) return;
+      if (cachedUser && navigator.onLine === false) {
+        window.addEventListener("online", confirmAfterReconnect, { once: true });
+        return;
+      }
+      cacheUser(null);
     })
     .finally(() => {
       if (observation !== started) return;
@@ -145,7 +162,10 @@ function setUser(user: User | null): void {
 
 export interface AuthApi {
   user: User | null;
-  /** False until the cookie session has been confirmed against /me. */
+  /**
+   * False until the cookie session has been confirmed against /me, or until a reload
+   * while the browser reports itself offline keeps the account it last confirmed.
+   */
   hydrated: boolean;
   /** Resolves to `{ mfaRequired: true }` when a second factor is needed; the
    *  caller then collects a code and calls `verifyMfa`. */

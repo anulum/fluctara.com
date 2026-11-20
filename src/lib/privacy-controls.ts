@@ -10,6 +10,7 @@ import { clearHistoryQueues } from "./history-offline-queue";
 import { clearAudioIntents } from "./audio-intents";
 import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
 import { clearAllAmbientPreferences } from "./ambient/preferences";
+import { OFFLINE_LEASE_STORAGE_KEY } from "./offline-listening-lease";
 
 const FUNCTIONAL_KEYS = [
   "fluctara-theme",
@@ -28,6 +29,7 @@ export const BROWSER_STORES = [
   "preferences",
   "render IDs",
   "offline cache",
+  "offline listening lease",
   "service workers",
   "sign-in security value",
 ] as const;
@@ -104,18 +106,24 @@ async function clearStores(
   return { values, failed: BROWSER_STORES.filter((store) => failed.has(store)) };
 }
 
-/** Clear preferences, unsynced notes, render IDs, the offline cache and service workers; keep the sign-in security value. */
+/**
+ * Clear preferences, unsynced notes, render IDs, the offline cache, the offline listening lease
+ * and service workers; keep the sign-in security value.
+ */
 export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> {
   const { values, failed } = await clearStores([
     ["unsynced notes", clearHistoryQueues],
     ["offline cache", clearCaches],
+    ["offline listening lease", () => clearKeys([OFFLINE_LEASE_STORAGE_KEY])],
     ["service workers", unregisterServiceWorkers],
     ["preferences", () => [...clearKeys(FUNCTIONAL_KEYS), ...clearAllAmbientPreferences()]],
     ["render IDs", clearAudioIntents],
   ]);
   const keys = (store: BrowserStore) => (values.get(store) as string[] | undefined) ?? [];
   return {
-    storageKeys: [...keys("preferences"), ...keys("unsynced notes"), ...keys("render IDs")],
+    storageKeys: [
+      ...keys("preferences"), ...keys("unsynced notes"), ...keys("render IDs"), ...keys("offline listening lease"),
+    ],
     caches: keys("offline cache"),
     serviceWorkers: (values.get("service workers") as number | undefined) ?? 0,
     failed,

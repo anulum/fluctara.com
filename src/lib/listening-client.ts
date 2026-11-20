@@ -6,6 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Listening admission client
 import { authenticatedFetch, streamSrc } from "./api";
+import {
+  forgetOfflineLease, keepOfflineLease, keptOfflineLease, parseLeaseKeys, parseSignedLease, verifyOfflineLease,
+} from "./offline-listening-lease";
 
 /** Verified account policy and server-counted UTC-week allowance. */
 export interface ListeningStatus {
@@ -71,10 +74,17 @@ function statusValue(value: Record<string, unknown>): ListeningStatus {
   return value as unknown as ListeningStatus;
 }
 
-/** One mounted account's admission state; no paid permission is persisted to localStorage. */
+/**
+ * One mounted account's admission state.
+ *
+ * No paid permission is persisted as a plain flag. A plan that allows offline use keeps one
+ * server-signed lease, bound to this account and valid for at most 24 hours, so a local plan
+ * can still start after a reload without a connection.
+ */
 export class ListeningClient {
   status: ListeningStatus | null = null;
   private listeners = new Set<() => void>();
+  private offlineLeaseUnavailable = false;
 
   constructor(readonly accountId: string | undefined) {}
 
@@ -84,17 +94,44 @@ export class ListeningClient {
     return () => this.listeners.delete(listener);
   }
 
-  /** Refresh policy from the authenticated server without consuming a session. */
+  /** Refresh policy from the authenticated server without consuming a session, and keep the offline lease current. */
   async refresh(): Promise<ListeningStatus> {
-    if (!this.accountId) throw new Error("Sign in to check listening allowance");
+    const accountId = this.accountId;
+    if (!accountId) throw new Error("Sign in to check listening allowance");
+    let status: ListeningStatus;
     try {
-      this.status = statusValue(await request("/api/v1/membership/listening"));
+      status = statusValue(await request("/api/v1/membership/listening"));
     } catch (error) {
       if (!(error instanceof ListeningUnavailable)) this.status = null;
       throw error;
     }
+    this.status = status;
     this.listeners.forEach((listener) => listener());
-    return this.status;
+    await this.renewOfflineLease(status, accountId);
+    return status;
+  }
+
+  /** Keep a signed lease while the plan allows offline use; renew it once half of it has run. */
+  private async renewOfflineLease(status: ListeningStatus, accountId: string): Promise<void> {
+    if (!status.policy.offline_allowed) {
+      forgetOfflineLease();
+      return;
+    }
+    if (this.offlineLeaseUnavailable) return;
+    const now = Date.now();
+    const kept = await keptOfflineLease(accountId, now);
+    if (kept && kept.expiresAt - now > (kept.expiresAt - kept.issuedAt) / 2) return;
+    try {
+      const lease = parseSignedLease(await request("/api/v1/membership/listening/offline-lease", {}));
+      const keys = parseLeaseKeys(await request("/api/v1/membership/listening/offline-keys"));
+      if (lease && keys && await verifyOfflineLease(lease, keys, accountId, now)) {
+        keepOfflineLease(lease, keys, now);
+        return;
+      }
+    } catch {
+      // Without a lease this client keeps the online-only behaviour; it does not ask again.
+    }
+    this.offlineLeaseUnavailable = true;
   }
 
   private lease(admissionId: string, src?: string): ListeningLease {
@@ -114,7 +151,7 @@ export class ListeningClient {
     };
   }
 
-  /** Reserve a local plan; only a still-valid paid snapshot permits offline fallback. */
+  /** Reserve a local plan; offline, only this tab's verified paid snapshot or the kept signed lease admits it. */
   async local(intent: string, planId: string, durationS: number): Promise<ListeningLease> {
     try {
       const value = await request("/api/v1/membership/listening/admissions", {
@@ -123,15 +160,24 @@ export class ListeningClient {
       if (typeof value.admission_id !== "string" || !value.admission_id) throw new Error("Missing listening admission");
       return this.lease(value.admission_id);
     } catch (error) {
-      const policy = this.status?.policy;
-      if (error instanceof ListeningUnavailable && policy?.offline_allowed
-          && (policy.valid_until === null || Date.parse(policy.valid_until) > Date.now())
-          && durationS > 0 && durationS <= policy.max_duration_s) {
+      if (error instanceof ListeningUnavailable && await this.offlineStartAllowed(durationS)) {
         return { started: async () => {}, cancel: async () => {} };
       }
       if (!(error instanceof ListeningUnavailable)) this.status = null;
       throw error;
     }
+  }
+
+  private async offlineStartAllowed(durationS: number): Promise<boolean> {
+    if (!(durationS > 0)) return false;
+    const policy = this.status?.policy;
+    if (policy) {
+      return policy.offline_allowed && durationS <= policy.max_duration_s
+        && (policy.valid_until === null || Date.parse(policy.valid_until) > Date.now());
+    }
+    if (!this.accountId) return false;
+    const terms = await keptOfflineLease(this.accountId, Date.now());
+    return terms !== null && durationS <= terms.maxDurationS;
   }
 
   /** Activate the exact prepared stream; a network error never fabricates a playable URL. */

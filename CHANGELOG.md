@@ -33,6 +33,16 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- A paid plan that allows offline use keeps one server-signed listening lease in this browser
+  (`fluctara_offline_listening_lease_v1`), so a local plan can still start after a reload without a connection. The
+  lease is checked with Ed25519 against the keys the server lists, is bound to the signed-in account, lasts at most
+  24 hours, admits plans up to its signed duration, and is renewed once half of it has run. A device clock set back
+  more than 5 minutes before the last check is refused. A browser without Ed25519 in Web Crypto, or a server without
+  signing keys, keeps the previous online-only behaviour. The lease is removed when the account changes, on sign-out,
+  and by the privacy page's clearing controls (new store "offline listening lease").
+- A reload while the browser reports itself offline keeps the account this browser last confirmed instead of signing
+  it out locally; the session is confirmed again as soon as the connection is reported back. A failed session read
+  while the browser reports a connection still clears the account.
 - The studio's quick render offers the passport's alpha frequency (measured from EEG or entered by the listener) as
   the binaural beat or isochronic pulse, on the 0.1 Hz step of those fields; it is filled in only when the button is
   pressed.

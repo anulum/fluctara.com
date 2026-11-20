@@ -97,3 +97,86 @@ describe("sign-out the server never confirmed", () => {
     expect(localStorage.getItem(SESSION_EPOCH_KEY)).not.toBeNull();
   });
 });
+
+describe("a reload without a connection", () => {
+  const LEASE = "fluctara_offline_listening_lease_v1";
+  let browserOnline = true;
+
+  beforeEach(() => {
+    browserOnline = true;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => browserOnline });
+  });
+  afterEach(() => { Reflect.deleteProperty(navigator, "onLine"); });
+
+  async function reload(server: Server, cached = USER) {
+    localStorage.setItem("fluctara_user", JSON.stringify(cached));
+    localStorage.setItem(LEASE, "kept");
+    serve(server);
+    const { useAuth } = await import("./auth");
+    const hook = renderHook(() => useAuth());
+    await waitFor(() => expect(hook.result.current.hydrated).toBe(true));
+    return hook;
+  }
+
+  function sessionReads(): number {
+    return vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/v1/auth/me")).length;
+  }
+
+  it("keeps the cached account and its lease, then confirms the session when the connection returns", async () => {
+    browserOnline = false;
+    const server = { online: false, logoutStatus: 200, signedIn: true };
+    const { result } = await reload(server);
+    expect(result.current.user?.id).toBe(USER.id);
+    expect(localStorage.getItem(LEASE)).toBe("kept");
+    server.online = true;
+    browserOnline = true;
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await settle();
+    expect(sessionReads()).toBe(2);
+    expect(result.current.user?.id).toBe(USER.id);
+    expect(localStorage.getItem(LEASE)).toBe("kept");
+  });
+
+  it("clears the account and its lease when the session ended while the device was offline", async () => {
+    browserOnline = false;
+    const server = { online: false, logoutStatus: 200, signedIn: true };
+    const { result } = await reload(server);
+    server.online = true;
+    server.signedIn = false;
+    browserOnline = true;
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await settle();
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("fluctara_user")).toBeNull();
+    expect(localStorage.getItem(LEASE)).toBeNull();
+  });
+
+  it("clears the cached account and its lease when the session cannot be read while the browser reports a connection", async () => {
+    const { result } = await reload({ online: false, logoutStatus: 200, signedIn: true });
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem(LEASE)).toBeNull();
+  });
+
+  it("leaves the account to a sign-out made before the connection is reported back", async () => {
+    browserOnline = false;
+    const server = { online: false, logoutStatus: 200, signedIn: true };
+    const { result } = await reload(server);
+    server.online = true;
+    await act(async () => { await result.current.logout(); });
+    await settle();
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem(LEASE)).toBeNull();
+    const reads = sessionReads();
+    browserOnline = true;
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await settle();
+    expect(sessionReads()).toBe(reads);
+    expect(result.current.user).toBeNull();
+  });
+
+  it("forgets the lease of an earlier account when the session confirms another one", async () => {
+    const { result } = await reload({ online: true, logoutStatus: 200, signedIn: true }, { ...USER, id: "account-b" });
+    expect(result.current.user?.id).toBe(USER.id);
+    expect(localStorage.getItem(LEASE)).toBeNull();
+  });
+});
