@@ -15,6 +15,7 @@ import type {
 import {
   assessRefreshHarmonicity,
   assessVisualDose,
+  audioClockReading,
   clampCorticalPhaseOffsetDeg,
   detectRepetitiveFlashHz,
   driveForLuminance,
@@ -1182,5 +1183,22 @@ describe("audio-clock-locked photonic timing and cortical phase offset", () => {
     expect(realigned.finalCycleSlip).toBe(1);
     expect(realigned.patternChanges).toBe(0);
     expect(realigned.cycleOnCounts.every((c) => c === 1)).toBe(true);
+  });
+});
+
+describe("audio clock reading", () => {
+  it("reads a present clock once and answers null without a reader or a reading", () => {
+    const snapshot = {
+      playing: true,
+      contextTimeS: 3,
+      outputContextTimeS: 2.99,
+      outputPerformanceTimeMs: 500,
+      outputLatencyS: 0.01,
+    };
+    let reads = 0;
+    expect(audioClockReading(() => { reads += 1; return snapshot; })).toBe(snapshot);
+    expect(reads).toBe(1);
+    expect(audioClockReading(() => null)).toBeNull();
+    expect(audioClockReading(null)).toBeNull();
   });
 });

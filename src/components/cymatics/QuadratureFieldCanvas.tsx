@@ -20,7 +20,7 @@ import {
   type QuadratureBackendKind,
   type QuadratureRenderer,
 } from "@/lib/cymatics/quadrature-renderer";
-import type { AudioClockReader, AudioClockSnapshot } from "@/lib/visual-dose";
+import { audioClockReading, type AudioClockReader, type AudioClockSnapshot } from "@/lib/visual-dose";
 
 /** Resolve the ear-arrival acoustic timestamp in seconds at `rafMs`. */
 export function resolveAcousticSeconds(
@@ -110,7 +110,7 @@ export function QuadratureFieldCanvas({
         const acousticSeconds = resolveAcousticSeconds(
           rafMs,
           startMs,
-          clockRef.current?.() ?? null,
+          audioClockReading(clockRef.current),
         );
         const angleRad = quadratureAngleRad({
           acousticSeconds,

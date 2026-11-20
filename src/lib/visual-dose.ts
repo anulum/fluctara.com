@@ -140,6 +140,11 @@ export interface AudioClockSnapshot {
 /** Read-only callback returning the active Web Audio clock snapshot, or `null` when unavailable. */
 export type AudioClockReader = () => AudioClockSnapshot | null;
 
+/** Read `reader` once; `null` when there is no reader yet or it has no reading. */
+export function audioClockReading(reader: AudioClockReader | null): AudioClockSnapshot | null {
+  return reader?.() ?? null;
+}
+
 /** Audio-locked visual presentation timestamp and frame-centre segment lookup coordinate. */
 export interface AudioLockedVisualTiming {
   /** Cycle-aligned programme position at the start of the current display frame in nanoseconds (`>= 0`). */

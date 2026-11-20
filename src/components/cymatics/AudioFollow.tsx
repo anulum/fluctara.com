@@ -12,7 +12,7 @@ import { cymaticsApi } from "@/lib/cymatics/client";
 import type { ImageControls, ImageOutput } from "@/lib/cymatics/contracts";
 import type { Messages } from "@/lib/cymatics/messages";
 import { followedControls, observePlaybackPolicy, playbackAllowed, playingFrame } from "@/lib/cymatics/playback";
-import { clampCorticalPhaseOffsetDeg, type AudioClockReader } from "@/lib/visual-dose";
+import { audioClockReading, clampCorticalPhaseOffsetDeg, type AudioClockReader } from "@/lib/visual-dose";
 
 /** Maximum consecutive mid-stream network hiccups absorbed before revoking snapshot sync. */
 const MAX_TRANSIENT_HICCUPS = 2;
@@ -97,7 +97,7 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
     audioClockRef.current = reader;
   }, []);
   const readAudioClock = useCallback<AudioClockReader>(
-    () => audioClockRef.current?.() ?? null,
+    () => audioClockReading(audioClockRef.current),
     [],
   );
   const revoke = useCallback(() => {
