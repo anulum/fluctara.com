@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the breathing pacer screen
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BreathPattern } from "@/lib/api";
@@ -81,10 +82,15 @@ afterEach(() => cleanup());
 describe("phasesOf", () => {
   it("keeps only the non-zero phases in order", () => {
     expect(phasesOf(pattern({ inhale: 5, hold_in: 0, exhale: 5, hold_out: 0 }))).toEqual([
-      { label: "Breathe in", secs: 5, target: 1 },
-      { label: "Breathe out", secs: 5, target: 0 },
+      { label: "Breathe in", secs: 5, target: 1, kind: "inhale" },
+      { label: "Breathe out", secs: 5, target: 0, kind: "exhale" },
     ]);
-    expect(phasesOf(pattern({ inhale: 4, hold_in: 4, exhale: 4, hold_out: 4 }))).toHaveLength(4);
+    expect(phasesOf(pattern({ inhale: 4, hold_in: 4, exhale: 4, hold_out: 4 })).map((phase) => phase.kind)).toEqual([
+      "inhale", "hold", "exhale", "hold",
+    ]);
+    expect(phasesOf(pattern({ inhale: 0, hold_in: 3, exhale: 0, hold_out: 0 }))).toEqual([
+      { label: "Hold", secs: 3, target: 1, kind: "hold" },
+    ]);
   });
 });
 
@@ -190,5 +196,66 @@ describe("BreathePage", () => {
     apiMock.breathPatterns.mockRejectedValueOnce("x");
     render(<BreathePage />);
     expect(await screen.findByText("Could not load patterns")).toBeInTheDocument();
+  });
+
+  it("renders no vibration option on the server, where no browser can vibrate", () => {
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: vi.fn(() => true) });
+    try {
+      expect(renderToString(<BreathePage />)).not.toContain("Vibrate at each breath");
+    } finally {
+      Reflect.deleteProperty(navigator, "vibrate");
+    }
+  });
+
+  it("offers vibration cues only where the browser can vibrate", async () => {
+    render(<BreathePage />);
+    expect(await screen.findByRole("button", { name: "Heart Coherence" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Vibrate at each breath/ })).toBeNull();
+  });
+
+  it("vibrates at each breath for one session, never while hidden or with reduced motion", async () => {
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
+    vi.useFakeTimers();
+    try {
+      render(<BreathePage />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const choice = () => screen.getByRole("checkbox", { name: /Vibrate at each breath/ }) as HTMLInputElement;
+      expect(screen.getByText(/keep the phone at least 15 cm away/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      expect(vibrate).not.toHaveBeenCalled();
+      fireEvent.click(choice());
+      expect(vibrate).toHaveBeenLastCalledWith([60]);
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(vibrate).toHaveBeenLastCalledWith([40, 80, 40]);
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      Reflect.deleteProperty(document, "visibilityState");
+      document.documentElement.dataset.reduceMotion = "true";
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      delete document.documentElement.dataset.reduceMotion;
+      expect(vibrate).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(vibrate).toHaveBeenLastCalledWith(0);
+      expect(choice().checked).toBe(false);
+      fireEvent.click(choice());
+      fireEvent.click(choice());
+      expect(vibrate).toHaveBeenLastCalledWith(0);
+      fireEvent.click(choice());
+      fireEvent.click(screen.getByRole("button", { name: "Box Breathing" }));
+      expect(choice().checked).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, "vibrate");
+      Reflect.deleteProperty(document, "visibilityState");
+    }
   });
 });

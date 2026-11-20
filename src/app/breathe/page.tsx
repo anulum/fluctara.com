@@ -9,7 +9,7 @@
 // catalogue) to entrain slow, coherent breathing alongside a session.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { phasesOf } from "@/lib/breath-phases";
@@ -17,6 +17,10 @@ import { AppHeader } from "@/components/AppHeader";
 import { api, type BreathPattern } from "@/lib/api";
 import { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import { resonancePattern } from "@/lib/calibration-values";
+import { canVibrate, sendBreathCue, stopVibration } from "@/lib/haptic-bridge";
+import { isDocumentReducedMotion } from "@/lib/visual-dose";
+
+const noSubscription = () => () => {};
 
 export default function BreathePage() {
   const { user, hydrated } = useAuth();
@@ -28,6 +32,8 @@ export default function BreathePage() {
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [resonance, setResonance] = useState<BreathPattern | null>(null);
+  const vibrationAvailable = useSyncExternalStore(noSubscription, () => canVibrate(navigator), () => false);
+  const [vibrate, setVibrate] = useState(false);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -70,10 +76,23 @@ export default function BreathePage() {
     return () => clearTimeout(t);
   }, [running, phaseIdx, phases]);
 
+  // Optional cue at the start of each phase; never while hidden or with reduced motion.
+  useEffect(() => {
+    if (!running || !vibrate || phases.length === 0) return;
+    sendBreathCue(navigator, phases[phaseIdx % phases.length].kind, document.visibilityState === "visible", isDocumentReducedMotion());
+  }, [running, vibrate, phaseIdx, phases]);
+
+  // Vibration is chosen for one session; ending it silences and clears the choice.
+  const endVibration = useCallback(() => {
+    setVibrate(false);
+    stopVibration(navigator);
+  }, []);
+
   const stop = useCallback(() => {
     setRunning(false);
     setPhaseIdx(0);
-  }, []);
+    endVibration();
+  }, [endVibration]);
 
   const start = useCallback(() => {
     setPhaseIdx(0);
@@ -86,8 +105,9 @@ export default function BreathePage() {
       setSelectedId(id);
       setRunning(false);
       setPhaseIdx(0);
+      endVibration();
     },
-    [],
+    [endVibration],
   );
 
   if (!hydrated || !user) {
@@ -164,6 +184,29 @@ export default function BreathePage() {
                 </button>
               )}
             </div>
+
+            {vibrationAvailable && (
+              <div className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={vibrate}
+                    onChange={(event) => {
+                      if (event.target.checked) setVibrate(true);
+                      else endVibration();
+                    }}
+                    className="h-[44px] w-[44px] shrink-0 accent-accent"
+                  />
+                  <span className="min-w-0 break-words">
+                    Vibrate at each breath for this session: one pulse to breathe in, two to breathe out.
+                  </span>
+                </label>
+                <p className="mt-2 text-xs text-muted">
+                  If you have a pacemaker or an implanted defibrillator, keep the phone at least 15 cm away from it.
+                  Stop if the vibration is uncomfortable.
+                </p>
+              </div>
+            )}
 
             <section className="mt-8 rounded-xl border border-border bg-surface p-5">
               <p className="font-medium">{selected.name}</p>

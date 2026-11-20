@@ -47,6 +47,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   timeline, the lock screen offers only pause and stop, and both fade it out as the page's Stop does. Its audio context
   plays as playback audio and resumes after a system interruption while the voice runs. A rendered vagal WAV is titled
   "Rendered vagal rhythm" on the lock screen.
+- `/breathe` offers optional vibration cues where the browser can vibrate: one pulse at the start of breathing in, two
+  at the start of breathing out, none on holds. The choice holds for one session (Stop or another pattern clears it and
+  silences any pulse), sends nothing while the page is hidden or motion is reduced, and comes with the advice to keep
+  the phone at least 15 cm from a pacemaker or implanted defibrillator.
 - The studio's saved-timeline preview shows the timeline's title on the lock screen while a revision plays; pause,
   resume, seek and stop there use the preview's own transport and, like its buttons, wait while a command runs.
 - The ARSIS tone player on `/arsis` and the rendered protocol audio on `/protocol-audio` show the same lock-screen
