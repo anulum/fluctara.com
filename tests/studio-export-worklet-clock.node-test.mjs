@@ -36,14 +36,10 @@ function processor(kind, override) {
   };
 }
 
-// First 128 mono frames agreed between the real Python and compiled Rust public streams.
-const noiseHashes = {
-  white: "3638b6f13ff91891f778895e210ed7a5b1ed7e77784009b260e0e3e60b262057",
-  pink: "99d60a3e1eaed412f33e3d1ecf8f5f96f75d2f6a8bac5f569c07df4a8379770f",
-  brown: "4d02b79afc72d4aa5cfd46226370e7d9bb398c94ce429b564bc0da388c73cb45",
-  blue: "c03050d15f2e0a8c45cc7d796d102f0f683b9079126d8cc23c42b3e986dd3622",
-  violet: "0db5287a5aee385ff06fb3c71c325e0c26119af340ac993d6d5e3a2445389453",
-};
+// First 128 mono frames of the backend noise stream; `pnpm ambient:fixtures` renders them again from the
+// backend commit CI pins, and the backend's parity tests hold its compiled stream to the same samples.
+const noiseHashes = JSON.parse(readFileSync(resolve("tests/ambient/noise-digests.json"), "utf8")).digests;
+assert.deepEqual(Object.keys(noiseHashes), ["white", "pink", "brown", "blue", "violet"]);
 for (const [color, expected] of Object.entries(noiseHashes)) {
   test(`noise ${color}: first quantum matches the independently qualified native PCM`, () => {
     const voice = processor("noise", { seed: 42, color, amplitude: 0.25, startFrame: 256 });

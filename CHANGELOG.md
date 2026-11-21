@@ -22,6 +22,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The noise worklet's first-quantum digests for the five colours were constants in
+  `tests/studio-export-worklet-clock.node-test.mjs`, so a change in the backend noise stream did not fail app CI. They
+  now live in `tests/ambient/noise-digests.json`, which `tests/ambient/build-fixtures.py --noise-digests` renders from
+  the backend's Python stream (unchanged values at the backend commit CI pins) and `pnpm ambient:fixtures` checks; the
+  worklet test reads the file, and a changed digest fails both.
 - The vagal golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`), against which the vagal worklet is tested,
   named a generator under the ignored `docs/internal/` that no longer existed, so nothing could reproduce them or
   notice a change in the backend renderer. The generator is now `tests/ambient/build-fixtures.py --vagal-golden`

@@ -8,7 +8,8 @@
 //
 // tests/ambient/native-packets.json and tests/ambient/native-stream.bin are real packets the
 // backend's ambient engine renders, and src/lib/fixtures/vagal-rhythm-golden.json holds the
-// backend vagal renderer's raw samples, all through tests/ambient/build-fixtures.py. Rendering is
+// backend vagal renderer's raw samples and tests/ambient/noise-digests.json the backend noise stream's
+// first-quantum digests, all through tests/ambient/build-fixtures.py. Rendering is
 // deterministic, so the check renders them again with the backend checkout's interpreter
 // (FLUCTARA_E2E_BACKEND_ROOT, default ../FLUCTARA; CI pins its revision) and requires byte
 // equality. `--write` replaces them after a deliberate engine change.
@@ -39,6 +40,7 @@ export const FIXTURES = [
   { path: "tests/ambient/native-packets.json", args: [] },
   { path: "tests/ambient/native-stream.bin", args: ["--stream"] },
   { path: "src/lib/fixtures/vagal-rhythm-golden.json", args: ["--vagal-golden"] },
+  { path: "tests/ambient/noise-digests.json", args: ["--noise-digests"] },
 ];
 
 /**

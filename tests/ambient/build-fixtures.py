@@ -8,6 +8,7 @@
 """Run with the FLUCTARA backend project venv to regenerate browser fixtures."""
 
 import base64
+import hashlib
 import json
 import struct
 import sys
@@ -19,6 +20,7 @@ from fluctara.audio.ambient_chunks import render_ambient_chunk
 from fluctara.audio.rhythm_delivery import deliver
 from fluctara.contracts.ambient_playback import AmbientChunkRequest
 from fluctara.protocols.protocol_generator_audio import vagal_rhythm
+from fluctara.studio.export_streams import NoiseConfiguration, NoiseStream
 
 #: What the vagal golden samples are: the server renderer's raw delivery, before fades and normalisation.
 VAGAL_SOURCE = (
@@ -119,10 +121,31 @@ def write_vagal_golden(path: Path) -> None:
     path.write_text(json.dumps(golden, separators=(",", ":")), encoding="utf-8")
 
 
+def write_noise_digests(path: Path) -> None:
+    """Write the SHA-256 of the first 128 float32 frames of each noise colour (seed 42, amplitude 0.25).
+
+    The backend's Python stream renders them; its own parity tests hold the compiled stream to the same
+    samples, and the browser noise worklet must produce identical bytes.
+    """
+    digests = {}
+    for color in ("white", "pink", "brown", "blue", "violet"):
+        stream = NoiseStream(NoiseConfiguration(seed=42, color=color, amplitude=0.25), backend="python")
+        digests[color] = hashlib.sha256(stream.generate(128).astype("<f4").tobytes()).hexdigest()
+    record = {
+        "source": "FLUCTARA backend fluctara.studio.export_streams.NoiseStream (Python), seed 42, amplitude 0.25",
+        "generator": "tests/ambient/build-fixtures.py --noise-digests",
+        "frames": 128,
+        "digests": digests,
+    }
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[2] == "--stream":
         write_stream_packets(Path(sys.argv[1]))
     elif len(sys.argv) == 3 and sys.argv[2] == "--vagal-golden":
         write_vagal_golden(Path(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[2] == "--noise-digests":
+        write_noise_digests(Path(sys.argv[1]))
     else:
         main()
