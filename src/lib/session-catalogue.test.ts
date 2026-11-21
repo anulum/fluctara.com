@@ -5,10 +5,15 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the protocol catalogue and in-flight stream custody
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Protocol } from "@/lib/api";
+import { endEveryAudioSession } from "@/lib/audio-session-bus";
 import { QUALITY_PRESETS } from "@/lib/generators";
+import type { ListeningClient } from "@/lib/listening-client";
+import { sharedAudioSlotState } from "@/lib/shared-audio-player";
 
 const apiMock = vi.hoisted(() => ({
   protocols: vi.fn(),
@@ -20,6 +25,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import {
+  loadSessionCatalogueStream,
+  resetSessionCatalogue,
+  retrySessionCatalogueProtocols,
+  sessionCatalogueState,
   useSessionCatalogue,
   type SessionCatalogueInputs,
 } from "@/lib/session-catalogue";
@@ -53,6 +62,7 @@ const STREAM = {
 
 function inputs(overrides: Partial<SessionCatalogueInputs> = {}): SessionCatalogueInputs {
   return {
+    accountId: "acct-test",
     signedIn: true,
     quality: QUALITY_PRESETS[0],
     playbackAllowed: true,
@@ -70,10 +80,17 @@ async function loaded(overrides: Partial<SessionCatalogueInputs> = {}) {
 }
 
 beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  resetSessionCatalogue();
   apiMock.protocols.mockReset().mockResolvedValue({ protocols: [NAP, FOCUS], total: 2 });
   apiMock.getStreamToken.mockReset().mockResolvedValue(STREAM);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetSessionCatalogue();
+  vi.restoreAllMocks();
+});
 
 describe("useSessionCatalogue — the catalogue", () => {
   it("loads nothing until an account is signed in", () => {
@@ -268,5 +285,161 @@ describe("useSessionCatalogue — requesting a stream", () => {
     await waitFor(() => expect(result.current.generating).toBe(true));
     unmount();
     expect(signal?.aborted).toBe(true);
+    expect(sessionCatalogueState().generating).toBe(false);
+  });
+
+  it("keeps an already-loaded protocol stream and elapsed clock across unmount, natural end, and account switch", async () => {
+    function ServerProbe() {
+      const c = useSessionCatalogue(inputs({ signedIn: false }));
+      return createElement("span", null, c.loadingProtocols ? "loading" : "done");
+    }
+    expect(renderToString(createElement(ServerProbe))).toContain("loading");
+
+    // Unadopted retry and null-account / signed-out loadSession are safe no-ops; default listening client binds when omitted.
+    retrySessionCatalogueProtocols();
+    await loadSessionCatalogueStream(FOCUS, 5, inputs({ accountId: null }));
+    await loadSessionCatalogueStream(FOCUS, 5, inputs({ signedIn: false }));
+    expect(apiMock.getStreamToken).not.toHaveBeenCalled();
+    apiMock.getStreamToken.mockResolvedValueOnce({
+      token: "explicit-acct",
+      url: "/api/v1/stream/audio?token=explicit-acct",
+      expires_in: 60,
+      content_type: "audio/wav",
+    });
+    await loadSessionCatalogueStream(FOCUS, 5, inputs({ accountId: "acct-explicit" }));
+    resetSessionCatalogue();
+
+    // Sign-out while prepareSource activation is pending cancels the lease, starts no playback, and empties the store.
+    let resolvePendingProto!: (value: {
+      admissionId: string;
+      src: string;
+      started: () => Promise<void>;
+      cancel: () => Promise<void>;
+    }) => void;
+    const pendingProtoCancel = vi.fn().mockResolvedValue(undefined);
+    const pendingListening = {
+      stream: vi.fn(
+        () =>
+          new Promise<{
+            admissionId: string;
+            src: string;
+            started: () => Promise<void>;
+            cancel: () => Promise<void>;
+          }>((resolve) => {
+            resolvePendingProto = resolve;
+          }),
+      ),
+    } as unknown as ListeningClient;
+    const pendingView = await loaded({ accountId: "acct-pending", listening: pendingListening });
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    playSpy.mockClear();
+    await act(async () => {
+      pendingView.result.current.selectAndPlay(FOCUS);
+    });
+    await waitFor(() => expect(pendingListening.stream).toHaveBeenCalledOnce());
+    pendingView.unmount();
+    act(() => {
+      endEveryAudioSession();
+    });
+    expect(sessionCatalogueState()).toMatchObject({
+      accountId: null,
+      protocols: [],
+      selected: null,
+      src: null,
+    });
+    expect(sharedAudioSlotState("session-protocol").src).toBeNull();
+    await act(async () => {
+      resolvePendingProto({
+        admissionId: "adm-pending-proto",
+        src: "blob:pending-proto",
+        started: vi.fn().mockResolvedValue(undefined),
+        cancel: pendingProtoCancel,
+      });
+    });
+    expect(playSpy).not.toHaveBeenCalled();
+    expect(pendingProtoCancel).toHaveBeenCalledOnce();
+
+    const streamLease = {
+      admissionId: "adm-p",
+      src: "blob:proto",
+      started: vi.fn().mockResolvedValue(undefined),
+      cancel: vi.fn().mockResolvedValue(undefined),
+    };
+    const listening = {
+      stream: vi.fn().mockResolvedValue(streamLease),
+    } as unknown as ListeningClient;
+
+    const first = await loaded({ accountId: "acct-1", listening });
+    await act(async () => {
+      first.result.current.selectAndPlay(FOCUS);
+    });
+    await waitFor(() => expect(listening.stream).toHaveBeenCalled());
+    const audio = document.querySelector("[data-shared-audio-host] audio") as HTMLAudioElement;
+
+    // Unmount /session while playing: timeupdate and ended still update the module store!
+    first.unmount();
+    act(() => {
+      audio.currentTime = 88;
+      fireEvent.timeUpdate(audio);
+    });
+    expect(sessionCatalogueState().elapsed).toBe(88);
+
+    act(() => {
+      fireEvent.ended(audio);
+    });
+    expect(sessionCatalogueState().elapsed).toBe(300);
+
+    // Remounting for the same account preserves protocols, selected protocol, and elapsed time without re-fetching.
+    const callCountBefore = apiMock.protocols.mock.calls.length;
+    const remounted = renderHook(() =>
+      useSessionCatalogue(inputs({ accountId: "acct-1", listening })),
+    );
+    expect(remounted.result.current.selected).toEqual(FOCUS);
+    expect(remounted.result.current.elapsed).toBe(300);
+    expect(apiMock.protocols).toHaveBeenCalledTimes(callCountBefore);
+    remounted.unmount();
+
+    // Direct loadSession without a selected protocol parks elapsed at minutes * 60 on ended.
+    resetSessionCatalogue();
+    const direct = await loaded({ accountId: "acct-1", listening });
+    await act(async () => {
+      await direct.result.current.loadSession(NAP, 2);
+    });
+    const directAudio = document.querySelector(
+      "[data-shared-audio-host] audio",
+    ) as HTMLAudioElement;
+    direct.unmount();
+    act(() => {
+      fireEvent.ended(directAudio);
+    });
+    expect(sessionCatalogueState().elapsed).toBe(120);
+
+    // Adopting another account resets selection and clears the previous account's stream.
+    const other = await loaded({ accountId: "acct-2", listening });
+    expect(other.result.current.selected).toBeNull();
+    expect(other.result.current.src).toBeNull();
+    other.unmount();
+
+    // Late protocol load response/error from an older epoch is ignored after reset.
+    let resolveProtocols!: (v: { protocols: Protocol[]; total: number }) => void;
+    apiMock.protocols.mockImplementationOnce(
+      () => new Promise((r) => { resolveProtocols = r; }),
+    );
+    const stale1 = renderHook(() => useSessionCatalogue(inputs({ accountId: "acct-stale" })));
+    resetSessionCatalogue();
+    resolveProtocols({ protocols: [FOCUS], total: 1 });
+    await Promise.resolve();
+    stale1.unmount();
+
+    let rejectProtocols!: (e: Error) => void;
+    apiMock.protocols.mockImplementationOnce(
+      () => new Promise((_r, rej) => { rejectProtocols = rej; }),
+    );
+    const stale2 = renderHook(() => useSessionCatalogue(inputs({ accountId: "acct-stale-2" })));
+    resetSessionCatalogue();
+    rejectProtocols(new Error("late err"));
+    await Promise.resolve();
+    expect(sessionCatalogueState().error).toBeNull();
+    stale2.unmount();
   });
 });

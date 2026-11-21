@@ -7,7 +7,7 @@
 // Fluctara — Live preflight authorities behind the session cockpit.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type CapabilityDescriptor,
@@ -47,9 +47,13 @@ export interface SessionCockpit {
  * screen present a preflight that no single moment ever justified.
  *
  * @param signedIn Whether an authenticated account is present; nothing loads without one.
+ * @param preferredCandidateId Setup identifier of a persistent compiled route to restore on remount.
  * @returns The live authorities, the current selection and its load state.
  */
-export function useSessionCockpit(signedIn: boolean): SessionCockpit {
+export function useSessionCockpit(
+  signedIn: boolean,
+  preferredCandidateId: string | null = null,
+): SessionCockpit {
   const [candidates, setCandidates] = useState<ConstraintCandidateSummary[]>([]);
   const [capabilities, setCapabilities] = useState<CapabilityDescriptor[]>([]);
   const [visualCalibrations, setVisualCalibrations] = useState<VisualCalibrationProfile[]>(
@@ -63,6 +67,10 @@ export function useSessionCockpit(signedIn: boolean): SessionCockpit {
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const preferredRef = useRef(preferredCandidateId);
+  useEffect(() => {
+    preferredRef.current = preferredCandidateId;
+  }, [preferredCandidateId]);
 
   const load = useCallback(async () => {
     try {
@@ -103,11 +111,12 @@ export function useSessionCockpit(signedIn: boolean): SessionCockpit {
       setQualifications(nextQualifications);
       setSovereignty(nextSovereignty);
       setReadiness(nextReadiness);
-      setSelectedCandidateId((current) =>
-        current && nextCandidates.some((candidate) => candidate.candidate_id === current)
-          ? current
-          : (nextCandidates[0]?.candidate_id ?? null),
-      );
+      setSelectedCandidateId((current) => {
+        const wanted = current ?? preferredRef.current;
+        return wanted && nextCandidates.some((candidate) => candidate.candidate_id === wanted)
+          ? wanted
+          : (nextCandidates[0]?.candidate_id ?? null);
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Preflight is unavailable");
       setCandidates([]);

@@ -10,7 +10,6 @@
 import type { Protocol, ProtocolPhase } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { fmtClock } from "@/lib/session-projection";
-import type { ListeningClient } from "@/lib/listening-client";
 import { AudioPlayer } from "@/components/AudioPlayer";
 
 /** Everything the now-playing panel renders and reports back. */
@@ -23,22 +22,20 @@ export interface NowPlayingProps {
   elapsed: number;
   generating: boolean;
   src: string | null;
-  /** Account the player is bound to, so a sign-in change remounts it. */
+  /** Account the player is bound to, so a sign-in change remounts its view. */
   accountId: string;
-  listening: ListeningClient;
   onCancel: () => void;
-  onTimeUpdate: (seconds: number) => void;
-  onEnded: () => void;
 }
 
 /**
- * Render the currently selected protocol and its independent local player.
+ * Render the currently selected protocol and its persistent shared player view.
  *
  * While a stream is being prepared the panel says so and offers a cancel, so a
- * slow render is never mistaken for playback. Once a phase is playing the beat,
- * carrier and band shown are that phase's own, not the protocol's summary.
+ * slow render is never mistaken for playback. Elapsed progress and natural
+ * completion are reported directly by the `"session-protocol"` shared-player
+ * slot to `session-catalogue` across route navigations.
  *
- * @param props The selected protocol, its playback state and the local callbacks.
+ * @param props The selected protocol, its playback state and the cancel callback.
  * @returns The now-playing panel.
  */
 export function NowPlaying({
@@ -49,10 +46,7 @@ export function NowPlaying({
   generating,
   src,
   accountId,
-  listening,
   onCancel,
-  onTimeUpdate,
-  onEnded,
 }: NowPlayingProps) {
   const totalSeconds = resolvedMinutes * 60;
   return (
@@ -124,12 +118,9 @@ export function NowPlaying({
         <div className="mt-4">
           <AudioPlayer
             key={`${accountId}:${src}`}
+            sessionSlot="session-protocol"
             src={src}
-            prepareSource={(intent) => listening.stream(intent, src)}
-            autoPlay
             mediaTitle={protocol.name}
-            onTimeUpdate={onTimeUpdate}
-            onEnded={onEnded}
           />
         </div>
       )}

@@ -11,10 +11,26 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createAudioGraph, type AudioGraph } from "@/lib/audio-graph";
 import { useAudioSession } from "@/lib/audio-session-bus";
 import type { EarCompensation } from "@/lib/calibration-compensation";
+import {
+  pauseSharedAudioSlot,
+  playSharedAudioSlot,
+  readSharedAudioClock,
+  readSharedAudioObservation,
+  seekSharedAudioSlot,
+  setSharedAudioBalance,
+  setSharedAudioEarCompensation,
+  setSharedAudioVolume,
+  stopSharedAudioSlot,
+  useSharedAudioSlot,
+  type PreparedAudio,
+  type SharedAudioSlotId,
+} from "@/lib/shared-audio-player";
 import { SignalVisuals } from "./visuals/SignalVisuals";
 import type { AudioObservationReader } from "@/lib/audio-observation";
 import { readAudioContextClock, type AudioClockReader } from "@/lib/visual-dose";
 import { WaveformScope } from "./WaveformScope";
+
+export type { PreparedAudio } from "@/lib/shared-audio-player";
 
 function fmtClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds || 0));
@@ -25,15 +41,10 @@ function crossOriginMode(src: string): "anonymous" | undefined {
   return /^https?:\/\//.test(src) ? "anonymous" : undefined;
 }
 
-/** Activated source and its account-bound start/cancellation transitions. */
-export interface PreparedAudio {
-  src: string;
-  started: () => Promise<void>;
-  cancel: () => Promise<void>;
-}
-
 interface AudioPlayerProps {
   src: string | null;
+  /** Persistent module-store slot; when set, `AudioPlayer` renders as a stateless view of that slot. */
+  sessionSlot?: SharedAudioSlotId;
   prepareSource?: (intent: string) => Promise<PreparedAudio>;
   autoPlay?: boolean;
   onPlay?: () => void;
@@ -78,6 +89,205 @@ const DEFAULT_LABELS: AudioPlayerLabels = {
   transportStopped: "Playback stopped",
   playFailure: "Playback could not start. Try Play again.",
 };
+
+interface AudioPlayerSurfaceProps {
+  children?: ReactNode;
+  error: string | null;
+  monoDestination: boolean;
+  playbackStatus: string;
+  showWaveform: boolean;
+  showSignalVisuals: boolean;
+  analyser: AnalyserNode | null;
+  playing: boolean;
+  pending: boolean;
+  playbackAllowed: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  balance: number;
+  labels: AudioPlayerLabels;
+  observation: AudioObservationReader;
+  renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
+  onTogglePlay: () => void;
+  onStop: () => void;
+  onSeek: (seconds: number) => void;
+  onVolume: (value: number) => void;
+  onBalance: (value: number) => void;
+}
+
+function AudioPlayerSurface({
+  children,
+  error,
+  monoDestination,
+  playbackStatus,
+  showWaveform,
+  showSignalVisuals,
+  analyser,
+  playing,
+  pending,
+  playbackAllowed,
+  currentTime,
+  duration,
+  volume,
+  balance,
+  labels,
+  observation,
+  renderAnalysis,
+  onTogglePlay,
+  onStop,
+  onSeek,
+  onVolume,
+  onBalance,
+}: AudioPlayerSurfaceProps) {
+  return (
+    <div data-audio-workspace className="rounded-xl border border-border bg-surface p-4">
+      {children}
+      {error && <p role="alert" className="mb-3 text-sm text-red-400">{error}</p>}
+      {monoDestination && (
+        <p
+          data-testid="mono-destination-warning"
+          className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400"
+        >
+          Mono audio output detected (1 channel). Stereo headphones with system Mono Audio turned off are required to preserve left/right binaural separation.
+        </p>
+      )}
+
+      <p className="sr-only" aria-live="polite" role="status">
+        {playbackStatus}
+      </p>
+      {showWaveform && <WaveformScope analyser={analyser} active={playing && playbackAllowed} />}
+      {renderAnalysis?.(analyser, playing && playbackAllowed)}
+      {showSignalVisuals && <SignalVisuals source={observation} />}
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button
+          onClick={onTogglePlay}
+          aria-label={playing ? labels.pause : labels.play}
+          disabled={pending || !playbackAllowed}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white"
+        >
+          {playing ? "⏸" : "▶"}
+        </button>
+        <button
+          onClick={onStop}
+          aria-label={labels.stop}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:text-foreground"
+        >
+          ■
+        </button>
+        <span className="shrink-0 font-mono text-xs text-muted">
+          {fmtClock(currentTime)} / {fmtClock(duration)}
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={Math.min(currentTime, duration || 0)}
+          onChange={(e) => onSeek(Number(e.target.value))}
+          aria-label={labels.seek}
+          className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
+          <span className="w-16 shrink-0">{labels.volume}</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            onChange={(e) => onVolume(Number(e.target.value))}
+            aria-label={labels.volume}
+            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
+          />
+          <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
+        </label>
+        <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
+          <span className="w-16 shrink-0">{labels.balance}</span>
+          <input
+            type="range"
+            min={-1}
+            max={1}
+            step={0.01}
+            value={balance}
+            onChange={(e) => onBalance(Number(e.target.value))}
+            aria-label={labels.balance}
+            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
+          />
+          <span className="w-10 text-right font-mono">
+            {balance === 0 ? "C" : `${balance < 0 ? "L" : "R"}${Math.round(Math.abs(balance) * 100)}`}
+          </span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function SharedSlotAudioPlayer({
+  sessionSlot,
+  showWaveform = true,
+  showSignalVisuals = false,
+  onAudioClock,
+  earCompensation = null,
+  renderAnalysis,
+  labels = DEFAULT_LABELS,
+}: AudioPlayerProps & { sessionSlot: SharedAudioSlotId }) {
+  const slotState = useSharedAudioSlot(sessionSlot);
+  const observation = useCallback<AudioObservationReader>(
+    () => readSharedAudioObservation(sessionSlot),
+    [sessionSlot],
+  );
+  const audioClock = useCallback<AudioClockReader>(
+    () => readSharedAudioClock(sessionSlot),
+    [sessionSlot],
+  );
+
+  useEffect(() => {
+    onAudioClock?.(audioClock);
+    return () => {
+      onAudioClock?.(null);
+    };
+  }, [audioClock, onAudioClock]);
+
+  useEffect(() => {
+    setSharedAudioEarCompensation(sessionSlot, earCompensation);
+  }, [sessionSlot, earCompensation]);
+
+  if (!slotState.src) return null;
+
+  return (
+    <AudioPlayerSurface
+      error={slotState.error}
+      monoDestination={slotState.monoDestination}
+      playbackStatus={slotState.playbackStatus}
+      showWaveform={showWaveform}
+      showSignalVisuals={showSignalVisuals}
+      analyser={slotState.analyser}
+      playing={slotState.playing}
+      pending={slotState.pending}
+      playbackAllowed={slotState.playbackAllowed}
+      currentTime={slotState.currentTime}
+      duration={slotState.duration}
+      volume={slotState.volume}
+      balance={slotState.balance}
+      labels={labels}
+      observation={observation}
+      renderAnalysis={renderAnalysis}
+      onTogglePlay={() =>
+        slotState.playing
+          ? pauseSharedAudioSlot(sessionSlot)
+          : void playSharedAudioSlot(sessionSlot)
+      }
+      onStop={() => stopSharedAudioSlot(sessionSlot)}
+      onSeek={(seconds) => seekSharedAudioSlot(sessionSlot, seconds)}
+      onVolume={(value) => setSharedAudioVolume(sessionSlot, value)}
+      onBalance={(value) => setSharedAudioBalance(sessionSlot, value)}
+    />
+  );
+}
 
 function AudioPlayerForSource({
   src,
@@ -246,15 +456,18 @@ function AudioPlayerForSource({
     graphRef.current?.setBalance(value);
   };
 
+  const playRef = useRef(play);
+  useEffect(() => {
+    playRef.current = play;
+  });
+
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (active && autoPlay) void play();
+      if (active && autoPlay) void playRef.current();
     });
     return () => { active = false; };
-    // Autoplay must fire on a new source only, not when transport state changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src]);
+  }, [src, autoPlay]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -281,7 +494,29 @@ function AudioPlayerForSource({
   );
 
   return (
-    <div data-audio-workspace className="rounded-xl border border-border bg-surface p-4">
+    <AudioPlayerSurface
+      error={error}
+      monoDestination={monoDestination}
+      playbackStatus={playbackStatus}
+      showWaveform={showWaveform}
+      showSignalVisuals={showSignalVisuals}
+      analyser={analyser}
+      playing={playing}
+      pending={pending}
+      playbackAllowed={playbackAllowed}
+      currentTime={currentTime}
+      duration={duration}
+      volume={volume}
+      balance={balance}
+      labels={labels}
+      observation={observation}
+      renderAnalysis={renderAnalysis}
+      onTogglePlay={() => (playing ? pause() : void play())}
+      onStop={stop}
+      onSeek={seek}
+      onVolume={applyVolume}
+      onBalance={applyBalance}
+    >
       <audio
         ref={audioRef}
         src={prepareSource ? undefined : src}
@@ -311,93 +546,16 @@ function AudioPlayerForSource({
           onTimeUpdate?.(t);
         }}
       />
-
-      {error && <p role="alert" className="mb-3 text-sm text-red-400">{error}</p>}
-      {monoDestination && (
-        <p
-          data-testid="mono-destination-warning"
-          className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400"
-        >
-          Mono audio output detected (1 channel). Stereo headphones with system Mono Audio turned off are required to preserve left/right binaural separation.
-        </p>
-      )}
-
-      <p className="sr-only" aria-live="polite" role="status">
-        {playbackStatus}
-      </p>
-      {showWaveform && <WaveformScope analyser={analyser} active={playing && playbackAllowed} />}
-      {renderAnalysis?.(analyser, playing && playbackAllowed)}
-      {showSignalVisuals && <SignalVisuals source={observation}/>}
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          onClick={() => (playing ? pause() : void play())}
-          aria-label={playing ? labels.pause : labels.play}
-          disabled={pending || !playbackAllowed}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-accent to-accent-2 text-white"
-        >
-          {playing ? "⏸" : "▶"}
-        </button>
-        <button
-          onClick={stop}
-          aria-label={labels.stop}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:text-foreground"
-        >
-          ■
-        </button>
-        <span className="shrink-0 font-mono text-xs text-muted">
-          {fmtClock(currentTime)} / {fmtClock(duration)}
-        </span>
-        <input
-          type="range"
-          min={0}
-          max={duration || 0}
-          step={0.1}
-          value={Math.min(currentTime, duration || 0)}
-          onChange={(e) => seek(Number(e.target.value))}
-          aria-label={labels.seek}
-          className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
-        />
-      </div>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
-          <span className="w-16 shrink-0">{labels.volume}</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={volume}
-            onChange={(e) => applyVolume(Number(e.target.value))}
-            aria-label={labels.volume}
-            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
-          />
-          <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
-        </label>
-        <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
-          <span className="w-16 shrink-0">{labels.balance}</span>
-          <input
-            type="range"
-            min={-1}
-            max={1}
-            step={0.01}
-            value={balance}
-            onChange={(e) => applyBalance(Number(e.target.value))}
-            aria-label={labels.balance}
-            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
-          />
-          <span className="w-10 text-right font-mono">
-            {balance === 0 ? "C" : `${balance < 0 ? "L" : "R"}${Math.round(Math.abs(balance) * 100)}`}
-          </span>
-        </label>
-      </div>
-    </div>
+    </AudioPlayerSurface>
   );
 }
 
 /** Render transport, level, balance, status, and decorative waveform controls. */
 export function AudioPlayer(props: AudioPlayerProps) {
+  if (props.sessionSlot) {
+    if (!props.src) return null;
+    return <SharedSlotAudioPlayer {...props} sessionSlot={props.sessionSlot} />;
+  }
   if (!props.src) return null;
   return <AudioPlayerForSource key={props.src} {...props} src={props.src} />;
 }

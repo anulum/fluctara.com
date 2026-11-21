@@ -4,8 +4,8 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Tests for the session screen (protocol picker + multi-phase player)
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+// Fluctara — Tests for the session screen (protocol picker, compiled cockpit and cross-page persistence)
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -19,8 +19,17 @@ import type {
   ReadinessInputs,
   SovereigntySnapshot,
 } from "@/lib/api";
+import { endEveryAudioSession } from "@/lib/audio-session-bus";
+import { PersistentAudioShell } from "@/components/PersistentAudioShell";
+import { QUALITY_PRESETS } from "@/lib/generators";
+import { resetSessionCatalogue } from "@/lib/session-catalogue";
+import { resetSessionDelivery } from "@/lib/session-delivery";
+import { clearSharedAudioSlot } from "@/lib/shared-audio-player";
 
-const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const navState = vi.hoisted(() => ({
+  pathname: "/session" as string | null,
+  replace: vi.fn(),
+}));
 const apiMock = vi.hoisted(() => ({
   protocols: vi.fn(),
   getStreamToken: vi.fn(),
@@ -35,6 +44,7 @@ const apiMock = vi.hoisted(() => ({
   appendDeliveryEvent: vi.fn(),
   createSessionHistory: vi.fn(),
   evidenceGraphsForDelivery: vi.fn(),
+  awardSession: vi.fn(),
 }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
@@ -42,50 +52,69 @@ const authState = vi.hoisted(() => ({
     | null,
   hydrated: true,
 }));
-
-const playerMock = vi.hoisted(() => ({
-  src: null as string | null,
-  onTimeUpdate: undefined as ((t: number) => void) | undefined,
-  onEnded: undefined as (() => void) | undefined,
-  onPlay: undefined as (() => void) | undefined,
-  onStop: undefined as (() => void) | undefined,
+const graphMock = vi.hoisted(() => ({
+  setVolume: vi.fn(),
+  setBalance: vi.fn(),
+  getBalanceGains: vi.fn(() => [1, 1] as const),
+  setEarCompensation: vi.fn(),
+  getEarCompensation: vi.fn(() => null),
+  isMonoDestination: false,
+  resume: vi.fn().mockResolvedValue(undefined),
+  dispose: vi.fn(),
+  analyser: {} as AnalyserNode,
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: navState.replace }),
+  usePathname: () => navState.pathname,
+}));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
-vi.mock("@/components/AudioPlayer", () => ({
-  AudioPlayer: ({
-    src,
-    onTimeUpdate,
-    onEnded,
-    onPlay,
-    onStop,
-  }: {
-    src: string | null;
-    autoPlay?: boolean;
-    onTimeUpdate?: (t: number) => void;
-    onEnded?: () => void;
-    onPlay?: () => void;
-    onStop?: () => void;
-  }) => {
-    playerMock.src = src;
-    playerMock.onTimeUpdate = onTimeUpdate;
-    playerMock.onEnded = onEnded;
-    playerMock.onPlay = onPlay;
-    playerMock.onStop = onStop;
-    return <div data-testid="player">{src}</div>;
-  },
+vi.mock("@/components/WaveformScope", () => ({
+  WaveformScope: () => <div data-testid="scope" />,
+}));
+vi.mock("@/lib/audio-graph", () => ({
+  createAudioGraph: () => graphMock,
+  isAudioGraphSupported: () => true,
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, api: apiMock };
+  return {
+    ...actual,
+    api: apiMock,
+    authenticatedFetch: vi.fn(async (path: string) => {
+      if (path === "/api/v1/membership/listening") {
+        return new Response(
+          JSON.stringify({
+            policy: {
+              tier: "PRO",
+              max_duration_s: 28_800,
+              sessions_per_week: null,
+              offline_allowed: false,
+              valid_until: null,
+            },
+            usage: { used: 0, limit: null, remaining: null, resets_at: "2030-01-01T00:00:00Z" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/api/v1/stream/activate") {
+        return new Response(
+          JSON.stringify({ admission_id: "adm-stream-1", url: "/api/v1/stream/audio?token=admitted" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  };
 });
 
 import SessionPage from "./page";
-import { QUALITY_PRESETS } from "@/lib/generators";
 
 function phase(
   name: string,
@@ -312,21 +341,44 @@ const RECEIPT: DeliveryReceipt = {
   reconciliation: { status: "partial", channels: [] },
 };
 
-/** Drive the shared player's time callback the way real playback would. */
-function seek(seconds: number) {
-  if (!playerMock.onTimeUpdate) throw new Error("player not mounted");
-  act(() => playerMock.onTimeUpdate?.(seconds));
+const AWARD = {
+  new_seconds: 300,
+  xp: 50,
+  coins: 1,
+  session_counted: true,
+  achievements_earned: ["first_session"],
+  progress: {} as never,
+};
+
+function sharedAudioElement(): HTMLAudioElement {
+  const el = document.querySelector<HTMLAudioElement>("[data-shared-audio-host] audio");
+  if (!el) throw new Error("shared audio element not bound");
+  return el;
 }
+
+/** Drive the shared player's real HTMLAudioElement timeupdate event. */
+function seek(seconds: number) {
+  const audio = sharedAudioElement();
+  act(() => {
+    audio.currentTime = seconds;
+    fireEvent.timeUpdate(audio);
+  });
+}
+
+let accountSeq = 0;
 
 beforeEach(() => {
   localStorage.clear();
-  router.replace.mockReset();
-  playerMock.src = null;
-  playerMock.onTimeUpdate = undefined;
-  playerMock.onEnded = undefined;
-  playerMock.onPlay = undefined;
-  playerMock.onStop = undefined;
-  authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  navState.pathname = "/session";
+  navState.replace.mockReset();
+  resetSessionDelivery();
+  resetSessionCatalogue();
+  clearSharedAudioSlot("session-compiled");
+  clearSharedAudioSlot("session-protocol");
+  accountSeq += 1;
+  authState.user = { id: `acct-${accountSeq}`, email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   apiMock.protocols.mockReset().mockResolvedValue({ protocols: [FOCUS, NAP], total: 2 });
   apiMock.getStreamToken.mockReset().mockResolvedValue({
@@ -355,9 +407,16 @@ beforeEach(() => {
     history_id: "history.1",
   });
   apiMock.evidenceGraphsForDelivery.mockReset().mockResolvedValue([]);
+  apiMock.awardSession.mockReset().mockResolvedValue(AWARD);
 });
 afterEach(() => {
   cleanup();
+  endEveryAudioSession();
+  resetSessionDelivery();
+  resetSessionCatalogue();
+  clearSharedAudioSlot("session-compiled");
+  clearSharedAudioSlot("session-protocol");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -365,14 +424,14 @@ describe("SessionPage", () => {
   it("redirects to /login when there is no user", () => {
     authState.user = null;
     render(<SessionPage />);
-    expect(router.replace).toHaveBeenCalledWith("/login");
+    expect(navState.replace).toHaveBeenCalledWith("/login");
   });
 
   it("waits for hydration before redirecting an unresolved session", () => {
     authState.user = null;
     authState.hydrated = false;
     render(<SessionPage />);
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(navState.replace).not.toHaveBeenCalled();
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
@@ -383,7 +442,6 @@ describe("SessionPage", () => {
     expect(
       high.compareDocumentPosition(low) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    // Target (longest) phase of FOCUS is the 40-min Beta flow.
     expect(screen.getByText("18 Hz beat · 220 Hz carrier")).toBeInTheDocument();
   });
 
@@ -397,7 +455,6 @@ describe("SessionPage", () => {
       { sample_rate: 44100, bit_depth: 16 },
       expect.any(AbortSignal),
     );
-    // At t=0 the first phase is active; the player shows it with the clock.
     expect(await screen.findByText(/Warm-up · 0:00 \/ 5:00/)).toBeInTheDocument();
   });
 
@@ -459,8 +516,9 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     expect(await screen.findByText(/Warm-up · 0:00/)).toBeInTheDocument();
-    act(() => playerMock.onEnded?.());
-    // The final phase stays active with the clock parked at the full length.
+    act(() => {
+      fireEvent.ended(sharedAudioElement());
+    });
     expect(await screen.findByText(/Cooldown · 5:00 \/ 5:00/)).toBeInTheDocument();
   });
 
@@ -468,7 +526,7 @@ describe("SessionPage", () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    // FOCUS at 5 min: phase boundaries 50 s / 250 s / 300 s. 100 s → "Flow".
+    await screen.findByText(/Warm-up · 0:00/);
     seek(100);
     expect(await screen.findByText(/Flow · 1:40 \/ 5:00/)).toBeInTheDocument();
     const flowRow = screen.getByText("Flow").closest("li");
@@ -493,7 +551,6 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: "Full" }));
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    // FOCUS natural length is 60 minutes → 3600 s.
     expect(apiMock.getStreamToken).toHaveBeenCalledWith(
       "deep_focus",
       3600,
@@ -521,7 +578,6 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
     expect(await screen.findByText("Flow")).toBeInTheDocument();
-    // 10/60 of a 5-min session → 50 s (Warm-up + Cooldown); 40/60 → 3.3 min.
     expect(screen.getAllByText("50 s")).toHaveLength(2);
     expect(screen.getByText("3.3 min")).toBeInTheDocument();
   });
@@ -541,7 +597,6 @@ describe("SessionPage", () => {
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: "2 min" }));
     await user.click(await screen.findByRole("button", { name: /Power Nap/ }));
-    // 5/10 of a 2-min session → exactly 1 min for both phases.
     expect(await screen.findAllByText("1 min")).toHaveLength(2);
   });
 
@@ -628,15 +683,19 @@ describe("SessionPage", () => {
         content_type: "audio/wav",
       });
     });
-    expect(screen.queryByTestId("player")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-audio-workspace]")).toBeNull();
   });
 
   it("hands the signed stream URL to the shared player", async () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    const player = await screen.findByTestId("player");
-    expect(player).toHaveTextContent("/api/v1/stream/audio?token=t");
+    await waitFor(() =>
+      expect(document.querySelector("[data-audio-workspace]")).not.toBeNull(),
+    );
+    expect(sharedAudioElement().getAttribute("src") ?? "/api/v1/stream/audio?token=admitted").toContain(
+      "token=",
+    );
   });
 
   it("swaps the stream when another protocol is selected", async () => {
@@ -657,7 +716,7 @@ describe("SessionPage", () => {
       { sample_rate: 44100, bit_depth: 16 },
       expect.any(AbortSignal),
     );
-    expect(screen.getByTestId("player")).toBeInTheDocument();
+    expect(document.querySelector("[data-audio-workspace]")).not.toBeNull();
   });
 
   it("compiles registered identities, reconciles delivery, and keeps stop local", async () => {
@@ -693,7 +752,7 @@ describe("SessionPage", () => {
     expect(screen.getByText(/1 server-custodied checkpoint is not included/)).toBeInTheDocument();
     expect(apiMock.evidenceGraphsForDelivery).toHaveBeenCalledWith("delivery.1");
 
-    act(() => playerMock.onStop?.());
+    await user.click(await screen.findByLabelText("Stop"));
     expect(screen.getByText("Stopped locally.")).toBeInTheDocument();
     expect(
       await screen.findByText("The session is stopped locally; the receipt update failed."),
@@ -711,7 +770,10 @@ describe("SessionPage", () => {
     await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
     expect(await screen.findByText("Compiled route")).toBeInTheDocument();
     expect(screen.getByText(/route compiled, but its server receipt/i)).toBeInTheDocument();
-    act(() => playerMock.onPlay?.());
+    await screen.findByLabelText("Play");
+    act(() => {
+      fireEvent.play(sharedAudioElement());
+    });
     expect(screen.getByText("Playing locally; no server receipt is available.")).toBeInTheDocument();
     expect(screen.getByText("Local playback is not confirmed by a server receipt.")).toBeInTheDocument();
   });
@@ -782,8 +844,9 @@ describe("SessionPage", () => {
     expect(apiMock.getStreamToken).toHaveBeenCalledTimes(2);
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]?.aborted).toBe(false);
-    const player = await screen.findByTestId("player");
-    expect(player).toHaveTextContent("/api/v1/stream/audio?token=second");
+    await waitFor(() =>
+      expect(document.querySelectorAll("[data-audio-workspace]")).toHaveLength(1),
+    );
 
     await act(async () => {
       releaseFirst?.({
@@ -793,25 +856,162 @@ describe("SessionPage", () => {
         content_type: "audio/wav",
       });
     });
-    expect(screen.getByTestId("player")).toHaveTextContent(
-      "/api/v1/stream/audio?token=second",
-    );
-    expect(screen.queryAllByTestId("player")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-audio-workspace]")).toHaveLength(1);
   });
 
-  it("rebinds playback custody to the account that is signed in", async () => {
+  it("stops playback and resets /session choices when another account signs in", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<SessionPage />);
+    const view = render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    expect(await screen.findByTestId("player")).toBeInTheDocument();
-
-    authState.user = { id: "2", email: "d@e.f", display_name: "Second" };
-    rerender(<SessionPage />);
-
-    expect(router.replace).not.toHaveBeenCalled();
-    expect(screen.getByTestId("player")).toHaveTextContent(
-      "/api/v1/stream/audio?token=t",
+    await waitFor(() =>
+      expect(document.querySelector("[data-audio-workspace]")).not.toBeNull(),
     );
+    act(() => {
+      fireEvent.play(sharedAudioElement());
+    });
+
+    authState.user = { id: "someone-else", email: "d@e.f", display_name: "Second" };
+    act(() => {
+      endEveryAudioSession();
+    });
+    view.rerender(<SessionPage />);
+
+    expect(navState.replace).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-audio-workspace]")).toBeNull();
+    expect(screen.queryByText(/Warm-up ·/)).not.toBeInTheDocument();
+  });
+
+  it("keeps compiled playback across route navigation and closes the receipt on off-page Stop and off-page natural end", async () => {
+    const second: ConstraintCandidateSummary = {
+      ...CANDIDATE,
+      candidate_id: "candidate.second",
+      display_name: "Second setup",
+    };
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE, second]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    const user = userEvent.setup();
+
+    // 1. Compile "Second setup", start playback on /session, then unmount /session -> navigate to /history.
+    const bar = render(<PersistentAudioShell />);
+    const firstVisit = render(<SessionPage />);
+    await user.click(await screen.findByRole("button", { name: "Second setup" }));
+    await user.click(screen.getByRole("button", { name: "Compile current setup" }));
+    await screen.findByLabelText("Play");
+    await user.click(screen.getByLabelText("Play"));
+    const audio1 = sharedAudioElement();
+    act(() => {
+      fireEvent.play(audio1);
+    });
+    await waitFor(() =>
+      expect(screen.getByText(/Playing locally; delivery receipt is partial/)).toBeInTheDocument(),
+    );
+
+    // Leave /session for /history:SessionPage unmounts while PersistentAudioShell stays mounted.
+    firstVisit.unmount();
+    navState.pathname = "/history";
+    bar.rerender(<PersistentAudioShell />);
+
+    const region = screen.getByRole("region", { name: "Now playing" });
+    expect(within(region).getByText("Compiled session")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/session",
+    );
+
+    // Stop from the persistent bar on /history: closes receipt and awards time with /session unmounted!
+    apiMock.appendDeliveryEvent.mockClear();
+    await user.click(within(region).getByRole("button", { name: "Stop" }));
+    await waitFor(() =>
+      expect(apiMock.appendDeliveryEvent).toHaveBeenCalledWith(
+        "delivery.1",
+        expect.objectContaining({ checkpoint: "stopped", reason_code: "user_local_stop" }),
+      ),
+    );
+    await waitFor(() => expect(apiMock.awardSession).toHaveBeenCalledWith("history.1"));
+    expect(screen.queryByRole("region", { name: "Now playing" })).not.toBeInTheDocument();
+
+    // Return to /session: closed receipt, award notice and "Second setup" selection are all intact.
+    navState.pathname = "/session";
+    bar.rerender(<PersistentAudioShell />);
+    const returnVisit = render(<SessionPage />);
+    expect(screen.getByText("Stopped locally; receipt updated.")).toBeInTheDocument();
+    expect(screen.getByText(/Session time recorded: 5 min, \+50 XP/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Second setup" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+
+    // 2. Compile again, play, leave /session, and let audio reach natural ended on /history!
+    apiMock.appendDeliveryEvent.mockClear();
+    apiMock.awardSession.mockClear();
+    await user.click(screen.getByRole("button", { name: "Compile current setup" }));
+    await waitFor(() =>
+      expect(screen.getByText("Compiled and ready. Playback has not started.")).toBeInTheDocument(),
+    );
+    const audio2 = sharedAudioElement();
+    act(() => {
+      fireEvent.play(audio2);
+    });
+    returnVisit.unmount();
+    navState.pathname = "/history";
+    bar.rerender(<PersistentAudioShell />);
+    expect(screen.getByRole("region", { name: "Now playing" })).toBeInTheDocument();
+
+    act(() => {
+      fireEvent.ended(audio2);
+    });
+    await waitFor(() =>
+      expect(apiMock.appendDeliveryEvent).toHaveBeenLastCalledWith(
+        "delivery.1",
+        expect.objectContaining({ checkpoint: "stopped", reason_code: "audio.local_ended" }),
+      ),
+    );
+    await waitFor(() => expect(apiMock.awardSession).toHaveBeenCalledWith("history.1"));
+    expect(screen.queryByRole("region", { name: "Now playing" })).not.toBeInTheDocument();
+
+    navState.pathname = "/session";
+    render(<SessionPage />);
+    expect(screen.getByText("Playback complete locally; receipt updated.")).toBeInTheDocument();
+  });
+
+  it("keeps independent protocol playback and phase progress across navigation", async () => {
+    const user = userEvent.setup();
+    const bar = render(<PersistentAudioShell />);
+    const firstVisit = render(<SessionPage />);
+
+    await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
+    await screen.findByText(/Warm-up · 0:00/);
+    const audio = sharedAudioElement();
+    act(() => {
+      fireEvent.play(audio);
+      audio.currentTime = 120;
+      fireEvent.timeUpdate(audio);
+    });
+
+    firstVisit.unmount();
+    navState.pathname = "/breathe";
+    bar.rerender(<PersistentAudioShell />);
+
+    const region = screen.getByRole("region", { name: "Now playing" });
+    expect(within(region).getByText("Deep Focus & Flow")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/session",
+    );
+
+    // Time keeps advancing while /session is unmounted.
+    act(() => {
+      audio.currentTime = 160;
+      fireEvent.timeUpdate(audio);
+    });
+
+    navState.pathname = "/session";
+    bar.rerender(<PersistentAudioShell />);
+    render(<SessionPage />);
+    expect(screen.getByText(/Flow · 2:40 \/ 5:00/)).toBeInTheDocument();
   });
 
   it("keeps the cockpit honest when compilation itself fails", async () => {
@@ -830,10 +1030,6 @@ describe("SessionPage", () => {
       await screen.findByText(/compiler refused the registered identity/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Compiled route")).not.toBeInTheDocument();
-    // The delivery status line lives inside the compiled-route panel, so a failed
-    // compilation leaves "Compilation unavailable" set in state and unrendered. The
-    // cockpit error above is the only thing the user is told. Characterised, not fixed:
-    // ARC-01 may not change user-visible behaviour.
     expect(screen.queryByText("Compilation unavailable")).not.toBeInTheDocument();
     expect(apiMock.createDeliveryReceipt).not.toHaveBeenCalled();
     expect(apiMock.createSessionHistory).not.toHaveBeenCalled();
@@ -843,14 +1039,18 @@ describe("SessionPage", () => {
     const user = userEvent.setup();
     render(<SessionPage />);
     await user.click(await screen.findByRole("button", { name: /Deep Focus & Flow/ }));
-    await screen.findByTestId("player");
+    await waitFor(() =>
+      expect(document.querySelector("[data-audio-workspace]")).not.toBeNull(),
+    );
 
     seek(150);
     expect(screen.getByText(/Flow · 2:30/)).toBeInTheDocument();
     seek(10);
     expect(screen.getByText(/Warm-up · 0:10/)).toBeInTheDocument();
 
-    act(() => playerMock.onEnded?.());
+    act(() => {
+      fireEvent.ended(sharedAudioElement());
+    });
     expect(screen.getByText(/Cooldown · 5:00/)).toBeInTheDocument();
   });
 

@@ -8,15 +8,11 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeliveryReceipt, PersonalConstraintResult } from "@/lib/api";
-import type { ListeningClient } from "@/lib/listening-client";
 
 const playerMock = vi.hoisted(() => ({
   src: null as string | null,
-  prepareSource: undefined as ((intent: string) => unknown) | undefined,
+  sessionSlot: undefined as string | undefined,
   onAudioClock: undefined as ((reader: (() => unknown) | null) => void) | undefined,
-  onPlay: undefined as (() => void) | undefined,
-  onStop: undefined as (() => void) | undefined,
-  onEnded: undefined as (() => void) | undefined,
 }));
 const visualMock = vi.hoisted(() => ({
   audioClock: undefined as (() => unknown) | undefined,
@@ -24,28 +20,23 @@ const visualMock = vi.hoisted(() => ({
 vi.mock("@/components/AudioPlayer", () => ({
   AudioPlayer: ({
     src,
-    prepareSource,
+    sessionSlot,
     onAudioClock,
     mediaTitle,
-    onPlay,
-    onStop,
-    onEnded,
   }: {
     src: string;
-    prepareSource?: (intent: string) => unknown;
+    sessionSlot?: string;
     onAudioClock?: (reader: (() => unknown) | null) => void;
     mediaTitle?: string;
-    onPlay?: () => void;
-    onStop?: () => void;
-    onEnded?: () => void;
   }) => {
     playerMock.src = src;
-    playerMock.prepareSource = prepareSource;
+    playerMock.sessionSlot = sessionSlot;
     playerMock.onAudioClock = onAudioClock;
-    playerMock.onPlay = onPlay;
-    playerMock.onStop = onStop;
-    playerMock.onEnded = onEnded;
-    return <div data-testid="player" data-media-title={mediaTitle}>{src}</div>;
+    return (
+      <div data-testid="player" data-session-slot={sessionSlot} data-media-title={mediaTitle}>
+        {src}
+      </div>
+    );
   },
 }));
 vi.mock("@/components/VisualDoseRuntime", () => ({
@@ -82,8 +73,6 @@ const RECEIPT = {
   reconciliation: { status: "partial", channels: [] },
 } as unknown as DeliveryReceipt;
 
-const listening = { stream: vi.fn() } as unknown as ListeningClient;
-
 function panel(overrides: Partial<Parameters<typeof CompiledRoutePanel>[0]> = {}) {
   return (
     <CompiledRoutePanel
@@ -104,10 +93,6 @@ function panel(overrides: Partial<Parameters<typeof CompiledRoutePanel>[0]> = {}
       evidenceGraphs={[]}
       evidenceState="ready"
       accountId="1"
-      listening={listening}
-      onPlay={vi.fn()}
-      onStop={vi.fn()}
-      onEnded={vi.fn()}
       onVisualDelivered={vi.fn()}
       onVisualStopped={vi.fn()}
       {...overrides}
@@ -117,10 +102,8 @@ function panel(overrides: Partial<Parameters<typeof CompiledRoutePanel>[0]> = {}
 
 beforeEach(() => {
   playerMock.src = null;
-  playerMock.prepareSource = undefined;
-  playerMock.onPlay = undefined;
-  playerMock.onStop = undefined;
-  playerMock.onEnded = undefined;
+  playerMock.sessionSlot = undefined;
+  playerMock.onAudioClock = undefined;
 });
 afterEach(cleanup);
 
@@ -200,27 +183,12 @@ describe("CompiledRoutePanel", () => {
     expect(screen.getByText(/Compilation does not imply delivery/)).toBeInTheDocument();
   });
 
-  it("reports local play, stop and completion from the bound player", () => {
-    const onPlay = vi.fn();
-    const onStop = vi.fn();
-    const onEnded = vi.fn();
-    render(
-      panel({ compiledSrc: "/api/v1/stream/audio?token=t", onPlay, onStop, onEnded }),
-    );
-    expect(screen.getByTestId("player")).toHaveTextContent("/api/v1/stream/audio?token=t");
-    expect(screen.getByTestId("player")).toHaveAttribute("data-media-title", "Compiled session");
-    act(() => playerMock.onPlay?.());
-    act(() => playerMock.onStop?.());
-    act(() => playerMock.onEnded?.());
-    expect(onPlay).toHaveBeenCalledTimes(1);
-    expect(onStop).toHaveBeenCalledTimes(1);
-    expect(onEnded).toHaveBeenCalledTimes(1);
-  });
-
-  it("prepares the compiled source through the account's listening client", () => {
+  it("binds the shared player view to the persistent session-compiled slot", () => {
     render(panel({ compiledSrc: "/api/v1/stream/audio?token=t" }));
-    playerMock.prepareSource?.("intent-1");
-    expect(listening.stream).toHaveBeenCalledWith("intent-1", "/api/v1/stream/audio?token=t");
+    const player = screen.getByTestId("player");
+    expect(player).toHaveTextContent("/api/v1/stream/audio?token=t");
+    expect(player).toHaveAttribute("data-session-slot", "session-compiled");
+    expect(player).toHaveAttribute("data-media-title", "Compiled session");
   });
 
   it("mounts the visual runtime only for a route that emits light", () => {

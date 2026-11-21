@@ -258,4 +258,11 @@ describe("useSessionCockpit", () => {
     act(() => result.current.setError(null));
     expect(result.current.error).toBeNull();
   });
+
+  it("restores a persistent compiled route's preferredCandidateId on remount when still registered", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE, OTHER]);
+    const { result } = renderHook(() => useSessionCockpit(true, "candidate.visual"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.selectedCandidateId).toBe("candidate.visual");
+  });
 });

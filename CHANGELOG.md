@@ -105,6 +105,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `/session` protocol and compiled-route playback now survive route navigation together with their delivery evidence:
+  module-level `session-delivery`, `session-catalogue` and `shared-audio-player` stores hold the compiled route,
+  server receipt, `HTMLAudioElement`, Web Audio graph and prepared stream lease outside the page, report play, stop and
+  natural completion directly to `session-delivery` so receipts close and rewards are requested even when a session ends
+  on another page, link the persistent bar back to `/session`, close active visual-dose channels if `/session` is left,
+  and stop both players on sign-out or account change.
 - `pnpm ci:commands` proves from the files that preflight and CI run the same commands
   (`config/ci-command-parity.json` records the CI-only and manual ones with reasons), that every package script and
   named test configuration is reached, and that no workflow lets a failing command pass (`continue-on-error`, a shell

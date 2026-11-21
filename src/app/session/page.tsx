@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Session screen: composes the catalogue, cockpit and delivery owners.
+// Fluctara — Session screen: composes the persistent catalogue, cockpit and delivery owners.
 // Frequencies come from the backend protocol catalogue (no per-category guess);
 // audio is the engine's full multi-phase render scaled to the chosen length.
 "use client";
@@ -14,7 +14,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ConsumerOutputProfile } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { ListeningClient } from "@/lib/listening-client";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import {
   activePhaseIndex,
@@ -23,8 +22,9 @@ import {
 } from "@/lib/session-projection";
 import { useSessionCatalogue } from "@/lib/session-catalogue";
 import { useSessionCockpit } from "@/lib/session-cockpit";
-import { useSessionDelivery } from "@/lib/session-delivery";
+import { sessionDeliveryState, useSessionDelivery } from "@/lib/session-delivery";
 import { useSessionEvidence } from "@/lib/session-evidence";
+import { adoptSharedAudioAccount, sessionListeningClient } from "@/lib/shared-audio-player";
 import { AppHeader } from "@/components/AppHeader";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
@@ -40,11 +40,16 @@ import { readConsumerOutputProfile } from "@/lib/outputCapability";
 
 export default function SessionPage() {
   const { user, hydrated } = useAuth();
-  const listening = useMemo(() => new ListeningClient(user?.id), [user?.id]);
+  const accountId = user?.id ?? null;
+  const listening = useMemo(() => sessionListeningClient(user?.id), [user?.id]);
   const router = useRouter();
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
   const [outputProfile, setOutputProfile] = useState<ConsumerOutputProfile | null>(null);
   const [ambientStatus] = useState<AmbientStatus | null>(null);
+
+  useEffect(() => {
+    if (accountId !== null) adoptSharedAudioAccount(accountId);
+  }, [accountId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -78,15 +83,22 @@ export default function SessionPage() {
     generating,
     src,
     elapsed,
-    setElapsed,
     retryProtocols,
     selectAndPlay,
     cancelGeneration,
   } = useSessionCatalogue({
+    accountId,
+    listening,
     signedIn: Boolean(user),
     quality,
     playbackAllowed: outputProfile?.playback_allowed,
   });
+
+  const storedDelivery = sessionDeliveryState();
+  const preferredCandidateId =
+    accountId !== null && storedDelivery.accountId === accountId
+      ? (storedDelivery.compileRequest?.candidate_id ?? null)
+      : null;
 
   const {
     candidates,
@@ -101,7 +113,7 @@ export default function SessionPage() {
     error: cockpitError,
     setError: setCockpitError,
     refresh: refreshCockpit,
-  } = useSessionCockpit(Boolean(user));
+  } = useSessionCockpit(Boolean(user), preferredCandidateId);
 
   const selectedCandidate =
     candidates.find((candidate) => candidate.candidate_id === selectedCandidateId) ?? null;
@@ -129,14 +141,14 @@ export default function SessionPage() {
     historyId,
     historyError,
     awardNotice,
+    compileNotice,
     compile: compileSession,
     resetCompiled,
-    recordLocalPlay,
-    recordLocalStop,
-    recordLocalEnded,
     recordVisualDelivered,
     recordVisualStopped,
   } = useSessionDelivery({
+    accountId,
+    listening,
     candidate: selectedCandidate,
     sovereignty,
     canCompile: preflight.canCompile,
@@ -154,7 +166,6 @@ export default function SessionPage() {
   }
 
   const resolvedMinutes = selected ? sessionMinutes(selected, lengthMin) : 0;
-  const totalSeconds = resolvedMinutes * 60;
   const activeIdx =
     selected && src ? activePhaseIndex(selected, resolvedMinutes, elapsed) : -1;
   const activePhase =
@@ -198,7 +209,7 @@ export default function SessionPage() {
           <PreflightPanel
             loading={cockpitLoading}
             preflight={preflight}
-            error={cockpitError}
+            error={cockpitError ?? compileNotice}
             candidates={candidates}
             selectedCandidateId={selectedCandidateId}
             capability={selectedCapability}
@@ -231,10 +242,6 @@ export default function SessionPage() {
               evidenceGraphs={evidenceGraphs}
               evidenceState={evidenceState}
               accountId={user.id}
-              listening={listening}
-              onPlay={recordLocalPlay}
-              onStop={recordLocalStop}
-              onEnded={recordLocalEnded}
               onVisualDelivered={recordVisualDelivered}
               onVisualStopped={recordVisualStopped}
             />
@@ -285,10 +292,7 @@ export default function SessionPage() {
             generating={generating}
             src={src}
             accountId={user.id}
-            listening={listening}
             onCancel={cancelGeneration}
-            onTimeUpdate={setElapsed}
-            onEnded={() => setElapsed(totalSeconds)}
           />
         )}
 

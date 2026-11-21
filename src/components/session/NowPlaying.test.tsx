@@ -5,41 +5,32 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the independent no-device playback panel
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Protocol, ProtocolPhase } from "@/lib/api";
-import type { ListeningClient } from "@/lib/listening-client";
 
 const playerMock = vi.hoisted(() => ({
   src: null as string | null,
-  prepareSource: undefined as ((intent: string) => unknown) | undefined,
-  onTimeUpdate: undefined as ((seconds: number) => void) | undefined,
-  onEnded: undefined as (() => void) | undefined,
-  autoPlay: false,
+  sessionSlot: undefined as string | undefined,
 }));
 vi.mock("@/components/AudioPlayer", () => ({
   AudioPlayer: ({
     src,
-    prepareSource,
-    autoPlay,
+    sessionSlot,
     mediaTitle,
-    onTimeUpdate,
-    onEnded,
   }: {
     src: string;
-    prepareSource?: (intent: string) => unknown;
-    autoPlay?: boolean;
+    sessionSlot?: string;
     mediaTitle?: string;
-    onTimeUpdate?: (seconds: number) => void;
-    onEnded?: () => void;
   }) => {
     playerMock.src = src;
-    playerMock.prepareSource = prepareSource;
-    playerMock.autoPlay = Boolean(autoPlay);
-    playerMock.onTimeUpdate = onTimeUpdate;
-    playerMock.onEnded = onEnded;
-    return <div data-testid="player" data-media-title={mediaTitle}>{src}</div>;
+    playerMock.sessionSlot = sessionSlot;
+    return (
+      <div data-testid="player" data-session-slot={sessionSlot} data-media-title={mediaTitle}>
+        {src}
+      </div>
+    );
   },
 }));
 
@@ -72,8 +63,6 @@ const FOCUS: Protocol = {
   phases: [phase("Warm-up", 10, 200), phase("Flow", 18, 220)],
 };
 
-const listening = { stream: vi.fn() } as unknown as ListeningClient;
-
 function panel(overrides: Partial<Parameters<typeof NowPlaying>[0]> = {}) {
   return (
     <NowPlaying
@@ -84,10 +73,7 @@ function panel(overrides: Partial<Parameters<typeof NowPlaying>[0]> = {}) {
       generating={false}
       src={null}
       accountId="1"
-      listening={listening}
       onCancel={vi.fn()}
-      onTimeUpdate={vi.fn()}
-      onEnded={vi.fn()}
       {...overrides}
     />
   );
@@ -95,10 +81,7 @@ function panel(overrides: Partial<Parameters<typeof NowPlaying>[0]> = {}) {
 
 beforeEach(() => {
   playerMock.src = null;
-  playerMock.prepareSource = undefined;
-  playerMock.onTimeUpdate = undefined;
-  playerMock.onEnded = undefined;
-  playerMock.autoPlay = false;
+  playerMock.sessionSlot = undefined;
 });
 afterEach(cleanup);
 
@@ -140,26 +123,11 @@ describe("NowPlaying", () => {
     expect(screen.queryByTestId("player")).not.toBeInTheDocument();
   });
 
-  it("hands the signed stream to the shared player and starts it", () => {
+  it("binds the shared player view to the persistent session-protocol slot", () => {
     render(panel({ src: "/api/v1/stream/audio?token=t" }));
-    expect(screen.getByTestId("player")).toHaveTextContent("/api/v1/stream/audio?token=t");
-    expect(screen.getByTestId("player")).toHaveAttribute("data-media-title", "Deep Focus & Flow");
-    expect(playerMock.autoPlay).toBe(true);
-  });
-
-  it("prepares the source through the account's listening client", () => {
-    render(panel({ src: "/api/v1/stream/audio?token=t" }));
-    playerMock.prepareSource?.("intent-1");
-    expect(listening.stream).toHaveBeenCalledWith("intent-1", "/api/v1/stream/audio?token=t");
-  });
-
-  it("reports playback progress and completion", () => {
-    const onTimeUpdate = vi.fn();
-    const onEnded = vi.fn();
-    render(panel({ src: "/api/v1/stream/audio?token=t", onTimeUpdate, onEnded }));
-    act(() => playerMock.onTimeUpdate?.(42));
-    expect(onTimeUpdate).toHaveBeenCalledWith(42);
-    act(() => playerMock.onEnded?.());
-    expect(onEnded).toHaveBeenCalledTimes(1);
+    const player = screen.getByTestId("player");
+    expect(player).toHaveTextContent("/api/v1/stream/audio?token=t");
+    expect(player).toHaveAttribute("data-session-slot", "session-protocol");
+    expect(player).toHaveAttribute("data-media-title", "Deep Focus & Flow");
   });
 });

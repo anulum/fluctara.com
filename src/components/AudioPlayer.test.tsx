@@ -32,6 +32,11 @@ vi.mock("@/lib/audio-graph", () => ({
 vi.mock("./WaveformScope", () => ({ WaveformScope: () => <div data-testid="scope" /> }));
 
 import { AudioPlayer } from "./AudioPlayer";
+import {
+  bindSharedAudioSlot,
+  clearSharedAudioSlot,
+  sharedAudioSlotState,
+} from "@/lib/shared-audio-player";
 
 function audioEl(): HTMLAudioElement {
   return document.querySelector("audio") as HTMLAudioElement;
@@ -334,8 +339,86 @@ describe("AudioPlayer lock-screen session", () => {
   }
 
   afterEach(() => {
+    clearSharedAudioSlot("session-compiled");
     Reflect.deleteProperty(navigator, "mediaSession");
     vi.unstubAllGlobals();
+  });
+
+  it("renders as a stateless view over a persistent sessionSlot without stopping on unmount", async () => {
+    const user = userEvent.setup();
+    const onStop = vi.fn();
+    let clockReader: (() => unknown) | null = null;
+    bindSharedAudioSlot("session-compiled", {
+      accountId: "acct-1",
+      src: "/compiled.wav",
+      mediaTitle: "Compiled session",
+      onStop,
+    });
+
+    // Renders nothing when src prop is null or before slot is bound.
+    const empty = render(<AudioPlayer sessionSlot="session-compiled" src={null} />);
+    expect(screen.queryByLabelText("Play")).not.toBeInTheDocument();
+    empty.unmount();
+    clearSharedAudioSlot("session-compiled");
+    const unbound = render(<AudioPlayer sessionSlot="session-compiled" src="/compiled.wav" />);
+    expect(screen.queryByLabelText("Play")).not.toBeInTheDocument();
+    unbound.unmount();
+
+    bindSharedAudioSlot("session-compiled", {
+      accountId: "acct-1",
+      src: "/compiled.wav",
+      mediaTitle: "Compiled session",
+      onStop,
+    });
+    const view = render(
+      <AudioPlayer
+        sessionSlot="session-compiled"
+        src="/compiled.wav"
+        showSignalVisuals
+        earCompensation={{ left: [{ frequencyHz: 1000, gainDb: -6 }], right: [] }}
+        onAudioClock={(reader) => {
+          clockReader = reader;
+        }}
+      />,
+    );
+    expect(clockReader).not.toBeNull();
+    expect(clockReader!()).toBeNull();
+
+    await user.click(screen.getByLabelText("Play"));
+    const audio = document.querySelector("[data-shared-audio-host] audio") as HTMLAudioElement;
+    Object.defineProperty(audio, "duration", { configurable: true, value: 120 });
+    fireEvent.loadedMetadata(audio);
+    fireEvent.play(audio);
+    expect(screen.getByLabelText("Pause")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Seek"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.6" } });
+    fireEvent.change(screen.getByLabelText("Balance"), { target: { value: "-0.3" } });
+    expect(sharedAudioSlotState("session-compiled")).toMatchObject({
+      currentTime: 25,
+      volume: 0.6,
+      balance: -0.3,
+      playing: true,
+    });
+
+    await user.click(screen.getByLabelText("Pause"));
+    fireEvent.pause(audio);
+    expect(screen.getByLabelText("Play")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Play"));
+    fireEvent.play(audio);
+
+    // Unmounting the view keeps the persistent slot playing!
+    view.unmount();
+    expect(clockReader).toBeNull();
+    expect(onStop).not.toHaveBeenCalled();
+    expect(sharedAudioSlotState("session-compiled").playing).toBe(true);
+
+    // Remounting reconnects to the live slot and Stop closes it.
+    render(<AudioPlayer sessionSlot="session-compiled" src="/compiled.wav" />);
+    expect(screen.getByLabelText("Pause")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Stop"));
+    expect(onStop).toHaveBeenCalledOnce();
   });
 
   it("offers the lock screen the player's own controls from the first play until stop", async () => {

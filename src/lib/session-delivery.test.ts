@@ -5,8 +5,17 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the compiled route and its delivery/history custody
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endEveryAudioSession } from "@/lib/audio-session-bus";
+import type { ListeningClient } from "@/lib/listening-client";
+import {
+  playSharedAudioSlot,
+  sharedAudioSlotState,
+  stopSharedAudioSlot,
+} from "@/lib/shared-audio-player";
 import type {
   ConstraintCandidateSummary,
   DeliveryReceipt,
@@ -32,7 +41,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import {
+  adoptSessionDelivery,
+  compileSessionDelivery,
   describeAward,
+  resetSessionDelivery,
+  sessionDeliveryState,
   useSessionDelivery,
   type SessionDeliveryInputs,
 } from "@/lib/session-delivery";
@@ -201,6 +214,7 @@ let notices: (string | null)[] = [];
 
 function inputs(overrides: Partial<SessionDeliveryInputs> = {}): SessionDeliveryInputs {
   return {
+    accountId: "acct-test",
     candidate: CANDIDATE,
     sovereignty: SOVEREIGNTY,
     canCompile: true,
@@ -224,6 +238,10 @@ async function compiled(overrides: Partial<SessionDeliveryInputs> = {}) {
 }
 
 beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  adoptSessionDelivery("default-session-account");
+  resetSessionDelivery();
   notices = [];
   apiMock.protocols.mockReset().mockResolvedValue({ protocols: [PLAYBACK], total: 1 });
   apiMock.getStreamToken.mockReset().mockResolvedValue({
@@ -240,7 +258,11 @@ beforeEach(() => {
   apiMock.createSessionHistory.mockReset().mockResolvedValue({ history_id: "history.1" });
   apiMock.awardSession.mockReset().mockResolvedValue(AWARD);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetSessionDelivery();
+  vi.restoreAllMocks();
+});
 
 describe("useSessionDelivery — refusal to compile", () => {
   it("starts with nothing compiled and no delivery claimed", () => {
@@ -672,5 +694,311 @@ describe("describeAward", () => {
     expect(describeAward({ ...AWARD, new_seconds: 125, achievements_earned: [] })).toBe(
       "Session time recorded: 2 min, +50 XP, +1 coins.",
     );
+  });
+});
+
+describe("useSessionDelivery — cross-page persistence, direct player reporting and account isolation", () => {
+  it("reports play, stop and natural end from the shared-player store after the view unmounts", async () => {
+    const streamLease = {
+      admissionId: "adm-1",
+      src: "blob:compiled-stream",
+      started: vi.fn().mockResolvedValue(undefined),
+      cancel: vi.fn().mockResolvedValue(undefined),
+    };
+    const listening = {
+      stream: vi.fn().mockResolvedValue(streamLease),
+    } as unknown as ListeningClient;
+
+    const first = await compiled({ accountId: "acct-1", listening });
+    apiMock.appendDeliveryEvent.mockClear();
+
+    await act(async () => {
+      await playSharedAudioSlot("session-compiled");
+    });
+    const audio = document.querySelector("[data-shared-audio-host] audio") as HTMLAudioElement;
+    act(() => {
+      fireEvent.play(audio);
+    });
+    await waitFor(() => expect(apiMock.appendDeliveryEvent).toHaveBeenCalledTimes(1));
+
+    // Unmount the hook (navigating away from /session): audio and receipt stay live!
+    first.unmount();
+    act(() => {
+      stopSharedAudioSlot("session-compiled");
+    });
+    await waitFor(() =>
+      expect(sessionDeliveryState().deliveryStatus).toBe("Stopped locally; receipt updated."),
+    );
+    await waitFor(() => expect(apiMock.awardSession).toHaveBeenCalledWith("history.1"));
+
+    // Remounting /session sees the closed receipt and award notice immediately.
+    const remounted = renderHook(() =>
+      useSessionDelivery(inputs({ accountId: "acct-1", listening })),
+    );
+    expect(remounted.result.current.deliveryStatus).toBe("Stopped locally; receipt updated.");
+    expect(remounted.result.current.awardNotice).toContain("+50 XP");
+    remounted.unmount();
+
+    // Natural end while unmounted also closes the receipt with audio.local_ended, and sign-out stops active playback.
+    const second = await compiled({ accountId: "acct-1", listening });
+    apiMock.appendDeliveryEvent.mockClear();
+    apiMock.awardSession.mockClear();
+    const secondAudio = document.querySelector(
+      "[data-shared-audio-host] audio",
+    ) as HTMLAudioElement;
+    act(() => {
+      fireEvent.play(secondAudio);
+    });
+    second.unmount();
+    act(() => {
+      fireEvent.ended(secondAudio);
+    });
+    await waitFor(() =>
+      expect(sessionDeliveryState().deliveryStatus).toBe(
+        "Playback complete locally; receipt updated.",
+      ),
+    );
+    expect(apiMock.appendDeliveryEvent).toHaveBeenLastCalledWith(
+      "delivery.1",
+      expect.objectContaining({ checkpoint: "stopped", reason_code: "audio.local_ended" }),
+    );
+    await waitFor(() => expect(apiMock.awardSession).toHaveBeenCalledWith("history.1"));
+
+    // Sign-out via endEveryAudioSession() closes an active compiled session and unadopts the store.
+    const third = await compiled({ accountId: "acct-1", listening });
+    apiMock.appendDeliveryEvent.mockClear();
+    const thirdAudio = document.querySelector(
+      "[data-shared-audio-host] audio",
+    ) as HTMLAudioElement;
+    act(() => {
+      fireEvent.play(thirdAudio);
+    });
+    third.unmount();
+    act(() => {
+      endEveryAudioSession();
+    });
+    await waitFor(() =>
+      expect(apiMock.appendDeliveryEvent).toHaveBeenLastCalledWith(
+        "delivery.1",
+        expect.objectContaining({ checkpoint: "stopped", reason_code: "user_local_stop" }),
+      ),
+    );
+    expect(sessionDeliveryState()).toMatchObject({
+      accountId: null,
+      compiled: null,
+      compiledSrc: null,
+      receipt: null,
+      historyId: null,
+      deliveryStatus: "Not started",
+    });
+
+    // Sign-out while prepareSource activation is still pending cancels the lease, starts no playback, and empties the store.
+    let resolvePendingLease!: (value: {
+      admissionId: string;
+      src: string;
+      started: () => Promise<void>;
+      cancel: () => Promise<void>;
+    }) => void;
+    const pendingLeaseCancel = vi.fn().mockResolvedValue(undefined);
+    const pendingListening = {
+      stream: vi.fn(
+        () =>
+          new Promise<{
+            admissionId: string;
+            src: string;
+            started: () => Promise<void>;
+            cancel: () => Promise<void>;
+          }>((resolve) => {
+            resolvePendingLease = resolve;
+          }),
+      ),
+    } as unknown as ListeningClient;
+    const fourth = await compiled({ accountId: "acct-pending", listening: pendingListening });
+    fourth.unmount();
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    playSpy.mockClear();
+    const pendingPlay = playSharedAudioSlot("session-compiled");
+    await waitFor(() => expect(pendingListening.stream).toHaveBeenCalledOnce());
+    act(() => {
+      endEveryAudioSession();
+    });
+    expect(sessionDeliveryState()).toMatchObject({
+      accountId: null,
+      compiled: null,
+      compiledSrc: null,
+      receipt: null,
+      historyId: null,
+    });
+    expect(sharedAudioSlotState("session-compiled").src).toBeNull();
+    resolvePendingLease({
+      admissionId: "adm-late",
+      src: "blob:late",
+      started: vi.fn().mockResolvedValue(undefined),
+      cancel: pendingLeaseCancel,
+    });
+    await pendingPlay;
+    expect(playSpy).not.toHaveBeenCalled();
+    expect(pendingLeaseCancel).toHaveBeenCalledOnce();
+  });
+
+  it("isolates accounts, handles null accountId and SSR, and guards out-of-order responses", async () => {
+    function ServerProbe() {
+      const d = useSessionDelivery(inputs({ accountId: null }));
+      return createElement("span", null, d.deliveryStatus);
+    }
+    expect(renderToString(createElement(ServerProbe))).toContain("Not started");
+
+    const signedOut = renderHook(() => useSessionDelivery(inputs({ accountId: null })));
+    expect(signedOut.result.current.compiled).toBeNull();
+    await act(async () => {
+      await compileSessionDelivery(inputs({ accountId: null }));
+    });
+    expect(apiMock.compileRegisteredConstraints).not.toHaveBeenCalled();
+    signedOut.unmount();
+
+    // Compile under acct-a, then adopt acct-b -> acct-a's compiled route and receipt are cleared.
+    await compiled({ accountId: "acct-a" });
+    expect(sessionDeliveryState().compiled).not.toBeNull();
+    const other = renderHook(() => useSessionDelivery(inputs({ accountId: "acct-b" })));
+    expect(other.result.current.compiled).toBeNull();
+    other.unmount();
+
+    // Out-of-order race: slow delivered response resolving after stop must NOT overwrite Stopped status.
+    const raceView = await compiled({ accountId: "acct-race" });
+    let resolveDelivered!: (receipt: DeliveryReceipt) => void;
+    apiMock.appendDeliveryEvent
+      .mockImplementationOnce(
+        () => new Promise<DeliveryReceipt>((r) => { resolveDelivered = r; }),
+      )
+      .mockResolvedValueOnce(RECEIPT);
+    act(() => {
+      raceView.result.current.recordLocalPlay();
+      raceView.result.current.recordLocalStop();
+    });
+    await waitFor(() => expect(resolveDelivered).toBeTypeOf("function"));
+    await act(async () => {
+      resolveDelivered(RECEIPT);
+    });
+    await waitFor(() =>
+      expect(raceView.result.current.deliveryStatus).toBe("Stopped locally; receipt updated."),
+    );
+
+    // Stale compile epoch: resetting while compileRegisteredConstraints is in flight discards late results.
+    let resolveCompile!: (res: PersonalConstraintResult) => void;
+    apiMock.compileRegisteredConstraints.mockImplementationOnce(
+      () => new Promise<PersonalConstraintResult>((r) => { resolveCompile = r; }),
+    );
+    const pendingCompile = compileSessionDelivery(inputs({ accountId: "acct-race" }));
+    resetSessionDelivery();
+    resolveCompile(COMPILED);
+    await pendingCompile;
+    expect(sessionDeliveryState().compiled).toBeNull();
+    raceView.unmount();
+
+    // Stale epoch across receipt, history, getStreamToken, error, and fallback notice sink when unmounted.
+    let resolveReceipt!: (r: DeliveryReceipt) => void;
+    apiMock.createDeliveryReceipt.mockImplementationOnce(
+      () => new Promise<DeliveryReceipt>((r) => { resolveReceipt = r; }),
+    );
+    const p1 = compileSessionDelivery(inputs({ accountId: "acct-epoch" }));
+    await waitFor(() => expect(resolveReceipt).toBeTypeOf("function"));
+    resetSessionDelivery();
+    resolveReceipt({ ...RECEIPT, event_count: 0 });
+    await p1;
+
+    let resolveToken!: (t: { token: string; url: string; expires_in: number; content_type: string }) => void;
+    apiMock.getStreamToken.mockImplementationOnce(
+      () => new Promise((r) => { resolveToken = r; }),
+    );
+    const p2 = compileSessionDelivery(inputs({ accountId: "acct-epoch" }));
+    await waitFor(() => expect(apiMock.getStreamToken).toHaveBeenCalled());
+    resetSessionDelivery();
+    resolveToken({ token: "late", url: "/api/v1/stream/audio?token=late", expires_in: 60, content_type: "audio/wav" });
+    await p2;
+    expect(sessionDeliveryState().compiledSrc).toBeNull();
+
+    // Direct compileSessionDelivery with no mounted hook uses fallback onNotice sink & explicit accountId.
+    adoptSessionDelivery(null);
+    const directNotices: (string | null)[] = [];
+    apiMock.compileRegisteredConstraints.mockRejectedValueOnce(new Error("unmounted fail"));
+    await compileSessionDelivery(
+      inputs({ accountId: "acct-direct", onNotice: (m) => directNotices.push(m) }),
+    );
+    expect(directNotices).toEqual([null, "unmounted fail"]);
+    // Calling again while state.accountId is already adopted reuses state.accountId; stale reject ignores notice.
+    let rejectCompileLate!: (err: Error) => void;
+    apiMock.compileRegisteredConstraints.mockImplementationOnce(
+      () => new Promise<PersonalConstraintResult>((_r, rej) => { rejectCompileLate = rej; }),
+    );
+    const staleReject = compileSessionDelivery(
+      inputs({ accountId: "acct-direct", onNotice: (m) => directNotices.push(m) }),
+    );
+    resetSessionDelivery();
+    rejectCompileLate(new Error("late compile fail"));
+    await staleReject;
+
+    // Clearing a playing compiled slot appends a stopped checkpoint before clearing (and swallows network failures).
+    const clearPlayingView = await compiled({ accountId: "acct-clear-playing" });
+    apiMock.appendDeliveryEvent.mockClear();
+    apiMock.appendDeliveryEvent
+      .mockResolvedValueOnce(RECEIPT)
+      .mockRejectedValueOnce(new Error("stop-on-clear offline"));
+    act(() => {
+      clearPlayingView.result.current.recordLocalPlay();
+      resetSessionDelivery();
+    });
+    await waitFor(() =>
+      expect(apiMock.appendDeliveryEvent).toHaveBeenLastCalledWith(
+        "delivery.1",
+        expect.objectContaining({ checkpoint: "stopped" }),
+      ),
+    );
+    clearPlayingView.unmount();
+
+    // Failed delivered checkpoint recovers cleanly on subsequent stop checkpoint via queue catch.
+    const recoverView = await compiled({ accountId: "acct-recover" });
+    apiMock.appendDeliveryEvent
+      .mockRejectedValueOnce(new Error("delivered transient"))
+      .mockResolvedValueOnce(RECEIPT);
+    act(() => {
+      recoverView.result.current.recordLocalPlay();
+    });
+    await waitFor(() =>
+      expect(recoverView.result.current.receiptError).toContain("could not be updated"),
+    );
+    act(() => {
+      recoverView.result.current.recordLocalStop();
+    });
+    await waitFor(() =>
+      expect(recoverView.result.current.deliveryStatus).toBe("Stopped locally; receipt updated."),
+    );
+
+    // Stale epoch on localStop and localEnded suppresses post-reset status/award writes.
+    let resolveStopLate!: (r: DeliveryReceipt) => void;
+    apiMock.appendDeliveryEvent.mockImplementationOnce(
+      () => new Promise<DeliveryReceipt>((r) => { resolveStopLate = r; }),
+    );
+    act(() => {
+      recoverView.result.current.recordLocalStop();
+    });
+    await waitFor(() => expect(resolveStopLate).toBeTypeOf("function"));
+    resetSessionDelivery();
+    resolveStopLate(RECEIPT);
+    await Promise.resolve();
+
+    const endedStaleView = await compiled({ accountId: "acct-ended-stale" });
+    let resolveEndedLate!: (r: DeliveryReceipt) => void;
+    apiMock.appendDeliveryEvent.mockImplementationOnce(
+      () => new Promise<DeliveryReceipt>((r) => { resolveEndedLate = r; }),
+    );
+    act(() => {
+      endedStaleView.result.current.recordLocalEnded();
+    });
+    await waitFor(() => expect(resolveEndedLate).toBeTypeOf("function"));
+    resetSessionDelivery();
+    resolveEndedLate(RECEIPT);
+    await Promise.resolve();
+    endedStaleView.unmount();
+    recoverView.unmount();
   });
 });

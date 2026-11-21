@@ -380,4 +380,194 @@ test.describe("compiled-session cockpit", () => {
     await expect(nowPlaying).toHaveCount(0);
     await expect(page.getByText(/session is stopped locally; the receipt update failed/i)).toBeVisible();
   });
+
+  test("keeps compiled playback across navigation and closes receipts on bar stop and off-page natural end", async ({
+    page,
+  }) => {
+    function pcmWav(durationS: number): Buffer {
+      const sampleRate = 8_000;
+      const frames = Math.max(1, Math.round(sampleRate * durationS));
+      const dataSize = frames * 2;
+      const wav = Buffer.alloc(44 + dataSize);
+      wav.write("RIFF", 0);
+      wav.writeUInt32LE(36 + dataSize, 4);
+      wav.write("WAVEfmt ", 8);
+      wav.writeUInt32LE(16, 16);
+      wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(sampleRate, 24);
+      wav.writeUInt32LE(sampleRate * 2, 28);
+      wav.writeUInt16LE(2, 32);
+      wav.writeUInt16LE(16, 34);
+      wav.write("data", 36);
+      wav.writeUInt32LE(dataSize, 40);
+      for (let i = 0; i < frames; i += 1) {
+        const sample = Math.round(6_000 * Math.sin((2 * Math.PI * 220 * i) / sampleRate));
+        wav.writeInt16LE(sample, 44 + i * 2);
+      }
+      return wav;
+    }
+
+    let wavDurationS = 4;
+    let eventCount = 0;
+    let awardCalls = 0;
+    const recordedEvents: Array<{ checkpoint: string; reason_code: string | null }> = [];
+
+    await installUser(page);
+    await page.route("**/api/v1/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/v1/auth/me") return json(route, user);
+      if (path === "/api/v1/membership/listening") {
+        return json(route, {
+          policy: {
+            tier: "PRO",
+            max_duration_s: 28_800,
+            sessions_per_week: null,
+            offline_allowed: false,
+            valid_until: null,
+          },
+          usage: { used: 0, limit: null, remaining: null, resets_at: "2030-01-01T00:00:00Z" },
+        });
+      }
+      if (path.startsWith("/api/v1/membership/listening/admissions/")) {
+        return json(route, { ok: true });
+      }
+      if (path === "/api/v1/personalization/constraint-candidates") return json(route, [candidate]);
+      if (path === "/api/v1/capabilities/devices") return json(route, [capability]);
+      if (path === "/api/v1/capabilities/visual-calibrations") return json(route, []);
+      if (path === "/api/v1/privacy/sovereignty") return json(route, sovereignty);
+      if (path === "/api/v1/context-profile/readiness-inputs") return json(route, readiness);
+      if (path === "/api/v1/qualification/claims/qualification.audio.1") return json(route, qualification);
+      if (path === "/api/v1/protocols/templates") return json(route, { protocols: [protocol], total: 1 });
+      if (path === "/api/v1/personalization/constraint-compile/registered") return json(route, compiled);
+      if (path === "/api/v1/delivery/receipts" && request.method() === "POST") {
+        eventCount = 0;
+        return json(
+          route,
+          {
+            receipt_id: "delivery.1",
+            ir_id: "ir.audio.1",
+            ir_digest: `sha256:${"e".repeat(64)}`,
+            expected_channel_ids: ["audio.main"],
+            event_count: 0,
+            events: [],
+            reconciliation: { status: "partial", channels: [] },
+          },
+          201,
+        );
+      }
+      if (path === "/api/v1/delivery/receipts/delivery.1/events") {
+        const body = request.postDataJSON() as { checkpoint: string; reason_code?: string | null };
+        recordedEvents.push({ checkpoint: body.checkpoint, reason_code: body.reason_code ?? null });
+        eventCount += 1;
+        return json(route, {
+          receipt_id: "delivery.1",
+          ir_id: "ir.audio.1",
+          ir_digest: `sha256:${"e".repeat(64)}`,
+          expected_channel_ids: ["audio.main"],
+          event_count: eventCount,
+          events: [],
+          reconciliation: {
+            status: body.checkpoint === "compiled" ? "partial" : "complete",
+            channels: [],
+          },
+        });
+      }
+      if (path === "/api/v1/session-history" && request.method() === "POST") {
+        return json(route, { history_id: "history.1" }, 201);
+      }
+      if (path === "/api/v1/session-history" && request.method() === "GET") {
+        return json(route, { items: [], next_cursor: null });
+      }
+      if (path === "/api/v1/gamification/sessions/history.1/award") {
+        awardCalls += 1;
+        return json(route, {
+          new_seconds: 300,
+          xp: 50,
+          coins: 1,
+          session_counted: true,
+          achievements_earned: ["first_session"],
+          progress: {},
+        });
+      }
+      if (path === "/api/v1/evidence-graphs") return json(route, [linkedEvidence]);
+      if (path === "/api/v1/stream/tokens") {
+        return json(route, {
+          token: "cockpit",
+          url: "/api/v1/stream/audio?token=cockpit",
+          expires_in: 600,
+          content_type: "audio/wav",
+        });
+      }
+      if (path === "/api/v1/stream/activate") {
+        return json(route, {
+          admission_id: "adm-cockpit",
+          url: `/api/v1/stream/audio?token=cockpit&d=${wavDurationS}`,
+        });
+      }
+      if (path === "/api/v1/stream/audio") {
+        return route.fulfill({
+          status: 200,
+          contentType: "audio/wav",
+          body: pcmWav(wavDurationS),
+        });
+      }
+      return json(route, { detail: "Not found" }, 404);
+    });
+
+    // Journey 1: Start real compiled audio on /session, navigate away to /history, stop from the bar, verify closed receipt.
+    await page.goto("/session");
+    await page.getByRole("button", { name: "Compile current setup" }).click();
+    await expect(page.getByText(/Playback has not started/)).toBeVisible();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(page.getByText(/delivery receipt reconciled/i)).toBeVisible();
+
+    const nowPlaying = page.getByRole("region", { name: "Now playing" });
+    await expect(nowPlaying).toContainText("Compiled session");
+    await expect(nowPlaying.getByRole("link", { name: "Open session" })).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Review session history, comparisons, notes and recovery" }).click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(nowPlaying).toContainText("Compiled session");
+    const returnLink = nowPlaying.getByRole("link", { name: "Open session" });
+    await expect(returnLink).toHaveAttribute("href", "/session");
+
+    await nowPlaying.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(nowPlaying).toHaveCount(0);
+    await expect
+      .poll(() => recordedEvents.at(-1))
+      .toEqual({ checkpoint: "stopped", reason_code: "user_local_stop" });
+    await expect.poll(() => awardCalls).toBe(1);
+
+    await page.getByRole("banner").getByRole("link", { name: "Fluctara" }).click();
+    await expect(page).toHaveURL(/\/session$/);
+    await expect(page.getByText("Stopped locally; receipt updated.")).toBeVisible();
+    await expect(page.getByText(/Session time recorded: 5 min, \+50 XP/)).toBeVisible();
+
+    // Journey 2: Recompile with a short 0.8 s WAV, start playback, navigate away to /history, and let it end naturally off-page.
+    wavDurationS = 0.8;
+    recordedEvents.length = 0;
+    await page.getByRole("button", { name: "Compile current setup" }).click();
+    await expect(page.getByText(/Playback has not started/)).toBeVisible();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(nowPlaying).toContainText("Compiled session");
+
+    await page.getByRole("link", { name: "Review session history, comparisons, notes and recovery" }).click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(nowPlaying.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/session",
+    );
+
+    await expect(nowPlaying).toHaveCount(0, { timeout: 10_000 });
+    await expect
+      .poll(() => recordedEvents.at(-1))
+      .toEqual({ checkpoint: "stopped", reason_code: "audio.local_ended" });
+    await expect.poll(() => awardCalls).toBe(2);
+
+    await page.getByRole("banner").getByRole("link", { name: "Fluctara" }).click();
+    await expect(page).toHaveURL(/\/session$/);
+    await expect(page.getByText("Playback complete locally; receipt updated.")).toBeVisible();
+  });
 });

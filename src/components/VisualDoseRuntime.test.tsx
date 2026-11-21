@@ -245,7 +245,7 @@ describe("VisualDoseRuntime", () => {
 
   it("stops immediately when dataset.reduceMotion or visibility changes mid-session, or on user Stop", async () => {
     const onStopped = vi.fn();
-    render(
+    const initialRun = render(
       <VisualDoseRuntime
         result={make40HzOneThirdResult(6)}
         capability={CAPABILITY}
@@ -301,6 +301,48 @@ describe("VisualDoseRuntime", () => {
       "visual-main",
       null,
       "Stopped locally by the user.",
+    );
+    initialRun.unmount();
+
+    // Unmounting while running closes the visual channel receipt rather than leaving it open.
+    const unmountRun = render(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(6)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(unmountRun.getByRole("checkbox"));
+    fireEvent.click(unmountRun.getByRole("button", { name: "Start visual output" }));
+    flushFrame(700);
+    flushFrame(708.333);
+    unmountRun.unmount();
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      expect.any(Object),
+      "Stopped because the session page was left.",
+    );
+
+    const unmountBeforeFrames = render(
+      <VisualDoseRuntime
+        result={make40HzOneThirdResult(6)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={vi.fn()}
+        onStopped={onStopped}
+      />,
+    );
+    fireEvent.click(unmountBeforeFrames.getByRole("checkbox"));
+    fireEvent.click(unmountBeforeFrames.getByRole("button", { name: "Start visual output" }));
+    unmountBeforeFrames.unmount();
+    expect(onStopped).toHaveBeenLastCalledWith(
+      "visual-main",
+      null,
+      "Stopped because the session page was left.",
     );
   });
 

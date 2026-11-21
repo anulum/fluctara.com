@@ -14,6 +14,7 @@ import {
   claimAudioSession,
   commandAudioSession,
   endEveryAudioSession,
+  onAudioSessionsEnded,
   pauseEveryAudioSession,
   subscribeAudioSession,
   useActiveAudioSession,
@@ -219,13 +220,22 @@ describe("shared session controls", () => {
 
   it("names the page a session returns to and ends every session newest first", () => {
     const order: string[] = [];
+    const offRemoved = onAudioSessionsEnded(() => order.push("removed"));
+    offRemoved();
+    const offThrowing = onAudioSessionsEnded(() => {
+      order.push("throwing-store");
+      throw new Error("store cleanup boom");
+    });
+    const offStore = onAudioSessionsEnded(() => order.push("store"));
     const bar = claim(view({ title: "Bar only" }), { pause: vi.fn(), stop: () => order.push("bar") });
     claim(view({ title: "Plan" }), { pause: vi.fn(), stop: () => order.push("plan") }, "/plans");
     expect(activeAudioSession()?.href).toBe("/plans");
     claim(view({ title: "Broken" }), { pause: vi.fn(), stop: () => { order.push("broken"); throw new Error("already gone"); } });
     expect(activeAudioSession()?.href).toBeNull();
     endEveryAudioSession();
-    expect(order).toEqual(["broken", "plan", "bar"]);
+    offThrowing();
+    offStore();
+    expect(order).toEqual(["broken", "plan", "bar", "throwing-store", "store"]);
     bar.release();
     expect(activeAudioSession()?.view.title).toBe("Broken");
   });

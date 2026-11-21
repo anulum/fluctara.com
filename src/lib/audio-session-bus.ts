@@ -59,6 +59,7 @@ interface LockScreenBinding {
 
 const claims: Claim[] = [];
 const listeners = new Set<() => void>();
+const sessionEndHandlers = new Set<() => void>();
 let lastId = 0;
 let active: ActiveAudioSession | null = null;
 let binding: LockScreenBinding | null = null;
@@ -219,9 +220,26 @@ export function commandAudioSession(id: number, command: AudioSessionCommand): v
 }
 
 /**
+ * Register a module-store cleanup callback invoked after `endEveryAudioSession()` stops claims.
+ *
+ * Module-owned stores whose streams or pending activations may hold no active bar claim yet
+ * register here so sign-out or account change clears their slots and state without pulling
+ * page-specific stores into the root layout bundle.
+ *
+ * @param handler Cleanup callback invoked on `endEveryAudioSession()`.
+ * @returns Unsubscribe callback.
+ */
+export function onAudioSessionsEnded(handler: () => void): () => void {
+  sessionEndHandlers.add(handler);
+  return () => {
+    sessionEndHandlers.delete(handler);
+  };
+}
+
+/**
  * Stop every session through its own control, newest first, as when the account changes.
  *
- * A control that throws does not keep the sessions after it playing.
+ * A control or store cleanup that throws does not keep the remaining sessions or stores live.
  */
 export function endEveryAudioSession(): void {
   for (const claim of [...claims].reverse()) {
@@ -229,6 +247,13 @@ export function endEveryAudioSession(): void {
       claim.actions.stop();
     } catch {
       // The remaining sessions still stop; the failing player keeps its own error handling.
+    }
+  }
+  for (const handler of [...sessionEndHandlers]) {
+    try {
+      handler();
+    } catch {
+      // Remaining module-store cleanups still run.
     }
   }
 }

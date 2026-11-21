@@ -176,10 +176,27 @@ export function VisualDoseRuntime({
     return () => document.removeEventListener("visibilitychange", visibilityStop);
   }, [stop]);
 
+  const onStoppedRef = useRef(onStopped);
+  useEffect(() => {
+    onStoppedRef.current = onStopped;
+  }, [onStopped]);
+
   useEffect(
     () => () => {
+      const session = activeSessionRef.current;
       activeSessionRef.current = null;
       window.cancelAnimationFrame(frameRef.current);
+      if (session) {
+        const evidence =
+          intervalsRef.current.length > 0
+            ? visualTimingEvidence(intervalsRef.current, session.profile)
+            : null;
+        void onStoppedRef.current(
+          session.channel.channel_id,
+          evidence,
+          "Stopped because the session page was left.",
+        );
+      }
     },
     [],
   );

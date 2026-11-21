@@ -19,7 +19,6 @@ import type {
   VisualCalibrationProfile,
 } from "@/lib/api";
 import type { AudioClockReader, VisualDoseEvidence } from "@/lib/visual-dose";
-import type { ListeningClient } from "@/lib/listening-client";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { VisualDoseRuntime } from "@/components/VisualDoseRuntime";
 import {
@@ -49,12 +48,8 @@ export interface CompiledRoutePanelProps {
   visualCalibrations: VisualCalibrationProfile[];
   evidenceGraphs: EvidenceGraphEnvelope[];
   evidenceState: "ready" | "loading" | "unavailable";
-  /** Account the player is bound to, so a sign-in change remounts it. */
+  /** Account the player is bound to, so a sign-in change remounts its view. */
   accountId: string;
-  listening: ListeningClient;
-  onPlay: () => void;
-  onStop: () => void;
-  onEnded: () => void;
   onVisualDelivered: (channelId: string, evidence: VisualDoseEvidence) => Promise<void>;
   onVisualStopped: (
     channelId: string,
@@ -67,11 +62,12 @@ export interface CompiledRoutePanelProps {
  * Render a compiled route together with the custody records derived from it.
  *
  * Compilation and delivery are presented as separate facts: the route is shown
- * as compiled, while the receipt, its history record and the local player each
- * report their own state. When no digest-bound player exists the panel says so
- * plainly rather than leaving the absence to be read as delivery.
+ * as compiled, while the receipt, its history record and the persistent shared
+ * player slot each report their own state. Audio play, stop and natural completion
+ * are reported directly by the shared-player store to `session-delivery`, never
+ * through this mounted component.
  *
- * @param props The compiled route, its custody records and the local callbacks.
+ * @param props The compiled route, its custody records and the visual callbacks.
  * @returns The compiled-route panel.
  */
 export function CompiledRoutePanel({
@@ -92,10 +88,6 @@ export function CompiledRoutePanel({
   evidenceGraphs,
   evidenceState,
   accountId,
-  listening,
-  onPlay,
-  onStop,
-  onEnded,
   onVisualDelivered,
   onVisualStopped,
 }: CompiledRoutePanelProps) {
@@ -171,13 +163,10 @@ export function CompiledRoutePanel({
         <div className="mt-4">
           <AudioPlayer
             key={`${accountId}:${compiledSrc}`}
+            sessionSlot="session-compiled"
             src={compiledSrc}
-            prepareSource={(intent) => listening.stream(intent, compiledSrc)}
             onAudioClock={handleAudioClock}
             mediaTitle="Compiled session"
-            onPlay={onPlay}
-            onStop={onStop}
-            onEnded={onEnded}
           />
         </div>
       ) : (
