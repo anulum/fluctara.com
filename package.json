@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint",
     "reuse:lint": "reuse lint",
-    "audit:python": "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt",
+    "audit:python": "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt -r requirements-ci-audit.txt",
     "ci:modularity": "node scripts/audit-ci-workflow-modularity.mjs",
     "ci:modularity:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/audit-ci-workflow-modularity.mjs scripts/audit-ci-workflow-modularity.node-test.mjs",
     "ci:commands": "node scripts/audit-ci-command-parity.mjs",

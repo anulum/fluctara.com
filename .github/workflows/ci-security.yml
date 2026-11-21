@@ -42,8 +42,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the advisory auditor
-        run: python -m pip install pip-audit==2.10.1
+      - name: Install the advisory auditor from its hash-pinned lock
+        run: python -m pip install --require-hashes -r requirements-ci-audit.txt
 
-      - name: Audit the committed Python licence dependency lock
+      - name: Audit the committed Python dependency locks
         run: pnpm audit:python

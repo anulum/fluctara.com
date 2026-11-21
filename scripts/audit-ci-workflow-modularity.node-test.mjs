@@ -70,10 +70,12 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
   assert.equal(Object.hasOwn(job, "continue-on-error"), false);
   const steps = job.steps.filter((step) => step.name === "Audit all locked dependencies");
   assert.deepEqual(steps, [{ name: "Audit all locked dependencies", run: "pnpm audit" }]);
-  assert.deepEqual(job.steps.filter((step) => step.name === "Audit the committed Python licence dependency lock"),
-    [{ name: "Audit the committed Python licence dependency lock", run: "pnpm audit:python" }]);
+  assert.deepEqual(job.steps.filter((step) => step.name === "Audit the committed Python dependency locks"),
+    [{ name: "Audit the committed Python dependency locks", run: "pnpm audit:python" }]);
+  assert.deepEqual(job.steps.filter((step) => /auditor/.test(step.name ?? "")).map((step) => step.run),
+    ["python -m pip install --require-hashes -r requirements-ci-audit.txt"]);
   const manifest = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
-  assert.equal(manifest.scripts["audit:python"], "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt");
+  assert.equal(manifest.scripts["audit:python"], "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt -r requirements-ci-audit.txt");
   assert.deepEqual(manifest.scripts.preflight.split(" && ").slice(0, 2), ["pnpm audit", "pnpm audit:python"]);
   assert.ok(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8").length > 0);
   assert.deepEqual(auditWorkflows(), []);

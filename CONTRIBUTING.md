@@ -15,7 +15,7 @@ Fluctara — Contributing to the frontend
   pins it.
 - `pnpm install --frozen-lockfile`
 - For the Python gates in preflight: Python 3.12 with `pip install --require-hashes -r requirements-ci-licence.txt`
-  (REUSE) and `pip install pip-audit==2.10.1`.
+  (REUSE) and `pip install --require-hashes -r requirements-ci-audit.txt` (the advisory auditor).
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
 

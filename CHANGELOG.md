@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security
+
+- The security job installed `pip-audit==2.10.1` by version alone, so the auditor's own dependency tree (29 packages,
+  pip among them) was resolved from PyPI at run time. It now installs from `requirements-ci-audit.txt`
+  (`uv pip compile … --generate-hashes`) with `--require-hashes`, and `pnpm audit:python` audits that lock beside the
+  licence lock. CONTRIBUTING names the same install for preflight.
+
 ### Fixed
 
 - The ambient and vagal worklets (`public/ambient-worklet.js`, `public/vagal-worklet.js`) ran under unit tests, but
