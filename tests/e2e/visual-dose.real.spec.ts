@@ -48,7 +48,8 @@ async function openSession(page: Page, reducedMotion: "reduce" | "no-preference"
 }
 
 async function confirmScreening(page: Page) {
-  await page.getByRole("checkbox").check();
+  // The session page also offers the ambient background's "Remember background on this device" box.
+  await page.getByRole("checkbox", { name: /I reviewed the flashing-light warning/ }).check();
   await expect(page.getByRole("button", { name: "Start visual output" })).toBeEnabled();
 }
 

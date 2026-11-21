@@ -254,3 +254,22 @@ jobs:
           "$FLUCTARA_E2E_BACKEND_ROOT/.venv/bin/python" -c 'from fluctara_engine import RustStudioTonalStream, RustStudioNoiseStream; assert callable(RustStudioTonalStream) and callable(RustStudioNoiseStream)'
           pnpm test:e2e:studio-exports-real
           pnpm test:e2e:experience-bundles-real
+
+      # These three rebuild out/ (two against their loopback APIs), so they stay last in the job.
+      - name: Qualify real audio generation, resources, queue and protocol playback
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:audio-real
+
+      - name: Qualify real learn readings on desktop and mobile
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:learn-real
+
+      - name: Qualify real visual dose against the backend
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:visual-real

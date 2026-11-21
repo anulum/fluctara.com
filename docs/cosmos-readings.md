@@ -43,11 +43,14 @@ The Python/Rust chart calculations and interpretation library are unchanged.
 From this app checkout, with the sibling backend environment installed:
 
 ```sh
-NEXT_PUBLIC_API_BASE=http://127.0.0.1:8767 pnpm build
-pnpm exec playwright test --config playwright.learn-real.config.ts
+pnpm test:e2e:learn-real
 pnpm build
 pnpm web:gate
 ```
+
+The suite builds its own export against the disposable API (`NEXT_PUBLIC_API_BASE=http://127.0.0.1:8767`),
+so the second build restores the production export before the web gate. CI runs it on push against the
+backend commit it pins (`FLUCTARA_E2E_BACKEND_ROOT`).
 
 The dedicated browser configuration uses disposable loopback servers, real
 FastAPI authentication and SQLite accounts, and actual chart/reading responses.

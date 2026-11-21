@@ -6,6 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real native audio browser integration configuration
 import { defineConfig, devices } from "@playwright/test";
+import { resolve } from "node:path";
+
+// The backend checkout that serves the disposable runtime; CI sets the commit it pins.
+const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -15,7 +19,7 @@ export default defineConfig({
   use: { ...devices["Desktop Chrome"], channel: "chromium", baseURL: "https://app.fluctara.com",
     serviceWorkers: "block", acceptDownloads: true, screenshot: "only-on-failure" },
   webServer: [
-    { command: "../FLUCTARA/.venv/bin/python ../FLUCTARA/tests/e2e/serve_audio_runtime.py --state $PWD/output/audio-real-state.json",
+    { command: `"${backendRoot}/.venv/bin/python" "${backendRoot}/tests/e2e/serve_audio_runtime.py" --state $PWD/output/audio-real-state.json`,
       url: "http://127.0.0.1:8767/health", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }, timeout: 120_000 },
     { command: "pnpm build && pnpm serve:export --host 127.0.0.1 --port 3101",
       url: "http://127.0.0.1:3101/studio", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }, timeout: 180_000 },

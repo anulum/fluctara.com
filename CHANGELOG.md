@@ -22,6 +22,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The real audio, learn-readings and visual-dose browser suites ran only by hand against a sibling `../FLUCTARA`
+  checkout, and two of them had broken unnoticed: learn-real expected an export built beforehand against its
+  loopback API, and visual-real's screening step matched the ambient background's "Remember background on this
+  device" box as well as the screening box. Their configurations now read `FLUCTARA_E2E_BACKEND_ROOT`, learn-real
+  builds its own export, visual-real names the screening checkbox, and CI runs all three on push against the backend
+  commit it pins, last in the product validation job because each rebuilds the export (9, 6 and 4 journeys pass).
 - The noise worklet's first-quantum digests for the five colours were constants in
   `tests/studio-export-worklet-clock.node-test.mjs`, so a change in the backend noise stream did not fail app CI. They
   now live in `tests/ambient/noise-digests.json`, which `tests/ambient/build-fixtures.py --noise-digests` renders from

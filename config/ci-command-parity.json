@@ -1,6 +1,8 @@
 {
   "schema": "fluctara-app.ci-command-parity.v1",
-  "wrappers": ["xvfb-run --auto-servernum"],
+  "wrappers": [
+    "xvfb-run --auto-servernum"
+  ],
   "setup": [
     "pnpm install --frozen-lockfile",
     "pnpm exec playwright install --with-deps chromium chrome"
@@ -20,7 +22,10 @@
     "pnpm bench:signal-visuals \"$RUNNER_TEMP/signal-visual-cost\"": "Measures the native signal visual cost on the hosted runner after the real-backend suites; the result goes to the runner's temporary directory.",
     "pnpm bench:signal-routing \"$RUNNER_TEMP/signal-routing-cost\"": "Measures native routing setup, seek and observation cost on the hosted runner after the real-backend suites.",
     "pnpm test:e2e:studio-exports-real": "Needs the pinned backend, FFmpeg and a dedicated ext4 volume that CI creates and mounts on push.",
-    "pnpm test:e2e:experience-bundles-real": "Needs the pinned backend, FFmpeg and the ext4 volume CI creates and mounts on push, in the same step as the Studio exports."
+    "pnpm test:e2e:experience-bundles-real": "Needs the pinned backend, FFmpeg and the ext4 volume CI creates and mounts on push, in the same step as the Studio exports.",
+    "pnpm test:e2e:audio-real": "Runs on push against the pinned backend's disposable audio runtime and a fresh static build.",
+    "pnpm test:e2e:learn-real": "Runs on push, near the end of its job, against the pinned backend's disposable learn runtime; it rebuilds the export with a loopback API base.",
+    "pnpm test:e2e:visual-real": "Runs on push, last in its job, against the pinned backend's disposable visual runtime; it rebuilds the export with a loopback API base."
   },
   "manual": {
     "dev": "Development server.",
@@ -28,9 +33,6 @@
     "test": "The unit suites without coverage, a development shortcut; test:cov runs them with coverage.",
     "serve:export": "Started by the Playwright web servers of the browser suites, never on its own.",
     "web:headers:verify": "Checks the live headers of app.fluctara.com after a deployment (docs/operations/WEB_RESILIENCE_RUNBOOK.md).",
-    "test:e2e:visual-real": "Needs the sibling backend checkout (../FLUCTARA) with its virtual environment; not part of CI.",
-    "test:e2e:audio-real": "Needs the sibling backend checkout (../FLUCTARA) with its virtual environment; not part of CI.",
-    "test:e2e:learn-real": "Needs the sibling backend checkout (../FLUCTARA) with its virtual environment; not part of CI.",
     "bench:closedloop-worklet": "Benchmark run on demand with an explicit absolute output path.",
     "bench:quadrature-cymatics": "Benchmark run on demand with an explicit absolute output directory.",
     "bench:functional-carriers": "Benchmark run on demand; it prints its rows as JSON."
