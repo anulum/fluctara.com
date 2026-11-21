@@ -22,7 +22,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Contract inventories the audit scripts read byte for byte.
 [[annotations]]
-path = ["config/api-consumption.json", "config/ci-workflow-inventory.json", "config/web-baseline.json"]
+path = ["config/api-consumption.json", "config/ci-workflow-inventory.json", "config/runtime-sbom.cdx.json", "config/web-baseline.json"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 

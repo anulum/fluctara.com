@@ -18,7 +18,7 @@ and succeeds only when all five categories report success.
 | Category | Workflow | Job | Runs |
 |---|---|---|---|
 | Security | `ci-security.yml` | `dependency-audit` | `pnpm audit --prod --audit-level moderate` |
-| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, workflow modularity audit and its calibration, API consumption snapshot and its calibration |
+| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, workflow modularity audit and its calibration, API consumption snapshot and its calibration, runtime SBOM and its calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | Vitest with coverage thresholds |
 | Product validation | `ci-product-validation.yml` | `build-and-browser` | static build, web baseline gate and its self-test, Playwright suite |
@@ -48,6 +48,21 @@ the same commit as the client change.
 
 `pnpm api:consumption:test` builds small TypeScript projects that exercise each rule and
 requires the exact operations, at 100 % line, branch and function coverage.
+
+## Runtime SBOM
+
+`config/runtime-sbom.cdx.json` is a CycloneDX 1.6 bill of materials of what the app ships: the
+production dependencies of `package.json` and everything they pull in, as `pnpm-lock.yaml`
+resolved them, with name, version, package URL, the lockfile's integrity hash and the dependency
+graph. A package reached only through optional dependencies (platform binaries, optional peers)
+is scoped `optional`; development dependencies are not listed. The document has no timestamp or
+serial number, so the same lockfile always gives the same bytes. `pnpm runtime-sbom` fails when
+the committed file differs from the lockfile, and `pnpm runtime-sbom --write` regenerates it in
+the same commit as the dependency change. A lockfile entry without an integrity hash, or with an
+algorithm the generator does not know, fails the check. `pnpm runtime-sbom:test` pins these
+rules at 100 % line, branch and function coverage. pnpm's own `pnpm sbom` is not used: each run
+gets a new serial number and timestamp, and without `--lockfile-only` its components depend on
+what the local store installed, so no drift check could compare its output.
 
 ## Changing workflows
 

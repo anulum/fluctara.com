@@ -36,6 +36,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- A CycloneDX 1.6 SBOM of what the app ships (`config/runtime-sbom.cdx.json`): the production dependencies and
+  everything they pull in, as the lockfile resolved them, with package URLs, integrity hashes and the dependency
+  graph; optional-only packages are scoped `optional`. `pnpm runtime-sbom` fails on drift from `pnpm-lock.yaml`
+  (`--write` regenerates it) and runs in the static analysis CI job with its 100 % coverage calibration
+  (`pnpm runtime-sbom:test`).
 - `/plans` sessions appear on the lock screen and in the system media controls with the plan's title, play state and
   position; pause, resume, seek and stop there act like the page's own buttons, and the controls disappear when the
   session stops.

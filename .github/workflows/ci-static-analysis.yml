@@ -67,6 +67,12 @@ jobs:
       - name: Prove the API consumption extraction
         run: pnpm api:consumption:test
 
+      - name: Check the runtime SBOM against the lockfile
+        run: pnpm runtime-sbom
+
+      - name: Prove the runtime SBOM generator
+        run: pnpm runtime-sbom:test
+
       - name: Prove the ambient fixture drift check
         run: pnpm ambient:fixtures:test
 
