@@ -223,7 +223,8 @@ class FluctaraVagalRhythm extends AudioWorkletProcessor {
       }
       if (this.level < this.target) this.level = Math.min(this.target, this.level + this.step);
       else if (this.level > this.target) this.level = Math.max(this.target, this.level - this.step);
-      if (channels[0]) channels[0][index] = left * this.level;
+      // The loop runs only when the first channel exists: `frames` is its length.
+      channels[0][index] = left * this.level;
       if (channels[1]) channels[1][index] = right * this.level;
       this.frame++;
     }

@@ -15,6 +15,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The ambient and vagal worklets (`public/ambient-worklet.js`, `public/vagal-worklet.js`) ran under unit tests, but
+  no suite measured their coverage: the main suite measures `src` only, and the vagal tests ran the source under a
+  relative file name that coverage cannot attribute. `pnpm test:cov:worklets`, part of `pnpm test:cov`, now holds
+  both at 100 % of lines, branches and functions. The one path no test reached, a processor refusing an arm whose
+  frame has already passed, is tested through the controller, which re-buffers and arms again. The vagal processor
+  no longer checks inside its render loop that the first output channel exists; the loop runs only when it does.
 - `pnpm test:tonal-clock` measured the tonal and noise worklets without a floor, so it passed at any coverage. It
   now fails below 99 % of lines, 84 % of branches or 100 % of functions; CI run 44680060993 measured 224 of 225
   lines, 73 of 86 branches and 13 of 13 functions. Node's test runner reads these thresholds as whole percentages

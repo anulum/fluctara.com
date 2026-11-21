@@ -68,6 +68,33 @@ it("takes actual native HTTP PCM through controller custody to the shipped proce
   expect(() => h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 })).toThrow(/disposed/);
 });
 
+it("re-buffers and arms again when the processor refuses an arm whose frame has passed", async () => {
+  const h = setup();
+  // The audio thread has rendered past the main thread's last clock reading; the
+  // fixture's approved window ends 2048 frames after its first content frame.
+  h.host.render(1024);
+  vi.stubGlobal("fetch", vi.fn((_url, init: RequestInit) => {
+    if (h.messages.some((message) => message.type === "arm")) h.context.currentTime = 1024 / 44100;
+    return Promise.resolve(correlatedResponse(init));
+  }));
+  h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("playing"));
+  expect(h.host.reports).toContainEqual({ type: "late", generation: 1 });
+  expect(h.host.reports).not.toContainEqual({ type: "armed", generation: 1 });
+  expect(h.host.reports).toContainEqual({ type: "armed", generation: 2 });
+  expect(h.messages.filter((message) => message.type === "reset").map((message) => message.generation)).toEqual([1, 2]);
+  const arms = h.messages.filter((message) => message.type === "arm");
+  expect(arms.map((message) => message.generation)).toEqual([1, 2]);
+  expect(arms[0].contextFrame).toBe(256);
+  expect(arms[1].contextFrame).toBeGreaterThanOrEqual(1024 + 256);
+  const output = h.host.render(2048);
+  expect(output.slice(0, 256).every((value) => value === 0)).toBe(true);
+  expect(output.slice(256, 1024).some((value) => value !== 0)).toBe(true);
+  expect(output.slice(1024).every((value) => value === 0)).toBe(true);
+  expect(output.every(Number.isFinite)).toBe(true);
+  h.controller.dispose();
+});
+
 it("limits outstanding requests across rapid switches and aborts obsolete delivery", async () => {
   const h = setup();
   const signals: AbortSignal[] = [];

@@ -36,7 +36,8 @@ function host(rate: number, processorOptions?: unknown) {
       Constructor = type;
     },
   });
-  runInContext(source, context, { filename: "public/vagal-worklet.js" });
+  // An absolute filename lets coverage attribute the executed source to the public file.
+  runInContext(source, context, { filename: resolve(process.cwd(), "public/vagal-worklet.js") });
   const instance = new Constructor!(processorOptions === undefined ? undefined : { processorOptions });
   return {
     registration,
