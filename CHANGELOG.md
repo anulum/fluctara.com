@@ -15,6 +15,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- `pnpm test:tonal-clock` measured the tonal and noise worklets without a floor, so it passed at any coverage. It
+  now fails below 99 % of lines, 84 % of branches or 100 % of functions; CI run 44680060993 measured 224 of 225
+  lines, 73 of 86 branches and 13 of 13 functions. Node's test runner reads these thresholds as whole percentages
+  (it accepts 84.88 % against 84.9), so the floors are the measured totals rounded down to a whole percent. The
+  uncovered branches are defaults for options no caller sends.
 - The Studio export browser runtime no longer keeps its own copies of the backend's checks. It asks the backend's
   real-browser harness (`tests/e2e/serve_audio_runtime.py probe`) for the native-stream and host-tool preflight,
   with the audiovisual tools it enables, and for the scratch storage the production durability rule accepts; the

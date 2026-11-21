@@ -65,7 +65,7 @@
     "test:cov:studio-project-library": "vitest run --config vitest.studio-project-library.config.ts --coverage",
     "test:cov:studio-timeline": "vitest run --config vitest.studio-timeline.config.ts --coverage",
     "test:e2e:studio-timeline-real": "playwright test --config playwright.studio-timeline-real.config.ts",
-    "test:tonal-clock": "node --test --experimental-test-coverage --test-coverage-include=public/tonal-worklet.js --test-coverage-include=public/noise-worklet.js tests/tonal-clock.node-test.mjs tests/studio-export-worklet-clock.node-test.mjs tests/studio-export-benchmark.node-test.mjs",
+    "test:tonal-clock": "node --test --experimental-test-coverage --test-coverage-lines=99 --test-coverage-branches=84 --test-coverage-functions=100 --test-coverage-include=public/tonal-worklet.js --test-coverage-include=public/noise-worklet.js tests/tonal-clock.node-test.mjs tests/studio-export-worklet-clock.node-test.mjs tests/studio-export-benchmark.node-test.mjs",
     "test:closedloop-worklet": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=public/closedloop-worklet.js tests/closedloop-worklet.node-test.mjs",
     "bench:closedloop-worklet": "node benchmarks/closedloop-worklet.mjs",
     "test:cov:studio-exports": "vitest run --config vitest.studio-exports.config.ts --coverage",
