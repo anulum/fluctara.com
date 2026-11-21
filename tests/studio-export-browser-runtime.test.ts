@@ -10,152 +10,93 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { TestProject } from "vitest/node";
 import setupStudioExportBrowser, {
-  durableDeviceIds,
-  linuxDevId,
+  type BackendProbeResult,
   preflightStudioExportBackend,
+  probeBackend,
   runDefaultBackendProbe,
   selectDurableScratchParent,
 } from "./studio-export-browser-runtime";
 
-function makedev(major: number, minor: number): bigint {
-  const maj = BigInt(major);
-  const min = BigInt(minor);
-  const b8 = BigInt(8);
-  const b12 = BigInt(12);
-  const b32 = BigInt(32);
-  const majorLowMask = BigInt(0xfff);
-  const majorHighMask = BigInt(0xfffff000);
-  const minorLowMask = BigInt(0xff);
-  const minorHighMask = BigInt(0xffffff00);
-  return (
-    ((maj & majorLowMask) << b8) |
-    (min & minorLowMask) |
-    ((maj & majorHighMask) << b32) |
-    ((min & minorHighMask) << b12)
-  );
+interface ProbeCall {
+  pythonBin: string;
+  args: readonly string[];
+  env: NodeJS.ProcessEnv;
 }
 
-const FIXTURE_MOUNTINFO = [
-  "28 1 8:5 / / rw,relatime shared:1 - ext4 /dev/sda5 rw",
-  "29 28 0:42 / /tmp rw,nosuid,nodev shared:2 - tmpfs tmpfs rw",
-  "30 28 8:17 / /media/anulum/GOTM rw,relatime shared:3 - ext4 /dev/sdb1 rw",
-  "31 28 259:2 / /mnt/data rw,relatime shared:4 - xfs /dev/nvme0n1p2 rw",
-  "32 28 7:0 / /tmp/loop-work rw,nosuid,nodev - ext4 /dev/loop0 rw",
-  "",
-].join("\n");
+/** A probe runner that records each call and answers with `result`. */
+function recordingRunner(result: BackendProbeResult) {
+  const calls: ProbeCall[] = [];
+  const run = (pythonBin: string, args: readonly string[], env: NodeJS.ProcessEnv) => {
+    calls.push({ pythonBin, args, env });
+    return result;
+  };
+  return { calls, run };
+}
 
-describe("Studio export local runtime mount selection and preflight", () => {
-  it("encodes Linux major:minor device IDs including extended device numbers and major >= 4096", () => {
-    expect(linuxDevId(Number(makedev(8, 5)))).toBe("8:5");
-    expect(linuxDevId(Number(makedev(8, 17)))).toBe("8:17");
-    expect(linuxDevId(makedev(259, 512))).toBe("259:512");
-    // Kernel encoding for major = 4096 (0x1000), minor = 257 (0x101):
-    // ((0x1000 & 0xfffff000) << 32) | ((0x101 & 0xffffff00) << 12) | (0x101 & 0xff) = 0x100000100001.
-    expect(makedev(4096, 257)).toBe(BigInt("0x100000100001"));
-    expect(linuxDevId(BigInt("0x100000100001"))).toBe("4096:257");
-    expect(linuxDevId(makedev(65535, 1048575))).toBe("65535:1048575");
+const HARNESS = "/repo/FLUCTARA/tests/e2e/serve_audio_runtime.py";
+
+describe("Studio export local runtime asks the backend harness for its checks", () => {
+  it("runs the backend preflight with the backend venv and the audiovisual tools required", () => {
+    const passing = recordingRunner({ status: 0, stdout: "", stderr: "" });
+    expect(() => preflightStudioExportBackend("/repo/FLUCTARA", passing.run)).not.toThrow();
+    expect(passing.calls).toHaveLength(1);
+    expect(passing.calls[0].pythonBin).toBe("/repo/FLUCTARA/.venv/bin/python");
+    expect(passing.calls[0].args).toEqual([HARNESS, "probe", "--preflight"]);
+    expect(passing.calls[0].env.FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED).toBe("true");
+    expect(passing.calls[0].env.PATH).toBe(process.env.PATH);
   });
 
-  it("extracts persistent filesystem device IDs and bounds mountinfo size", () => {
-    expect([...durableDeviceIds(FIXTURE_MOUNTINFO)].sort()).toEqual(["259:2", "7:0", "8:17", "8:5"]);
-    expect(() => durableDeviceIds("x".repeat(262_145))).toThrow("verification bound");
-  });
-
-  it("skips root and tmpfs candidates and selects a separate ext4 fallback", () => {
-    const devices = new Map<string, bigint>([
-      ["/", makedev(8, 5)],
-      ["/tmp", makedev(8, 5)],
-      ["/volatile", makedev(0, 42)],
-      ["/media/anulum/GOTM", makedev(8, 17)],
-    ]);
-    const chosen = selectDurableScratchParent(
-      [
-        "relative/output",
-        "/symlink-leaf",
-        "/tmp",
-        "/volatile/sub",
-        "/media/anulum/GOTM/fluctara-app/output/playwright",
-      ],
-      {
-        mountinfo: FIXTURE_MOUNTINFO,
-        stat: path => ({ dev: devices.get(path) ?? makedev(8, 5) }),
-        lstat: path => ({ isSymbolicLink: () => path === "/symlink-leaf" }),
-        exists: path => devices.has(path) || path === "/symlink-leaf",
-      },
-    );
-    expect(chosen).toBe("/media/anulum/GOTM/fluctara-app/output/playwright");
-  });
-
-  it("keeps TMPDIR when it already points to a non-root persistent loop mount", () => {
-    const devices = new Map<string, bigint>([
-      ["/", makedev(8, 5)],
-      ["/tmp/loop-work", makedev(7, 0)],
-      ["/mnt/data", makedev(259, 2)],
-    ]);
-    const chosen = selectDurableScratchParent(
-      ["/tmp/loop-work/work", "/mnt/data/output/playwright"],
-      {
-        mountinfo: FIXTURE_MOUNTINFO,
-        stat: path => ({ dev: devices.get(path) ?? makedev(8, 5) }),
-        lstat: () => ({ isSymbolicLink: () => false }),
-        exists: path => devices.has(path),
-      },
-    );
-    expect(chosen).toBe("/tmp/loop-work/work");
-  });
-
-  it("throws a clear setup error when every candidate sits on root or tmpfs", () => {
-    const devices = new Map<string, bigint>([
-      ["/", makedev(8, 5)],
-      ["/tmp", makedev(0, 42)],
-    ]);
+  it("reports the backend's refusal, a spawn failure or a bare exit status", () => {
+    const refusal =
+      "fluctara_engine lacks Studio export streams; rebuild with: maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml\n";
     expect(() =>
-      selectDurableScratchParent(["/nonexistent/child", "/tmp"], {
-        mountinfo: FIXTURE_MOUNTINFO,
-        stat: path => ({ dev: devices.get(path) ?? makedev(8, 5) }),
-        lstat: () => ({ isSymbolicLink: () => false }),
-        exists: path => path === "/tmp",
-      }),
-    ).toThrow(
-      "FLUCTARA_STUDIO_QUALIFICATION_DIR, TMPDIR, or output/playwright on a persistent non-root filesystem",
-    );
-  });
-
-  it("preflights backend Studio export streams and host tools without building", () => {
+      preflightStudioExportBackend("/repo/FLUCTARA", recordingRunner({ status: 1, stdout: "", stderr: refusal }).run),
+    ).toThrow("maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml");
     expect(() =>
-      preflightStudioExportBackend("/repo/FLUCTARA", () => ({ status: 0, stderr: "" })),
-    ).not.toThrow();
-
-    expect(() =>
-      preflightStudioExportBackend("/repo/FLUCTARA", () => ({
-        status: 1,
-        stderr:
-          "fluctara_engine lacks Studio export streams; rebuild with: maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml\n",
-      })),
-    ).toThrow(
-      "maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml",
-    );
-
-    expect(() =>
-      preflightStudioExportBackend("/repo/FLUCTARA", () => ({
-        status: null,
-        stderr: "",
-        errorMessage: "spawn ENOENT",
-      })),
+      preflightStudioExportBackend(
+        "/repo/FLUCTARA",
+        recordingRunner({ status: null, stdout: "", stderr: "", errorMessage: "spawn ENOENT" }).run,
+      ),
     ).toThrow("spawn ENOENT");
-
     expect(() =>
-      preflightStudioExportBackend("/repo/FLUCTARA", () => ({
-        status: 2,
-        stderr: "",
-      })),
-    ).toThrow("status 2");
+      preflightStudioExportBackend("/repo/FLUCTARA", recordingRunner({ status: 2, stdout: "", stderr: "" }).run),
+    ).toThrow("Backend probe exited with status 2.");
+  });
 
-    const okProbe = runDefaultBackendProbe(process.execPath, ["-e", "process.exit(0)"]);
-    expect(okProbe.status).toBe(0);
-    const missingProbe = runDefaultBackendProbe("/nonexistent-python-binary-for-probe", ["-V"]);
-    expect(missingProbe.errorMessage).toBeDefined();
+  it("selects the candidate the backend's durability rule accepts", () => {
+    const candidates = ["/qualification", "/tmp", "/repo/app/output/playwright"];
+    const accepting = recordingRunner({ status: 0, stdout: "/repo/app/output/playwright\n", stderr: "" });
+    expect(selectDurableScratchParent("/repo/FLUCTARA", candidates, accepting.run)).toBe("/repo/app/output/playwright");
+    expect(accepting.calls[0].args).toEqual([HARNESS, "probe", "--durable-scratch", ...candidates]);
+    expect(accepting.calls[0].env).toBe(process.env);
+
+    const refusal =
+      "Studio export tests need one of these on a persistent non-root filesystem (ext2/3/4, xfs, btrfs, f2fs, zfs): /qualification, /tmp.";
+    expect(() =>
+      selectDurableScratchParent(
+        "/repo/FLUCTARA",
+        ["/qualification", "/tmp"],
+        recordingRunner({ status: 1, stdout: "", stderr: refusal }).run,
+      ),
+    ).toThrow("persistent non-root filesystem");
+    expect(() =>
+      selectDurableScratchParent(
+        "/repo/FLUCTARA",
+        ["/tmp"],
+        recordingRunner({ status: 0, stdout: "/elsewhere\n", stderr: "" }).run,
+      ),
+    ).toThrow("not a candidate: /elsewhere");
+  });
+
+  it("runs real probes: a passing process, a missing interpreter and a missing backend", () => {
+    const ok = runDefaultBackendProbe(process.execPath, ["-e", "process.stdout.write('answer')"]);
+    expect(ok).toMatchObject({ status: 0, stdout: "answer", stderr: "" });
+    const missing = runDefaultBackendProbe("/nonexistent-python-binary-for-probe", ["-V"], process.env);
+    expect(missing.status).toBeNull();
+    expect(missing.errorMessage).toBeDefined();
+    expect(() => probeBackend("/nonexistent-backend-root-for-probe", ["--preflight"])).toThrow();
     expect(() => preflightStudioExportBackend("/nonexistent-backend-root-for-probe")).toThrow();
+    expect(() => selectDurableScratchParent("/nonexistent-backend-root-for-probe", ["/tmp"])).toThrow();
   });
 
   it("creates 0700 scratch directories and removes them in finally on both failed setup and teardown", async () => {
@@ -170,13 +111,10 @@ describe("Studio export local runtime mount selection and preflight", () => {
         },
       } as unknown as TestProject;
 
-      const mountProbe = {
-        mountinfo: FIXTURE_MOUNTINFO,
-        stat: (path: string) => ({
-          dev: path === "/" ? makedev(8, 5) : path === "/tmp" ? makedev(0, 42) : makedev(8, 17),
-        }),
-        lstat: () => ({ isSymbolicLink: () => false }),
-        exists: (path: string) => path === "/" || path === "/tmp" || existsSync(path),
+      const offered: (readonly string[])[] = [];
+      const selectScratch = (_backendRoot: string, candidates: readonly string[]) => {
+        offered.push(candidates);
+        return process.env.FLUCTARA_STUDIO_QUALIFICATION_DIR ? candidates[0] : candidates[candidates.length - 1];
       };
 
       const prevBackendRoot = process.env.FLUCTARA_E2E_BACKEND_ROOT;
@@ -188,11 +126,14 @@ describe("Studio export local runtime mount selection and preflight", () => {
       try {
         process.env.FLUCTARA_E2E_BACKEND_ROOT = "/nonexistent-backend-root-for-probe";
         await expect(setupStudioExportBrowser(fakeProject)).rejects.toThrow();
+        // Past the preflight, the default scratch choice is the backend's own probe.
+        await expect(setupStudioExportBrowser(fakeProject, 8817, { preflight: () => {} })).rejects.toThrow();
+        expect(provided.has("studioExportRuntimeRoot")).toBe(false);
 
         await expect(
           setupStudioExportBrowser(fakeProject, 8817, {
             preflight: () => {},
-            mountProbe,
+            selectScratch,
           }),
         ).rejects.toThrow("did not become ready");
         const cymaticsState = provided.get("cymaticsBrowserState");
@@ -204,7 +145,7 @@ describe("Studio export local runtime mount selection and preflight", () => {
         await expect(
           setupStudioExportBrowser(fakeProject, 8817, {
             preflight: () => {},
-            mountProbe,
+            selectScratch,
             startBackend: async () => {
               const failedRoot = String(provided.get("studioExportRuntimeRoot"));
               expect(statSync(failedRoot).mode & 0o777).toBe(0o700);
@@ -222,7 +163,7 @@ describe("Studio export local runtime mount selection and preflight", () => {
         process.env.FLUCTARA_STUDIO_QUALIFICATION_DIR = explicitDir;
         const teardown = await setupStudioExportBrowser(fakeProject, 8817, {
           preflight: () => {},
-          mountProbe,
+          selectScratch,
           startBackend: async () => {
             const activeRoot = String(provided.get("studioExportRuntimeRoot"));
             expect(activeRoot.startsWith(explicitDir)).toBe(true);
@@ -238,6 +179,8 @@ describe("Studio export local runtime mount selection and preflight", () => {
 
         const activeRoot = String(provided.get("studioExportRuntimeRoot"));
         expect(existsSync(activeRoot)).toBe(true);
+        expect(offered.at(-1)?.[0]).toBe(explicitDir);
+        expect(offered[0]).toEqual([expect.stringMatching(/^\//), join(workspaceRoot, "output/playwright")]);
         await expect(teardown()).rejects.toThrow("simulated teardown error");
         expect(existsSync(activeRoot)).toBe(false);
       } finally {

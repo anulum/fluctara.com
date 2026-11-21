@@ -6,126 +6,101 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Actual export source-coverage runtime
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { TestProject } from "vitest/node";
 import setup from "./cymatics-browser-runtime";
 
-const DURABLE_FILESYSTEMS = new Set(["ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs"]);
-const MOUNTINFO_LIMIT = 262_144;
+// The backend's real-browser harness owns the Studio export checks: its preflight and
+// the production storage durability rule. This runtime asks it instead of keeping copies.
 
-/** Filesystem callbacks injected into mount selection for deterministic unit testing. */
-export interface MountProbeOptions {
-  mountinfo: string;
-  stat: (path: string) => { dev: number | bigint };
-  lstat: (path: string) => { isSymbolicLink: () => boolean };
-  exists: (path: string) => boolean;
-}
-
-/** Convert a Linux kernel st_dev integer into its mountinfo major:minor string. */
-export function linuxDevId(dev: number | bigint): string {
-  const value = BigInt(dev);
-  const b8 = BigInt(8);
-  const b12 = BigInt(12);
-  const b32 = BigInt(32);
-  const majorLowMask = BigInt(0xfff);
-  const majorHighMask = BigInt(0xfffff000);
-  const minorLowMask = BigInt(0xff);
-  const minorHighMask = BigInt(0xffffff00);
-  const major = ((value >> b8) & majorLowMask) | ((value >> b32) & majorHighMask);
-  const minor = (value & minorLowMask) | ((value >> b12) & minorHighMask);
-  return `${major}:${minor}`;
-}
-
-/** Extract persistent block/journaled major:minor device IDs from /proc/self/mountinfo. */
-export function durableDeviceIds(mountinfo: string): Set<string> {
-  if (mountinfo.length > MOUNTINFO_LIMIT) {
-    throw new Error("Studio export mountinfo exceeds its verification bound.");
-  }
-  const devices = new Set<string>();
-  for (const line of mountinfo.split(/\r?\n/)) {
-    const fields = line.trim().split(/\s+/);
-    const fsType = fields.at(-3);
-    if (fields.length >= 4 && fsType !== undefined && DURABLE_FILESYSTEMS.has(fsType)) {
-      devices.add(fields[2]);
-    }
-  }
-  return devices;
-}
-
-/** Select the first candidate path backed by a persistent non-root filesystem. */
-export function selectDurableScratchParent(
-  candidates: readonly string[],
-  options: MountProbeOptions,
-): string {
-  const durableDevices = durableDeviceIds(options.mountinfo);
-  const rootDevId = linuxDevId(options.stat("/").dev);
-  for (const candidate of candidates) {
-    if (!isAbsolute(candidate)) continue;
-    if (options.exists(candidate) && options.lstat(candidate).isSymbolicLink()) continue;
-    let existing = candidate;
-    while (!options.exists(existing)) {
-      const parent = dirname(existing);
-      if (parent === existing) break;
-      existing = parent;
-    }
-    const devId = linuxDevId(options.stat(existing).dev);
-    if (devId !== rootDevId && durableDevices.has(devId)) {
-      return candidate;
-    }
-  }
-  throw new Error(
-    "Studio export tests require FLUCTARA_STUDIO_QUALIFICATION_DIR, TMPDIR, or output/playwright on a persistent non-root filesystem (ext2/3/4, xfs, btrfs, f2fs, zfs).",
-  );
-}
-
-/** Probe results returned by the non-building Python runtime check. */
+/** Result of one backend harness probe. */
 export interface BackendProbeResult {
+  /** Exit status, or null when the process could not run or was killed. */
   status: number | null;
+  /** The probe's answer on success. */
+  stdout: string;
+  /** The probe's refusal on failure. */
   stderr: string;
+  /** Spawn error, when the interpreter could not be started at all. */
   errorMessage?: string;
 }
 
-const PREFLIGHT_SNIPPET = [
-  "import importlib, importlib.util, os, shutil, sys",
-  "if importlib.util.find_spec('fluctara_engine') is None:",
-  "    sys.exit('fluctara_engine is not installed; build with: maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml')",
-  "eng = importlib.import_module('fluctara_engine')",
-  "if not (callable(getattr(eng, 'RustStudioTonalStream', None)) and callable(getattr(eng, 'RustStudioNoiseStream', None))):",
-  "    sys.exit('fluctara_engine lacks Studio export streams; rebuild with: maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml')",
-  "tools = (os.environ.get('FLUCTARA_STUDIO_EXPORT_FFMPEG', 'ffmpeg'), os.environ.get('FLUCTARA_STUDIO_EXPORT_FFPROBE', 'ffprobe'), os.environ.get('FLUCTARA_STUDIO_EXPORT_TIMEOUT', 'timeout'), 'prlimit')",
-  "missing = [t for t in tools if shutil.which(t) is None]",
-  "if missing:",
-  "    sys.exit('Studio export tests require host tools on PATH (missing: ' + ', '.join(missing) + ').')",
-].join("\n");
+/** Runs one backend harness probe; replaceable for deterministic tests. */
+export type BackendProbeRunner = (
+  pythonBin: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+) => BackendProbeResult;
 
-/** Execute the default synchronous backend preflight probe without building anything. */
-export function runDefaultBackendProbe(pythonBin: string, args: readonly string[]): BackendProbeResult {
-  const result = spawnSync(pythonBin, args, { encoding: "utf8", timeout: 10_000 });
+/** Run one probe synchronously; it builds nothing and is bounded to 30 s. */
+export function runDefaultBackendProbe(
+  pythonBin: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): BackendProbeResult {
+  const result = spawnSync(pythonBin, args, { encoding: "utf8", timeout: 30_000, env });
   return {
     status: result.status,
+    stdout: result.stdout ?? "",
     stderr: result.stderr ?? "",
     errorMessage: result.error?.message,
   };
 }
 
-/** Verify the backend venv has Studio export streams and host codec tools installed. */
+/**
+ * Ask the backend harness one setup question (`tests/e2e/serve_audio_runtime.py probe ...`)
+ * with the backend's own virtual environment, and return its answer.
+ */
+export function probeBackend(
+  backendRoot: string,
+  question: readonly string[],
+  runProbe: BackendProbeRunner = runDefaultBackendProbe,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const pythonBin = resolve(backendRoot, ".venv/bin/python");
+  const harness = resolve(backendRoot, "tests/e2e/serve_audio_runtime.py");
+  const result = runProbe(pythonBin, [harness, "probe", ...question], env);
+  if (result.status === 0) return result.stdout;
+  const detail = result.stderr.trim() || result.errorMessage || `Backend probe exited with status ${String(result.status)}.`;
+  throw new Error(detail);
+}
+
+/**
+ * Verify the backend has the native Studio export streams and the host tools, including
+ * the audiovisual ones this runtime enables, by the backend harness's own preflight.
+ */
 export function preflightStudioExportBackend(
   backendRoot: string,
-  runProbe: (pythonBin: string, args: readonly string[]) => BackendProbeResult = runDefaultBackendProbe,
+  runProbe: BackendProbeRunner = runDefaultBackendProbe,
 ): void {
-  const pythonBin = resolve(backendRoot, ".venv/bin/python");
-  const result = runProbe(pythonBin, ["-c", PREFLIGHT_SNIPPET]);
-  if (result.status === 0) return;
-  const detail = result.stderr.trim() || result.errorMessage || `Backend preflight exited with status ${String(result.status)}.`;
-  throw new Error(detail);
+  probeBackend(backendRoot, ["--preflight"], runProbe, {
+    ...process.env,
+    FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED: "true",
+  });
+}
+
+/** Return the first candidate the backend's production storage durability rule accepts. */
+export function selectDurableScratchParent(
+  backendRoot: string,
+  candidates: readonly string[],
+  runProbe: BackendProbeRunner = runDefaultBackendProbe,
+): string {
+  const chosen = probeBackend(backendRoot, ["--durable-scratch", ...candidates], runProbe).trim();
+  if (!candidates.includes(chosen)) {
+    throw new Error(`The backend durability probe answered a path that is not a candidate: ${chosen}`);
+  }
+  return chosen;
 }
 
 /** Dependencies injectable into setupStudioExportBrowser for deterministic lifecycle testing. */
 export interface StudioExportHarnessDeps {
-  mountProbe?: MountProbeOptions;
+  /** Scratch selection; the backend's durability probe by default. */
+  selectScratch?: (backendRoot: string, candidates: readonly string[]) => string;
+  /** Backend readiness check; the backend harness preflight by default. */
   preflight?: (backendRoot: string) => void;
+  /** Backend start; the shared real-browser runtime by default. */
   startBackend?: (project: TestProject, port: number) => Promise<() => Promise<void>>;
 }
 
@@ -138,12 +113,6 @@ export default async function setupStudioExportBrowser(
   const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
   (deps.preflight ?? preflightStudioExportBackend)(backendRoot);
 
-  const probe: MountProbeOptions = deps.mountProbe ?? {
-    mountinfo: readFileSync("/proc/self/mountinfo", "utf8"),
-    stat: statSync,
-    lstat: lstatSync,
-    exists: existsSync,
-  };
   const candidates = [
     ...(process.env.FLUCTARA_STUDIO_QUALIFICATION_DIR
       ? [resolve(process.env.FLUCTARA_STUDIO_QUALIFICATION_DIR)]
@@ -151,7 +120,7 @@ export default async function setupStudioExportBrowser(
     resolve(tmpdir()),
     resolve(project.config.root, "output/playwright"),
   ];
-  const scratchParent = selectDurableScratchParent(candidates, probe);
+  const scratchParent = (deps.selectScratch ?? selectDurableScratchParent)(backendRoot, candidates);
   if (!existsSync(scratchParent)) {
     mkdirSync(scratchParent, { recursive: true, mode: 0o700 });
     chmodSync(scratchParent, 0o700);

@@ -15,6 +15,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The Studio export browser runtime no longer keeps its own copies of the backend's checks. It asks the backend's
+  real-browser harness (`tests/e2e/serve_audio_runtime.py probe`) for the native-stream and host-tool preflight,
+  with the audiovisual tools it enables, and for the scratch storage the production durability rule accepts; the
+  copied mount-table parser, device-number decoding and preflight snippet are gone (the snippet had already drifted:
+  it always required `ffprobe`). CI checks out backend `274a0052`, the first commit with that probe.
 - `pnpm preflight` now runs every CI gate a checkout can run. It lacked the suite runner and robots policy
   calibrations and the REUSE and Python dependency audits that CI ran, and the live header verifier's calibration
   (`pnpm web:headers:test`) ran nowhere; it now runs in the static analysis CI job and in preflight. The two Python
