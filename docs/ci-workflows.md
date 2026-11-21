@@ -18,7 +18,7 @@ and succeeds only when all five categories report success.
 | Category | Workflow | Job | Runs |
 |---|---|---|---|
 | Security | `ci-security.yml` | `dependency-audit` | `pnpm audit` over every locked dependency, `pnpm audit:python` over the Python tool lock |
-| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
+| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | ambient fixture drift check, every coverage suite with its thresholds (`pnpm test:cov`) |
 | Product validation | `ci-product-validation.yml` | `build-and-browser` | build configuration proof, static build, web baseline gate and its self-test, Playwright suite; on push also the real-backend suites and cost benchmarks |

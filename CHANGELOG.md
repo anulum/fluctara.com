@@ -22,6 +22,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- Nothing showed that the lint and type-check gates refuse anything: a configuration that silently disabled a rule
+  or the strict compiler would still pass. `pnpm tools:calibration:test` (static analysis job and preflight) lints
+  an explicit `any` with the repository's ESLint configuration and requires `@typescript-eslint/no-explicit-any`,
+  and type-checks a wrong-type assignment with `tsconfig.json`'s options and requires `strict` and error TS2322;
+  the same code written correctly must pass both.
 - `pnpm docs:check`, the changed-signature documentation gate, read `src/` only, so a changed exported function in
   `scripts/` (the build, CI and release tooling) needed no JSDoc. It now reads `src/` and `scripts/` in TypeScript
   and JavaScript modules, and an undocumented export added to `scripts/` fails it. The 11 exported script functions

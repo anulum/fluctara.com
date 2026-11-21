@@ -22,7 +22,8 @@ Fluctara — Contributing to the frontend
 ## Before you open a pull request
 
 `pnpm preflight` runs every CI gate a checkout can run: the dependency audits (pnpm and the Python tool lock),
-ESLint, the licence-delivery guard, REUSE compliance, the workflow modularity, command parity and API consumption
+ESLint and the calibration that proves ESLint and the type check refuse a known violation,
+the licence-delivery guard, REUSE compliance, the workflow modularity, command parity and API consumption
 checks, the runtime SBOM, the script calibrations, native documentation checks, every coverage suite with its floor,
 the production build (which type-checks), the web baseline gate and the end-to-end suite. `pnpm ci:commands` proves
 the list against the workflows; the browser suites that need the backend commit CI pins are recorded in

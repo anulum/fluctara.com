@@ -37,6 +37,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Calibrate the lint and type-check gates
+        run: pnpm tools:calibration:test
+
       - name: Verify licence delivery
         # The root LICENSE must open with the verbatim licence document and carry
         # no retired public claim. Proven to fail on the previous stub.

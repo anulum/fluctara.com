@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Negative controls for the lint and type-check gates
+import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { ESLint } from "eslint";
+import ts from "typescript";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// A path inside src/ that no file occupies, so the repository's own rules and ignores apply.
+const probePath = join(projectRoot, "src/lib/tool-calibration-probe.ts");
+
+/** Lint one source text as if it were the probe file, with the repository's ESLint configuration. */
+async function lint(source) {
+  const [result] = await new ESLint({ cwd: projectRoot }).lintText(source, { filePath: probePath });
+  return result.messages.filter((message) => message.severity === 2).map((message) => message.ruleId);
+}
+
+/** Type-check one source text as the probe file with the compiler options of tsconfig.json. */
+function typeCheck(source) {
+  const configPath = join(projectRoot, "tsconfig.json");
+  const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile);
+  assert.equal(error, undefined);
+  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, projectRoot, undefined, configPath);
+  const host = ts.createCompilerHost(options);
+  const readSource = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, languageVersion, ...rest) =>
+    resolve(fileName) === probePath
+      ? ts.createSourceFile(fileName, source, languageVersion, true)
+      : readSource(fileName, languageVersion, ...rest);
+  host.fileExists = ((exists) => (fileName) => resolve(fileName) === probePath || exists(fileName))(host.fileExists);
+  const program = ts.createProgram({ rootNames: [probePath], options: { ...options, incremental: false }, host });
+  return { strict: options.strict, codes: ts.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.code) };
+}
+
+test("the lint gate refuses an explicit any and accepts the same code typed", { timeout: 60_000 }, async () => {
+  assert.deepEqual(await lint("export function echo(value: any): any {\n  return value;\n}\n"), [
+    "@typescript-eslint/no-explicit-any",
+    "@typescript-eslint/no-explicit-any",
+  ]);
+  assert.deepEqual(await lint("export function echo(value: string): string {\n  return value;\n}\n"), []);
+});
+
+test("the type check is strict and refuses an assignment of the wrong type", { timeout: 60_000 }, () => {
+  const refused = typeCheck('export const count: number = "seven";\n');
+  assert.equal(refused.strict, true);
+  assert.deepEqual(refused.codes, [2322]);
+  assert.deepEqual(typeCheck("export const count: number = 7;\n").codes, []);
+});
