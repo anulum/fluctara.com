@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
+import { TactileStemPanel } from "@/components/TactileStemPanel";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
 import { CalibrationStatus } from "@/components/calibration/CalibrationStatus";
 import { alphaSceneCount, iafAnchor, withIafAlpha } from "@/lib/calibration-iaf";
@@ -35,6 +36,7 @@ import {
   usePlanSession,
 } from "@/lib/plan-session";
 import { nextScene, totalPlanDurationMs } from "@/lib/session-timeline";
+import { tactileRhythmFromScene } from "@/lib/tactile-stem";
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -107,12 +109,14 @@ export default function PlansPage() {
     );
   }
 
+  const effectivePlan = tuneToAnchor === null ? plan : withIafAlpha(plan, tuneToAnchor);
   const start = () => {
-    void startPlanSession(listening, tuneToAnchor === null ? plan : withIafAlpha(plan, tuneToAnchor));
+    void startPlanSession(listening, effectivePlan);
   };
-  const current = position ? plan.scenes[position.sceneIndex] : null;
-  const upcoming = position ? nextScene(plan, position) : null;
+  const current = position ? effectivePlan.scenes[position.sceneIndex] : null;
+  const upcoming = position ? nextScene(effectivePlan, position) : null;
   const progress = totalMs > 0 && position ? position.totalElapsedMs / totalMs : 0;
+  const tactileRhythm = tactileRhythmFromScene(current);
 
   return (
     <div className="flex-1">
@@ -322,6 +326,12 @@ export default function PlansPage() {
             })}
           </ul>
         </section>
+
+        <TactileStemPanel
+          key={`tactile:${user.id}`}
+          sessionPlaying={running && !paused}
+          rhythm={tactileRhythm}
+        />
 
         <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id} />
       </main>

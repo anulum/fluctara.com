@@ -399,4 +399,73 @@ describe("PlansPage", () => {
       Reflect.deleteProperty(navigator, "mediaSession");
     }
   });
+
+  it("offers the secondary-sink tactile stem during active plan playback on setSinkId-capable browsers", async () => {
+    const secondarySetSink = vi.fn().mockResolvedValue(undefined);
+    class SinkAudioContext {
+      state = "running";
+      currentTime = 0;
+      destination = { maxChannelCount: 2 };
+      setSinkId(id: string) {
+        return secondarySetSink(id);
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+      createOscillator() {
+        return {
+          type: "sine",
+          frequency: { value: 50, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+      }
+      createGain() {
+        return {
+          gain: { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() },
+          connect: vi.fn(),
+        };
+      }
+      createBiquadFilter() {
+        return {
+          type: "lowpass",
+          frequency: { value: 80 },
+          Q: { value: 0.707 },
+          connect: vi.fn(),
+        };
+      }
+    }
+    vi.stubGlobal("AudioContext", SinkAudioContext);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: async () => [
+          { kind: "audiooutput", deviceId: "shaker-plan", label: "Plan Tactile Transducer" },
+        ],
+      },
+    });
+    try {
+      const user = userEvent.setup();
+      render(<PlansPage />);
+      expect(
+        await screen.findByRole("option", { name: "Plan Tactile Transducer" }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Start session" }));
+      act(() => {
+        playerMock.deps?.onPosition?.(position(0, 1000));
+      });
+      const panel = screen.getByRole("region", { name: /Body-worn tactile stem/ });
+      for (const box of panel.querySelectorAll('input[type="checkbox"]')) {
+        fireEvent.click(box);
+      }
+      await user.click(screen.getByRole("button", { name: "Start tactile stem" }));
+      expect(secondarySetSink).toHaveBeenCalledWith("shaker-plan");
+    } finally {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    }
+  });
 });

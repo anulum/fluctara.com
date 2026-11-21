@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Component tests for the 25–80 Hz somatic tactile stem panel
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TactileStemPanel } from "./TactileStemPanel";
+import type { SinkCapableAudioContext, TactileStemEnvironment } from "@/lib/tactile-stem";
+
+function makePanelEnv(options: {
+  devices?: { kind: string; deviceId: string; label: string }[];
+  enumerateError?: boolean;
+  selectResult?: { deviceId: string; label: string } | Error;
+  setSinkError?: unknown;
+} = {}): {
+  env: TactileStemEnvironment;
+  setSinkCalls: string[];
+  closeCalls: number[];
+} {
+  const setSinkCalls: string[] = [];
+  const closeCalls: number[] = [];
+  const devices = options.devices ?? [
+    { kind: "audiooutput", deviceId: "default", label: "Headphones" },
+    { kind: "audiooutput", deviceId: "shaker-1", label: "SubPac S2" },
+    { kind: "audiooutput", deviceId: "shaker-2", label: "Dayton Puck" },
+  ];
+  const makeParam = (initial = 0) => ({
+    value: initial,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
+    cancelAndHoldAtTime: vi.fn(),
+  });
+  const env: TactileStemEnvironment = {
+    supportsSetSinkId: true,
+    mediaDevices: {
+      enumerateDevices: options.enumerateError
+        ? async () => {
+            throw new Error("enumerate denied");
+          }
+        : async () => devices,
+      ...(options.selectResult !== undefined
+        ? {
+            selectAudioOutput: async () => {
+              if (options.selectResult instanceof Error) throw options.selectResult;
+              return options.selectResult!;
+            },
+          }
+        : {}),
+    },
+    createContext: () =>
+      ({
+        state: "running",
+        currentTime: 0,
+        destination: { maxChannelCount: 2 },
+        setSinkId: async (id: string) => {
+          if (options.setSinkError !== undefined) throw options.setSinkError;
+          setSinkCalls.push(id);
+        },
+        resume: async () => {},
+        close: async () => {
+          closeCalls.push(1);
+        },
+        createOscillator: () => ({
+          type: "sine",
+          frequency: makeParam(50),
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        }),
+        createGain: () => ({
+          gain: makeParam(0),
+          connect: vi.fn(),
+        }),
+        createBiquadFilter: () => ({
+          type: "lowpass",
+          frequency: makeParam(80),
+          Q: makeParam(0.707),
+          connect: vi.fn(),
+        }),
+        createWaveShaper: () => ({
+          curve: null,
+          oversample: "none",
+          connect: vi.fn(),
+        }),
+      }) as unknown as SinkCapableAudioContext,
+  };
+  return { env, setSinkCalls, closeCalls };
+}
+
+function checkAllFourScreeningBoxes() {
+  for (const box of screen.getAllByRole("checkbox")) {
+    if (!(box as HTMLInputElement).checked) fireEvent.click(box);
+  }
+}
+
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset.reduceMotion;
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "visible",
+  });
+});
+
+describe("TactileStemPanel", () => {
+  it("renders nothing on SSR or browsers without AudioContext.setSinkId", () => {
+    const html = renderToString(
+      <TactileStemPanel sessionPlaying={true} rhythm={{ kind: "steady", rhythmHz: 40 }} />,
+    );
+    expect(html).toBe("");
+
+    const { container } = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={{ supportsSetSinkId: false, mediaDevices: { enumerateDevices: async () => [] } }}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("gates start on session playback, secondary sink and all four screening items, updates live, and resets on session end", async () => {
+    const { env, setSinkCalls, closeCalls } = makePanelEnv();
+    const view = render(
+      <TactileStemPanel
+        sessionPlaying={false}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={env}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "SubPac S2" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("option", { name: "Headphones" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Start the listening session first");
+    expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeDisabled();
+
+    // Session starts, still disabled until all 4 screening checkboxes are ticked.
+    view.rerender(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={env}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Ready (40 Hz direct tactile carrier)");
+    expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeDisabled();
+
+    checkAllFourScreeningBoxes();
+    const startBtn = screen.getByRole("button", { name: "Start tactile stem" });
+    expect(startBtn).toBeEnabled();
+
+    await act(async () => {
+      fireEvent.click(startBtn);
+    });
+    expect(setSinkCalls).toEqual(["shaker-1"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Active: 40 Hz direct tactile carrier");
+
+    // Level slider updates running stem; rhythm transitions to no-rhythm, hidden, and reduced-motion mutes.
+    fireEvent.change(screen.getByLabelText("Tactile level"), { target: { value: "50" } });
+    expect(screen.getByText(/Tactile level 50 %/)).toBeInTheDocument();
+
+    view.rerender(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: null }}
+        environment={env}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Muted while the current scene has no sub-80 Hz rhythm.",
+    );
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Muted while the page is hidden.");
+
+    await act(async () => {
+      document.documentElement.dataset.reduceMotion = "true";
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Muted because reduced-motion preference is active.",
+    );
+    await act(async () => {
+      delete document.documentElement.dataset.reduceMotion;
+    });
+
+    // Unchecking any screening item stops the running stem immediately while keeping remaining boxes.
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeDisabled();
+
+    // Restart, switch sink (stops active stem), restart, then stop manually.
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    });
+    fireEvent.change(screen.getByLabelText("Tactile output device"), {
+      target: { value: "shaker-2" },
+    });
+    expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeEnabled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    });
+    expect(setSinkCalls.at(-1)).toBe("shaker-2");
+    fireEvent.click(screen.getByRole("button", { name: "Stop tactile stem" }));
+    expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeEnabled();
+
+    // Ending the parent session clears per-session screening checkboxes and stops any running stem.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    });
+    view.rerender(
+      <TactileStemPanel
+        sessionPlaying={false}
+        rhythm={{ kind: "steady", rhythmHz: null }}
+        environment={env}
+      />,
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box).not.toBeChecked();
+    }
+    view.unmount();
+    await waitFor(() => expect(closeCalls.length).toBeGreaterThanOrEqual(3));
+  });
+
+  it("handles empty sinks, enumeration/selection/routing errors, choose-device prompt and unmount while running", async () => {
+    const errEnv = makePanelEnv({
+      enumerateError: true,
+      selectResult: new Error(""),
+    });
+    const errView = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: null }}
+        environment={errEnv.env}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Could not read secondary audio output devices.",
+      ),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Current scene has no sub-80 Hz rhythm.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh devices" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not read secondary audio output devices.",
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Audio output selection was cancelled.");
+    errView.unmount();
+
+    // Default alias chosen in selectAudioOutput is refused; concrete sink is added and selected.
+    let call = 0;
+    const promptEnv = makePanelEnv({
+      devices: [],
+      setSinkError: "hardware busy",
+    });
+    promptEnv.env.mediaDevices!.selectAudioOutput = async () => {
+      call += 1;
+      if (call === 1) return { deviceId: "default", label: "Headphones" };
+      if (call === 2) throw new Error("User dismissed picker");
+      return { deviceId: "shaker-usb", label: "USB Transducer" };
+    };
+    const promptView = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "vagal", mode: "low_frequency" }}
+        environment={promptEnv.env}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "No secondary audio output detected" })).toBeInTheDocument(),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("non-default transducer output");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("User dismissed picker");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
+    });
+    // Clicking again when already listed keeps the list deduplicated.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh devices" }));
+
+    checkAllFourScreeningBoxes();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not route tactile output to the selected device.",
+    );
+    promptView.unmount();
+
+    // Unmounting while actively running stops the controller cleanly.
+    const unmountEnv = makePanelEnv();
+    const activeView = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "vagal", mode: "ssp_inspired" }}
+        environment={unmountEnv.env}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "SubPac S2" })).toBeInTheDocument(),
+    );
+    checkAllFourScreeningBoxes();
+    // Unchecking and rechecking while stopped, changing sink while stopped, and refreshing while selected sink stays valid.
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.change(screen.getByLabelText("Tactile output device"), {
+      target: { value: "shaker-2" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh devices" }));
+    });
+    expect((screen.getByLabelText("Tactile output device") as HTMLSelectElement).value).toBe(
+      "shaker-2",
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    });
+    activeView.unmount();
+    await waitFor(() => expect(unmountEnv.closeCalls).toHaveLength(1));
+
+    // Unmounting before initial enumerateDevices settles ignores late resolve and late reject.
+    let resolveLate!: (items: { kind: string; deviceId: string; label: string }[]) => void;
+    let rejectLate!: (reason: unknown) => void;
+    const pendingResolveEnv = makePanelEnv();
+    pendingResolveEnv.env.mediaDevices!.enumerateDevices = () =>
+      new Promise((resolve) => {
+        resolveLate = resolve;
+      });
+    const pendingResolveView = render(
+      <TactileStemPanel
+        sessionPlaying={false}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={pendingResolveEnv.env}
+      />,
+    );
+    pendingResolveView.unmount();
+    await act(async () => {
+      resolveLate([{ kind: "audiooutput", deviceId: "late-1", label: "Late" }]);
+    });
+
+    const pendingRejectEnv = makePanelEnv();
+    pendingRejectEnv.env.mediaDevices!.enumerateDevices = () =>
+      new Promise((_, reject) => {
+        rejectLate = reject;
+      });
+    const pendingRejectView = render(
+      <TactileStemPanel
+        sessionPlaying={false}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={pendingRejectEnv.env}
+      />,
+    );
+    pendingRejectView.unmount();
+    await act(async () => {
+      rejectLate(new Error("late failure"));
+    });
+  });
+});

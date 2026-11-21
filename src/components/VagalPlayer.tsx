@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { TactileStemPanel } from "@/components/TactileStemPanel";
 import { AudioGeneration } from "@/lib/audio-generation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { downloadBlob } from "@/lib/mixer";
@@ -231,6 +232,10 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
   const info = VAGAL_MODE_INFO[voice.mode];
   const glide = voice.mode === "anti_stress" ? " ± 1.5" : "";
   const running = live === "starting" || live === "playing";
+  const tactileRhythm = useMemo(
+    () => ({ kind: "vagal" as const, mode: voice.mode }),
+    [voice.mode],
+  );
   const stopLive = () => void fadeOut(playbackRef, fadeSeconds, setLive);
 
   // A live voice has no pause or timeline: the lock screen's pause and stop both fade it out.
@@ -414,6 +419,8 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
           {progress}
         </p>
       )}
+
+      <TactileStemPanel sessionPlaying={live === "playing"} rhythm={tactileRhythm} />
 
       {rendered && (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4">

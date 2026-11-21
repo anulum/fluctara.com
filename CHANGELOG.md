@@ -22,6 +22,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- On `/plans`, the active and upcoming scene display now reads from the alpha-tuned plan when passport alpha tuning is
+  enabled, matching the frequencies being played.
 - `package.json` declared no Node.js version although CI runs Node 24; it now declares `engines.node`
   `>=24`.
 - `deploy.sh` wrote each release's `DEPLOYED_SHA` but its post-activation checks never read it back, so a
@@ -105,6 +107,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- Body-worn 25–80 Hz tactile transducer stem on `/vagus` and `/plans` (`src/lib/tactile-stem.ts`,
+  `src/components/TactileStemPanel.tsx`): opens an independent secondary `AudioContext` routed via `setSinkId` to a
+  listener-selected non-default audio output device so the primary headphone stream keeps exact PCM parity with server
+  Studio exports; derives the stem from the active session rhythm through a 25 Hz Butterworth high-pass and cascaded
+  4th-order Linkwitz-Riley 80 Hz low-pass with 12 ms `AudioParam` ramps and a `WaveShaperNode` hard ceiling at
+  `−12 dBFS`; gates each session on all four somatic contraindication checks (pacemaker/ICD, acute venous thrombosis,
+  pregnancy, contact-site skin conditions), mutes immediately on reduced motion or hidden pages, and stays absent where
+  `AudioContext.setSinkId` is unavailable.
 - `/session` protocol and compiled-route playback now survive route navigation together with their delivery evidence:
   module-level `session-delivery`, `session-catalogue` and `shared-audio-player` stores hold the compiled route,
   server receipt, `HTMLAudioElement`, Web Audio graph and prepared stream lease outside the page, report play, stop and
