@@ -22,6 +22,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The real-browser accessibility journeys (`tests/e2e/accessibility.spec.ts`) measured target size, accent contrast
+  and reflow but never showed that a measurement catches a violation. Each measurement is now one function used by
+  its check and by a negative control on the same page: a "Sign out" button shrunk to 20 px is reported as an
+  undersized target, accent text set to nearly its background's colour is reported in all four palettes, and a
+  1000 px element at 320 px width is reported as page overflow. All 18 journeys pass on desktop and mobile Chromium.
 - The ambient and vagal worklets (`public/ambient-worklet.js`, `public/vagal-worklet.js`) ran under unit tests, but
   no suite measured their coverage: the main suite measures `src` only, and the vagal tests ran the source under a
   relative file name that coverage cannot attribute. `pnpm test:cov:worklets`, part of `pnpm test:cov`, now holds

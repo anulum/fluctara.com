@@ -127,28 +127,9 @@ async function installApiContract(page: Page) {
   });
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await installApiContract(page);
-});
-
-test("skip navigation, landmarks, and controls remain keyboard accessible", async ({ page }) => {
-  await page.goto("/session");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Compiled session cockpit" }),
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "No-device mode" })).toBeVisible();
-  const main = page.getByRole("main");
-  await expect(main).toHaveAttribute("id", "main-content");
-
-  const skipLink = page.getByRole("link", { name: "Skip to main content" });
-  await skipLink.focus();
-  await page.keyboard.press("Enter");
-  await expect(main).toBeFocused();
-  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-
-  const undersized = await page.locator("a[href], button, select, input").evaluateAll((elements) =>
+/** Every visible interactive element smaller than the 44 px target in either direction. */
+async function undersizedTargets(page: Page) {
+  return page.locator("a[href], button, select, input").evaluateAll((elements) =>
     elements.flatMap((element) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
@@ -163,32 +144,11 @@ test("skip navigation, landmarks, and controls remain keyboard accessible", asyn
       ];
     }),
   );
-  expect(undersized).toEqual([]);
-});
+}
 
-test("saved accessibility preferences apply before route interaction", async ({ page }) => {
-  await page.goto("/language");
-  await expect(page.getByRole("heading", { level: 1, name: "Language & accessibility" })).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-reduce-motion", "true");
-  await expect(page.locator("html")).toHaveAttribute("data-high-contrast", "true");
-  expect(await page.locator("html").evaluate((root) => getComputedStyle(root).fontSize)).toBe("18px");
-  await expect(page.getByRole("checkbox", { name: "Reduce motion" })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "High contrast" })).toBeChecked();
-});
-
-test("corrupt accessibility storage does not block the persisted theme", async ({ page }) => {
-  await page.goto("/language");
-  await page.evaluate(() => {
-    window.localStorage.setItem("fluctara-theme", "light");
-    window.localStorage.setItem("fluctara_accessibility", "not-json");
-  });
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-});
-
-test("accent control text meets AA contrast in every supported palette", async ({ page }) => {
-  await page.goto("/session");
-  const ratios = await page.evaluate(() => {
+/** The contrast of accent-control text on each accent token in every supported palette. */
+async function accentContrasts(page: Page) {
+  return page.evaluate(() => {
     const luminance = (hex: string) => {
       const expanded =
         hex.length === 4
@@ -229,8 +189,106 @@ test("accent control text meets AA contrast in every supported palette", async (
       }));
     });
   });
-  for (const result of ratios) {
+}
+
+/** Page-level horizontal overflow at 200 % text, with every element that leaves the viewport. */
+async function horizontalOverflow(page: Page) {
+  return page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+    const viewportWidth = document.documentElement.clientWidth;
+    const offenders = Array.from(document.body.querySelectorAll("*")).flatMap((element) => {
+      const rect = element.getBoundingClientRect();
+      if (rect.right <= viewportWidth + 1 && rect.left >= -1) return [];
+      return [{
+        element: element.tagName,
+        name: element.getAttribute("aria-label") || element.textContent?.trim().slice(0, 80),
+        left: Math.round(rect.left),
+        right: Math.round(rect.right),
+      }];
+    });
+    return {
+      overflow: document.documentElement.scrollWidth - viewportWidth,
+      offenders,
+    };
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installApiContract(page);
+});
+
+test("skip navigation, landmarks, and controls remain keyboard accessible", async ({ page }) => {
+  await page.goto("/session");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Compiled session cockpit" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "No-device mode" })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main).toHaveAttribute("id", "main-content");
+
+  const skipLink = page.getByRole("link", { name: "Skip to main content" });
+  await skipLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(main).toBeFocused();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+  expect(await undersizedTargets(page)).toEqual([]);
+});
+
+test("the target-size check reports a control shrunk below 44 px", async ({ page }) => {
+  await page.goto("/session");
+  const signOut = page.getByRole("button", { name: "Sign out" });
+  await expect(signOut).toBeVisible();
+  await signOut.evaluate((button) =>
+    button.setAttribute(
+      "style",
+      "width:20px!important;min-width:0!important;height:20px!important;min-height:0!important;padding:0!important;overflow:hidden!important",
+    ),
+  );
+  const undersized = await undersizedTargets(page);
+  expect(undersized.map((target) => target.name)).toContain("Sign out");
+  expect(undersized.find((target) => target.name === "Sign out")?.width).toBeLessThan(44);
+});
+
+test("saved accessibility preferences apply before route interaction", async ({ page }) => {
+  await page.goto("/language");
+  await expect(page.getByRole("heading", { level: 1, name: "Language & accessibility" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-reduce-motion", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-high-contrast", "true");
+  expect(await page.locator("html").evaluate((root) => getComputedStyle(root).fontSize)).toBe("18px");
+  await expect(page.getByRole("checkbox", { name: "Reduce motion" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "High contrast" })).toBeChecked();
+});
+
+test("corrupt accessibility storage does not block the persisted theme", async ({ page }) => {
+  await page.goto("/language");
+  await page.evaluate(() => {
+    window.localStorage.setItem("fluctara-theme", "light");
+    window.localStorage.setItem("fluctara_accessibility", "not-json");
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("accent control text meets AA contrast in every supported palette", async ({ page }) => {
+  await page.goto("/session");
+  for (const result of await accentContrasts(page)) {
     expect(result.ratio, `${result.palette} contrast`).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("the contrast check reports accent text that matches its background", async ({ page }) => {
+  await page.goto("/session");
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--accent", "#777777");
+    document.documentElement.style.setProperty("--accent-foreground", "#787878");
+  });
+  const accent = (await accentContrasts(page)).filter((result) => result.palette.endsWith(" --accent"));
+  expect(accent).toHaveLength(4);
+  for (const result of accent) {
+    expect(result.ratio, `${result.palette} contrast`).toBeLessThan(4.5);
   }
 });
 
@@ -239,26 +297,25 @@ test("session and language routes reflow without page-level horizontal overflow"
   for (const path of ["/session", "/language"]) {
     await page.goto(path);
     await page.locator("main").waitFor();
-    const { overflow, offenders } = await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
-      const viewportWidth = document.documentElement.clientWidth;
-      const offenders = Array.from(document.body.querySelectorAll("*")).flatMap((element) => {
-        const rect = element.getBoundingClientRect();
-        if (rect.right <= viewportWidth + 1 && rect.left >= -1) return [];
-        return [{
-          element: element.tagName,
-          name: element.getAttribute("aria-label") || element.textContent?.trim().slice(0, 80),
-          left: Math.round(rect.left),
-          right: Math.round(rect.right),
-        }];
-      });
-      return {
-        overflow: document.documentElement.scrollWidth - viewportWidth,
-        offenders,
-      };
-    });
+    const { overflow, offenders } = await horizontalOverflow(page);
     expect(overflow, `${path} page overflow: ${JSON.stringify(offenders)}`).toBeLessThanOrEqual(1);
   }
+});
+
+test("the reflow check reports content wider than the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/session");
+  await page.locator("main").waitFor();
+  await page.evaluate(() => {
+    const wide = document.createElement("div");
+    wide.setAttribute("aria-label", "forced overflow");
+    wide.style.width = "1000px";
+    wide.style.height = "1px";
+    document.body.append(wide);
+  });
+  const { overflow, offenders } = await horizontalOverflow(page);
+  expect(overflow).toBeGreaterThan(1);
+  expect(offenders.map((offender) => offender.name)).toContain("forced overflow");
 });
 
 test("calibration onboarding remains optional, keyboard operable, and mobile-safe", async ({
