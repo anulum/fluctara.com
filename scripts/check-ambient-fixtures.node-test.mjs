@@ -13,17 +13,18 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { FIXTURES, GENERATOR, main, runPython } from "./check-ambient-fixtures.mjs";
 
 const PACKETS = "tests/ambient/native-packets.json";
 const STREAM = "tests/ambient/native-stream.bin";
+const VAGAL = "src/lib/fixtures/vagal-rhythm-golden.json";
 
-/** Create a repository root holding both committed fixtures. */
-function repository(committed = { [PACKETS]: "packets", [STREAM]: "stream" }) {
+/** Create a repository root holding every committed fixture. */
+function repository(committed = { [PACKETS]: "packets", [STREAM]: "stream", [VAGAL]: "vagal" }) {
   const root = mkdtempSync(join(tmpdir(), "ambient-check-"));
-  mkdirSync(join(root, "tests/ambient"), { recursive: true });
+  for (const path of [PACKETS, STREAM, VAGAL]) mkdirSync(dirname(join(root, path)), { recursive: true });
   for (const [path, text] of Object.entries(committed)) writeFileSync(join(root, path), text);
   return root;
 }
@@ -32,7 +33,7 @@ function repository(committed = { [PACKETS]: "packets", [STREAM]: "stream" }) {
 function generator(outputs, calls = []) {
   return (python, args, cwd) => {
     calls.push({ python, args, cwd });
-    const fixture = args.includes("--stream") ? STREAM : PACKETS;
+    const fixture = args.includes("--stream") ? STREAM : args.includes("--vagal-golden") ? VAGAL : PACKETS;
     writeFileSync(args[1], outputs[fixture]);
     return { status: 0, stderr: "", error: undefined };
   };
@@ -50,9 +51,9 @@ function leftovers() {
   return readdirSync(tmpdir()).filter((name) => name.startsWith("ambient-fixtures-"));
 }
 
-test("the fixture table names the generator's two outputs", () => {
+test("the fixture table names the generator's three outputs", () => {
   assert.equal(GENERATOR, "tests/ambient/build-fixtures.py");
-  assert.deepEqual(FIXTURES.map((fixture) => [fixture.path, fixture.args]), [[PACKETS, []], [STREAM, ["--stream"]]]);
+  assert.deepEqual(FIXTURES.map((fixture) => [fixture.path, fixture.args]), [[PACKETS, []], [STREAM, ["--stream"]], [VAGAL, ["--vagal-golden"]]]);
 });
 
 test("matching renderings pass and run the generator in the backend checkout", () => {
@@ -62,13 +63,14 @@ test("matching renderings pass and run the generator in the backend checkout", (
     const calls = [];
     const { status, lines } = check(root, {
       env: { FLUCTARA_E2E_BACKEND_ROOT: "/srv/backend" },
-      run: generator({ [PACKETS]: "packets", [STREAM]: "stream" }, calls),
+      run: generator({ [PACKETS]: "packets", [STREAM]: "stream", [VAGAL]: "vagal" }, calls),
     });
     assert.equal(status, 0);
-    assert.deepEqual(lines, ["Ambient fixtures match the backend rendering (2 files)"]);
+    assert.deepEqual(lines, ["Ambient fixtures match the backend rendering (3 files)"]);
     assert.deepEqual(calls.map((call) => [call.python, call.cwd, call.args[0], call.args.slice(2)]), [
       ["/srv/backend/.venv/bin/python", "/srv/backend", join(root, GENERATOR), []],
       ["/srv/backend/.venv/bin/python", "/srv/backend", join(root, GENERATOR), ["--stream"]],
+      ["/srv/backend/.venv/bin/python", "/srv/backend", join(root, GENERATOR), ["--vagal-golden"]],
     ]);
     assert.deepEqual(leftovers(), before);
   } finally {
@@ -80,7 +82,7 @@ test("without a configured backend the sibling ../FLUCTARA checkout is used", ()
   const root = repository();
   try {
     const calls = [];
-    check(root, { run: generator({ [PACKETS]: "packets", [STREAM]: "stream" }, calls) });
+    check(root, { run: generator({ [PACKETS]: "packets", [STREAM]: "stream", [VAGAL]: "vagal" }, calls) });
     assert.equal(calls[0].cwd, resolve(root, "../FLUCTARA"));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -90,11 +92,12 @@ test("without a configured backend the sibling ../FLUCTARA checkout is used", ()
 test("a differing or missing fixture fails, names it and is left untouched", () => {
   const root = repository({ [PACKETS]: "packets" });
   try {
-    const { status, lines } = check(root, { run: generator({ [PACKETS]: "changed", [STREAM]: "stream" }) });
+    const { status, lines } = check(root, { run: generator({ [PACKETS]: "changed", [STREAM]: "stream", [VAGAL]: "vagal" }) });
     assert.equal(status, 1);
     assert.deepEqual(lines, [
       `${PACKETS} differs from the backend rendering; after a deliberate engine change run pnpm ambient:fixtures --write`,
       `${STREAM} differs from the backend rendering; after a deliberate engine change run pnpm ambient:fixtures --write`,
+      `${VAGAL} differs from the backend rendering; after a deliberate engine change run pnpm ambient:fixtures --write`,
     ]);
     assert.equal(readFileSync(join(root, PACKETS), "utf8"), "packets");
     assert.equal(existsSync(join(root, STREAM)), false);
@@ -106,10 +109,10 @@ test("a differing or missing fixture fails, names it and is left untouched", () 
 test("--write replaces differing fixtures and a second check passes", () => {
   const root = repository();
   try {
-    const run = generator({ [PACKETS]: "packets", [STREAM]: "new stream" });
+    const run = generator({ [PACKETS]: "packets", [STREAM]: "new stream", [VAGAL]: "vagal" });
     const written = check(root, { argv: ["--write"], run });
     assert.equal(written.status, 0);
-    assert.deepEqual(written.lines, [`${STREAM} rewritten from the backend rendering`, "Ambient fixtures match the backend rendering (2 files)"]);
+    assert.deepEqual(written.lines, [`${STREAM} rewritten from the backend rendering`, "Ambient fixtures match the backend rendering (3 files)"]);
     assert.equal(readFileSync(join(root, STREAM), "utf8"), "new stream");
     assert.equal(check(root, { run }).status, 0);
   } finally {
@@ -140,8 +143,8 @@ test("the default writer prints to standard output", (t) => {
   const root = repository();
   const log = t.mock.method(console, "log", () => {});
   try {
-    assert.equal(main([], {}, root, undefined, generator({ [PACKETS]: "packets", [STREAM]: "stream" })), 0);
-    assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), ["Ambient fixtures match the backend rendering (2 files)"]);
+    assert.equal(main([], {}, root, undefined, generator({ [PACKETS]: "packets", [STREAM]: "stream", [VAGAL]: "vagal" })), 0);
+    assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), ["Ambient fixtures match the backend rendering (3 files)"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

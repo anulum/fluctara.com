@@ -22,6 +22,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- The vagal golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`), against which the vagal worklet is tested,
+  named a generator under the ignored `docs/internal/` that no longer existed, so nothing could reproduce them or
+  notice a change in the backend renderer. The generator is now `tests/ambient/build-fixtures.py --vagal-golden`
+  (the backend's `vagal_rhythm` and `deliver`, gate applied), which reproduces all 72 cases byte for byte at the
+  backend commit CI pins, and `pnpm ambient:fixtures` checks the file with the ambient fixtures; a changed sample
+  fails it. The fixture's samples are unchanged; it now names the tracked generator instead of a backend commit.
 - Nothing showed that the lint and type-check gates refuse anything: a configuration that silently disabled a rule
   or the strict compiler would still pass. `pnpm tools:calibration:test` (static analysis job and preflight) lints
   an explicit `any` with the repository's ESLint configuration and requires `@typescript-eslint/no-explicit-any`,

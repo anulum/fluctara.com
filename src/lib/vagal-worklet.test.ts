@@ -87,7 +87,8 @@ describe("vagal worklet sample formulas", () => {
         compared += 2;
       });
     }
-    expect(golden.backendCommit).toMatch(/^[0-9a-f]{40}$/);
+    // `pnpm ambient:fixtures` renders this file again from the backend commit CI pins.
+    expect(golden.generator).toBe("tests/ambient/build-fixtures.py --vagal-golden");
     expect(compared).toBe(golden.cases.length * 32);
   });
 

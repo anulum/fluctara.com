@@ -53,7 +53,9 @@ Node's test runner reads a coverage threshold as a whole percentage (it accepts
 100 % holds its measured total rounded down to a whole percent.
 
 The native ambient fixtures (`tests/ambient/native-packets.json`, `native-stream.bin`) are
-real packets the backend renders through `tests/ambient/build-fixtures.py`. Rendering is
+real packets the backend renders through `tests/ambient/build-fixtures.py`, and the vagal
+golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`) are the backend vagal renderer's
+raw output from the same generator (`--vagal-golden`). Rendering is
 deterministic, so `pnpm ambient:fixtures` renders them again with the backend checkout's
 interpreter (`FLUCTARA_E2E_BACKEND_ROOT`, default `../FLUCTARA`; CI uses its pinned revision)
 and fails on any byte difference; `--write` replaces them after a deliberate engine change.

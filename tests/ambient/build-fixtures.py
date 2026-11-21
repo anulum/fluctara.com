@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Native ambient wire fixture generator
+# Fluctara — Native ambient wire and vagal rhythm fixture generator
 """Run with the FLUCTARA backend project venv to regenerate browser fixtures."""
 
 import base64
@@ -13,8 +13,18 @@ import struct
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from fluctara.audio.ambient_chunks import render_ambient_chunk
+from fluctara.audio.rhythm_delivery import deliver
 from fluctara.contracts.ambient_playback import AmbientChunkRequest
+from fluctara.protocols.protocol_generator_audio import vagal_rhythm
+
+#: What the vagal golden samples are: the server renderer's raw delivery, before fades and normalisation.
+VAGAL_SOURCE = (
+    "FLUCTARA backend fluctara.audio.rhythm_delivery.deliver("
+    "fluctara.protocols.protocol_generator_audio.vagal_rhythm), gate applied, before fades and normalisation"
+)
 
 
 def write_stream_packets(path: Path) -> None:
@@ -76,8 +86,43 @@ def main() -> None:
     Path(sys.argv[1]).write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
 
 
+def write_vagal_golden(path: Path) -> None:
+    """Write 16 raw samples per vagal mode, delivery, carrier, rate and start frame.
+
+    Each case starts at two seconds, at thirty seconds and at frame 9,999,872 of each rate, so
+    the browser worklet is compared with the server early, mid-session and far into a session.
+    """
+    cases = []
+    modes = ("ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory")
+    combinations = [(mode, 432) for mode in modes] + [("anti_stress", 100), ("anti_stress", 600)]
+    for rate in (44100, 48000):
+        for start in (2 * rate, 30 * rate, 9_999_872):
+            for mode, carrier in combinations:
+                for delivery in ("amplitude_modulation", "binaural"):
+                    t = (start + np.arange(16, dtype=np.float64)) / rate
+                    phase, gate = vagal_rhythm(mode, t)
+                    samples = deliver(t, carrier_hz=float(carrier), rhythm_phase=phase, delivery=delivery)
+                    if gate is not None:
+                        samples = samples * gate
+                    cases.append(
+                        {
+                            "sampleRate": rate,
+                            "startFrame": start,
+                            "mode": mode,
+                            "delivery": delivery,
+                            "carrierHz": carrier,
+                            "left": samples[0].tolist(),
+                            "right": samples[-1].tolist(),
+                        }
+                    )
+    golden = {"source": VAGAL_SOURCE, "generator": "tests/ambient/build-fixtures.py --vagal-golden", "cases": cases}
+    path.write_text(json.dumps(golden, separators=(",", ":")), encoding="utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[2] == "--stream":
         write_stream_packets(Path(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[2] == "--vagal-golden":
+        write_vagal_golden(Path(sys.argv[1]))
     else:
         main()
