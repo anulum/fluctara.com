@@ -22,6 +22,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- `deploy.sh` wrote each release's `DEPLOYED_SHA` but its post-activation checks never read it back, so a
+  live origin still serving an earlier or cached release passed verification. It now requires the live
+  `/DEPLOYED_SHA` to name the commit just released and otherwise restores the previous release. Its verify-and-
+  restore branch had no test; `pnpm test:deploy-source` now runs the whole deployment against a disposable host (ssh,
+  rsync and a Caddy-like origin as local stand-ins) for both outcomes, and both new cases fail against the previous
+  script.
 - The real audio, learn-readings and visual-dose browser suites ran only by hand against a sibling `../FLUCTARA`
   checkout, and two of them had broken unnoticed: learn-real expected an export built beforehand against its
   loopback API, and visual-real's screening step matched the ambient background's "Remember background on this

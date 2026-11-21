@@ -143,6 +143,14 @@ for asset in "/sw.js" "${hashed_asset}"; do
         fail=1
     fi
 done
+# The live origin must name the commit just activated, not a cached or earlier release.
+served="$(curl -fsS --max-time 12 "${APP_URL}/DEPLOYED_SHA" 2>/dev/null | head -c 64 || true)"
+if [[ "${served}" = "${release_sha}" ]]; then
+    echo "    ok: /DEPLOYED_SHA (${release_sha})"
+else
+    echo "    FAIL: /DEPLOYED_SHA reports ${served:-nothing}, not ${release_sha}" >&2
+    fail=1
+fi
 
 if [[ "${fail}" -ne 0 ]]; then
     if [[ -n "${previous}" ]]; then

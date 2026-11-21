@@ -7,13 +7,14 @@
 // Fluctara — Hermetic deployment source-identity gate tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const source = join(dirname(dirname(fileURLToPath(import.meta.url))), 'deploy.sh');
+const helper = join(dirname(source), 'scripts', 'activate-static-release.sh');
 
 function command(cwd, executable, args, env = process.env) {
   return spawnSync(executable, args, { cwd, env, encoding: 'utf8' });
@@ -119,4 +120,76 @@ test('host, key and release root follow their overrides', (t) => {
   assert.deepEqual(call.slice(0, 2), ['-i', '/keys/staging']);
   assert.equal(call[6], 'deploy@staging.invalid');
   assert.match(call[7], /^mkdir -p \/srv\/staging\/releases\/\d{8}T\d{6}Z$/);
+});
+
+const PAGE = '<title>Fluctara</title>';
+
+/**
+ * Run the whole deployment against a disposable host: ssh runs each remote command locally, rsync copies, and curl
+ * answers from the active release the way the Caddy site does (`try_files {path}.html {path} {path}/index.html`).
+ */
+function liveDeploy(t, env = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluctara-deploy-live-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'repo'), bin = join(root, 'bin'), home = join(root, 'home');
+  const releases = join(root, 'host', 'releases'), target = join(root, 'host', 'current');
+  for (const path of [join(dir, 'scripts'), bin, home, releases]) mkdirSync(path, { recursive: true });
+  copyFileSync(source, join(dir, 'deploy.sh'));
+  copyFileSync(helper, join(dir, 'scripts', 'activate-static-release.sh'));
+  assert.equal(command(dir, 'git', ['init', '--quiet', '--initial-branch=main']).status, 0);
+  assert.equal(command(dir, 'git', ['add', '.']).status, 0);
+  assert.equal(command(dir, 'git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '-m', 'base']).status, 0);
+  const sha = command(dir, 'git', ['rev-parse', 'HEAD']).stdout.trim();
+  const previous = join(releases, '20260101T000000Z');
+  mkdirSync(join(previous, '_next', 'static'), { recursive: true });
+  writeFileSync(join(previous, 'index.html'), `${PAGE}\n`);
+  writeFileSync(join(previous, '_next', 'static', 'earlier.js'), 'earlier\n');
+  writeFileSync(join(previous, 'DEPLOYED_SHA'), `${'e'.repeat(40)}\n`);
+  symlinkSync(previous, target);
+  const stub = (name, lines) => writeFileSync(join(bin, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
+  stub('pnpm', [
+    'if [ "$*" = "run build" ]; then',
+    '  for route in verify-email reset-password unsubscribe mail/preferences login membership session; do',
+    `    mkdir -p "out/$(dirname "$route")" && echo '${PAGE}' > "out/$route.html"`,
+    '  done',
+    `  echo '${PAGE}' > out/index.html && echo worker > out/sw.js`,
+    '  mkdir -p out/_next/static && echo "/api/v1/auth/" > out/_next/static/app.js',
+    'fi',
+  ]);
+  stub('ssh', ['for last; do :; done', 'exec bash -c "$last"']);
+  stub('rsync', ['for arg; do src=$dst; dst=$arg; done', 'dst=${dst#*:}', 'mkdir -p "$dst" && cp -a "$src". "$dst"']);
+  stub('curl', [
+    'url=""; code=0',
+    'for arg; do case "$arg" in http://*) url=$arg ;; -w) code=1 ;; esac; done',
+    'path=${url#"$FLUCTARA_APP_URL"}',
+    'if [ "$path" = /DEPLOYED_SHA ] && [ -n "$FLUCTARA_TEST_SERVED_SHA" ]; then echo "$FLUCTARA_TEST_SERVED_SHA"; exit 0; fi',
+    'for candidate in "$FLUCTARA_FRONTEND_DIR$path.html" "$FLUCTARA_FRONTEND_DIR$path" "$FLUCTARA_FRONTEND_DIR$path/index.html"; do',
+    '  if [ -f "$candidate" ]; then if [ "$code" = 1 ]; then printf 200; else cat "$candidate"; fi; exit 0; fi',
+    'done',
+    'if [ "$code" = 1 ]; then printf 404; exit 0; fi',
+    'exit 22',
+  ]);
+  const result = command(dir, 'bash', ['deploy.sh'], {
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha,
+    FLUCTARA_APP_URL: 'http://deploy.invalid', FLUCTARA_FRONTEND_DIR: target, FLUCTARA_FRONTEND_RELEASE_ROOT: releases, ...env,
+  });
+  return { result, sha, previous, active: realpathSync(target) };
+}
+
+test('a live origin that names the released commit keeps the new release active', (t) => {
+  const { result, sha, previous, active } = liveDeploy(t);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp(`ok: /DEPLOYED_SHA \\(${sha}\\)`));
+  assert.notEqual(active, previous);
+  assert.equal(readFileSync(join(active, 'DEPLOYED_SHA'), 'utf8').trim(), sha);
+  assert.match(result.stdout, /is active and verified/);
+});
+
+test('a live origin that names another commit fails verification and restores the previous release', (t) => {
+  const stale = 'f'.repeat(40);
+  const { result, sha, previous, active } = liveDeploy(t, { FLUCTARA_TEST_SERVED_SHA: stale });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, new RegExp(`FAIL: /DEPLOYED_SHA reports ${stale}, not ${sha}`));
+  assert.match(result.stderr, /DEPLOY VERIFICATION FAILED: atomically restoring/);
+  assert.equal(active, previous);
 });
