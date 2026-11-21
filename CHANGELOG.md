@@ -15,6 +15,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- `pnpm preflight` now runs every CI gate a checkout can run. It lacked the suite runner and robots policy
+  calibrations and the REUSE and Python dependency audits that CI ran, and the live header verifier's calibration
+  (`pnpm web:headers:test`) ran nowhere; it now runs in the static analysis CI job and in preflight. The two Python
+  gates run through `pnpm reuse:lint` and `pnpm audit:python` in both places, and the documented security job command
+  is corrected to what CI runs. The real learn-readings browser suite gets its script, `pnpm test:e2e:learn-real`.
 - The optional ambient background's "Remember on this device" box is now a 44 px target, and its controls (window
   buttons, texture selector, preview button, level row and the remember note) wrap on narrow screens and enlarged
   text instead of widening the page.
@@ -36,6 +41,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- `pnpm ci:commands` proves from the files that preflight and CI run the same commands
+  (`config/ci-command-parity.json` records the CI-only and manual ones with reasons), that every package script and
+  named test configuration is reached, and that no workflow lets a failing command pass (`continue-on-error`, a shell
+  override, `|| true`, `set +e`). It runs in the static analysis CI job and in preflight with its 100 % calibration
+  (`pnpm ci:commands:test`).
 - A CycloneDX 1.6 SBOM of what the app ships (`config/runtime-sbom.cdx.json`): the production dependencies and
   everything they pull in, as the lockfile resolved them, with package URLs, integrity hashes and the dependency
   graph; optional-only packages are scoped `optional`. `pnpm runtime-sbom` fails on drift from `pnpm-lock.yaml`

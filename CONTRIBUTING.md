@@ -14,15 +14,20 @@ Fluctara — Contributing to the frontend
 - Node.js 24 (the version CI uses) and pnpm 12.4.2 through Corepack (`corepack enable`); the `packageManager` field
   pins it.
 - `pnpm install --frozen-lockfile`
+- For the Python gates in preflight: Python 3.12 with `pip install --require-hashes -r requirements-ci-licence.txt`
+  (REUSE) and `pip install pip-audit==2.10.1`.
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
 
 ## Before you open a pull request
 
-`pnpm preflight` runs the same gates as CI: dependency audit, ESLint, the licence-delivery guard, modularity and API
-consumption checks, native documentation checks, every coverage suite with its floor, the production build (which
-type-checks), the web baseline gate and the end-to-end suite. During development the narrower commands are
-`pnpm lint`, `pnpm test`, `pnpm test:cov` and `pnpm build`.
+`pnpm preflight` runs every CI gate a checkout can run: the dependency audits (pnpm and the Python tool lock),
+ESLint, the licence-delivery guard, REUSE compliance, the workflow modularity, command parity and API consumption
+checks, the runtime SBOM, the script calibrations, native documentation checks, every coverage suite with its floor,
+the production build (which type-checks), the web baseline gate and the end-to-end suite. `pnpm ci:commands` proves
+the list against the workflows; the browser suites that need the backend commit CI pins are recorded in
+`config/ci-command-parity.json` with their reasons. During development the narrower commands are `pnpm lint`,
+`pnpm test`, `pnpm test:cov` and `pnpm build`.
 
 ## Quality contract
 

@@ -37,4 +37,5 @@ Architecture decisions are recorded under [docs/adr/](docs/adr/). The threat mod
 
 ## Validation
 
-`pnpm preflight` runs every gate CI runs; see [CONTRIBUTING.md](CONTRIBUTING.md).
+`pnpm preflight` runs every CI gate a checkout can run, and `pnpm ci:commands` proves it against the workflows; see
+[CONTRIBUTING.md](CONTRIBUTING.md).

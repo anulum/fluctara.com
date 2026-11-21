@@ -17,11 +17,11 @@ and succeeds only when all five categories report success.
 
 | Category | Workflow | Job | Runs |
 |---|---|---|---|
-| Security | `ci-security.yml` | `dependency-audit` | `pnpm audit --prod --audit-level moderate` |
-| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, workflow modularity audit and its calibration, API consumption snapshot and its calibration, runtime SBOM and its calibration |
+| Security | `ci-security.yml` | `dependency-audit` | `pnpm audit` over every locked dependency, `pnpm audit:python` over the Python tool lock |
+| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint, licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
-| Unit quality | `ci-unit-quality.yml` | `unit-coverage` | Vitest with coverage thresholds |
-| Product validation | `ci-product-validation.yml` | `build-and-browser` | static build, web baseline gate and its self-test, Playwright suite |
+| Unit quality | `ci-unit-quality.yml` | `unit-coverage` | ambient fixture drift check, every coverage suite with its thresholds (`pnpm test:cov`) |
+| Product validation | `ci-product-validation.yml` | `build-and-browser` | build configuration proof, static build, web baseline gate and its self-test, Playwright suite; on push also the real-backend suites and cost benchmarks |
 
 The web baseline gate and the browser suite read the static export that the build step
 writes, so they share one job with it instead of passing an artefact between categories.
@@ -64,6 +64,41 @@ rules at 100 % line, branch and function coverage. pnpm's own `pnpm sbom` is not
 gets a new serial number and timestamp, and without `--lockfile-only` its components depend on
 what the local store installed, so no drift check could compare its output.
 
+## Command parity
+
+`pnpm preflight` runs, in one local sequence, every CI gate a checkout can run, and
+`pnpm ci:commands` proves it from the files against `config/ci-command-parity.json`. It fails
+when:
+
+- a preflight command runs in no CI step, or preflight joins its commands with anything but
+  `&&`;
+- a CI step runs a pnpm command that preflight neither runs nor reaches through a script it runs
+  (`pnpm test:cov` runs `build:config:test`, for example), unless the inventory records it as
+  setup or as CI-only with a reason;
+- a package script runs neither in preflight nor in CI and is not recorded as manual with a
+  reason;
+- a named Playwright or Vitest configuration (`playwright.<name>.config.ts`) belongs to no
+  script;
+- an inventory entry is stale (a setup or CI-only command no step runs, a manual script that
+  does not exist) or contradicts the files (a CI-only command preflight runs, a manual script CI
+  or preflight runs);
+- a workflow, job or step sets `continue-on-error`, overrides the shell (a step without one
+  runs as `bash -e` and stops at the first failing command), masks a failure with `|| true`,
+  `|| :` or `set +e`, or pipes a pnpm command (without `pipefail` only the last command of a
+  pipe decides the status);
+- a step invokes pnpm in a form the audit cannot read: only a line that starts with `pnpm`,
+  optionally after `xvfb-run --auto-servernum`, counts.
+
+Lines that do not invoke pnpm (package installation, virtual environments, native builds,
+storage mounts) prepare the runner and are not compared. The CI-only commands are the browser
+suites and benchmarks that run on push against the backend commit CI pins and installs, and the
+pull-request run of the browser suite without the backend replay runtime. The manual scripts are
+the development servers, the live header check after a deployment, the suites that need a
+sibling backend checkout and the on-demand benchmarks. The Python gates run through package
+scripts too (`pnpm reuse:lint`, `pnpm audit:python`), so preflight needs those tools installed
+(see CONTRIBUTING.md). `pnpm ci:commands:test` breaks each rule in a temporary copy and pins the
+audit at 100 % line, branch and function coverage.
+
 ## Changing workflows
 
 `config/ci-workflow-inventory.json` is the versioned record of this ownership. Any change to
@@ -80,6 +115,5 @@ same commit. `pnpm ci:modularity` checks the workflows against it and fails when
 - a file exceeds the recorded line or byte limits.
 
 `pnpm ci:modularity:test` breaks each of these rules in a temporary copy and requires the audit
-to report it, including the former single-job workflow. `pnpm preflight` runs the same commands
-as CI in one local sequence. `pnpm test:e2e:audio-real` needs the sibling backend checkout and is
-not part of CI.
+to report it, including the former single-job workflow. A change to a step's commands must
+also keep `pnpm ci:commands` passing (see Command parity above).

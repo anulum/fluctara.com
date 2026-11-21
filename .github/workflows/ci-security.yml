@@ -46,4 +46,4 @@ jobs:
         run: python -m pip install pip-audit==2.10.1
 
       - name: Audit the committed Python licence dependency lock
-        run: pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt
+        run: pnpm audit:python

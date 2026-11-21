@@ -13,7 +13,7 @@ Fluctara — Pull request template
 
 ## Checks
 
-- [ ] `pnpm preflight` passes (audit, lint, licence guard, modularity, API consumption, native docs, coverage floors,
-      build with type checking, web gate, end-to-end)
+- [ ] `pnpm preflight` passes (audits, lint, licence and REUSE checks, modularity, command parity, API consumption,
+      native docs, coverage floors, build with type checking, web gate, end-to-end)
 - [ ] Tests cover every changed line; no floor was lowered and nothing was skipped
 - [ ] New files carry the SPDX header; documentation updated where the behaviour changed

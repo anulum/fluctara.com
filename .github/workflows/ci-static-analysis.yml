@@ -53,13 +53,19 @@ jobs:
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually
         # ships. Fail closed; never narrow this to a subset of the tree.
-        run: reuse lint
+        run: pnpm reuse:lint
 
       - name: Enforce CI workflow modularity
         run: pnpm ci:modularity
 
       - name: Prove the workflow modularity audit fails closed
         run: pnpm ci:modularity:test
+
+      - name: Check that preflight and CI run the same commands
+        run: pnpm ci:commands
+
+      - name: Prove the command parity audit fails closed
+        run: pnpm ci:commands:test
 
       - name: Check the API consumption snapshot
         run: pnpm api:consumption
@@ -81,3 +87,6 @@ jobs:
 
       - name: Check robots.txt keeps the AI training reservation
         run: pnpm robots:test
+
+      - name: Prove the live web header verifier
+        run: pnpm web:headers:test
