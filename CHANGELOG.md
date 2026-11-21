@@ -22,6 +22,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- `package.json` declared no Node.js version although CI runs Node 24; it now declares `engines.node`
+  `>=24`.
 - `deploy.sh` wrote each release's `DEPLOYED_SHA` but its post-activation checks never read it back, so a
   live origin still serving an earlier or cached release passed verification. It now requires the live
   `/DEPLOYED_SHA` to name the commit just released and otherwise restores the previous release. Its verify-and-
