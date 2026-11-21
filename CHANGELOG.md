@@ -22,6 +22,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- `pnpm docs:check`, the changed-signature documentation gate, read `src/` only, so a changed exported function in
+  `scripts/` (the build, CI and release tooling) needed no JSDoc. It now reads `src/` and `scripts/` in TypeScript
+  and JavaScript modules, and an undocumented export added to `scripts/` fails it. The 11 exported script functions
+  that had no JSDoc (service-worker finalisation, live-header verification, the web baseline gate) are documented,
+  and the documentation ceiling is recalibrated to the measured 2,364 undocumented items (it allowed 2,425; no
+  file's ceiling rose).
 - The real-browser accessibility journeys (`tests/e2e/accessibility.spec.ts`) measured target size, accent contrast
   and reflow but never showed that a measurement catches a violation. Each measurement is now one function used by
   its check and by a negative control on the same page: a "Sign out" button shrunk to 20 px is reported as an

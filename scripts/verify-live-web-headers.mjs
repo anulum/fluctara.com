@@ -31,6 +31,7 @@ const ROUTES = [
   { label: "API health boundary", path: "/api/v1/health", statuses: [200, 401], type: "application/json" },
 ];
 
+/** Return the origin of an HTTP(S) URL that carries no credentials, path, query or fragment; refuse anything else. */
 export function normalizeOrigin(value) {
   const url = new URL(value);
   if (!/^https?:$/.test(url.protocol)) throw new Error("origin must use HTTP or HTTPS");
@@ -39,12 +40,14 @@ export function normalizeOrigin(value) {
   return url.origin;
 }
 
+/** Return the first hashed Next.js JavaScript asset the root document references; fail closed when there is none. */
 export function findHashedJavascript(html) {
   const asset = html.match(/\/_next\/static\/[^"'\s]+\.js/)?.[0];
   if (!asset) throw new Error("root document does not reference a hashed Next.js JavaScript asset");
   return asset;
 }
 
+/** List every way one live response differs from its expected status and the governed headers. */
 export function inspectResponse(label, response, expectation, config) {
   const errors = [];
   if (!expectation.statuses.includes(response.status)) {
@@ -83,6 +86,7 @@ async function getResponse(origin, route, fetcher) {
   }
 }
 
+/** Fetch the governed responses of one live origin and report each difference from the header contract. */
 export async function verifyOrigin(originValue, fetcher, config) {
   const origin = normalizeOrigin(originValue);
   const rootResponse = await getResponse(origin, "/", fetcher);
@@ -118,6 +122,7 @@ export async function verifyOrigin(originValue, fetcher, config) {
   };
 }
 
+/** Verify the single origin argument and print the verified result as JSON. */
 export async function main(argv, fetcher, config) {
   if (argv.length !== 1) throw new Error("usage: node scripts/verify-live-web-headers.mjs <origin>");
   const result = await verifyOrigin(argv[0], fetcher, config);

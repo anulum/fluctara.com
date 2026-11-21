@@ -22,8 +22,10 @@ Run the diff-aware gate against a base commit:
 pnpm docs:check --base <commit>
 ```
 
-The gate checks added or materially changed exported TypeScript signatures and
-requires an adjacent JSDoc block. Its built-in negative control deliberately
+The gate checks added or materially changed exported signatures in `src/` and
+`scripts/` (TypeScript and JavaScript modules) and requires an adjacent JSDoc
+block. The worklets in `public/` export nothing; their documentation is held by
+the per-file ceiling of `pnpm docs:audit`. Its built-in negative control deliberately
 passes an undocumented export to the checker and fails if that fixture is not
 rejected. `scripts/check-native-docs.test.mjs` independently exercises the same
 positive, negative, and private-symbol boundaries.

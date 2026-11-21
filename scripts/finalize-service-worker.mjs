@@ -29,6 +29,7 @@ function publicUrls(name) {
   return [url.slice(0, -5)];
 }
 
+/** List, sorted and without duplicates, the public URLs of every exported file except the worker itself. */
 export function collectPrecacheAssets(root) {
   const urls = walk(root)
     .map((path) => relative(root, path))
@@ -54,6 +55,7 @@ function buildId(root, assets) {
   return digest.digest("hex").slice(0, 16);
 }
 
+/** Fill the exported worker's cache name and precache list from the build, refusing a template without its placeholders. */
 export function finalizeServiceWorker(root = join(projectRoot, "out")) {
   const workerPath = join(root, "sw.js");
   const source = readFileSync(workerPath, "utf8");

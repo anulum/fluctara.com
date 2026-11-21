@@ -10,6 +10,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Trees whose changed exported declarations need JSDoc. */
+export const DOCUMENTED_TREES = ["src", "scripts"];
+/** Source files the gate reads: TypeScript and JavaScript modules. */
+export const DOCUMENTED_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 const PUBLIC_DECLARATION =
   /^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|enum|const|let|var)\s+([A-Za-z_$][\w$]*)/;
@@ -77,7 +81,8 @@ function resolveBase(root, requested) {
 }
 
 function changedLines(root, base) {
-  const diff = git(root, ["diff", "--no-ext-diff", "--unified=0", base, "--", "src"]);
+  // Application source and the build/CI scripts both export public functions.
+  const diff = git(root, ["diff", "--no-ext-diff", "--unified=0", base, "--", ...DOCUMENTED_TREES]);
   const result = new Map();
   let current = null;
   let newLine = 0;
@@ -118,7 +123,7 @@ function main() {
   const findings = [];
   let checked = 0;
   for (const [relative, changed] of changedLines(root, base)) {
-    if (!/\.(?:ts|tsx|mts|cts)$/.test(relative)) continue;
+    if (!DOCUMENTED_FILE.test(relative)) continue;
     const source = readFileSync(resolve(root, relative), "utf8");
     findings.push(...typeScriptFindings(source, changed, relative));
     checked += 1;
@@ -126,7 +131,7 @@ function main() {
   if (findings.length) {
     findings.forEach((finding) => {
       console.error(
-        `${finding.path}:${finding.line}: undocumented TypeScript public API \`${finding.symbol}\``,
+        `${finding.path}:${finding.line}: undocumented public API \`${finding.symbol}\``,
       );
     });
     console.error(`native-doc gate: FAIL (${findings.length} undocumented public APIs)`);

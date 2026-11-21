@@ -13,6 +13,7 @@ import { collectPrecacheAssets } from "./finalize-service-worker.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Read the committed web baseline (budgets, routes and security headers). */
 export function loadConfig() {
   return JSON.parse(readFileSync(join(projectRoot, "config", "web-baseline.json"), "utf8"));
 }
@@ -61,6 +62,7 @@ function referencedAssets(root, files) {
   return [...refs].filter((ref) => !existsRoute(root, ref));
 }
 
+/** List every missing or weakened security header and content-security-policy directive in the baseline. */
 export function validateSecurityPolicy(config) {
   const errors = [];
   const headers = config.securityHeaders ?? {};
@@ -91,6 +93,7 @@ export function validateSecurityPolicy(config) {
   return errors;
 }
 
+/** Return the cache name and precache list a built service worker declares; fail when either is missing. */
 export function parseServiceWorkerManifest(worker) {
   const cacheName = worker.match(/const CACHE_NAME = "([^"]+)";/)?.[1];
   const manifest = worker.match(/const PRECACHE_ASSETS = (\[[\s\S]*?\]);/)?.[1];
@@ -98,6 +101,10 @@ export function parseServiceWorkerManifest(worker) {
   return { cacheName, assets: JSON.parse(manifest) };
 }
 
+/**
+ * Measure an exported build against the baseline: size budgets, the assets its HTML and
+ * worker shell reference, and the worker's cache name and precache list.
+ */
 export function assessBuild(root = join(projectRoot, "out"), config = loadConfig()) {
   const files = walk(root);
   const sized = files.map((file) => ({ ...file, bytes: statSync(file.path).size }));
