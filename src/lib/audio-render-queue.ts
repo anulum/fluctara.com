@@ -13,7 +13,7 @@
 // and downloads the retained result when it completes. Stopping only stops this
 // browser waiting; it never cancels or refunds the server render.
 import { API_BASE } from "./config";
-import { AudioResourceError, readAudioResult } from "./audio-resources";
+import { AudioResourceError, readAudioResult, type RenderedAudio } from "./audio-resources";
 
 /** Server queue states that still await a result. */
 export type AudioRenderState = "queued" | "waiting" | "running";
@@ -140,7 +140,7 @@ export function acceptedProgress(value: unknown): AudioRenderProgress {
 }
 
 /** Download a completed result, waiting out request throttling a bounded number of times. */
-async function downloadResult(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<Blob> {
+async function downloadResult(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<RenderedAudio> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await readAudioResult(owner, operation, signal);
@@ -171,7 +171,7 @@ async function downloadResult(owner: string | undefined, operation: string, sign
 export async function followAudioOperation(
   operation: string,
   options: { owner?: string; signal?: AbortSignal; onProgress?: (progress: AudioRenderProgress) => void } = {},
-): Promise<Blob> {
+): Promise<RenderedAudio> {
   const { owner, signal, onProgress } = options;
   let reported = "";
   while (true) {

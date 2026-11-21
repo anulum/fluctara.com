@@ -12,7 +12,8 @@
 // This graph routes source → master gain → 2-channel splitter → diagonal [leftGain, rightGain]
 // → 2-channel merger → analyser → destination so left and right carriers never cross-mix.
 // Optional per-ear peaking cuts (interaural balance from the calibration passport) sit between
-// the splitter and each ear's gain; they only ever attenuate.
+// the splitter and each ear's gain; they only ever attenuate. An optional level ceiling caps the
+// master gain (a level target above the listener's threshold): the volume can lower it, never raise it.
 import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "./audio-interruption";
 import { bandQ, COMPENSATION_BANDWIDTH_OCTAVES, type CompensationBand, type EarCompensation } from "./calibration-compensation";
 
@@ -34,6 +35,10 @@ function audioContextCtor(): AudioContextCtor | undefined {
 export interface AudioGraph {
   /** Set output volume in `[0, 1]`. */
   setVolume(value: number): void;
+  /** Cap the master gain at `value` in `[0, 1]` (`1` removes the cap): the output is `min(volume, ceiling)`. */
+  setLevelCeiling(value: number): void;
+  /** The ceiling last applied (`1` when none). */
+  getLevelCeiling(): number;
   /** Set attenuation-only diagonal stereo balance in `[-1, 1]` without cross-channel mixing. */
   setBalance(value: number): void;
   /** Inspect the last applied `[leftGain, rightGain]` diagonal multipliers. */
@@ -160,12 +165,21 @@ export function createAudioGraph(element: HTMLAudioElement): AudioGraph | null {
   analyser.connect(context.destination);
 
   let appliedBalance: readonly [number, number] = [1, 1];
+  let volume = 1;
+  let ceiling = 1;
   const isMonoDestination = context.destination?.maxChannelCount === 1;
+  const applyMaster = () => applyAudioParam(gain.gain, Math.min(volume, ceiling), context);
 
   return {
     setVolume: (value: number) => {
-      applyAudioParam(gain.gain, clamp(value, 0, 1), context);
+      volume = clamp(value, 0, 1);
+      applyMaster();
     },
+    setLevelCeiling: (value: number) => {
+      ceiling = clamp(value, 0, 1);
+      applyMaster();
+    },
+    getLevelCeiling: () => ceiling,
     setBalance: (value: number) => {
       const [nextLeft, nextRight] = diagonalBalanceGains(value);
       appliedBalance = [nextLeft, nextRight];

@@ -16,6 +16,8 @@ const live = vi.hoisted(() => ({
 }));
 const generation = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), owners: [] as (string | undefined)[] }));
 const mixer = vi.hoisted(() => ({ downloadBlob: vi.fn() }));
+const passport = vi.hoisted(() => ({ read: vi.fn() }));
+const privacy = vi.hoisted(() => ({ privacyConsents: vi.fn() }));
 
 vi.mock("@/lib/vagal-rhythm", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/vagal-rhythm")>()),
@@ -31,13 +33,23 @@ vi.mock("@/lib/audio-generation", () => ({
   },
 }));
 vi.mock("@/lib/mixer", () => ({ downloadBlob: mixer.downloadBlob }));
+vi.mock("@/lib/calibration-passport-api", () => ({ calibrationPassportApi: passport }));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { ...actual.api, privacyConsents: privacy.privacyConsents } };
+});
 vi.mock("@/components/AudioPlayer", () => ({
-  AudioPlayer: ({ src, mediaTitle }: { src: string; mediaTitle?: string }) => (
-    <div data-testid="rendered-audio" data-media-title={mediaTitle}>{src}</div>
+  AudioPlayer: ({ src, levelCeiling, mediaTitle }: { src: string; levelCeiling?: number; mediaTitle?: string }) => (
+    <div data-testid="rendered-audio" data-level-ceiling={levelCeiling} data-media-title={mediaTitle}>{src}</div>
   ),
 }));
 
+import { fullPassport } from "@/components/calibration/calibration-fixtures";
+import { RenderedAudio } from "@/lib/audio-resources";
+import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { VAGUS_GENERATOR_PATH, VagalPlayer } from "./VagalPlayer";
+
+const wav = (text: string, headers: Record<string, string> = {}) => new RenderedAudio([text], "audio/wav", new Headers(headers));
 
 function fakeContext(state: AudioContextState = "suspended", maxChannelCount = 2) {
   return Object.assign(new EventTarget(), {
@@ -67,6 +79,8 @@ beforeEach(() => {
   generation.cancel.mockReset();
   generation.owners = [];
   mixer.downloadBlob.mockReset();
+  passport.read.mockReset().mockResolvedValue(null);
+  privacy.privacyConsents.mockReset().mockResolvedValue([]);
   urls = 0;
   vi.stubGlobal("URL", Object.assign(URL, {
     createObjectURL: vi.fn(() => `blob:render-${++urls}`),
@@ -263,18 +277,32 @@ describe("VagalPlayer rendering", () => {
       expect.any(AbortSignal),
       expect.any(Function),
     );
-    const blob = new Blob(["wav"]);
+    const blob = wav("wav");
     await act(async () => finish(blob));
     expect(screen.getByTestId("rendered-audio")).toHaveTextContent("blob:render-1");
     expect(screen.getByTestId("rendered-audio")).toHaveAttribute("data-media-title", "Rendered vagal rhythm");
     expect(screen.getByText("vagus_low_frequency_433hz_binaural_600s.wav")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download WAV" }));
     expect(mixer.downloadBlob).toHaveBeenCalledWith(blob, "vagus_low_frequency_433hz_binaural_600s.wav");
-    generation.generate.mockResolvedValueOnce(new Blob(["again"]));
+    generation.generate.mockResolvedValueOnce(wav("again"));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Render 10 min WAV" })));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:render-1");
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:render-2");
+  });
+
+  it("caps the rendered rhythm at a chosen level above the listener's threshold", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    privacy.privacyConsents.mockResolvedValueOnce([{ purpose_id: "PUR-PERSONALISE", granted: true, state: "granted" }]);
+    generation.generate.mockResolvedValueOnce(wav("wav", { "X-Fluctara-Carrier-Hz": "432", "X-Fluctara-Carrier-Level-dBFS": "-6.00" }));
+    mount();
+    await act(async () => {});
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Render 10 min WAV" })));
+    expect(screen.getByTestId("rendered-audio").dataset.levelCeiling).toBe("1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /I am listening on studio headphones/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "20 dB" }));
+    // −60 dBFS + 20 dB = −40 dBFS against −6 dBFS: 34 dB of cut.
+    expect(Number(screen.getByTestId("rendered-audio").dataset.levelCeiling)).toBeCloseTo(10 ** (-34 / 20), 12);
   });
 
   it("reports render failures and stays quiet when the user stops waiting", async () => {

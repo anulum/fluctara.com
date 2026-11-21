@@ -9,9 +9,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { LevelTargetControl } from "@/components/LevelTargetControl";
 import { TactileStemPanel } from "@/components/TactileStemPanel";
 import { AudioGeneration } from "@/lib/audio-generation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
+import type { RenderedAudio } from "@/lib/audio-resources";
+import { usePassportPersonalisation } from "@/lib/passport-personalisation";
 import { downloadBlob } from "@/lib/mixer";
 import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "@/lib/audio-interruption";
 import { useAudioSession } from "@/lib/audio-session-bus";
@@ -117,7 +120,9 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
   const [monoDestination, setMonoDestination] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
-  const [rendered, setRendered] = useState<{ url: string; blob: Blob; name: string } | null>(null);
+  const [rendered, setRendered] = useState<{ url: string; blob: RenderedAudio; name: string } | null>(null);
+  const [ceiling, setCeiling] = useState(1);
+  const { passport, personalise } = usePassportPersonalisation();
   const generation = useMemo(() => new AudioGeneration(owner), [owner]);
   const contextRef = useRef<AudioContext | null>(null);
   const playbackRef = useRef<VagalPlayback | null>(null);
@@ -218,6 +223,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
+      setCeiling(1);
       setRendered({ url, blob, name: `vagus_${snapshot.mode}_${snapshot.carrierHz}hz_${snapshot.delivery}_${seconds}s.wav` });
     } catch (failure) {
       if (!controller.signal.aborted) setError(message(failure, "The render failed."));
@@ -425,7 +431,14 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
       {rendered && (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
-          <AudioPlayer src={rendered.url} mediaTitle="Rendered vagal rhythm" />
+          <LevelTargetControl
+            key={rendered.url}
+            carrier={rendered.blob.carrier}
+            hearing={passport?.components.hearing ?? null}
+            personalise={personalise}
+            onCeiling={setCeiling}
+          />
+          <AudioPlayer src={rendered.url} levelCeiling={ceiling} mediaTitle="Rendered vagal rhythm" />
           <button
             type="button"
             onClick={() => downloadBlob(rendered.blob, rendered.name)}

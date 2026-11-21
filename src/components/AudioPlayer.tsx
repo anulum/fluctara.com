@@ -19,6 +19,7 @@ import {
   seekSharedAudioSlot,
   setSharedAudioBalance,
   setSharedAudioEarCompensation,
+  setSharedAudioLevelCeiling,
   setSharedAudioVolume,
   stopSharedAudioSlot,
   useSharedAudioSlot,
@@ -60,6 +61,8 @@ interface AudioPlayerProps {
   onAudioClock?: (reader: AudioClockReader | null) => void;
   /** Per-ear peaking cuts from the calibration passport, applied only while given (they never boost). */
   earCompensation?: EarCompensation | null;
+  /** Ceiling on the output gain in `[0, 1]` for a level target (default `1`, none); the volume slider can only lower it. */
+  levelCeiling?: number;
   renderAnalysis?: (analyser: AnalyserNode | null, playing: boolean) => ReactNode;
   labels?: AudioPlayerLabels;
   /** Title the lock screen shows from the first play until stop or the end; omitted leaves the system's own controls. */
@@ -232,6 +235,7 @@ function SharedSlotAudioPlayer({
   showSignalVisuals = false,
   onAudioClock,
   earCompensation = null,
+  levelCeiling = 1,
   renderAnalysis,
   labels = DEFAULT_LABELS,
 }: AudioPlayerProps & { sessionSlot: SharedAudioSlotId }) {
@@ -255,6 +259,10 @@ function SharedSlotAudioPlayer({
   useEffect(() => {
     setSharedAudioEarCompensation(sessionSlot, earCompensation);
   }, [sessionSlot, earCompensation]);
+
+  useEffect(() => {
+    setSharedAudioLevelCeiling(sessionSlot, levelCeiling);
+  }, [sessionSlot, levelCeiling]);
 
   if (!slotState.src) return null;
 
@@ -303,6 +311,7 @@ function AudioPlayerForSource({
   showSignalVisuals = false,
   onAudioClock,
   earCompensation = null,
+  levelCeiling = 1,
   renderAnalysis,
   labels = DEFAULT_LABELS,
   mediaTitle,
@@ -316,6 +325,8 @@ function AudioPlayerForSource({
   const generationRef = useRef(0);
   const pendingRef = useRef(false);
   const confirmedRef = useRef(false);
+  // Set once playback started without a Web Audio graph: the element's own volume is the only gain.
+  const plainRef = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [monoDestination, setMonoDestination] = useState(false);
@@ -352,6 +363,11 @@ function AudioPlayerForSource({
     graphRef.current?.setEarCompensation(earCompensation);
   }, [earCompensation]);
 
+  useEffect(() => {
+    if (graphRef.current) graphRef.current.setLevelCeiling(levelCeiling);
+    else if (plainRef.current && audioRef.current) audioRef.current.volume = Math.min(volume, levelCeiling);
+  }, [levelCeiling, volume]);
+
   const ensureGraph = (): AudioGraph | null => {
     const audio = audioRef.current;
     if (audio && !graphRef.current) {
@@ -360,6 +376,7 @@ function AudioPlayerForSource({
         graph.setVolume(volume);
         graph.setBalance(balance);
         graph.setEarCompensation(earCompensation);
+        graph.setLevelCeiling(levelCeiling);
         graphRef.current = graph;
         setMonoDestination(Boolean(graph.isMonoDestination));
         setAnalyser(graph.analyser);
@@ -378,7 +395,10 @@ function AudioPlayerForSource({
     try {
       const graph = ensureGraph();
       if (graph) await graph.resume();
-      else audio.volume = volume;
+      else {
+        plainRef.current = true;
+        audio.volume = Math.min(volume, levelCeiling);
+      }
       if (generation !== generationRef.current) return;
       if (prepareSource && !preparedRef.current) {
         intentRef.current ??= crypto.randomUUID();
@@ -449,7 +469,7 @@ function AudioPlayerForSource({
   const applyVolume = (value: number) => {
     setVolume(value);
     if (graphRef.current) graphRef.current.setVolume(value);
-    else if (audioRef.current) audioRef.current.volume = value;
+    else if (audioRef.current) audioRef.current.volume = Math.min(value, levelCeiling);
   };
   const applyBalance = (value: number) => {
     setBalance(value);

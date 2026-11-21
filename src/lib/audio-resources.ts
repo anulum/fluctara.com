@@ -7,6 +7,19 @@
 // Fluctara — Audio capacity and result client
 import { csrfToken } from "./api";
 import { API_BASE } from "./config";
+import { carrierLevelFromHeaders, type CarrierLevel } from "./level-targeting";
+
+/** A render's audio together with what its response named about the carrier (tonal renders only). */
+export class RenderedAudio extends Blob {
+  /** Carrier and delivered level, or `null` when the render names none. */
+  readonly carrier: CarrierLevel | null;
+
+  /** Join `parts` as audio of `type`, reading the carrier headers from the response `headers`. */
+  constructor(parts: BlobPart[], type: string, headers: Headers) {
+    super(parts, { type });
+    this.carrier = carrierLevelFromHeaders(headers);
+  }
+}
 
 /** Technical render capacity of the signed-in account; separate from listening starts. */
 export interface AudioUsage {
@@ -190,10 +203,13 @@ export async function readAudioOperations(owner: string, after = "", signal?: Ab
 }
 
 /** Download one retained result, timing out only when headers or body activity stall. */
-export async function readAudioResult(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<Blob> {
+export async function readAudioResult(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<RenderedAudio> {
   if (!identifier(operation)) throw new Error("Invalid audio result.");
   const response = await resultResponse(owner, operation, signal);
-  if (!response.body) return response.blob();
+  if (!response.body) {
+    const whole = await response.blob();
+    return new RenderedAudio([whole], whole.type, response.headers);
+  }
   const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   while (true) {
@@ -202,7 +218,7 @@ export async function readAudioResult(owner: string | undefined, operation: stri
     chunks.push(result.value);
   }
   signal?.throwIfAborted();
-  return new Blob(chunks, { type: response.headers.get("Content-Type") ?? "" });
+  return new RenderedAudio(chunks, response.headers.get("Content-Type") ?? "", response.headers);
 }
 
 const STATES: Record<AudioOperation["status"], readonly AudioOperation["state"][]> = {

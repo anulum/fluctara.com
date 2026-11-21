@@ -16,6 +16,8 @@ const graphMock = vi.hoisted(() => ({
   getBalanceGains: vi.fn(() => [1, 1] as const),
   setEarCompensation: vi.fn(),
   getEarCompensation: vi.fn(() => null),
+  setLevelCeiling: vi.fn(),
+  getLevelCeiling: vi.fn(() => 1),
   isMonoDestination: false,
   resume: vi.fn().mockResolvedValue(undefined),
   dispose: vi.fn(),
@@ -49,6 +51,7 @@ beforeEach(() => {
   graphMock.setVolume.mockClear();
   graphMock.setBalance.mockClear();
   graphMock.setEarCompensation.mockClear();
+  graphMock.setLevelCeiling.mockClear();
   graphMock.isMonoDestination = false;
   graphMock.resume.mockClear();
 });
@@ -72,6 +75,16 @@ describe("AudioPlayer", () => {
     expect(graphMock.setEarCompensation).toHaveBeenCalledWith(compensation);
     view.rerender(<AudioPlayer src="blob:x" earCompensation={null} />);
     expect(graphMock.setEarCompensation).toHaveBeenLastCalledWith(null);
+  });
+
+  it("applies a level ceiling when the graph is created and whenever it changes", async () => {
+    const user = userEvent.setup();
+    const view = render(<AudioPlayer src="blob:x" levelCeiling={0.2} />);
+    expect(graphMock.setLevelCeiling).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText("Play"));
+    expect(graphMock.setLevelCeiling).toHaveBeenCalledWith(0.2);
+    view.rerender(<AudioPlayer src="blob:x" />);
+    expect(graphMock.setLevelCeiling).toHaveBeenLastCalledWith(1);
   });
 
   it("creates the graph and plays from the transport control", async () => {
@@ -166,6 +179,24 @@ describe("AudioPlayer", () => {
     await user.click(screen.getByLabelText("Play"));
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
     expect(audioEl().volume).toBe(0.8);
+  });
+
+  it("caps the element volume at the level ceiling when Web Audio is unavailable", async () => {
+    createAudioGraph.mockReturnValueOnce(null);
+    const user = userEvent.setup();
+    const view = render(<AudioPlayer src="blob:x" levelCeiling={0.2} />);
+    // Before playback the element keeps its own volume: the graph may still be created then.
+    expect(audioEl().volume).toBe(1);
+    await user.click(screen.getByLabelText("Play"));
+    expect(audioEl().volume).toBe(0.2);
+    fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.1" } });
+    expect(audioEl().volume).toBe(0.1);
+    fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.9" } });
+    expect(audioEl().volume).toBe(0.2);
+    view.rerender(<AudioPlayer src="blob:x" levelCeiling={0.5} />);
+    expect(audioEl().volume).toBe(0.5);
+    view.rerender(<AudioPlayer src="blob:x" />);
+    expect(audioEl().volume).toBe(0.9);
   });
 
   it("reflects pause events and a right-side balance", () => {
@@ -419,6 +450,16 @@ describe("AudioPlayer lock-screen session", () => {
     expect(screen.getByLabelText("Pause")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Stop"));
     expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("hands a level ceiling to the persistent slot's graph", async () => {
+    const user = userEvent.setup();
+    bindSharedAudioSlot("session-compiled", { accountId: "acct-1", src: "/compiled.wav" });
+    const view = render(<AudioPlayer sessionSlot="session-compiled" src="/compiled.wav" levelCeiling={0.3} />);
+    await user.click(screen.getByLabelText("Play"));
+    expect(graphMock.setLevelCeiling).toHaveBeenLastCalledWith(0.3);
+    view.rerender(<AudioPlayer sessionSlot="session-compiled" src="/compiled.wav" />);
+    expect(graphMock.setLevelCeiling).toHaveBeenLastCalledWith(1);
   });
 
   it("offers the lock screen the player's own controls from the first play until stop", async () => {

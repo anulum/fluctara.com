@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio generation intent lifetime
+import type { RenderedAudio } from "./audio-resources";
 import { AudioGenerationError, generateAudio, generateQueuedAudio, type AudioRenderProgress } from "./generators";
 import { audioIntentEpoch, audioIntentFingerprint, retainAudioIntent, releaseAudioIntent } from "./audio-intents";
 
@@ -51,7 +52,7 @@ export class AudioGeneration {
     body: Record<string, unknown>,
     signal?: AbortSignal,
     onProgress?: (progress: AudioRenderProgress) => void,
-  ): Promise<Blob> {
+  ): Promise<RenderedAudio> {
     signal?.throwIfAborted();
     if (this.epoch !== audioIntentEpoch()) {
       this.cancel();

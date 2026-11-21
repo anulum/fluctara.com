@@ -107,4 +107,15 @@ describe("generateAudio", () => {
     const init = fn.mock.calls[0][1] as RequestInit;
     expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe("vagal-intent");
   });
+  it("keeps the carrier a direct render names in its headers", async () => {
+    const fn = mockFetch(200);
+    fn.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "X-Fluctara-Carrier-Hz": "432", "X-Fluctara-Carrier-Level-dBFS": "-6.02" }),
+      blob: async () => new Blob(["wav"], { type: "audio/wav" }),
+    });
+    const audio = await generateQueuedAudio("/api/v1/protocols/vagus/generate", { carrier_hz: 432 }, undefined, "vagal-level");
+    expect(audio).toMatchObject({ size: 3, type: "audio/wav", carrier: { carrierHz: 432, levelDbfs: -6.02 } });
+  });
 });

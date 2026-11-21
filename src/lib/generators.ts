@@ -13,6 +13,7 @@
 import { API_BASE } from "./config";
 import { csrfToken } from "./api";
 import { AudioGenerationError, acceptedProgress, failureDetail, followAudioOperation, type AudioRenderProgress } from "./audio-render-queue";
+import { RenderedAudio } from "./audio-resources";
 
 /** A single tunable parameter of a generator. */
 export type ParamSpec =
@@ -201,7 +202,7 @@ export async function generateAudio(
   intent: string = crypto.randomUUID(),
   owner?: string,
   onProgress?: (progress: AudioRenderProgress) => void,
-): Promise<Blob> {
+): Promise<RenderedAudio> {
   return generateQueuedAudio(`/api/v1/audio/${endpoint}`, body, signal, intent, owner, onProgress);
 }
 
@@ -218,7 +219,7 @@ export async function generateQueuedAudio(
   intent: string = crypto.randomUUID(),
   owner?: string,
   onProgress?: (progress: AudioRenderProgress) => void,
-): Promise<Blob> {
+): Promise<RenderedAudio> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Idempotency-Key": intent,
@@ -244,5 +245,6 @@ export async function generateQueuedAudio(
     const reason = !released || res.headers.get("X-Fluctara-Failure-Recorded") === "true" ? await failureDetail(res) : undefined;
     throw new AudioGenerationError(res.status, released, reason);
   }
-  return res.blob();
+  const whole = await res.blob();
+  return new RenderedAudio([whole], whole.type, res.headers);
 }

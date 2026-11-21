@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio resource client recovery behaviour
 import { afterEach, expect, it, vi } from "vitest";
-import { readAudioOperations, readAudioResult, readAudioUsage, reconcileAudioOperation } from "./audio-resources";
+import { RenderedAudio, readAudioOperations, readAudioResult, readAudioUsage, reconcileAudioOperation } from "./audio-resources";
 
 // Controlled transport failures supplement the real native/browser suite.
 // These cases do not establish server ownership or process-quiescence proof.
@@ -154,7 +154,20 @@ it("times out when result headers never arrive", async () => {
 
 it("returns an empty typed result when the response has no body stream", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { "Content-Type": "audio/wav" } })));
-  await expect(readAudioResult("owner", id)).resolves.toMatchObject({ size: 0, type: "audio/wav" });
+  await expect(readAudioResult("owner", id)).resolves.toMatchObject({ size: 0, type: "audio/wav", carrier: null });
+});
+
+it("keeps the carrier and delivered level a tonal render names, streamed or whole", async () => {
+  const headers = { "Content-Type": "audio/wav", "X-Fluctara-Carrier-Hz": "432.5", "X-Fluctara-Carrier-Level-dBFS": "-7.25" };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array([82, 73, 70, 70])); controller.close(); },
+  }), { headers })));
+  const streamed = await readAudioResult("owner", id);
+  expect(streamed).toBeInstanceOf(RenderedAudio);
+  expect(streamed).toMatchObject({ size: 4, type: "audio/wav", carrier: { carrierHz: 432.5, levelDbfs: -7.25 } });
+
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { ...headers, "X-Fluctara-Carrier-Level-dBFS": "silent" } })));
+  await expect(readAudioResult("owner", id)).resolves.toMatchObject({ size: 0, carrier: { carrierHz: 432.5, levelDbfs: null } });
 });
 
 it("propagates a result stream failure", async () => {

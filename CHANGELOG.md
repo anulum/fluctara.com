@@ -107,6 +107,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- 2026-11-21: a rendered gamma or vagus WAV can play 20, 30 or 40 dB above the listener's hearing threshold
+  (`src/lib/level-targeting.ts`, `src/components/LevelTargetControl.tsx`). The render's `X-Fluctara-Carrier-Hz` and
+  `X-Fluctara-Carrier-Level-dBFS` headers give the delivered level; the poorer ear's passport threshold at the carrier
+  (interpolated in log₂ f, nearest tone outside the measured range) sets the target. The option needs the
+  personalisation choice and the listener's confirmation of the hearing check's output device, and it only caps the
+  player's output (`AudioGraph.setLevelCeiling`): a render quieter than the target plays unchanged and says so.
 - Portable Studio experience bundles (`src/lib/experience-bundle-safety.ts`,
   `src/components/studio/ExperienceBundleExport.tsx`, `src/components/studio/ExperienceBundleWorkspace.tsx`): optional
   signed `exploratory` and `cultural` claim classifications in `rights.json` (preserving six-key v1 byte identity when

@@ -9,13 +9,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { LevelTargetControl } from "@/components/LevelTargetControl";
 import { AudioGeneration } from "@/lib/audio-generation";
+import type { RenderedAudio } from "@/lib/audio-resources";
 import { calibrationMessages } from "@/lib/calibration-messages";
-import { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import { protocolSuggestion } from "@/lib/calibration-values";
-import { compensationSummary, interauralCompensation, personalisationGranted } from "@/lib/calibration-compensation";
-import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
-import { api } from "@/lib/api";
+import { compensationSummary, interauralCompensation } from "@/lib/calibration-compensation";
+import { usePassportPersonalisation } from "@/lib/passport-personalisation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { downloadBlob } from "@/lib/mixer";
 import {
@@ -50,13 +50,13 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
   const [minutes, setMinutes] = useState(10);
   const [info, setInfo] = useState<ProtocolInfo | null>(null);
   const [infoFailed, setInfoFailed] = useState(false);
-  const [passport, setPassport] = useState<CalibrationPassport | null>(null);
-  const [personalise, setPersonalise] = useState<boolean | null>(null);
+  const { passport, personalise } = usePassportPersonalisation();
   const [balanceEars, setBalanceEars] = useState(false);
+  const [ceiling, setCeiling] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
-  const [rendered, setRendered] = useState<{ url: string; blob: Blob; name: string } | null>(null);
+  const [rendered, setRendered] = useState<{ url: string; blob: RenderedAudio; name: string } | null>(null);
   const generation = useMemo(() => new AudioGeneration(owner), [owner]);
   const renderAbort = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
@@ -72,24 +72,10 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
     };
   }, [kind]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    // The passport is optional here: without one (or when it cannot be read) the form keeps its defaults.
-    // The personalisation choice is read only when the passport could balance the ears.
-    calibrationPassportApi.read(controller.signal)
-      .then(async (stored) => {
-        if (stored === null) return;
-        setPassport(stored);
-        if (interauralCompensation(stored.components.hearing) === null) return;
-        const decisions = await api.privacyConsents();
-        if (!controller.signal.aborted) setPersonalise(personalisationGranted(decisions));
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, []);
-
   const suggestion = protocolSuggestion(kind, passport);
-  const compensation = personalise && passport ? interauralCompensation(passport.components.hearing) : null;
+  // Without a passport (or when it cannot be read) the form keeps its defaults.
+  const possibleCompensation = passport ? interauralCompensation(passport.components.hearing) : null;
+  const compensation = personalise ? possibleCompensation : null;
   const monoDownmix = passport?.components.headphones?.mono_downmix_detected === true;
 
   useEffect(
@@ -122,6 +108,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
+      setCeiling(1);
       setRendered({ url, blob, name });
     } catch (failure) {
       if (!controller.signal.aborted) setError(message(failure, "The render failed."));
@@ -271,7 +258,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
           </span>
         </label>
       )}
-      {personalise === false && (
+      {personalise === false && possibleCompensation && (
         <p className="mt-3 text-xs text-muted">
           Your passport could balance your ears for playback; that needs the personalisation choice under Privacy and data.
         </p>
@@ -306,7 +293,19 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
       {rendered && (
         <div className="mt-4 space-y-2">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
-          <AudioPlayer src={rendered.url} earCompensation={balanceEars ? compensation : null} mediaTitle={spec.title} />
+          <LevelTargetControl
+            key={rendered.url}
+            carrier={rendered.blob.carrier}
+            hearing={passport?.components.hearing ?? null}
+            personalise={personalise}
+            onCeiling={setCeiling}
+          />
+          <AudioPlayer
+            src={rendered.url}
+            earCompensation={balanceEars ? compensation : null}
+            levelCeiling={ceiling}
+            mediaTitle={spec.title}
+          />
           <button type="button" onClick={() => downloadBlob(rendered.blob, rendered.name)} className="rounded-lg border border-border px-3 py-1.5 text-sm">
             Download WAV
           </button>

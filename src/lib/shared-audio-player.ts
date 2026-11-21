@@ -132,6 +132,9 @@ interface SlotRecord {
   state: SharedAudioPlayerState;
   href: string | null;
   earCompensation: EarCompensation | null;
+  levelCeiling: number;
+  /** Playback started without a Web Audio graph: the element's own volume is the only gain. */
+  plainPlayback: boolean;
   labels: SharedAudioStatusLabels;
   prepareSource: ((intent: string) => Promise<PreparedAudio>) | undefined;
   onPlay: (() => void) | undefined;
@@ -177,6 +180,8 @@ function createSlotRecord(id: SharedAudioSlotId): SlotRecord {
     state: EMPTY_STATE,
     href: SESSION_PAGE_HREF,
     earCompensation: null,
+    levelCeiling: 1,
+    plainPlayback: false,
     labels: DEFAULT_SHARED_AUDIO_STATUS_LABELS,
     prepareSource: undefined,
     onPlay: undefined,
@@ -301,6 +306,7 @@ function ensureSlotGraph(slot: SlotRecord): AudioGraph | null {
       graph.setVolume(slot.state.volume);
       graph.setBalance(slot.state.balance);
       graph.setEarCompensation(slot.earCompensation);
+      graph.setLevelCeiling(slot.levelCeiling);
       slot.graph = graph;
       updateSlotState(slot, {
         monoDestination: Boolean(graph.isMonoDestination),
@@ -461,6 +467,8 @@ export function clearSharedAudioSlot(slotId: SharedAudioSlotId): void {
   slot.onEnded = undefined;
   slot.onTimeUpdate = undefined;
   slot.earCompensation = null;
+  slot.levelCeiling = 1;
+  slot.plainPlayback = false;
   updateSlotState(slot, EMPTY_STATE);
 }
 
@@ -527,6 +535,19 @@ export function setSharedAudioEarCompensation(
 }
 
 /**
+ * Cap a persistent slot's output gain for a level target; `1` removes the cap.
+ *
+ * @param slotId Persistent slot identifier.
+ * @param ceiling Gain ceiling in `[0, 1]`; the volume can lower the output below it, never raise it.
+ */
+export function setSharedAudioLevelCeiling(slotId: SharedAudioSlotId, ceiling: number): void {
+  const slot = slots[slotId];
+  slot.levelCeiling = ceiling;
+  if (slot.graph) slot.graph.setLevelCeiling(ceiling);
+  else if (slot.plainPlayback && slot.audio) slot.audio.volume = Math.min(slot.state.volume, ceiling);
+}
+
+/**
  * Start or resume playback on a persistent slot, activating its stream lease on first play.
  *
  * @param slotId Persistent slot identifier.
@@ -541,7 +562,10 @@ export async function playSharedAudioSlot(slotId: SharedAudioSlotId): Promise<vo
   try {
     const graph = ensureSlotGraph(slot);
     if (graph) await graph.resume();
-    else audio.volume = slot.state.volume;
+    else {
+      slot.plainPlayback = true;
+      audio.volume = Math.min(slot.state.volume, slot.levelCeiling);
+    }
     if (startedGeneration !== slot.generation) return;
     if (slot.prepareSource && !slot.prepared) {
       slot.intent ??= crypto.randomUUID();
@@ -637,7 +661,7 @@ export function setSharedAudioVolume(slotId: SharedAudioSlotId, value: number): 
   const slot = slots[slotId];
   updateSlotState(slot, { volume: value });
   if (slot.graph) slot.graph.setVolume(value);
-  else if (slot.audio) slot.audio.volume = value;
+  else if (slot.audio) slot.audio.volume = Math.min(value, slot.levelCeiling);
 }
 
 /**

@@ -226,6 +226,27 @@ describe("createAudioGraph", () => {
     expect(suspended.rightGain.gain.value).toBeCloseTo(0, 12);
   });
 
+  it("caps the master gain at a level ceiling that the volume can lower but never raise", () => {
+    const suspended = fakeContext({ state: "suspended", withAutomation: false });
+    vi.stubGlobal("AudioContext", function CeilingContext() {
+      return suspended.ctx;
+    });
+    const graph = createAudioGraph(document.createElement("audio"))!;
+    expect(graph.getLevelCeiling()).toBe(1);
+    graph.setVolume(0.8);
+    expect(suspended.masterGain.gain.value).toBe(0.8);
+    graph.setLevelCeiling(0.1);
+    expect(graph.getLevelCeiling()).toBe(0.1);
+    expect(suspended.masterGain.gain.value).toBe(0.1);
+    graph.setVolume(1);
+    expect(suspended.masterGain.gain.value).toBe(0.1);
+    graph.setVolume(0.05);
+    expect(suspended.masterGain.gain.value).toBe(0.05);
+    graph.setLevelCeiling(7);
+    expect(graph.getLevelCeiling()).toBe(1);
+    expect(suspended.masterGain.gain.value).toBe(0.05);
+  });
+
   it("routes per-ear peaking cuts between the splitter and each ear and removes them again", () => {
     const { ctx, leftGain, rightGain, splitter, filters } = fakeContext();
     vi.stubGlobal("AudioContext", function FakeAudioContext() { return ctx; });

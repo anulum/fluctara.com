@@ -34,17 +34,26 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, api: { ...actual.api, privacyConsents: privacy.privacyConsents } };
 });
 vi.mock("@/components/AudioPlayer", () => ({
-  AudioPlayer: ({ src, earCompensation, mediaTitle }: { src: string; earCompensation?: unknown; mediaTitle?: string }) => (
-    <div data-testid="rendered-audio" data-compensation={JSON.stringify(earCompensation ?? null)} data-media-title={mediaTitle}>{src}</div>
+  AudioPlayer: ({ src, earCompensation, levelCeiling, mediaTitle }: { src: string; earCompensation?: unknown; levelCeiling?: number; mediaTitle?: string }) => (
+    <div
+      data-testid="rendered-audio"
+      data-compensation={JSON.stringify(earCompensation ?? null)}
+      data-level-ceiling={levelCeiling}
+      data-media-title={mediaTitle}
+    >
+      {src}
+    </div>
   ),
 }));
 
+import { RenderedAudio } from "@/lib/audio-resources";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { ProtocolAudioPanel } from "./ProtocolAudioPanel";
 
 const number = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const renderButton = () => screen.getByRole("button", { name: /^Render \d+ min WAV$/ });
+const wav = (text: string, headers: Record<string, string> = {}) => new RenderedAudio([text], "audio/wav", new Headers(headers));
 
 let urls = 0;
 beforeEach(() => {
@@ -108,7 +117,7 @@ describe("ProtocolAudioPanel hearing balance and headphone check", () => {
   it("offers ear balancing with the personalisation choice and passes it to playback only when ticked", async () => {
     passport.read.mockResolvedValueOnce(asymmetricPassport(false));
     privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
-    generation.generate.mockResolvedValue(new Blob(["wav"]));
+    generation.generate.mockResolvedValue(wav("wav"));
     render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
     expect(await screen.findByText(/Cuts only, never boosts: right −10 dB at 2000 Hz/)).toBeInTheDocument();
     await act(async () => fireEvent.click(renderButton()));
@@ -120,16 +129,126 @@ describe("ProtocolAudioPanel hearing balance and headphone check", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says when the choice is missing, warns about a mono downmix, and skips the choice for balanced ears", async () => {
+  it("says when the choice is missing, warns about a mono downmix, and offers no balancing for balanced ears", async () => {
     passport.read.mockResolvedValueOnce(asymmetricPassport(true));
     render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
     expect(await screen.findByText(/that needs the personalisation choice/)).toBeInTheDocument();
     expect(screen.getByRole("alert").textContent).toContain("mono downmix");
     expect(screen.queryByRole("checkbox", { name: /Balance my ears/ })).toBeNull();
     cleanup();
+    // Any hearing check reads the choice (a level target needs it too); balanced ears offer no balancing.
     passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
     render(<ProtocolAudioPanel kind="hrv" owner="owner-1" />);
     await screen.findByText(/Your calibration passport/);
+    await act(async () => {});
+    expect(privacy.privacyConsents).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/could balance your ears/)).toBeNull();
+  });
+});
+
+describe("ProtocolAudioPanel level above the hearing threshold", () => {
+  const TONAL = { "X-Fluctara-Carrier-Hz": "250", "X-Fluctara-Carrier-Level-dBFS": "-2.00" };
+
+  it("caps playback at the chosen level above the poorer ear once the device is confirmed", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
+    generation.generate.mockResolvedValueOnce(wav("wav", TONAL)).mockResolvedValueOnce(wav("again", TONAL));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    const player = () => screen.getByTestId("rendered-audio");
+    expect(player().dataset.levelCeiling).toBe("1");
+    const thirty = screen.getByRole("radio", { name: "30 dB" });
+    expect(thirty).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I am listening on studio headphones/ }));
+    fireEvent.click(thirty);
+    // The right ear's −60 dBFS + 30 dB = −30 dBFS against a render at −2 dBFS: 28 dB of cut.
+    expect(Number(player().dataset.levelCeiling)).toBeCloseTo(10 ** (-28 / 20), 12);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Plays 30 dB above your threshold (−60.0 dBFS at 250 Hz, render −2.0 dBFS). The volume slider can only lower it.",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Off" }));
+    expect(player().dataset.levelCeiling).toBe("1");
+    fireEvent.click(screen.getByRole("radio", { name: "40 dB" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /I am listening on/ }));
+    expect(player().dataset.levelCeiling).toBe("1");
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // A new render starts uncapped with the choice cleared.
+    fireEvent.click(screen.getByRole("checkbox", { name: /I am listening on/ }));
+    await act(async () => fireEvent.click(renderButton()));
+    expect(player().dataset.levelCeiling).toBe("1");
+    expect(screen.getByRole("checkbox", { name: /I am listening on/ })).not.toBeChecked();
+  });
+
+  it("plays a render quieter than the target unchanged and says so", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
+    generation.generate.mockResolvedValueOnce(wav("wav", { ...TONAL, "X-Fluctara-Carrier-Level-dBFS": "-50.00" }));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    fireEvent.click(screen.getByRole("checkbox", { name: /I am listening on/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "20 dB" }));
+    expect(screen.getByTestId("rendered-audio").dataset.levelCeiling).toBe("1");
+    expect(screen.getByRole("status")).toHaveTextContent("This render is quieter than 20 dB above your threshold; it plays unchanged.");
+  });
+
+  it("asks for the personalisation choice and offers nothing for a render without a level", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    generation.generate.mockResolvedValueOnce(wav("wav", TONAL));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByText(/could set this render a chosen level above your threshold/)).toBeInTheDocument();
+    cleanup();
+
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
+    generation.generate
+      .mockResolvedValueOnce(wav("silent", { ...TONAL, "X-Fluctara-Carrier-Level-dBFS": "silent" }))
+      .mockResolvedValueOnce(wav("noise"));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.queryByText(/Play above my hearing threshold/)).toBeNull();
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.queryByText(/Play above my hearing threshold/)).toBeNull();
+  });
+
+  it("offers neither the level nor the note while the personalisation answer is outstanding", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    privacy.privacyConsents.mockReturnValueOnce(new Promise(() => undefined));
+    generation.generate.mockResolvedValueOnce(wav("wav", TONAL));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.getByTestId("rendered-audio")).toBeInTheDocument();
+    expect(screen.queryByText(/Play above my hearing threshold/)).toBeNull();
+    expect(screen.queryByText(/could set this render/)).toBeNull();
+  });
+
+  it("offers nothing without a hearing check covering both ears", async () => {
+    const base = fullPassport();
+    const components = base.components as Record<string, Record<string, unknown>>;
+    passport.read.mockResolvedValueOnce(parsePassport({
+      ...base,
+      components: { ...components, hearing: { ...components.hearing, thresholds: [{ ear: "left", frequency_hz: 1000, threshold_dbfs: -60 }] } },
+    }));
+    privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
+    generation.generate.mockResolvedValueOnce(wav("wav", TONAL));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.queryByText(/Play above my hearing threshold/)).toBeNull();
+    cleanup();
+
+    passport.read.mockResolvedValueOnce(parsePassport({ ...base, components: { ...components, hearing: null } }));
+    generation.generate.mockResolvedValueOnce(wav("wav", TONAL));
+    render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(renderButton()));
+    expect(screen.queryByText(/Play above my hearing threshold/)).toBeNull();
     expect(privacy.privacyConsents).toHaveBeenCalledTimes(1);
   });
 });
@@ -198,7 +317,7 @@ describe("ProtocolAudioPanel details", () => {
 
 describe("ProtocolAudioPanel form", () => {
   it("edits gamma parameters and asks for headphones only with the binaural layer", async () => {
-    generation.generate.mockResolvedValueOnce(new Blob(["wav"]));
+    generation.generate.mockResolvedValueOnce(wav("wav"));
     render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
     expect(screen.getByText(/Headphones required/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /Binaural layer/ }));
@@ -254,14 +373,14 @@ describe("ProtocolAudioPanel rendering", () => {
     fireEvent.click(renderButton());
     expect(await screen.findByRole("status")).toHaveTextContent("Rendering on the server");
     expect(screen.getByRole("button", { name: "Rendering…" })).toBeDisabled();
-    const blob = new Blob(["wav"]);
+    const blob = wav("wav");
     await act(async () => finish(blob));
     expect(screen.getByTestId("rendered-audio")).toHaveTextContent("blob:protocol-1");
     expect(screen.getByTestId("rendered-audio")).toHaveAttribute("data-media-title", "Tinnitus sound");
     expect(screen.getByText("protocol_tinnitus_neuromodulation_600s.wav")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download WAV" }));
     expect(mixer.downloadBlob).toHaveBeenCalledWith(blob, "protocol_tinnitus_neuromodulation_600s.wav");
-    generation.generate.mockResolvedValueOnce(new Blob(["again"]));
+    generation.generate.mockResolvedValueOnce(wav("again"));
     await act(async () => fireEvent.click(renderButton()));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protocol-1");
     unmount();

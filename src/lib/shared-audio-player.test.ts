@@ -21,6 +21,8 @@ const graphMock = vi.hoisted(() => ({
   getBalanceGains: vi.fn(() => [1, 1] as const),
   setEarCompensation: vi.fn(),
   getEarCompensation: vi.fn(() => null),
+  setLevelCeiling: vi.fn(),
+  getLevelCeiling: vi.fn(() => 1),
   isMonoDestination: false,
   resume: vi.fn().mockResolvedValue(undefined),
   dispose: vi.fn(),
@@ -56,6 +58,7 @@ import {
   sessionListeningClient,
   setSharedAudioBalance,
   setSharedAudioEarCompensation,
+  setSharedAudioLevelCeiling,
   setSharedAudioPlaybackAllowed,
   setSharedAudioVolume,
   sharedAudioSlotState,
@@ -82,6 +85,7 @@ beforeEach(() => {
   graphMock.setVolume.mockClear();
   graphMock.setBalance.mockClear();
   graphMock.setEarCompensation.mockClear();
+  graphMock.setLevelCeiling.mockClear();
   graphMock.isMonoDestination = false;
   graphMock.resume.mockReset().mockResolvedValue(undefined);
   graphMock.dispose.mockClear();
@@ -317,6 +321,35 @@ describe("shared-audio-player store", () => {
       inSession: false,
       playbackStatus: DEFAULT_SHARED_AUDIO_STATUS_LABELS.complete,
     });
+  });
+
+  it("caps a slot's element volume at the level ceiling when Web Audio is unavailable", async () => {
+    createAudioGraph.mockReturnValue(null);
+    bindSharedAudioSlot("session-protocol", { accountId: "acct-1", src: "/protocol.wav", href: null });
+    setSharedAudioLevelCeiling("session-protocol", 0.25);
+    expect(hostAudio().volume).toBe(1);
+    await playSharedAudioSlot("session-protocol");
+    expect(hostAudio().volume).toBe(0.25);
+    setSharedAudioVolume("session-protocol", 0.1);
+    expect(hostAudio().volume).toBe(0.1);
+    setSharedAudioVolume("session-protocol", 0.9);
+    expect(hostAudio().volume).toBe(0.25);
+    setSharedAudioLevelCeiling("session-protocol", 1);
+    expect(hostAudio().volume).toBe(0.9);
+  });
+
+  it("keeps a slot's level ceiling, applies it to the graph once there is one, and drops it when cleared", async () => {
+    setSharedAudioLevelCeiling("session-protocol", 0.25);
+    bindSharedAudioSlot("session-protocol", { accountId: "acct-1", src: "/protocol.wav", href: null });
+    await playSharedAudioSlot("session-protocol");
+    expect(graphMock.setLevelCeiling).toHaveBeenLastCalledWith(0.25);
+    setSharedAudioLevelCeiling("session-protocol", 0.5);
+    expect(graphMock.setLevelCeiling).toHaveBeenLastCalledWith(0.5);
+
+    clearSharedAudioSlot("session-protocol");
+    bindSharedAudioSlot("session-protocol", { accountId: "acct-1", src: "/protocol.wav", href: null });
+    await playSharedAudioSlot("session-protocol");
+    expect(graphMock.setLevelCeiling).toHaveBeenLastCalledWith(1);
   });
 
   it("manages prepared stream leases across retry, media failure, late resolution, revocation and account adoption", async () => {
