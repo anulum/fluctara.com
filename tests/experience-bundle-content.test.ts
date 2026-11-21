@@ -20,6 +20,8 @@ describe("native receipt and source metadata parity", () => {
       expect(canonicalExperienceReceipt(receipt)).toBe(row.receipt_json);
       expect(canonicalExperienceRights(rights)).toBe(row.rights_json);
       expect(experienceExplanation(rights)).toContain("metadata companions");
+      expect(experienceExplanation({ ...rights, claim_classification: "cultural" })).toContain("Claim classification: cultural\n");
+      expect(experienceExplanation({ ...rights, claim_classification: "exploratory" })).toContain("Claim classification: exploratory\n");
       const raw = Uint8Array.from(atob(row.archive_b64), character => character.charCodeAt(0)), view = new DataView(raw.buffer);
       const offset = view.getUint32(raw.length - 6, true), size = view.getUint32(offset + 24, true);
       const envelope = JSON.parse(new TextDecoder().decode(raw.slice(43, 43 + size)));

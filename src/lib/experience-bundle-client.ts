@@ -8,7 +8,7 @@
 import { authenticatedFetch } from "./api";
 import { MAX_EXPERIENCE_BYTES, type ExperienceProjection } from "./experience-bundle-contract";
 import { parseExperienceKeys, retainExperienceKeys, type ExperienceKeys } from "./experience-bundle-identity";
-import { parseExperienceReference, type ExperienceReference, type ExperienceReferenceSelection } from "./experience-bundle-rights";
+import { parseExperienceReference, type ExperienceClaimClassification, type ExperienceReference, type ExperienceReferenceSelection } from "./experience-bundle-rights";
 import { experienceRecord } from "./experience-bundle-wire";
 import { parseStudioProjectRevision, type StudioDocument, type StudioProjectRevision } from "./studio-projects";
 /** Observed operator availability and separate public pins, never an execution grant. */
@@ -110,12 +110,13 @@ export class ExperienceBundles {
     return parseExperienceReferencePage(value);
   }
   /** Renew exact original download permission, then request deliberate private/teaching packaging. */
-  async export(operation: string, projection: ExperienceProjection, references: readonly ExperienceReferenceSelection[], signal: AbortSignal): Promise<Blob> {
+  async export(operation: string, projection: ExperienceProjection, references: readonly ExperienceReferenceSelection[], signal: AbortSignal, claimClassification?: ExperienceClaimClassification): Promise<Blob> {
     if (!/^[0-9a-f]{32}$/.test(operation)) throw new Error("Invalid original experience export identity.");
     const permission = await this.response(`/api/v1/studio/exports/${operation}/download-access`, signal, { method: "POST" });
     const value: unknown = await permission.json(); signal.throwIfAborted();
     const ticket = parseExperienceDownloadAccess(value);
-    const response = await this.response("/api/v1/studio/experience-bundles/export", signal, { method: "POST", headers: { "X-Fluctara-Export-Ticket": ticket }, body: JSON.stringify({ operation_id: operation, projection, references }) });
+    const payload = { operation_id: operation, projection, references, ...(claimClassification === undefined ? {} : { claim_classification: claimClassification }) };
+    const response = await this.response("/api/v1/studio/experience-bundles/export", signal, { method: "POST", headers: { "X-Fluctara-Export-Ticket": ticket }, body: JSON.stringify(payload) });
     return readExperienceDownload(response, signal);
   }
   /** Explicitly verify the original whole file online and create/replay an independent project. */

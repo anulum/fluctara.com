@@ -27,6 +27,12 @@ it("downloads both explicit verified projections from the actual completed owned
   await new Promise(resolve => setTimeout(resolve, 1100));
   const teaching = page.getByRole("button", { name: "Download redacted teaching experience" });
   await teaching.click(); await expect.element(page.getByText("Redacted teaching file verified and downloaded.")).toBeVisible();
+  await page.getByLabelText("Claim classification").selectOptions("cultural");
+  await privateFile.click(); await expect.element(page.getByText("Private working file verified and downloaded.")).toBeVisible();
+  await commands.misrouteExperienceExport(fixture.job.operation_id, "private");
+  await privateFile.click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("The experience file could not be verified or downloaded.");
+  await commands.misrouteExperienceExport(null);
   await expect.element(page.getByRole("link", { name: "Open a portable experience" })).toHaveAttribute("href", "/studio/experience");
 });
 it("selects actual source metadata for private sharing and excludes it from teaching", async () => {

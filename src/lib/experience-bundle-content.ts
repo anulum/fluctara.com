@@ -62,7 +62,8 @@ export function verifyExperienceContent(portable: PortableStudioProject, content
 }
 /** Human-readable safe provenance must match the native producer exactly. */
 export function experienceExplanation(rights: ExperienceRights): string {
-  return "FLUCTARA portable experience v1\n" + `Projection: ${rights.projection}\n` +
+  const claimLine = rights.claim_classification === undefined ? "" : `Claim classification: ${rights.claim_classification}\n`;
+  return "FLUCTARA portable experience v1\n" + `Projection: ${rights.projection}\n` + claimLine +
     "Media: original synthesis; no external source material.\n" +
     "Attached references are metadata companions, not mixed audio or an execution grant.\n" +
     "Validate schema, hashes and the separately pinned issuer before opening.\n" +

@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Dedicated portable experience source qualification
 import { describe, expect, it } from "vitest";
-import { canonicalExperienceRights, parseExperienceReference, parseExperienceRights, requireUnexpiredExperienceRights } from "../src/lib/experience-bundle-rights";
+import { canonicalExperienceRights, parseExperienceClaimClassification, parseExperienceReference, parseExperienceRights, requireUnexpiredExperienceRights } from "../src/lib/experience-bundle-rights";
 
 /** Independent pointer metadata, never an asset body or entitlement provider. */
 function purchase() { return { kind: "purchase", purchase_id: "purchase-original", asset: { asset_id: "original-audio", artifact_sha256: "a".repeat(64), byte_length: 44, media_type: "audio/wav" }, media_licence_version: "original-personal-v1", expires_at: "2026-10-23T00:00:00Z" }; }
@@ -25,6 +25,14 @@ describe("token-free reference snapshots", () => {
     const empty = parseExperienceRights({ ...rights(), projection: "teaching", references: [] });
     requireUnexpiredExperienceRights(empty, Date.parse("2030-01-01T00:00:00Z"));
     expect(JSON.parse(canonicalExperienceRights(empty)).references).toEqual([]);
+    for (const claim of ["exploratory", "cultural"] as const) {
+      expect(parseExperienceClaimClassification(claim)).toBe(claim);
+      const classified = parseExperienceRights({ ...rights(), claim_classification: claim });
+      expect(classified.claim_classification).toBe(claim);
+      expect(JSON.parse(canonicalExperienceRights(classified)).claim_classification).toBe(claim);
+    }
+    for (const bad of ["clinical", "", null, 42]) expect(() => parseExperienceClaimClassification(bad)).toThrow(/claim classification/);
+    expect(() => parseExperienceRights({ ...rights(), claim_classification: "clinical" })).toThrow(/claim classification/);
   });
   it("rejects fabricated reference kinds, private extras and invalid original bounds", () => {
     for (const value of [null, 3, {}, { ...purchase(), kind: "foreign" }, { ...workspace(), token: "must-not-travel" }]) expect(() => parseExperienceReference(value)).toThrow();

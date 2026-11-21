@@ -12,6 +12,7 @@ import { readExperienceArchive, type ExperienceArchive } from "@/lib/experience-
 import { ExperienceBundles, ExperienceRequestError } from "@/lib/experience-bundle-client";
 import { ExperienceFileRefusal } from "@/lib/experience-bundle-contract";
 import { retainedExperienceKeys, type ExperienceKeys } from "@/lib/experience-bundle-identity";
+import { ExperienceSafetyRefusal, inspectExperienceArchiveSafety, type ExperienceSafetySummary } from "@/lib/experience-bundle-safety";
 import type { StudioDocument, StudioProjectRevision } from "@/lib/studio-projects";
 
 /** Subscribe to browser connection observations without claiming server availability. */
@@ -23,6 +24,8 @@ function subscribeConnection(observe: () => void): () => void {
 interface OpenExperience {
   /** Fully verified original file and readable project. */
   readonly archive: ExperienceArchive;
+  /** Verified local sensory-safety and WAV PCM digest summary. */
+  readonly safety: ExperienceSafetySummary;
   /** Original complete audio URL; never autoplayed. */
   readonly audio: string;
   /** Complete verified visual family; the v1 profile always binds preview and poster together. */
@@ -68,13 +71,14 @@ export function ExperienceBundleWorkspace({ owner }: {
       catch { if (!owner || !online) throw new Error("Retained issuer configuration is unavailable."); pins = {}; }
       if (!Object.keys(pins).length && owner && online) pins = (await new ExperienceBundles(owner).capabilities(request.signal)).trusted_keys;
       const archive = await readExperienceArchive(file, pins, request.signal); request.signal.throwIfAborted();
+      const safety = await inspectExperienceArchiveSafety(archive, request.signal);
       /** Create only explicitly owned URLs after complete verification. */
       const url = (blob: Blob) => { const value = URL.createObjectURL(blob); staged.add(value); return value; };
       const visual = archive.visual ? { video: url(archive.visual.preview), poster: url(archive.visual.poster) } : null;
-      const next = { archive, audio: url(archive.audio), visual };
+      const next = { archive, safety, audio: url(archive.audio), visual };
       release(); for (const value of staged) urls.current.add(value); staged.clear();
       setOpened(next); setSaved(null);
-    } catch (error) { if (!request.signal.aborted) setError(error instanceof ExperienceFileRefusal || error instanceof ExperienceRequestError ? error.message : "This file could not be verified. Check its issuer, complete bytes and reference expiry. Any previous workspace remains open."); }
+    } catch (error) { if (!request.signal.aborted) setError(error instanceof ExperienceFileRefusal || error instanceof ExperienceRequestError || error instanceof ExperienceSafetyRefusal ? error.message : "This file could not be verified. Check its issuer, complete bytes and reference expiry. Any previous workspace remains open."); }
     finally { revokeExperienceUrls(staged); if (!request.signal.aborted) setBusy(false); }
   };
   /** Close local file custody without changing any server project or downloaded copy. */
@@ -101,7 +105,8 @@ export function ExperienceBundleWorkspace({ owner }: {
     {opened && content && <div className="mt-4 min-w-0 space-y-3 rounded border border-border p-3">
       <h3 className="break-words font-semibold">{content.title}</h3>
       <p>{opened.archive.manifest.projection === "private" ? "Private working file: project text is retained." : "Redacted teaching file: identifying project labels are replaced."}</p>
-      <p>Files and issuer verified. PCM is the original renderer&apos;s signed observation; rerender the saved project to compare it independently.</p>
+      <p className="text-sm">Claim stage: {opened.safety.claimBadgeLabel} · Sensory safety checked locally</p>
+      <p>{opened.safety.pcmVerification === "verified_wav_pcm" ? "Files, issuer and decoded WAV PCM SHA-256 verified against the signed receipt." : "Files and issuer verified. PCM is the original renderer's signed observation; rerender the saved project to compare it independently."}</p>
       <p className="break-all text-sm">Project SHA-256: {opened.archive.portable.sha256}</p><p className="break-all text-sm">PCM receipt: {opened.archive.receipt.canonical_pcm_sha256}</p>
       <p>{opened.archive.receipt.sample_rate_hz} Hz · {opened.archive.receipt.frame_count} frames · {opened.archive.receipt.master_bit_depth}-bit master</p>
       {content.schema_version === "fluctara.studio-project.v1" ? <section aria-label="Original generator settings"><h4 className="font-semibold">{content.settings.generator} · read only</h4><dl>{Object.entries(content.settings.parameters).map(([key, value]) => <div key={key} className="break-words"><dt className="inline font-medium">{key.replaceAll("_", " ")}: </dt><dd className="inline">{String(value)}</dd></div>)}</dl></section> : <section aria-label="Original timeline"><h4 className="font-semibold">Timeline · read only</h4><ol>{content.scenes.map(scene => <li key={scene.id} className="break-words">{scene.label} · {scene.body.type} · {scene.duration_frames} frames</li>)}</ol><ul>{content.markers.map(marker => <li key={marker.id}>{marker.label} · frame {marker.frame}</li>)}</ul></section>}

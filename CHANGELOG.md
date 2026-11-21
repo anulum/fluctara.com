@@ -107,6 +107,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- Portable Studio experience bundles (`src/lib/experience-bundle-safety.ts`,
+  `src/components/studio/ExperienceBundleExport.tsx`, `src/components/studio/ExperienceBundleWorkspace.tsx`): optional
+  signed `exploratory` and `cultural` claim classifications in `rights.json` (preserving six-key v1 byte identity when
+  omitted), local sensory-modulation, audiovisual scene-cut and unverified-clinical-claim screening before opening a
+  bundle, and unconditional browser RIFF WAV `data` SHA-256 verification against `receipt.json`'s
+  `canonical_pcm_sha256`.
 - Body-worn 25–80 Hz tactile transducer stem on `/vagus` and `/plans` (`src/lib/tactile-stem.ts`,
   `src/components/TactileStemPanel.tsx`): opens an independent secondary `AudioContext` routed via `setSinkId` to a
   listener-selected non-default audio output device so the primary headphone stream keeps exact PCM parity with server

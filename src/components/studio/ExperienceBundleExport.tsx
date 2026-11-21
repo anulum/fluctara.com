@@ -12,7 +12,7 @@ import { readExperienceArchive } from "@/lib/experience-bundle-archive";
 import { ExperienceBundles, type ExperienceCapabilities } from "@/lib/experience-bundle-client";
 import type { ExperienceKeys } from "@/lib/experience-bundle-identity";
 import type { ExperienceProjection } from "@/lib/experience-bundle-contract";
-import type { ExperienceReference, ExperienceReferenceSelection } from "@/lib/experience-bundle-rights";
+import type { ExperienceClaimClassification, ExperienceReference, ExperienceReferenceSelection } from "@/lib/experience-bundle-rights";
 import type { StudioAudioExportJob, StudioAudioExportReceipt } from "@/lib/studio-export-contract";
 import { studioExportSettingsJson } from "@/lib/studio-export-digest";
 
@@ -31,6 +31,7 @@ export function ExperienceBundleExport({ owner, job }: {
   const [capabilities, setCapabilities] = useState<ExperienceCapabilities | null>(null);
   const [references, setReferences] = useState<readonly ExperienceReference[]>([]);
   const [selected, setSelected] = useState<readonly ExperienceReference[]>([]);
+  const [claimChoice, setClaimChoice] = useState<"" | ExperienceClaimClassification>("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [referenceError, setReferenceError] = useState<string | null>(null);
@@ -56,10 +57,11 @@ export function ExperienceBundleExport({ owner, job }: {
   const download = async (projection: ExperienceProjection, pins: ExperienceKeys) => {
     const request = new AbortController(); pending.current?.abort(); pending.current = request; setBusy(true); setError(null); setNotice(null);
     const attachments: readonly ExperienceReferenceSelection[] = projection === "teaching" ? [] : selected.map(item => item.kind === "workspace" ? item : { kind: "purchase", purchase_id: item.purchase_id, asset_id: item.asset.asset_id });
+    const claimClassification: ExperienceClaimClassification | undefined = claimChoice === "" ? undefined : claimChoice;
     try {
-      const blob = await api.export(job.operation_id, projection, attachments, request.signal);
+      const blob = await api.export(job.operation_id, projection, attachments, request.signal, claimClassification);
       const bundle = await readExperienceArchive(blob, pins, request.signal); request.signal.throwIfAborted();
-      if (bundle.manifest.projection !== projection || bundle.receipt.canonical_pcm_sha256 !== job.receipt.canonical_pcm_sha256 || studioExportSettingsJson(bundle.receipt.settings) !== studioExportSettingsJson(job.manifest.settings) || projection === "private" && bundle.portable.sha256 !== job.manifest.portable.sha256) throw new Error("The portable file differs from the selected completed export.");
+      if (bundle.manifest.projection !== projection || bundle.rights.claim_classification !== claimClassification || bundle.receipt.canonical_pcm_sha256 !== job.receipt.canonical_pcm_sha256 || studioExportSettingsJson(bundle.receipt.settings) !== studioExportSettingsJson(job.manifest.settings) || projection === "private" && bundle.portable.sha256 !== job.manifest.portable.sha256) throw new Error("The portable file differs from the selected completed export.");
       const url = URL.createObjectURL(blob);
       const timer = setTimeout(() => { URL.revokeObjectURL(url); urls.current.delete(url); }, 1000); urls.current.set(url, timer);
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = `fluctara-${projection}-experience.zip`; anchor.click();
@@ -72,6 +74,7 @@ export function ExperienceBundleExport({ owner, job }: {
     <p className="text-sm">Private files retain project text. Teaching files replace identifying titles and scene labels and exclude private companions. Sharing a downloaded copy is deliberate; it cannot be recalled.</p>
     {availabilityError && <p role="status">{availabilityError}</p>}
     {capabilities && !capabilities.export_enabled && <p role="status">New experience export is disabled. Existing files remain readable.</p>}
+    <label className="mt-2 block text-sm">Claim classification <select aria-label="Claim classification" value={claimChoice} disabled={busy} onChange={event => setClaimChoice(event.target.value as "" | ExperienceClaimClassification)} className="ml-2 rounded border border-border bg-surface px-2 py-1"><option value="">Default v1 (omitted · exploratory)</option><option value="exploratory">Exploratory biofeedback / sound study</option><option value="cultural">Cultural / contemplative sound art</option></select></label>
     <details className="mt-2"><summary>Optional source and purchase companions</summary>
       <p className="text-sm">Metadata only, never mixed audio or paid file copies. Current source permission is checked again at import. Select up to 32.</p>
       {referenceError && <p role="status">{referenceError}</p>}

@@ -49,6 +49,8 @@ export type ExperienceReferenceSelection = WorkspaceExperienceReference | {
   /** Exact immutable purchased member. */
   readonly asset_id: string;
 };
+/** Supported signed claim classifications for portable experiences. */
+export type ExperienceClaimClassification = "exploratory" | "cultural";
 /** Original synthesis provenance, separate from optional metadata companions. */
 export interface ExperienceRights {
   /** Supported rights version. */
@@ -61,8 +63,15 @@ export interface ExperienceRights {
   readonly source_licence: "no_external_source_material";
   /** References were not mixed into the media and convey no new permission. */
   readonly reference_use: "metadata_only_no_execution_grant";
+  /** Optional signed claim classification; omitted in original six-key v1 archives. */
+  readonly claim_classification?: ExperienceClaimClassification;
   /** Token-free original authority snapshots. */
   readonly references: readonly ExperienceReference[];
+}
+/** Decode one deliberate claim classification without defaulting unknown strings. */
+export function parseExperienceClaimClassification(value: unknown): ExperienceClaimClassification {
+  if (value !== "exploratory" && value !== "cultural") throw new Error("Unsupported experience claim classification.");
+  return value;
 }
 /** Decode one strict safe reference without accepting a caller's entitlement claim. */
 export function parseExperienceReference(value: unknown): ExperienceReference {
@@ -78,12 +87,14 @@ export function parseExperienceReference(value: unknown): ExperienceReference {
 }
 /** Decode exact reference-only rights; teaching must not disclose private identifiers. */
 export function parseExperienceRights(value: unknown): ExperienceRights {
-  const row = experienceRecord(value, ["schema_version", "projection", "source_class", "source_licence", "reference_use", "references"]);
+  const hasClaim = Boolean(value && typeof value === "object" && Object.hasOwn(value, "claim_classification"));
+  const row = experienceRecord(value, hasClaim ? ["schema_version", "projection", "source_class", "source_licence", "reference_use", "claim_classification", "references"] : ["schema_version", "projection", "source_class", "source_licence", "reference_use", "references"]);
   if (row.schema_version !== "fluctara.experience-rights.v1" || row.source_class !== "original_synthesis" || row.source_licence !== "no_external_source_material" || row.reference_use !== "metadata_only_no_execution_grant" || !Array.isArray(row.references) || row.references.length > 32) throw new Error("Unsupported experience rights.");
   const projection = parseExperienceProjection(row.projection), references = row.references.map(parseExperienceReference);
   const identities = references.map(item => JSON.stringify(item));
   if (projection === "teaching" && references.length || new Set(identities).size !== identities.length) throw new Error("Experience references cannot repeat or appear in teaching files.");
-  return { schema_version: row.schema_version, projection, source_class: row.source_class, source_licence: row.source_licence, reference_use: row.reference_use, references };
+  const base: ExperienceRights = { schema_version: row.schema_version, projection, source_class: row.source_class, source_licence: row.source_licence, reference_use: row.reference_use, references };
+  return hasClaim ? { ...base, claim_classification: parseExperienceClaimClassification(row.claim_classification) } : base;
 }
 /** Refuse expired snapshots using exact reference microseconds and the observed whole-millisecond clock.
  * Local time cannot establish fresh offline revocation knowledge or a new grant.
@@ -104,5 +115,5 @@ export function requireUnexpiredExperienceRights(rights: ExperienceRights, now: 
 export function canonicalExperienceRights(rights: ExperienceRights): string {
   const object = studioCanonicalObject;
   const references = rights.references.map(reference => reference.kind === "workspace" ? object({ kind: JSON.stringify(reference.kind), reference: object(Object.fromEntries(Object.entries(reference.reference).map(([key, value]) => [key, JSON.stringify(value)]))) }) : object({ kind: JSON.stringify(reference.kind), purchase_id: JSON.stringify(reference.purchase_id), media_licence_version: JSON.stringify(reference.media_licence_version), expires_at: JSON.stringify(reference.expires_at), asset: object(Object.fromEntries(Object.entries(reference.asset).map(([key, value]) => [key, JSON.stringify(value)]))) }));
-  return object({ schema_version: JSON.stringify(rights.schema_version), projection: JSON.stringify(rights.projection), source_class: JSON.stringify(rights.source_class), source_licence: JSON.stringify(rights.source_licence), reference_use: JSON.stringify(rights.reference_use), references: `[${references.join(",")}]` });
+  return object({ schema_version: JSON.stringify(rights.schema_version), projection: JSON.stringify(rights.projection), source_class: JSON.stringify(rights.source_class), source_licence: JSON.stringify(rights.source_licence), reference_use: JSON.stringify(rights.reference_use), ...(rights.claim_classification === undefined ? {} : { claim_classification: JSON.stringify(rights.claim_classification) }), references: `[${references.join(",")}]` });
 }
