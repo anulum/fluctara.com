@@ -15,13 +15,9 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 const apiMock = vi.hoisted(() => ({
-  evsReset: vi.fn().mockResolvedValue({ status: "reset" }),
-  evsSetTarget: vi.fn().mockResolvedValue({ target_hz: 10 }),
-  evsBaselineStart: vi.fn().mockResolvedValue({ status: "collecting" }),
-  evsBaselineSamples: vi.fn().mockResolvedValue({ samples_added: 512 }),
-  evsBaselineFinalize: vi.fn().mockResolvedValue({ baseline: {} }),
-  evsStartSession: vi.fn().mockResolvedValue({ target_hz: 10, status: "running" }),
-  evsAddSamples: vi.fn().mockResolvedValue({
+  evsDemoStart: vi.fn().mockResolvedValue({ source: "synthetic", target_hz: 10, baseline: {}, status: "running" }),
+  evsDemoStep: vi.fn().mockResolvedValue({
+    source: "synthetic",
     snapshot: {
       target_hz: 10,
       target_band: "Alpha",
@@ -38,9 +34,9 @@ const apiMock = vi.hoisted(() => ({
       signal_quality: 0.95,
       band_powers_relative: { delta: 0.1, theta: 0.1, alpha: 0.6, beta: 0.1, gamma: 0.1 },
     },
-    samples_processed: 256,
   }),
-  evsStopSession: vi.fn().mockResolvedValue({
+  evsDemoStop: vi.fn().mockResolvedValue({
+    source: "synthetic",
     summary: {
       total_duration_s: 12,
       avg_evs_score: 80,
@@ -92,13 +88,12 @@ describe("EVSPage", () => {
     const user = userEvent.setup();
     render(<EVSPage />);
     await user.click(screen.getByRole("button", { name: "Start measuring" }));
-    await waitFor(() => expect(apiMock.evsStartSession).toHaveBeenCalledWith(10));
-    expect(apiMock.evsReset).toHaveBeenCalled();
-    expect(apiMock.evsSetTarget).toHaveBeenCalledWith(10);
-    expect(apiMock.evsBaselineFinalize).toHaveBeenCalled();
-    // The tick fires (every 400 ms) and the live score appears.
+    await waitFor(() => expect(apiMock.evsDemoStart).toHaveBeenCalledWith(10));
+    // The tick fires (every 400 ms) and the live score appears; only the frequency and step are sent.
     expect(await screen.findByText("88.0", {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(apiMock.evsAddSamples).toHaveBeenCalled();
+    expect(apiMock.evsDemoStep).toHaveBeenNthCalledWith(1, 10, 1);
+    await waitFor(() => expect(apiMock.evsDemoStep).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    expect(apiMock.evsDemoStep).toHaveBeenNthCalledWith(2, 10, 2);
   });
 
   it("grades the session on stop", async () => {
@@ -107,7 +102,7 @@ describe("EVSPage", () => {
     await user.click(screen.getByRole("button", { name: "Start measuring" }));
     const stopBtn = await screen.findByRole("button", { name: "Stop & grade session" });
     await user.click(stopBtn);
-    expect(apiMock.evsStopSession).toHaveBeenCalled();
+    expect(apiMock.evsDemoStop).toHaveBeenCalled();
     expect(await screen.findByText("A")).toBeInTheDocument();
   });
 
@@ -121,7 +116,7 @@ describe("EVSPage", () => {
   });
 
   it("surfaces a start error", async () => {
-    apiMock.evsReset.mockRejectedValueOnce(new Error("Rust engine not available"));
+    apiMock.evsDemoStart.mockRejectedValueOnce(new Error("Rust engine not available"));
     const user = userEvent.setup();
     render(<EVSPage />);
     await user.click(screen.getByRole("button", { name: "Start measuring" }));

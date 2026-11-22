@@ -3099,51 +3099,23 @@ export const api = {
   genusTests: () =>
     request<{ tests: string[] }>("/api/v1/genus/tests", {}, true),
 
-  /** Set the EVS target frequency (the band the brain should track). */
-  evsSetTarget: (hz: number) =>
-    request<{ target_hz: number }>(
-      "/api/v1/evs/target",
-      { method: "POST", body: JSON.stringify({ hz }) },
+  /**
+   * Start an EVS demonstration session; the server makes the synthetic resting baseline.
+   *
+   * The demonstration has a scorer of its own, so the account's scorer and history are untouched.
+   */
+  evsDemoStart: (target_hz: number) =>
+    request<{ source: "synthetic"; target_hz: number; baseline: EVSBandPowers | null; status: string }>(
+      "/api/v1/evs/demo/start",
+      { method: "POST", body: JSON.stringify({ target_hz }) },
       true,
     ),
 
-  /** Begin baseline collection (pre-stimulus reference for the score). */
-  evsBaselineStart: () =>
-    request<{ status: string }>(
-      "/api/v1/evs/baseline/start",
-      { method: "POST" },
-      true,
-    ),
-
-  /** Feed raw voltages into the baseline window. */
-  evsBaselineSamples: (voltages: number[]) =>
-    request<{ samples_added: number }>(
-      "/api/v1/evs/baseline/sample",
-      { method: "POST", body: JSON.stringify({ voltages }) },
-      true,
-    ),
-
-  /** Finalise the baseline so subsequent scores are measured against it. */
-  evsBaselineFinalize: () =>
-    request<{ baseline: EVSBandPowers }>(
-      "/api/v1/evs/baseline/finalize",
-      { method: "POST" },
-      true,
-    ),
-
-  /** Start a scored EVS session at the target frequency. */
-  evsStartSession: (hz: number) =>
-    request<{ target_hz: number; status: string }>(
-      "/api/v1/evs/session/start",
-      { method: "POST", body: JSON.stringify({ hz }) },
-      true,
-    ),
-
-  /** Feed a batch of raw voltages; returns the latest scored snapshot. */
-  evsAddSamples: (voltages: number[]) =>
-    request<{ snapshot: EVSSnapshot | null; samples_processed: number }>(
-      "/api/v1/evs/samples",
-      { method: "POST", body: JSON.stringify({ voltages }) },
+  /** Score one synthetic second at `actual_hz`; step `n` continues the server's waveform. */
+  evsDemoStep: (actual_hz: number, step: number) =>
+    request<{ source: "synthetic"; snapshot: EVSSnapshot | null }>(
+      "/api/v1/evs/demo/step",
+      { method: "POST", body: JSON.stringify({ actual_hz, step }) },
       true,
     ),
 
@@ -3159,18 +3131,10 @@ export const api = {
       true,
     ),
 
-  /** Stop the session and return its graded summary. */
-  evsStopSession: () =>
-    request<{ summary: EVSSessionSummary }>(
-      "/api/v1/evs/session/stop",
-      { method: "POST" },
-      true,
-    ),
-
-  /** Reset the EVS engine (clears baseline, target and history). */
-  evsReset: () =>
-    request<{ status: string }>(
-      "/api/v1/evs/reset",
+  /** Stop the demonstration session and return its graded summary. */
+  evsDemoStop: () =>
+    request<{ source: "synthetic"; summary: EVSSessionSummary }>(
+      "/api/v1/evs/demo/stop",
       { method: "POST" },
       true,
     ),

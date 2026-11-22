@@ -22,6 +22,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: the `/evs` dashboard's demonstration runs on the server (`/api/v1/evs/demo/start`, `/demo/step`,
+  `/demo/stop`): it sends only the target, the chosen frequency and the step, and the server makes the synthetic
+  baseline and EEG. It no longer resets or feeds the account's own EVS scorer. The browser generator
+  (`src/lib/evs-signal.ts`) moved to the server with its parity test, and its eight client calls are gone.
 - 2026-11-22: the `/biometrics` simulation lab sends only its generator settings (coherence, step, brain
   frequency); the server makes the synthetic R-R interval and EEG window (`POST /api/v1/biometrics/demo/step`), so no
   synthetic values travel through the routes for real readings any more. The five client calls of those routes and

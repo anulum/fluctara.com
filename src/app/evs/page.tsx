@@ -15,10 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { api, type EVSSnapshot, type EVSSessionSummary } from "@/lib/api";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
-import { evsSamples } from "@/lib/evs-signal";
 
-const SAMPLE_RATE = 256;
-const WINDOW = 256; // one 1-second FFT frame per tick
 const TICK_MS = 400;
 const TRACE_LEN = 80;
 
@@ -88,7 +85,7 @@ export default function EVSPage() {
   const [error, setError] = useState<string | null>(null);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const sampleIdxRef = useRef(0);
+  const stepRef = useRef(0);
   const actualRef = useRef(actualHz);
   const busyRef = useRef(false);
 
@@ -109,20 +106,14 @@ export default function EVSPage() {
 
   useEffect(() => () => teardown(), [teardown]);
 
-  // One tick: synthesise a 1-second EEG window at the current "actual" frequency,
-  // post it to the real engine, and take the scored snapshot it returns.
+  // One tick: the server makes and scores one second of demo EEG at the current "actual"
+  // frequency; only the frequency and the step number are sent.
   const tick = useCallback(async () => {
     if (busyRef.current) return; // never overlap requests
     busyRef.current = true;
     try {
-      const voltages = evsSamples({
-        actualHz: actualRef.current,
-        sampleRate: SAMPLE_RATE,
-        count: WINDOW,
-        startSample: sampleIdxRef.current,
-      });
-      sampleIdxRef.current += WINDOW;
-      const { snapshot: snap } = await api.evsAddSamples(voltages);
+      stepRef.current += 1;
+      const { snapshot: snap } = await api.evsDemoStep(actualRef.current, stepRef.current);
       if (snap) {
         setSnapshot(snap);
         setTrace((t) => [...t, snap.evs_score].slice(-TRACE_LEN));
@@ -139,24 +130,11 @@ export default function EVSPage() {
     setSummary(null);
     setSnapshot(null);
     setTrace([]);
-    sampleIdxRef.current = 0;
+    stepRef.current = 0;
     try {
-      await api.evsReset();
-      await api.evsSetTarget(targetHz);
-      // Baseline = resting EEG (background only, no target drive) so the score
-      // measures a genuine rise once entrainment starts.
-      await api.evsBaselineStart();
-      await api.evsBaselineSamples(
-        evsSamples({
-          actualHz: targetHz,
-          sampleRate: SAMPLE_RATE,
-          count: WINDOW * 2,
-          startSample: 0,
-          amplitude: 10, // weak resting presence so the rise is a realistic ratio
-        }),
-      );
-      await api.evsBaselineFinalize();
-      await api.evsStartSession(targetHz);
+      // The server resets the demonstration scorer and gives it a synthetic resting baseline
+      // with a weak target rhythm, so the score measures a genuine rise once the session runs.
+      await api.evsDemoStart(targetHz);
       setRunning(true);
       timerRef.current = setInterval(() => void tick(), TICK_MS);
     } catch (e) {
@@ -168,7 +146,7 @@ export default function EVSPage() {
     teardown();
     setRunning(false);
     try {
-      const { summary: s } = await api.evsStopSession();
+      const { summary: s } = await api.evsDemoStop();
       setSummary(s);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not stop session");
@@ -192,10 +170,11 @@ export default function EVSPage() {
         <h2 className="text-xl font-semibold">Entrainment Verification Score</h2>
         <p className="mt-1 text-sm text-muted">
           The EVS engine measures how strongly your brain tracks the target
-          frequency — the rise in target-band power over your resting baseline. A
-          demo EEG signal drives it below; dial the “actual” frequency toward or
-          away from the target and watch the real score respond. Connect a device
-          on the Devices screen to feed your own EEG.
+          frequency — the rise in target-band power over your resting baseline. Below,
+          the server generates a demo EEG signal and scores it; dial the “actual”
+          frequency toward or away from the target and watch the real score respond.
+          Nothing from your body is sent. Connect a device on the Devices screen to
+          feed your own EEG.
         </p>
 
         {error && (

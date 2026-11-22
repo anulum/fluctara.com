@@ -266,7 +266,6 @@
     "src/lib/evidence-findings/messages.ts": 0,
     "src/lib/evidence-findings/occurrence.ts": 0,
     "src/lib/evidence-findings/parse.ts": 0,
-    "src/lib/evs-signal.ts": 1,
     "src/lib/experience-bundle-archive.ts": 0,
     "src/lib/experience-bundle-client.ts": 0,
     "src/lib/experience-bundle-content.ts": 0,

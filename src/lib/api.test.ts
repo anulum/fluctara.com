@@ -1003,38 +1003,29 @@ describe("api gamma", () => {
 });
 
 describe("api evs", () => {
-  it("sets the target with the frequency in the body", async () => {
-    const fn = mockFetch({ status: 200, json: async () => ({ target_hz: 40 }) });
-    await api.evsSetTarget(40);
-    expect(fn.mock.calls[0][0]).toContain("/api/v1/evs/target");
+  it("starts a demonstration with the target only, cookie-authenticated", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ source: "synthetic", target_hz: 40, baseline: null, status: "running" }) });
+    await api.evsDemoStart(40);
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/evs/demo/start");
     const init = fn.mock.calls[0][1] as RequestInit;
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ hz: 40 });
+    expect(JSON.parse(init.body as string)).toEqual({ target_hz: 40 });
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
-  it("posts a voltage batch to /samples and returns the snapshot", async () => {
+  it("steps the demonstration with the frequency and step only and returns the snapshot", async () => {
     const snap = { evs_score: 72.5, is_verified: true };
-    const fn = mockFetch({
-      status: 200,
-      json: async () => ({ snapshot: snap, samples_processed: 3 }),
-    });
-    const res = await api.evsAddSamples([0.1, -0.2, 0.3]);
-    expect(fn.mock.calls[0][0]).toContain("/api/v1/evs/samples");
-    expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)).toEqual({
-      voltages: [0.1, -0.2, 0.3],
-    });
+    const fn = mockFetch({ status: 200, json: async () => ({ source: "synthetic", snapshot: snap }) });
+    const res = await api.evsDemoStep(10, 3);
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/evs/demo/step");
+    expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)).toEqual({ actual_hz: 10, step: 3 });
     expect(res.snapshot?.evs_score).toBe(72.5);
   });
 
-  it("starts and stops a session and builds the history query", async () => {
-    const start = mockFetch({ status: 200, json: async () => ({ target_hz: 10, status: "running" }) });
-    await api.evsStartSession(10);
-    expect(start.mock.calls[0][0]).toContain("/api/v1/evs/session/start");
-
-    const stop = mockFetch({ status: 200, json: async () => ({ summary: { verification_grade: "A" } }) });
-    const s = await api.evsStopSession();
-    expect(stop.mock.calls[0][0]).toContain("/api/v1/evs/session/stop");
+  it("stops the demonstration and builds the history query", async () => {
+    const stop = mockFetch({ status: 200, json: async () => ({ source: "synthetic", summary: { verification_grade: "A" } }) });
+    const s = await api.evsDemoStop();
+    expect(stop.mock.calls[0][0]).toContain("/api/v1/evs/demo/stop");
     expect(s.summary.verification_grade).toBe("A");
 
     const hist = mockFetch({ status: 200, json: async () => ({ history: [], count: 0 }) });
