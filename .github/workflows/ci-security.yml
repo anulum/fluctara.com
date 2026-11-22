@@ -47,3 +47,36 @@ jobs:
 
       - name: Audit the committed Python dependency locks
         run: pnpm audit:python
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          # The scan reads every commit, not only the checked-out tree.
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: "24"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install immutable gitleaks revision
+        # v8.30.1, as in the backend; the Go checksum database verifies the module.
+        env:
+          GOBIN: ${{ runner.temp }}/gitleaks-bin
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@83d9cd684c87d95d656c1458ef04895a7f1cbd8e
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Scan the whole history for secrets
+        # Hosted secret scanning runs only while the repository is public; this job runs on every push.
+        run: pnpm secret-scan
+
+      - name: Prove a planted secret fails the scan
+        run: pnpm secret-scan:control

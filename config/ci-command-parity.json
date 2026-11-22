@@ -8,6 +8,8 @@
     "pnpm exec playwright install --with-deps chromium chrome"
   ],
   "ci_only": {
+    "pnpm secret-scan": "Needs the gitleaks binary the job installs from a pinned revision; hosted secret scanning covers the repository only while it is public.",
+    "pnpm secret-scan:control": "Proves with the same pinned binary that planted tokens and a planted key fail the scan; needs that binary and openssl.",
     "pnpm test:e2e --grep-invert 'real EDF replay remains explicitly synthetic'": "Pull requests run the browser suite without the backend replay runtime, so the one test that needs it is left out; pushes and preflight run the whole suite.",
     "pnpm test:e2e:neuron-model-real": "Runs against the backend commit CI pins and installs on push.",
     "pnpm test:e2e:ssgf-real": "Runs on push against the pinned backend, once with its compiled geometry engine and once with a Python-only installation.",

@@ -15,6 +15,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Security
 
+- 2026-11-22: a `secret-scan` CI job scans the whole history with gitleaks v8.30.1 (installed from a pinned revision)
+  on every push (`pnpm secret-scan`, rules in `.gitleaks.toml`: the defaults, with only the generic high-entropy
+  heuristic muted in `tests/` and `*.test.*` files), and `pnpm secret-scan:control` proves on each run that planted
+  tokens inside and outside the test paths and a planted key under `src/` still fail it. Hosted secret scanning runs
+  only while the repository is public.
 - The security job installed `pip-audit==2.10.1` by version alone, so the auditor's own dependency tree (29 packages,
   pip among them) was resolved from PyPI at run time. It now installs from `requirements-ci-audit.txt`
   (`uv pip compile … --generate-hashes`) with `--require-hashes`, and `pnpm audit:python` audits that lock beside the

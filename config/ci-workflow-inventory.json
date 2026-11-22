@@ -18,7 +18,7 @@
       "taxonomy_category": 8,
       "workflow": ".github/workflows/ci-security.yml",
       "caller_needs": [],
-      "jobs": ["dependency-audit"]
+      "jobs": ["dependency-audit", "secret-scan"]
     },
     {
       "id": "static-analysis",
@@ -49,7 +49,7 @@
       "jobs": ["build-and-browser"]
     }
   ],
-  "job_order": ["dependency-audit", "static-analysis", "native-documentation", "unit-coverage", "build-and-browser"],
+  "job_order": ["dependency-audit", "secret-scan", "static-analysis", "native-documentation", "unit-coverage", "build-and-browser"],
   "notes": {
     "build-and-browser": "The web baseline gate, its self-test and the browser suite all read the static export produced by the build step, so they share one job instead of passing an artefact between categories."
   }

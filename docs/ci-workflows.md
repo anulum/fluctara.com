@@ -18,6 +18,7 @@ and succeeds only when all five categories report success.
 | Category | Workflow | Job | Runs |
 |---|---|---|---|
 | Security | `ci-security.yml` | `dependency-audit` | `pnpm audit` over every locked dependency, `pnpm audit:python` over the Python tool lock |
+| Security | `ci-security.yml` | `secret-scan` | `pnpm secret-scan`: gitleaks v8.30.1 (installed from a pinned revision) over the whole history with `.gitleaks.toml`; `pnpm secret-scan:control`: planted tokens inside and outside the test paths and a planted key under `src/` must fail it |
 | Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | ambient fixture drift check, every coverage suite with its thresholds (`pnpm test:cov`) |
@@ -91,8 +92,10 @@ when:
 
 Lines that do not invoke pnpm (package installation, virtual environments, native builds,
 storage mounts) prepare the runner and are not compared. The CI-only commands are the browser
-suites and benchmarks that run on push against the backend commit CI pins and installs, and the
-pull-request run of the browser suite without the backend replay runtime. The manual scripts are
+suites and benchmarks that run on push against the backend commit CI pins and installs, the
+pull-request run of the browser suite without the backend replay runtime, and the secret scan
+with its negative control, which need the gitleaks binary the job installs (hosted secret
+scanning covers the repository only while it is public). The manual scripts are
 the development servers, the live header check after a deployment, the suites that need a
 sibling backend checkout and the on-demand benchmarks. The Python gates run through package
 scripts too (`pnpm reuse:lint`, `pnpm audit:python`), so preflight needs those tools installed
