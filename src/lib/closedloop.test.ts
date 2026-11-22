@@ -8,7 +8,6 @@
 import { describe, expect, it } from "vitest";
 import {
   closedLoopUrl,
-  simulateEegFrame,
   simulateRrInterval,
 } from "./closedloop";
 import { API_BASE } from "./config";
@@ -53,18 +52,5 @@ describe("simulateRrInterval", () => {
     };
     // Smooth 0.1 Hz resonance steps gently; erratic jitter jumps further.
     expect(maxStep(1)).toBeLessThan(maxStep(0));
-  });
-});
-
-describe("simulateEegFrame", () => {
-  it("returns the requested number of finite samples", () => {
-    const frame = simulateEegFrame(2, 128);
-    expect(frame).toHaveLength(128);
-    expect(frame.every((v) => Number.isFinite(v))).toBe(true);
-  });
-
-  it("defaults to a 300-sample frame and is deterministic", () => {
-    expect(simulateEegFrame(1)).toHaveLength(300);
-    expect(simulateEegFrame(1)).toEqual(simulateEegFrame(1));
   });
 });

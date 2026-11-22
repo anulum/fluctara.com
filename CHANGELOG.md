@@ -22,6 +22,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: the `/closedloop` page's simulated source runs on the server's demonstration loop: without a
+  paired sensor the socket starts with `demo: true` and each tick sends only the coherence setting and the step
+  (`demo_ingest`); the server makes the R-R interval and the EEG frame and names the interval in its answer. Pairing
+  a sensor switches the connection to the account's own loop. `simulateEegFrame` moved to the server.
 - 2026-11-22: the `/theta-gamma` page measures a coupled signal the server makes
   (`POST /api/v1/protocols/theta-gamma/demo/pac`); it sends only the frequencies and the coupling drive, not a
   synthetic signal through the route for real readings. `src/lib/pac-signal.ts` moved to the server with its parity

@@ -203,7 +203,8 @@ describe("ClosedLoopPage", () => {
     expect(toneMock.start).toHaveBeenCalled();
     expect(lastWs().url).toMatch(/\/ws\/closedloop$/);
     expect(lastWs().url).not.toContain("token");
-    expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start" });
+    // Without a paired sensor the connection drives the server's demonstration loop.
+    expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start", demo: true });
     expect(await screen.findByRole("button", { name: "Stop session" })).toBeInTheDocument();
   });
 
@@ -243,7 +244,7 @@ describe("ClosedLoopPage", () => {
     expect(await screen.findByText("Connection error")).toBeInTheDocument();
   });
 
-  it("streams a simulated HRV ingest on each tick", async () => {
+  it("sends a demonstration step with the settings only on each tick", async () => {
     vi.useFakeTimers();
     try {
       render(<ClosedLoopPage />);
@@ -254,16 +255,19 @@ describe("ClosedLoopPage", () => {
       });
       act(() => lastWs().onopen?.());
       act(() => vi.advanceTimersByTime(1000));
-      const ingest = lastWs()
+      const steps = lastWs()
         .sent.map((s) => JSON.parse(s))
-        .find((m) => m.action === "ingest");
-      expect(ingest).toBeTruthy();
-      expect(typeof ingest.data.hr_rr_ms).toBe("number");
-      expect(ingest.data.eeg_channels[0]).toHaveLength(300);
-      // Closing readyState skips synthetic ingest on subsequent ticks
+        .filter((m) => m.action === "demo_ingest");
+      expect(steps).toHaveLength(1);
+      expect(Object.keys(steps[0]).sort()).toEqual(["action", "coherence", "step"]);
+      expect(steps[0].step).toBe(1);
+      // The server's answer names the interval it made, which drives the heart-rate readout.
+      act(() => lastWs().emit({ type: "ingested", event: null, source: "synthetic", rr_ms: 1000 }));
+      expect(screen.getByText("Sim. HR bpm").previousElementSibling?.textContent).toBe("60");
+      // Closing readyState skips demonstration steps on subsequent ticks
       lastWs().readyState = 2;
       act(() => vi.advanceTimersByTime(1000));
-      expect(lastWs().sent.filter((s) => JSON.parse(s).action === "ingest")).toHaveLength(1);
+      expect(lastWs().sent.filter((s) => JSON.parse(s).action === "demo_ingest")).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
@@ -371,6 +375,8 @@ describe("ClosedLoopPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
     expect(await screen.findByText(/Live HR bpm \(Polar H10\)/)).toBeInTheDocument();
+    // The paired sensor feeds the account's own loop, so the connection leaves the demonstration.
+    expect(lastWs().sent.map((s) => JSON.parse(s))).toContainEqual({ action: "start" });
 
     // Send 8-bit BPM without RR, then 16-bit RR packet
     act(() => {
@@ -421,16 +427,28 @@ describe("ClosedLoopPage", () => {
       await screen.findByText(/Sensor bus: tier1_sub_cycle_phase_lock · φ 2.10 rad · q 91%/),
     ).toBeInTheDocument();
 
+    // A dropped socket reconnects with the sensor still paired, so it starts the account's own loop.
+    act(() => lastWs().onclose?.());
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    act(() => lastWs().onopen?.());
+    expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start" });
+
     // Send 0 BPM packet without RR, and stop session first so offline unplug path is also exercised
     act(() => {
       charListener!({ target: { value: new DataView(new Uint8Array([0x00, 0]).buffer) } } as unknown as Event);
     });
     await user.click(screen.getByRole("button", { name: "Unplug BLE sensor" }));
     expect(disconnectCount).toBe(1);
-    expect(JSON.parse(lastWs().sent.at(-1)!)).toEqual({
-      action: "unplug_sensor",
-      stream_id: "ble.hr",
-    });
+    const afterUnplug = lastWs().sent.map((s) => JSON.parse(s));
+    expect(afterUnplug.slice(-2)).toEqual([
+      { action: "unplug_sensor", stream_id: "ble.hr" },
+      { action: "start", demo: true },
+    ]);
+    // Ticks resume on the demonstration loop the connection has just returned to.
+    await waitFor(
+      () => expect(lastWs().sent.slice(afterUnplug.length).map((s) => JSON.parse(s).action)).toContain("demo_ingest"),
+      { timeout: 3000 },
+    );
 
     // Pair while session is stopped (no active WS), emit packet, then unplug offline
     await user.click(screen.getByRole("button", { name: "Stop session" }));

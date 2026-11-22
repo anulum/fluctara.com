@@ -14,7 +14,6 @@ import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
 import {
   closedLoopUrl,
-  simulateEegFrame,
   simulateRrInterval,
   type ClosedLoopMessage,
 } from "@/lib/closedloop";
@@ -179,6 +178,9 @@ export default function ClosedLoopPage() {
         [{ targetHz: hz, at: tickRef.current }, ...entries].slice(0, MAX_LOG),
       );
     } else if (msg.type === "ingested" || msg.type === "adaptation") {
+      // A demonstration step names the R-R interval the server made for it.
+      const rrMs = (msg as { rr_ms?: unknown }).rr_ms;
+      if (typeof rrMs === "number") setLastRr(rrMs);
       const proj = (msg as { projection?: { channels?: ProjectedChannelSummary[] } | null })
         .projection;
       if (proj?.channels?.[0]) {
@@ -193,14 +195,10 @@ export default function ClosedLoopPage() {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN || bleSessionRef.current) return;
     tickRef.current += 1;
-    const t = tickRef.current;
-    const rr = simulateRrInterval(coherenceRef.current, t);
-    setLastRr(rr);
+    // The demonstration loop's server makes this step's R-R interval and EEG frame; only the
+    // coherence setting and the step number are sent.
     ws.send(
-      JSON.stringify({
-        action: "ingest",
-        data: { hr_rr_ms: rr, eeg_channels: [simulateEegFrame(t)] },
-      }),
+      JSON.stringify({ action: "demo_ingest", coherence: coherenceRef.current, step: tickRef.current }),
     );
   }, []);
 
@@ -267,6 +265,9 @@ export default function ClosedLoopPage() {
           }
         },
       });
+      // A paired sensor feeds the account's own loop, so leave the demonstration loop.
+      const socket = wsRef.current;
+      if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ action: "start" }));
       bleSessionRef.current = session;
       setBleSession(session);
     } catch (err) {
@@ -275,14 +276,19 @@ export default function ClosedLoopPage() {
   }, []);
 
   const unplugBleSensor = useCallback(async (current: BrowserSensorSession) => {
-    bleSessionRef.current = null;
     setBleSession(null);
     setLiveProjection(null);
     workletRef.current?.unplugSlot(2);
-    await current.disconnect();
-    const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
+    try {
+      await current.disconnect();
+    } finally {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
+        // Without the sensor the connection returns to the demonstration loop before ticks resume.
+        ws.send(JSON.stringify({ action: "start", demo: true }));
+      }
+      bleSessionRef.current = null;
     }
   }, []);
 
@@ -293,7 +299,8 @@ export default function ClosedLoopPage() {
     const ws = new WebSocket(closedLoopUrl());
     wsRef.current = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({ action: "start" }));
+      // Without a paired sensor the connection drives the demonstration loop.
+      ws.send(JSON.stringify(bleSessionRef.current ? { action: "start" } : { action: "start", demo: true }));
       setRunning(true);
       if (!timerRef.current) {
         timerRef.current = setInterval(tick, INGEST_INTERVAL_MS);

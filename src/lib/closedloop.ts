@@ -122,16 +122,3 @@ export function simulateRrInterval(coherence: number, t: number): number {
   const jitter = (hash - Math.floor(hash) - 0.5) * 200 * (1 - c);
   return 1000 + resonant + jitter;
 }
-
-/**
- * A short synthetic EEG frame so the server's band-power path has a signal to
- * analyse. Deterministic: an alpha-dominant sinusoid plus a fixed ripple.
- */
-export function simulateEegFrame(t: number, samples = 300): number[] {
-  const frame: number[] = [];
-  for (let i = 0; i < samples; i += 1) {
-    const phase = (t * samples + i) / 32;
-    frame.push(0.4 * Math.sin(2 * Math.PI * 0.04 * phase) + 0.1 * Math.sin(phase));
-  }
-  return frame;
-}
