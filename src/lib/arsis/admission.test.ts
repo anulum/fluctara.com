@@ -18,6 +18,7 @@ beforeAll(async () => {
   goalSource = object(await actualJson("/api/v1/arsis/goals")); aims = goals(goalSource);
   protocolSource = object(await actualJson("/api/v1/arsis/protocols")); catalogue = protocols(protocolSource, aims);
   request = selection("focus", "3", { recovery_score: "0", heart_rate: "70" }, aims);
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true })); // supplied values are body readings
   suggestionSource = object(await actualJson("/api/v1/arsis/recommendations", JSON.stringify(request)));
   statsSource = object(await actualJson(`/api/v1/arsis/user/${account}/stats`));
   preferenceSource = object(await actualJson("/api/v1/arsis/preferences"));

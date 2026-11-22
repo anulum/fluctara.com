@@ -76,7 +76,7 @@ const EN = {
   /** Resonance test section title. */
   resonanceTitle: "Resonance breathing test",
   /** Resonance test instructions and limits. */
-  resonanceHint: "About 13 minutes: one minute at 6 breaths per minute, then two minutes each at 3, 4, 5, 6, 7 and 8. It needs a chest strap that sends beat-to-beat intervals over Web Bluetooth. The server keeps the rate with the most regular heart-rate oscillation; it enters your passport as measured only with the biometric and personalisation choices and a score at every rate. Stop if you feel dizzy.",
+  resonanceHint: "About 13 minutes: one minute at 6 breaths per minute, then two minutes each at 3, 4, 5, 6, 7 and 8. It needs a chest strap that sends beat-to-beat intervals over Web Bluetooth, and the biometric choice, because your heart beats go to the server. The server keeps the rate with the most regular heart-rate oscillation; it enters your passport as measured only with the personalisation choice too and a score at every rate. Stop if you feel dizzy.",
   /** Web Bluetooth is missing. */
   resonanceNoBluetooth: "This browser cannot connect a Bluetooth heart-rate sensor (Web Bluetooth is needed, for example in Chrome or Edge).",
   /** Connect a sensor. */
@@ -106,9 +106,11 @@ const EN = {
   /** Recorded in the passport. */
   resonanceSaved: "Recorded in your calibration passport as measured.",
   /** Not recorded in the passport. */
-  resonanceNotSaved: "Not recorded in your passport: that needs the biometric and personalisation choices and a score at every rate.",
+  resonanceNotSaved: "Not recorded in your passport: that needs the personalisation choice and a score at every rate.",
   /** A step failed. */
   resonanceFailed: "The resonance test stopped:",
+  /** The server refused the heart beats for a missing biometric choice. */
+  resonanceNeedsChoice: "The test sends your heart beats, so it needs the biometric choice. Turn it on under Privacy and data, then start the test again.",
   /** Display link section title. */
   displayTitle: "Display profile",
   /** Display link instructions. */
@@ -199,7 +201,7 @@ const SK: CalibrationMessages = {
   notCalibrated: "Bez nameraných kotiev",
   anchorsHint: "Alfa frekvencia pochádza len zo záznamu EEG, ktorý meria server, a dychová frekvencia len z úplného rezonančného testu dychového pacera so srdcovými údajmi; obe vyžadujú biometrický a personalizačný súhlas. Test rezonancie je nižšie; meranie EEG aplikácia zatiaľ nevykonáva.",
   resonanceTitle: "Test rezonančného dýchania",
-  resonanceHint: "Asi 13 minút: jedna minúta pri 6 dychoch za minútu, potom po dve minúty pri 3, 4, 5, 6, 7 a 8. Potrebuje hrudný pás, ktorý posiela intervaly medzi údermi cez Web Bluetooth. Server ponechá frekvenciu s najpravidelnejšou osciláciou srdcovej frekvencie; do pasu sa zapíše ako nameraná len s biometrickým a personalizačným súhlasom a so skóre pri každej frekvencii. Ak sa vám zatočí hlava, prestaňte.",
+  resonanceHint: "Asi 13 minút: jedna minúta pri 6 dychoch za minútu, potom po dve minúty pri 3, 4, 5, 6, 7 a 8. Potrebuje hrudný pás, ktorý posiela intervaly medzi údermi cez Web Bluetooth, a biometrický súhlas, pretože údery vášho srdca idú na server. Server ponechá frekvenciu s najpravidelnejšou osciláciou srdcovej frekvencie; do pasu sa zapíše ako nameraná len s personalizačným súhlasom a so skóre pri každej frekvencii. Ak sa vám zatočí hlava, prestaňte.",
   resonanceNoBluetooth: "Tento prehliadač nevie pripojiť Bluetooth snímač srdcovej frekvencie (treba Web Bluetooth, napríklad v Chrome alebo Edge).",
   resonanceConnect: "Pripojiť snímač srdcovej frekvencie",
   resonanceConnected: (label: string, beats: number) => `${label} pripojený · prijatých úderov: ${beats}`,
@@ -214,8 +216,9 @@ const SK: CalibrationMessages = {
   resonanceDone: (perMinute: number) => `Vaša rezonančná frekvencia: ${perMinute.toFixed(1)} dychov za minútu.`,
   resonanceNone: "Žiadna frekvencia nedostala skóre koherencie, test preto nemá výsledok.",
   resonanceSaved: "Zapísané do vášho kalibračného pasu ako namerané.",
-  resonanceNotSaved: "Nezapísané do pasu: vyžaduje to biometrický a personalizačný súhlas a skóre pri každej frekvencii.",
+  resonanceNotSaved: "Nezapísané do pasu: vyžaduje to personalizačný súhlas a skóre pri každej frekvencii.",
   resonanceFailed: "Test rezonancie sa zastavil:",
+  resonanceNeedsChoice: "Test posiela údery vášho srdca, preto vyžaduje biometrický súhlas. Zapnite ho v časti Súkromie a údaje a spustite test znova.",
   displayTitle: "Profil displeja",
   displayHint: "Prepojte profil displeja zmeraný prístrojom, aby vizuálne sedenia používali nameraný svetelný výkon tejto obrazovky. Zobrazujú sa len vaše profily.",
   displayNone: "Zatiaľ nemáte profil displeja zmeraný prístrojom.",

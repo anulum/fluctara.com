@@ -7,11 +7,13 @@
 // Fluctara — Guided resonance breathing test fed by a Bluetooth heart-rate strap
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CalibrationMessages } from "@/lib/calibration-messages";
 import type { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { RrBatch, resonanceTestApi, type ResonanceStart, type ResonanceState } from "@/lib/calibration-resonance";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { connectBleHeartRateSensor, detectBrowserSensorSupport, type NavigatorBluetoothLike } from "@/lib/sensor-bus";
 
 /** A connected heart-rate sensor. */
@@ -97,6 +99,7 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
   const [beats, setBeats] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [choiceNeeded, setChoiceNeeded] = useState(false);
   const [busy, setBusy] = useState(false);
   const sensor = useRef<SensorLink | null>(null);
   const batch = useRef(new RrBatch());
@@ -143,6 +146,7 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
   async function connectSensor(link: SensorConnect) {
     setBusy(true);
     setError(null);
+    setChoiceNeeded(false);
     try {
       const connected = await link((intervals) => {
         batch.current.add(intervals);
@@ -163,6 +167,7 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
     run.current = control;
     setBusy(true);
     setError(null);
+    setChoiceNeeded(false);
     try {
       const plan = await unlessAborted(api.start(control.signal), control.signal);
       const state = await unlessAborted(api.state(plan.testId, control.signal), control.signal);
@@ -172,7 +177,8 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
     } catch (failure) {
       if (control.signal.aborted) return;
       setBusy(false);
-      setError(`${messages.resonanceFailed} ${(failure as Error).message}`);
+      if (failure instanceof BiometricChoiceRequired) setChoiceNeeded(true);
+      else setError(`${messages.resonanceFailed} ${(failure as Error).message}`);
       setStage({ kind: "connected" });
     }
   }
@@ -193,6 +199,11 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
       <h2 id="resonance-test" className="text-lg font-semibold">{messages.resonanceTitle}</h2>
       <p className="mt-2 text-sm text-muted">{messages.resonanceHint}</p>
       {error ? <p role="alert" className="mt-3 text-sm">{error}</p> : null}
+      {choiceNeeded ? (
+        <p role="alert" className="mt-3 text-sm">
+          {messages.resonanceNeedsChoice} <Link href="/privacy" className="text-accent underline">{messages.privacyLink}</Link>
+        </p>
+      ) : null}
       {connect === null ? <p className="mt-3 text-sm text-muted">{messages.resonanceNoBluetooth}</p> : stage.kind === "idle" ? (
         <button type="button" disabled={busy} className="mt-4 min-h-11 rounded-lg bg-accent px-4 font-medium text-background disabled:opacity-50" onClick={() => void connectSensor(connect)}>{messages.resonanceConnect}</button>
       ) : (

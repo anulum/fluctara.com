@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calibrationMessages } from "@/lib/calibration-messages";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import type { ResonanceProgress, ResonanceStart, ResonanceState } from "@/lib/calibration-resonance";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { fullPassport } from "./calibration-fixtures";
 import { breathingCue, browserConnect, pause, ResonanceTest, unlessAborted, type ResonanceDependencies } from "./ResonanceTest";
 
@@ -159,6 +160,26 @@ describe("ResonanceTest", () => {
     await advance(1000);
     expect(screen.getByRole("alert").textContent).toBe(`${messages.resonanceFailed} Test not found or complete`);
     expect(screen.getByRole("button", { name: messages.resonanceStart })).toBeTruthy();
+  });
+
+  it("asks for the biometric choice when the server refuses the beats, and keeps the sensor", async () => {
+    const h = harness();
+    h.api.send.mockRejectedValueOnce(new BiometricChoiceRequired());
+    render(<ResonanceTest messages={messages} dependencies={h.dependencies} onFinished={vi.fn()} />);
+    await press(messages.resonanceConnect);
+    await press(messages.resonanceStart);
+    await h.beat([900, 905]);
+    await advance(1000);
+    expect(screen.getByRole("alert").textContent).toBe(`${messages.resonanceNeedsChoice} ${messages.privacyLink}`);
+    expect(screen.getByRole("link", { name: messages.privacyLink }).getAttribute("href")).toBe("/privacy");
+    expect(h.disconnect).not.toHaveBeenCalled();
+    h.api.send.mockResolvedValueOnce(progress("complete", 2, 0, null));
+    h.readPassport.mockResolvedValueOnce(null);
+    await press(messages.resonanceStart);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await h.beat([900, 905]);
+    await advance(1000);
+    expect(screen.getByRole("status").textContent).toBe(messages.resonanceNone);
   });
 
   it("disconnects a sensor that is stopped before any test starts", async () => {

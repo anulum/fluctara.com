@@ -22,6 +22,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: the server now refuses heart beats and ARSIS context values without the biometric choice. The resonance
+  test on `/calibration` answers that refusal by stopping the run, keeping the strap connected and linking to Privacy
+  and data, instead of showing a raw error; `/arsis` shows the same notice when supplied context is refused. The
+  resonance hint and the "not recorded" message now name the biometric choice as a condition of the test itself.
+- 2026-11-22: CI checks the app against backend `9488caa2`, the commit that carries the biometric refusal the new
+  real-runtime tests expect.
 - 2026-11-22: a downloaded render is again the response's own blob, now marked with the carrier its headers
   name, instead of a copy (the copy doubled the audio in memory and, in the test environment, lost the bytes); the
   browser harness serves `level-targeting` and `audio-interruption`.

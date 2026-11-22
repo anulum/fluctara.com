@@ -11,6 +11,7 @@ import { ArsisClient } from "./client";
 import { object, selection } from "./admission";
 import { arsisMessages, label } from "./messages";
 import { tonePlan } from "./tone";
+import { BiometricChoiceRequired } from "../privacy-choice";
 import { SESSION_EPOCH_KEY } from "../session-transition";
 
 const signal = () => new AbortController().signal;
@@ -30,6 +31,7 @@ it("uses every standalone operation with actual owner SQL, zero rating and decla
   expect(await api.load(signal())).toEqual(input);
   const submitted = selection("focus", "3", { recovery_score: "0", hrv_rmssd: "" }, catalogue.goals);
   expect(submitted.biometrics).toEqual({ recovery_score: 0 });
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true })); // a supplied value is a body reading
   const choices = await api.recommend(submitted, catalogue.protocols, signal());
   expect(choices).toHaveLength(3); expect(choices[0].supplied).toEqual(["recovery_score"]);
   const protocol = choices[0].protocol; const before = await api.statistics(signal());
@@ -127,4 +129,13 @@ it("admits the real rounded subjective score and rejects a clinical or altered a
     return new Response(JSON.stringify({ ...await response.json(), completed: true }), { status: response.status, headers: response.headers });
   };
   await expect(api.record({ protocol, duration_minutes: 1, completed: false }, signal())).rejects.toThrow("unconfirmed");
+});
+
+it("turns the actual refusal of supplied context into the biometric-choice error until the choice is given", async () => {
+  selectAccount(1); const api = await client(); const catalogue = await api.catalogue(signal());
+  const supplied = selection("focus", "1", { heart_rate: "61" }, catalogue.goals);
+  await expect(api.recommend(supplied, catalogue.protocols, signal())).rejects.toBeInstanceOf(BiometricChoiceRequired);
+  expect(await api.recommend(selection("focus", "1", {}, catalogue.goals), catalogue.protocols, signal())).toHaveLength(1);
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  expect((await api.recommend(supplied, catalogue.protocols, signal()))[0].supplied).toEqual(["heart_rate"]);
 });

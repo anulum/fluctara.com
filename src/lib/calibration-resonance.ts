@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Breath-pacer resonance test client: validated server answers and heart-beat batching
 import { authenticatedJson } from "./api";
+import { rethrowBiometricRefusal } from "./privacy-choice";
 
 const PATH = "/api/v2/breath-pacer/resonance/test";
 const PHASES = ["baseline", "testing", "analysis", "complete"] as const;
@@ -135,10 +136,15 @@ export const resonanceTestApi = {
   async state(testId: string, signal: AbortSignal): Promise<ResonanceState> {
     return parseState(await authenticatedJson<unknown>(`${PATH}/${testId}`, { signal }));
   },
-  /** Send one batch of intervals in milliseconds. */
+  /**
+   * Send one batch of intervals in milliseconds.
+   *
+   * Heart beats need the biometric choice; the server's refusal becomes ``BiometricChoiceRequired``.
+   */
   async send(testId: string, intervalsMs: readonly number[], signal: AbortSignal): Promise<ResonanceProgress> {
-    return parseProgress(await authenticatedJson<unknown>(`${PATH}/${testId}/hrv`, {
+    const answer = await authenticatedJson<unknown>(`${PATH}/${testId}/hrv`, {
       method: "POST", body: JSON.stringify({ rr_intervals: intervalsMs }), signal,
-    }));
+    }).catch(rethrowBiometricRefusal);
+    return parseProgress(answer);
   },
 };

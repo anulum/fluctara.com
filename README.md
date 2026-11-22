@@ -257,12 +257,14 @@ bus decodes the beat-to-beat intervals), starts the breath pacer's sweep
 (`POST /api/v2/breath-pacer/resonance/test/start`: one minute at 6 breaths per
 minute, then two minutes each at 3 to 8), paces each stage with the inhale and
 exhale the server prescribes (`GET …/test/{id}`), and sends the intervals in
-five-second batches (`POST …/test/{id}/hrv`). The server scores each rate and,
-when every rate was scored and the account holds the biometric and
-personalisation choices, records the best one in the passport as
-`measured_hrv_sweep`; the page then says whether that happened. Stopping
-cancels the run and disconnects the strap, and an answer arriving after a stop
-is ignored.
+five-second batches (`POST …/test/{id}/hrv`). Heart beats need the biometric
+choice: without it the server refuses the first batch (403
+`privacy_choice_required`), and the page stops the run, keeps the strap
+connected and links to Privacy and data. The server scores each rate and, when
+every rate was scored and the account also holds the personalisation choice,
+records the best one in the passport as `measured_hrv_sweep`; the page then
+says whether that happened. Stopping cancels the run and disconnects the strap,
+and an answer arriving after a stop is ignored.
 
 Protocol renders on `/protocol-audio` also read the passport's hearing
 thresholds and headphone check. When a tone was measured in both ears and the

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Recognise the server's refusal for a privacy choice that is not given
+
+/** The server refused body readings because the biometric choice is not given. */
+export class BiometricChoiceRequired extends Error {
+  constructor() {
+    super("The biometric choice is required to send body readings");
+    this.name = "BiometricChoiceRequired";
+  }
+}
+
+/**
+ * Whether ``error`` is the server's 403 ``privacy_choice_required`` answer naming ``purpose``.
+ *
+ * The shared transport turns that answer's structured detail into the error message as JSON, so
+ * the message is parsed and both the code and the purpose must match.
+ */
+export function refusedForChoice(error: unknown, purpose: string): boolean {
+  if (!(error instanceof Error)) return false;
+  let detail: unknown;
+  try {
+    detail = JSON.parse(error.message);
+  } catch {
+    return false;
+  }
+  if (typeof detail !== "object" || detail === null) return false;
+  const row = detail as Record<string, unknown>;
+  return row.code === "privacy_choice_required" && row.purpose === purpose;
+}
+
+/** Rethrow a biometric-choice refusal as {@link BiometricChoiceRequired}, anything else unchanged. */
+export function rethrowBiometricRefusal(error: unknown): never {
+  if (refusedForChoice(error, "PUR-BIOMETRIC")) throw new BiometricChoiceRequired();
+  throw error;
+}

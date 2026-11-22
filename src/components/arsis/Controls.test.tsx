@@ -50,6 +50,7 @@ it("shows validation failures without silently adding a scalar or saving an empt
 
 it("submits a chosen goal and explicit zero context to the actual recommendation service", async () => {
   const catalogue = await api.catalogue(signal()); let count = 0;
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true })); // a supplied value is a body reading
   render(<Selection goals={catalogue.goals} m={m} disabled={false} choose={(input) => { void api.recommend(input, catalogue.protocols, signal()).then((result) => { expect(result[0].supplied).toEqual(["heart_rate"]); count = result.length; }); }} />);
   edit(m.goal, "focus"); edit(m.count, "1"); fireEvent.click(screen.getByText(m.context));
   edit(`${m.heart_rate} · BPM`, "0"); click(m.choose); await waitFor(() => expect(count).toBe(1));

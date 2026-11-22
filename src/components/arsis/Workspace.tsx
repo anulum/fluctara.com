@@ -5,10 +5,12 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Complete owner editorial listening workflow
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArsisClient } from "@/lib/arsis/client";
 import type { Goal, Preferences as Settings, Protocol, Selection as Request, SessionReport, Stats, Suggestion } from "@/lib/arsis/contracts";
 import { label, type Messages } from "@/lib/arsis/messages";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { Preferences } from "./Preferences";
 import { Selection } from "./Selection";
 import { Statistics } from "./Statistics";
@@ -28,7 +30,7 @@ export function Workspace({ account, m }: { account: string; m: Messages }) {
   const [statistics, setStatistics] = useState<Stats | null>(null); const [results, setResults] = useState<Suggestion[]>([]);
   const [selected, setSelected] = useState<Protocol | null>(null); const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState<"saved" | "refreshed" | "recorded" | "rated" | null>(null);
-  const [error, setError] = useState<"failed" | "refreshFailed" | null>(null);
+  const [error, setError] = useState<"failed" | "refreshFailed" | "needsChoice" | null>(null);
   const [uncertain, setUncertain] = useState(false); const [readReady, setReadReady] = useState(false); const [reviewed, setReviewed] = useState(false);
 
   const run = useCallback(async (action: Action) => {
@@ -58,9 +60,9 @@ export function Workspace({ account, m }: { account: string; m: Messages }) {
         confirmed = true; setUncertain(false); setReviewed(false);
         const history = await client.statistics(controller.signal); controller.signal.throwIfAborted(); setStatistics(history);
       }
-    } catch {
+    } catch (failure) {
       if (!controller.signal.aborted) {
-        setError(confirmed ? "refreshFailed" : "failed");
+        setError(failure instanceof BiometricChoiceRequired ? "needsChoice" : confirmed ? "refreshFailed" : "failed");
         if (write && !confirmed) { setUncertain(true); setReadReady(false); setReviewed(false); }
       }
     } finally { if (active.current?.controller === controller) { active.current = null; setBusy(null); } }
@@ -82,7 +84,7 @@ export function Workspace({ account, m }: { account: string; m: Messages }) {
   const writeDisabled = !!busy || uncertain && !(readReady && reviewed);
   return <div className="space-y-6">
     <section className="space-y-3 rounded-xl border border-border bg-surface p-5">
-      {busy && <p role="status">{m.busy}</p>}{notice && <p role="status">{m[notice]}</p>}{error && <p role="alert">{m[error]}</p>}
+      {busy && <p role="status">{m.busy}</p>}{notice && <p role="status">{m[notice]}</p>}{error && <p role="alert">{m[error]}{error === "needsChoice" && <> <Link href="/privacy" className="text-accent underline">{m.privacyLink}</Link></>}</p>}
       {uncertain && <div className="space-y-3"><p role="alert">{m.uncertain}</p><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={reviewed} disabled={!readReady || !!busy} onChange={(event) => setReviewed(event.target.checked)} />{m.acknowledge}</label></div>}
       <div className="flex flex-wrap gap-3"><button type="button" className="min-h-11 rounded border border-border px-4" disabled={!!busy} onClick={() => void run({ kind: "load" })}>{m.refresh}</button>
         {busy && <button type="button" className="min-h-11 rounded border border-border px-4" onClick={cancel}>{m.cancel}</button>}</div>

@@ -11,6 +11,7 @@ const authenticatedJson = vi.fn();
 vi.mock("./api", () => ({ authenticatedJson: (...args: unknown[]) => authenticatedJson(...args) }));
 
 import { parseProgress, parseStart, parseState, resonanceTestApi, RrBatch } from "./calibration-resonance";
+import { BiometricChoiceRequired } from "./privacy-choice";
 
 const START = {
   test_id: "abcd1234", phase: "baseline", frequencies_to_test: [0.05, 0.1],
@@ -79,5 +80,13 @@ describe("resonanceTestApi", () => {
     expect(authenticatedJson).toHaveBeenLastCalledWith("/api/v2/breath-pacer/resonance/test/abcd1234/hrv", {
       method: "POST", body: JSON.stringify({ rr_intervals: [800, 810] }), signal,
     });
+  });
+
+  it("turns a refusal of the beats for the biometric choice into its own error", async () => {
+    const signal = new AbortController().signal;
+    authenticatedJson.mockRejectedValueOnce(new Error('{"code":"privacy_choice_required","purpose":"PUR-BIOMETRIC","reason":"missing_grant"}'));
+    await expect(resonanceTestApi.send("abcd1234", [800, 810], signal)).rejects.toBeInstanceOf(BiometricChoiceRequired);
+    authenticatedJson.mockRejectedValueOnce(new Error("Test not found or complete"));
+    await expect(resonanceTestApi.send("abcd1234", [800, 810], signal)).rejects.toThrow("Test not found or complete");
   });
 });

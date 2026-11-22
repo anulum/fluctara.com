@@ -172,3 +172,22 @@ it("selects a catalogue entry explicitly without creating a recommendation or re
   expect(screen.getByRole("region", { name: m.report })).toBeVisible();
   expect((await api.statistics(signal())).total_sessions).toBe(before.total_sessions);
 });
+
+it("asks for the biometric choice when supplied context is refused, and suggests once it is given", async () => {
+  await open();
+  fireEvent.click(screen.getByText(m.context)); edit(`${m.heart_rate} · BPM`, "61");
+  fireEvent.click(button(m.choose)); await act(waitForRuntimeRequests);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.needsChoice));
+  expect(within(screen.getByRole("alert")).getByRole("link", { name: m.privacyLink })).toHaveAttribute("href", "/privacy");
+  expect(screen.getByText(m.none)).toBeVisible();
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  try {
+    await waitFor(() => expect(button(m.choose)).toBeEnabled());
+    fireEvent.click(button(m.choose)); await act(waitForRuntimeRequests);
+    const region = screen.getByRole("region", { name: m.suggestions });
+    await waitFor(() => expect(within(region).getAllByRole("button", { name: m.select }).length).toBeGreaterThan(0));
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    await actualJson("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", "");
+  }
+});

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Authenticated editorial listening operations
 import { authenticatedJson } from "../api";
+import { rethrowBiometricRefusal } from "../privacy-choice";
 import { sessionEpoch } from "../session-transition";
 import { goals, numeric, object, preferenceInput, preferences, protocols, stats, suggestions, text } from "./admission";
 import type { Goal, Preferences, Protocol, Selection, SessionReport } from "./contracts";
@@ -56,9 +57,15 @@ export class ArsisClient {
     return retained;
   }
 
-  /** Submit source-supplied context and admit editorial ranks against the actual catalogue. */
+  /**
+   * Submit source-supplied context and admit editorial ranks against the actual catalogue.
+   *
+   * A supplied context value needs the biometric choice; the server's refusal becomes
+   * ``BiometricChoiceRequired``.
+   */
   async recommend(input: Selection, catalogue: readonly Protocol[], signal: AbortSignal) {
-    return suggestions(await request("/api/v1/arsis/recommendations", signal, "POST", input), this.account, catalogue, input);
+    const answer = await request("/api/v1/arsis/recommendations", signal, "POST", input).catch(rethrowBiometricRefusal);
+    return suggestions(answer, this.account, catalogue, input);
   }
 
   /** Read the actual owner counts and independently labelled observation series. */
