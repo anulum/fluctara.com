@@ -18,4 +18,9 @@ it("renders a saved original export without browser, download or signing admissi
   expect(html).toContain("Take this experience with you");
   expect(html).toContain("disabled");
   expect(html).not.toContain("blob:");
+  const select = html.match(/<select[^>]*aria-label="Claim classification"[^>]*>/)?.[0] ?? "";
+  expect(select).toContain("block");
+  expect(select).toContain("w-full");
+  expect(select).toContain("max-w-full");
+  expect(select).not.toContain("ml-2");
 });
