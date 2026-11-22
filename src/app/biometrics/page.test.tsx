@@ -15,8 +15,11 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 const apiMock = vi.hoisted(() => ({
-  bioAddRr: vi.fn().mockResolvedValue({ buffer_len: 5 }),
-  bioAnalyzeHrv: vi.fn().mockResolvedValue({
+  bioDemoStep: vi.fn().mockResolvedValue({
+    source: "synthetic",
+    rr_ms: 1012,
+    buffer_len: 5,
+    hrv: {
     mean_rr_ms: 1000,
     mean_hr_bpm: 60,
     sdnn_ms: 59,
@@ -29,17 +32,18 @@ const apiMock = vi.hoisted(() => ({
     recovery_index: 60,
     coherence_score: 44,
     state: "Balanced",
+    },
+    band_powers: {
+      delta: 0.1,
+      theta: 0.2,
+      alpha: 1,
+      beta: 0.3,
+      gamma: 0.05,
+      dominant: "Alpha",
+    },
+    peak_hz: 10,
+    has_artifact: false,
   }),
-  bioEegBandPowers: vi.fn().mockResolvedValue({
-    delta: 0.1,
-    theta: 0.2,
-    alpha: 1,
-    beta: 0.3,
-    gamma: 0.05,
-    dominant: "Alpha",
-  }),
-  bioEegPeak: vi.fn().mockResolvedValue({ peak_hz: 10 }),
-  bioEegArtifact: vi.fn().mockResolvedValue({ has_artifact: false }),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -84,12 +88,15 @@ describe("BiometricsPage", () => {
     render(<BiometricsPage />);
     await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
     // The analysis ticks every 1200 ms, so allow more than the 1000 ms default.
-    await waitFor(() => expect(apiMock.bioAddRr).toHaveBeenCalled(), { timeout: 3000 });
+    await waitFor(() => expect(apiMock.bioDemoStep).toHaveBeenCalled(), { timeout: 3000 });
+    // Only generator settings go to the server; the first step restarts the demonstration buffer.
+    expect(apiMock.bioDemoStep).toHaveBeenNthCalledWith(1, { coherence: 0.65, step: 1, brain_hz: 10, restart: true });
     // The analysed HRV (RMSSD 48), its state and the EEG artifact flag appear.
     expect(await screen.findByText("48", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText("Balanced")).toBeInTheDocument();
-    expect(apiMock.bioEegBandPowers).toHaveBeenCalled();
     expect(await screen.findByText("clean", {}, { timeout: 3000 })).toBeInTheDocument();
+    await waitFor(() => expect(apiMock.bioDemoStep).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(apiMock.bioDemoStep).toHaveBeenLastCalledWith({ coherence: 0.65, step: 2, brain_hz: 10, restart: false });
   });
 
   it("stops the analysis", async () => {
@@ -109,8 +116,20 @@ describe("BiometricsPage", () => {
     expect(screen.getByText("20.0 Hz")).toBeInTheDocument();
   });
 
+  it("restarts the demonstration buffer on the next step when the first one fails", async () => {
+    apiMock.bioDemoStep.mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    render(<BiometricsPage />);
+    await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
+    await waitFor(() => expect(apiMock.bioDemoStep).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(apiMock.bioDemoStep).toHaveBeenNthCalledWith(1, { coherence: 0.65, step: 1, brain_hz: 10, restart: true });
+    expect(apiMock.bioDemoStep).toHaveBeenNthCalledWith(2, { coherence: 0.65, step: 2, brain_hz: 10, restart: true });
+    await waitFor(() => expect(apiMock.bioDemoStep).toHaveBeenCalledTimes(3), { timeout: 4000 });
+    expect(apiMock.bioDemoStep).toHaveBeenNthCalledWith(3, { coherence: 0.65, step: 3, brain_hz: 10, restart: false });
+  }, 15000);
+
   it("surfaces an analysis error", async () => {
-    apiMock.bioAddRr.mockRejectedValueOnce(new Error("Rust engine not available"));
+    apiMock.bioDemoStep.mockRejectedValueOnce(new Error("Rust engine not available"));
     const user = userEvent.setup();
     render(<BiometricsPage />);
     await user.click(screen.getByRole("button", { name: "Start synthetic analysis" }));

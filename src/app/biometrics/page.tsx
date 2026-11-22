@@ -11,20 +11,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import {
-  api,
-  hasHRV,
-  type EEGBandPowers,
-  type HRVMetrics,
-} from "@/lib/api";
+import { api, type EEGBandPowers, type HRVMetrics } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
 import { ObservationWorkspace } from "@/components/biometrics/ObservationWorkspace";
-import { simulateRrInterval } from "@/lib/closedloop";
-import { evsSamples } from "@/lib/evs-signal";
 
 const TICK_MS = 1200;
-const SAMPLE_RATE = 256;
-const EEG_WINDOW = 256;
 const BANDS = ["delta", "theta", "alpha", "beta", "gamma"] as const;
 
 const STATE_COLOR: Record<string, string> = {
@@ -58,7 +49,8 @@ function BiometricsWorkspace() {
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tickRef = useRef(0);
-  const eegIdxRef = useRef(0);
+  // Set by Start, cleared only by a step the server answered, so a failed first step still restarts.
+  const restartRef = useRef(false);
   const coherenceRef = useRef(coherence);
   const brainHzRef = useRef(brainHz);
   const busyRef = useRef(false);
@@ -84,29 +76,20 @@ function BiometricsWorkspace() {
     busyRef.current = true;
     try {
       tickRef.current += 1;
-      // HRV: one synthetic R-R interval per tick, then re-analyse the buffer.
-      const rr = simulateRrInterval(coherenceRef.current, tickRef.current);
-      const { buffer_len } = await api.bioAddRr(rr);
-      setBufferLen(buffer_len);
-      const h = await api.bioAnalyzeHrv();
-      setHrv(hasHRV(h) ? h : null);
-
-      // EEG: one µV-scale window at the chosen brain frequency.
-      const eeg = evsSamples({
-        actualHz: brainHzRef.current,
-        sampleRate: SAMPLE_RATE,
-        count: EEG_WINDOW,
-        startSample: eegIdxRef.current,
+      // The server makes this step's R-R interval and EEG window from the settings alone,
+      // so the lab sends no reading and needs no biometric choice.
+      const step = await api.bioDemoStep({
+        coherence: coherenceRef.current,
+        step: tickRef.current,
+        brain_hz: brainHzRef.current,
+        restart: restartRef.current,
       });
-      eegIdxRef.current += EEG_WINDOW;
-      const [bp, pk, art] = await Promise.all([
-        api.bioEegBandPowers(eeg),
-        api.bioEegPeak(eeg),
-        api.bioEegArtifact(eeg),
-      ]);
-      setBand(bp);
-      setPeakHz(pk.peak_hz);
-      setArtifact(art.has_artifact);
+      restartRef.current = false;
+      setBufferLen(step.buffer_len);
+      setHrv(step.hrv);
+      setBand(step.band_powers);
+      setPeakHz(step.peak_hz);
+      setArtifact(step.has_artifact);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Analysis failed");
     } finally {
@@ -117,7 +100,7 @@ function BiometricsWorkspace() {
   const start = useCallback(() => {
     setError(null);
     tickRef.current = 0;
-    eegIdxRef.current = 0;
+    restartRef.current = true;
     setRunning(true);
     timerRef.current = setInterval(() => void tick(), TICK_MS);
   }, [tick]);
@@ -144,9 +127,10 @@ function BiometricsWorkspace() {
         <ObservationWorkspace />
 
         <h2 className="mt-10 text-xl font-semibold">Synthetic HRV and EEG simulation lab</h2>
-        <p className="mt-1 text-sm text-muted">The controls below generate artificial R-R intervals and EEG samples
-          for the existing analysis engine. They are not observations of your body, are not retained
-          as health records here, and cannot establish a clinical or device claim.</p>
+        <p className="mt-1 text-sm text-muted">The controls below set how the server generates artificial R-R
+          intervals and EEG samples for the existing analysis engine. Nothing from your body is sent;
+          the results are not observations of you, are not retained as health records, and cannot
+          establish a clinical or device claim.</p>
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">

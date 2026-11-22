@@ -1658,15 +1658,23 @@ export interface HRVMetrics {
   state: string;
 }
 
-/** Returned by /hrv/analyze before enough intervals have been buffered. */
-export interface HRVInsufficient {
-  status: "insufficient_data";
-  buffer_len: number;
+/** Generator settings for one step of the synthetic demonstration lab. */
+export interface BioDemoSettings {
+  /** Demonstration coherence, 0–1. */ coherence: number;
+  /** Step number, from 1. */ step: number;
+  /** Dominant rhythm of the synthetic EEG, in Hz. */ brain_hz: number;
+  /** Empty the demonstration buffer first. */ restart: boolean;
 }
 
-/** Whether an HRV result is the full metric set or the not-ready placeholder. */
-export function hasHRV(r: HRVMetrics | HRVInsufficient): r is HRVMetrics {
-  return (r as HRVInsufficient).status !== "insufficient_data";
+/** The server's analysis of one synthetic step; nothing in it was measured. */
+export interface BioDemoStep {
+  /** Always `synthetic`. */ source: "synthetic";
+  /** The interval the server made, in ms. */ rr_ms: number;
+  /** Intervals in the demonstration buffer. */ buffer_len: number;
+  /** HRV metrics, or `null` while the buffer is too short. */ hrv: HRVMetrics | null;
+  /** Band powers of the step's EEG window. */ band_powers: EEGBandPowers;
+  /** Dominant frequency of the window, or `null`. */ peak_hz: number | null;
+  /** Whether the window was flagged as an artifact. */ has_artifact: boolean;
 }
 
 /** Absolute EEG band powers plus the dominant band label. */
@@ -3167,51 +3175,16 @@ export const api = {
       true,
     ),
 
-  /** Append one R-R interval (ms) to the live HRV buffer. */
-  bioAddRr: (rr_ms: number) =>
-    request<{ buffer_len: number }>(
-      "/api/v1/biometrics/hrv/add",
-      { method: "POST", body: JSON.stringify({ rr_ms }) },
-      true,
-    ),
-
-  /** Compute HRV metrics from the buffered intervals (or a not-ready marker). */
-  bioAnalyzeHrv: () =>
-    request<HRVMetrics | HRVInsufficient>(
-      "/api/v1/biometrics/hrv/analyze",
-      {},
-      true,
-    ),
-
-  /** Delta–gamma band powers (plus the dominant band) for an EEG window. */
-  bioEegBandPowers: (signal: number[]) =>
-    request<EEGBandPowers>(
-      "/api/v1/biometrics/eeg/band_powers",
-      { method: "POST", body: JSON.stringify({ signal }) },
-      true,
-    ),
-
-  /** The dominant frequency of an EEG window. */
-  bioEegPeak: (signal: number[]) =>
-    request<{ peak_hz: number }>(
-      "/api/v1/biometrics/eeg/peak_frequency",
-      { method: "POST", body: JSON.stringify({ signal }) },
-      true,
-    ),
-
-  /** Whether an EEG window is artifact-contaminated. */
-  bioEegArtifact: (signal: number[]) =>
-    request<{ has_artifact: boolean }>(
-      "/api/v1/biometrics/eeg/artifact_check",
-      { method: "POST", body: JSON.stringify({ signal }) },
-      true,
-    ),
-
-  /** Heart-brain coherence index between an HRV and an EEG signal. */
-  bioCoherence: (hrv_signal: number[], eeg_signal: number[]) =>
-    request<{ coherence_index: number }>(
-      "/api/v1/biometrics/coherence",
-      { method: "POST", body: JSON.stringify({ hrv_signal, eeg_signal }) },
+  /**
+   * Run one step of the synthetic demonstration lab.
+   *
+   * Only generator settings are sent; the server makes the R-R interval and the EEG window,
+   * analyses them in a demonstration buffer apart from the account's own, and needs no choice.
+   */
+  bioDemoStep: (settings: BioDemoSettings) =>
+    request<BioDemoStep>(
+      "/api/v1/biometrics/demo/step",
+      { method: "POST", body: JSON.stringify(settings) },
       true,
     ),
 

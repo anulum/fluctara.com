@@ -22,6 +22,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: the `/biometrics` simulation lab sends only its generator settings (coherence, step, brain
+  frequency); the server makes the synthetic R-R interval and EEG window (`POST /api/v1/biometrics/demo/step`), so no
+  synthetic values travel through the routes for real readings any more. The five client calls of those routes and
+  the unused coherence call are gone.
 - 2026-11-22: the server now refuses heart beats and ARSIS context values without the biometric choice. The resonance
   test on `/calibration` answers that refusal by stopping the run, keeping the strap connected and linking to Privacy
   and data, instead of showing a raw error; `/arsis` shows the same notice when supplied context is refused. The
