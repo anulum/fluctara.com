@@ -1049,7 +1049,7 @@ describe("api biometrics", () => {
 });
 
 describe("api theta-gamma", () => {
-  it("posts the PAC signal + band params and returns the measurement", async () => {
+  it("sends only the frequencies and coupling to the demo PAC and returns the measurement", async () => {
     const fn = mockFetch({
       status: 200,
       json: async () => ({
@@ -1060,14 +1060,12 @@ describe("api theta-gamma", () => {
         gamma_power: 0.3,
       }),
     });
-    const res = await api.measurePac([0.1, 0.2, 0.3], 256, 6, 40);
-    expect(fn.mock.calls[0][0]).toContain("/api/v1/protocols/theta-gamma/pac");
+    const res = await api.measureDemoPac(6, 40, 0.7);
+    expect(fn.mock.calls[0][0]).toContain("/api/v1/protocols/theta-gamma/demo/pac");
     expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string)).toEqual({
-      signal: [0.1, 0.2, 0.3],
-      sample_rate: 256,
       theta_hz: 6,
       gamma_hz: 40,
-      bandwidth: 2,
+      coupling: 0.7,
     });
     expect(res.coupling_strength).toBe(1);
   });

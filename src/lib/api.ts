@@ -3152,20 +3152,15 @@ export const api = {
       true,
     ),
 
-  /** Measure theta–gamma phase-amplitude coupling for a signal window. */
-  measurePac: (
-    signal: number[],
-    sample_rate: number,
-    theta_hz: number,
-    gamma_hz: number,
-    bandwidth = 2,
-  ) =>
-    request<PACResult>(
-      "/api/v1/protocols/theta-gamma/pac",
-      {
-        method: "POST",
-        body: JSON.stringify({ signal, sample_rate, theta_hz, gamma_hz, bandwidth }),
-      },
+  /**
+   * Measure theta–gamma coupling of a synthetic signal the server makes from the settings.
+   *
+   * Only the two frequencies and the coupling strength are sent; no reading.
+   */
+  measureDemoPac: (theta_hz: number, gamma_hz: number, coupling: number) =>
+    request<PACResult & { source: "synthetic" }>(
+      "/api/v1/protocols/theta-gamma/demo/pac",
+      { method: "POST", body: JSON.stringify({ theta_hz, gamma_hz, coupling }) },
       true,
     ),
 

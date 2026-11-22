@@ -21,7 +21,8 @@ const apiMock = vi.hoisted(() => ({
       attention: { theta_hz: 7, gamma_hz: 40, strength: 0.6, carrier_hz: 250, duration_min: 20 },
     },
   }),
-  measurePac: vi.fn().mockResolvedValue({
+  measureDemoPac: vi.fn().mockResolvedValue({
+    source: "synthetic",
     modulation_index: 0.113,
     preferred_phase: 0,
     coupling_strength: 0.9,
@@ -73,31 +74,30 @@ describe("ThetaGammaPage", () => {
     // The first measurement renders the coupling strength (90%) and MI.
     expect(await screen.findByText("90%")).toBeInTheDocument();
     expect(screen.getByText("0.113")).toBeInTheDocument();
-    // The gamma band is widened past the default to capture the sidebands.
-    const [, , , , bandwidth] = apiMock.measurePac.mock.calls[0];
-    expect(bandwidth).toBeGreaterThan(6);
+    // Only the mode's frequencies and the coupling drive are sent; the server makes the signal.
+    expect(apiMock.measureDemoPac.mock.calls[0]).toEqual([6, 40, expect.any(Number)]);
   });
 
   it("re-measures when another mode is selected", async () => {
     const user = userEvent.setup();
     render(<ThetaGammaPage />);
     await screen.findByText("Attention");
-    apiMock.measurePac.mockClear();
+    apiMock.measureDemoPac.mockClear();
     await user.click(screen.getByText("Attention"));
-    await waitFor(() => expect(apiMock.measurePac).toHaveBeenCalled());
+    await waitFor(() => expect(apiMock.measureDemoPac).toHaveBeenCalled());
     // Selecting Attention measures at its 7 Hz theta.
-    expect(apiMock.measurePac.mock.calls[0][2]).toBe(7);
+    expect(apiMock.measureDemoPac.mock.calls[0][0]).toBe(7);
   });
 
   it("re-measures from the button after moving the coupling slider", async () => {
     const user = userEvent.setup();
     render(<ThetaGammaPage />);
     await screen.findByText("90%");
-    apiMock.measurePac.mockClear();
+    apiMock.measureDemoPac.mockClear();
     fireEvent.change(screen.getByLabelText("Coupling drive"), { target: { value: "0.5" } });
     expect(screen.getByText("50%")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Measure coupling" }));
-    await waitFor(() => expect(apiMock.measurePac).toHaveBeenCalled());
+    await waitFor(() => expect(apiMock.measureDemoPac).toHaveBeenCalledWith(6, 40, 0.5));
   });
 
   it("surfaces a modes-load error", async () => {

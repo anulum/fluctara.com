@@ -22,6 +22,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: the `/theta-gamma` page measures a coupled signal the server makes
+  (`POST /api/v1/protocols/theta-gamma/demo/pac`); it sends only the frequencies and the coupling drive, not a
+  synthetic signal through the route for real readings. `src/lib/pac-signal.ts` moved to the server with its parity
+  test, and the reading call is gone.
 - 2026-11-22: the `/evs` dashboard's demonstration runs on the server (`/api/v1/evs/demo/start`, `/demo/step`,
   `/demo/stop`): it sends only the target, the chosen frequency and the step, and the server makes the synthetic
   baseline and EEG. It no longer resets or feeds the account's own EVS scorer. The browser generator

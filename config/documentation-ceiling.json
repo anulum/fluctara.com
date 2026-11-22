@@ -301,7 +301,6 @@
     "src/lib/offline-vault.ts": 19,
     "src/lib/onboarding.ts": 19,
     "src/lib/outputCapability.ts": 8,
-    "src/lib/pac-signal.ts": 1,
     "src/lib/plan-session.ts": 0,
     "src/lib/privacy-controls.ts": 0,
     "src/lib/progress/client.ts": 0,

@@ -13,10 +13,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, type PACResult, type ThetaGammaMode } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
-import { pacSignal } from "@/lib/pac-signal";
 
-const SAMPLE_RATE = 256;
-const WINDOW = 1024;
 
 function prettyMode(key: string): string {
   return key.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
@@ -54,17 +51,9 @@ export default function ThetaGammaPage() {
       setError(null);
       setMeasuring(true);
       try {
-        const signal = pacSignal({
-          thetaHz: theta,
-          gammaHz: gamma,
-          coupling: couplingRef.current,
-          sampleRate: SAMPLE_RATE,
-          count: WINDOW,
-        });
-        // The gamma band must be wide enough to include the theta-spaced
-        // modulation sidebands (40±θ Hz) or the coupling is filtered out — so the
-        // half-bandwidth has to exceed the theta frequency, not the default 2 Hz.
-        const r = await api.measurePac(signal, SAMPLE_RATE, theta, gamma, theta + 4);
+        // The server makes the coupled demo signal and measures it with bands wide enough for
+        // the theta-spaced sidebands; only the frequencies and the coupling are sent.
+        const r = await api.measureDemoPac(theta, gamma, couplingRef.current);
         setResult(r);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Measurement failed");
@@ -121,8 +110,9 @@ export default function ThetaGammaPage() {
         <p className="mt-1 text-sm text-muted">
           Phase–amplitude coupling — gamma bursts riding theta peaks — is the
           neural mechanism that binds memories. The engine measures it for real on a
-          demo signal below; raise the coupling and watch the modulation index and
-          coupling strength rise. Pick a mode to target its theta/gamma pair.
+          demo signal the server generates; raise the coupling and watch the modulation
+          index and coupling strength rise. Nothing from your body is sent. Pick a mode
+          to target its theta/gamma pair.
         </p>
 
         {error && (
