@@ -37,4 +37,5 @@ export const HARNESS_MODULES = new Map([
   ["/src/lib/inspection/comparison", "src/lib/inspection/comparison.ts"],
   ["/src/lib/session-transition", "src/lib/session-transition.ts"],
   ...["audio-render-queue", "audio-resources", "capability-policy", "membership-access", "scpn-contracts"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
+  ...["level-targeting", "audio-interruption"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
 ]);

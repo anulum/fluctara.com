@@ -22,6 +22,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: a downloaded render is again the response's own blob, now marked with the carrier its headers
+  name, instead of a copy (the copy doubled the audio in memory and, in the test environment, lost the bytes); the
+  browser harness serves `level-targeting` and `audio-interruption`.
+- 2026-11-22: CI checks the app against backend `6f22ae3f` instead of `274a0052`; the older backend refused the
+  experience bundle's claim classification. The modules the native fixtures render through are unchanged between the
+  two revisions.
 - On `/plans`, the active and upcoming scene display now reads from the alpha-tuned plan when passport alpha tuning is
   enabled, matching the frequencies being played.
 - `package.json` declared no Node.js version although CI runs Node 24; it now declares `engines.node`

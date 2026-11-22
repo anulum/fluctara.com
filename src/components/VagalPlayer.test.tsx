@@ -45,11 +45,11 @@ vi.mock("@/components/AudioPlayer", () => ({
 }));
 
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
-import { RenderedAudio } from "@/lib/audio-resources";
+import { renderedAudio } from "@/lib/audio-resources";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { VAGUS_GENERATOR_PATH, VagalPlayer } from "./VagalPlayer";
 
-const wav = (text: string, headers: Record<string, string> = {}) => new RenderedAudio([text], "audio/wav", new Headers(headers));
+const wav = (text: string, headers: Record<string, string> = {}) => renderedAudio(new Blob([text], { type: "audio/wav" }), new Headers(headers));
 
 function fakeContext(state: AudioContextState = "suspended", maxChannelCount = 2) {
   return Object.assign(new EventTarget(), {

@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio resource client recovery behaviour
 import { afterEach, expect, it, vi } from "vitest";
-import { RenderedAudio, readAudioOperations, readAudioResult, readAudioUsage, reconcileAudioOperation } from "./audio-resources";
+import { readAudioOperations, readAudioResult, readAudioUsage, reconcileAudioOperation } from "./audio-resources";
 
 // Controlled transport failures supplement the real native/browser suite.
 // These cases do not establish server ownership or process-quiescence proof.
@@ -163,11 +163,21 @@ it("keeps the carrier and delivered level a tonal render names, streamed or whol
     start(controller) { controller.enqueue(new Uint8Array([82, 73, 70, 70])); controller.close(); },
   }), { headers })));
   const streamed = await readAudioResult("owner", id);
-  expect(streamed).toBeInstanceOf(RenderedAudio);
+  expect(streamed).toBeInstanceOf(Blob);
   expect(streamed).toMatchObject({ size: 4, type: "audio/wav", carrier: { carrierHz: 432.5, levelDbfs: -7.25 } });
 
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { ...headers, "X-Fluctara-Carrier-Level-dBFS": "silent" } })));
   await expect(readAudioResult("owner", id)).resolves.toMatchObject({ size: 0, carrier: { carrierHz: 432.5, levelDbfs: null } });
+});
+
+it("returns the response's own blob, marked with its carrier, when there is no body stream", async () => {
+  const whole = new Blob(["RIFF"], { type: "audio/wav" });
+  const response = new Response(null, { headers: { "X-Fluctara-Carrier-Hz": "200", "X-Fluctara-Carrier-Level-dBFS": "-12" } });
+  vi.spyOn(response, "blob").mockResolvedValueOnce(whole);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  const result = await readAudioResult("owner", id);
+  expect(result).toBe(whole);
+  expect(result.carrier).toEqual({ carrierHz: 200, levelDbfs: -12 });
 });
 
 it("propagates a result stream failure", async () => {

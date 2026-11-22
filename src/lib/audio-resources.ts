@@ -10,15 +10,19 @@ import { API_BASE } from "./config";
 import { carrierLevelFromHeaders, type CarrierLevel } from "./level-targeting";
 
 /** A render's audio together with what its response named about the carrier (tonal renders only). */
-export class RenderedAudio extends Blob {
+export type RenderedAudio = Blob & {
   /** Carrier and delivered level, or `null` when the render names none. */
   readonly carrier: CarrierLevel | null;
+};
 
-  /** Join `parts` as audio of `type`, reading the carrier headers from the response `headers`. */
-  constructor(parts: BlobPart[], type: string, headers: Headers) {
-    super(parts, { type });
-    this.carrier = carrierLevelFromHeaders(headers);
-  }
+/**
+ * Mark `audio` with the carrier its response `headers` name and return the same blob.
+ *
+ * The blob is not copied: a copy would cost a second buffer, and a blob from another realm
+ * (a test environment's `Response`) would not survive being wrapped.
+ */
+export function renderedAudio(audio: Blob, headers: Headers): RenderedAudio {
+  return Object.assign(audio, { carrier: carrierLevelFromHeaders(headers) });
 }
 
 /** Technical render capacity of the signed-in account; separate from listening starts. */
@@ -206,10 +210,7 @@ export async function readAudioOperations(owner: string, after = "", signal?: Ab
 export async function readAudioResult(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<RenderedAudio> {
   if (!identifier(operation)) throw new Error("Invalid audio result.");
   const response = await resultResponse(owner, operation, signal);
-  if (!response.body) {
-    const whole = await response.blob();
-    return new RenderedAudio([whole], whole.type, response.headers);
-  }
+  if (!response.body) return renderedAudio(await response.blob(), response.headers);
   const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   while (true) {
@@ -218,7 +219,7 @@ export async function readAudioResult(owner: string | undefined, operation: stri
     chunks.push(result.value);
   }
   signal?.throwIfAborted();
-  return new RenderedAudio(chunks, response.headers.get("Content-Type") ?? "", response.headers);
+  return renderedAudio(new Blob(chunks, { type: response.headers.get("Content-Type") ?? "" }), response.headers);
 }
 
 const STATES: Record<AudioOperation["status"], readonly AudioOperation["state"][]> = {

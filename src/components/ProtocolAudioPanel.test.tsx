@@ -46,14 +46,14 @@ vi.mock("@/components/AudioPlayer", () => ({
   ),
 }));
 
-import { RenderedAudio } from "@/lib/audio-resources";
+import { renderedAudio } from "@/lib/audio-resources";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { ProtocolAudioPanel } from "./ProtocolAudioPanel";
 
 const number = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const renderButton = () => screen.getByRole("button", { name: /^Render \d+ min WAV$/ });
-const wav = (text: string, headers: Record<string, string> = {}) => new RenderedAudio([text], "audio/wav", new Headers(headers));
+const wav = (text: string, headers: Record<string, string> = {}) => renderedAudio(new Blob([text], { type: "audio/wav" }), new Headers(headers));
 
 let urls = 0;
 beforeEach(() => {
