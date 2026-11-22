@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed
+
+- 2026-11-22: the five CI jobs that ran on `ubuntu-latest` run on `ubuntu-26.04`, the image `ubuntu-latest` resolves
+  to today (20261116.202.1), so a later move of `ubuntu-latest` cannot change them silently; the unit-coverage and
+  build-and-browser jobs stay on `ubuntu-24.04`.
+
 ### Security
 
 - 2026-11-22: a `secret-scan` CI job scans the whole history with gitleaks v8.30.1 (installed from a pinned revision)

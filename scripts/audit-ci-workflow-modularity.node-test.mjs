@@ -186,7 +186,7 @@ test("reusable workflows expose only their call surface and own their jobs", () 
 test("a reusable job without steps is still audited for ownership", () => {
   const root = candidate();
   try {
-    edit(root, STATIC, "    runs-on: ubuntu-latest\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
+    edit(root, STATIC, "    runs-on: ubuntu-26.04\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
     const errors = auditWorkflows(root);
     assert.ok(!errors.some((error) => /unpinned|invalid local/.test(error)), JSON.stringify(errors));
   } finally {
