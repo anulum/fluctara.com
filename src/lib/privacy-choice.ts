@@ -28,8 +28,23 @@ export function refusedForChoice(error: unknown, purpose: string): boolean {
   } catch {
     return false;
   }
-  if (typeof detail !== "object" || detail === null) return false;
-  const row = detail as Record<string, unknown>;
+  return namesChoice(detail, purpose);
+}
+
+/**
+ * Whether ``frame`` is a socket's ``privacy_choice_required`` error frame naming ``purpose``.
+ *
+ * Sockets answer an action that carries readings without the choice with this frame and stay
+ * open, so a page can tell it apart from an error that has a message to show.
+ */
+export function socketRefusedForChoice(frame: unknown, purpose: string): boolean {
+  return namesChoice(frame, purpose) && (frame as Record<string, unknown>).type === "error";
+}
+
+/** Whether ``value`` is an object whose ``code`` is the choice refusal for ``purpose``. */
+function namesChoice(value: unknown, purpose: string): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
   return row.code === "privacy_choice_required" && row.purpose === purpose;
 }
 

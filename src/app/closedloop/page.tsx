@@ -8,10 +8,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
+import { socketRefusedForChoice } from "@/lib/privacy-choice";
 import {
   closedLoopUrl,
   simulateRrInterval,
@@ -96,6 +98,8 @@ export default function ClosedLoopPage() {
   const [lastRr, setLastRr] = useState<number | null>(null);
   const [log, setLog] = useState<Adaptation[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The socket took none of the paired sensor's readings because the biometric choice is not given.
+  const [choiceNeeded, setChoiceNeeded] = useState(false);
   const [bleSession, setBleSession] = useState<BrowserSensorSession | null>(null);
   const [liveProjection, setLiveProjection] = useState<ProjectedChannelSummary | null>(null);
   const [workletTelemetry, setWorkletTelemetry] = useState<ClosedLoopWorkletTelemetry | null>(null);
@@ -178,6 +182,7 @@ export default function ClosedLoopPage() {
         [{ targetHz: hz, at: tickRef.current }, ...entries].slice(0, MAX_LOG),
       );
     } else if (msg.type === "ingested" || msg.type === "adaptation") {
+      setChoiceNeeded(false);
       // A demonstration step names the R-R interval the server made for it.
       const rrMs = (msg as { rr_ms?: unknown }).rr_ms;
       if (typeof rrMs === "number") setLastRr(rrMs);
@@ -186,6 +191,8 @@ export default function ClosedLoopPage() {
       if (proj?.channels?.[0]) {
         setLiveProjection(proj.channels[0]);
       }
+    } else if (socketRefusedForChoice(msg, "PUR-BIOMETRIC")) {
+      setChoiceNeeded(true);
     } else if (msg.type === "error") {
       setError((msg as { msg: string }).msg);
     }
@@ -277,6 +284,7 @@ export default function ClosedLoopPage() {
 
   const unplugBleSensor = useCallback(async (current: BrowserSensorSession) => {
     setBleSession(null);
+    setChoiceNeeded(false);
     setLiveProjection(null);
     workletRef.current?.unplugSlot(2);
     try {
@@ -347,6 +355,7 @@ export default function ClosedLoopPage() {
 
   const start = useCallback(async () => {
     setError(null);
+    setChoiceNeeded(false);
     wantRunningRef.current = true;
     sampleCursorRef.current = 0;
 
@@ -420,6 +429,20 @@ export default function ClosedLoopPage() {
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
             {error}
+          </p>
+        )}
+
+        {choiceNeeded && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300"
+          >
+            The paired sensor&apos;s readings need the biometric choice, so the loop took none of
+            them. Give it on the{" "}
+            <Link href="/privacy" className="underline">
+              privacy page
+            </Link>
+            , or unplug the sensor to go back to the demonstration, which needs none.
           </p>
         )}
 

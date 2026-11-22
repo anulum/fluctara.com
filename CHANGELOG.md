@@ -22,6 +22,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-22: the `/closedloop` page shows a notice with a link to the privacy page when the socket refuses a paired
+  sensor's readings for the missing biometric choice (the refusal frame has no message, so nothing was shown before);
+  the notice clears when a reading is taken, the sensor is unplugged or a session starts. `socketRefusedForChoice` in
+  `src/lib/privacy-choice.ts` recognises that frame.
 - 2026-11-22: the `/closedloop` page's simulated source runs on the server's demonstration loop: without a
   paired sensor the socket starts with `demo: true` and each tick sends only the coherence setting and the step
   (`demo_ingest`); the server makes the R-R interval and the EEG frame and names the interval in its answer. Pairing

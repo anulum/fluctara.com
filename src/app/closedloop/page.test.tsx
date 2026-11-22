@@ -227,6 +227,29 @@ describe("ClosedLoopPage", () => {
     expect(await screen.findByText("Rust engine not available")).toBeInTheDocument();
   });
 
+  it("asks for the biometric choice when the socket refuses readings, until one is taken or a session starts", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+    const refuse = () =>
+      act(() =>
+        lastWs().emit({ type: "error", code: "privacy_choice_required", purpose: "PUR-BIOMETRIC", reason: "missing_grant" }),
+      );
+    refuse();
+    const notice = await screen.findByText(/readings need the biometric choice/);
+    expect(notice).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("link", { name: "privacy page" })).toHaveAttribute("href", "/privacy");
+    act(() => lastWs().emit({ type: "ingested", event: null, projection: null }));
+    expect(screen.queryByText(/readings need the biometric choice/)).not.toBeInTheDocument();
+    // A new session starts without the previous session's notice.
+    refuse();
+    expect(await screen.findByText(/readings need the biometric choice/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    expect(screen.queryByText(/readings need the biometric choice/)).not.toBeInTheDocument();
+  });
+
   it("ignores messages that are neither a frequency update nor an error", async () => {
     const user = userEvent.setup();
     render(<ClosedLoopPage />);
