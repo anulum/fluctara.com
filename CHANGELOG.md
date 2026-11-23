@@ -80,7 +80,7 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   test on `/calibration` answers that refusal by stopping the run, keeping the strap connected and linking to Privacy
   and data, instead of showing a raw error; `/arsis` shows the same notice when supplied context is refused. The
   resonance hint and the "not recorded" message now name the biometric choice as a condition of the test itself.
-- 2026-11-23: CI checks the app against backend `b163e059`, the backend this release is deployed with (collective
+- 2026-11-23: CI checks the app against backend `93d2731c`, the backend this release is deployed with (collective
   sessions stages 0–3, the host's responses, synchrony, adaptation, history and deletion).
 - 2026-11-22: CI checks the app against backend `9488caa2`, the commit that carries the biometric refusal the new
   real-runtime tests expect.
