@@ -9,33 +9,38 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Protocol } from "@/lib/api";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import type { PreparedAudio } from "@/lib/shared-audio-player";
 import {
+  fetchHostRoomResponses,
   fetchRoomSnapshot,
   inviteFriendToRoom,
   leaveRoomOverRest,
   loadTogetherLobby,
+  setEvsShareOverRest,
+  setSelfReportShareOverRest,
+  submitRoomCheckIn,
+  type HostRoomResponsesSnapshot,
+  type RoomCheckInInput,
   type TogetherLobbyData,
 } from "@/lib/together/client";
 import type { TogetherMessages } from "@/lib/together/messages";
 import {
   INITIAL_TOGETHER_STATE,
-  reduceTogetherFrame,
+  applyLocalCheckIn,
+  mergeHydratedRoom,
   type TogetherSessionState,
 } from "@/lib/together/room-reducer";
-import { parseTogetherServerFrame, togetherWsUrl } from "@/lib/together/socket";
-import { LobbyPanels, type CreateRoomInput } from "./LobbyPanels";
 import {
-  RoomView,
-  type ActiveRoomSnapshot,
-  type TogetherSocketState,
-} from "./RoomView";
+  CLOCK_PING_INTERVAL_MS,
+  RECONNECT_BACKOFF_MS,
+  useTogetherRoomSocket,
+} from "@/lib/together/use-room-socket";
+import type { ShareScope } from "./ParticipantsCard";
+import { LobbyPanels, type CreateRoomInput } from "./LobbyPanels";
+import { RoomView } from "./RoomView";
 
-/** Interval in milliseconds between periodic NTP `ping` probes over `/ws/group`. */
-export const CLOCK_PING_INTERVAL_MS = 15_000;
-
-/** Bounded backoff delays (milliseconds) before automatic `/ws/group` reconnect stops. */
-export const RECONNECT_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000] as const;
+export { CLOCK_PING_INTERVAL_MS, RECONNECT_BACKOFF_MS };
 
 /** Props for the account-scoped collective listening workspace. */
 export interface TogetherWorkspaceProps {
@@ -66,16 +71,10 @@ async function defaultLoadProtocols(): Promise<readonly Protocol[]> {
   return [...response.protocols].sort((a, b) => b.popularity_score - a.popularity_score);
 }
 
-function sendJson(socket: WebSocket | null, payload: Record<string, unknown>): boolean {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-  socket.send(JSON.stringify(payload));
-  return true;
-}
-
 /**
  * Own one authenticated account lifetime in `/session/together`: lobby discovery,
- * cookie-authenticated `/ws/group` clock sync, room creation/joining, host controls
- * and synchronised playback with presence only (no biometric readings).
+ * room creation/joining, REST fallbacks for leave/sharing/check-in, and view routing
+ * between the lobby and active collective room.
  *
  * @param props Signed-in account metadata, localised messages and optional test hooks.
  * @returns The lobby or active collective room view.
@@ -92,51 +91,94 @@ export function TogetherWorkspace({
   const [lobby, setLobby] = useState<TogetherLobbyData>(EMPTY_LOBBY);
   const [lobbyRefresh, setLobbyRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [socketState, setSocketState] = useState<TogetherSocketState>("disconnected");
   const [session, setSession] = useState<TogetherSessionState>(INITIAL_TOGETHER_STATE);
+  const [hostResponses, setHostResponses] = useState<HostRoomResponsesSnapshot | null>(null);
+  const [hostResponsesLoading, setHostResponsesLoading] = useState(false);
+  const [hostResponsesError, setHostResponsesError] = useState<{
+    roomId: string;
+    message: string;
+  } | null>(null);
 
-  const socketRef = useRef<WebSocket | null>(null);
-  const pingTimerRef = useRef<number | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const reconnectAttemptRef = useRef(0);
-  const awaitingJoinRef = useRef(false);
-  const activeRoomRef = useRef<{ roomId: string; displayName: string } | null>(null);
-  const activeDisplayNameRef = useRef(defaultDisplayName);
   const abortRef = useRef<AbortController | null>(null);
+  const hostResponsesAbortRef = useRef<AbortController | null>(null);
 
-  const clearTimers = useCallback(() => {
-    if (pingTimerRef.current !== null) {
-      window.clearInterval(pingTimerRef.current);
-      pingTimerRef.current = null;
-    }
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-    }
-  }, []);
-
-  const detachSocket = useCallback(() => {
-    const existing = socketRef.current;
-    socketRef.current = null;
-    if (existing) {
-      existing.onopen = null;
-      existing.onmessage = null;
-      existing.onerror = null;
-      existing.onclose = null;
-      existing.close();
-    }
-  }, []);
-
-  const closeSocket = useCallback(() => {
+  const abortHydration = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
-    activeRoomRef.current = null;
-    awaitingJoinRef.current = false;
-    reconnectAttemptRef.current = 0;
-    clearTimers();
-    detachSocket();
-    setSocketState("disconnected");
-  }, [clearTimers, detachSocket]);
+    hostResponsesAbortRef.current?.abort();
+    hostResponsesAbortRef.current = null;
+  }, []);
+
+  const refreshLobby = useCallback(() => {
+    setLobbyRefresh((n) => n + 1);
+  }, []);
+
+  const hydrateRoom = useCallback((roomId: string, fallbackJoinCode: string | null) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    void fetchRoomSnapshot(roomId, controller.signal)
+      .then((snapshot) => {
+        setSession((prev) => mergeHydratedRoom(prev, roomId, snapshot, fallbackJoinCode));
+      })
+      .catch(() => {
+        // Keep the initial WebSocket room snapshot when REST hydration is unavailable.
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
+      });
+  }, []);
+
+  const fetchAndStoreHostResponses = useCallback(
+    (roomId: string, controller: AbortController) => {
+      void fetchHostRoomResponses(roomId, controller.signal)
+        .then((snapshot) => {
+          setHostResponses(snapshot);
+          setHostResponsesError(null);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setHostResponsesError({ roomId, message: m.hostResponsesError });
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setHostResponsesLoading(false);
+          }
+        });
+    },
+    [m.hostResponsesError],
+  );
+
+  const loadHostResponses = useCallback(
+    (roomId: string) => {
+      hostResponsesAbortRef.current?.abort();
+      const controller = new AbortController();
+      hostResponsesAbortRef.current = controller;
+      setHostResponsesLoading(true);
+      setHostResponsesError(null);
+      fetchAndStoreHostResponses(roomId, controller);
+    },
+    [fetchAndStoreHostResponses],
+  );
+
+  const {
+    socketState,
+    openRoomSocket,
+    closeSocket,
+    detachBeforeRestLeave,
+    sendAction,
+    reconnectRoom,
+  } = useTogetherRoomSocket({
+    account,
+    defaultDisplayName,
+    genericError: m.genericError,
+    setSession,
+    setBusy,
+    hydrateRoom,
+    onAbortHydration: abortHydration,
+    onRefreshLobby: refreshLobby,
+  });
 
   useEffect(() => {
     let active = true;
@@ -166,185 +208,6 @@ export function TogetherWorkspace({
       });
     return () => controller.abort();
   }, [account, lobbyRefresh, m.genericError]);
-
-  useEffect(() => {
-    return () => {
-      closeSocket();
-    };
-  }, [closeSocket]);
-
-  const hydrateRoom = useCallback((roomId: string, fallbackJoinCode: string | null) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    void fetchRoomSnapshot(roomId, controller.signal)
-      .then((snapshot) => {
-        setSession((prev) => ({
-          ...prev,
-          room: {
-            ...snapshot,
-            joinCode: snapshot.joinCode ?? prev.room?.joinCode ?? fallbackJoinCode,
-          },
-          error: null,
-        }));
-      })
-      .catch(() => {
-        // Keep the initial WebSocket room snapshot when REST hydration is unavailable.
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
-      });
-  }, []);
-
-  const openRoomSocket = useCallback(
-    (initialAction: Record<string, unknown>, displayName: string, isReconnect = false) => {
-      const connect = (
-        action: Record<string, unknown>,
-        memberName: string,
-        reconnecting: boolean,
-      ) => {
-        if (reconnecting) {
-          clearTimers();
-          detachSocket();
-        } else {
-          closeSocket();
-        }
-        activeDisplayNameRef.current = memberName;
-        setBusy(true);
-        setSocketState(reconnecting ? "reconnecting" : "connecting");
-        setSession((prev) => ({ ...prev, error: null }));
-
-        const socket = new WebSocket(togetherWsUrl());
-        socketRef.current = socket;
-
-        socket.onopen = () => {
-          awaitingJoinRef.current = true;
-          setSocketState("connected");
-          sendJson(socket, { action: "ping", t0: Date.now() });
-          sendJson(socket, action);
-          pingTimerRef.current = window.setInterval(() => {
-            sendJson(socket, { action: "ping", t0: Date.now() });
-          }, CLOCK_PING_INTERVAL_MS);
-        };
-
-        socket.onmessage = (event: MessageEvent) => {
-          let parsedJson: unknown;
-          try {
-            parsedJson = JSON.parse(String(event.data));
-          } catch {
-            return;
-          }
-          const frame = parseTogetherServerFrame(parsedJson);
-          if (!frame) return;
-
-          if (frame.type === "room_created") {
-            awaitingJoinRef.current = false;
-            reconnectAttemptRef.current = 0;
-            activeRoomRef.current = { roomId: frame.roomId, displayName: memberName };
-            const initialRoom: ActiveRoomSnapshot = {
-              roomId: frame.roomId,
-              hostUserId: account,
-              protocolId: frame.protocolId,
-              maxParticipants: frame.maxParticipants,
-              joinCode: frame.joinCode,
-              timeline: {
-                status: "waiting",
-                startsAtMs: null,
-                pausedAtMs: null,
-                endedAtMs: null,
-                pausedMs: 0,
-              },
-              participants: [{ userId: account, displayName: memberName }],
-              endedReason: null,
-            };
-            setSession((prev) => ({ ...prev, room: initialRoom, chatEntries: [], error: null }));
-            hydrateRoom(frame.roomId, frame.joinCode);
-            return;
-          }
-
-          if (frame.type === "joined") {
-            awaitingJoinRef.current = false;
-            reconnectAttemptRef.current = 0;
-            activeRoomRef.current = { roomId: frame.roomId, displayName: memberName };
-            setSession((prev) => {
-              const same = prev.room?.roomId === frame.roomId ? prev.room : null;
-              const nextRoom: ActiveRoomSnapshot = {
-                roomId: frame.roomId,
-                hostUserId: same?.hostUserId ?? "",
-                protocolId: same?.protocolId ?? null,
-                maxParticipants: same?.maxParticipants ?? 10,
-                joinCode: same?.joinCode ?? null,
-                timeline: {
-                  status: frame.status ?? "waiting",
-                  startsAtMs: frame.timing.startsAtMs,
-                  pausedAtMs: frame.timing.pausedAtMs,
-                  endedAtMs: null,
-                  pausedMs: frame.timing.pausedMs,
-                  fallbackPositionMs: frame.timing.positionMs,
-                },
-                participants: same?.participants ?? [{ userId: account, displayName: memberName }],
-                endedReason: null,
-              };
-              return {
-                ...prev,
-                room: nextRoom,
-                chatEntries: same ? prev.chatEntries : [],
-                error: null,
-              };
-            });
-            hydrateRoom(frame.roomId, null);
-            return;
-          }
-
-          if (frame.type === "session_ended") {
-            activeRoomRef.current = null;
-          }
-          if (frame.type === "error") {
-            setBusy(false);
-            if (awaitingJoinRef.current) {
-              awaitingJoinRef.current = false;
-              activeRoomRef.current = null;
-            }
-          }
-          if (frame.type === "left") {
-            setBusy(false);
-            closeSocket();
-            setLobbyRefresh((n) => n + 1);
-          }
-
-          setSession((prev) => reduceTogetherFrame(prev, frame, Date.now()));
-        };
-
-        socket.onerror = () => {
-          setBusy(false);
-          setSession((prev) => ({ ...prev, error: m.genericError }));
-        };
-
-        socket.onclose = () => {
-          clearTimers();
-          setBusy(false);
-          const target = activeRoomRef.current;
-          if (target && reconnectAttemptRef.current < RECONNECT_BACKOFF_MS.length) {
-            const delay = RECONNECT_BACKOFF_MS[reconnectAttemptRef.current];
-            reconnectAttemptRef.current += 1;
-            setSocketState("reconnecting");
-            reconnectTimerRef.current = window.setTimeout(() => {
-              connect(
-                { action: "join", room_id: target.roomId, display_name: target.displayName },
-                target.displayName,
-                true,
-              );
-            }, delay);
-            return;
-          }
-          setSocketState("disconnected");
-        };
-      };
-
-      connect(initialAction, displayName, isReconnect);
-    },
-    [account, clearTimers, closeSocket, detachSocket, hydrateRoom, m.genericError],
-  );
 
   const handleCreate = (input: CreateRoomInput) => {
     openRoomSocket(
@@ -380,12 +243,10 @@ export function TogetherWorkspace({
   };
 
   const handleLeave = (roomId: string) => {
-    if (sendJson(socketRef.current, { action: "leave" })) {
+    if (sendAction({ action: "leave" })) {
       return;
     }
-    clearTimers();
-    detachSocket();
-    setSocketState("disconnected");
+    detachBeforeRestLeave();
     setBusy(true);
     const controller = new AbortController();
     void leaveRoomOverRest(roomId, controller.signal)
@@ -395,8 +256,14 @@ export function TogetherWorkspace({
           return;
         }
         closeSocket();
-        setSession((prev) => ({ ...prev, room: null, chatEntries: [], error: null }));
-        setLobbyRefresh((n) => n + 1);
+        setSession((prev) => ({
+          ...prev,
+          room: null,
+          chatEntries: [],
+          error: null,
+          biometricChoiceNeeded: false,
+        }));
+        refreshLobby();
       })
       .catch(() => {
         setSession((prev) => ({ ...prev, error: m.genericError }));
@@ -406,24 +273,123 @@ export function TogetherWorkspace({
       });
   };
 
-  const handleBackToLobby = () => {
-    closeSocket();
-    setSession((prev) => ({ ...prev, room: null, chatEntries: [], error: null }));
-    setLobbyRefresh((n) => n + 1);
+  const handleEvsShare = (roomId: string, scope: ShareScope) => {
+    if (sendAction({ action: "share", share: scope })) {
+      return;
+    }
+    const controller = new AbortController();
+    void setEvsShareOverRest(roomId, scope, controller.signal)
+      .then((confirmed) => {
+        if (!confirmed) {
+          setSession((prev) => ({ ...prev, error: m.genericError }));
+          return;
+        }
+        setSession((prev) =>
+          prev.room?.roomId === roomId
+            ? {
+                ...prev,
+                room: { ...prev.room, myEvsShare: confirmed },
+                biometricChoiceNeeded: false,
+                error: null,
+              }
+            : prev,
+        );
+      })
+      .catch((error: unknown) => {
+        if (error instanceof BiometricChoiceRequired) {
+          setSession((prev) => ({ ...prev, biometricChoiceNeeded: true }));
+          return;
+        }
+        setSession((prev) => ({ ...prev, error: m.genericError }));
+      });
   };
 
-  const handleManualReconnect = (roomId: string) => {
-    const memberName = activeDisplayNameRef.current;
-    reconnectAttemptRef.current = 0;
-    activeRoomRef.current = { roomId, displayName: memberName };
-    openRoomSocket(
-      { action: "join", room_id: roomId, display_name: memberName },
-      memberName,
-      true,
-    );
+  const handleSelfReportShare = (roomId: string, scope: ShareScope) => {
+    if (sendAction({ action: "self_report_share", share: scope })) {
+      return;
+    }
+    const controller = new AbortController();
+    void setSelfReportShareOverRest(roomId, scope, controller.signal)
+      .then((confirmed) => {
+        if (!confirmed) {
+          setSession((prev) => ({ ...prev, error: m.genericError }));
+          return;
+        }
+        setSession((prev) =>
+          prev.room?.roomId === roomId
+            ? { ...prev, room: { ...prev.room, mySelfReportShare: confirmed }, error: null }
+            : prev,
+        );
+      })
+      .catch(() => {
+        setSession((prev) => ({ ...prev, error: m.genericError }));
+      });
+  };
+
+  const handleSendFeeling = (calm: number | null, alert: number | null) => {
+    const payload: Record<string, unknown> = { action: "feeling" };
+    if (calm !== null) payload.calm = calm;
+    if (alert !== null) payload.alert = alert;
+    sendAction(payload);
+  };
+
+  const handleSubmitCheckIn = async (roomId: string, input: RoomCheckInInput): Promise<boolean> => {
+    const controller = new AbortController();
+    try {
+      const ok = await submitRoomCheckIn(roomId, input, controller.signal);
+      if (!ok) {
+        setSession((prev) => ({ ...prev, error: m.genericError }));
+        return false;
+      }
+      setSession((prev) => applyLocalCheckIn(prev, roomId, account, input));
+      hydrateRoom(roomId, null);
+      sendAction({ action: "status" });
+      return true;
+    } catch {
+      setSession((prev) => ({ ...prev, error: m.genericError }));
+      return false;
+    }
+  };
+
+  const handleBackToLobby = () => {
+    closeSocket();
+    setSession((prev) => ({
+      ...prev,
+      room: null,
+      chatEntries: [],
+      error: null,
+      biometricChoiceNeeded: false,
+    }));
+    refreshLobby();
   };
 
   const activeRoom = session.room;
+  const activeHostRoom = activeRoom && activeRoom.hostUserId === account ? activeRoom : null;
+  const activeHostRoomId = activeHostRoom?.roomId ?? null;
+  const activeHostRoomStatus = activeHostRoom?.timeline.status ?? null;
+
+  useEffect(() => {
+    if (!activeHostRoomId) {
+      hostResponsesAbortRef.current?.abort();
+      hostResponsesAbortRef.current = null;
+      return;
+    }
+    hostResponsesAbortRef.current?.abort();
+    const controller = new AbortController();
+    hostResponsesAbortRef.current = controller;
+    fetchAndStoreHostResponses(activeHostRoomId, controller);
+    return () => {
+      controller.abort();
+    };
+  }, [activeHostRoomId, activeHostRoomStatus, fetchAndStoreHostResponses]);
+
+  const visibleHostResponses =
+    activeHostRoomId && hostResponses?.roomId === activeHostRoomId ? hostResponses : null;
+  const visibleHostResponsesError =
+    activeHostRoomId && hostResponsesError?.roomId === activeHostRoomId
+      ? hostResponsesError.message
+      : null;
+
   const activeProtocol = activeRoom?.protocolId
     ? protocols.find((item) => item.id === activeRoom.protocolId) ?? null
     : null;
@@ -449,15 +415,26 @@ export function TogetherWorkspace({
           friends={lobby.friends}
           chatEntries={session.chatEntries}
           busy={busy}
-          onStart={(leadSeconds) => sendJson(socketRef.current, { action: "start", lead_seconds: leadSeconds })}
-          onPause={() => sendJson(socketRef.current, { action: "pause" })}
-          onResume={() => sendJson(socketRef.current, { action: "resume" })}
-          onEnd={() => sendJson(socketRef.current, { action: "end" })}
+          onStart={(leadSeconds) => sendAction({ action: "start", lead_seconds: leadSeconds })}
+          onPause={() => sendAction({ action: "pause" })}
+          onResume={() => sendAction({ action: "resume" })}
+          onEnd={() => sendAction({ action: "end" })}
           onLeave={() => handleLeave(activeRoom.roomId)}
           onInvite={(friendId) => handleInvite(activeRoom.roomId, friendId)}
-          onSendChat={(text) => sendJson(socketRef.current, { action: "chat", text })}
+          onSendChat={(text) => sendAction({ action: "chat", text })}
           onBackToLobby={handleBackToLobby}
-          onReconnect={() => handleManualReconnect(activeRoom.roomId)}
+          biometricChoiceNeeded={session.biometricChoiceNeeded}
+          onChangeEvsShare={(scope: ShareScope) => handleEvsShare(activeRoom.roomId, scope)}
+          onChangeSelfReportShare={(scope: ShareScope) =>
+            handleSelfReportShare(activeRoom.roomId, scope)
+          }
+          onSendFeeling={handleSendFeeling}
+          onSubmitCheckIn={(input) => handleSubmitCheckIn(activeRoom.roomId, input)}
+          hostResponses={visibleHostResponses}
+          hostResponsesLoading={hostResponsesLoading}
+          hostResponsesError={visibleHostResponsesError}
+          onRefreshHostResponses={() => loadHostResponses(activeRoom.roomId)}
+          onReconnect={() => reconnectRoom(activeRoom.roomId)}
           messages={m}
           activateStream={activateStream}
         />
@@ -472,7 +449,7 @@ export function TogetherWorkspace({
           onCreate={handleCreate}
           onJoinByCode={handleJoinByCode}
           onJoinById={handleJoinById}
-          onRefresh={() => setLobbyRefresh((n) => n + 1)}
+          onRefresh={refreshLobby}
           messages={m}
         />
       )}

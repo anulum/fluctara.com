@@ -4,10 +4,15 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Cookie-authenticated /ws/group URL builder and presence-only frame parser
+// Fluctara — Cookie-authenticated /ws/group URL builder and frame parser
 import { API_BASE } from "../config";
+import { socketRefusedForChoice } from "../privacy-choice";
 import type { TogetherRoomStatus } from "./clock";
-import type { RoomMemberItem } from "@/components/together/ParticipantsCard";
+import {
+  SHARE_SCOPES,
+  type RoomMemberItem,
+  type ShareScope,
+} from "@/components/together/ParticipantsCard";
 
 /** Server timing fields attached to room start, join, status and pause frames. */
 export interface ServerTimingFields {
@@ -61,7 +66,7 @@ export interface TogetherJoinedFrame {
   readonly timing: ServerTimingFields;
 }
 
-/** Full listening-room status snapshot (presence and timing only). */
+/** Full listening-room status snapshot including server-scoped responses and released bands. */
 export interface TogetherRoomStatusFrame {
   /** Frame discriminator. */
   readonly type: "room_status";
@@ -69,8 +74,18 @@ export interface TogetherRoomStatusFrame {
   readonly roomId: string;
   /** Current lifecycle state. */
   readonly status: TogetherRoomStatus;
-  /** Seated room participants (ids and display names only). */
+  /** Seated room participants with any scores, feelings or notes permitted for this viewer. */
   readonly participants: readonly RoomMemberItem[];
+  /** Viewer's own EVS sharing scope from their roster row, or `null` if absent. */
+  readonly myShare: ShareScope | null;
+  /** Viewer's own self-report sharing scope from their roster row, or `null` if absent. */
+  readonly mySelfReportShare: ShareScope | null;
+  /** Released 5-point room EVS band visible to this viewer, or `null` when withheld. */
+  readonly groupAvg: number | null;
+  /** Released 0.5-point room calm band visible to this viewer, or `null` when withheld. */
+  readonly groupCalm: number | null;
+  /** Released 0.5-point room alert band visible to this viewer, or `null` when withheld. */
+  readonly groupAlert: number | null;
   /** Synchronised clock timing snapshot. */
   readonly timing: ServerTimingFields;
 }
@@ -115,6 +130,8 @@ export interface TogetherSessionEndedFrame {
   readonly roomId: string;
   /** Optional end reason such as `"host_left"`. */
   readonly reason: string | null;
+  /** Final released 5-point room EVS band visible to this viewer, or `null`. */
+  readonly groupAvg: number | null;
 }
 
 /** Broadcast emitted when another member joins the room. */
@@ -155,6 +172,74 @@ export interface TogetherChatFrame {
   readonly text: string;
 }
 
+/** Confirmation sent to the caller after changing their EVS sharing scope. */
+export interface TogetherShareSetFrame {
+  /** Frame discriminator. */
+  readonly type: "share_set";
+  /** Active EVS sharing scope stored on the server. */
+  readonly share: ShareScope;
+}
+
+/** EVS score update delivered to the sender and participants permitted by their scope. */
+export interface TogetherEvsUpdateFrame {
+  /** Frame discriminator. */
+  readonly type: "evs_update";
+  /** Account identifier of the participant who posted the score. */
+  readonly userId: string;
+  /** Participant's EVS score on the 0–100 scale. */
+  readonly evsScore: number;
+  /** Released 5-point room EVS band visible to this viewer, or `null` when withheld. */
+  readonly groupAvg: number | null;
+}
+
+/** Room-wide band update delivered when a sharer's score meets a newly released band. */
+export interface TogetherGroupUpdateFrame {
+  /** Frame discriminator. */
+  readonly type: "group_update";
+  /** Released 5-point room EVS band visible to this viewer, or `null` when withheld. */
+  readonly groupAvg: number | null;
+}
+
+/** Confirmation sent to the caller after changing their self-report sharing scope. */
+export interface TogetherSelfReportShareSetFrame {
+  /** Frame discriminator. */
+  readonly type: "self_report_share_set";
+  /** Active self-report sharing scope stored on the server. */
+  readonly share: ShareScope;
+}
+
+/** Calm/alert self-report update delivered to the sender and viewers permitted by scope. */
+export interface TogetherFeelingUpdateFrame {
+  /** Frame discriminator. */
+  readonly type: "feeling_update";
+  /** Account identifier of the participant who reported. */
+  readonly userId: string;
+  /** Self-reported calm rating (1–5), or `null`. */
+  readonly calm: number | null;
+  /** Self-reported alert rating (1–5), or `null`. */
+  readonly alert: number | null;
+  /** Released 0.5-point room calm band visible to this viewer, or `null`. */
+  readonly groupCalm: number | null;
+  /** Released 0.5-point room alert band visible to this viewer, or `null`. */
+  readonly groupAlert: number | null;
+}
+
+/** Room-wide feeling band update delivered when a sharer's report announces a new band. */
+export interface TogetherGroupFeelingFrame {
+  /** Frame discriminator. */
+  readonly type: "group_feeling";
+  /** Released 0.5-point room calm band visible to this viewer, or `null`. */
+  readonly groupCalm: number | null;
+  /** Released 0.5-point room alert band visible to this viewer, or `null`. */
+  readonly groupAlert: number | null;
+}
+
+/** Structured refusal emitted when biometric consent (`PUR-BIOMETRIC`) is not granted. */
+export interface TogetherBiometricChoiceRequiredFrame {
+  /** Frame discriminator. */
+  readonly type: "biometric_choice_required";
+}
+
 /** Caller-safe error returned over `/ws/group`. */
 export interface TogetherErrorFrame {
   /** Frame discriminator. */
@@ -163,7 +248,7 @@ export interface TogetherErrorFrame {
   readonly msg: string;
 }
 
-/** Strict union of presence, timing and chat JSON frames received from `/ws/group`. */
+/** Strict union of JSON frames received from `/ws/group`. */
 export type TogetherServerFrame =
   | TogetherPongFrame
   | TogetherRoomCreatedFrame
@@ -177,9 +262,27 @@ export type TogetherServerFrame =
   | TogetherParticipantLeftFrame
   | TogetherLeftFrame
   | TogetherChatFrame
+  | TogetherShareSetFrame
+  | TogetherEvsUpdateFrame
+  | TogetherGroupUpdateFrame
+  | TogetherSelfReportShareSetFrame
+  | TogetherFeelingUpdateFrame
+  | TogetherGroupFeelingFrame
+  | TogetherBiometricChoiceRequiredFrame
   | TogetherErrorFrame;
 
 const ROOM_STATUSES = new Set<TogetherRoomStatus>(["waiting", "active", "paused", "ended"]);
+const SHARE_SCOPE_SET = new Set<string>(SHARE_SCOPES);
+
+/**
+ * Type guard checking whether `value` is a valid response sharing scope (`none`, `aggregate`, `host`, or `room`).
+ *
+ * @param value Unknown wire value.
+ * @returns `true` when `value` is a valid `ShareScope`.
+ */
+export function isShareScope(value: unknown): value is ShareScope {
+  return typeof value === "string" && SHARE_SCOPE_SET.has(value);
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -218,18 +321,43 @@ export function parseServerTiming(row: Record<string, unknown>): ServerTimingFie
   };
 }
 
-function parseParticipants(value: unknown): RoomMemberItem[] | null {
+function asFeelingInt(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5
+    ? value
+    : null;
+}
+
+function parseParticipants(value: unknown): {
+  participants: RoomMemberItem[];
+  myShare: ShareScope | null;
+  mySelfReportShare: ShareScope | null;
+} | null {
   if (!Array.isArray(value)) return null;
-  const members: RoomMemberItem[] = [];
+  const participants: RoomMemberItem[] = [];
+  let myShare: ShareScope | null = null;
+  let mySelfReportShare: ShareScope | null = null;
   for (const item of value) {
     const row = asRecord(item);
     if (!row) return null;
     const userId = asString(row.user_id);
     const displayName = asString(row.display_name);
     if (!userId || displayName === null) return null;
-    members.push({ userId, displayName });
+    const share = isShareScope(row.share) ? row.share : undefined;
+    const selfReportShare = isShareScope(row.self_report_share) ? row.self_report_share : undefined;
+    if (share !== undefined) myShare = share;
+    if (selfReportShare !== undefined) mySelfReportShare = selfReportShare;
+    participants.push({
+      userId,
+      displayName,
+      evsScore: asFiniteNumber(row.evs_score),
+      calm: asFeelingInt(row.calm),
+      alert: asFeelingInt(row.alert),
+      note: asString(row.note),
+      ...(share !== undefined ? { share } : {}),
+      ...(selfReportShare !== undefined ? { selfReportShare } : {}),
+    });
   }
-  return members;
+  return { participants, myShare, mySelfReportShare };
 }
 
 /**
@@ -248,17 +376,21 @@ export function togetherWsUrl(baseOverride?: string): string {
 }
 
 /**
- * Validate and parse one JSON message received from `/ws/group` for listening rooms.
+ * Validate and parse one JSON message received from `/ws/group`.
  *
- * Returns `null` for malformed payloads or biometric frames (`evs_update`,
- * `group_update`, `share_set`), ensuring listening rooms never surface body metrics.
+ * Recognises clock, lifecycle, chat, consent-scoped EVS (`share_set`, `evs_update`,
+ * `group_update`), and structured `PUR-BIOMETRIC` privacy refusals while returning `null`
+ * for unknown or malformed payloads.
  *
  * @param raw Deserialised JSON value from `MessageEvent.data`.
- * @returns Typed listening-room server frame, or `null` when ignored or invalid.
+ * @returns Typed server frame, or `null` when ignored or invalid.
  */
 export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | null {
   const row = asRecord(raw);
   if (!row) return null;
+  if (socketRefusedForChoice(row, "PUR-BIOMETRIC")) {
+    return { type: "biometric_choice_required" };
+  }
   const type = asString(row.type);
 
   if (type === "pong") {
@@ -294,13 +426,18 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
   if (type === "room_status") {
     const roomId = asString(row.room_id);
     const status = asStatus(row.status);
-    const participants = parseParticipants(row.participants);
-    if (!roomId || !status || !participants) return null;
+    const parsedRoster = parseParticipants(row.participants);
+    if (!roomId || !status || !parsedRoster) return null;
     return {
       type: "room_status",
       roomId,
       status,
-      participants,
+      participants: parsedRoster.participants,
+      myShare: parsedRoster.myShare,
+      mySelfReportShare: parsedRoster.mySelfReportShare,
+      groupAvg: asFiniteNumber(row.group_avg),
+      groupCalm: asFiniteNumber(row.group_calm),
+      groupAlert: asFiniteNumber(row.group_alert),
       timing: parseServerTiming(row),
     };
   }
@@ -325,7 +462,12 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
   if (type === "session_ended") {
     const roomId = asString(row.room_id);
     if (!roomId) return null;
-    return { type: "session_ended", roomId, reason: asString(row.reason) };
+    return {
+      type: "session_ended",
+      roomId,
+      reason: asString(row.reason),
+      groupAvg: asFiniteNumber(row.group_avg),
+    };
   }
 
   if (type === "participant_joined") {
@@ -352,6 +494,56 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
     const text = asString(row.text);
     if (!userId || text === null) return null;
     return { type: "chat", userId, text };
+  }
+
+  if (type === "share_set") {
+    if (!isShareScope(row.share)) return null;
+    return { type: "share_set", share: row.share };
+  }
+
+  if (type === "evs_update") {
+    const userId = asString(row.user_id);
+    const evsScore = asFiniteNumber(row.evs_score);
+    if (!userId || evsScore === null) return null;
+    return {
+      type: "evs_update",
+      userId,
+      evsScore,
+      groupAvg: asFiniteNumber(row.group_avg),
+    };
+  }
+
+  if (type === "group_update") {
+    const groupAvg = asFiniteNumber(row.group_avg);
+    if (groupAvg === null && row.group_avg !== null) return null;
+    return { type: "group_update", groupAvg };
+  }
+
+  if (type === "self_report_share_set") {
+    if (!isShareScope(row.share)) return null;
+    return { type: "self_report_share_set", share: row.share };
+  }
+
+  if (type === "feeling_update") {
+    const userId = asString(row.user_id);
+    if (!userId) return null;
+    return {
+      type: "feeling_update",
+      userId,
+      calm: asFeelingInt(row.calm),
+      alert: asFeelingInt(row.alert),
+      groupCalm: asFiniteNumber(row.group_calm),
+      groupAlert: asFiniteNumber(row.group_alert),
+    };
+  }
+
+  if (type === "group_feeling") {
+    const groupCalm = asFiniteNumber(row.group_calm);
+    const groupAlert = asFiniteNumber(row.group_alert);
+    if ((groupCalm === null && row.group_calm !== null) || (groupAlert === null && row.group_alert !== null)) {
+      return null;
+    }
+    return { type: "group_feeling", groupCalm, groupAlert };
   }
 
   if (type === "error") {

@@ -15,12 +15,12 @@ afterEach(cleanup);
 describe("ParticipantsCard", () => {
   const m = togetherMessages("en");
 
-  it("renders participant names, capacity, host/self badges, and zero share controls", () => {
+  it("renders participant names, capacity, host/self badges, and shows EVS only when supplied", () => {
     render(
       <ParticipantsCard
         participants={[
-          { userId: "host1", displayName: "Ada" },
-          { userId: "guest2", displayName: "Bram" },
+          { userId: "host1", displayName: "Ada", evsScore: 74.6, calm: 4, alert: 3 },
+          { userId: "guest2", displayName: "Bram", evsScore: null, calm: null, alert: null },
         ]}
         maxParticipants={6}
         hostUserId="host1"
@@ -33,7 +33,9 @@ describe("ParticipantsCard", () => {
     expect(screen.getByText("Bram")).toBeInTheDocument();
     expect(screen.getByText(m.hostBadge)).toBeInTheDocument();
     expect(screen.getByText(m.youBadge)).toBeInTheDocument();
-    expect(screen.queryByText(/evs/i)).not.toBeInTheDocument();
+    expect(screen.getByText(`${m.evsScoreBadge}: 75`)).toBeInTheDocument();
+    expect(screen.getByText(`${m.calmShortLabel}: 4/5`)).toBeInTheDocument();
+    expect(screen.getByText(`${m.alertShortLabel}: 3/5`)).toBeInTheDocument();
     expect(screen.queryByText(/aggregate/i)).not.toBeInTheDocument();
   });
 });

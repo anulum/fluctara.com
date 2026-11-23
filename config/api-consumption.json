@@ -1772,6 +1772,13 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/checkin",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/sessions/group/rooms/{}/invite",
       "sources": [
         "src/lib/together/client.ts"
@@ -1780,6 +1787,27 @@
     {
       "method": "POST",
       "path": "/api/v1/sessions/group/rooms/{}/leave",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/{}/responses",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/self-report-share",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/share",
       "sources": [
         "src/lib/together/client.ts"
       ]

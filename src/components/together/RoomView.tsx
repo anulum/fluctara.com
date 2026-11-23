@@ -15,16 +15,23 @@ import {
   type ClockFilterState,
   type RoomTimelineInput,
 } from "@/lib/together/clock";
+import type {
+  HostRoomResponsesSnapshot,
+  RoomCheckInInput,
+} from "@/lib/together/client";
 import type { TogetherMessages } from "@/lib/together/messages";
+import { HostResponsesPanel } from "./HostResponsesPanel";
 import { HostRoomControls } from "./HostRoomControls";
-import { ParticipantsCard, type RoomMemberItem } from "./ParticipantsCard";
+import { ParticipantsCard, type RoomMemberItem, type ShareScope } from "./ParticipantsCard";
+import { ResponseSharingCard } from "./ResponseSharingCard";
 import { RoomChatPanel, type TogetherChatEntry } from "./RoomChatPanel";
+import { SelfReportCard } from "./SelfReportCard";
 import { SyncedAudioDeck } from "./SyncedAudioDeck";
 
 /** WebSocket connectivity state displayed in the active room header. */
 export type TogetherSocketState = "connecting" | "connected" | "reconnecting" | "disconnected";
 
-/** View model for the active collective listening room (presence and timing only). */
+/** View model for the active collective listening room. */
 export interface ActiveRoomSnapshot {
   /** Unique room identifier. */
   readonly roomId: string;
@@ -38,8 +45,18 @@ export interface ActiveRoomSnapshot {
   readonly joinCode: string | null;
   /** Timeline fields used to compute countdown and playback position. */
   readonly timeline: RoomTimelineInput;
-  /** Seated participants (names and identifiers only). */
+  /** Seated participants with any server-permitted EVS scores. */
   readonly participants: readonly RoomMemberItem[];
+  /** Signed-in viewer's active EVS sharing scope (`none` by default). */
+  readonly myEvsShare: ShareScope;
+  /** Signed-in viewer's active self-report sharing scope (`none` by default). */
+  readonly mySelfReportShare: ShareScope;
+  /** Released 5-point room EVS band visible to the signed-in viewer, or `null`. */
+  readonly groupAvg: number | null;
+  /** Released 0.5-point room calm band visible to the signed-in viewer, or `null`. */
+  readonly groupCalm: number | null;
+  /** Released 0.5-point room alert band visible to the signed-in viewer, or `null`. */
+  readonly groupAlert: number | null;
   /** Optional end reason reported by the server (e.g. `"host_left"`). */
   readonly endedReason: string | null;
 }
@@ -80,6 +97,24 @@ export interface RoomViewProps {
   onSendChat: (text: string) => void;
   /** Return to the lobby once the room ends. */
   onBackToLobby: () => void;
+  /** True when the server refused EVS sharing because `PUR-BIOMETRIC` is not granted. */
+  biometricChoiceNeeded: boolean;
+  /** Change the signed-in participant's EVS sharing scope over `/ws/group`. */
+  onChangeEvsShare: (scope: ShareScope) => void;
+  /** Change the signed-in participant's self-report sharing scope. */
+  onChangeSelfReportShare: (scope: ShareScope) => void;
+  /** Send an in-session calm/alert feeling update over `/ws/group`. */
+  onSendFeeling: (calm: number | null, alert: number | null) => void;
+  /** Submit a session or post-session check-in over REST. */
+  onSubmitCheckIn: (input: RoomCheckInInput) => Promise<boolean>;
+  /** Latest host-only responses snapshot, or `null` before first fetch / for non-hosts. */
+  hostResponses?: HostRoomResponsesSnapshot | null;
+  /** True while the host responses panel is refreshing. */
+  hostResponsesLoading?: boolean;
+  /** Caller-safe error notice for the host responses panel, or `null`. */
+  hostResponsesError?: string | null;
+  /** Refresh the host-only responses overview from `GET /rooms/{id}/responses`. */
+  onRefreshHostResponses?: () => void;
   /** Manually reconnect a dropped room WebSocket after automatic retries end. */
   onReconnect?: () => void;
   /** Localised UI strings. */
@@ -119,6 +154,15 @@ export function RoomView({
   onInvite,
   onSendChat,
   onBackToLobby,
+  biometricChoiceNeeded,
+  onChangeEvsShare,
+  onChangeSelfReportShare,
+  onSendFeeling,
+  onSubmitCheckIn,
+  hostResponses = null,
+  hostResponsesLoading = false,
+  hostResponsesError = null,
+  onRefreshHostResponses,
   onReconnect,
   messages: m,
   nowMs = Date.now,
@@ -140,6 +184,7 @@ export function RoomView({
   const serverNow = estimatedServerNowMs(currentLocalMs, clock.offsetMs);
   const computed = computeSynchronisedTimeline(room.timeline, serverNow);
   const isHost = room.hostUserId === accountId;
+  const selfMember = room.participants.find((member) => member.userId === accountId);
 
   const socketLabel =
     socketState === "connected"
@@ -206,6 +251,40 @@ export function RoomView({
         onBackToLobby={onBackToLobby}
         messages={m}
       />
+
+      <ResponseSharingCard
+        evsShare={room.myEvsShare}
+        groupAvg={room.groupAvg}
+        biometricChoiceNeeded={biometricChoiceNeeded}
+        onChangeEvsShare={onChangeEvsShare}
+        messages={m}
+      />
+
+      <SelfReportCard
+        key={room.roomId}
+        selfReportShare={room.mySelfReportShare}
+        myCalm={selfMember?.calm ?? null}
+        myAlert={selfMember?.alert ?? null}
+        myNote={selfMember?.note ?? null}
+        groupCalm={room.groupCalm}
+        groupAlert={room.groupAlert}
+        roomStatus={room.timeline.status}
+        connected={socketState === "connected"}
+        onChangeSelfReportShare={onChangeSelfReportShare}
+        onSendFeeling={onSendFeeling}
+        onSubmitCheckIn={onSubmitCheckIn}
+        messages={m}
+      />
+
+      {isHost && onRefreshHostResponses && (
+        <HostResponsesPanel
+          snapshot={hostResponses}
+          loading={hostResponsesLoading}
+          error={hostResponsesError}
+          onRefresh={onRefreshHostResponses}
+          messages={m}
+        />
+      )}
 
       <div className="grid gap-5 md:grid-cols-2">
         <ParticipantsCard

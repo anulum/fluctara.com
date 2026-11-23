@@ -7,6 +7,7 @@
 // Fluctara — Pure collective listening room state reducer for /ws/group frames
 import type { ActiveRoomSnapshot } from "@/components/together/RoomView";
 import type { TogetherChatEntry } from "@/components/together/RoomChatPanel";
+import type { RoomCheckInInput } from "./client";
 import {
   INITIAL_CLOCK_FILTER,
   measureClockSample,
@@ -26,6 +27,8 @@ export interface TogetherSessionState {
   readonly chatEntries: readonly TogetherChatEntry[];
   /** Latest caller-safe error sentence, or `null` when clear. */
   readonly error: string | null;
+  /** True when the server refused a biometric sharing/EVS action for missing `PUR-BIOMETRIC` choice. */
+  readonly biometricChoiceNeeded: boolean;
   /** Monotonic counter used to assign stable keys to chat entries. */
   readonly nextChatSeq: number;
 }
@@ -36,6 +39,7 @@ export const INITIAL_TOGETHER_STATE: TogetherSessionState = {
   clock: INITIAL_CLOCK_FILTER,
   chatEntries: [],
   error: null,
+  biometricChoiceNeeded: false,
   nextChatSeq: 1,
 };
 
@@ -85,13 +89,23 @@ export function reduceTogetherFrame(
     return { ...state, clock: recordClockSample(state.clock, sample) };
   }
 
+  if (frame.type === "biometric_choice_required") {
+    return { ...state, biometricChoiceNeeded: true };
+  }
+
   if (frame.type === "error") {
     return { ...state, error: frame.msg };
   }
 
   if (frame.type === "left") {
     if (state.room && state.room.roomId === frame.roomId) {
-      return { ...state, room: null, chatEntries: [], error: null };
+      return {
+        ...state,
+        room: null,
+        chatEntries: [],
+        error: null,
+        biometricChoiceNeeded: false,
+      };
     }
     return state;
   }
@@ -125,6 +139,11 @@ export function reduceTogetherFrame(
       room: {
         ...applyTiming(room, frame.status, frame.timing),
         participants: frame.participants,
+        myEvsShare: frame.myShare ?? room.myEvsShare,
+        mySelfReportShare: frame.mySelfReportShare ?? room.mySelfReportShare,
+        groupAvg: frame.groupAvg,
+        groupCalm: frame.groupCalm,
+        groupAlert: frame.groupAlert,
       },
       error: null,
     };
@@ -156,6 +175,7 @@ export function reduceTogetherFrame(
       room: {
         ...room,
         endedReason: frame.reason,
+        groupAvg: frame.groupAvg,
         timeline: {
           ...room.timeline,
           status: "ended",
@@ -163,6 +183,82 @@ export function reduceTogetherFrame(
         },
       },
       error: null,
+    };
+  }
+
+  if (frame.type === "share_set") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        myEvsShare: frame.share,
+      },
+      biometricChoiceNeeded: false,
+      error: null,
+    };
+  }
+
+  if (frame.type === "evs_update") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        groupAvg: frame.groupAvg,
+        participants: room.participants.map((member) =>
+          member.userId === frame.userId ? { ...member, evsScore: frame.evsScore } : member,
+        ),
+      },
+      biometricChoiceNeeded: false,
+      error: null,
+    };
+  }
+
+  if (frame.type === "group_update") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        groupAvg: frame.groupAvg,
+      },
+    };
+  }
+
+  if (frame.type === "self_report_share_set") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        mySelfReportShare: frame.share,
+      },
+      error: null,
+    };
+  }
+
+  if (frame.type === "feeling_update") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        groupCalm: frame.groupCalm,
+        groupAlert: frame.groupAlert,
+        participants: room.participants.map((member) =>
+          member.userId === frame.userId
+            ? { ...member, calm: frame.calm, alert: frame.alert }
+            : member,
+        ),
+      },
+      error: null,
+    };
+  }
+
+  if (frame.type === "group_feeling") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        groupCalm: frame.groupCalm,
+        groupAlert: frame.groupAlert,
+      },
     };
   }
 
@@ -204,5 +300,72 @@ export function reduceTogetherFrame(
     ...state,
     chatEntries: [...state.chatEntries, entry],
     nextChatSeq: state.nextChatSeq + 1,
+  };
+}
+
+/**
+ * Merge a REST room snapshot into the active room while ignoring stale room ids and
+ * preserving released room bands already delivered over `/ws/group`.
+ *
+ * @param state Current session state.
+ * @param roomId Expected active room identifier.
+ * @param snapshot Validated REST room snapshot from `GET /api/v1/sessions/group/rooms/{id}`.
+ * @param fallbackJoinCode Host join code captured from `room_created`, if any.
+ * @returns Updated session state when the room is still active, else unchanged `state`.
+ */
+export function mergeHydratedRoom(
+  state: TogetherSessionState,
+  roomId: string,
+  snapshot: ActiveRoomSnapshot,
+  fallbackJoinCode: string | null,
+): TogetherSessionState {
+  if (!state.room || state.room.roomId !== roomId) return state;
+  return {
+    ...state,
+    room: {
+      ...snapshot,
+      joinCode: snapshot.joinCode ?? state.room.joinCode ?? fallbackJoinCode,
+      groupAvg: state.room.groupAvg ?? snapshot.groupAvg,
+      groupCalm: state.room.groupCalm ?? snapshot.groupCalm,
+      groupAlert: state.room.groupAlert ?? snapshot.groupAlert,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Reflect a server-confirmed REST check-in immediately on the signed-in caller's participant row
+ * so draft inputs can reset without waiting for the follow-up room snapshot round trip.
+ *
+ * @param state Current session state.
+ * @param roomId Active room identifier.
+ * @param accountId Signed-in participant account identifier.
+ * @param input Server-accepted check-in fields (`calm`, `alert`, `note`).
+ * @returns Updated session state when the room is still active, else unchanged `state`.
+ */
+export function applyLocalCheckIn(
+  state: TogetherSessionState,
+  roomId: string,
+  accountId: string,
+  input: RoomCheckInInput,
+): TogetherSessionState {
+  if (!state.room || state.room.roomId !== roomId) return state;
+  const trimmedNote =
+    input.note !== undefined ? (input.note.trim().length > 0 ? input.note.trim() : null) : undefined;
+  return {
+    ...state,
+    room: {
+      ...state.room,
+      participants: state.room.participants.map((member) => {
+        if (member.userId !== accountId) return member;
+        return {
+          ...member,
+          ...(input.calm !== undefined ? { calm: input.calm } : {}),
+          ...(input.alert !== undefined ? { alert: input.alert } : {}),
+          ...(trimmedNote !== undefined ? { note: trimmedNote } : {}),
+        };
+      }),
+    },
+    error: null,
   };
 }

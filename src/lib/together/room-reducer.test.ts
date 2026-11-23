@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 import type { ActiveRoomSnapshot } from "@/components/together/RoomView";
 import {
   INITIAL_TOGETHER_STATE,
+  applyLocalCheckIn,
+  mergeHydratedRoom,
   reduceTogetherFrame,
   type TogetherSessionState,
 } from "./room-reducer";
@@ -37,6 +39,11 @@ const BASE_ROOM: ActiveRoomSnapshot = {
     pausedMs: 0,
   },
   participants: [{ userId: "host1", displayName: "Ada" }],
+  myEvsShare: "none",
+  mySelfReportShare: "none",
+  groupAvg: null,
+  groupCalm: null,
+  groupAlert: null,
   endedReason: null,
 };
 
@@ -80,11 +87,11 @@ describe("reduceTogetherFrame", () => {
     expect(reduceTogetherFrame(active, { type: "left", roomId: "other" }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "room_created", roomId: "other", protocolId: null, maxParticipants: 2, joinCode: null }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "joined", roomId: "other", status: "active", timing: EMPTY_TIMING }, 1000)).toBe(active);
-    expect(reduceTogetherFrame(active, { type: "room_status", roomId: "other", status: "active", participants: [], timing: EMPTY_TIMING }, 1000)).toBe(active);
+    expect(reduceTogetherFrame(active, { type: "room_status", roomId: "other", status: "active", participants: [], myShare: null, mySelfReportShare: null, groupAvg: null, groupCalm: null, groupAlert: null, timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_started", roomId: "other", protocolId: null, timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_paused", roomId: "other", timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_resumed", roomId: "other", timing: EMPTY_TIMING }, 1000)).toBe(active);
-    expect(reduceTogetherFrame(active, { type: "session_ended", roomId: "other", reason: null }, 1000)).toBe(active);
+    expect(reduceTogetherFrame(active, { type: "session_ended", roomId: "other", reason: null, groupAvg: null }, 1000)).toBe(active);
 
     // Matching left clears room and chat
     const afterLeft = reduceTogetherFrame(active, { type: "left", roomId: "r1" }, 1000);
@@ -209,7 +216,7 @@ describe("reduceTogetherFrame", () => {
     expect(state.room?.timeline.pausedAtMs).toBeNull();
     expect(state.room?.timeline.pausedMs).toBe(3_000);
 
-    // room_status replaces participants and timing
+    // room_status replaces participants, sharing scope, band and timing
     state = reduceTogetherFrame(
       state,
       {
@@ -217,14 +224,84 @@ describe("reduceTogetherFrame", () => {
         roomId: "r1",
         status: "active",
         participants: [
-          { userId: "host1", displayName: "Ada" },
-          { userId: "guest3", displayName: "Ciro" },
+          { userId: "host1", displayName: "Ada", evsScore: 68, share: "host", selfReportShare: "host" },
+          { userId: "guest3", displayName: "Ciro", evsScore: null },
         ],
+        myShare: "host",
+        mySelfReportShare: "host",
+        groupAvg: 70,
+        groupCalm: 3.5,
+        groupAlert: 4.0,
         timing: { ...EMPTY_TIMING, startsAtMs: 20_000, pausedMs: 3_000, positionMs: 8_000 },
       },
       31_000,
     );
     expect(state.room?.participants).toHaveLength(2);
+    expect(state.room?.myEvsShare).toBe("host");
+    expect(state.room?.mySelfReportShare).toBe("host");
+    expect(state.room?.groupAvg).toBe(70);
+    expect(state.room?.groupCalm).toBe(3.5);
+    expect(state.room?.groupAlert).toBe(4.0);
+
+    // room_status with null myShare / mySelfReportShare keeps prior scopes
+    state = reduceTogetherFrame(
+      state,
+      {
+        type: "room_status",
+        roomId: "r1",
+        status: "active",
+        participants: [
+          { userId: "host1", displayName: "Ada", evsScore: 68 },
+          { userId: "guest3", displayName: "Ciro", evsScore: null },
+        ],
+        myShare: null,
+        mySelfReportShare: null,
+        groupAvg: 70,
+        groupCalm: 3.5,
+        groupAlert: 4.0,
+        timing: { ...EMPTY_TIMING, startsAtMs: 20_000, pausedMs: 3_000, positionMs: 8_000 },
+      },
+      31_500,
+    );
+    expect(state.room?.myEvsShare).toBe("host");
+    expect(state.room?.mySelfReportShare).toBe("host");
+
+    // biometric_choice_required flags consent prompt; share_set & evs_update clear it; group_update updates band
+    state = reduceTogetherFrame(state, { type: "biometric_choice_required" }, 31_600);
+    expect(state.biometricChoiceNeeded).toBe(true);
+    state = reduceTogetherFrame(state, { type: "share_set", share: "room" }, 31_700);
+    expect(state.biometricChoiceNeeded).toBe(false);
+    expect(state.room?.myEvsShare).toBe("room");
+    state = reduceTogetherFrame(
+      state,
+      { type: "evs_update", userId: "host1", evsScore: 76, groupAvg: 75 },
+      31_800,
+    );
+    expect(state.room?.participants[0].evsScore).toBe(76);
+    expect(state.room?.participants[1].evsScore).toBeNull();
+    expect(state.room?.groupAvg).toBe(75);
+    state = reduceTogetherFrame(state, { type: "group_update", groupAvg: 80 }, 31_900);
+    expect(state.room?.groupAvg).toBe(80);
+
+    // self_report_share_set, feeling_update and group_feeling update self-report state cleanly
+    state = reduceTogetherFrame(state, { type: "self_report_share_set", share: "room" }, 31_910);
+    expect(state.room?.mySelfReportShare).toBe("room");
+    state = reduceTogetherFrame(
+      state,
+      { type: "feeling_update", userId: "host1", calm: 5, alert: 3, groupCalm: 4.0, groupAlert: 3.0 },
+      31_920,
+    );
+    expect(state.room?.participants[0].calm).toBe(5);
+    expect(state.room?.participants[0].alert).toBe(3);
+    expect(state.room?.groupCalm).toBe(4.0);
+    expect(state.room?.groupAlert).toBe(3.0);
+    state = reduceTogetherFrame(
+      state,
+      { type: "group_feeling", groupCalm: 4.5, groupAlert: 3.5 },
+      31_930,
+    );
+    expect(state.room?.groupCalm).toBe(4.5);
+    expect(state.room?.groupAlert).toBe(3.5);
 
     // chat resolves known participant name and falls back to userId for unknown sender
     state = reduceTogetherFrame(state, { type: "chat", userId: "host1", text: "Welcome" }, 31_000);
@@ -234,21 +311,104 @@ describe("reduceTogetherFrame", () => {
       { id: "chat-2", userId: "unknown_id", senderName: "unknown_id", text: "Hi" },
     ]);
 
-    // session_ended records endedAtMs and reason, and preserves existing endedAtMs on repeat
+    // session_ended records endedAtMs, reason, and final band, and preserves existing endedAtMs on repeat
     state = reduceTogetherFrame(
       state,
-      { type: "session_ended", roomId: "r1", reason: "host_left" },
+      { type: "session_ended", roomId: "r1", reason: "host_left", groupAvg: 75 },
       40_000,
     );
     expect(state.room?.timeline.status).toBe("ended");
     expect(state.room?.timeline.endedAtMs).toBe(40_000);
     expect(state.room?.endedReason).toBe("host_left");
+    expect(state.room?.groupAvg).toBe(75);
 
     const repeatedEnd = reduceTogetherFrame(
       state,
-      { type: "session_ended", roomId: "r1", reason: "host_left" },
+      { type: "session_ended", roomId: "r1", reason: "host_left", groupAvg: 75 },
       55_000,
     );
     expect(repeatedEnd.room?.timeline.endedAtMs).toBe(40_000);
+  });
+
+  it("merges hydrated snapshots safely and applies local check-ins without flicker", () => {
+    const hydrated: ActiveRoomSnapshot = {
+      ...BASE_ROOM,
+      joinCode: null,
+      groupAvg: null,
+      groupCalm: null,
+      groupAlert: null,
+      participants: [
+        { userId: "host1", displayName: "Ada", calm: 3, alert: 2, note: "Old" },
+        { userId: "guest2", displayName: "Bram" },
+      ],
+    };
+
+    // Ignores hydration when no room is active or room id mismatches
+    expect(mergeHydratedRoom(INITIAL_TOGETHER_STATE, "r1", hydrated, "FALLBK")).toBe(
+      INITIAL_TOGETHER_STATE,
+    );
+    const activeState: TogetherSessionState = {
+      ...INITIAL_TOGETHER_STATE,
+      room: {
+        ...BASE_ROOM,
+        joinCode: null,
+        groupAvg: 70,
+        groupCalm: 3.5,
+        groupAlert: 4.0,
+      },
+      error: "stale",
+    };
+    expect(mergeHydratedRoom(activeState, "other", hydrated, "FALLBK")).toBe(activeState);
+
+    // Preserves live WS bands and fallback joinCode when REST omits them
+    const merged = mergeHydratedRoom(activeState, "r1", hydrated, "FALLBK");
+    expect(merged.room?.joinCode).toBe("FALLBK");
+    expect(merged.room?.groupAvg).toBe(70);
+    expect(merged.room?.groupCalm).toBe(3.5);
+    expect(merged.room?.groupAlert).toBe(4.0);
+    expect(merged.error).toBeNull();
+
+    // When live state has no bands yet, takes snapshot values (null)
+    const freshMerged = mergeHydratedRoom(
+      { ...INITIAL_TOGETHER_STATE, room: { ...BASE_ROOM, joinCode: "LIVE11" } },
+      "r1",
+      hydrated,
+      null,
+    );
+    expect(freshMerged.room?.joinCode).toBe("LIVE11");
+    expect(freshMerged.room?.groupAvg).toBeNull();
+
+    // applyLocalCheckIn ignores missing/mismatched rooms and updates only caller's row
+    expect(applyLocalCheckIn(INITIAL_TOGETHER_STATE, "r1", "host1", { calm: 5 })).toBe(
+      INITIAL_TOGETHER_STATE,
+    );
+    expect(applyLocalCheckIn(merged, "other", "host1", { calm: 5 })).toBe(merged);
+
+    const updated = applyLocalCheckIn(merged, "r1", "host1", {
+      calm: 5,
+      alert: 4,
+      note: "  Grounded  ",
+    });
+    expect(updated.room?.participants[0]).toMatchObject({
+      userId: "host1",
+      calm: 5,
+      alert: 4,
+      note: "Grounded",
+    });
+    expect(updated.room?.participants[1]).toEqual({ userId: "guest2", displayName: "Bram" });
+
+    // Empty note clears stored note; omitted calm/alert keep previous values
+    const cleared = applyLocalCheckIn(updated, "r1", "host1", { note: "   " });
+    expect(cleared.room?.participants[0]).toMatchObject({
+      calm: 5,
+      alert: 4,
+      note: null,
+    });
+    const calmOnly = applyLocalCheckIn(cleared, "r1", "host1", { calm: 2 });
+    expect(calmOnly.room?.participants[0]).toMatchObject({
+      calm: 2,
+      alert: 4,
+      note: null,
+    });
   });
 });

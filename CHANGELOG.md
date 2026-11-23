@@ -15,6 +15,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- 2026-11-23: consent-first response sharing, self-report and host responses overview on `/session/together`:
+  separate EVS (`none` / `aggregate` / `host` / `room`, with inline `/privacy` link on `PUR-BIOMETRIC` refusal and
+  REST fallback offline/after end) and self-report sharing scopes (`none` default, no biometric choice required),
+  1–5 live calm/alert ratings, active/paused/post-session check-in notes (`<= 280` characters, disclosed as visible to
+  writer and host only), released 5-point EVS and 0.5-point calm/alert room bands polled on the 30-second tick and
+  refreshed immediately on scope/leave/check-in events, and the host-only responses panel
+  (`GET /api/v1/sessions/group/rooms/{id}/responses`).
 - 2026-11-22: `/session/together` collective listening rooms for two to ten participants on a shared server clock
   (`ping`/`pong` offset estimation, synchronised start countdown, host pause/resume/end, participant leave, host-only
   six-character join code, confirmed-friend invitations, friends' open rooms, room notes, automatic pause and

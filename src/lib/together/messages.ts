@@ -12,7 +12,7 @@ export interface TogetherMessages {
   title: string;
   /** Short intro sentence explaining synchronised collective listening. */
   intro: string;
-  /** Privacy boundary notice: listening rooms send no body or biometric data. */
+  /** Privacy boundary notice: responses stay private by default until shared. */
   privacyNotice: string;
   /** Account hydration status text. */
   checking: string;
@@ -142,6 +142,82 @@ export interface TogetherMessages {
   chatSend: string;
   /** Empty chat history note. */
   noChatYet: string;
+  /** Response sharing and room band section heading. */
+  sharingHeading: string;
+  /** EVS score sharing selector label. */
+  evsShareLabel: string;
+  /** Scope option title: none (private). */
+  scopeNoneLabel: string;
+  /** One-sentence explanation of the `none` scope. */
+  scopeNoneHint: string;
+  /** Scope option title: aggregate (room average only). */
+  scopeAggregateLabel: string;
+  /** One-sentence explanation of the `aggregate` scope. */
+  scopeAggregateHint: string;
+  /** Scope option title: host. */
+  scopeHostLabel: string;
+  /** One-sentence explanation of the `host` scope. */
+  scopeHostHint: string;
+  /** Scope option title: room. */
+  scopeRoomLabel: string;
+  /** One-sentence explanation of the `room` scope. */
+  scopeRoomHint: string;
+  /** Inline notice shown when the server refuses EVS sharing without `PUR-BIOMETRIC` consent. */
+  biometricChoiceNotice: string;
+  /** Link text pointing to `/privacy` to manage biometric consent. */
+  privacyLinkLabel: string;
+  /** Released room EVS band label. */
+  roomBandLabel: string;
+  /** Short note shown when no room EVS band is available for this viewer. */
+  roomBandHidden: string;
+  /** Explanation of 5-point band rounding, 30-second ticks and the three-sharer minimum. */
+  roomBandPolicyNote: string;
+  /** Compact label prefix for a visible participant EVS score badge. */
+  evsScoreBadge: string;
+  /** Self-report and check-in card heading. */
+  selfReportHeading: string;
+  /** Separate sharing selector label for self-reported feelings and check-in note. */
+  selfReportShareLabel: string;
+  /** Reassurance that self-report requires no biometric consent and notes stay host-only. */
+  selfReportPolicyNote: string;
+  /** Calm scale (1–5) label. */
+  calmLabel: string;
+  /** Alert scale (1–5) label. */
+  alertLabel: string;
+  /** Short badge prefix for visible participant calm rating. */
+  calmShortLabel: string;
+  /** Short badge prefix for visible participant alert rating. */
+  alertShortLabel: string;
+  /** Released room calm 0.5-point band label. */
+  roomCalmBandLabel: string;
+  /** Released room alert 0.5-point band label. */
+  roomAlertBandLabel: string;
+  /** Check-in note section heading. */
+  checkInHeading: string;
+  /** Check-in note textarea label. */
+  checkInNoteLabel: string;
+  /** Check-in note placeholder. */
+  checkInNotePlaceholder: string;
+  /** Explicit disclosure that notes are seen only by writer and host (never other members). */
+  checkInNotePrivacyHint: string;
+  /** Check-in submit button label. */
+  checkInSaveButton: string;
+  /** Check-in saved confirmation text. */
+  checkInSavedNotice: string;
+  /** Host-only responses overview section heading. */
+  hostResponsesHeading: string;
+  /** Short privacy reminder explaining what appears in the host responses panel. */
+  hostResponsesHint: string;
+  /** Manual refresh button label for the host responses panel. */
+  hostResponsesRefresh: string;
+  /** In-flight refresh button label for the host responses panel. */
+  hostResponsesRefreshing: string;
+  /** Empty state text when no participants are listed yet. */
+  hostResponsesEmpty: string;
+  /** Prefix label for a participant's host-visible check-in note. */
+  hostResponsesNoteLabel: string;
+  /** Caller-safe error when loading the host responses panel fails. */
+  hostResponsesError: string;
   /** Generic fallback error when an operation fails. */
   genericError: string;
 }
@@ -149,7 +225,7 @@ export interface TogetherMessages {
 const en: TogetherMessages = {
   title: "Listen together",
   intro: "Start a synchronised listening room for two to ten people on a shared clock.",
-  privacyNotice: "This room shares only presence, playback timing and optional chat. No body or sensor readings are collected or sent.",
+  privacyNotice: "Responses stay private by default. Nobody sees your EVS score unless you choose a sharing level below; room averages appear only from three or more sharers in rounded 5-point bands on a 30-second tick.",
   checking: "Checking account…",
   signIn: "Sign in to listen together",
   soloSessionLink: "Back to solo session",
@@ -214,13 +290,51 @@ const en: TogetherMessages = {
   chatPlaceholder: "Write a short message…",
   chatSend: "Send",
   noChatYet: "No messages yet.",
+  sharingHeading: "Response sharing & room band",
+  evsShareLabel: "Who sees your EVS score",
+  scopeNoneLabel: "Private (nobody)",
+  scopeNoneHint: "Kept only for you — excluded from the room average and hidden from everyone else.",
+  scopeAggregateLabel: "Room average only",
+  scopeAggregateHint: "Counted only towards the rounded room band; nobody sees your individual value.",
+  scopeHostLabel: "Host only",
+  scopeHostHint: "Visible to you and the room host, and included in the rounded room band.",
+  scopeRoomLabel: "Whole room",
+  scopeRoomHint: "Visible to every seated member in this room and included in the rounded room band.",
+  biometricChoiceNotice: "Sharing an EVS score requires the biometric processing choice in Privacy settings.",
+  privacyLinkLabel: "Open Privacy settings",
+  roomBandLabel: "Room EVS band",
+  roomBandHidden: "Not shown yet (needs at least 3 sharers, one full 30 s tick after changes, and at least 2 hidden scores if any are private).",
+  roomBandPolicyNote: "Rounded to 5-point bands at most once every 30 seconds; drops immediately if a sharer leaves or turns sharing off.",
+  evsScoreBadge: "EVS",
+  selfReportHeading: "How you feel & check-in",
+  selfReportShareLabel: "Who sees your calm, alert and note",
+  selfReportPolicyNote: "Separate from EVS and requires no biometric choice. Averages appear in 0.5-point bands from 3+ sharers.",
+  calmLabel: "Calm (1–5)",
+  alertLabel: "Alert (1–5)",
+  calmShortLabel: "Calm",
+  alertShortLabel: "Alert",
+  roomCalmBandLabel: "Room calm band",
+  roomAlertBandLabel: "Room alert band",
+  checkInHeading: "Session check-in",
+  checkInNoteLabel: "Short note (optional, max 280 characters)",
+  checkInNotePlaceholder: "How did the session feel?",
+  checkInNotePrivacyHint: "Notes are visible only to you and — if you share with host or room — the host. Other members never see your note.",
+  checkInSaveButton: "Save check-in",
+  checkInSavedNotice: "Check-in saved.",
+  hostResponsesHeading: "Host responses overview",
+  hostResponsesHint: "Shows only individual scores, feelings and notes that participants explicitly shared with the host or room, alongside the released room bands.",
+  hostResponsesRefresh: "Refresh responses",
+  hostResponsesRefreshing: "Refreshing…",
+  hostResponsesEmpty: "No seated participants yet.",
+  hostResponsesNoteLabel: "Check-in note",
+  hostResponsesError: "Could not load host responses right now.",
   genericError: "Could not complete that room action. Please try again.",
 };
 
 const sk: TogetherMessages = {
   title: "Spoločné sedenie",
   intro: "Spustite synchronizované počúvanie pre dvoch až desiatich účastníkov na spoločných hodinách.",
-  privacyNotice: "Táto miestnosť zdieľa iba prítomnosť, časovanie prehrávania a voliteľný chat. Žiadne telesné ani senzorové údaje sa nezbierajú ani neodosielajú.",
+  privacyNotice: "Odpovede zostávajú predvolene súkromné. Tvoje EVS skóre nikto nevidí, kým si nižšie nezvolíš zdieľanie; priemer miestnosti sa zobrazuje až od troch zdieľajúcich v zaokrúhlených 5-bodových pásmach na 30-sekundovom tiku.",
   checking: "Overujem účet…",
   signIn: "Prihlás sa pre spoločné sedenie",
   soloSessionLink: "Späť na samostatné sedenie",
@@ -285,6 +399,44 @@ const sk: TogetherMessages = {
   chatPlaceholder: "Napíš krátku správu…",
   chatSend: "Poslať",
   noChatYet: "Zatiaľ žiadne správy.",
+  sharingHeading: "Zdieľanie odpovedí a pásmo miestnosti",
+  evsShareLabel: "Kto vidí tvoje EVS skóre",
+  scopeNoneLabel: "Súkromné (nikto)",
+  scopeNoneHint: "Zostáva iba pre teba — nevstupuje do priemeru miestnosti a nikto iný ho nevidí.",
+  scopeAggregateLabel: "Iba priemer miestnosti",
+  scopeAggregateHint: "Započítava sa iba do zaokrúhleného pásma miestnosti; tvoju vlastnú hodnotu nikto nevidí.",
+  scopeHostLabel: "Iba hostiteľ",
+  scopeHostHint: "Vidíš ho ty a hostiteľ miestnosti a vstupuje do zaokrúhleného pásma miestnosti.",
+  scopeRoomLabel: "Celá miestnosť",
+  scopeRoomHint: "Vidí ho každý pripojený účastník miestnosti a vstupuje do zaokrúhleného pásma miestnosti.",
+  biometricChoiceNotice: "Zdieľanie EVS skóre vyžaduje zapnutý súhlas na biometrické spracovanie v nastaveniach súkromia.",
+  privacyLinkLabel: "Otvoriť nastavenia súkromia",
+  roomBandLabel: "EVS pásmo miestnosti",
+  roomBandHidden: "Zatiaľ nezobrazené (vyžaduje aspoň 3 zdieľajúcich, jeden celý 30 s tik po zmene a ochranu proti odčítaniu).",
+  roomBandPolicyNote: "Zaokrúhlené na 5-bodové pásma najviac raz za 30 sekúnd; okamžite zmizne, ak zdieľajúci odíde alebo vypne zdieľanie.",
+  evsScoreBadge: "EVS",
+  selfReportHeading: "Ako sa cítiš a check-in",
+  selfReportShareLabel: "Kto vidí tvoj pokoj, bdelosť a poznámku",
+  selfReportPolicyNote: "Oddelené od EVS bez potreby biometrického súhlasu. Priemery sa zobrazujú v 0,5-bodových pásmach od 3 zdieľajúcich.",
+  calmLabel: "Pokoj (1–5)",
+  alertLabel: "Bdelosť (1–5)",
+  calmShortLabel: "Pokoj",
+  alertShortLabel: "Bdelosť",
+  roomCalmBandLabel: "Pásmo pokoja",
+  roomAlertBandLabel: "Pásmo bdelosti",
+  checkInHeading: "Check-in sedenia",
+  checkInNoteLabel: "Krátka poznámka (voliteľná, max 280 znakov)",
+  checkInNotePlaceholder: "Aký bol tvoj pocit zo sedenia?",
+  checkInNotePrivacyHint: "Poznámku vidíš iba ty a — ak zdieľaš s hostiteľom alebo miestnosťou — hostiteľ. Ostatní členovia poznámku nikdy nevidia.",
+  checkInSaveButton: "Uložiť check-in",
+  checkInSavedNotice: "Check-in uložený.",
+  hostResponsesHeading: "Prehľad odpovedí pre hostiteľa",
+  hostResponsesHint: "Zobrazuje iba jednotlivé skóre, pocity a poznámky, ktoré účastníci výslovne zdieľajú s hostiteľom alebo miestnosťou, spolu s uvoľnenými pásmami.",
+  hostResponsesRefresh: "Obnoviť odpovede",
+  hostResponsesRefreshing: "Obnovujem…",
+  hostResponsesEmpty: "Zatiaľ žiadni účastníci.",
+  hostResponsesNoteLabel: "Poznámka z check-inu",
+  hostResponsesError: "Prehľad odpovedí sa teraz nepodarilo načítať.",
   genericError: "Akciu v miestnosti sa nepodarilo dokončiť. Skús to znova.",
 };
 

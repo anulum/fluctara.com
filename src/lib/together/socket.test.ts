@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Tests for /ws/group URL builder and presence-only frame parser
+// Fluctara — Tests for /ws/group URL builder and server frame parser
 import { describe, expect, it } from "vitest";
 import { API_BASE } from "../config";
 import {
@@ -98,7 +98,22 @@ describe("parseTogetherServerFrame", () => {
         type: "room_status",
         room_id: "r1",
         status: "active",
-        participants: [{ user_id: "u1", display_name: "Ada", evs_score: 80 }],
+        participants: [
+          {
+            user_id: "u1",
+            display_name: "Ada",
+            evs_score: 80,
+            calm: 4,
+            alert: 3,
+            note: "steady",
+            share: "room",
+            self_report_share: "host",
+          },
+          { user_id: "u2", display_name: "Bram", evs_score: null, calm: null, alert: null, note: null },
+        ],
+        group_avg: 70,
+        group_calm: 3.5,
+        group_alert: 4.0,
         server_ms: 2000,
         starts_at_ms: 1000,
       }),
@@ -106,7 +121,24 @@ describe("parseTogetherServerFrame", () => {
       type: "room_status",
       roomId: "r1",
       status: "active",
-      participants: [{ userId: "u1", displayName: "Ada" }],
+      participants: [
+        {
+          userId: "u1",
+          displayName: "Ada",
+          evsScore: 80,
+          calm: 4,
+          alert: 3,
+          note: "steady",
+          share: "room",
+          selfReportShare: "host",
+        },
+        { userId: "u2", displayName: "Bram", evsScore: null, calm: null, alert: null, note: null },
+      ],
+      myShare: "room",
+      mySelfReportShare: "host",
+      groupAvg: 70,
+      groupCalm: 3.5,
+      groupAlert: 4.0,
     });
     expect(
       parseTogetherServerFrame({
@@ -126,8 +158,13 @@ describe("parseTogetherServerFrame", () => {
       roomId: "r1",
     });
     expect(
-      parseTogetherServerFrame({ type: "session_ended", room_id: "r1", reason: "host_left" }),
-    ).toEqual({ type: "session_ended", roomId: "r1", reason: "host_left" });
+      parseTogetherServerFrame({
+        type: "session_ended",
+        room_id: "r1",
+        reason: "host_left",
+        group_avg: 65,
+      }),
+    ).toEqual({ type: "session_ended", roomId: "r1", reason: "host_left", groupAvg: 65 });
     expect(
       parseTogetherServerFrame({ type: "participant_joined", user_id: "u2", display_name: "Bram" }),
     ).toEqual({ type: "participant_joined", userId: "u2", displayName: "Bram" });
@@ -143,19 +180,86 @@ describe("parseTogetherServerFrame", () => {
       userId: "u1",
       text: "Hello",
     });
+    expect(parseTogetherServerFrame({ type: "share_set", share: "aggregate" })).toEqual({
+      type: "share_set",
+      share: "aggregate",
+    });
+    expect(
+      parseTogetherServerFrame({
+        type: "evs_update",
+        user_id: "u1",
+        evs_score: 75,
+        group_avg: 70,
+      }),
+    ).toEqual({
+      type: "evs_update",
+      userId: "u1",
+      evsScore: 75,
+      groupAvg: 70,
+    });
+    expect(parseTogetherServerFrame({ type: "group_update", group_avg: 75 })).toEqual({
+      type: "group_update",
+      groupAvg: 75,
+    });
+    expect(parseTogetherServerFrame({ type: "group_update", group_avg: null })).toEqual({
+      type: "group_update",
+      groupAvg: null,
+    });
+    expect(parseTogetherServerFrame({ type: "self_report_share_set", share: "host" })).toEqual({
+      type: "self_report_share_set",
+      share: "host",
+    });
+    expect(
+      parseTogetherServerFrame({
+        type: "feeling_update",
+        user_id: "u1",
+        calm: 4,
+        alert: 2,
+        group_calm: 3.5,
+        group_alert: 2.5,
+      }),
+    ).toEqual({
+      type: "feeling_update",
+      userId: "u1",
+      calm: 4,
+      alert: 2,
+      groupCalm: 3.5,
+      groupAlert: 2.5,
+    });
+    expect(
+      parseTogetherServerFrame({ type: "group_feeling", group_calm: 3.5, group_alert: null }),
+    ).toEqual({
+      type: "group_feeling",
+      groupCalm: 3.5,
+      groupAlert: null,
+    });
+    expect(
+      parseTogetherServerFrame({
+        type: "error",
+        code: "privacy_choice_required",
+        purpose: "PUR-BIOMETRIC",
+        reason: "missing_grant",
+      }),
+    ).toEqual({ type: "biometric_choice_required" });
     expect(parseTogetherServerFrame({ type: "error", msg: "cannot join room" })).toEqual({
       type: "error",
       msg: "cannot join room",
     });
   });
 
-  it("rejects malformed frames and ignores biometric frames", () => {
+  it("rejects malformed or unknown frames", () => {
     const invalid: unknown[] = [
       null,
       [],
       "text",
-      { type: "evs_update", user_id: "u1", evs_score: 0.7 },
-      { type: "group_update", group_avg: 0.6 },
+      { type: "unknown_future_frame" },
+      { type: "share_set", share: "public" },
+      { type: "self_report_share_set", share: "everyone" },
+      { type: "feeling_update", calm: 4 },
+      { type: "group_feeling", group_calm: "bad", group_alert: null },
+      { type: "group_feeling", group_calm: null, group_alert: "bad" },
+      { type: "evs_update", user_id: "u1", evs_score: "70" },
+      { type: "group_update", group_avg: "bad" },
       { type: "pong", t0: 1 },
       { type: "room_created", room_id: "r1" },
       { type: "joined" },

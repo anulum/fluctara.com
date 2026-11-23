@@ -4,20 +4,38 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Collective room participant list (presence only; no body or share controls)
+// Fluctara — Collective room participant list with server-scoped optional scores
 "use client";
 
 import type { TogetherMessages } from "@/lib/together/messages";
 
-/** Presence-only participant summary rendered in the collective lobby and active room. */
+/** Consent-first sharing scopes for a participant's responses in a room. */
+export const SHARE_SCOPES = ["none", "aggregate", "host", "room"] as const;
+
+/** Wire values accepted for participant response sharing (`none` by default). */
+export type ShareScope = (typeof SHARE_SCOPES)[number];
+
+/** Participant summary rendered in the active room (only server-permitted fields are shown). */
 export interface RoomMemberItem {
   /** Account identifier. */
   readonly userId: string;
   /** Name shown to room members. */
   readonly displayName: string;
+  /** Participant's EVS score when the server allows the viewer to see it, else `null`. */
+  readonly evsScore?: number | null;
+  /** Participant's self-reported calm rating (1–5) when visible to the viewer, else `null`. */
+  readonly calm?: number | null;
+  /** Participant's self-reported alert rating (1–5) when visible to the viewer, else `null`. */
+  readonly alert?: number | null;
+  /** Participant's check-in note when visible to the viewer (writer or host only), else `null`. */
+  readonly note?: string | null;
+  /** Viewer's own EVS sharing scope (present only on the viewer's own row). */
+  readonly share?: ShareScope;
+  /** Viewer's own self-report sharing scope (present only on the viewer's own row). */
+  readonly selfReportShare?: ShareScope;
 }
 
-/** Props for the presence-only participant roster card. */
+/** Props for the participant roster card displaying server-permitted response badges. */
 export interface ParticipantsCardProps {
   /** Seated participants in the room. */
   participants: readonly RoomMemberItem[];
@@ -32,9 +50,9 @@ export interface ParticipantsCardProps {
 }
 
 /**
- * Render the seated participants of a collective room (presence only).
+ * Render the seated participants of a collective room.
  *
- * Intentionally displays no biometric score and no sharing-scope selector.
+ * Displays a participant's EVS score only when the server included it for the signed-in viewer.
  *
  * @param props Seated participants, room capacity, host/viewer ids and localised labels.
  * @returns The participants card section.
@@ -67,6 +85,21 @@ export function ParticipantsCard({
           >
             <span className="font-medium">{member.displayName}</span>
             <span className="flex items-center gap-2 text-xs text-muted">
+              {typeof member.evsScore === "number" && (
+                <span className="rounded-full border border-border px-2 py-0.5 font-mono text-foreground">
+                  {m.evsScoreBadge}: {Math.round(member.evsScore)}
+                </span>
+              )}
+              {typeof member.calm === "number" && (
+                <span className="rounded-full border border-border px-2 py-0.5 font-mono text-foreground">
+                  {m.calmShortLabel}: {member.calm}/5
+                </span>
+              )}
+              {typeof member.alert === "number" && (
+                <span className="rounded-full border border-border px-2 py-0.5 font-mono text-foreground">
+                  {m.alertShortLabel}: {member.alert}/5
+                </span>
+              )}
               {member.userId === hostUserId && (
                 <span className="rounded-full border border-border px-2 py-0.5">
                   {m.hostBadge}

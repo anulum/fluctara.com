@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for TogetherWorkspace full host/guest lifecycle over /ws/group and REST
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Protocol } from "@/lib/api";
 import { togetherMessages } from "@/lib/together/messages";
@@ -109,6 +109,7 @@ describe("TogetherWorkspace", () => {
     const restoreWs = stubWebSocket(sockets);
     try {
       vi.spyOn(api, "protocols").mockResolvedValue({ protocols: PROTOCOLS, total: PROTOCOLS.length });
+      let hostResponsesFail = false;
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const url = String(input);
       if (url.endsWith("/rooms/invitations")) {
@@ -134,6 +135,28 @@ describe("TogetherWorkspace", () => {
       }
       if (url.endsWith("/rooms/r-host/invite") && init?.method === "POST") {
         return Promise.resolve(jsonRes({ invited: true }));
+      }
+      if (url.endsWith("/rooms/r-host/responses")) {
+        if (hostResponsesFail) return Promise.reject(new Error("down"));
+        return Promise.resolve(
+          jsonRes({
+            room_id: "r-host",
+            status: "waiting",
+            group_avg: 70,
+            group_calm: 4.0,
+            group_alert: 3.0,
+            participants: [
+              {
+                user_id: "host1",
+                display_name: "Ada",
+                evs_score: 72,
+                calm: 4,
+                alert: 3,
+                note: "Host overview note",
+              },
+            ],
+          }),
+        );
       }
       return Promise.resolve(
         jsonRes({
@@ -195,6 +218,74 @@ describe("TogetherWorkspace", () => {
     });
 
     expect(await screen.findByTestId("host-join-code")).toHaveTextContent("K7XQ2M");
+
+    // Change EVS share scope -> handle PUR-BIOMETRIC refusal -> confirm share_set -> receive released band
+    const sharingCard = screen.getByRole("region", { name: m.sharingHeading });
+    fireEvent.click(within(sharingCard).getByLabelText(new RegExp(m.scopeAggregateLabel)));
+    expect(ws.sent.at(-1)).toEqual({ action: "share", share: "aggregate" });
+    act(() => {
+      ws.emitJson({
+        type: "error",
+        code: "privacy_choice_required",
+        purpose: "PUR-BIOMETRIC",
+        reason: "missing_grant",
+      });
+    });
+    expect(screen.getByRole("link", { name: m.privacyLinkLabel })).toHaveAttribute("href", "/privacy");
+
+    act(() => {
+      ws.emitJson({ type: "share_set", share: "aggregate" });
+      ws.emitJson({ type: "group_update", group_avg: 70 });
+    });
+    expect(screen.queryByRole("link", { name: m.privacyLinkLabel })).not.toBeInTheDocument();
+    expect(screen.getByTestId("together-room-band")).toHaveTextContent("70 / 100");
+
+    // Change self-report share scope & send live calm/alert feelings over WS
+    const selfReportCard = screen.getByRole("region", { name: m.selfReportHeading });
+    fireEvent.click(within(selfReportCard).getByLabelText(m.scopeHostLabel));
+    expect(ws.sent.at(-1)).toEqual({ action: "self_report_share", share: "host" });
+    act(() => {
+      ws.emitJson({ type: "self_report_share_set", share: "host" });
+    });
+    const calmGroup = screen.getByRole("group", { name: m.calmLabel });
+    fireEvent.click(calmGroup.querySelectorAll("button")[3]);
+    expect(ws.sent.at(-1)).toEqual({ action: "feeling", calm: 4 });
+    const alertGroup = screen.getByRole("group", { name: m.alertLabel });
+    fireEvent.click(alertGroup.querySelectorAll("button")[1]);
+    expect(ws.sent.at(-1)).toEqual({ action: "feeling", alert: 2 });
+    act(() => {
+      ws.emitJson({
+        type: "feeling_update",
+        user_id: "u-host",
+        calm: 4,
+        alert: 2,
+        group_calm: 3.5,
+        group_alert: 2.5,
+      });
+    });
+    expect(screen.getByTestId("together-calm-band")).toHaveTextContent("3.5 / 5");
+    expect(screen.getByTestId("together-alert-band")).toHaveTextContent("2.5 / 5");
+
+    // Presence-only participant drop keeps seat without polling status; explicit leave polls status
+    const statusBeforeLeave = ws.sent.filter((item) => item.action === "status").length;
+    act(() => {
+      ws.emitJson({ type: "participant_joined", user_id: "u-guest", display_name: "Bram" });
+      ws.emitJson({ type: "participant_left", user_id: "u-guest", left: false });
+    });
+    expect(ws.sent.filter((item) => item.action === "status")).toHaveLength(statusBeforeLeave);
+    act(() => {
+      ws.emitJson({ type: "participant_left", user_id: "u-guest", left: true });
+    });
+    expect(ws.sent.filter((item) => item.action === "status")).toHaveLength(statusBeforeLeave + 1);
+
+    // Host responses overview renders permitted values and refreshes cleanly (including error handling)
+    const hostPanel = screen.getByRole("region", { name: m.hostResponsesHeading });
+    expect(await within(hostPanel).findByText(/Host overview note/)).toBeInTheDocument();
+    expect(within(hostPanel).getByTestId("host-responses-evs-band")).toHaveTextContent("70 / 100");
+    hostResponsesFail = true;
+    fireEvent.click(within(hostPanel).getByRole("button", { name: m.hostResponsesRefresh }));
+    expect(await within(hostPanel).findByRole("alert")).toHaveTextContent(m.hostResponsesError);
+    hostResponsesFail = false;
 
     // Invite friend1
     fireEvent.submit(screen.getByRole("button", { name: m.inviteButton }).closest("form")!);
@@ -272,6 +363,10 @@ describe("TogetherWorkspace", () => {
     let failRoomFetch = false;
     let inviteMode: "false" | "throw" = "false";
     let leaveMode: "ok" | "false" | "throw" = "throw";
+    let evsShareMode: "ok" | "false" | "biometric" | "throw" = "throw";
+    let selfShareMode: "ok" | "false" | "throw" = "throw";
+    let checkInMode: "ok" | "false" | "throw" = "throw";
+    let roomFetchStatus: "waiting" | "active" = "waiting";
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = String(input);
       if (url.endsWith("/rooms/invitations")) {
@@ -298,6 +393,35 @@ describe("TogetherWorkspace", () => {
         if (leaveMode === "false") return Promise.resolve(jsonRes({ left: false }));
         return Promise.resolve(jsonRes({ left: true, status: "waiting" }));
       }
+      if (url.endsWith("/share")) {
+        if (evsShareMode === "throw") return Promise.reject(new Error("net"));
+        if (evsShareMode === "biometric") {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                detail: {
+                  code: "privacy_choice_required",
+                  purpose: "PUR-BIOMETRIC",
+                  reason: "missing_grant",
+                },
+              }),
+              { status: 403, headers: { "Content-Type": "application/json" } },
+            ),
+          );
+        }
+        if (evsShareMode === "false") return Promise.resolve(jsonRes({ error: "Room not found" }));
+        return Promise.resolve(jsonRes({ share: "host" }));
+      }
+      if (url.endsWith("/self-report-share")) {
+        if (selfShareMode === "throw") return Promise.reject(new Error("net"));
+        if (selfShareMode === "false") return Promise.resolve(jsonRes({ error: "Room not found" }));
+        return Promise.resolve(jsonRes({ self_report_share: "host" }));
+      }
+      if (url.endsWith("/checkin")) {
+        if (checkInMode === "throw") return Promise.reject(new Error("net"));
+        if (checkInMode === "false") return Promise.resolve(jsonRes({ checked_in: false }));
+        return Promise.resolve(jsonRes({ checked_in: true }));
+      }
       if (failRoomFetch) return Promise.reject(new Error("offline"));
       return Promise.resolve(
         jsonRes({
@@ -305,7 +429,7 @@ describe("TogetherWorkspace", () => {
           host_user_id: "guest1",
           protocol_id: "custom_unlisted",
           max_participants: 4,
-          status: "waiting",
+          status: roomFetchStatus,
           join_code: null,
           started_at: null,
           paused_at: null,
@@ -434,11 +558,126 @@ describe("TogetherWorkspace", () => {
         await Promise.resolve();
       });
 
+      // Transition room to active before socket closes so check-in form is available
+      roomFetchStatus = "active";
+      act(() => {
+        ws3.emitJson({
+          type: "session_started",
+          room_id: "r-inv",
+          protocol_id: null,
+          server_ms: Date.now(),
+          starts_at_ms: Date.now(),
+          countdown_ms: 0,
+          position_ms: 0,
+          paused_ms: 0,
+          paused_at_ms: null,
+        });
+      });
+
       // Socket error & close -> leaving while disconnected uses POST /rooms/{id}/leave
       act(() => {
         ws3.emitError();
         ws3.emitClose();
       });
+
+      // EVS share fallback over REST while disconnected (throw, biometric 403, false, ok)
+      const evsCard = screen.getByRole("region", { name: m.sharingHeading });
+      fireEvent.click(within(evsCard).getByLabelText(new RegExp(m.scopeHostLabel)));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      evsShareMode = "biometric";
+      fireEvent.click(within(evsCard).getByLabelText(new RegExp(m.scopeAggregateLabel)));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(within(evsCard).getByRole("link", { name: m.privacyLinkLabel })).toHaveAttribute(
+        "href",
+        "/privacy",
+      );
+
+      evsShareMode = "false";
+      fireEvent.click(within(evsCard).getByLabelText(new RegExp(m.scopeRoomLabel)));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getAllByRole("alert").some((el) => el.textContent?.includes(m.genericError))).toBe(true);
+
+      evsShareMode = "ok";
+      fireEvent.click(within(evsCard).getByLabelText(new RegExp(m.scopeHostLabel)));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(within(evsCard).getByLabelText(new RegExp(m.scopeHostLabel))).toBeChecked();
+
+      // Self-report share fallback over REST while disconnected (throw, false, ok)
+      const selfCard = screen.getByRole("region", { name: m.selfReportHeading });
+      fireEvent.click(within(selfCard).getByLabelText(m.scopeHostLabel));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      selfShareMode = "false";
+      fireEvent.click(within(selfCard).getByLabelText(m.scopeAggregateLabel));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      selfShareMode = "ok";
+      fireEvent.click(within(selfCard).getByLabelText(m.scopeHostLabel));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(within(selfCard).getByLabelText(m.scopeHostLabel)).toBeChecked();
+
+      // Check-in submit over REST (throw, false, ok)
+      fireEvent.change(screen.getByLabelText(m.checkInNoteLabel), {
+        target: { value: "Quiet" },
+      });
+      const saveCheckIn = screen.getByRole("button", { name: m.checkInSaveButton });
+      fireEvent.submit(saveCheckIn.closest("form")!);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      checkInMode = "false";
+      fireEvent.submit(saveCheckIn.closest("form")!);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      checkInMode = "ok";
+      fireEvent.submit(saveCheckIn.closest("form")!);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText(m.checkInSavedNotice)).toBeInTheDocument();
 
       // Failed REST leave keeps room mounted with error so user can retry
       fireEvent.click(screen.getByRole("button", { name: m.leaveButton }));
@@ -461,11 +700,39 @@ describe("TogetherWorkspace", () => {
       });
       expect(screen.getByRole("button", { name: m.leaveButton })).toBeInTheDocument();
 
-      // Confirmed REST leave clears room and returns to lobby
+      // Confirmed REST leave clears room and returns to lobby (and ignores late REST share replies)
+      let resolveLateEvsShare!: (res: Response) => void;
+      let resolveLateShare!: (res: Response) => void;
+      evsShareMode = "ok";
+      selfShareMode = "ok";
+      vi.spyOn(globalThis, "fetch")
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolveLateEvsShare = resolve;
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolveLateShare = resolve;
+            }),
+        );
+      fireEvent.click(within(evsCard).getByLabelText(new RegExp(m.scopeRoomLabel)));
+      fireEvent.click(within(selfCard).getByLabelText(m.scopeRoomLabel));
+
       leaveMode = "ok";
       fireEvent.click(screen.getByRole("button", { name: m.leaveButton }));
       await act(async () => {
         await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText(m.createHeading)).toBeInTheDocument();
+
+      resolveLateEvsShare(jsonRes({ share: "room" }));
+      resolveLateShare(jsonRes({ self_report_share: "room" }));
+      await act(async () => {
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -711,6 +978,17 @@ describe("TogetherWorkspace", () => {
       expect(screen.getByText(m.wsConnected)).toBeInTheDocument();
       expect(screen.getByText("Paused · 0:06")).toBeInTheDocument();
       expect(screen.getByTestId("host-join-code")).toHaveTextContent("K7XQ2M");
+
+      // Joined immediately requests status once; first 15 s tick sends ping only; second 15 s tick (30 s) polls status again
+      expect(reconnWs.sent.filter((item) => item.action === "status")).toHaveLength(1);
+      act(() => {
+        vi.advanceTimersByTime(CLOCK_PING_INTERVAL_MS);
+      });
+      expect(reconnWs.sent.filter((item) => item.action === "status")).toHaveLength(1);
+      act(() => {
+        vi.advanceTimersByTime(CLOCK_PING_INTERVAL_MS);
+      });
+      expect(reconnWs.sent.filter((item) => item.action === "status")).toHaveLength(2);
 
       // A normal server error AFTER joined must NOT disable auto-reconnect on a future drop
       act(() => {
