@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { ActiveRoomSnapshot } from "@/components/together/RoomView";
 import {
   INITIAL_TOGETHER_STATE,
+  applyLocalAdapt,
   applyLocalCheckIn,
   mergeHydratedRoom,
   reduceTogetherFrame,
@@ -29,6 +30,7 @@ const BASE_ROOM: ActiveRoomSnapshot = {
   roomId: "r1",
   hostUserId: "host1",
   protocolId: "alpha",
+  intensity: 1,
   maxParticipants: 4,
   joinCode: "K7XQ2M",
   timeline: {
@@ -42,6 +44,7 @@ const BASE_ROOM: ActiveRoomSnapshot = {
   myEvsShare: "none",
   mySelfReportShare: "none",
   groupAvg: null,
+  groupSync: null,
   groupCalm: null,
   groupAlert: null,
   endedReason: null,
@@ -76,7 +79,11 @@ describe("reduceTogetherFrame", () => {
 
     // Room-scoped frames in the lobby are ignored
     expect(
-      reduceTogetherFrame(INITIAL_TOGETHER_STATE, { type: "joined", roomId: "r1", status: "waiting", timing: EMPTY_TIMING }, 1000),
+      reduceTogetherFrame(
+        INITIAL_TOGETHER_STATE,
+        { type: "joined", roomId: "r1", status: "waiting", protocolId: null, intensity: null, timing: EMPTY_TIMING },
+        1000,
+      ),
     ).toBe(INITIAL_TOGETHER_STATE);
     expect(
       reduceTogetherFrame(INITIAL_TOGETHER_STATE, { type: "left", roomId: "r1" }, 1000),
@@ -86,17 +93,21 @@ describe("reduceTogetherFrame", () => {
     // Foreign room ids are ignored
     expect(reduceTogetherFrame(active, { type: "left", roomId: "other" }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "room_created", roomId: "other", protocolId: null, maxParticipants: 2, joinCode: null }, 1000)).toBe(active);
-    expect(reduceTogetherFrame(active, { type: "joined", roomId: "other", status: "active", timing: EMPTY_TIMING }, 1000)).toBe(active);
-    expect(reduceTogetherFrame(active, { type: "room_status", roomId: "other", status: "active", participants: [], myShare: null, mySelfReportShare: null, groupAvg: null, groupCalm: null, groupAlert: null, timing: EMPTY_TIMING }, 1000)).toBe(active);
+    expect(reduceTogetherFrame(active, { type: "joined", roomId: "other", status: "active", protocolId: null, intensity: null, timing: EMPTY_TIMING }, 1000)).toBe(active);
+    expect(reduceTogetherFrame(active, { type: "room_status", roomId: "other", status: "active", protocolId: null, intensity: null, participants: [], myShare: null, mySelfReportShare: null, groupAvg: null, groupSync: null, groupCalm: null, groupAlert: null, timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_started", roomId: "other", protocolId: null, timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_paused", roomId: "other", timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_resumed", roomId: "other", timing: EMPTY_TIMING }, 1000)).toBe(active);
+    expect(reduceTogetherFrame(active, { type: "session_adapted", roomId: "other", status: "active", protocolId: "beta", intensity: 1.2, timing: EMPTY_TIMING }, 1000)).toBe(active);
     expect(reduceTogetherFrame(active, { type: "session_ended", roomId: "other", reason: null, groupAvg: null }, 1000)).toBe(active);
 
-    // Matching left clears room and chat
+    // Matching left and room_deleted clear room and chat
     const afterLeft = reduceTogetherFrame(active, { type: "left", roomId: "r1" }, 1000);
     expect(afterLeft.room).toBeNull();
     expect(afterLeft.chatEntries).toEqual([]);
+    const afterDeleted = reduceTogetherFrame(active, { type: "room_deleted", roomId: "r1" }, 1000);
+    expect(afterDeleted.room).toBeNull();
+    expect(afterDeleted.chatEntries).toEqual([]);
   });
 
   it("updates lifecycle, timing, roster, presence vs explicit leave, and chat cleanly", () => {
@@ -121,13 +132,22 @@ describe("reduceTogetherFrame", () => {
     expect(state.room?.protocolId).toBe("theta");
     expect(state.room?.joinCode).toBe("ABCDEF");
 
-    // joined with null status keeps existing status
+    // joined with null status keeps existing status and updates protocol/intensity when provided
     state = reduceTogetherFrame(
       state,
-      { type: "joined", roomId: "r1", status: null, timing: EMPTY_TIMING },
+      { type: "joined", roomId: "r1", status: null, protocolId: null, intensity: null, timing: EMPTY_TIMING },
       1000,
     );
     expect(state.room?.timeline.status).toBe("waiting");
+    expect(state.room?.protocolId).toBe("theta");
+    expect(state.room?.intensity).toBe(1);
+    state = reduceTogetherFrame(
+      state,
+      { type: "joined", roomId: "r1", status: "waiting", protocolId: "theta-v2", intensity: 0.9, timing: EMPTY_TIMING },
+      1000,
+    );
+    expect(state.room?.protocolId).toBe("theta-v2");
+    expect(state.room?.intensity).toBe(0.9);
 
     // participant_joined appends once and deduplicates repeat joins
     state = reduceTogetherFrame(
@@ -216,13 +236,15 @@ describe("reduceTogetherFrame", () => {
     expect(state.room?.timeline.pausedAtMs).toBeNull();
     expect(state.room?.timeline.pausedMs).toBe(3_000);
 
-    // room_status replaces participants, sharing scope, band and timing
+    // room_status replaces participants, sharing scope, bands, protocol, intensity and timing
     state = reduceTogetherFrame(
       state,
       {
         type: "room_status",
         roomId: "r1",
         status: "active",
+        protocolId: "delta-v2",
+        intensity: 1.2,
         participants: [
           { userId: "host1", displayName: "Ada", evsScore: 68, share: "host", selfReportShare: "host" },
           { userId: "guest3", displayName: "Ciro", evsScore: null },
@@ -230,6 +252,7 @@ describe("reduceTogetherFrame", () => {
         myShare: "host",
         mySelfReportShare: "host",
         groupAvg: 70,
+        groupSync: 0.7,
         groupCalm: 3.5,
         groupAlert: 4.0,
         timing: { ...EMPTY_TIMING, startsAtMs: 20_000, pausedMs: 3_000, positionMs: 8_000 },
@@ -237,19 +260,24 @@ describe("reduceTogetherFrame", () => {
       31_000,
     );
     expect(state.room?.participants).toHaveLength(2);
+    expect(state.room?.protocolId).toBe("delta-v2");
+    expect(state.room?.intensity).toBe(1.2);
     expect(state.room?.myEvsShare).toBe("host");
     expect(state.room?.mySelfReportShare).toBe("host");
     expect(state.room?.groupAvg).toBe(70);
+    expect(state.room?.groupSync).toBe(0.7);
     expect(state.room?.groupCalm).toBe(3.5);
     expect(state.room?.groupAlert).toBe(4.0);
 
-    // room_status with null myShare / mySelfReportShare keeps prior scopes
+    // room_status with null optional fields keeps prior scopes/protocol/intensity
     state = reduceTogetherFrame(
       state,
       {
         type: "room_status",
         roomId: "r1",
         status: "active",
+        protocolId: null,
+        intensity: null,
         participants: [
           { userId: "host1", displayName: "Ada", evsScore: 68 },
           { userId: "guest3", displayName: "Ciro", evsScore: null },
@@ -257,16 +285,51 @@ describe("reduceTogetherFrame", () => {
         myShare: null,
         mySelfReportShare: null,
         groupAvg: 70,
+        groupSync: 0.7,
         groupCalm: 3.5,
         groupAlert: 4.0,
         timing: { ...EMPTY_TIMING, startsAtMs: 20_000, pausedMs: 3_000, positionMs: 8_000 },
       },
       31_500,
     );
+    expect(state.room?.protocolId).toBe("delta-v2");
+    expect(state.room?.intensity).toBe(1.2);
     expect(state.room?.myEvsShare).toBe("host");
     expect(state.room?.mySelfReportShare).toBe("host");
 
-    // biometric_choice_required flags consent prompt; share_set & evs_update clear it; group_update updates band
+    // session_adapted updates protocol, intensity, status and timing (preserving protocol on null)
+    state = reduceTogetherFrame(
+      state,
+      {
+        type: "session_adapted",
+        roomId: "r1",
+        status: "paused",
+        protocolId: null,
+        intensity: 0.8,
+        timing: { ...EMPTY_TIMING, startsAtMs: 20_000, pausedAtMs: 31_550, pausedMs: 3_000, positionMs: 8_000 },
+      },
+      31_550,
+    );
+    expect(state.room?.protocolId).toBe("delta-v2");
+    expect(state.room?.intensity).toBe(0.8);
+    expect(state.room?.timeline.status).toBe("paused");
+    state = reduceTogetherFrame(
+      state,
+      {
+        type: "session_adapted",
+        roomId: "r1",
+        status: "active",
+        protocolId: "gamma-40",
+        intensity: 1.4,
+        timing: { ...EMPTY_TIMING, startsAtMs: 36_600, countdownMs: 5_000, pausedMs: 0, positionMs: 0 },
+      },
+      31_580,
+    );
+    expect(state.room?.protocolId).toBe("gamma-40");
+    expect(state.room?.intensity).toBe(1.4);
+    expect(state.room?.timeline.pausedMs).toBe(0);
+
+    // biometric_choice_required flags consent prompt; share_set & evs_update clear it; group_update & group_sync update bands
     state = reduceTogetherFrame(state, { type: "biometric_choice_required" }, 31_600);
     expect(state.biometricChoiceNeeded).toBe(true);
     state = reduceTogetherFrame(state, { type: "share_set", share: "room" }, 31_700);
@@ -282,6 +345,8 @@ describe("reduceTogetherFrame", () => {
     expect(state.room?.groupAvg).toBe(75);
     state = reduceTogetherFrame(state, { type: "group_update", groupAvg: 80 }, 31_900);
     expect(state.room?.groupAvg).toBe(80);
+    state = reduceTogetherFrame(state, { type: "group_sync", groupSync: -0.4 }, 31_905);
+    expect(state.room?.groupSync).toBe(-0.4);
 
     // self_report_share_set, feeling_update and group_feeling update self-report state cleanly
     state = reduceTogetherFrame(state, { type: "self_report_share_set", share: "room" }, 31_910);
@@ -410,5 +475,24 @@ describe("reduceTogetherFrame", () => {
       alert: 4,
       note: null,
     });
+
+    // applyLocalAdapt ignores missing/mismatched rooms and applies REST adapt results cleanly
+    const adaptResult = {
+      protocolId: "theta-rest",
+      intensity: 1.2,
+      timing: { ...EMPTY_TIMING, startsAtMs: 50_000, countdownMs: 5_000, pausedMs: 0, positionMs: 0 },
+    };
+    expect(applyLocalAdapt(INITIAL_TOGETHER_STATE, "r1", adaptResult)).toBe(INITIAL_TOGETHER_STATE);
+    expect(applyLocalAdapt(calmOnly, "other", adaptResult)).toBe(calmOnly);
+    const adapted = applyLocalAdapt(calmOnly, "r1", adaptResult);
+    expect(adapted.room?.protocolId).toBe("theta-rest");
+    expect(adapted.room?.intensity).toBe(1.2);
+    const intensityOnly = applyLocalAdapt(adapted, "r1", {
+      protocolId: null,
+      intensity: 0.7,
+      timing: EMPTY_TIMING,
+    });
+    expect(intensityOnly.room?.protocolId).toBe("theta-rest");
+    expect(intensityOnly.room?.intensity).toBe(0.7);
   });
 });

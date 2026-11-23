@@ -7,7 +7,7 @@
 // Fluctara — Host controls, host-only join code, friend invite, and participant leave
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FocusEvent, type FormEvent } from "react";
 import type { TogetherRoomStatus } from "@/lib/together/clock";
 import type { TogetherMessages } from "@/lib/together/messages";
 
@@ -19,6 +19,9 @@ export const MAX_LEAD_SECONDS = 30;
 
 /** Default synchronised start countdown in seconds. */
 export const DEFAULT_LEAD_SECONDS = 5;
+
+/** Milliseconds before an unconfirmed inline destructive action disarms itself. */
+export const CONFIRM_RESET_MS = 8_000;
 
 /** Props for the collective room action controls and host-only sharing/invite panels. */
 export interface HostRoomControlsProps {
@@ -46,6 +49,8 @@ export interface HostRoomControlsProps {
   onInvite: (friendId: string) => Promise<boolean>;
   /** Return to the lobby after a room has ended. */
   onBackToLobby: () => void;
+  /** Delete a waiting or ended room whole (host only). */
+  onDelete?: () => void;
   /** Localised UI strings. */
   messages: TogetherMessages;
 }
@@ -72,14 +77,29 @@ export function HostRoomControls({
   onLeave,
   onInvite,
   onBackToLobby,
+  onDelete,
   messages: m,
 }: HostRoomControlsProps) {
   const [leadSeconds, setLeadSeconds] = useState(DEFAULT_LEAD_SECONDS);
   const [selectedFriend, setSelectedFriend] = useState("");
   const [copied, setCopied] = useState(false);
   const [inviteSent, setInviteSent] = useState(false);
+  const [confirmDeleteStatus, setConfirmDeleteStatus] = useState<TogetherRoomStatus | null>(null);
 
+  const confirmDelete = confirmDeleteStatus === status;
   const effectiveFriend = selectedFriend || friends[0] || "";
+
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const timer = window.setTimeout(() => setConfirmDeleteStatus(null), CONFIRM_RESET_MS);
+    return () => window.clearTimeout(timer);
+  }, [confirmDelete]);
+
+  const handleConfirmBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setConfirmDeleteStatus(null);
+    }
+  };
 
   const handleCopy = () => {
     if (navigator.clipboard?.writeText) {
@@ -224,6 +244,41 @@ export function HostRoomControls({
           >
             {m.endButton}
           </button>
+        )}
+
+        {isHost && onDelete && (status === "waiting" || status === "ended") && (
+          confirmDelete ? (
+            <div className="flex flex-wrap items-center gap-2" onBlur={handleConfirmBlur}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmDeleteStatus(null);
+                  onDelete();
+                }}
+                className="min-h-11 rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
+              >
+                {m.deleteRoomConfirmButton}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmDeleteStatus(null)}
+                className="min-h-11 rounded-lg border border-border px-4 text-sm font-medium text-muted hover:border-accent hover:text-foreground disabled:opacity-50"
+              >
+                {m.cancelActionButton}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmDeleteStatus(status)}
+              className="min-h-11 rounded-lg border border-red-500/40 px-4 text-sm font-medium text-red-400 hover:border-red-400 disabled:opacity-50"
+            >
+              {m.deleteRoomButton}
+            </button>
+          )
         )}
 
         {status !== "ended" ? (

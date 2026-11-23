@@ -7,7 +7,7 @@
 // Fluctara — Pure collective listening room state reducer for /ws/group frames
 import type { ActiveRoomSnapshot } from "@/components/together/RoomView";
 import type { TogetherChatEntry } from "@/components/together/RoomChatPanel";
-import type { RoomCheckInInput } from "./client";
+import type { AdaptRoomResult, RoomCheckInInput } from "./client";
 import {
   INITIAL_CLOCK_FILTER,
   measureClockSample,
@@ -97,7 +97,7 @@ export function reduceTogetherFrame(
     return { ...state, error: frame.msg };
   }
 
-  if (frame.type === "left") {
+  if (frame.type === "left" || frame.type === "room_deleted") {
     if (state.room && state.room.roomId === frame.roomId) {
       return {
         ...state,
@@ -129,7 +129,15 @@ export function reduceTogetherFrame(
   if (frame.type === "joined") {
     if (frame.roomId !== room.roomId) return state;
     const status = frame.status ?? room.timeline.status;
-    return { ...state, room: applyTiming(room, status, frame.timing), error: null };
+    return {
+      ...state,
+      room: {
+        ...applyTiming(room, status, frame.timing),
+        protocolId: frame.protocolId ?? room.protocolId,
+        intensity: frame.intensity ?? room.intensity,
+      },
+      error: null,
+    };
   }
 
   if (frame.type === "room_status") {
@@ -138,10 +146,13 @@ export function reduceTogetherFrame(
       ...state,
       room: {
         ...applyTiming(room, frame.status, frame.timing),
+        protocolId: frame.protocolId ?? room.protocolId,
+        intensity: frame.intensity ?? room.intensity,
         participants: frame.participants,
         myEvsShare: frame.myShare ?? room.myEvsShare,
         mySelfReportShare: frame.mySelfReportShare ?? room.mySelfReportShare,
         groupAvg: frame.groupAvg,
+        groupSync: frame.groupSync,
         groupCalm: frame.groupCalm,
         groupAlert: frame.groupAlert,
       },
@@ -165,6 +176,19 @@ export function reduceTogetherFrame(
     if (frame.roomId !== room.roomId) return state;
     const nextStatus: TogetherRoomStatus = frame.type === "session_paused" ? "paused" : "active";
     return { ...state, room: applyTiming(room, nextStatus, frame.timing), error: null };
+  }
+
+  if (frame.type === "session_adapted") {
+    if (frame.roomId !== room.roomId) return state;
+    return {
+      ...state,
+      room: {
+        ...applyTiming(room, frame.status, frame.timing),
+        protocolId: frame.protocolId ?? room.protocolId,
+        intensity: frame.intensity,
+      },
+      error: null,
+    };
   }
 
   if (frame.type === "session_ended") {
@@ -219,6 +243,16 @@ export function reduceTogetherFrame(
       room: {
         ...room,
         groupAvg: frame.groupAvg,
+      },
+    };
+  }
+
+  if (frame.type === "group_sync") {
+    return {
+      ...state,
+      room: {
+        ...room,
+        groupSync: frame.groupSync,
       },
     };
   }
@@ -326,6 +360,7 @@ export function mergeHydratedRoom(
       ...snapshot,
       joinCode: snapshot.joinCode ?? state.room.joinCode ?? fallbackJoinCode,
       groupAvg: state.room.groupAvg ?? snapshot.groupAvg,
+      groupSync: state.room.groupSync ?? snapshot.groupSync,
       groupCalm: state.room.groupCalm ?? snapshot.groupCalm,
       groupAlert: state.room.groupAlert ?? snapshot.groupAlert,
     },
@@ -365,6 +400,32 @@ export function applyLocalCheckIn(
           ...(trimmedNote !== undefined ? { note: trimmedNote } : {}),
         };
       }),
+    },
+    error: null,
+  };
+}
+
+/**
+ * Apply a REST-confirmed host adaptation (`POST /api/v1/sessions/group/rooms/{id}/adapt`)
+ * directly onto the active room when the WebSocket is unavailable.
+ *
+ * @param state Current session state.
+ * @param roomId Target room identifier.
+ * @param result Confirmed protocol, intensity and fresh server timing.
+ * @returns Updated session state when the room is still active, else unchanged `state`.
+ */
+export function applyLocalAdapt(
+  state: TogetherSessionState,
+  roomId: string,
+  result: AdaptRoomResult,
+): TogetherSessionState {
+  if (!state.room || state.room.roomId !== roomId) return state;
+  return {
+    ...state,
+    room: {
+      ...applyTiming(state.room, state.room.timeline.status, result.timing),
+      protocolId: result.protocolId ?? state.room.protocolId,
+      intensity: result.intensity,
     },
     error: null,
   };

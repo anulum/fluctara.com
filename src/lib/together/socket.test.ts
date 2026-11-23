@@ -85,6 +85,8 @@ describe("parseTogetherServerFrame", () => {
         type: "joined",
         room_id: "r1",
         status: "paused",
+        protocol_id: "alpha",
+        intensity: 1.2,
         server_ms: 2000,
         starts_at_ms: 1000,
         paused_at_ms: 1500,
@@ -92,12 +94,14 @@ describe("parseTogetherServerFrame", () => {
         position_ms: 500,
         paused_ms: 0,
       }),
-    ).toMatchObject({ type: "joined", roomId: "r1", status: "paused" });
+    ).toMatchObject({ type: "joined", roomId: "r1", status: "paused", protocolId: "alpha", intensity: 1.2 });
     expect(
       parseTogetherServerFrame({
         type: "room_status",
         room_id: "r1",
         status: "active",
+        protocol_id: "alpha",
+        intensity: 0.9,
         participants: [
           {
             user_id: "u1",
@@ -112,6 +116,7 @@ describe("parseTogetherServerFrame", () => {
           { user_id: "u2", display_name: "Bram", evs_score: null, calm: null, alert: null, note: null },
         ],
         group_avg: 70,
+        group_sync: 0.6,
         group_calm: 3.5,
         group_alert: 4.0,
         server_ms: 2000,
@@ -121,6 +126,8 @@ describe("parseTogetherServerFrame", () => {
       type: "room_status",
       roomId: "r1",
       status: "active",
+      protocolId: "alpha",
+      intensity: 0.9,
       participants: [
         {
           userId: "u1",
@@ -137,8 +144,29 @@ describe("parseTogetherServerFrame", () => {
       myShare: "room",
       mySelfReportShare: "host",
       groupAvg: 70,
+      groupSync: 0.6,
       groupCalm: 3.5,
       groupAlert: 4.0,
+    });
+    expect(
+      parseTogetherServerFrame({
+        type: "session_adapted",
+        room_id: "r1",
+        status: "active",
+        protocol_id: "focus",
+        intensity: 1.1,
+        server_ms: 3000,
+        starts_at_ms: 8000,
+        countdown_ms: 5000,
+        position_ms: 0,
+        paused_ms: 0,
+      }),
+    ).toMatchObject({
+      type: "session_adapted",
+      roomId: "r1",
+      status: "active",
+      protocolId: "focus",
+      intensity: 1.1,
     });
     expect(
       parseTogetherServerFrame({
@@ -205,6 +233,18 @@ describe("parseTogetherServerFrame", () => {
       type: "group_update",
       groupAvg: null,
     });
+    expect(parseTogetherServerFrame({ type: "group_sync", group_sync: 0.7 })).toEqual({
+      type: "group_sync",
+      groupSync: 0.7,
+    });
+    expect(parseTogetherServerFrame({ type: "group_sync", group_sync: null })).toEqual({
+      type: "group_sync",
+      groupSync: null,
+    });
+    expect(parseTogetherServerFrame({ type: "room_deleted", room_id: "r1" })).toEqual({
+      type: "room_deleted",
+      roomId: "r1",
+    });
     expect(parseTogetherServerFrame({ type: "self_report_share_set", share: "host" })).toEqual({
       type: "self_report_share_set",
       share: "host",
@@ -260,6 +300,8 @@ describe("parseTogetherServerFrame", () => {
       { type: "group_feeling", group_calm: null, group_alert: "bad" },
       { type: "evs_update", user_id: "u1", evs_score: "70" },
       { type: "group_update", group_avg: "bad" },
+      { type: "group_sync", group_sync: "bad" },
+      { type: "session_adapted", room_id: "r1", status: "active" },
       { type: "pong", t0: 1 },
       { type: "room_created", room_id: "r1" },
       { type: "joined" },
@@ -273,6 +315,7 @@ describe("parseTogetherServerFrame", () => {
       { type: "participant_joined", user_id: "u1" },
       { type: "participant_left" },
       { type: "left" },
+      { type: "room_deleted" },
       { type: "chat", user_id: "u1" },
       { type: "error" },
     ];

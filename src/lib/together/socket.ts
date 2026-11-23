@@ -62,6 +62,10 @@ export interface TogetherJoinedFrame {
   readonly roomId: string;
   /** Current room lifecycle state when reported on join, else `null`. */
   readonly status: TogetherRoomStatus | null;
+  /** Room protocol identifier when reported on join, else `null`. */
+  readonly protocolId: string | null;
+  /** Room playback intensity multiplier (0.5–1.5), or `null` when absent. */
+  readonly intensity: number | null;
   /** Synchronised clock timing snapshot. */
   readonly timing: ServerTimingFields;
 }
@@ -74,6 +78,10 @@ export interface TogetherRoomStatusFrame {
   readonly roomId: string;
   /** Current lifecycle state. */
   readonly status: TogetherRoomStatus;
+  /** Room protocol identifier when reported, else `null`. */
+  readonly protocolId: string | null;
+  /** Room playback intensity multiplier (0.5–1.5), or `null` when absent. */
+  readonly intensity: number | null;
   /** Seated room participants with any scores, feelings or notes permitted for this viewer. */
   readonly participants: readonly RoomMemberItem[];
   /** Viewer's own EVS sharing scope from their roster row, or `null` if absent. */
@@ -82,6 +90,8 @@ export interface TogetherRoomStatusFrame {
   readonly mySelfReportShare: ShareScope | null;
   /** Released 5-point room EVS band visible to this viewer, or `null` when withheld. */
   readonly groupAvg: number | null;
+  /** Released 0.1-point room synchrony band (−1 to 1) visible to this viewer, or `null`. */
+  readonly groupSync: number | null;
   /** Released 0.5-point room calm band visible to this viewer, or `null` when withheld. */
   readonly groupCalm: number | null;
   /** Released 0.5-point room alert band visible to this viewer, or `null` when withheld. */
@@ -119,6 +129,22 @@ export interface TogetherSessionResumedFrame {
   /** Room identifier. */
   readonly roomId: string;
   /** Synchronised clock timing snapshot. */
+  readonly timing: ServerTimingFields;
+}
+
+/** Broadcast emitted when the host adapts a running or paused room's protocol or intensity. */
+export interface TogetherSessionAdaptedFrame {
+  /** Frame discriminator. */
+  readonly type: "session_adapted";
+  /** Room identifier. */
+  readonly roomId: string;
+  /** Current room lifecycle state (`active` or `paused`). */
+  readonly status: TogetherRoomStatus;
+  /** Updated room protocol identifier, or `null` when unset. */
+  readonly protocolId: string | null;
+  /** Updated playback intensity multiplier in `[0.5, 1.5]`. */
+  readonly intensity: number;
+  /** Fresh synchronised clock timing snapshot. */
   readonly timing: ServerTimingFields;
 }
 
@@ -162,6 +188,14 @@ export interface TogetherLeftFrame {
   readonly roomId: string;
 }
 
+/** Broadcast emitted when the host deletes a waiting or ended room. */
+export interface TogetherRoomDeletedFrame {
+  /** Frame discriminator. */
+  readonly type: "room_deleted";
+  /** Room identifier that was deleted. */
+  readonly roomId: string;
+}
+
 /** Room chat message broadcast to members. */
 export interface TogetherChatFrame {
   /** Frame discriminator. */
@@ -198,6 +232,14 @@ export interface TogetherGroupUpdateFrame {
   readonly type: "group_update";
   /** Released 5-point room EVS band visible to this viewer, or `null` when withheld. */
   readonly groupAvg: number | null;
+}
+
+/** Room-wide synchrony band update delivered when a sharer's score announces a new band. */
+export interface TogetherGroupSyncFrame {
+  /** Frame discriminator. */
+  readonly type: "group_sync";
+  /** Released 0.1-point room synchrony band (−1 to 1) visible to this viewer, or `null`. */
+  readonly groupSync: number | null;
 }
 
 /** Confirmation sent to the caller after changing their self-report sharing scope. */
@@ -257,14 +299,17 @@ export type TogetherServerFrame =
   | TogetherSessionStartedFrame
   | TogetherSessionPausedFrame
   | TogetherSessionResumedFrame
+  | TogetherSessionAdaptedFrame
   | TogetherSessionEndedFrame
   | TogetherParticipantJoinedFrame
   | TogetherParticipantLeftFrame
   | TogetherLeftFrame
+  | TogetherRoomDeletedFrame
   | TogetherChatFrame
   | TogetherShareSetFrame
   | TogetherEvsUpdateFrame
   | TogetherGroupUpdateFrame
+  | TogetherGroupSyncFrame
   | TogetherSelfReportShareSetFrame
   | TogetherFeelingUpdateFrame
   | TogetherGroupFeelingFrame
@@ -419,6 +464,8 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
       type: "joined",
       roomId,
       status: asStatus(row.status),
+      protocolId: asString(row.protocol_id),
+      intensity: asFiniteNumber(row.intensity),
       timing: parseServerTiming(row),
     };
   }
@@ -432,10 +479,13 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
       type: "room_status",
       roomId,
       status,
+      protocolId: asString(row.protocol_id),
+      intensity: asFiniteNumber(row.intensity),
       participants: parsedRoster.participants,
       myShare: parsedRoster.myShare,
       mySelfReportShare: parsedRoster.mySelfReportShare,
       groupAvg: asFiniteNumber(row.group_avg),
+      groupSync: asFiniteNumber(row.group_sync),
       groupCalm: asFiniteNumber(row.group_calm),
       groupAlert: asFiniteNumber(row.group_alert),
       timing: parseServerTiming(row),
@@ -457,6 +507,21 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
     const roomId = asString(row.room_id);
     if (!roomId) return null;
     return { type, roomId, timing: parseServerTiming(row) };
+  }
+
+  if (type === "session_adapted") {
+    const roomId = asString(row.room_id);
+    const status = asStatus(row.status);
+    const intensity = asFiniteNumber(row.intensity);
+    if (!roomId || !status || intensity === null) return null;
+    return {
+      type: "session_adapted",
+      roomId,
+      status,
+      protocolId: asString(row.protocol_id),
+      intensity,
+      timing: parseServerTiming(row),
+    };
   }
 
   if (type === "session_ended") {
@@ -489,6 +554,12 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
     return { type: "left", roomId };
   }
 
+  if (type === "room_deleted") {
+    const roomId = asString(row.room_id);
+    if (!roomId) return null;
+    return { type: "room_deleted", roomId };
+  }
+
   if (type === "chat") {
     const userId = asString(row.user_id);
     const text = asString(row.text);
@@ -517,6 +588,12 @@ export function parseTogetherServerFrame(raw: unknown): TogetherServerFrame | nu
     const groupAvg = asFiniteNumber(row.group_avg);
     if (groupAvg === null && row.group_avg !== null) return null;
     return { type: "group_update", groupAvg };
+  }
+
+  if (type === "group_sync") {
+    const groupSync = asFiniteNumber(row.group_sync);
+    if (groupSync === null && row.group_sync !== null) return null;
+    return { type: "group_sync", groupSync };
   }
 
   if (type === "self_report_share_set") {

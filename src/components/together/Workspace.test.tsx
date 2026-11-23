@@ -133,6 +133,9 @@ describe("TogetherWorkspace", () => {
       if (url.endsWith("/gamification/friends")) {
         return Promise.resolve(jsonRes({ friends: ["friend1"], requested: [], incoming: [] }));
       }
+      if (url.endsWith("/history")) {
+        return Promise.resolve(jsonRes({ rooms: [] }));
+      }
       if (url.endsWith("/rooms/r-host/invite") && init?.method === "POST") {
         return Promise.resolve(jsonRes({ invited: true }));
       }
@@ -383,6 +386,9 @@ describe("TogetherWorkspace", () => {
       }
       if (url.endsWith("/gamification/friends")) {
         return Promise.resolve(jsonRes({ friends: ["f1"], requested: [], incoming: [] }));
+      }
+      if (url.endsWith("/history")) {
+        return Promise.resolve(jsonRes({ rooms: [] }));
       }
       if (url.endsWith("/invite")) {
         if (inviteMode === "throw") return Promise.reject(new Error("net"));
@@ -879,6 +885,9 @@ describe("TogetherWorkspace", () => {
       if (url.endsWith("/gamification/friends")) {
         return Promise.resolve(jsonRes({ friends: [], requested: [], incoming: [] }));
       }
+      if (url.endsWith("/history")) {
+        return Promise.resolve(jsonRes({ rooms: [] }));
+      }
       return Promise.resolve(
         jsonRes({
           room_id: "r-rec",
@@ -1034,6 +1043,341 @@ describe("TogetherWorkspace", () => {
         vi.advanceTimersByTime(60_000);
       });
       expect(sockets).toHaveLength(exhaustedCount + 1);
+    } finally {
+      restoreWs();
+    }
+  });
+
+  it("adapts protocol/intensity over WebSocket when online and falls back to REST when offline", async () => {
+    const m = togetherMessages("en");
+    const sockets: FakeWebSocket[] = [];
+    const restoreWs = stubWebSocket(sockets);
+    let adaptCall = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith("/invitations")) return Promise.resolve(jsonRes({ invitations: [] }));
+      if (url.endsWith("/friends")) return Promise.resolve(jsonRes({ rooms: [], friends: [] }));
+      if (url.endsWith("/history")) return Promise.resolve(jsonRes({ rooms: [] }));
+      if (url.endsWith("/rooms/r-adapt/responses")) {
+        return Promise.resolve(
+          jsonRes({
+            room_id: "r-adapt",
+            status: "active",
+            group_avg: 70,
+            group_sync: 0.6,
+            group_calm: 4.0,
+            group_alert: 3.5,
+            participants: [{ user_id: "host1", display_name: "Ada", evs_score: 70, calm: 4, alert: 3, note: null }],
+          }),
+        );
+      }
+      if (url.endsWith("/rooms/r-adapt/adapt") && init?.method === "POST") {
+        adaptCall += 1;
+        if (adaptCall === 1) {
+          return Promise.resolve(
+            jsonRes({
+              adapted: true,
+              protocol_id: "alpha_10",
+              intensity: 0.7,
+              server_ms: Date.now(),
+              starts_at_ms: Date.now() + 5_000,
+              countdown_ms: 5_000,
+              position_ms: 0,
+              paused_ms: 0,
+              paused_at_ms: null,
+            }),
+          );
+        }
+        if (adaptCall === 2) return Promise.resolve(jsonRes({ adapted: false }));
+        return Promise.reject(new Error("network down"));
+      }
+      if (url.endsWith("/rooms/r-adapt")) {
+        return Promise.resolve(
+          jsonRes({
+            room_id: "r-adapt",
+            host_user_id: "host1",
+            protocol_id: "theta_6",
+            intensity: 1.0,
+            max_participants: 6,
+            join_code: "K7XQ2M",
+            status: "active",
+            started_at: new Date(Date.now() - 5_000).toISOString(),
+            paused_at: null,
+            ended_at: null,
+            paused_ms: 0,
+            participants: [{ user_id: "host1", display_name: "Ada", evs_score: null, share: "none", self_report_share: "none" }],
+          }),
+        );
+      }
+      return Promise.resolve(jsonRes({}));
+    });
+
+    try {
+      render(
+        <TogetherWorkspace
+          account="host1"
+          defaultDisplayName="Ada"
+          messages={m}
+          loadProtocols={async () => PROTOCOLS}
+          activateStream={async () => ({
+            src: "/api/v1/stream/audio?token=ad",
+            started: async () => {},
+            cancel: async () => {},
+          })}
+        />,
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: m.createButton })).toBeEnabled());
+      fireEvent.submit(screen.getByRole("button", { name: m.createButton }).closest("form")!);
+      act(() => {
+        sockets[0].emitOpen();
+        sockets[0].emitJson({
+          type: "room_created",
+          room_id: "r-adapt",
+          protocol_id: "theta_6",
+          max_participants: 6,
+          join_code: "K7XQ2M",
+        });
+      });
+
+      const adaptRegion = await screen.findByRole("region", { name: m.adaptHeading });
+      fireEvent.change(within(adaptRegion).getByLabelText(m.adaptProtocolLabel), {
+        target: { value: "alpha_10" },
+      });
+      fireEvent.change(within(adaptRegion).getByLabelText(m.adaptIntensityLabel), {
+        target: { value: "1.2" },
+      });
+      fireEvent.click(within(adaptRegion).getByRole("button", { name: m.adaptApplyButton }));
+      expect(sockets[0].sent.at(-1)).toEqual({
+        action: "adapt",
+        protocol_id: "alpha_10",
+        intensity: 1.2,
+        lead_seconds: 5,
+      });
+
+      // Server confirms over WS; room sync band also arrives
+      act(() => {
+        sockets[0].emitJson({
+          type: "session_adapted",
+          room_id: "r-adapt",
+          status: "active",
+          protocol_id: "alpha_10",
+          intensity: 1.2,
+          server_ms: Date.now(),
+          starts_at_ms: Date.now() + 5_000,
+          countdown_ms: 5_000,
+          position_ms: 0,
+          paused_ms: 0,
+        });
+        sockets[0].emitJson({ type: "group_sync", group_sync: 0.8 });
+      });
+      expect(screen.getByTestId("together-room-sync")).toHaveTextContent("+0.8");
+      expect(screen.getByTestId("together-room-intensity")).toHaveTextContent("1.2×");
+
+      // Drop socket -> REST fallback applies, refuses, and handles network error
+      act(() => {
+        sockets[0].emitClose();
+      });
+      fireEvent.change(within(adaptRegion).getByLabelText(m.adaptIntensityLabel), {
+        target: { value: "0.7" },
+      });
+      fireEvent.click(within(adaptRegion).getByRole("button", { name: m.adaptApplyButton }));
+      await waitFor(() =>
+        expect(screen.getByTestId("together-room-intensity")).toHaveTextContent("0.7×"),
+      );
+
+      fireEvent.change(within(adaptRegion).getByLabelText(m.adaptIntensityLabel), {
+        target: { value: "1.1" },
+      });
+      fireEvent.click(within(adaptRegion).getByRole("button", { name: m.adaptApplyButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+
+      fireEvent.change(within(adaptRegion).getByLabelText(m.adaptIntensityLabel), {
+        target: { value: "1.3" },
+      });
+      fireEvent.click(within(adaptRegion).getByRole("button", { name: m.adaptApplyButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+
+      // Protocol-only adaptation (no intensity key)
+      fireEvent.change(within(adaptRegion).getByLabelText(m.adaptProtocolLabel), {
+        target: { value: "theta_6" },
+      });
+      fireEvent.click(within(adaptRegion).getByRole("button", { name: m.adaptApplyButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+    } finally {
+      restoreWs();
+    }
+  });
+
+  it("handles host room deletion (WS + REST fallback) and past room host delete / member seat removal", async () => {
+    const m = togetherMessages("en");
+    const sockets: FakeWebSocket[] = [];
+    const restoreWs = stubWebSocket(sockets);
+    let deleteMode: "ok" | "false" | "throw" = "ok";
+    let pastRooms = [
+      {
+        room_id: "r-past-host",
+        host_user_id: "host1",
+        protocol_id: "alpha_10",
+        created_at: "2026-11-23T08:00:00Z",
+        started_at: "2026-11-23T08:01:00Z",
+        ended_at: "2026-11-23T08:15:00Z",
+        members: 2,
+        seat: null,
+        group_avg: 70,
+        group_sync: 0.5,
+        group_calm: 4.0,
+        group_alert: 3.5,
+      },
+      {
+        room_id: "r-past-seat",
+        host_user_id: "other-host",
+        protocol_id: "theta_6",
+        created_at: "2026-11-23T07:00:00Z",
+        started_at: "2026-11-23T07:01:00Z",
+        ended_at: "2026-11-23T07:20:00Z",
+        members: 2,
+        seat: { user_id: "host1", display_name: "Ada", evs_score: 75, calm: 4, alert: 3, note: "mine" },
+        group_avg: null,
+        group_sync: null,
+        group_calm: null,
+        group_alert: null,
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith("/invitations")) return Promise.resolve(jsonRes({ invitations: [] }));
+      if (url.endsWith("/friends")) return Promise.resolve(jsonRes({ rooms: [], friends: [] }));
+      if (url.endsWith("/history")) return Promise.resolve(jsonRes({ rooms: pastRooms }));
+      if (url.endsWith("/rooms/r-past-host") && init?.method === "DELETE") {
+        if (deleteMode === "throw") return Promise.reject(new Error("down"));
+        if (deleteMode === "false") return Promise.resolve(jsonRes({ deleted: false }));
+        pastRooms = pastRooms.filter((r) => r.room_id !== "r-past-host");
+        return Promise.resolve(jsonRes({ deleted: true }));
+      }
+      if (url.endsWith("/rooms/r-past-seat/leave") && init?.method === "POST") {
+        pastRooms = pastRooms.filter((r) => r.room_id !== "r-past-seat");
+        return Promise.resolve(jsonRes({ left: true }));
+      }
+      if (url.endsWith("/rooms/r-del") && init?.method === "DELETE") {
+        if (deleteMode === "throw") return Promise.reject(new Error("down"));
+        if (deleteMode === "false") return Promise.resolve(jsonRes({ deleted: false }));
+        return Promise.resolve(jsonRes({ deleted: true }));
+      }
+      if (url.endsWith("/rooms/r-del/responses")) {
+        return Promise.resolve(
+          jsonRes({ room_id: "r-del", status: "waiting", group_avg: null, group_sync: null, group_calm: null, group_alert: null, participants: [] }),
+        );
+      }
+      if (url.endsWith("/rooms/r-del")) {
+        return Promise.resolve(
+          jsonRes({
+            room_id: "r-del",
+            host_user_id: "host1",
+            protocol_id: "theta_6",
+            intensity: 1,
+            max_participants: 4,
+            join_code: "DEL123",
+            status: "waiting",
+            started_at: null,
+            paused_at: null,
+            ended_at: null,
+            paused_ms: 0,
+            participants: [{ user_id: "host1", display_name: "Ada" }],
+          }),
+        );
+      }
+      return Promise.resolve(jsonRes({}));
+    });
+
+    try {
+      render(
+        <TogetherWorkspace
+          account="host1"
+          defaultDisplayName="Ada"
+          messages={m}
+          loadProtocols={async () => PROTOCOLS}
+          activateStream={async () => ({
+            src: "/api/v1/stream/audio?token=del",
+            started: async () => {},
+            cancel: async () => {},
+          })}
+        />,
+      );
+
+      // Past rooms panel shows both rooms; handle false, error, then successful host delete & member seat removal
+      const historyRegion = await screen.findByRole("region", { name: m.pastRoomsHeading });
+      deleteMode = "false";
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomConfirmButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+
+      deleteMode = "throw";
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomConfirmButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+
+      deleteMode = "ok";
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomConfirmButton }));
+      await waitFor(() =>
+        expect(within(historyRegion).queryByRole("button", { name: m.deleteRoomButton })).not.toBeInTheDocument(),
+      );
+
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.removeSeatButton }));
+      fireEvent.click(within(historyRegion).getByRole("button", { name: m.removeSeatConfirmButton }));
+      await waitFor(() => expect(screen.getByText(m.noPastRooms)).toBeInTheDocument());
+
+      // Open a waiting room -> delete over WS -> room_deleted returns to lobby
+      fireEvent.submit(screen.getByRole("button", { name: m.createButton }).closest("form")!);
+      act(() => {
+        sockets[0].emitOpen();
+        sockets[0].emitJson({
+          type: "room_created",
+          room_id: "r-del",
+          protocol_id: "theta_6",
+          max_participants: 4,
+          join_code: "DEL123",
+        });
+      });
+      fireEvent.click(await screen.findByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(screen.getByRole("button", { name: m.deleteRoomConfirmButton }));
+      expect(sockets[0].sent.at(-1)).toEqual({ action: "delete" });
+      act(() => {
+        sockets[0].emitJson({ type: "room_deleted", room_id: "r-del" });
+      });
+      await screen.findByRole("button", { name: m.createButton });
+      expect(screen.getByText(m.roomDeletedNotice)).toBeInTheDocument();
+
+      // Open another waiting room -> drop socket -> delete falls back to REST (false, throw, true)
+      fireEvent.submit(screen.getByRole("button", { name: m.createButton }).closest("form")!);
+      act(() => {
+        sockets[1].emitOpen();
+        sockets[1].emitJson({
+          type: "room_created",
+          room_id: "r-del",
+          protocol_id: "theta_6",
+          max_participants: 4,
+          join_code: "DEL123",
+        });
+        sockets[1].emitClose();
+      });
+
+      deleteMode = "false";
+      fireEvent.click(await screen.findByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(screen.getByRole("button", { name: m.deleteRoomConfirmButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+
+      deleteMode = "throw";
+      fireEvent.click(screen.getByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(screen.getByRole("button", { name: m.deleteRoomConfirmButton }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
+
+      deleteMode = "ok";
+      fireEvent.click(screen.getByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(screen.getByRole("button", { name: m.deleteRoomConfirmButton }));
+      await screen.findByRole("button", { name: m.createButton });
     } finally {
       restoreWs();
     }

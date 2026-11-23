@@ -13,6 +13,7 @@ import { togetherMessages } from "@/lib/together/messages";
 import {
   SyncedAudioDeck,
   defaultActivateTogetherStream,
+  effectiveTogetherVolume,
 } from "./SyncedAudioDeck";
 
 afterEach(() => {
@@ -502,5 +503,89 @@ describe("SyncedAudioDeck", () => {
     );
     await waitFor(() => expect(audio.play).toHaveBeenCalledTimes(2));
     expect((screen.getByTestId("together-audio") as HTMLAudioElement).currentTime).toBeCloseTo(12, 2);
+  });
+
+  it("scales volume safely by intensity without restarting playback and swaps cleanly on protocol change", async () => {
+    expect(effectiveTogetherVolume(0, 1.5)).toBe(0);
+    expect(effectiveTogetherVolume(0.8, 0.5)).toBeCloseTo(0.4, 5);
+    expect(effectiveTogetherVolume(0.8, 1.5)).toBe(1);
+    expect(effectiveTogetherVolume(0.8, Number.NaN)).toBeCloseTo(0.8, 5);
+
+    const audio = stubAudioElement(() => Promise.resolve());
+    const activateStream = vi.fn(async (protocolId: string) => ({
+      src: `/api/v1/stream/audio?proto=${protocolId}`,
+      started: vi.fn(async () => {}),
+      cancel: vi.fn(async () => {}),
+    }));
+
+    const { rerender } = render(
+      <SyncedAudioDeck
+        accountId="u1"
+        protocolId="alpha_10hz"
+        protocolName="Alpha Calm"
+        durationMinutes={10}
+        phase="playing"
+        positionMs={4_000}
+        countdownMs={0}
+        offsetMs={0}
+        bestRttMs={10}
+        intensity={1}
+        connected={true}
+        messages={m}
+        activateStream={activateStream}
+      />,
+    );
+    await waitFor(() => expect(audio.play).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("together-room-intensity")).not.toBeInTheDocument();
+
+    // Intensity-only change adjusts volume smoothly without re-activating the stream
+    rerender(
+      <SyncedAudioDeck
+        accountId="u1"
+        protocolId="alpha_10hz"
+        protocolName="Alpha Calm"
+        durationMinutes={10}
+        phase="playing"
+        positionMs={4_500}
+        countdownMs={0}
+        offsetMs={0}
+        bestRttMs={10}
+        intensity={0.5}
+        connected={true}
+        messages={m}
+        activateStream={activateStream}
+      />,
+    );
+    expect(activateStream).toHaveBeenCalledTimes(1);
+    expect((screen.getByTestId("together-audio") as HTMLAudioElement).volume).toBeCloseTo(0.4, 5);
+    expect(screen.getByTestId("together-room-intensity")).toHaveTextContent("0.5×");
+
+    // Protocol change pauses old audio immediately while loading the new protocol stream
+    rerender(
+      <SyncedAudioDeck
+        accountId="u1"
+        protocolId="theta_6hz"
+        protocolName="Deep Theta"
+        durationMinutes={10}
+        phase="countdown"
+        positionMs={0}
+        countdownMs={5_000}
+        offsetMs={0}
+        bestRttMs={10}
+        intensity={1.5}
+        connected={true}
+        messages={m}
+        activateStream={activateStream}
+      />,
+    );
+    expect(audio.pause).toHaveBeenCalled();
+    await waitFor(() => expect(activateStream).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByTestId("together-audio")).toHaveAttribute(
+        "src",
+        "/api/v1/stream/audio?proto=theta_6hz",
+      ),
+    );
+    expect((screen.getByTestId("together-audio") as HTMLAudioElement).volume).toBe(1);
   });
 });

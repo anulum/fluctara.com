@@ -15,6 +15,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- 2026-11-23: synchrony readout, host-led adaptation, and room history with host deletion on `/session/together`:
+  0.1-step room synchrony band (`−1` to `+1`, shown after about 3–4 minutes of shared scores) in the response card
+  and host responses panel (`group_sync` frames and `room_status`/`responses`), host-only live adaptation of protocol
+  or playback intensity (`0.5`–`1.5×`, WebSocket `adapt` primary with `POST /api/v1/sessions/group/rooms/{id}/adapt`
+  fallback) scaling local audio gain smoothly within each listener's own volume without exceeding `1.0` or overriding
+  mute while cleanly reloading on protocol switches, and past collective rooms (`GET /api/v1/sessions/group/history`)
+  with member seat removal (`leave`) and host deletion of waiting or ended rooms (`DELETE /rooms/{id}`, WebSocket
+  `delete`, and `room_deleted` broadcast handling).
 - 2026-11-23: consent-first response sharing, self-report and host responses overview on `/session/together`:
   separate EVS (`none` / `aggregate` / `host` / `room`, with inline `/privacy` link on `PUR-BIOMETRIC` refusal and
   REST fallback offline/after end) and self-report sharing scopes (`none` default, no biometric choice required),

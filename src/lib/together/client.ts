@@ -15,7 +15,35 @@ import { authenticatedJson } from "../api";
 import { rethrowBiometricRefusal } from "../privacy-choice";
 import { sessionEpoch } from "../session-transition";
 import { parseTimestampMs, type TogetherRoomStatus } from "./clock";
-import { isShareScope } from "./socket";
+import { isShareScope, parseServerTiming, type ServerTimingFields } from "./socket";
+
+/** Past collective room summary returned by `GET /api/v1/sessions/group/history`. */
+export interface PastRoomSummary {
+  /** Room identifier. */
+  readonly roomId: string;
+  /** Account identifier of the host who owns the room. */
+  readonly hostUserId: string;
+  /** Protocol identifier, or `null` when unset. */
+  readonly protocolId: string | null;
+  /** ISO-8601 room creation timestamp. */
+  readonly createdAt: string;
+  /** ISO-8601 playback start timestamp, or `null` when never started. */
+  readonly startedAt: string | null;
+  /** ISO-8601 room end timestamp, or `null`. */
+  readonly endedAt: string | null;
+  /** Number of seated participants remaining on the ended room. */
+  readonly members: number;
+  /** Caller's own seat values, or `null` for a host who held no seat. */
+  readonly seat: RoomMemberItem | null;
+  /** Live released 5-point room EVS band visible to the caller, or `null`. */
+  readonly groupAvg: number | null;
+  /** Live released 0.1-point room synchrony band visible to the caller, or `null`. */
+  readonly groupSync: number | null;
+  /** Live released 0.5-point room calm band visible to the caller, or `null`. */
+  readonly groupCalm: number | null;
+  /** Live released 0.5-point room alert band visible to the caller, or `null`. */
+  readonly groupAlert: number | null;
+}
 
 /** Combined lobby payload loaded when entering or refreshing `/session/together`. */
 export interface TogetherLobbyData {
@@ -25,6 +53,8 @@ export interface TogetherLobbyData {
   readonly friendRooms: readonly FriendRoomSummary[];
   /** Confirmed friend account identifiers available for room invitations. */
   readonly friends: readonly string[];
+  /** Ended collective rooms the signed-in user hosted or sat in, newest first. */
+  readonly pastRooms: readonly PastRoomSummary[];
 }
 
 const VALID_STATUSES = new Set<TogetherRoomStatus>(["waiting", "active", "paused", "ended"]);
@@ -122,6 +152,7 @@ function parseRoomSnapshot(value: unknown): ActiveRoomSnapshot {
     roomId: asString(row.room_id),
     hostUserId: asString(row.host_user_id),
     protocolId: asNullableString(row.protocol_id),
+    intensity: asOptionalFiniteNumber(row.intensity) ?? 1,
     maxParticipants: asNonNegativeInt(row.max_participants),
     joinCode: asNullableString(row.join_code),
     timeline: {
@@ -135,29 +166,49 @@ function parseRoomSnapshot(value: unknown): ActiveRoomSnapshot {
     myEvsShare,
     mySelfReportShare,
     groupAvg: null,
+    groupSync: null,
     groupCalm: null,
     groupAlert: null,
     endedReason: null,
   };
 }
 
+function parsePastRoom(value: unknown): PastRoomSummary {
+  const row = asObject(value);
+  return {
+    roomId: asString(row.room_id),
+    hostUserId: asString(row.host_user_id),
+    protocolId: asNullableString(row.protocol_id),
+    createdAt: asString(row.created_at),
+    startedAt: asNullableString(row.started_at),
+    endedAt: asNullableString(row.ended_at),
+    members: asNonNegativeInt(row.members),
+    seat: row.seat === null || row.seat === undefined ? null : parseParticipant(row.seat),
+    groupAvg: asOptionalFiniteNumber(row.group_avg),
+    groupSync: asOptionalFiniteNumber(row.group_sync),
+    groupCalm: asOptionalFiniteNumber(row.group_calm),
+    groupAlert: asOptionalFiniteNumber(row.group_alert),
+  };
+}
+
 /**
- * Load pending room invitations, friends' open rooms and confirmed friends in parallel.
+ * Load pending room invitations, friends' open rooms, confirmed friends, and past rooms in parallel.
  *
  * Enforces one 15-second timeout and rejects stale responses if the signed-in account
  * changes while requests are in flight.
  *
  * @param signal Caller cancellation signal bound to the mounted account lifetime.
- * @returns Validated lobby listings and confirmed friend ids.
+ * @returns Validated lobby listings, confirmed friend ids, and ended room history.
  */
 export async function loadTogetherLobby(signal: AbortSignal): Promise<TogetherLobbyData> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  const [invRaw, friendRoomsRaw, friendsRaw] = await Promise.all([
+  const [invRaw, friendRoomsRaw, friendsRaw, historyRaw] = await Promise.all([
     authenticatedJson<unknown>("/api/v1/sessions/group/rooms/invitations", { signal: bounded }),
     authenticatedJson<unknown>("/api/v1/sessions/group/rooms/friends", { signal: bounded }),
     authenticatedJson<unknown>("/api/v1/gamification/friends", { signal: bounded }),
+    authenticatedJson<unknown>("/api/v1/sessions/group/history", { signal: bounded }),
   ]);
   bounded.throwIfAborted();
   if (sessionEpoch() !== epoch) throw new Error("Account changed while loading lobby");
@@ -165,10 +216,12 @@ export async function loadTogetherLobby(signal: AbortSignal): Promise<TogetherLo
   const invObj = asObject(invRaw);
   const roomsObj = asObject(friendRoomsRaw);
   const friendsObj = asObject(friendsRaw);
+  const historyObj = asObject(historyRaw);
   if (
     !Array.isArray(invObj.invitations) ||
     !Array.isArray(roomsObj.rooms) ||
-    !Array.isArray(friendsObj.friends)
+    !Array.isArray(friendsObj.friends) ||
+    !Array.isArray(historyObj.rooms)
   ) {
     refuse();
   }
@@ -177,6 +230,7 @@ export async function loadTogetherLobby(signal: AbortSignal): Promise<TogetherLo
     invitations: invObj.invitations.map(parseInvitation),
     friendRooms: roomsObj.rooms.map(parseFriendRoom),
     friends: friendsObj.friends.map(asString),
+    pastRooms: historyObj.rooms.map(parsePastRoom),
   };
 }
 
@@ -382,6 +436,8 @@ export interface HostRoomResponsesSnapshot {
   readonly participants: readonly RoomMemberItem[];
   /** Released 5-point room EVS band visible to the host, or `null`. */
   readonly groupAvg: number | null;
+  /** Released 0.1-point room synchrony band (−1 to 1) visible to the host, or `null`. */
+  readonly groupSync: number | null;
   /** Released 0.5-point room calm band visible to the host, or `null`. */
   readonly groupCalm: number | null;
   /** Released 0.5-point room alert band visible to the host, or `null`. */
@@ -400,6 +456,7 @@ function parseHostRoomResponses(value: unknown): HostRoomResponsesSnapshot {
     status: asStatus(row.status),
     participants: participantsRaw.map(parseParticipant),
     groupAvg: asOptionalFiniteNumber(row.group_avg),
+    groupSync: asOptionalFiniteNumber(row.group_sync),
     groupCalm: asOptionalFiniteNumber(row.group_calm),
     groupAlert: asOptionalFiniteNumber(row.group_alert),
   };
@@ -429,4 +486,95 @@ export async function fetchHostRoomResponses(
   bounded.throwIfAborted();
   if (sessionEpoch() !== epoch) throw new Error("Account changed while reading host responses");
   return parseHostRoomResponses(raw);
+}
+
+/** Optional fields submitted to adapt a running or paused room's protocol or intensity. */
+export interface AdaptRoomInput {
+  /** New protocol identifier (triggers synchronised restart after `leadSeconds`). */
+  readonly protocolId?: string;
+  /** Target room intensity multiplier in `[0.5, 1.5]`. */
+  readonly intensity?: number;
+  /** Countdown lead in seconds (`2`–`30`) applied when `protocolId` is supplied. */
+  readonly leadSeconds?: number;
+}
+
+/** Confirmed adaptation snapshot returned by `POST /api/v1/sessions/group/rooms/{id}/adapt`. */
+export interface AdaptRoomResult {
+  /** Updated room protocol identifier, or `null`. */
+  readonly protocolId: string | null;
+  /** Updated room playback intensity multiplier in `[0.5, 1.5]`. */
+  readonly intensity: number;
+  /** Fresh server timing snapshot following the adaptation. */
+  readonly timing: ServerTimingFields;
+}
+
+/**
+ * Adapt a running or paused room over REST (`POST /api/v1/sessions/group/rooms/{id}/adapt`)
+ * when the `/ws/group` socket is unavailable.
+ *
+ * @param roomId Room identifier.
+ * @param input At least one of `protocolId` or `intensity`, with optional `leadSeconds` (2–30).
+ * @param signal Caller cancellation signal.
+ * @returns Confirmed adaptation snapshot when `adapted: true`, else `null`.
+ */
+export async function adaptRoomOverRest(
+  roomId: string,
+  input: AdaptRoomInput,
+  signal: AbortSignal,
+): Promise<AdaptRoomResult | null> {
+  signal.throwIfAborted();
+  const epoch = sessionEpoch();
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const body: Record<string, unknown> = {};
+  if (input.protocolId !== undefined) body.protocol_id = input.protocolId;
+  if (input.intensity !== undefined) body.intensity = input.intensity;
+  if (input.leadSeconds !== undefined) body.lead_seconds = input.leadSeconds;
+  const raw = await authenticatedJson<unknown>(
+    `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/adapt`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal: bounded,
+    },
+  );
+  bounded.throwIfAborted();
+  if (sessionEpoch() !== epoch) throw new Error("Account changed while adapting room");
+  const obj = asObject(raw);
+  if (obj.adapted !== true) return null;
+  const intensity = asOptionalFiniteNumber(obj.intensity);
+  if (intensity === null) refuse();
+  return {
+    protocolId: asNullableString(obj.protocol_id),
+    intensity,
+    timing: parseServerTiming(obj),
+  };
+}
+
+/**
+ * Delete a waiting or ended collective room whole (`DELETE /api/v1/sessions/group/rooms/{id}`).
+ *
+ * Host only; running or paused rooms return `false` until ended first.
+ *
+ * @param roomId Room identifier.
+ * @param signal Caller cancellation signal.
+ * @returns `true` when the server confirmed deletion (`{"deleted": true}`), else `false`.
+ */
+export async function deleteRoomOverRest(
+  roomId: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  signal.throwIfAborted();
+  const epoch = sessionEpoch();
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const raw = await authenticatedJson<unknown>(
+    `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}`,
+    {
+      method: "DELETE",
+      signal: bounded,
+    },
+  );
+  bounded.throwIfAborted();
+  if (sessionEpoch() !== epoch) throw new Error("Account changed while deleting room");
+  const obj = asObject(raw);
+  return obj.deleted === true;
 }

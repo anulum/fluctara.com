@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BiometricChoiceRequired } from "../privacy-choice";
 import { SESSION_EPOCH_KEY } from "../session-transition";
 import {
+  adaptRoomOverRest,
+  deleteRoomOverRest,
   fetchHostRoomResponses,
   fetchRoomSnapshot,
   inviteFriendToRoom,
@@ -68,6 +70,42 @@ describe("loadTogetherLobby", () => {
           }),
         );
       }
+      if (url.endsWith("/history")) {
+        return Promise.resolve(
+          jsonResponse({
+            rooms: [
+              {
+                room_id: "r-past",
+                host_user_id: "host1",
+                protocol_id: "alpha",
+                created_at: "2026-11-23T08:00:00Z",
+                started_at: "2026-11-23T08:01:00Z",
+                ended_at: "2026-11-23T08:20:00Z",
+                members: 3,
+                seat: { user_id: "u1", display_name: "Ada", evs_score: 72, calm: 4, alert: 3, note: "calm" },
+                group_avg: 70,
+                group_sync: 0.6,
+                group_calm: 4.0,
+                group_alert: 3.5,
+              },
+              {
+                room_id: "r-hosted",
+                host_user_id: "u1",
+                protocol_id: null,
+                created_at: "2026-11-23T07:00:00Z",
+                started_at: null,
+                ended_at: null,
+                members: 1,
+                seat: null,
+                group_avg: null,
+                group_sync: null,
+                group_calm: null,
+                group_alert: null,
+              },
+            ],
+          }),
+        );
+      }
       return Promise.resolve(
         jsonResponse({ friends: ["friend1", "friend2"], requested: [], incoming: [] }),
       );
@@ -82,6 +120,36 @@ describe("loadTogetherLobby", () => {
         { roomId: "r-fr", hostUserId: "friend1", protocolId: null, status: "active", seatsLeft: 2 },
       ],
       friends: ["friend1", "friend2"],
+      pastRooms: [
+        {
+          roomId: "r-past",
+          hostUserId: "host1",
+          protocolId: "alpha",
+          createdAt: "2026-11-23T08:00:00Z",
+          startedAt: "2026-11-23T08:01:00Z",
+          endedAt: "2026-11-23T08:20:00Z",
+          members: 3,
+          seat: { userId: "u1", displayName: "Ada", evsScore: 72, calm: 4, alert: 3, note: "calm" },
+          groupAvg: 70,
+          groupSync: 0.6,
+          groupCalm: 4.0,
+          groupAlert: 3.5,
+        },
+        {
+          roomId: "r-hosted",
+          hostUserId: "u1",
+          protocolId: null,
+          createdAt: "2026-11-23T07:00:00Z",
+          startedAt: null,
+          endedAt: null,
+          members: 1,
+          seat: null,
+          groupAvg: null,
+          groupSync: null,
+          groupCalm: null,
+          groupAlert: null,
+        },
+      ],
     });
   });
 
@@ -95,6 +163,18 @@ describe("loadTogetherLobby", () => {
       const url = String(input);
       if (url.endsWith("/rooms/invitations")) return Promise.resolve(jsonResponse({ invitations: "bad" }));
       if (url.endsWith("/rooms/friends")) return Promise.resolve(jsonResponse({ rooms: [] }));
+      if (url.endsWith("/history")) return Promise.resolve(jsonResponse({ rooms: [] }));
+      return Promise.resolve(jsonResponse({ friends: [] }));
+    });
+    await expect(loadTogetherLobby(new AbortController().signal)).rejects.toThrow(
+      "Invalid collective session response",
+    );
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/rooms/invitations")) return Promise.resolve(jsonResponse({ invitations: [] }));
+      if (url.endsWith("/rooms/friends")) return Promise.resolve(jsonResponse({ rooms: [] }));
+      if (url.endsWith("/history")) return Promise.resolve(jsonResponse({ rooms: "bad" }));
       return Promise.resolve(jsonResponse({ friends: [] }));
     });
     await expect(loadTogetherLobby(new AbortController().signal)).rejects.toThrow(
@@ -111,6 +191,7 @@ describe("loadTogetherLobby", () => {
           }),
         );
       }
+      if (url.endsWith("/history")) return Promise.resolve(jsonResponse({ rooms: [] }));
       return Promise.resolve(jsonResponse({ friends: [] }));
     });
     await expect(loadTogetherLobby(new AbortController().signal)).rejects.toThrow(
@@ -168,6 +249,7 @@ describe("fetchRoomSnapshot", () => {
       roomId: "r1",
       hostUserId: "host1",
       protocolId: "alpha",
+      intensity: 1,
       maxParticipants: 6,
       joinCode: "K7XQ2M",
       timeline: {
@@ -193,6 +275,7 @@ describe("fetchRoomSnapshot", () => {
       myEvsShare: "room",
       mySelfReportShare: "host",
       groupAvg: null,
+      groupSync: null,
       groupCalm: null,
       groupAlert: null,
       endedReason: null,
@@ -399,6 +482,7 @@ describe("fetchHostRoomResponses", () => {
           room_id: "r1",
           status: "active",
           group_avg: 70,
+          group_sync: 0.5,
           group_calm: 4.0,
           group_alert: null,
           participants: [
@@ -429,6 +513,7 @@ describe("fetchHostRoomResponses", () => {
       roomId: "r1",
       status: "active",
       groupAvg: 70,
+      groupSync: 0.5,
       groupCalm: 4.0,
       groupAlert: null,
       participants: [
@@ -449,6 +534,78 @@ describe("fetchHostRoomResponses", () => {
     });
     await expect(fetchHostRoomResponses("r1", new AbortController().signal)).rejects.toThrow(
       "Account changed while reading host responses",
+    );
+  });
+});
+
+describe("adaptRoomOverRest", () => {
+  it("adapts protocol/intensity over REST, handles false/malformed replies, and rejects account switches", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        jsonResponse({
+          adapted: true,
+          protocol_id: "theta_6hz",
+          intensity: 1.2,
+          server_ms: 10_000,
+          starts_at_ms: 15_000,
+          countdown_ms: 5_000,
+          position_ms: 0,
+          paused_ms: 0,
+          paused_at_ms: null,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ adapted: false }))
+      .mockResolvedValueOnce(jsonResponse({ adapted: true, protocol_id: "theta_6hz", intensity: "bad" }));
+
+    const ok = await adaptRoomOverRest(
+      "r1",
+      { protocolId: "theta_6hz", intensity: 1.2, leadSeconds: 5 },
+      new AbortController().signal,
+    );
+    expect(ok).toEqual({
+      protocolId: "theta_6hz",
+      intensity: 1.2,
+      timing: {
+        serverMs: 10_000,
+        startsAtMs: 15_000,
+        pausedAtMs: null,
+        countdownMs: 5_000,
+        positionMs: 0,
+        pausedMs: 0,
+      },
+    });
+    await expect(
+      adaptRoomOverRest("r1", { protocolId: "calm" }, new AbortController().signal),
+    ).resolves.toBeNull();
+    await expect(
+      adaptRoomOverRest("r1", { intensity: 0.8 }, new AbortController().signal),
+    ).rejects.toThrow("Invalid collective session response");
+
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => {
+      localStorage.setItem(SESSION_EPOCH_KEY, JSON.stringify({ id: "swap7", kind: "session" }));
+      return Promise.resolve(jsonResponse({ adapted: true, intensity: 1.0 }));
+    });
+    await expect(
+      adaptRoomOverRest("r1", { intensity: 1.0 }, new AbortController().signal),
+    ).rejects.toThrow("Account changed while adapting room");
+  });
+});
+
+describe("deleteRoomOverRest", () => {
+  it("deletes waiting/ended rooms over REST, returns false when refused, and rejects account switches", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ deleted: true }))
+      .mockResolvedValueOnce(jsonResponse({ deleted: false }));
+
+    await expect(deleteRoomOverRest("r1", new AbortController().signal)).resolves.toBe(true);
+    await expect(deleteRoomOverRest("r1", new AbortController().signal)).resolves.toBe(false);
+
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => {
+      localStorage.setItem(SESSION_EPOCH_KEY, JSON.stringify({ id: "swap8", kind: "session" }));
+      return Promise.resolve(jsonResponse({ deleted: true }));
+    });
+    await expect(deleteRoomOverRest("r1", new AbortController().signal)).rejects.toThrow(
+      "Account changed while deleting room",
     );
   });
 });

@@ -28,6 +28,7 @@ describe("HostResponsesPanel", () => {
     );
 
     expect(screen.getByTestId("host-responses-evs-band")).toHaveTextContent("—");
+    expect(screen.getByTestId("host-responses-sync-band")).toHaveTextContent("—");
     expect(screen.getByTestId("host-responses-calm-band")).toHaveTextContent("—");
     expect(screen.getByTestId("host-responses-alert-band")).toHaveTextContent("—");
     expect(screen.getByText(m.hostResponsesEmpty)).toBeInTheDocument();
@@ -57,6 +58,7 @@ describe("HostResponsesPanel", () => {
           roomId: "r1",
           status: "active",
           groupAvg: 70,
+          groupSync: 0.6,
           groupCalm: 3.5,
           groupAlert: 4.0,
           participants: [
@@ -86,6 +88,7 @@ describe("HostResponsesPanel", () => {
     );
 
     expect(screen.getByTestId("host-responses-evs-band")).toHaveTextContent("70 / 100");
+    expect(screen.getByTestId("host-responses-sync-band")).toHaveTextContent("+0.6");
     expect(screen.getByTestId("host-responses-calm-band")).toHaveTextContent("3.5 / 5");
     expect(screen.getByTestId("host-responses-alert-band")).toHaveTextContent("4.0 / 5");
     expect(screen.getByText("Ada")).toBeInTheDocument();

@@ -37,6 +37,8 @@ export interface SyncedAudioDeckProps {
   offsetMs: number;
   /** Lowest observed round-trip latency in milliseconds, or `null` before calibration. */
   bestRttMs: number | null;
+  /** Room playback intensity multiplier (0.5–1.5, default 1.0); bounded by listener volume. */
+  intensity?: number;
   /** Whether the room WebSocket is currently connected; playback pauses whenever `false`. */
   connected?: boolean;
   /** Localised UI strings. */
@@ -47,6 +49,21 @@ export interface SyncedAudioDeckProps {
     durationS: number,
     signal: AbortSignal,
   ) => Promise<PreparedAudio>;
+}
+
+/**
+ * Scale the listener's own volume by the room's intensity multiplier without ever exceeding
+ * `1.0` or overriding local mute (`userVolume === 0`).
+ *
+ * @param userVolume Listener-chosen volume slider value in `[0, 1]`.
+ * @param intensity Room playback intensity multiplier in `[0.5, 1.5]`.
+ * @returns Effective `<audio>` element volume in `[0, 1]`.
+ */
+export function effectiveTogetherVolume(userVolume: number, intensity: number): number {
+  if (userVolume <= 0) return 0;
+  const clampedUser = Math.min(1, userVolume);
+  const clampedIntensity = Number.isFinite(intensity) ? Math.min(1.5, Math.max(0.5, intensity)) : 1;
+  return Math.min(1, clampedUser * clampedIntensity);
 }
 
 /**
@@ -97,6 +114,7 @@ export function SyncedAudioDeck({
   countdownMs,
   offsetMs,
   bestRttMs,
+  intensity = 1,
   connected = true,
   messages: m,
   activateStream,
@@ -104,16 +122,17 @@ export function SyncedAudioDeck({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const leaseRef = useRef<PreparedAudio | null>(null);
   const confirmedRef = useRef(false);
-  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [loadedStream, setLoadedStream] = useState<{ protocolId: string; url: string } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsUnlock, setNeedsUnlock] = useState(false);
   const [volume, setVolume] = useState(0.8);
   const ended = phase === "ended";
+  const streamUrl = protocolId && loadedStream?.protocolId === protocolId ? loadedStream.url : null;
 
   useEffect(() => {
-    audioRef.current!.volume = volume;
-  }, [volume]);
+    audioRef.current!.volume = effectiveTogetherVolume(volume, intensity);
+  }, [volume, intensity]);
 
   useEffect(() => {
     if (!protocolId || ended) {
@@ -140,7 +159,7 @@ export function SyncedAudioDeck({
           return;
         }
         leaseRef.current = prepared;
-        setStreamUrl(prepared.src);
+        setLoadedStream({ protocolId, url: prepared.src });
       })
       .catch((cause: unknown) => {
         if (!active) return;
@@ -172,8 +191,13 @@ export function SyncedAudioDeck({
   };
 
   useEffect(() => {
-    if (!streamUrl) return;
     const audio = audioRef.current!;
+    if (!streamUrl) {
+      if (!audio.paused) {
+        audio.pause();
+      }
+      return;
+    }
 
     if (connected && phase === "playing") {
       if (needsPlaybackSeek(audio.currentTime, positionMs)) {
@@ -280,20 +304,27 @@ export function SyncedAudioDeck({
         <p className="text-xs text-muted">{m.audioSynced}</p>
       )}
 
-      <label className="flex items-center gap-3 text-xs text-muted">
-        <span>Volume</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          value={volume}
-          onChange={(event) => setVolume(Number(event.target.value))}
-          aria-label="Volume"
-          className="w-40"
-        />
-        <span className="font-mono">{Math.round(volume * 100)}%</span>
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+        <label className="flex items-center gap-3">
+          <span>Volume</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(event) => setVolume(Number(event.target.value))}
+            aria-label="Volume"
+            className="w-40"
+          />
+          <span className="font-mono">{Math.round(volume * 100)}%</span>
+        </label>
+        {intensity !== 1 && (
+          <span data-testid="together-room-intensity" className="font-mono">
+            {m.roomIntensityLabel}: {intensity.toFixed(1)}×
+          </span>
+        )}
+      </div>
 
       <audio
         ref={audioRef}

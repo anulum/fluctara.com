@@ -5,10 +5,10 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for HostRoomControls
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { togetherMessages } from "@/lib/together/messages";
-import { HostRoomControls } from "./HostRoomControls";
+import { CONFIRM_RESET_MS, HostRoomControls } from "./HostRoomControls";
 
 afterEach(() => {
   cleanup();
@@ -78,9 +78,44 @@ describe("HostRoomControls", () => {
     fireEvent.click(screen.getByRole("button", { name: m.resumeButton }));
     expect(onResume).toHaveBeenCalledTimes(1);
 
-    // Ended -> hides code/invite/leave and shows Back to lobby
-    rerender(<HostRoomControls {...baseProps} status="ended" />);
+    // Ended -> hides code/invite/leave and shows Back to lobby + two-step host Delete room
+    const onDelete = vi.fn();
+    rerender(<HostRoomControls {...baseProps} status="ended" onDelete={onDelete} />);
     expect(screen.queryByTestId("host-join-code")).not.toBeInTheDocument();
+
+    // First click arms inline confirm without calling onDelete; Cancel disarms with zero calls
+    fireEvent.click(screen.getByRole("button", { name: m.deleteRoomButton }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: m.cancelActionButton }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: m.deleteRoomButton })).toBeInTheDocument();
+
+    // Blur inside confirmation keeps it open; blur outside disarms it
+    fireEvent.click(screen.getByRole("button", { name: m.deleteRoomButton }));
+    const confirmBtn = screen.getByRole("button", { name: m.deleteRoomConfirmButton });
+    const cancelBtn = screen.getByRole("button", { name: m.cancelActionButton });
+    fireEvent.blur(confirmBtn, { relatedTarget: cancelBtn });
+    expect(screen.getByRole("button", { name: m.deleteRoomConfirmButton })).toBeInTheDocument();
+    fireEvent.blur(cancelBtn, { relatedTarget: null });
+    expect(screen.queryByRole("button", { name: m.deleteRoomConfirmButton })).not.toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+
+    // Auto-reset timer disarms confirmation after CONFIRM_RESET_MS
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: m.deleteRoomButton }));
+    expect(screen.getByRole("button", { name: m.deleteRoomConfirmButton })).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(CONFIRM_RESET_MS);
+    });
+    vi.useRealTimers();
+    expect(screen.queryByRole("button", { name: m.deleteRoomConfirmButton })).not.toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+
+    // Confirming calls onDelete exactly once
+    fireEvent.click(screen.getByRole("button", { name: m.deleteRoomButton }));
+    fireEvent.click(screen.getByRole("button", { name: m.deleteRoomConfirmButton }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+
     fireEvent.click(screen.getByRole("button", { name: m.backToLobby }));
     expect(onBackToLobby).toHaveBeenCalledTimes(1);
   });

@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Protocol } from "@/lib/api";
 import type { PreparedAudio } from "@/lib/shared-audio-player";
 import {
   computeSynchronisedTimeline,
@@ -16,10 +17,12 @@ import {
   type RoomTimelineInput,
 } from "@/lib/together/clock";
 import type {
+  AdaptRoomInput,
   HostRoomResponsesSnapshot,
   RoomCheckInInput,
 } from "@/lib/together/client";
 import type { TogetherMessages } from "@/lib/together/messages";
+import { HostAdaptCard } from "./HostAdaptCard";
 import { HostResponsesPanel } from "./HostResponsesPanel";
 import { HostRoomControls } from "./HostRoomControls";
 import { ParticipantsCard, type RoomMemberItem, type ShareScope } from "./ParticipantsCard";
@@ -39,6 +42,8 @@ export interface ActiveRoomSnapshot {
   readonly hostUserId: string;
   /** Protocol identifier, or `null` when none was chosen. */
   readonly protocolId: string | null;
+  /** Playback intensity multiplier in `[0.5, 1.5]` (default `1.0`). */
+  readonly intensity: number;
   /** Maximum capacity (2–10). */
   readonly maxParticipants: number;
   /** Host-only six-character join code, or `null` for non-host members. */
@@ -53,6 +58,8 @@ export interface ActiveRoomSnapshot {
   readonly mySelfReportShare: ShareScope;
   /** Released 5-point room EVS band visible to the signed-in viewer, or `null`. */
   readonly groupAvg: number | null;
+  /** Released 0.1-point room synchrony band (−1 to 1) visible to the signed-in viewer, or `null`. */
+  readonly groupSync: number | null;
   /** Released 0.5-point room calm band visible to the signed-in viewer, or `null`. */
   readonly groupCalm: number | null;
   /** Released 0.5-point room alert band visible to the signed-in viewer, or `null`. */
@@ -115,6 +122,12 @@ export interface RoomViewProps {
   hostResponsesError?: string | null;
   /** Refresh the host-only responses overview from `GET /rooms/{id}/responses`. */
   onRefreshHostResponses?: () => void;
+  /** Loaded protocol catalogue for live host adaptation. */
+  protocols?: readonly Protocol[];
+  /** Adapt a running or paused room's protocol or intensity (host only). */
+  onAdapt?: (input: AdaptRoomInput) => void;
+  /** Delete a waiting or ended room whole (host only). */
+  onDelete?: () => void;
   /** Manually reconnect a dropped room WebSocket after automatic retries end. */
   onReconnect?: () => void;
   /** Localised UI strings. */
@@ -163,6 +176,9 @@ export function RoomView({
   hostResponsesLoading = false,
   hostResponsesError = null,
   onRefreshHostResponses,
+  protocols = [],
+  onAdapt,
+  onDelete,
   onReconnect,
   messages: m,
   nowMs = Date.now,
@@ -231,6 +247,7 @@ export function RoomView({
         countdownMs={computed.countdownMs}
         offsetMs={clock.offsetMs}
         bestRttMs={clock.bestRttMs}
+        intensity={room.intensity}
         connected={socketState === "connected"}
         messages={m}
         activateStream={activateStream}
@@ -249,12 +266,27 @@ export function RoomView({
         onLeave={onLeave}
         onInvite={onInvite}
         onBackToLobby={onBackToLobby}
+        onDelete={onDelete}
         messages={m}
       />
+
+      {isHost &&
+        onAdapt &&
+        (room.timeline.status === "active" || room.timeline.status === "paused") && (
+          <HostAdaptCard
+            currentProtocolId={room.protocolId}
+            currentIntensity={room.intensity}
+            protocols={protocols}
+            busy={busy}
+            onAdapt={onAdapt}
+            messages={m}
+          />
+        )}
 
       <ResponseSharingCard
         evsShare={room.myEvsShare}
         groupAvg={room.groupAvg}
+        groupSync={room.groupSync}
         biometricChoiceNeeded={biometricChoiceNeeded}
         onChangeEvsShare={onChangeEvsShare}
         messages={m}

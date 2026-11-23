@@ -168,6 +168,10 @@ export interface TogetherMessages {
   privacyLinkLabel: string;
   /** Released room EVS band label. */
   roomBandLabel: string;
+  /** Released room synchrony band (−1 to 1) label. */
+  roomSyncBandLabel: string;
+  /** Short hint noting synchrony appears after about 3–4 minutes of shared scores. */
+  roomSyncBandHint: string;
   /** Short note shown when no room EVS band is available for this viewer. */
   roomBandHidden: string;
   /** Explanation of 5-point band rounding, 30-second ticks and the three-sharer minimum. */
@@ -218,6 +222,40 @@ export interface TogetherMessages {
   hostResponsesNoteLabel: string;
   /** Caller-safe error when loading the host responses panel fails. */
   hostResponsesError: string;
+  /** Host-only live room adaptation section heading. */
+  adaptHeading: string;
+  /** Short explanation of protocol restart vs smooth intensity scaling. */
+  adaptHint: string;
+  /** Protocol selector label inside host adaptation controls. */
+  adaptProtocolLabel: string;
+  /** Intensity slider label inside host adaptation controls (0.5–1.5). */
+  adaptIntensityLabel: string;
+  /** Submit button label to apply protocol/intensity adaptation. */
+  adaptApplyButton: string;
+  /** Current room intensity badge shown on the audio deck. */
+  roomIntensityLabel: string;
+  /** Host-only delete waiting/ended room button label. */
+  deleteRoomButton: string;
+  /** Second-step inline confirmation label for irreversible room deletion. */
+  deleteRoomConfirmButton: string;
+  /** Member button label to remove their own seat from a past room. */
+  removeSeatButton: string;
+  /** Second-step inline confirmation label for irreversible seat removal. */
+  removeSeatConfirmButton: string;
+  /** Button label to cancel a pending two-step destructive action. */
+  cancelActionButton: string;
+  /** Past collective sessions list section heading. */
+  pastRoomsHeading: string;
+  /** Short retention disclosure matching the owner decision (rooms stay until host deletes). */
+  pastRoomsHint: string;
+  /** Empty state text when the signed-in user has no ended rooms yet. */
+  noPastRooms: string;
+  /** Member count label in a past room card. */
+  membersCountLabel: string;
+  /** Prefix label for the signed-in user's own seat values in a past room card. */
+  yourSeatLabel: string;
+  /** Notice shown when a room is deleted by its host. */
+  roomDeletedNotice: string;
   /** Generic fallback error when an operation fails. */
   genericError: string;
 }
@@ -303,6 +341,8 @@ const en: TogetherMessages = {
   biometricChoiceNotice: "Sharing an EVS score requires the biometric processing choice in Privacy settings.",
   privacyLinkLabel: "Open Privacy settings",
   roomBandLabel: "Room EVS band",
+  roomSyncBandLabel: "Room synchrony",
+  roomSyncBandHint: "Synchrony appears after about 3–4 minutes of shared scores (0.1 steps, −1 to +1).",
   roomBandHidden: "Not shown yet (needs at least 3 sharers, one full 30 s tick after changes, and at least 2 hidden scores if any are private).",
   roomBandPolicyNote: "Rounded to 5-point bands at most once every 30 seconds; drops immediately if a sharer leaves or turns sharing off.",
   evsScoreBadge: "EVS",
@@ -328,6 +368,23 @@ const en: TogetherMessages = {
   hostResponsesEmpty: "No seated participants yet.",
   hostResponsesNoteLabel: "Check-in note",
   hostResponsesError: "Could not load host responses right now.",
+  adaptHeading: "Adapt room",
+  adaptHint: "Changing intensity keeps playback running smoothly within each listener's own volume. Switching protocol restarts after the countdown lead.",
+  adaptProtocolLabel: "Switch protocol",
+  adaptIntensityLabel: "Room intensity (0.5–1.5×)",
+  adaptApplyButton: "Apply adaptation",
+  roomIntensityLabel: "Room intensity",
+  deleteRoomButton: "Delete room",
+  deleteRoomConfirmButton: "Delete for everyone — this cannot be undone",
+  removeSeatButton: "Remove my seat",
+  removeSeatConfirmButton: "Remove my seat — this cannot be undone",
+  cancelActionButton: "Cancel",
+  pastRoomsHeading: "Past collective sessions",
+  pastRoomsHint: "Ended rooms stay until the host deletes them. Participants can remove their own seat at any time.",
+  noPastRooms: "No ended collective rooms yet.",
+  membersCountLabel: "members",
+  yourSeatLabel: "Your seat",
+  roomDeletedNotice: "This room was deleted by its host.",
   genericError: "Could not complete that room action. Please try again.",
 };
 
@@ -412,6 +469,8 @@ const sk: TogetherMessages = {
   biometricChoiceNotice: "Zdieľanie EVS skóre vyžaduje zapnutý súhlas na biometrické spracovanie v nastaveniach súkromia.",
   privacyLinkLabel: "Otvoriť nastavenia súkromia",
   roomBandLabel: "EVS pásmo miestnosti",
+  roomSyncBandLabel: "Synchronizácia miestnosti",
+  roomSyncBandHint: "Synchronizácia sa zobrazí približne po 3–4 minútach zdieľaných skóre (kroky 0,1 od −1 do +1).",
   roomBandHidden: "Zatiaľ nezobrazené (vyžaduje aspoň 3 zdieľajúcich, jeden celý 30 s tik po zmene a ochranu proti odčítaniu).",
   roomBandPolicyNote: "Zaokrúhlené na 5-bodové pásma najviac raz za 30 sekúnd; okamžite zmizne, ak zdieľajúci odíde alebo vypne zdieľanie.",
   evsScoreBadge: "EVS",
@@ -437,6 +496,23 @@ const sk: TogetherMessages = {
   hostResponsesEmpty: "Zatiaľ žiadni účastníci.",
   hostResponsesNoteLabel: "Poznámka z check-inu",
   hostResponsesError: "Prehľad odpovedí sa teraz nepodarilo načítať.",
+  adaptHeading: "Prispôsobiť miestnosť",
+  adaptHint: "Zmena intenzity zachová plynulé prehrávanie v rámci hlasitosti každého poslucháča. Zmena protokolu spustí odpočet od začiatku.",
+  adaptProtocolLabel: "Zmeniť protokol",
+  adaptIntensityLabel: "Intenzita miestnosti (0,5–1,5×)",
+  adaptApplyButton: "Použiť zmenu",
+  roomIntensityLabel: "Intenzita miestnosti",
+  deleteRoomButton: "Vymazať miestnosť",
+  deleteRoomConfirmButton: "Vymazať pre všetkých — nedá sa vrátiť späť",
+  removeSeatButton: "Odstrániť moje miesto",
+  removeSeatConfirmButton: "Odstrániť moje miesto — nedá sa vrátiť späť",
+  cancelActionButton: "Zrušiť",
+  pastRoomsHeading: "Minulé spoločné sedenia",
+  pastRoomsHint: "Ukončené miestnosti zostávajú, kým ich hostiteľ nevymaže. Účastníci môžu kedykoľvek odstrániť vlastné miesto.",
+  noPastRooms: "Zatiaľ žiadne ukončené spoločné miestnosti.",
+  membersCountLabel: "účastníkov",
+  yourSeatLabel: "Tvoje miesto",
+  roomDeletedNotice: "Hostiteľ túto miestnosť vymazal.",
   genericError: "Akciu v miestnosti sa nepodarilo dokončiť. Skús to znova.",
 };
 

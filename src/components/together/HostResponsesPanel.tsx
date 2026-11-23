@@ -9,6 +9,7 @@
 
 import type { HostRoomResponsesSnapshot } from "@/lib/together/client";
 import type { TogetherMessages } from "@/lib/together/messages";
+import { formatSyncBand } from "./ResponseSharingCard";
 
 /** Props for the host-only room responses overview card. */
 export interface HostResponsesPanelProps {
@@ -80,6 +81,12 @@ export function HostResponsesPanel({
           {m.roomBandLabel}:{" "}
           <span data-testid="host-responses-evs-band" className="font-mono font-semibold text-foreground">
             {formatEvsBand(snapshot?.groupAvg ?? null)}
+          </span>
+        </span>
+        <span>
+          {m.roomSyncBandLabel}:{" "}
+          <span data-testid="host-responses-sync-band" className="font-mono font-semibold text-foreground">
+            {formatSyncBand(snapshot?.groupSync ?? null)}
           </span>
         </span>
         <span>

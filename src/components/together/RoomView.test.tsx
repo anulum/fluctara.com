@@ -24,6 +24,7 @@ describe("RoomView", () => {
     roomId: "r1",
     hostUserId: "host1",
     protocolId: null,
+    intensity: 1,
     maxParticipants: 4,
     joinCode: "K7XQ2M",
     timeline: {
@@ -40,6 +41,7 @@ describe("RoomView", () => {
     myEvsShare: "none",
     mySelfReportShare: "none",
     groupAvg: null,
+    groupSync: null,
     groupCalm: null,
     groupAlert: null,
     endedReason: null,
@@ -77,17 +79,20 @@ describe("RoomView", () => {
           roomId: "r1",
           status: "active",
           groupAvg: 70,
+          groupSync: 0.4,
           groupCalm: 3.5,
           groupAlert: null,
           participants: [{ userId: "host1", displayName: "Ada", evsScore: 70, calm: 4, alert: 3, note: "Ready" }],
         }}
         onRefreshHostResponses={noop}
+        onAdapt={noop}
         messages={m}
         nowMs={() => clockNow}
       />,
     );
 
     expect(screen.getByRole("region", { name: m.hostResponsesHeading })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: m.adaptHeading })).toBeInTheDocument();
 
     // Server now is 6000 + 1000 = 7000 -> 3s countdown before startsAtMs=10000
     expect(screen.getByText("Starting in 0:03")).toBeInTheDocument();

@@ -12,6 +12,8 @@ import { api, type Protocol } from "@/lib/api";
 import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import type { PreparedAudio } from "@/lib/shared-audio-player";
 import {
+  adaptRoomOverRest,
+  deleteRoomOverRest,
   fetchHostRoomResponses,
   fetchRoomSnapshot,
   inviteFriendToRoom,
@@ -20,6 +22,7 @@ import {
   setEvsShareOverRest,
   setSelfReportShareOverRest,
   submitRoomCheckIn,
+  type AdaptRoomInput,
   type HostRoomResponsesSnapshot,
   type RoomCheckInInput,
   type TogetherLobbyData,
@@ -27,6 +30,7 @@ import {
 import type { TogetherMessages } from "@/lib/together/messages";
 import {
   INITIAL_TOGETHER_STATE,
+  applyLocalAdapt,
   applyLocalCheckIn,
   mergeHydratedRoom,
   type TogetherSessionState,
@@ -64,6 +68,7 @@ const EMPTY_LOBBY: TogetherLobbyData = {
   invitations: [],
   friendRooms: [],
   friends: [],
+  pastRooms: [],
 };
 
 async function defaultLoadProtocols(): Promise<readonly Protocol[]> {
@@ -91,6 +96,7 @@ export function TogetherWorkspace({
   const [lobby, setLobby] = useState<TogetherLobbyData>(EMPTY_LOBBY);
   const [lobbyRefresh, setLobbyRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [session, setSession] = useState<TogetherSessionState>(INITIAL_TOGETHER_STATE);
   const [hostResponses, setHostResponses] = useState<HostRoomResponsesSnapshot | null>(null);
   const [hostResponsesLoading, setHostResponsesLoading] = useState(false);
@@ -162,6 +168,10 @@ export function TogetherWorkspace({
     [fetchAndStoreHostResponses],
   );
 
+  const handleRoomDeleted = useCallback(() => {
+    setNotice(m.roomDeletedNotice);
+  }, [m.roomDeletedNotice]);
+
   const {
     socketState,
     openRoomSocket,
@@ -178,6 +188,7 @@ export function TogetherWorkspace({
     hydrateRoom,
     onAbortHydration: abortHydration,
     onRefreshLobby: refreshLobby,
+    onRoomDeleted: handleRoomDeleted,
   });
 
   useEffect(() => {
@@ -210,6 +221,7 @@ export function TogetherWorkspace({
   }, [account, lobbyRefresh, m.genericError]);
 
   const handleCreate = (input: CreateRoomInput) => {
+    setNotice(null);
     openRoomSocket(
       {
         action: "create",
@@ -223,10 +235,12 @@ export function TogetherWorkspace({
   };
 
   const handleJoinByCode = (code: string, displayName: string) => {
+    setNotice(null);
     openRoomSocket({ action: "join", code, display_name: displayName }, displayName);
   };
 
   const handleJoinById = (roomId: string, displayName: string) => {
+    setNotice(null);
     openRoomSocket({ action: "join", room_id: roomId, display_name: displayName }, displayName);
   };
 
@@ -333,6 +347,28 @@ export function TogetherWorkspace({
     sendAction(payload);
   };
 
+  const handleAdapt = (roomId: string, input: AdaptRoomInput) => {
+    const payload: Record<string, unknown> = { action: "adapt" };
+    if (input.protocolId !== undefined) payload.protocol_id = input.protocolId;
+    if (input.intensity !== undefined) payload.intensity = input.intensity;
+    if (input.leadSeconds !== undefined) payload.lead_seconds = input.leadSeconds;
+    if (sendAction(payload)) {
+      return;
+    }
+    const controller = new AbortController();
+    void adaptRoomOverRest(roomId, input, controller.signal)
+      .then((result) => {
+        if (!result) {
+          setSession((prev) => ({ ...prev, error: m.genericError }));
+          return;
+        }
+        setSession((prev) => applyLocalAdapt(prev, roomId, result));
+      })
+      .catch(() => {
+        setSession((prev) => ({ ...prev, error: m.genericError }));
+      });
+  };
+
   const handleSubmitCheckIn = async (roomId: string, input: RoomCheckInInput): Promise<boolean> => {
     const controller = new AbortController();
     try {
@@ -361,6 +397,57 @@ export function TogetherWorkspace({
       biometricChoiceNeeded: false,
     }));
     refreshLobby();
+  };
+
+  const handleDeleteActiveRoom = (roomId: string) => {
+    if (sendAction({ action: "delete" })) {
+      return;
+    }
+    detachBeforeRestLeave();
+    setBusy(true);
+    const controller = new AbortController();
+    void deleteRoomOverRest(roomId, controller.signal)
+      .then((deleted) => {
+        if (!deleted) {
+          setSession((prev) => ({ ...prev, error: m.genericError }));
+          return;
+        }
+        closeSocket();
+        setSession((prev) => ({
+          ...prev,
+          room: null,
+          chatEntries: [],
+          error: null,
+          biometricChoiceNeeded: false,
+        }));
+        refreshLobby();
+      })
+      .catch(() => {
+        setSession((prev) => ({ ...prev, error: m.genericError }));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
+  const runPastRoomAction = (action: (signal: AbortSignal) => Promise<boolean>) => {
+    setBusy(true);
+    const controller = new AbortController();
+    void action(controller.signal)
+      .then((ok) => {
+        if (!ok) {
+          setSession((prev) => ({ ...prev, error: m.genericError }));
+          return;
+        }
+        setSession((prev) => ({ ...prev, error: null }));
+        refreshLobby();
+      })
+      .catch(() => {
+        setSession((prev) => ({ ...prev, error: m.genericError }));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
   };
 
   const activeRoom = session.room;
@@ -398,6 +485,11 @@ export function TogetherWorkspace({
 
   return (
     <div className="space-y-5">
+      {notice && (
+        <p role="status" className="rounded-lg border border-border bg-surface p-3 text-sm">
+          {notice}
+        </p>
+      )}
       {session.error && (
         <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-400">
           {session.error}
@@ -434,6 +526,9 @@ export function TogetherWorkspace({
           hostResponsesLoading={hostResponsesLoading}
           hostResponsesError={visibleHostResponsesError}
           onRefreshHostResponses={() => loadHostResponses(activeRoom.roomId)}
+          protocols={protocols}
+          onAdapt={(input) => handleAdapt(activeRoom.roomId, input)}
+          onDelete={() => handleDeleteActiveRoom(activeRoom.roomId)}
           onReconnect={() => reconnectRoom(activeRoom.roomId)}
           messages={m}
           activateStream={activateStream}
@@ -445,11 +540,19 @@ export function TogetherWorkspace({
           loadingProtocols={loadingProtocols}
           invitations={lobby.invitations}
           friendRooms={lobby.friendRooms}
+          accountId={account}
+          pastRooms={lobby.pastRooms}
           busy={busy}
           onCreate={handleCreate}
           onJoinByCode={handleJoinByCode}
           onJoinById={handleJoinById}
           onRefresh={refreshLobby}
+          onDeletePastRoom={(roomId) =>
+            runPastRoomAction((signal) => deleteRoomOverRest(roomId, signal))
+          }
+          onRemovePastSeat={(roomId) =>
+            runPastRoomAction((signal) => leaveRoomOverRest(roomId, signal))
+          }
           messages={m}
         />
       )}

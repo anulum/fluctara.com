@@ -8,11 +8,19 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { togetherMessages } from "@/lib/together/messages";
-import { ResponseSharingCard } from "./ResponseSharingCard";
+import { ResponseSharingCard, formatSyncBand } from "./ResponseSharingCard";
 
 afterEach(cleanup);
 
 describe("ResponseSharingCard", () => {
+  it("formats released synchrony bands without -0.0", () => {
+    expect(formatSyncBand(null)).toBe("—");
+    expect(formatSyncBand(-0)).toBe("0.0");
+    expect(formatSyncBand(0)).toBe("0.0");
+    expect(formatSyncBand(0.8)).toBe("+0.8");
+    expect(formatSyncBand(-0.3)).toBe("-0.3");
+  });
+
   it("renders all four scopes with explanations, handles changes, and shows hidden-band copy", () => {
     const m = togetherMessages("en");
     const onChangeEvsShare = vi.fn();
@@ -27,7 +35,8 @@ describe("ResponseSharingCard", () => {
     );
 
     expect(screen.getByTestId("together-room-band")).toHaveTextContent("—");
-    expect(screen.getByText(m.roomBandHidden)).toBeInTheDocument();
+    expect(screen.getByTestId("together-room-sync")).toHaveTextContent("—");
+    expect(screen.getByText(m.roomBandHidden, { exact: false })).toBeInTheDocument();
     expect(screen.getByText(m.scopeNoneHint)).toBeInTheDocument();
     expect(screen.getByText(m.scopeAggregateHint)).toBeInTheDocument();
     expect(screen.getByText(m.scopeHostHint)).toBeInTheDocument();
@@ -38,12 +47,13 @@ describe("ResponseSharingCard", () => {
     expect(onChangeEvsShare).toHaveBeenCalledWith("aggregate");
   });
 
-  it("displays the rounded room band and biometric consent link when required", () => {
+  it("displays the rounded room band, synchrony band, and biometric consent link when required", () => {
     const m = togetherMessages("sk");
     render(
       <ResponseSharingCard
         evsShare="room"
         groupAvg={70}
+        groupSync={-0.3}
         biometricChoiceNeeded={true}
         onChangeEvsShare={vi.fn()}
         messages={m}
@@ -51,7 +61,8 @@ describe("ResponseSharingCard", () => {
     );
 
     expect(screen.getByTestId("together-room-band")).toHaveTextContent("70 / 100");
-    expect(screen.getByText(m.roomBandPolicyNote)).toBeInTheDocument();
+    expect(screen.getByTestId("together-room-sync")).toHaveTextContent("-0.3");
+    expect(screen.getByText(m.roomBandPolicyNote, { exact: false })).toBeInTheDocument();
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(m.biometricChoiceNotice);
     const link = screen.getByRole("link", { name: m.privacyLinkLabel });

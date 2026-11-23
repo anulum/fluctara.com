@@ -11,18 +11,32 @@ import Link from "next/link";
 import type { TogetherMessages } from "@/lib/together/messages";
 import { SHARE_SCOPES, type ShareScope } from "./ParticipantsCard";
 
-/** Props for the room response-sharing selector and released EVS band readout. */
+/** Props for the room response-sharing selector and released EVS/synchrony band readout. */
 export interface ResponseSharingCardProps {
   /** Signed-in participant's active EVS sharing scope (`none` by default). */
   evsShare: ShareScope;
   /** Released 5-point room EVS band visible to the signed-in viewer, or `null` when withheld. */
   groupAvg: number | null;
+  /** Released 0.1-point room synchrony band (−1 to 1) visible to the viewer, or `null`. */
+  groupSync?: number | null;
   /** True when the server refused EVS sharing because `PUR-BIOMETRIC` is not granted. */
   biometricChoiceNeeded: boolean;
   /** Change the participant's EVS sharing scope (socket primary, REST fallback offline/ended). */
   onChangeEvsShare: (scope: ShareScope) => void;
   /** Localised UI strings. */
   messages: TogetherMessages;
+}
+
+/**
+ * Format a released room synchrony band (−1 to 1 in tenths) without emitting `-0.0`.
+ *
+ * @param value Released synchrony band or `null`.
+ * @returns Signed tenth string (e.g. `+0.8`, `0.0`, `-0.3`) or `—`.
+ */
+export function formatSyncBand(value: number | null): string {
+  if (value === null) return "—";
+  const normalised = Math.abs(value) < 0.05 ? 0 : value;
+  return normalised > 0 ? `+${normalised.toFixed(1)}` : normalised.toFixed(1);
 }
 
 function scopeCopy(scope: ShareScope, m: TogetherMessages): { label: string; hint: string } {
@@ -35,14 +49,15 @@ function scopeCopy(scope: ShareScope, m: TogetherMessages): { label: string; hin
 /**
  * Render consent-first EVS sharing controls (default `none`, one-sentence explanation
  * per scope), the inline `/privacy` link on `PUR-BIOMETRIC` refusal, and the server's
- * released 5-point room EVS band.
+ * released 5-point room EVS band and 0.1-point synchrony band.
  *
- * @param props Active sharing scope, released room band, consent refusal flag and callback.
+ * @param props Active sharing scope, released room bands, consent refusal flag and callback.
  * @returns The response sharing and room band card.
  */
 export function ResponseSharingCard({
   evsShare,
   groupAvg,
+  groupSync = null,
   biometricChoiceNeeded,
   onChangeEvsShare,
   messages: m,
@@ -56,16 +71,24 @@ export function ResponseSharingCard({
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
           {m.sharingHeading}
         </h3>
-        <div className="text-right">
-          <span className="text-xs text-muted">{m.roomBandLabel}: </span>
-          <span data-testid="together-room-band" className="font-mono text-sm font-semibold">
-            {groupAvg !== null ? `${Math.round(groupAvg)} / 100` : "—"}
+        <div className="flex flex-wrap items-baseline gap-4 text-right">
+          <span>
+            <span className="text-xs text-muted">{m.roomBandLabel}: </span>
+            <span data-testid="together-room-band" className="font-mono text-sm font-semibold">
+              {groupAvg !== null ? `${Math.round(groupAvg)} / 100` : "—"}
+            </span>
+          </span>
+          <span>
+            <span className="text-xs text-muted">{m.roomSyncBandLabel}: </span>
+            <span data-testid="together-room-sync" className="font-mono text-sm font-semibold">
+              {formatSyncBand(groupSync)}
+            </span>
           </span>
         </div>
       </div>
 
       <p className="text-xs text-muted">
-        {groupAvg !== null ? m.roomBandPolicyNote : m.roomBandHidden}
+        {groupAvg !== null ? m.roomBandPolicyNote : m.roomBandHidden} {m.roomSyncBandHint}
       </p>
 
       {biometricChoiceNeeded && (

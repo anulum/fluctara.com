@@ -9,7 +9,9 @@
 
 import { useState, type FormEvent } from "react";
 import type { Protocol } from "@/lib/api";
+import type { PastRoomSummary } from "@/lib/together/client";
 import type { TogetherMessages } from "@/lib/together/messages";
+import { PastRoomsPanel } from "./PastRoomsPanel";
 
 /** Visibility policy when opening a collective listening room. */
 export type RoomVisibility = "invite" | "friends";
@@ -78,8 +80,16 @@ export interface LobbyPanelsProps {
   onJoinByCode: (code: string, displayName: string) => void;
   /** Join a room by identifier (via invitation or friends' room). */
   onJoinById: (roomId: string, displayName: string) => void;
-  /** Explicitly refresh invitations and friends' rooms. */
+  /** Explicitly refresh invitations, friends' rooms and history. */
   onRefresh: () => void;
+  /** Signed-in account identifier for past room host/member actions. */
+  accountId?: string;
+  /** Ended collective rooms the signed-in user hosted or sat in. */
+  pastRooms?: readonly PastRoomSummary[];
+  /** Delete an ended room whole (host only). */
+  onDeletePastRoom?: (roomId: string) => void;
+  /** Remove the signed-in member's own seat from an ended room. */
+  onRemovePastSeat?: (roomId: string) => void;
   /** Localised UI strings. */
   messages: TogetherMessages;
 }
@@ -107,6 +117,10 @@ export function LobbyPanels({
   onJoinByCode,
   onJoinById,
   onRefresh,
+  accountId,
+  pastRooms = [],
+  onDeletePastRoom,
+  onRemovePastSeat,
   messages: m,
 }: LobbyPanelsProps) {
   const [displayName, setDisplayName] = useState(defaultDisplayName);
@@ -330,6 +344,18 @@ export function LobbyPanels({
           )}
         </section>
       </div>
+
+      {accountId && onDeletePastRoom && onRemovePastSeat && (
+        <PastRoomsPanel
+          accountId={accountId}
+          pastRooms={pastRooms}
+          protocols={protocols}
+          busy={busy}
+          onDeleteRoom={onDeletePastRoom}
+          onRemoveSeat={onRemovePastSeat}
+          messages={m}
+        />
+      )}
     </div>
   );
 }

@@ -41,6 +41,8 @@ export interface UseTogetherRoomSocketOptions {
   onAbortHydration: () => void;
   /** Trigger a lobby refresh after leaving a room. */
   onRefreshLobby: () => void;
+  /** Called when the server announces the active room was deleted by its host. */
+  onRoomDeleted?: () => void;
 }
 
 /** Control surface returned by {@link useTogetherRoomSocket}. */
@@ -85,6 +87,7 @@ export function useTogetherRoomSocket({
   hydrateRoom,
   onAbortHydration,
   onRefreshLobby,
+  onRoomDeleted,
 }: UseTogetherRoomSocketOptions): TogetherRoomSocketHandle {
   const [socketState, setSocketState] = useState<TogetherSocketState>("disconnected");
 
@@ -195,6 +198,7 @@ export function useTogetherRoomSocket({
               roomId: frame.roomId,
               hostUserId: account,
               protocolId: frame.protocolId,
+              intensity: 1,
               maxParticipants: frame.maxParticipants,
               joinCode: frame.joinCode,
               timeline: {
@@ -208,6 +212,7 @@ export function useTogetherRoomSocket({
               myEvsShare: "none",
               mySelfReportShare: "none",
               groupAvg: null,
+              groupSync: null,
               groupCalm: null,
               groupAlert: null,
               endedReason: null,
@@ -232,7 +237,8 @@ export function useTogetherRoomSocket({
               const nextRoom: ActiveRoomSnapshot = {
                 roomId: frame.roomId,
                 hostUserId: same?.hostUserId ?? "",
-                protocolId: same?.protocolId ?? null,
+                protocolId: frame.protocolId ?? same?.protocolId ?? null,
+                intensity: frame.intensity ?? same?.intensity ?? 1,
                 maxParticipants: same?.maxParticipants ?? 10,
                 joinCode: same?.joinCode ?? null,
                 timeline: {
@@ -247,6 +253,7 @@ export function useTogetherRoomSocket({
                 myEvsShare: same?.myEvsShare ?? "none",
                 mySelfReportShare: same?.mySelfReportShare ?? "none",
                 groupAvg: same?.groupAvg ?? null,
+                groupSync: same?.groupSync ?? null,
                 groupCalm: same?.groupCalm ?? null,
                 groupAlert: same?.groupAlert ?? null,
                 endedReason: null,
@@ -282,10 +289,13 @@ export function useTogetherRoomSocket({
               activeRoomRef.current = null;
             }
           }
-          if (frame.type === "left") {
+          if (frame.type === "left" || frame.type === "room_deleted") {
             setBusy(false);
             closeSocket();
             onRefreshLobby();
+            if (frame.type === "room_deleted") {
+              onRoomDeleted?.();
+            }
           }
 
           setSession((prev) => reduceTogetherFrame(prev, frame, Date.now()));
@@ -327,6 +337,7 @@ export function useTogetherRoomSocket({
       genericError,
       hydrateRoom,
       onRefreshLobby,
+      onRoomDeleted,
       setBusy,
       setSession,
     ],

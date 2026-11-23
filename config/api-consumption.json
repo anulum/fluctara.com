@@ -1751,6 +1751,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/sessions/group/history",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/sessions/group/rooms/friends",
       "sources": [
         "src/lib/together/client.ts"
@@ -1764,8 +1771,22 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/sessions/group/rooms/{}",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/sessions/group/rooms/{}",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/adapt",
       "sources": [
         "src/lib/together/client.ts"
       ]
