@@ -967,6 +967,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/gamification/friends",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/gamification/leaderboard/global",
       "sources": [
         "src/lib/api.ts"
@@ -1743,6 +1750,41 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/friends",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/invitations",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/{}",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/invite",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/leave",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/sessions/{}",
       "sources": [
@@ -2090,6 +2132,13 @@
       "path": "/ws/devices",
       "sources": [
         "src/lib/sensor-bus.ts"
+      ]
+    },
+    {
+      "method": "WS",
+      "path": "/ws/group",
+      "sources": [
+        "src/lib/together/socket.ts"
       ]
     },
     {

@@ -13,6 +13,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added
+
+- 2026-11-22: `/session/together` collective listening rooms for two to ten participants on a shared server clock
+  (`ping`/`pong` offset estimation, synchronised start countdown, host pause/resume/end, participant leave, host-only
+  six-character join code, confirmed-friend invitations, friends' open rooms, room notes, automatic pause and
+  bounded-backoff reconnect on socket drop, and synchronised protocol playback through the listening client; presence
+  and timing only, with no biometric readings collected or sent).
+
 ### Changed
 
 - 2026-11-22: the five CI jobs that ran on `ubuntu-latest` run on `ubuntu-26.04`, the image `ubuntu-latest` resolves

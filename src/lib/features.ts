@@ -41,6 +41,7 @@ export interface Feature {
 export const FEATURES: Feature[] = [
   // ── Practice — listening tools and previews ──────────────
   { key: "session", navGroup: "listen", label: "Session", category: "Practice", status: "preview", href: "/session", navKey: "session", description: "Play an adaptive entrainment session with live phase and frequency." },
+  { key: "together", navGroup: "listen", label: "Listen together", category: "Practice", status: "preview", href: "/session/together", navKey: "together", description: "Listen to a protocol together with two to ten people on a shared clock." },
   { key: "studio", navGroup: "create", label: "Studio", category: "Practice", status: "preview", href: "/studio", navKey: "studio", description: "Craft tones, mixes and multichannel generators." },
   { key: "mixer", navGroup: "create", label: "Mixer", category: "Practice", status: "preview", href: "/mixer", navKey: "mixer", description: "Layer and balance multiple channels." },
   { key: "plans", navGroup: "listen", label: "Plans", category: "Practice", status: "preview", href: "/plans", navKey: "plans", description: "Multi-stage session plans with constant-power crossfades." },

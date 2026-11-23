@@ -128,6 +128,15 @@ describe("feature registry", () => {
     expect(messagesFor("en").app.nav.arsis).toBe("ARSIS suggestions");
     expect(messagesFor("sk").app.nav.arsis).toBe("Návrhy ARSIS");
   });
+
+  it("registers Listen together in Listen with an existing page and both shell languages", () => {
+    const feature = FEATURES.find((entry) => entry.key === "together");
+    expect(feature).toMatchObject({ navGroup: "listen", status: "preview", href: "/session/together", navKey: "together" });
+    expect(NAVIGATION).toContain(feature);
+    expect(existsSync("src/app/session/together/page.tsx")).toBe(true);
+    expect(messagesFor("en").app.nav.together).toBe("Listen together");
+    expect(messagesFor("sk").app.nav.together).toBe("Spoločné sedenie");
+  });
 });
 
 

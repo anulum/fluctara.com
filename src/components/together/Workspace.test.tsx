@@ -1,0 +1,763 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Tests for TogetherWorkspace full host/guest lifecycle over /ws/group and REST
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, type Protocol } from "@/lib/api";
+import { togetherMessages } from "@/lib/together/messages";
+import { CLOCK_PING_INTERVAL_MS, RECONNECT_BACKOFF_MS, TogetherWorkspace } from "./Workspace";
+
+class FakeWebSocket {
+  static readonly OPEN = 1;
+  static readonly CLOSED = 3;
+  readyState = FakeWebSocket.OPEN;
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  readonly sent: Record<string, unknown>[] = [];
+  closed = false;
+
+  constructor(readonly url: string) {}
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data) as Record<string, unknown>);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.readyState = FakeWebSocket.CLOSED;
+  }
+
+  emitOpen(): void {
+    this.onopen?.(new Event("open"));
+  }
+
+  emitRaw(data: string): void {
+    this.onmessage?.(new MessageEvent("message", { data }));
+  }
+
+  emitJson(payload: Record<string, unknown>): void {
+    this.emitRaw(JSON.stringify(payload));
+  }
+
+  emitError(): void {
+    this.onerror?.(new Event("error"));
+  }
+
+  emitClose(): void {
+    this.readyState = FakeWebSocket.CLOSED;
+    this.onclose?.(new Event("close") as CloseEvent);
+  }
+}
+
+const PROTOCOLS: Protocol[] = [
+  {
+    id: "alpha_10",
+    name: "Alpha Calm",
+    category: "relaxation",
+    difficulty: "beginner",
+    total_duration_minutes: 12,
+    phases: [],
+    popularity_score: 50,
+  },
+  {
+    id: "theta_6",
+    name: "Theta Deep",
+    category: "meditation",
+    difficulty: "beginner",
+    total_duration_minutes: 20,
+    phases: [],
+    popularity_score: 90,
+  },
+];
+
+function jsonRes(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function stubWebSocket(sockets: FakeWebSocket[]): () => void {
+  const OrigWs = globalThis.WebSocket;
+  const FakeWs = vi.fn(function (this: unknown, url: string) {
+    const ws = new FakeWebSocket(url);
+    sockets.push(ws);
+    return ws;
+  }) as unknown as typeof WebSocket;
+  Object.assign(FakeWs, { OPEN: 1, CLOSED: 3 });
+  vi.stubGlobal("WebSocket", FakeWs);
+  return () => vi.stubGlobal("WebSocket", OrigWs);
+}
+
+describe("TogetherWorkspace", () => {
+  const m = togetherMessages("en");
+
+  it("hosts a room, syncs clock pings, invites a friend, runs start/pause/resume/chat/end and returns to lobby", async () => {
+    const sockets: FakeWebSocket[] = [];
+    const restoreWs = stubWebSocket(sockets);
+    try {
+      vi.spyOn(api, "protocols").mockResolvedValue({ protocols: PROTOCOLS, total: PROTOCOLS.length });
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith("/rooms/invitations")) {
+        return Promise.resolve(
+          jsonRes({
+            invitations: [
+              { room_id: "r-inv", host_user_id: "friend1", protocol_id: "alpha_10", status: "waiting" },
+            ],
+          }),
+        );
+      }
+      if (url.endsWith("/rooms/friends")) {
+        return Promise.resolve(
+          jsonRes({
+            rooms: [
+              { room_id: "r-fr", host_user_id: "friend1", protocol_id: "alpha_10", status: "waiting", seats_left: 2 },
+            ],
+          }),
+        );
+      }
+      if (url.endsWith("/gamification/friends")) {
+        return Promise.resolve(jsonRes({ friends: ["friend1"], requested: [], incoming: [] }));
+      }
+      if (url.endsWith("/rooms/r-host/invite") && init?.method === "POST") {
+        return Promise.resolve(jsonRes({ invited: true }));
+      }
+      return Promise.resolve(
+        jsonRes({
+          room_id: "r-host",
+          host_user_id: "host1",
+          protocol_id: "theta_6",
+          max_participants: 10,
+          status: "waiting",
+          join_code: "K7XQ2M",
+          started_at: null,
+          paused_at: null,
+          ended_at: null,
+          paused_ms: 0,
+          participants: [{ user_id: "host1", display_name: "Ada" }],
+        }),
+      );
+    });
+
+      render(
+        <TogetherWorkspace
+          account="host1"
+          defaultDisplayName="Ada"
+          messages={m}
+          activateStream={async () => ({ src: "/stream.wav", started: async () => {}, cancel: async () => {} })}
+        />,
+      );
+
+    await waitFor(() => expect(screen.getByText("Theta Deep (20 min)")).toBeInTheDocument());
+
+    // Create room -> opens /ws/group, sends initial ping + create
+    fireEvent.submit(screen.getByRole("button", { name: m.createButton }).closest("form")!);
+    expect(sockets).toHaveLength(1);
+    const ws = sockets[0];
+    expect(ws.url).toContain("/ws/group");
+    expect(ws.url).not.toContain("token");
+
+    act(() => ws.emitOpen());
+    expect(ws.sent[0]).toMatchObject({ action: "ping" });
+    expect(ws.sent[1]).toMatchObject({
+      action: "create",
+      protocol_id: "theta_6",
+      max_participants: 10,
+      visibility: "invite",
+      display_name: "Ada",
+    });
+
+    // Server answers pong + room_created + ignores invalid/biometric JSON cleanly
+    act(() => {
+      ws.emitRaw("{bad json");
+      ws.emitJson({ type: "evs_update", evs_score: 0.9 });
+      ws.emitJson({ type: "pong", t0: ws.sent[0].t0 as number, server_ms: Date.now() + 25 });
+      ws.emitJson({
+        type: "room_created",
+        room_id: "r-host",
+        protocol_id: "theta_6",
+        max_participants: 10,
+        join_code: "K7XQ2M",
+      });
+    });
+
+    expect(await screen.findByTestId("host-join-code")).toHaveTextContent("K7XQ2M");
+
+    // Invite friend1
+    fireEvent.submit(screen.getByRole("button", { name: m.inviteButton }).closest("form")!);
+    expect(await screen.findByText(m.invitationSent)).toBeInTheDocument();
+
+    // Host starts -> pauses -> resumes -> chats -> ends -> back to lobby
+    fireEvent.click(screen.getByRole("button", { name: m.startButton }));
+    expect(ws.sent.at(-1)).toEqual({ action: "start", lead_seconds: 5 });
+
+    act(() => {
+      ws.emitJson({
+        type: "session_started",
+        room_id: "r-host",
+        protocol_id: "theta_6",
+        server_ms: Date.now(),
+        starts_at_ms: Date.now() + 5_000,
+        countdown_ms: 5_000,
+        position_ms: 0,
+        paused_ms: 0,
+        paused_at_ms: null,
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: m.pauseButton }));
+    expect(ws.sent.at(-1)).toEqual({ action: "pause" });
+    act(() => {
+      ws.emitJson({
+        type: "session_paused",
+        room_id: "r-host",
+        server_ms: Date.now(),
+        starts_at_ms: Date.now() + 4_000,
+        countdown_ms: 4_000,
+        position_ms: 0,
+        paused_ms: 0,
+        paused_at_ms: Date.now(),
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: m.resumeButton }));
+    expect(ws.sent.at(-1)).toEqual({ action: "resume" });
+    act(() => {
+      ws.emitJson({
+        type: "session_resumed",
+        room_id: "r-host",
+        server_ms: Date.now(),
+        starts_at_ms: Date.now() + 4_000,
+        countdown_ms: 4_000,
+        position_ms: 0,
+        paused_ms: 0,
+        paused_at_ms: null,
+      });
+    });
+
+    const chatInput = screen.getByLabelText(m.chatPlaceholder);
+    fireEvent.change(chatInput, { target: { value: "Hello circle" } });
+    fireEvent.submit(chatInput.closest("form")!);
+    expect(ws.sent.at(-1)).toEqual({ action: "chat", text: "Hello circle" });
+
+    fireEvent.click(screen.getByRole("button", { name: m.endButton }));
+    expect(ws.sent.at(-1)).toEqual({ action: "end" });
+    act(() => {
+      ws.emitJson({ type: "session_ended", room_id: "r-host", reason: null });
+    });
+
+      fireEvent.click(screen.getByRole("button", { name: m.backToLobby }));
+      expect(await screen.findByText(m.createHeading)).toBeInTheDocument();
+    } finally {
+      restoreWs();
+    }
+  });
+
+  it("joins by code and invitation, handles periodic pings, errors, leave (live + disconnected), and socket failures", async () => {
+    vi.useFakeTimers();
+    const sockets: FakeWebSocket[] = [];
+    let failRoomFetch = false;
+    let inviteMode: "false" | "throw" = "false";
+    let leaveMode: "ok" | "false" | "throw" = "throw";
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/rooms/invitations")) {
+        return Promise.resolve(
+          jsonRes({
+            invitations: [
+              { room_id: "r-inv", host_user_id: "host2", protocol_id: null, status: "waiting" },
+            ],
+          }),
+        );
+      }
+      if (url.endsWith("/rooms/friends")) {
+        return Promise.resolve(jsonRes({ rooms: [] }));
+      }
+      if (url.endsWith("/gamification/friends")) {
+        return Promise.resolve(jsonRes({ friends: ["f1"], requested: [], incoming: [] }));
+      }
+      if (url.endsWith("/invite")) {
+        if (inviteMode === "throw") return Promise.reject(new Error("net"));
+        return Promise.resolve(jsonRes({ error: "Room not found" }));
+      }
+      if (url.endsWith("/leave")) {
+        if (leaveMode === "throw") return Promise.reject(new Error("net"));
+        if (leaveMode === "false") return Promise.resolve(jsonRes({ left: false }));
+        return Promise.resolve(jsonRes({ left: true, status: "waiting" }));
+      }
+      if (failRoomFetch) return Promise.reject(new Error("offline"));
+      return Promise.resolve(
+        jsonRes({
+          room_id: "r-inv",
+          host_user_id: "guest1",
+          protocol_id: "custom_unlisted",
+          max_participants: 4,
+          status: "waiting",
+          join_code: null,
+          started_at: null,
+          paused_at: null,
+          ended_at: null,
+          paused_ms: 0,
+          participants: [{ user_id: "guest1", display_name: "Bram" }],
+        }),
+      );
+    });
+
+    const restoreWs = stubWebSocket(sockets);
+
+    try {
+      render(
+        <TogetherWorkspace
+          account="guest1"
+          defaultDisplayName="Bram"
+          messages={m}
+          loadProtocols={async () => []}
+          activateStream={async () => ({ src: "/stream.wav", started: async () => {}, cancel: async () => {} })}
+        />,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Refresh lobby button
+      fireEvent.click(screen.getByRole("button", { name: m.refreshLobby }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Join by code -> socket closes before opening (handshake drop), then retry -> server error frame
+      const codeInput = screen.getByLabelText(m.joinCodeLabel);
+      fireEvent.change(codeInput, { target: { value: "BAD123" } });
+      fireEvent.submit(codeInput.closest("form")!);
+      expect(sockets).toHaveLength(1);
+      act(() => {
+        sockets[0].emitClose();
+      });
+
+      fireEvent.submit(codeInput.closest("form")!);
+      expect(sockets).toHaveLength(2);
+      act(() => {
+        sockets[1].emitOpen();
+        vi.advanceTimersByTime(CLOCK_PING_INTERVAL_MS);
+        sockets[1].emitJson({ type: "error", msg: "cannot join room" });
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("cannot join room");
+
+      // Join invitation -> hydrate fails gracefully and keeps fallback room
+      failRoomFetch = true;
+      fireEvent.click(screen.getByRole("button", { name: m.joinInvitationButton }));
+      expect(sockets).toHaveLength(3);
+      const ws2 = sockets[2];
+      act(() => {
+        ws2.emitOpen();
+        ws2.emitJson({
+          type: "joined",
+          room_id: "r-inv",
+          status: null,
+          server_ms: 1000,
+          starts_at_ms: null,
+          paused_at_ms: null,
+          countdown_ms: null,
+          position_ms: null,
+          paused_ms: 0,
+        });
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Live leave sends action: "leave", then server confirms "left" -> returns to lobby
+      fireEvent.click(screen.getByRole("button", { name: m.leaveButton }));
+      expect(ws2.sent.at(-1)).toEqual({ action: "leave" });
+      act(() => ws2.emitJson({ type: "left", room_id: "r-inv" }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText(m.createHeading)).toBeInTheDocument();
+
+      // Rejoin with successful hydration where guest1 is host & protocol is not in catalogue
+      failRoomFetch = false;
+      fireEvent.click(screen.getByRole("button", { name: m.joinInvitationButton }));
+      const ws3 = sockets[3];
+      act(() => {
+        ws3.emitOpen();
+        ws3.emitJson({
+          type: "joined",
+          room_id: "r-inv",
+          status: "waiting",
+          server_ms: 1000,
+          starts_at_ms: null,
+          paused_at_ms: null,
+          countdown_ms: null,
+          position_ms: null,
+          paused_ms: 0,
+        });
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getAllByText("custom_unlisted").length).toBeGreaterThan(0);
+
+      // Invite returns false -> shows generic error
+      fireEvent.submit(screen.getByRole("button", { name: m.inviteButton }).closest("form")!);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      // Invite throws -> shows generic error
+      inviteMode = "throw";
+      fireEvent.submit(screen.getByRole("button", { name: m.inviteButton }).closest("form")!);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Socket error & close -> leaving while disconnected uses POST /rooms/{id}/leave
+      act(() => {
+        ws3.emitError();
+        ws3.emitClose();
+      });
+
+      // Failed REST leave keeps room mounted with error so user can retry
+      fireEvent.click(screen.getByRole("button", { name: m.leaveButton }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("button", { name: m.leaveButton })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: m.reconnectButton })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(m.genericError);
+
+      // Unrecognised REST leave payload also keeps room mounted with error
+      leaveMode = "false";
+      fireEvent.click(screen.getByRole("button", { name: m.leaveButton }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("button", { name: m.leaveButton })).toBeInTheDocument();
+
+      // Confirmed REST leave clears room and returns to lobby
+      leaveMode = "ok";
+      fireEvent.click(screen.getByRole("button", { name: m.leaveButton }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText(m.createHeading)).toBeInTheDocument();
+    } finally {
+      restoreWs();
+    }
+  });
+
+  it("handles protocol and lobby load rejections cleanly", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
+    render(
+      <TogetherWorkspace
+        account="u-err"
+        defaultDisplayName="Err"
+        messages={m}
+        loadProtocols={() => Promise.reject(new Error("down"))}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.genericError);
+  });
+
+  it("ignores late protocol, lobby and room-hydration settlements after unmount", async () => {
+    let resolveProtocols!: (value: readonly Protocol[]) => void;
+    let rejectProtocols!: (reason: Error) => void;
+    let resolveLobby!: (value: Response) => void;
+    let rejectLobby!: (reason: Error) => void;
+    let resolveRoom!: (value: Response) => void;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/rooms/r-slow")) {
+        return new Promise<Response>((resolve) => {
+          resolveRoom = resolve;
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveLobby = resolve;
+      });
+    });
+
+    const sockets: FakeWebSocket[] = [];
+    const restoreWs = stubWebSocket(sockets);
+    try {
+      const view1 = render(
+        <TogetherWorkspace
+          account="u-unmount-1"
+          defaultDisplayName="Ada"
+          messages={m}
+          loadProtocols={() =>
+            new Promise<readonly Protocol[]>((resolve) => {
+              resolveProtocols = resolve;
+            })
+          }
+        />,
+      );
+      // Start joining a room so fetchRoomSnapshot is in flight when unmounted
+      fireEvent.change(screen.getByLabelText(m.joinCodeLabel), { target: { value: "K7XQ2M" } });
+      fireEvent.submit(screen.getByLabelText(m.joinCodeLabel).closest("form")!);
+      act(() => {
+        sockets[0].emitOpen();
+        sockets[0].emitJson({
+          type: "joined",
+          room_id: "r-slow",
+          status: "waiting",
+          server_ms: 1000,
+          starts_at_ms: null,
+          paused_at_ms: null,
+          countdown_ms: null,
+          position_ms: null,
+          paused_ms: 0,
+        });
+      });
+      view1.unmount();
+      resolveProtocols(PROTOCOLS);
+      resolveLobby(jsonRes({ invitations: [], rooms: [], friends: [] }));
+      resolveRoom(
+        jsonRes({
+          room_id: "r-slow",
+          host_user_id: "u-unmount-1",
+          protocol_id: null,
+          max_participants: 4,
+          status: "waiting",
+          join_code: null,
+          participants: [],
+        }),
+      );
+      await Promise.resolve();
+    } finally {
+      restoreWs();
+    }
+
+    // Second unmount while promises reject
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((_, reject) => {
+          rejectLobby = reject;
+        }),
+    );
+    const view2 = render(
+      <TogetherWorkspace
+        account="u-unmount-2"
+        defaultDisplayName="Ada"
+        messages={m}
+        loadProtocols={() =>
+          new Promise<readonly Protocol[]>((_, reject) => {
+            rejectProtocols = reject;
+          })
+        }
+      />,
+    );
+    view2.unmount();
+    rejectProtocols(new Error("late"));
+    rejectLobby(new Error("late"));
+    await Promise.resolve();
+  });
+
+  it("pauses audio on unexpected close, auto-reconnects by room_id with bounded backoff, updates timeline, and offers manual reconnect", async () => {
+    vi.useFakeTimers();
+    const now = 1_700_000_000_000;
+    vi.setSystemTime(now);
+
+    let isPaused = true;
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => {
+      isPaused = false;
+      return Promise.resolve();
+    });
+    const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {
+      isPaused = true;
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "paused", {
+      configurable: true,
+      get: () => isPaused,
+    });
+
+    const sockets: FakeWebSocket[] = [];
+    const restoreWs = stubWebSocket(sockets);
+    let currentStatus: "active" | "paused" = "active";
+    let currentPausedAt: string | null = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/rooms/invitations")) return Promise.resolve(jsonRes({ invitations: [] }));
+      if (url.endsWith("/rooms/friends")) return Promise.resolve(jsonRes({ rooms: [] }));
+      if (url.endsWith("/gamification/friends")) {
+        return Promise.resolve(jsonRes({ friends: [], requested: [], incoming: [] }));
+      }
+      return Promise.resolve(
+        jsonRes({
+          room_id: "r-rec",
+          host_user_id: "host1",
+          protocol_id: "theta_6",
+          max_participants: 6,
+          status: currentStatus,
+          join_code: "K7XQ2M",
+          started_at: new Date(now - 5_000).toISOString(),
+          paused_at: currentPausedAt,
+          ended_at: null,
+          paused_ms: 0,
+          participants: [{ user_id: "host1", display_name: "Ada" }],
+        }),
+      );
+    });
+
+    try {
+      render(
+        <TogetherWorkspace
+          account="host1"
+          defaultDisplayName="Ada"
+          messages={m}
+          loadProtocols={async () => PROTOCOLS}
+          activateStream={async () => ({
+            src: "/api/v1/stream/audio?token=sync",
+            started: async () => {},
+            cancel: async () => {},
+          })}
+        />,
+      );
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Open room as host and start playback immediately
+      fireEvent.submit(screen.getByRole("button", { name: m.createButton }).closest("form")!);
+      expect(sockets).toHaveLength(1);
+      act(() => {
+        sockets[0].emitOpen();
+        sockets[0].emitJson({
+          type: "room_created",
+          room_id: "r-rec",
+          protocol_id: "theta_6",
+          max_participants: 6,
+          join_code: "K7XQ2M",
+        });
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(playSpy).toHaveBeenCalledTimes(1);
+
+      // Unexpected drop -> audio pauses immediately and enters bounded-backoff reconnecting state
+      act(() => {
+        sockets[0].emitClose();
+      });
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(m.wsReconnecting)).toBeInTheDocument();
+      expect(screen.getByText(m.disconnectedAudioPaused)).toBeInTheDocument();
+
+      // Advance first backoff step -> reconnect socket sends join by room_id and receives paused timeline
+      currentStatus = "paused";
+      currentPausedAt = new Date(now + 1_000).toISOString();
+      act(() => {
+        vi.advanceTimersByTime(RECONNECT_BACKOFF_MS[0]);
+      });
+      expect(sockets).toHaveLength(2);
+      const reconnWs = sockets[1];
+      act(() => {
+        reconnWs.emitOpen();
+      });
+      expect(reconnWs.sent[1]).toEqual({
+        action: "join",
+        room_id: "r-rec",
+        display_name: "Ada",
+      });
+      act(() => {
+        reconnWs.emitJson({
+          type: "joined",
+          room_id: "r-rec",
+          status: "paused",
+          server_ms: now + 1_000,
+          starts_at_ms: now - 5_000,
+          paused_at_ms: now + 1_000,
+          countdown_ms: 0,
+          position_ms: 6_000,
+          paused_ms: 0,
+        });
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText(m.wsConnected)).toBeInTheDocument();
+      expect(screen.getByText("Paused · 0:06")).toBeInTheDocument();
+      expect(screen.getByTestId("host-join-code")).toHaveTextContent("K7XQ2M");
+
+      // A normal server error AFTER joined must NOT disable auto-reconnect on a future drop
+      act(() => {
+        reconnWs.emitJson({ type: "error", msg: "only the host can end" });
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("only the host can end");
+
+      // Accept-then-close server (onopen without joined) must STILL hit the 4-retry bound
+      for (const delay of RECONNECT_BACKOFF_MS) {
+        act(() => {
+          sockets[sockets.length - 1].emitClose();
+        });
+        expect(screen.getByText(m.wsReconnecting)).toBeInTheDocument();
+        act(() => {
+          vi.advanceTimersByTime(delay);
+        });
+        act(() => {
+          sockets[sockets.length - 1].emitOpen();
+        });
+      }
+      const exhaustedCount = sockets.length;
+      act(() => {
+        sockets[sockets.length - 1].emitClose();
+      });
+      expect(screen.getByText(m.wsDisconnected)).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(sockets).toHaveLength(exhaustedCount);
+
+      // Manual Reconnect button retries cleanly; a server refusal stops auto-retry on close
+      fireEvent.click(screen.getByRole("button", { name: m.reconnectButton }));
+      expect(sockets).toHaveLength(exhaustedCount + 1);
+      const manualWs = sockets[sockets.length - 1];
+      act(() => {
+        manualWs.emitOpen();
+        manualWs.emitJson({ type: "error", msg: "cannot join room" });
+        manualWs.emitClose();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("cannot join room");
+      expect(screen.getByText(m.wsDisconnected)).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(sockets).toHaveLength(exhaustedCount + 1);
+    } finally {
+      restoreWs();
+    }
+  });
+});
