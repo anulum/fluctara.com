@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Privacy choices and browser-data screen tests
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -441,5 +441,385 @@ describe("PrivacyPage", () => {
     ).toBeVisible();
     expect(screen.queryByText("Could not delete the account data")).not.toBeInTheDocument();
     expect(await screen.findByText(/CMP-BACKUP: delayed/)).toBeInTheDocument();
+  });
+
+  it("isolates sovereignty records, armed account deletion, and exports across account switches", async () => {
+    const user = userEvent.setup();
+    authState.user = { id: "alice" };
+    apiMock.privacySovereignty.mockResolvedValueOnce(PERSONAL_SOVEREIGNTY);
+    const { rerender, unmount } = render(<PrivacyPage />);
+    expect(await screen.findByRole("heading", { name: "auditory.binaural_tolerance" })).toBeInTheDocument();
+
+    // Alice arms the destructive account-deletion input and starts a deferred export.
+    const deleteInput = screen.getByLabelText(/Type DELETE MY ACCOUNT/);
+    await user.type(deleteInput, "DELETE MY ACCOUNT");
+    expect(screen.getByRole("button", { name: "Delete account from active stores" })).toBeEnabled();
+
+    let resolveExport!: (blob: Blob) => void;
+    apiMock.downloadPrivacyExport.mockImplementationOnce(
+      () => new Promise((res) => { resolveExport = res; }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Download machine JSON" }));
+    await waitFor(() => expect(apiMock.downloadPrivacyExport).toHaveBeenCalledTimes(1));
+
+    // Switch to Bob: Alice's personal field disappears and the delete button is disarmed on frame 0.
+    apiMock.privacySovereignty.mockResolvedValueOnce(EMPTY_SOVEREIGNTY);
+    authState.user = { id: "bob" };
+    rerender(<PrivacyPage />);
+    expect(screen.queryByRole("heading", { name: "auditory.binaural_tolerance" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Type DELETE MY ACCOUNT/)).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Delete account from active stores" })).toBeDisabled();
+
+    // Alice's late export must NOT trigger a download on Bob's browser.
+    await act(async () => {
+      resolveExport(new Blob(["alice-private-data"]));
+      await Promise.resolve();
+    });
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("ignores late settlements on unmount across consent, storage, correction, and erasure flows", async () => {
+    // 1. Unmount during saveChoice (resolve + reject) and post-save load().
+    let resolveConsent!: (v: unknown) => void;
+    apiMock.recordPrivacyConsent.mockImplementationOnce(() => new Promise((r) => { resolveConsent = r; }));
+    const u1 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    u1.unmount();
+    await act(async () => { resolveConsent({}); await Promise.resolve(); });
+
+    let rejectConsent!: (e: unknown) => void;
+    apiMock.recordPrivacyConsent.mockImplementationOnce(() => new Promise((_r, j) => { rejectConsent = j; }));
+    const u2 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    u2.unmount();
+    await act(async () => { rejectConsent(new Error("late consent")); await Promise.resolve(); });
+
+    // 2. Unmount during clearFunctional & clearAndSignOut (after logout and after clearAllBrowserData).
+    let resolveClear!: (v: unknown) => void;
+    browserMock.clearFunctionalBrowserData.mockImplementationOnce(() => new Promise((r) => { resolveClear = r; }));
+    const u3 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Clear preferences, notes & cache" }));
+    u3.unmount();
+    await act(async () => {
+      resolveClear({ storageKeys: [], caches: [], serviceWorkers: 0, failed: [] });
+      await Promise.resolve();
+    });
+
+    browserMock.clearAllBrowserData.mockClear();
+    browserMock.rememberIncompleteCleanup.mockClear();
+    let resolveLogout!: () => void;
+    authState.logout.mockImplementationOnce(() => new Promise<void>((r) => { resolveLogout = r; }));
+    const u4 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
+    u4.unmount();
+    await act(async () => {
+      resolveLogout();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
+    expect(browserMock.rememberIncompleteCleanup).toHaveBeenCalledWith([]);
+    expect(router.replace).not.toHaveBeenCalled();
+
+    let rejectLogout!: (e: unknown) => void;
+    authState.logout.mockImplementationOnce(() => new Promise<void>((_r, j) => { rejectLogout = j; }));
+    const u5 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
+    u5.unmount();
+    await act(async () => { rejectLogout(new Error("late logout")); await Promise.resolve(); });
+
+    let resolveWipe!: (v: unknown) => void;
+    browserMock.clearAllBrowserData.mockImplementationOnce(() => new Promise((r) => { resolveWipe = r; }));
+    const u6 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out & clear preferences, notes and cache" }));
+    await waitFor(() => expect(resolveWipe).toBeDefined());
+    u6.unmount();
+    await act(async () => {
+      resolveWipe({ storageKeys: [], caches: [], serviceWorkers: 0, failed: [] });
+      await Promise.resolve();
+    });
+    expect(router.replace).not.toHaveBeenCalled();
+
+    // 3. Unmount during correctProfileField, deleteField, export reject, and deleteAccount.
+    apiMock.privacySovereignty.mockResolvedValue(PERSONAL_SOVEREIGNTY);
+    let resolveCorrect!: (v: unknown) => void;
+    apiMock.appendBodyProfileRevision.mockImplementationOnce(() => new Promise((r) => { resolveCorrect = r; }));
+    const u7 = render(<PrivacyPage />);
+    const card7 = (await screen.findByRole("heading", { name: "auditory.binaural_tolerance" })).closest("article")!;
+    fireEvent.click(within(card7).getByRole("button", { name: "Save correction" }));
+    u7.unmount();
+    await act(async () => { resolveCorrect({ revision: 2 }); await Promise.resolve(); });
+
+    let resolveDeleteField!: (v: unknown) => void;
+    apiMock.deletePrivacyFields.mockImplementationOnce(() => new Promise((r) => { resolveDeleteField = r; }));
+    const u8 = render(<PrivacyPage />);
+    const card8 = (await screen.findByRole("heading", { name: "auditory.binaural_tolerance" })).closest("article")!;
+    fireEvent.click(within(card8).getByRole("button", { name: "Delete this field" }));
+    u8.unmount();
+    await act(async () => {
+      resolveDeleteField({ deletion: { revision: 2 }, compiler_reset: { required: false, consequence: "" } });
+      await Promise.resolve();
+    });
+
+    let rejectExport!: (e: unknown) => void;
+    apiMock.downloadPrivacyExport.mockImplementationOnce(() => new Promise((_r, j) => { rejectExport = j; }));
+    const u9 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Download machine JSON" }));
+    u9.unmount();
+    await act(async () => { rejectExport(new Error("late export")); await Promise.resolve(); });
+
+    browserMock.clearAllBrowserData.mockClear();
+    let resolveErase!: (v: unknown) => void;
+    apiMock.deletePrivacyAccount.mockImplementationOnce(() => new Promise((r) => { resolveErase = r; }));
+    const u10 = render(<PrivacyPage />);
+    fireEvent.change(await screen.findByLabelText(/Type DELETE MY ACCOUNT/), {
+      target: { value: "DELETE MY ACCOUNT" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    u10.unmount();
+    await act(async () => {
+      resolveErase({ job: { job_id: "j", operation: "erasure", status: "completed" }, receipt: { status: "completed", receipt_digest: "c", components: [] }, artifacts: {} });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
+
+    // 4. Unmount during late reject on correction, field deletion, erasure, and post-save reload.
+    let rejectCorrect!: (e: unknown) => void;
+    apiMock.appendBodyProfileRevision.mockImplementationOnce(() => new Promise((_r, j) => { rejectCorrect = j; }));
+    const u11 = render(<PrivacyPage />);
+    const card11 = (await screen.findByRole("heading", { name: "auditory.binaural_tolerance" })).closest("article")!;
+    fireEvent.click(within(card11).getByRole("button", { name: "Save correction" }));
+    u11.unmount();
+    await act(async () => { rejectCorrect(new Error("late correct")); await Promise.resolve(); });
+
+    let rejectDelField!: (e: unknown) => void;
+    apiMock.deletePrivacyFields.mockImplementationOnce(() => new Promise((_r, j) => { rejectDelField = j; }));
+    const u12 = render(<PrivacyPage />);
+    const card12 = (await screen.findByRole("heading", { name: "auditory.binaural_tolerance" })).closest("article")!;
+    fireEvent.click(within(card12).getByRole("button", { name: "Delete this field" }));
+    u12.unmount();
+    await act(async () => { rejectDelField(new Error("late del")); await Promise.resolve(); });
+
+    let rejectErase!: (e: unknown) => void;
+    apiMock.deletePrivacyAccount.mockImplementationOnce(() => new Promise((_r, j) => { rejectErase = j; }));
+    const u13 = render(<PrivacyPage />);
+    fireEvent.change(await screen.findByLabelText(/Type DELETE MY ACCOUNT/), {
+      target: { value: "DELETE MY ACCOUNT" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    u13.unmount();
+    await act(async () => { rejectErase(new Error("late erase")); await Promise.resolve(); });
+
+    // Unmount during initial effect (resolve + reject) and post-save load() (resolve + reject).
+    let resInit!: (v: typeof REGISTRY) => void;
+    apiMock.privacyRegistry.mockImplementationOnce(() => new Promise((r) => { resInit = r; }));
+    const u14 = render(<PrivacyPage />);
+    u14.unmount();
+    await act(async () => { resInit(REGISTRY); await Promise.resolve(); });
+
+    let rejInit!: (e: unknown) => void;
+    apiMock.privacyRegistry.mockImplementationOnce(() => new Promise((_r, j) => { rejInit = j; }));
+    const u15 = render(<PrivacyPage />);
+    u15.unmount();
+    await act(async () => { rejInit(new Error("late init")); await Promise.resolve(); });
+
+    // Post-save load() active error and unmount paths.
+    apiMock.privacyRegistry.mockResolvedValueOnce(REGISTRY).mockRejectedValueOnce(new Error("reload failed"));
+    const u16 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    expect(await screen.findByText("reload failed")).toBeInTheDocument();
+    u16.unmount();
+
+    let resReload!: (v: typeof REGISTRY) => void;
+    apiMock.privacyRegistry
+      .mockResolvedValueOnce(REGISTRY)
+      .mockImplementationOnce(() => new Promise((r) => { resReload = r; }));
+    const u17 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(resReload).toBeDefined());
+    u17.unmount();
+    await act(async () => { resReload(REGISTRY); await Promise.resolve(); });
+
+    let rejReload!: (e: unknown) => void;
+    apiMock.privacyRegistry
+      .mockResolvedValueOnce(REGISTRY)
+      .mockImplementationOnce(() => new Promise((_r, j) => { rejReload = j; }));
+    const u18 = render(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(rejReload).toBeDefined());
+    u18.unmount();
+    await act(async () => { rejReload(new Error("late reload")); await Promise.resolve(); });
+
+    // Unmount after deletePrivacyAccount resolves while clearAllBrowserData is pending.
+    let resEraseWipe!: (v: unknown) => void;
+    browserMock.clearAllBrowserData.mockImplementationOnce(() => new Promise((r) => { resEraseWipe = r; }));
+    const u19 = render(<PrivacyPage />);
+    fireEvent.change(await screen.findByLabelText(/Type DELETE MY ACCOUNT/), {
+      target: { value: "DELETE MY ACCOUNT" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    await waitFor(() => expect(resEraseWipe).toBeDefined());
+    u19.unmount();
+    await act(async () => {
+      resEraseWipe({ storageKeys: [], caches: [], serviceWorkers: 0, failed: [] });
+      await Promise.resolve();
+    });
+  });
+
+  it("renders expired/declined decisions, mail link, non-string/empty fields, tombstones, and lineage", async () => {
+    apiMock.privacyRegistry.mockResolvedValue({
+      ...REGISTRY,
+      purposes: [
+        DEVICE_PURPOSE,
+        {
+          ...DEVICE_PURPOSE,
+          id: "PUR-EXPIRED",
+          label: "Expired optional purpose",
+        },
+        {
+          ...DEVICE_PURPOSE,
+          id: "PUR-MAIL-OPTIONAL",
+          label: "Optional mail",
+        },
+      ],
+    });
+    apiMock.privacyConsents.mockResolvedValue([
+      {
+        purpose_id: "PUR-DEVICE",
+        notice_version: "2026-07-30.1",
+        granted: false,
+        decision_code: "user.choice",
+        policy_region: "ch",
+        decision_source: "user.explicit_choice",
+        expires_at: null,
+        state: "declined",
+        created_at: "2026-08-01T00:00:00+00:00",
+      },
+      {
+        purpose_id: "PUR-EXPIRED",
+        notice_version: "2026-07-30.1",
+        granted: true,
+        decision_code: "user.choice",
+        policy_region: "eea",
+        decision_source: "user.explicit_choice",
+        expires_at: "2025-01-01T00:00:00+00:00",
+        state: "expired",
+        created_at: "2024-01-01T00:00:00+00:00",
+      },
+    ]);
+    apiMock.privacySovereignty.mockResolvedValue({
+      ...PERSONAL_SOVEREIGNTY,
+      body_and_sensory_profile: {
+        ...PERSONAL_SOVEREIGNTY.body_and_sensory_profile,
+        revisions: [
+          {
+            ...PERSONAL_SOVEREIGNTY.body_and_sensory_profile.revisions[0],
+            fields: [
+              {
+                ...PERSONAL_SOVEREIGNTY.body_and_sensory_profile.revisions[0].fields[0],
+                field_id: "FLD-NULL",
+                path: "auditory.empty",
+                value: null,
+                allowed_values: [],
+              },
+              {
+                ...PERSONAL_SOVEREIGNTY.body_and_sensory_profile.revisions[0].fields[0],
+                field_id: "FLD-OBJ",
+                path: "auditory.custom",
+                value: { hz: 40 },
+                allowed_values: ["low", "high"],
+              },
+            ],
+          },
+        ],
+      },
+      context_profile: {
+        ...PERSONAL_SOVEREIGNTY.context_profile,
+        snapshot: {
+          ...PERSONAL_SOVEREIGNTY.context_profile.snapshot,
+          fields: [],
+        },
+      },
+      field_deletion_tombstones: [
+        {
+          tombstone_id: "tomb-1",
+          domain: "body_profile",
+          field_ids: ["FLD-OLD"],
+          previous_revision: 1,
+          resulting_revision: 2,
+        },
+      ],
+      derived_data_lineage: [
+        {
+          consumer: "protocol_compiler",
+          sources: [
+            { domain: "body_profile", revision: 2 },
+            { domain: "context_profile", revision: null },
+          ],
+          reset_consequence: "Rebuilds on next compile.",
+        },
+      ],
+    });
+
+    render(<PrivacyPage />);
+    expect(await screen.findByText("Not allowed")).toBeInTheDocument();
+    expect(screen.getByText("Expired — choice required again")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Manage digest, research and marketing mail choices/ })).toHaveAttribute(
+      "href",
+      "/mail/preferences",
+    );
+    expect(screen.getByText(/expires with the notice version/)).toBeInTheDocument();
+    expect(screen.getByText("No value retained")).toBeInTheDocument();
+    expect(screen.getByText('{"hz":40}')).toBeInTheDocument();
+    expect(screen.getByText("No live context values are retained.")).toBeInTheDocument();
+    expect(screen.getByText(/body_profile: FLD-OLD/)).toBeInTheDocument();
+    expect(screen.getByText(/Derived consumer: protocol compiler/)).toBeInTheDocument();
+    expect(screen.getByText(/context_profile revision none/)).toBeInTheDocument();
+  });
+
+  it("surfaces active errors across load, consent, correction, field deletion, export, and erasure", async () => {
+    // 1. Initial load failure (non-Error fallback).
+    apiMock.privacyRegistry.mockRejectedValueOnce("opaque-load");
+    const first = render(<PrivacyPage />);
+    expect(await screen.findByText("Could not load privacy controls")).toBeInTheDocument();
+    first.unmount();
+
+    // 2. Hydration loader state.
+    authState.user = null;
+    authState.hydrated = false;
+    const loadingView = render(<PrivacyPage />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    loadingView.unmount();
+
+    // 3. Active errors on saveChoice, correctProfileField, deleteField, downloadExport, deleteAccount.
+    authState.user = { id: "u1" };
+    authState.hydrated = true;
+    apiMock.privacySovereignty.mockResolvedValue(PERSONAL_SOVEREIGNTY);
+    apiMock.recordPrivacyConsent.mockRejectedValueOnce(new Error("consent failed"));
+    apiMock.appendBodyProfileRevision.mockRejectedValueOnce(new Error("correction failed"));
+    apiMock.deletePrivacyFields.mockRejectedValueOnce(new Error("field delete failed"));
+    apiMock.downloadPrivacyExport.mockRejectedValueOnce(new Error("export failed"));
+    apiMock.deletePrivacyAccount.mockRejectedValueOnce(new Error("erasure failed"));
+
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.click(await screen.findByRole("button", { name: "Allow" }));
+    expect(await screen.findByText("consent failed")).toBeInTheDocument();
+
+    const card = (await screen.findByRole("heading", { name: "auditory.binaural_tolerance" })).closest("article")!;
+    await user.click(within(card).getByRole("button", { name: "Save correction" }));
+    expect(await screen.findByText("correction failed")).toBeInTheDocument();
+
+    await user.click(within(card).getByRole("button", { name: "Delete this field" }));
+    expect(await screen.findByText("field delete failed")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Download machine JSON" }));
+    expect(await screen.findByText("export failed")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Type DELETE MY ACCOUNT/), "DELETE MY ACCOUNT");
+    await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    expect(await screen.findByText("erasure failed")).toBeInTheDocument();
   });
 });

@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import {
   api,
@@ -70,8 +70,27 @@ function selectedCorrection(
   );
 }
 
+function errorMessage(caught: unknown, fallback: string): string {
+  return caught instanceof Error ? caught.message : fallback;
+}
+
+/** Manage privacy consents, personal sovereignty records, data exports, and account erasure. */
 export default function PrivacyPage() {
   const { user, hydrated, logout } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return <PrivacyContent key={user.id} logout={logout} />;
+}
+
+function PrivacyContent({ logout }: { logout: () => Promise<void> }) {
   const router = useRouter();
   const [registry, setRegistry] = useState<PrivacyRegistry | null>(null);
   const [decisions, setDecisions] = useState<PrivacyDecision[]>([]);
@@ -85,13 +104,16 @@ export default function PrivacyPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const gpc = globalPrivacyControlEnabled();
+  const activeRef = useRef(true);
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
 
   const fetchPrivacyState = useCallback(async () => {
-    if (!user) return null;
     const [nextRegistry, current, personal] = await Promise.all([
       api.privacyRegistry(),
       api.privacyConsents(),
@@ -127,18 +149,20 @@ export default function PrivacyPage() {
       }
     }
     return { registry: nextRegistry, decisions: nextDecisions, sovereignty: personal };
-  }, [gpc, region, user]);
+  }, [gpc, region]);
 
   const load = useCallback(async () => {
     try {
       const nextState = await fetchPrivacyState();
-      if (!nextState) return;
+      if (!activeRef.current) return;
       setError(null);
       setRegistry(nextState.registry);
       setDecisions(nextState.decisions);
       setSovereignty(nextState.sovereignty);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not load privacy controls");
+      if (activeRef.current) {
+        setError(errorMessage(caught, "Could not load privacy controls"));
+      }
     }
   }, [fetchPrivacyState]);
 
@@ -146,7 +170,7 @@ export default function PrivacyPage() {
     let cancelled = false;
     void fetchPrivacyState()
       .then((nextState) => {
-        if (cancelled || !nextState) return;
+        if (cancelled) return;
         setError(null);
         setRegistry(nextState.registry);
         setDecisions(nextState.decisions);
@@ -154,7 +178,7 @@ export default function PrivacyPage() {
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : "Could not load privacy controls");
+          setError(errorMessage(caught, "Could not load privacy controls"));
         }
       });
     return () => {
@@ -188,12 +212,17 @@ export default function PrivacyPage() {
           policy_region: region,
         });
       }
+      if (!activeRef.current) return;
       await load();
-      setMessage(granted ? "Choice saved." : "Choice declined or withdrawn.");
+      if (activeRef.current) {
+        setMessage(granted ? "Choice saved." : "Choice declined or withdrawn.");
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not save privacy choice");
+      if (activeRef.current) {
+        setError(errorMessage(caught, "Could not save privacy choice"));
+      }
     } finally {
-      setBusyPurpose(null);
+      if (activeRef.current) setBusyPurpose(null);
     }
   };
 
@@ -201,6 +230,7 @@ export default function PrivacyPage() {
     setError(null);
     setMessage(null);
     const result = await clearFunctionalBrowserData();
+    if (!activeRef.current) return;
     const cleared = `Cleared ${result.storageKeys.length} local keys, ${result.caches.length} caches and ${result.serviceWorkers} service workers.`;
     if (result.failed.length) setError(`${cleared} ${unclearedStoresNotice(result.failed)}`);
     else setMessage(cleared);
@@ -211,11 +241,16 @@ export default function PrivacyPage() {
     try {
       await logout();
     } catch {
-      setError("Sign out could not be confirmed. You may still be signed in, and nothing was cleared. Try again when connected.");
+      if (activeRef.current) {
+        setError(
+          "Sign out could not be confirmed. You may still be signed in, and nothing was cleared. Try again when connected.",
+        );
+      }
       return;
     }
-    // The page redirects once signed out, so an incomplete cleanup is reported on the sign-in page.
+    // Once sign-out succeeds, complete the local wipe even if logout() already unmounted this view.
     rememberIncompleteCleanup((await clearAllBrowserData()).failed);
+    if (!activeRef.current) return;
     router.replace("/login");
   };
 
@@ -256,12 +291,17 @@ export default function PrivacyPage() {
           },
         ],
       });
+      if (!activeRef.current) return;
       await load();
-      setMessage(`${field.field_id} was corrected in a new profile revision.`);
+      if (activeRef.current) {
+        setMessage(`${field.field_id} was corrected in a new profile revision.`);
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not save the correction");
+      if (activeRef.current) {
+        setError(errorMessage(caught, "Could not save the correction"));
+      }
     } finally {
-      setBusyRight(null);
+      if (activeRef.current) setBusyRight(null);
     }
   };
 
@@ -280,14 +320,19 @@ export default function PrivacyPage() {
         expected_revision: revision,
         field_ids: [fieldId],
       });
+      if (!activeRef.current) return;
       await load();
-      setMessage(
-        `${fieldId} was removed from retained ${domain.replace("_", " ")} records. ${result.compiler_reset.consequence}`,
-      );
+      if (activeRef.current) {
+        setMessage(
+          `${fieldId} was removed from retained ${domain.replace("_", " ")} records. ${result.compiler_reset.consequence}`,
+        );
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not delete the selected field");
+      if (activeRef.current) {
+        setError(errorMessage(caught, "Could not delete the selected field"));
+      }
     } finally {
-      setBusyRight(null);
+      if (activeRef.current) setBusyRight(null);
     }
   };
 
@@ -296,6 +341,7 @@ export default function PrivacyPage() {
     setError(null);
     try {
       const blob = await api.downloadPrivacyExport(format);
+      if (!activeRef.current) return;
       const href = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = href;
@@ -304,9 +350,11 @@ export default function PrivacyPage() {
       URL.revokeObjectURL(href);
       setMessage(`${format === "machine" ? "Machine-readable" : "Human-readable"} export downloaded.`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not export personal data");
+      if (activeRef.current) {
+        setError(errorMessage(caught, "Could not export personal data"));
+      }
     } finally {
-      setBusyRight(null);
+      if (activeRef.current) setBusyRight(null);
     }
   };
 
@@ -317,22 +365,24 @@ export default function PrivacyPage() {
     setMessage(null);
     try {
       const result = await api.deletePrivacyAccount(requestKey("erase-account"));
-      setErasure(result);
+      if (activeRef.current) {
+        setErasure(result);
+      }
+      // Once server-side erasure succeeds, finish clearing local browser data even if unmounted.
       const { failed } = await clearAllBrowserData();
+      if (!activeRef.current) return;
       setMessage(
         "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries." +
           (failed.length ? ` ${unclearedStoresNotice(failed)}` : ""),
       );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not delete the account data");
+      if (activeRef.current) {
+        setError(errorMessage(caught, "Could not delete the account data"));
+      }
     } finally {
-      setBusyRight(null);
+      if (activeRef.current) setBusyRight(null);
     }
   };
-
-  if (!hydrated || !user) {
-    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
-  }
 
   return (
     <div className="flex-1">
