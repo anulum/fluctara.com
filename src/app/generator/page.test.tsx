@@ -5,10 +5,10 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the protocol generator screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Blueprint } from "@/lib/api";
+import type { Blueprint, ProtocolGoal } from "@/lib/api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -121,5 +121,134 @@ describe("GeneratorPage", () => {
     render(<GeneratorPage />);
     await user.click(await screen.findByRole("button", { name: "Generate protocol" }));
     expect(await screen.findByText("Could not generate")).toBeInTheDocument();
+  });
+
+  it("formats non-minute stage durations and keeps Generate disabled when no usable goals exist", async () => {
+    apiMock.protocolGoals.mockResolvedValueOnce({ goals: [{ goal: "custom", stages: 0 }] });
+    const { rerender } = render(<GeneratorPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Generate protocol" })).toBeDisabled();
+
+    authState.user = { id: "2", email: "b@b.c", display_name: "Second" };
+    apiMock.protocolGoals.mockResolvedValueOnce(GOALS);
+    apiMock.generateBlueprint.mockResolvedValueOnce({
+      blueprint_id: "bp2",
+      goal: "relaxation",
+      status: "ready",
+      stages: [
+        {
+          stage: "warmup",
+          duration_seconds: 90,
+          target_hz: 10,
+          intensity: 0.4,
+          carrier_hz: 200,
+          modulation: "binaural",
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    rerender(<GeneratorPage />);
+    await user.click(await screen.findByRole("button", { name: "Generate protocol" }));
+    expect(await screen.findByText("1m 30s total")).toBeInTheDocument();
+  });
+
+  it("resets generated blueprint and discards stale goal/blueprint responses across account switches", async () => {
+    let resolveGoalsA!: (value: { goals: ProtocolGoal[] }) => void;
+    let rejectGoalsA!: (reason?: unknown) => void;
+    let resolveBlueprintA!: (value: Blueprint) => void;
+    let rejectBlueprintA!: (reason?: unknown) => void;
+
+    // 1. User A generates a blueprint, then switches to User B: blueprint must clear immediately.
+    const user = userEvent.setup();
+    const { rerender } = render(<GeneratorPage />);
+    await user.click(await screen.findByRole("button", { name: "Generate protocol" }));
+    expect(await screen.findByText("Warmup")).toBeInTheDocument();
+
+    authState.user = { id: "2", email: "b@b.c", display_name: "User B" };
+    apiMock.protocolGoals.mockImplementationOnce(
+      () =>
+        new Promise<{ goals: ProtocolGoal[] }>((resolve) => {
+          resolveGoalsA = resolve;
+        }),
+    );
+    rerender(<GeneratorPage />);
+    expect(screen.queryByText("Warmup")).not.toBeInTheDocument();
+
+    // 2. Switch to User C before User B's protocolGoals resolves; late resolution must be ignored.
+    authState.user = { id: "3", email: "c@b.c", display_name: "User C" };
+    apiMock.protocolGoals.mockResolvedValueOnce({ goals: [{ goal: "focus", stages: 4 }] });
+    rerender(<GeneratorPage />);
+    expect(await screen.findByRole("button", { name: "Focus" })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveGoalsA({ goals: [{ goal: "stale_goal", stages: 3 }] });
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("button", { name: "Stale Goal" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Focus" })).toBeInTheDocument();
+
+    // 3. Switch to User D whose protocolGoals rejects after switching to User E; late rejection ignored.
+    authState.user = { id: "4", email: "d@b.c", display_name: "User D" };
+    apiMock.protocolGoals.mockImplementationOnce(
+      () =>
+        new Promise<{ goals: ProtocolGoal[] }>((_, reject) => {
+          rejectGoalsA = reject;
+        }),
+    );
+    rerender(<GeneratorPage />);
+
+    authState.user = { id: "5", email: "e@b.c", display_name: "User E" };
+    apiMock.protocolGoals.mockResolvedValueOnce(GOALS);
+    rerender(<GeneratorPage />);
+    expect(await screen.findByRole("button", { name: "Relaxation" })).toBeInTheDocument();
+
+    await act(async () => {
+      rejectGoalsA(new Error("stale goals error"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("stale goals error")).not.toBeInTheDocument();
+
+    // 4. User E starts generating, then switches to User F before blueprint resolves; late blueprint ignored.
+    apiMock.generateBlueprint.mockImplementationOnce(
+      () =>
+        new Promise<Blueprint>((resolve) => {
+          resolveBlueprintA = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Generate protocol" }));
+    expect(screen.getByRole("button", { name: "Generating…" })).toBeDisabled();
+
+    authState.user = { id: "6", email: "f@b.c", display_name: "User F" };
+    apiMock.protocolGoals.mockResolvedValueOnce(GOALS);
+    rerender(<GeneratorPage />);
+    expect(await screen.findByRole("button", { name: "Relaxation" })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveBlueprintA(BLUEPRINT);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Warmup")).not.toBeInTheDocument();
+
+    // 5. User F starts generating, then switches to User G before blueprint rejects; late error ignored.
+    apiMock.generateBlueprint.mockImplementationOnce(
+      () =>
+        new Promise<Blueprint>((_, reject) => {
+          rejectBlueprintA = reject;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Generate protocol" }));
+
+    authState.user = { id: "7", email: "g@b.c", display_name: "User G" };
+    apiMock.protocolGoals.mockResolvedValueOnce(GOALS);
+    rerender(<GeneratorPage />);
+    expect(await screen.findByRole("button", { name: "Relaxation" })).toBeInTheDocument();
+
+    await act(async () => {
+      rejectBlueprintA(new Error("stale generate error"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("stale generate error")).not.toBeInTheDocument();
   });
 });

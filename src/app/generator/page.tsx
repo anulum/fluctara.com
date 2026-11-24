@@ -9,7 +9,7 @@
 // emergence) with the target frequency, intensity and carrier for each stage.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -30,55 +30,59 @@ function mmss(seconds: number): string {
   return s === 0 ? `${m}m` : `${m}m ${s}s`;
 }
 
-export default function GeneratorPage() {
-  const { user, hydrated } = useAuth();
-  const router = useRouter();
-
+function GeneratorContent() {
   const [goals, setGoals] = useState<ProtocolGoal[]>([]);
   const [goal, setGoal] = useState<string | null>(null);
   const [minutes, setMinutes] = useState(20);
   const [blueprint, setBlueprint] = useState<Blueprint | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+  const loadEpochRef = useRef(0);
+  const generateEpochRef = useRef(0);
 
   const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
     api
       .protocolGoals()
       .then((d) => {
+        if (epoch !== loadEpochRef.current) return;
         const usable = d.goals.filter((g) => g.stages > 0);
         setGoals(usable);
-        setGoal((prev) => prev ?? usable[0]?.goal ?? null);
+        setGoal(usable[0]?.goal ?? null);
+        setError(null);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load goals"));
+      .catch((e) => {
+        if (epoch !== loadEpochRef.current) return;
+        setError(e instanceof Error ? e.message : "Could not load goals");
+      });
   }, []);
 
   useEffect(() => {
-    if (user) load();
-  }, [user, load]);
+    load();
+    return () => {
+      loadEpochRef.current += 1;
+      generateEpochRef.current += 1;
+    };
+  }, [load]);
 
   const generate = useCallback(async () => {
     if (!goal) return;
+    const epoch = ++generateEpochRef.current;
     setError(null);
     setBusy(true);
     try {
       const bp = await api.generateBlueprint(goal, minutes * 60);
+      if (epoch !== generateEpochRef.current) return;
       setBlueprint(bp);
     } catch (e) {
+      if (epoch !== generateEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Could not generate");
     } finally {
-      setBusy(false);
+      if (epoch === generateEpochRef.current) {
+        setBusy(false);
+      }
     }
   }, [goal, minutes]);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   const totalSeconds = blueprint
     ? blueprint.stages.reduce((sum, s) => sum + s.duration_seconds, 0)
@@ -186,4 +190,26 @@ export default function GeneratorPage() {
       </main>
     </div>
   );
+}
+
+/**
+ * Render the staged entrainment protocol generator screen for the active account.
+ *
+ * @returns The authenticated generator workspace keyed per user account, or a loading placeholder while redirecting.
+ */
+export default function GeneratorPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <GeneratorContent key={user.id} />;
 }

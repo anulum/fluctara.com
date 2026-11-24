@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/generator` (`src/app/generator/page.tsx`) now isolates workspace state per account via a user-keyed
+  `<GeneratorContent key={user.id} />` boundary and guards `protocolGoals()` and `generateBlueprint()` with monotonic
+  request epochs and unmount cleanup so account switches clear prior blueprints, selections and errors immediately
+  and discard late in-flight responses or rejections; adds JSDoc to `GeneratorPage`.
 - 2026-11-23: the `/membership` page guards `load()` and `refresh()` with monotonic request epochs plus
   unmount cleanup and guards post-unmount `upgrade()`/`cancel()` error and busy updates so slower superseded
   catalogue or subscription fetches after clicking Retry cannot overwrite active subscription state or surface
