@@ -226,4 +226,145 @@ describe("RewardsPage", () => {
     render(<RewardsPage />);
     expect(await screen.findByText("Could not load rewards")).toBeInTheDocument();
   });
+
+  it("discards a slower previous account load and its errors after switching accounts", async () => {
+    let resolveFirstProgress!: (value: GamificationProgress) => void;
+    const firstProgress = new Promise<GamificationProgress>((resolve) => {
+      resolveFirstProgress = resolve;
+    });
+    const secondProgress: GamificationProgress = {
+      ...PROGRESS,
+      user_id: "second-999",
+      xp: 420,
+      coins: 84,
+      level: 2,
+    };
+    const secondBoard: LeaderboardPage = {
+      leaderboard: [
+        { rank: 1, display_name: "Second User", xp: 420, level: 2, is_you: true },
+      ],
+      total: 1,
+      you: { rank: 1, display_name: "Second User", xp: 420, level: 2, is_you: true },
+    };
+    apiMock.gamificationProgress
+      .mockReturnValueOnce(firstProgress)
+      .mockResolvedValueOnce(secondProgress);
+    apiMock.gamificationLeaderboard
+      .mockResolvedValueOnce(BOARD)
+      .mockResolvedValueOnce(secondBoard);
+    apiMock.leaderboardParticipation
+      .mockResolvedValueOnce(IN)
+      .mockResolvedValueOnce({ ...IN, display_name: "Second User" });
+
+    const { rerender } = render(<RewardsPage />);
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second User" };
+    rerender(<RewardsPage />);
+
+    expect(await screen.findByText("84")).toBeInTheDocument();
+    expect(screen.getByText("Second User")).toBeInTheDocument();
+
+    resolveFirstProgress(PROGRESS);
+    await Promise.resolve();
+    await waitFor(() => {
+      expect(screen.getByText("84")).toBeInTheDocument();
+      expect(screen.getByText("Second User")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Calm River")).not.toBeInTheDocument();
+  });
+
+  it("discards a stale load rejection after switching accounts", async () => {
+    let rejectFirstLoad!: (reason?: unknown) => void;
+    const firstLoad = new Promise<GamificationProgress>((_resolve, reject) => {
+      rejectFirstLoad = reject;
+    });
+    apiMock.gamificationProgress
+      .mockReturnValueOnce(firstLoad)
+      .mockResolvedValueOnce({ ...PROGRESS, coins: 77 });
+
+    const { rerender } = render(<RewardsPage />);
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second User" };
+    rerender(<RewardsPage />);
+
+    expect(await screen.findByText("77")).toBeInTheDocument();
+    rejectFirstLoad(new Error("stale account failure"));
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText("77")).toBeInTheDocument());
+    expect(screen.queryByText("stale account failure")).not.toBeInTheDocument();
+  });
+
+  it("discards in-flight participation action results and rejections after switching accounts", async () => {
+    let resolveLeave!: (value: typeof OUT) => void;
+    const leavePending = new Promise<typeof OUT>((resolve) => {
+      resolveLeave = resolve;
+    });
+    apiMock.leaveLeaderboard.mockReturnValueOnce(leavePending);
+
+    const { rerender } = render(<RewardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave leaderboard" }));
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second User" };
+    apiMock.leaderboardParticipation.mockResolvedValueOnce({
+      ...IN,
+      display_name: "Second User",
+    });
+    rerender(<RewardsPage />);
+    expect(await screen.findByText("Second User")).toBeInTheDocument();
+
+    resolveLeave(OUT);
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText("Second User")).toBeInTheDocument());
+    expect(apiMock.gamificationLeaderboard).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Leave leaderboard" })).toBeEnabled();
+
+    let rejectLeave!: (reason?: unknown) => void;
+    const leaveFailPending = new Promise<typeof OUT>((_resolve, reject) => {
+      rejectLeave = reject;
+    });
+    apiMock.leaveLeaderboard.mockReturnValueOnce(leaveFailPending);
+    fireEvent.click(screen.getByRole("button", { name: "Leave leaderboard" }));
+
+    authState.user = { id: "3", email: "third@b.c", display_name: "Third User" };
+    apiMock.leaderboardParticipation.mockResolvedValueOnce({
+      ...IN,
+      display_name: "Third User",
+    });
+    rerender(<RewardsPage />);
+    expect(await screen.findByText("Third User")).toBeInTheDocument();
+
+    rejectLeave(new Error("stale leave error"));
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText("Third User")).toBeInTheDocument());
+    expect(screen.queryByText("stale leave error")).not.toBeInTheDocument();
+  });
+
+  it("discards a stale follow-up leaderboard refresh after switching accounts", async () => {
+    let resolveStaleBoard!: (value: LeaderboardPage) => void;
+    const staleBoardPending = new Promise<LeaderboardPage>((resolve) => {
+      resolveStaleBoard = resolve;
+    });
+    const freshBoard: LeaderboardPage = {
+      leaderboard: [
+        { rank: 1, display_name: "Fresh Account", xp: 900, level: 5, is_you: false },
+      ],
+      total: 1,
+      you: null,
+    };
+    apiMock.gamificationLeaderboard
+      .mockResolvedValueOnce(BOARD)
+      .mockReturnValueOnce(staleBoardPending)
+      .mockResolvedValueOnce(freshBoard);
+
+    const { rerender } = render(<RewardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave leaderboard" }));
+    await waitFor(() => expect(apiMock.gamificationLeaderboard).toHaveBeenCalledTimes(2));
+
+    authState.user = { id: "2", email: "fresh@b.c", display_name: "Fresh" };
+    rerender(<RewardsPage />);
+    expect(await screen.findByText("Fresh Account")).toBeInTheDocument();
+
+    resolveStaleBoard(BOARD);
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText("Fresh Account")).toBeInTheDocument());
+    expect(screen.queryByText("Calm River")).not.toBeInTheDocument();
+  });
 });

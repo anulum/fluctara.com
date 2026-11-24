@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/rewards` initial loads and leaderboard join/leave refreshes with monotonic request epochs
+  so slower previous-account responses, follow-up board fetches, or rejections cannot overwrite the active
+  account's progress, participation status, or error banner.
 - 2026-11-23: guard `/mood` refreshes and mood check-in writes with a monotonic `refreshEpochRef`
   counter and effect cleanup so slower pre-log refreshes, late rejections, or in-flight writes
   after an account switch/unmount cannot overwrite newly logged mood entries.

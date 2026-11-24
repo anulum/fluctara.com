@@ -10,7 +10,7 @@
 // server-measured time of completed sessions, and the copy says how.
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -43,6 +43,10 @@ function levelProgress(
   return { pct, intoLevel, span: current.xp_to_next };
 }
 
+/**
+ * Render the authenticated rewards screen with server-recorded level progress,
+ * coin and streak counters, and opt-in leaderboard participation controls.
+ */
 export default function RewardsPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -55,12 +59,16 @@ export default function RewardsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [participationError, setParticipationError] = useState<string | null>(null);
+  const loadEpochRef = useRef(0);
+  const participationEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
   const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
+    participationEpochRef.current += 1;
     Promise.all([
       api.gamificationProgress(),
       api.gamificationLevels(),
@@ -68,27 +76,45 @@ export default function RewardsPage() {
       api.leaderboardParticipation(),
     ])
       .then(([p, l, lb, part]) => {
+        if (loadEpochRef.current !== epoch) return;
+        setError(null);
+        setParticipationError(null);
+        setSaving(false);
         setProgress(p);
         setLevels(l.levels);
         setBoard(lb);
         setParticipation(part);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load rewards"));
+      .catch((e) => {
+        if (loadEpochRef.current !== epoch) return;
+        setError(e instanceof Error ? e.message : "Could not load rewards");
+      });
   }, []);
 
   const changeParticipation = (action: () => Promise<LeaderboardParticipation>) => {
+    const epoch = ++participationEpochRef.current;
+    loadEpochRef.current += 1;
     setSaving(true);
     setParticipationError(null);
     action()
       .then((part) => {
+        if (participationEpochRef.current !== epoch) return;
         setParticipation(part);
         setDisplayName("");
-        return api.gamificationLeaderboard(10).then(setBoard);
+        return api.gamificationLeaderboard(10).then((lb) => {
+          if (participationEpochRef.current !== epoch) return;
+          setBoard(lb);
+        });
       })
-      .catch((e) =>
-        setParticipationError(e instanceof Error ? e.message : "Could not update the leaderboard"),
-      )
-      .finally(() => setSaving(false));
+      .catch((e) => {
+        if (participationEpochRef.current !== epoch) return;
+        setParticipationError(e instanceof Error ? e.message : "Could not update the leaderboard");
+      })
+      .finally(() => {
+        if (participationEpochRef.current === epoch) {
+          setSaving(false);
+        }
+      });
   };
 
   const join = (event: FormEvent<HTMLFormElement>) => {
@@ -97,7 +123,12 @@ export default function RewardsPage() {
   };
 
   useEffect(() => {
-    if (user) load();
+    if (!user) return;
+    load();
+    return () => {
+      loadEpochRef.current += 1;
+      participationEpochRef.current += 1;
+    };
   }, [user, load]);
 
   if (!hydrated || !user) {
