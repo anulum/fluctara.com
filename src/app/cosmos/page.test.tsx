@@ -428,4 +428,186 @@ describe("CosmosPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(apiMock.cosmicStatistics).toHaveBeenCalledTimes(2));
   });
+
+  it("discards stale body provenance resolutions and rejections when switching bodies", async () => {
+    const sirius = body({ key: "sirius", name: "Sirius (Alpha Canis Majoris)" });
+    const andromeda = body({ key: "andromeda", name: "Andromeda Galaxy (M31)", type: "galaxy" });
+    apiMock.cosmicBodies.mockResolvedValue({
+      count: 2,
+      bodies: [sirius, andromeda],
+      disclaimer: "x",
+    });
+
+    let resolveSirius!: (v: { count: number; records: CosmicRecord[] }) => void;
+    let rejectAndromeda!: (reason: unknown) => void;
+    let andromedaCalls = 0;
+    apiMock.cosmicProvenanceRecords.mockImplementation((layer?: string, subject?: string) => {
+      if (layer === "space_weather_measurement") {
+        return Promise.resolve({ count: 1, records: [WEATHER_UNAVAILABLE] });
+      }
+      if (layer === "computed_ephemeris") return Promise.resolve({ count: 0, records: [] });
+      if (subject === "sirius") {
+        return new Promise((res) => {
+          resolveSirius = res;
+        });
+      }
+      if (subject === "andromeda") {
+        andromedaCalls += 1;
+        if (andromedaCalls === 1) {
+          return Promise.resolve({
+            count: 1,
+            records: [
+              record({
+                record_id: "catalogue:andromeda:j2000",
+                subject_id: "andromeda",
+                provenance_note: "Andromeda J2000 snapshot.",
+              }),
+            ],
+          });
+        }
+        return new Promise((_res, rej) => {
+          rejectAndromeda = rej;
+        });
+      }
+      return Promise.resolve({ count: 0, records: [] });
+    });
+
+    const user = userEvent.setup();
+    render(<CosmosPage />);
+    await screen.findByText("2 visible · 44 total");
+
+    // Switch to Andromeda while Sirius's provenance request is still in flight.
+    await user.click(screen.getByRole("button", { name: "Andromeda Galaxy (M31)" }));
+    expect(await screen.findByText("Andromeda J2000 snapshot.")).toBeInTheDocument();
+
+    // Stale Sirius provenance resolves late — must not overwrite Andromeda's provenance.
+    await act(async () => {
+      resolveSirius({
+        count: 1,
+        records: [record({ provenance_note: "Stale Sirius provenance." })],
+      });
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Andromeda J2000 snapshot.")).toBeInTheDocument();
+    expect(screen.queryByText("Stale Sirius provenance.")).not.toBeInTheDocument();
+
+    // Switch back to Sirius (triggers fresh Sirius request), then re-trigger Andromeda rejection
+    // and switch away before Andromeda rejects.
+    await user.click(screen.getByRole("button", { name: "Sirius (Alpha Canis Majoris)" }));
+    // Frame-0 clearing: Andromeda's provenance is immediately hidden under Sirius.
+    expect(screen.queryByText("Andromeda J2000 snapshot.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Andromeda Galaxy (M31)" }));
+    await waitFor(() => expect(andromedaCalls).toBe(2));
+    await user.click(screen.getByRole("button", { name: "Sirius (Alpha Canis Majoris)" }));
+    await act(async () => {
+      rejectAndromeda(new Error("stale provenance error"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(/stale provenance error/)).not.toBeInTheDocument();
+  });
+
+  it("discards stale body-type filter and overview settlements across rapid switches and unmount", async () => {
+    let resolveStar!: (v: { count: number; bodies: CosmicBody[]; disclaimer: string }) => void;
+    let rejectPulsar!: (reason: unknown) => void;
+    apiMock.cosmicBodies.mockImplementation((type?: string) => {
+      if (type === "star") {
+        return new Promise((res) => {
+          resolveStar = res;
+        });
+      }
+      if (type === "pulsar") {
+        return new Promise((_res, rej) => {
+          rejectPulsar = rej;
+        });
+      }
+      if (type === "galaxy") {
+        return Promise.resolve({
+          count: 1,
+          bodies: [body({ key: "andromeda", name: "Andromeda Galaxy (M31)", type: "galaxy" })],
+          disclaimer: "x",
+        });
+      }
+      return Promise.resolve({ count: 1, bodies: [body()], disclaimer: "x" });
+    });
+
+    const user = userEvent.setup();
+    render(<CosmosPage />);
+    await screen.findByText("1 visible · 44 total");
+
+    await user.selectOptions(screen.getByLabelText("Body type"), "star");
+    await user.selectOptions(screen.getByLabelText("Body type"), "galaxy");
+    expect(await screen.findByRole("button", { name: "Andromeda Galaxy (M31)" })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStar({
+        count: 1,
+        bodies: [body({ key: "vega", name: "Vega (Alpha Lyrae)", type: "star" })],
+        disclaimer: "x",
+      });
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Andromeda Galaxy (M31)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Vega (Alpha Lyrae)" })).not.toBeInTheDocument();
+
+    // Stale body-type rejection after switching back to galaxy is ignored.
+    await user.selectOptions(screen.getByLabelText("Body type"), "pulsar");
+    await user.selectOptions(screen.getByLabelText("Body type"), "galaxy");
+    await act(async () => {
+      rejectPulsar(new Error("stale pulsar failure"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(/stale pulsar failure/)).not.toBeInTheDocument();
+
+    // Stale overview resolve and reject after unmounting are ignored.
+    cleanup();
+    apiMock.cosmicStatistics.mockClear();
+    let resolveStats!: (v: CosmicStatistics) => void;
+    apiMock.cosmicStatistics.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          resolveStats = res;
+        }),
+    );
+    const first = render(<CosmosPage />);
+    await waitFor(() => expect(apiMock.cosmicStatistics).toHaveBeenCalledTimes(1));
+    first.unmount();
+    await act(async () => {
+      resolveStats(STATS);
+      await Promise.resolve();
+    });
+
+    let rejectStats!: (reason: unknown) => void;
+    apiMock.cosmicStatistics.mockImplementationOnce(
+      () =>
+        new Promise((_res, rej) => {
+          rejectStats = rej;
+        }),
+    );
+    const second = render(<CosmosPage />);
+    await waitFor(() => expect(apiMock.cosmicStatistics).toHaveBeenCalledTimes(2));
+    second.unmount();
+    await act(async () => {
+      rejectStats(new Error("late overview error"));
+      await Promise.resolve();
+    });
+
+    // Active body-list and provenance rejections surface cleanly in the error banner.
+    apiMock.cosmicBodies.mockRejectedValueOnce(new Error("bodies down"));
+    const third = render(<CosmosPage />);
+    expect(await screen.findByText(/bodies down/)).toBeInTheDocument();
+    third.unmount();
+
+    apiMock.cosmicBodies.mockResolvedValueOnce({ count: 1, bodies: [body()], disclaimer: "x" });
+    apiMock.cosmicProvenanceRecords.mockImplementation((layer?: string, subject?: string) => {
+      if (layer === "space_weather_measurement") {
+        return Promise.resolve({ count: 1, records: [WEATHER_UNAVAILABLE] });
+      }
+      if (layer === "computed_ephemeris") return Promise.resolve({ count: 0, records: [] });
+      if (subject === "sirius") return Promise.reject(new Error("provenance down"));
+      return Promise.resolve({ count: 0, records: [] });
+    });
+    render(<CosmosPage />);
+    expect(await screen.findByText(/provenance down/)).toBeInTheDocument();
+  });
 });

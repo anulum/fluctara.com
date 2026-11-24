@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/cosmos` (`src/app/cosmos/page.tsx`) now guards `loadOverview`, `cosmicBodies`, and
+  `cosmicProvenanceRecords` async effects with per-effect cancellation cleanup flags, binds `selectedProvenance` to
+  `{ body, records }` so body switches clear prior citations immediately without misattribution, clears `error`
+  explicitly on Retry instead of inside deferred `loadOverview`, and adds JSDoc to `CosmosPage`.
 - 2026-11-23: `/scpn` (`src/app/scpn/page.tsx`) now isolates compiled Kuramoto calibration passports, anchors, and
   phase trajectories per account via `<ScpnContent key={user.id} />`, guards `initUpde`, `runBusyUpde`,
   `compileKuramoto`, and `step` with a monotonic `opEpochRef` and unmount cleanup so stale solver settlements cannot

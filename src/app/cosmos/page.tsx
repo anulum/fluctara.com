@@ -88,6 +88,7 @@ function availabilityClasses(availability: string): string {
   return "border-accent/40 bg-accent/10 text-foreground";
 }
 
+/** Render the interactive COSMIC observatory across sky, natal, moon, learn, and deep-sky views. */
 export default function CosmosPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -108,7 +109,10 @@ export default function CosmosPage() {
   const [metronome, setMetronome] = useState<number[]>([]);
   const [bodies, setBodies] = useState<CosmicBody[]>([]);
   const [sources, setSources] = useState<CosmicSource[]>([]);
-  const [selectedRecords, setSelectedRecords] = useState<CosmicRecord[]>([]);
+  const [selectedProvenance, setSelectedProvenance] = useState<{
+    body: string;
+    records: CosmicRecord[];
+  }>({ body: "", records: [] });
   const [providerRecords, setProviderRecords] = useState<CosmicRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -148,44 +152,53 @@ export default function CosmosPage() {
     setError(reason instanceof Error ? reason.message : "Could not load COSMIC data");
   }, []);
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [nextStats, nextGalactic, nextMetronome, nextSources, weather, ephemeris] =
-        await Promise.all([
-          api.cosmicStatistics(),
-          api.cosmicGalacticPosition(),
-          api.cosmicMetronome(),
-          api.cosmicProvenanceSources(),
-          api.cosmicProvenanceRecords("space_weather_measurement"),
-          api.cosmicProvenanceRecords("computed_ephemeris"),
-        ]);
-      setStats(nextStats);
-      setGalactic(nextGalactic);
-      setMetronome(nextMetronome.frequencies);
-      setSources(nextSources.sources);
-      setProviderRecords([...weather.records, ...ephemeris.records]);
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setLoading(false);
-    }
-  }, [fail]);
+  const loadOverview = useCallback(
+    async (isActive: () => boolean) => {
+      setLoading(true);
+      try {
+        const [nextStats, nextGalactic, nextMetronome, nextSources, weather, ephemeris] =
+          await Promise.all([
+            api.cosmicStatistics(),
+            api.cosmicGalacticPosition(),
+            api.cosmicMetronome(),
+            api.cosmicProvenanceSources(),
+            api.cosmicProvenanceRecords("space_weather_measurement"),
+            api.cosmicProvenanceRecords("computed_ephemeris"),
+          ]);
+        if (!isActive()) return;
+        setStats(nextStats);
+        setGalactic(nextGalactic);
+        setMetronome(nextMetronome.frequencies);
+        setSources(nextSources.sources);
+        setProviderRecords([...weather.records, ...ephemeris.records]);
+      } catch (reason) {
+        if (isActive()) fail(reason);
+      } finally {
+        if (isActive()) setLoading(false);
+      }
+    },
+    [fail],
+  );
 
   const deepSky = urlReady && view.view === "deep-sky";
 
   useEffect(() => {
     if (!user || !deepSky) return;
-    const pending = window.setTimeout(() => void loadOverview(), 0);
-    return () => window.clearTimeout(pending);
+    let active = true;
+    const pending = window.setTimeout(() => void loadOverview(() => active), 0);
+    return () => {
+      active = false;
+      window.clearTimeout(pending);
+    };
   }, [user, deepSky, loadOverview, reloadToken]);
 
   useEffect(() => {
     if (!user || !deepSky) return;
+    let active = true;
     api
       .cosmicBodies(view.bodyType === "all" ? undefined : view.bodyType)
       .then((response) => {
+        if (!active) return;
         setBodies(response.bodies);
         setView((current) => {
           if (current.body && response.bodies.some((body) => body.key === current.body)) {
@@ -194,15 +207,29 @@ export default function CosmosPage() {
           return { ...current, body: response.bodies[0]?.key ?? null };
         });
       })
-      .catch(fail);
+      .catch((reason) => {
+        if (active) fail(reason);
+      });
+    return () => {
+      active = false;
+    };
   }, [user, deepSky, view.bodyType, fail, reloadToken]);
 
   useEffect(() => {
     if (!user || !deepSky || !view.body) return;
+    const requestedBody = view.body;
+    let active = true;
     api
-      .cosmicProvenanceRecords(undefined, view.body)
-      .then((response) => setSelectedRecords(response.records))
-      .catch(fail);
+      .cosmicProvenanceRecords(undefined, requestedBody)
+      .then((response) => {
+        if (active) setSelectedProvenance({ body: requestedBody, records: response.records });
+      })
+      .catch((reason) => {
+        if (active) fail(reason);
+      });
+    return () => {
+      active = false;
+    };
   }, [user, deepSky, view.body, fail, reloadToken]);
 
   const selected = useMemo(
@@ -213,6 +240,8 @@ export default function CosmosPage() {
     () => new Map(sources.map((source) => [source.source_id, source])),
     [sources],
   );
+  const selectedRecords =
+    view.body && selectedProvenance.body === view.body ? selectedProvenance.records : [];
   const visibleRecords = selectedRecords.filter((record) => view.layers.includes(record.layer));
   const activeSources = sources.filter((source) => view.layers.includes(source.layer));
   const types = stats ? Object.keys(stats.by_type).sort() : [];
@@ -350,7 +379,10 @@ export default function CosmosPage() {
                 <span>{error}. Check the backend connection, then retry.</span>
                 <button
                   type="button"
-                  onClick={() => setReloadToken((value) => value + 1)}
+                  onClick={() => {
+                    setError(null);
+                    setReloadToken((value) => value + 1);
+                  }}
                   className="min-h-11 cursor-pointer rounded-lg border border-red-400/50 px-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
                 >
                   Retry
