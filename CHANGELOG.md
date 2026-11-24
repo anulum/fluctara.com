@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed
+
+- 2026-11-23: load `/therapy` crisis contacts independently from the exercise library with separate crisis and
+  library error states so emergency helplines (and any crisis-contact load failure) remain visible even if
+  exercises or assessments also fail, and guard both requests with a monotonic load epoch and effect cleanup
+  so stale previous-account responses or errors are discarded.
+
 ### Added
 
 - 2026-11-23: synchrony readout, host-led adaptation, and room history with host deletion on `/session/together`:

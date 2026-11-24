@@ -9,7 +9,7 @@
 // questionnaires with whether Fluctara may offer them.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -36,6 +36,10 @@ function titleCase(s: string): string {
     .join(" ");
 }
 
+/**
+ * Render the authenticated therapy library with crisis helplines loaded
+ * independently from exercises, category filters, and standardised measures.
+ */
 export default function TherapyPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -46,32 +50,51 @@ export default function TherapyPage() {
   const [crisis, setCrisis] = useState<CrisisSupport | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [crisisError, setCrisisError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
   const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
+    api
+      .therapyCrisisResources()
+      .then((support) => {
+        if (loadEpochRef.current !== epoch) return;
+        setCrisisError(null);
+        setCrisis(support);
+      })
+      .catch((err) => {
+        if (loadEpochRef.current !== epoch) return;
+        setCrisisError(err instanceof Error ? err.message : "Could not load crisis contacts");
+      });
     Promise.all([
       api.therapyExercises(),
       api.therapyCategories(),
       api.therapyAssessments(),
-      api.therapyCrisisResources(),
     ])
-      .then(([e, c, a, support]) => {
+      .then(([e, c, a]) => {
+        if (loadEpochRef.current !== epoch) return;
+        setError(null);
         setExercises(e.exercises);
         setCategories(c.categories);
         setMeasures(a.measures);
-        setCrisis(support);
       })
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "Could not load therapy library"),
-      );
+      .catch((err) => {
+        if (loadEpochRef.current !== epoch) return;
+        setError(err instanceof Error ? err.message : "Could not load therapy library");
+      });
   }, []);
 
   useEffect(() => {
-    if (user) load();
+    if (!user) return;
+    load();
+    return () => {
+      loadEpochRef.current += 1;
+    };
   }, [user, load]);
 
   if (!hydrated || !user) {
@@ -116,6 +139,15 @@ export default function TherapyPage() {
               — {crisis.directory.description.toLowerCase()}. Checked {crisis.verified_on}.
             </p>
           </section>
+        )}
+
+        {crisisError && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-200"
+          >
+            {crisisError}
+          </p>
         )}
 
         {error && (

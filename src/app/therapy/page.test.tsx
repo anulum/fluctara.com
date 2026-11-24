@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the therapy library screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -221,5 +221,125 @@ describe("TherapyPage", () => {
     apiMock.therapyExercises.mockRejectedValueOnce("x");
     render(<TherapyPage />);
     expect(await screen.findByText("Could not load therapy library")).toBeInTheDocument();
+  });
+
+  it("still renders crisis contacts when the exercise library fails to load", async () => {
+    apiMock.therapyExercises.mockRejectedValueOnce(new Error("library unavailable"));
+    render(<TherapyPage />);
+    expect(await screen.findByRole("heading", { name: "Need help now?" })).toBeInTheDocument();
+    expect(screen.getByText("library unavailable")).toBeInTheDocument();
+  });
+
+  it("retains a crisis contacts error even when the exercise library succeeds", async () => {
+    apiMock.therapyCrisisResources.mockRejectedValueOnce(new Error("crisis offline"));
+    render(<TherapyPage />);
+    expect(await screen.findByText("Thought Record")).toBeInTheDocument();
+    expect(screen.getByText("crisis offline")).toBeInTheDocument();
+
+    cleanup();
+    apiMock.therapyCrisisResources.mockRejectedValueOnce("raw");
+    render(<TherapyPage />);
+    expect(await screen.findByText("Could not load crisis contacts")).toBeInTheDocument();
+  });
+
+  it("keeps the crisis contacts error visible when the exercise library also rejects afterwards", async () => {
+    let rejectCrisis!: (reason?: unknown) => void;
+    let rejectExercises!: (reason?: unknown) => void;
+    apiMock.therapyCrisisResources.mockImplementationOnce(
+      () =>
+        new Promise<typeof CRISIS>((_resolve, reject) => {
+          rejectCrisis = reject;
+        }),
+    );
+    apiMock.therapyExercises.mockImplementationOnce(
+      () =>
+        new Promise<typeof EXERCISES>((_resolve, reject) => {
+          rejectExercises = reject;
+        }),
+    );
+
+    render(<TherapyPage />);
+    rejectCrisis(new Error("crisis offline"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("crisis offline");
+
+    rejectExercises(new Error("library unavailable"));
+    expect(await screen.findByText("library unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("crisis offline");
+  });
+
+  it("discards stale crisis and library responses and rejections after switching accounts", async () => {
+    let resolveFirstCrisis!: (value: typeof CRISIS) => void;
+    const firstCrisis = new Promise<typeof CRISIS>((resolve) => {
+      resolveFirstCrisis = resolve;
+    });
+    let resolveFirstExercises!: (value: typeof EXERCISES) => void;
+    const firstExercises = new Promise<typeof EXERCISES>((resolve) => {
+      resolveFirstExercises = resolve;
+    });
+
+    const secondCrisis = {
+      ...CRISIS,
+      note: "Second account crisis note.",
+    };
+    const secondExercises = {
+      exercises: [
+        {
+          ...EXERCISES.exercises[0],
+          id: "act_grounding",
+          name: "Fresh Account Grounding",
+        },
+      ],
+    };
+
+    apiMock.therapyCrisisResources
+      .mockReturnValueOnce(firstCrisis)
+      .mockResolvedValueOnce(secondCrisis);
+    apiMock.therapyExercises
+      .mockReturnValueOnce(firstExercises)
+      .mockResolvedValueOnce(secondExercises);
+
+    const { rerender } = render(<TherapyPage />);
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    rerender(<TherapyPage />);
+
+    expect(await screen.findByText("Second account crisis note.")).toBeInTheDocument();
+    expect(screen.getByText("Fresh Account Grounding")).toBeInTheDocument();
+
+    resolveFirstCrisis(CRISIS);
+    resolveFirstExercises(EXERCISES);
+    await Promise.resolve();
+    await waitFor(() => {
+      expect(screen.getByText("Second account crisis note.")).toBeInTheDocument();
+      expect(screen.getByText("Fresh Account Grounding")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Thought Record")).not.toBeInTheDocument();
+
+    let rejectOldCrisis!: (reason?: unknown) => void;
+    const oldCrisisFail = new Promise<typeof CRISIS>((_resolve, reject) => {
+      rejectOldCrisis = reject;
+    });
+    let rejectOldExercises!: (reason?: unknown) => void;
+    const oldExercisesFail = new Promise<typeof EXERCISES>((_resolve, reject) => {
+      rejectOldExercises = reject;
+    });
+    apiMock.therapyCrisisResources
+      .mockReturnValueOnce(oldCrisisFail)
+      .mockResolvedValueOnce(secondCrisis);
+    apiMock.therapyExercises
+      .mockReturnValueOnce(oldExercisesFail)
+      .mockResolvedValueOnce(secondExercises);
+
+    authState.user = { id: "3", email: "third@b.c", display_name: "Third" };
+    rerender(<TherapyPage />);
+    authState.user = { id: "4", email: "fourth@b.c", display_name: "Fourth" };
+    rerender(<TherapyPage />);
+
+    expect(await screen.findByText("Fresh Account Grounding")).toBeInTheDocument();
+    rejectOldCrisis(new Error("stale crisis failure"));
+    rejectOldExercises(new Error("stale library failure"));
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText("Fresh Account Grounding")).toBeInTheDocument());
+    expect(screen.queryByText("stale crisis failure")).not.toBeInTheDocument();
+    expect(screen.queryByText("stale library failure")).not.toBeInTheDocument();
   });
 });
