@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: the `/experiments` page clears any open study workspace, prior study list, prerequisites, and error
+  state when switching accounts, keys `StudyWorkspace` and `StudyBuilder` per user, and guards `load()` with a
+  monotonic request epoch plus effect cleanup so slower in-flight responses or failures from a previous account or
+  earlier load cannot overwrite the active account's Experiment Studio view.
 - 2026-11-23: guard `/sound-presets` (`/profiles`) preset listing, save/delete refreshes, and audio preview
   generation with monotonic account, list, and preview epochs so slower initial loads cannot overwrite newly
   saved presets and account-switched or unmounted previews cannot surface stale progress updates or abort errors.

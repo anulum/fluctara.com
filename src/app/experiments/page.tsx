@@ -7,7 +7,7 @@
 // Fluctara — Personal N-of-1 Experiment Studio
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { StudyBuilder } from "@/components/experiment-studio/StudyBuilder";
@@ -27,29 +27,43 @@ export default function ExperimentsPage() {
   const [studies, setStudies] = useState<StudySnapshot[] | null>(null);
   const [selected, setSelected] = useState<StudySnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
   const load = useCallback(async () => {
+    const epoch = ++loadEpochRef.current;
     try {
       const [requirements, existing] = await Promise.all([
         experimentStudioApi.prerequisites(),
         experimentStudioApi.listStudies(),
       ]);
+      if (loadEpochRef.current !== epoch) return;
       setPrerequisites(requirements);
       setStudies(existing);
       setError(null);
     } catch (cause) {
+      if (loadEpochRef.current !== epoch) return;
       setError(cause instanceof Error ? cause.message : "Could not load Experiment Studio");
     }
   }, []);
 
   useEffect(() => {
+    loadEpochRef.current += 1;
     if (!user) return;
-    const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
+    const timer = window.setTimeout(() => {
+      setPrerequisites(null);
+      setStudies(null);
+      setSelected(null);
+      setError(null);
+      void load();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      loadEpochRef.current += 1;
+    };
   }, [user, load]);
 
   if (!hydrated || !user) {
@@ -69,7 +83,12 @@ export default function ExperimentsPage() {
       <AppHeader />
       <main className="mx-auto max-w-5xl px-5 py-8 sm:px-6">
         {selected ? (
-          <StudyWorkspace study={selected} onUpdated={upsert} onBack={() => setSelected(null)} />
+          <StudyWorkspace
+            key={user.id}
+            study={selected}
+            onUpdated={upsert}
+            onBack={() => setSelected(null)}
+          />
         ) : (
           <div className="space-y-8">
             <header className="max-w-3xl">
@@ -103,7 +122,7 @@ export default function ExperimentsPage() {
               </section>
             )}
 
-            {prerequisites ? <StudyBuilder prerequisites={prerequisites} onCreated={upsert} /> : !error ? <p className="text-sm text-muted">Loading qualified programmes and outcomes…</p> : null}
+            {prerequisites ? <StudyBuilder key={user.id} prerequisites={prerequisites} onCreated={upsert} /> : !error ? <p className="text-sm text-muted">Loading qualified programmes and outcomes…</p> : null}
 
             <section>
               <div className="flex items-end justify-between gap-3">

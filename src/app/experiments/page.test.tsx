@@ -6,10 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Personal Experiment Studio page tests
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StudySnapshot } from "@/lib/experiment-studio-api";
+import type { ExperimentPrerequisites, StudySnapshot } from "@/lib/experiment-studio-api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const auth = vi.hoisted(() => ({
@@ -136,5 +136,72 @@ describe("ExperimentsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Could not load Experiment Studio",
     );
+  });
+
+  it("clears an open study workspace and prior studies when switching accounts", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ExperimentsPage />);
+    await user.click(await screen.findByRole("button", { name: /First comparison/ }));
+    expect(screen.getByText("Workspace First comparison")).toBeInTheDocument();
+
+    auth.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    api.listStudies.mockResolvedValueOnce([updatedStudy]);
+    rerender(<ExperimentsPage />);
+
+    expect(await screen.findByRole("button", { name: /New comparison/ })).toBeInTheDocument();
+    expect(screen.queryByText("Workspace First comparison")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /First comparison/ })).not.toBeInTheDocument();
+  });
+
+  it("discards a stale study load that resolves after switching accounts", async () => {
+    let resolveFirst!: (value: ExperimentPrerequisites) => void;
+    const firstPrereqs = new Promise<ExperimentPrerequisites>((resolve) => {
+      resolveFirst = resolve;
+    });
+    api.prerequisites.mockReturnValueOnce(firstPrereqs);
+    api.listStudies.mockResolvedValueOnce([study]);
+
+    const { rerender } = render(<ExperimentsPage />);
+    await waitFor(() => expect(api.prerequisites).toHaveBeenCalledTimes(1));
+
+    auth.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    api.prerequisites.mockResolvedValueOnce({ programmes: [], registries: [] });
+    api.listStudies.mockResolvedValueOnce([updatedStudy]);
+    rerender(<ExperimentsPage />);
+    expect(await screen.findByRole("button", { name: /New comparison/ })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst({ programmes: [], registries: [] } as unknown as ExperimentPrerequisites);
+      await firstPrereqs;
+    });
+
+    expect(screen.getByRole("button", { name: /New comparison/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /First comparison/ })).not.toBeInTheDocument();
+  });
+
+  it("discards a stale load failure that rejects after switching accounts", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstPrereqs = new Promise<ExperimentPrerequisites>((_, reject) => {
+      rejectFirst = reject;
+    });
+    api.prerequisites.mockReturnValueOnce(firstPrereqs);
+    api.listStudies.mockResolvedValueOnce([study]);
+
+    const { rerender } = render(<ExperimentsPage />);
+    await waitFor(() => expect(api.prerequisites).toHaveBeenCalledTimes(1));
+
+    auth.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    api.prerequisites.mockResolvedValueOnce({ programmes: [], registries: [] });
+    api.listStudies.mockResolvedValueOnce([updatedStudy]);
+    rerender(<ExperimentsPage />);
+    expect(await screen.findByRole("button", { name: /New comparison/ })).toBeInTheDocument();
+
+    await act(async () => {
+      rejectFirst(new Error("Stale registry failure"));
+      await firstPrereqs.catch(() => undefined);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /New comparison/ })).toBeInTheDocument();
   });
 });
