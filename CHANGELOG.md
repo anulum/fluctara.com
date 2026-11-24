@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/mood` refreshes and mood check-in writes with a monotonic `refreshEpochRef`
+  counter and effect cleanup so slower pre-log refreshes, late rejections, or in-flight writes
+  after an account switch/unmount cannot overwrite newly logged mood entries.
 - 2026-11-23: guard `/schedule` initial load, preference edits, save/erase actions, and week
   navigation with a monotonic `weekEpochRef` counter and effect cleanup so rapid Next/Previous
   week switches, preference edits, or unmounts discard stale week responses and errors.

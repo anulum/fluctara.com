@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the mood journal screen
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MoodEntry, MoodSummary } from "@/lib/api";
@@ -134,5 +134,98 @@ describe("MoodPage", () => {
     await screen.findByLabelText("Mood");
     await user.click(screen.getByRole("button", { name: "Log mood" }));
     expect(await screen.findByText("Could not log mood")).toBeInTheDocument();
+  });
+
+  it("falls back to a generic message on a non-Error load failure", async () => {
+    apiMock.moodEntries.mockRejectedValueOnce("offline-raw");
+    render(<MoodPage />);
+    expect(await screen.findByText("Could not load mood")).toBeInTheDocument();
+  });
+
+  it("discards a slower initial refresh after logging a newer mood entry", async () => {
+    let resolveSlowInitial!: (v: { entries: MoodEntry[] }) => void;
+    const slowInitial = new Promise<{ entries: MoodEntry[] }>((r) => {
+      resolveSlowInitial = r;
+    });
+    const freshEntries: MoodEntry[] = [
+      { id: "m2", score: 9, energy: 8, anxiety: 2, sleep_hours: 8, timestamp: "2026-06-22T09:00:00+00:00" },
+    ];
+    apiMock.moodEntries
+      .mockReturnValueOnce(slowInitial)
+      .mockResolvedValueOnce({ entries: freshEntries });
+
+    const user = userEvent.setup();
+    render(<MoodPage />);
+    await screen.findByLabelText("Mood");
+    await user.click(screen.getByRole("button", { name: "Log mood" }));
+    expect(await screen.findByText(/mood 9 · energy 8 · anxiety 2 · 8h/)).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSlowInitial({ entries: ENTRIES });
+      await slowInitial;
+    });
+    expect(screen.getByText(/mood 9 · energy 8 · anxiety 2 · 8h/)).toBeInTheDocument();
+    expect(screen.queryByText(/mood 7 · energy 6 · anxiety 3 · 7.5h/)).not.toBeInTheDocument();
+  });
+
+  it("discards stale refresh rejections after switching accounts", async () => {
+    let rejectUser1!: (e: Error) => void;
+    const failingUser1 = new Promise<{ entries: MoodEntry[] }>((_res, rej) => {
+      rejectUser1 = rej;
+    });
+    apiMock.moodEntries
+      .mockReturnValueOnce(failingUser1)
+      .mockResolvedValueOnce({ entries: ENTRIES });
+
+    const { rerender } = render(<MoodPage />);
+    authState.user = { id: "2", email: "b@c.d", display_name: "Second" };
+    rerender(<MoodPage />);
+    expect(await screen.findByText(/mood 7 · energy 6 · anxiety 3 · 7.5h/)).toBeInTheDocument();
+
+    await act(async () => {
+      rejectUser1(new Error("stale user1 failure"));
+      await failingUser1.catch(() => {});
+    });
+    expect(screen.queryByText("stale user1 failure")).not.toBeInTheDocument();
+  });
+
+  it("discards in-flight logMood completion and rejection after switching accounts", async () => {
+    let resolveLog!: (v: MoodEntry) => void;
+    const pendingLog = new Promise<MoodEntry>((r) => {
+      resolveLog = r;
+    });
+    apiMock.logMood.mockReturnValueOnce(pendingLog);
+
+    const user = userEvent.setup();
+    const { rerender } = render(<MoodPage />);
+    await screen.findByText(/mood 7 · energy 6 · anxiety 3 · 7.5h/);
+
+    await user.click(screen.getByRole("button", { name: "Log mood" }));
+    authState.user = { id: "2", email: "b@c.d", display_name: "Second" };
+    rerender(<MoodPage />);
+    const callsBeforeSettle = apiMock.moodEntries.mock.calls.length;
+
+    await act(async () => {
+      resolveLog(ENTRIES[0]);
+      await pendingLog;
+    });
+    // Must not trigger a redundant refresh for the superseded logMood call.
+    expect(apiMock.moodEntries.mock.calls.length).toBe(callsBeforeSettle);
+
+    // Also discard a rejected logMood after switching accounts again.
+    let rejectLog!: (e: Error) => void;
+    const failingLog = new Promise<MoodEntry>((_res, rej) => {
+      rejectLog = rej;
+    });
+    apiMock.logMood.mockReturnValueOnce(failingLog);
+    await user.click(screen.getByRole("button", { name: "Log mood" }));
+    authState.user = { id: "3", email: "c@d.e", display_name: "Third" };
+    rerender(<MoodPage />);
+
+    await act(async () => {
+      rejectLog(new Error("stale log error"));
+      await failingLog.catch(() => {});
+    });
+    expect(screen.queryByText("stale log error")).not.toBeInTheDocument();
   });
 });

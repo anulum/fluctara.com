@@ -9,7 +9,7 @@
 // library to track whether the practice is helping over time.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -25,6 +25,7 @@ const SLIDERS: { key: "score" | "energy" | "anxiety"; label: string }[] = [
   { key: "anxiety", label: "Anxiety" },
 ];
 
+/** Render the signed-in user's mood check-in form, rolling weekly summary, and history. */
 export default function MoodPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -34,32 +35,47 @@ export default function MoodPage() {
   const [draft, setDraft] = useState({ score: 6, energy: 6, anxiety: 4, sleep_hours: 7.5 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const refreshEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
   const refresh = useCallback(() => {
+    const epoch = ++refreshEpochRef.current;
     return Promise.all([api.moodEntries(30), api.moodSummary(7)])
       .then(([e, s]) => {
+        if (refreshEpochRef.current !== epoch) return;
         setEntries(e.entries);
         setSummary(s);
+        setError(null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load mood"));
+      .catch((err) => {
+        if (refreshEpochRef.current !== epoch) return;
+        setError(err instanceof Error ? err.message : "Could not load mood");
+      });
   }, []);
 
   useEffect(() => {
-    if (user) void refresh();
+    if (!user) return;
+    void refresh();
+    return () => {
+      refreshEpochRef.current += 1;
+    };
   }, [user, refresh]);
 
   const logMood = useCallback(async () => {
+    const epoch = ++refreshEpochRef.current;
     setError(null);
     setBusy(true);
     try {
       await api.logMood(draft);
+      if (refreshEpochRef.current !== epoch) return;
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not log mood");
+      if (refreshEpochRef.current === epoch) {
+        setError(e instanceof Error ? e.message : "Could not log mood");
+      }
     } finally {
       setBusy(false);
     }
