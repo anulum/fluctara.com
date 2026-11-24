@@ -37,6 +37,7 @@ function price(tier: MembershipTier, interval: "monthly" | "yearly"): string {
   return `${tier.currency.toUpperCase()} ${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
 }
 
+/** Membership plans, billing status, checkout, and invoice history. */
 export default function MembershipPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -64,33 +65,41 @@ function MembershipContent() {
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const operationRef = useRef(false);
   const activeRef = useRef(false);
+  const loadEpochRef = useRef(0);
+  const refreshEpochRef = useRef(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const epoch = ++refreshEpochRef.current;
     setStatus("loading");
     try {
       const [s, inv] = await Promise.all([api.billingSubscription(), api.billingInvoices()]);
+      if (refreshEpochRef.current !== epoch) return;
       setSubscription(s);
       setPeriodEnded(Boolean(s.current_period_end && Date.parse(s.current_period_end) <= Date.now()));
       setInvoices(inv.invoices);
       setStatus("ready");
     } catch (failure) {
+      if (refreshEpochRef.current !== epoch) return;
       setStatus("error");
       throw failure;
     }
   }, []);
 
   const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
     Promise.all([api.membershipTiers(), api.billingMode()])
       .then(([t, m]) => {
+        if (loadEpochRef.current !== epoch) return;
         setTiers(t.tiers);
         setLive(m.live);
         setProvider(m.provider ?? m.mode);
         return refresh();
       })
       .catch((e) => {
+        if (loadEpochRef.current !== epoch) return;
         setStatus("error");
         setError(e instanceof Error ? e.message : "Could not load membership");
       });
@@ -99,7 +108,11 @@ function MembershipContent() {
   useEffect(() => {
     activeRef.current = true;
     load();
-    return () => { activeRef.current = false; };
+    return () => {
+      activeRef.current = false;
+      loadEpochRef.current += 1;
+      refreshEpochRef.current += 1;
+    };
   }, [load]);
 
   const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
@@ -126,9 +139,10 @@ function MembershipContent() {
         await api.completeCheckout(session.session_id);
         if (activeRef.current) { access.refresh?.(); await refresh(); }
       } catch (e) {
+        if (!activeRef.current) return;
         setError(e instanceof Error ? e.message : "Could not start checkout");
       } finally {
-        if (!redirecting) {
+        if (!redirecting && activeRef.current) {
           operationRef.current = false;
           setBusy(null);
         }
@@ -146,10 +160,13 @@ function MembershipContent() {
       await api.cancelSubscription();
       if (activeRef.current) { access.refresh?.(); await refresh(); }
     } catch (e) {
+      if (!activeRef.current) return;
       setError(e instanceof Error ? e.message : "Could not cancel");
     } finally {
-      operationRef.current = false;
-      setBusy(null);
+      if (activeRef.current) {
+        operationRef.current = false;
+        setBusy(null);
+      }
     }
   }, [refresh, status, access]);
 

@@ -446,3 +446,108 @@ it("keeps an expired paid record distinct from effective Free access", async () 
   expect(screen.getByText("free", { selector: "p.uppercase" })).toBeInTheDocument();
   expect(screen.queryByText(/renews 2000/)).not.toBeInTheDocument();
 });
+
+it("discards a stale load resolution and rejection after Retry succeeds", async () => {
+  membership.status = "error";
+  let resolveFirstTiers!: (value: typeof TIERS) => void;
+  const firstTiers = new Promise<typeof TIERS>((resolve) => {
+    resolveFirstTiers = resolve;
+  });
+  let rejectSecondTiers!: (reason?: unknown) => void;
+  const secondTiers = new Promise<typeof TIERS>((_, reject) => {
+    rejectSecondTiers = reject;
+  });
+  apiMock.membershipTiers
+    .mockReturnValueOnce(firstTiers)
+    .mockReturnValueOnce(secondTiers)
+    .mockResolvedValueOnce(TIERS);
+  apiMock.billingSubscription
+    .mockResolvedValueOnce(ACTIVE)
+    .mockResolvedValueOnce({ tier: "FREE", status: "none" });
+
+  const user = userEvent.setup();
+  render(<MembershipPage />);
+  await user.click(await screen.findByRole("button", { name: "Retry" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
+
+  await act(async () => {
+    resolveFirstTiers({ tiers: [tier("free", 0, 0, 0)] });
+    await firstTiers;
+    rejectSecondTiers(new Error("stale catalogue outage"));
+    await secondTiers.catch(() => undefined);
+  });
+
+  expect(screen.getByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
+  expect(screen.getByText("CHF 9.99/mo")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("discards a stale subscription refresh resolution and rejection after Retry succeeds", async () => {
+  membership.status = "error";
+  let resolveFirstSub!: (value: { tier: string; status: string }) => void;
+  const firstSub = new Promise<{ tier: string; status: string }>((resolve) => {
+    resolveFirstSub = resolve;
+  });
+  let rejectSecondSub!: (reason?: unknown) => void;
+  const secondSub = new Promise<{ tier: string; status: string }>((_, reject) => {
+    rejectSecondSub = reject;
+  });
+  apiMock.billingSubscription
+    .mockReturnValueOnce(firstSub)
+    .mockReturnValueOnce(secondSub)
+    .mockResolvedValueOnce(ACTIVE);
+
+  const user = userEvent.setup();
+  render(<MembershipPage />);
+  await user.click(await screen.findByRole("button", { name: "Retry" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
+
+  await act(async () => {
+    resolveFirstSub({ tier: "FREE", status: "none" });
+    await firstSub;
+    rejectSecondSub(new Error("stale billing outage"));
+    await secondSub.catch(() => undefined);
+  });
+
+  expect(screen.getByRole("button", { name: "Cancel subscription" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("ignores delayed checkout and cancellation rejections after sign-out", async () => {
+  let rejectCheckout!: (reason?: unknown) => void;
+  const pendingCheckout = new Promise<never>((_, reject) => {
+    rejectCheckout = reject;
+  });
+  apiMock.createCheckout.mockReturnValueOnce(pendingCheckout);
+  const user = userEvent.setup();
+  const { rerender } = render(<MembershipPage />);
+  await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+  authState.user = null;
+  rerender(<MembershipPage />);
+  await act(async () => {
+    rejectCheckout(new Error("late checkout failure"));
+    await pendingCheckout.catch(() => undefined);
+  });
+  cleanup();
+
+  authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+  apiMock.billingSubscription.mockResolvedValue(ACTIVE);
+  let rejectCancel!: (reason?: unknown) => void;
+  const pendingCancel = new Promise<never>((_, reject) => {
+    rejectCancel = reject;
+  });
+  apiMock.cancelSubscription.mockReturnValueOnce(pendingCancel);
+  const { rerender: rerenderSecond } = render(<MembershipPage />);
+  await user.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+  authState.user = null;
+  rerenderSecond(<MembershipPage />);
+  await act(async () => {
+    rejectCancel(new Error("late cancel failure"));
+    await pendingCancel.catch(() => undefined);
+  });
+  expect(router.replace).toHaveBeenCalledWith("/login");
+});

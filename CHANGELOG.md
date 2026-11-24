@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: the `/membership` page guards `load()` and `refresh()` with monotonic request epochs plus
+  unmount cleanup and guards post-unmount `upgrade()`/`cancel()` error and busy updates so slower superseded
+  catalogue or subscription fetches after clicking Retry cannot overwrite active subscription state or surface
+  stale billing errors.
 - 2026-11-23: the `/language` page isolates per-account state via a user-keyed content component, guards
   `getPreferenceProfile()` with a monotonic epoch so slower initial profile loads never overwrite local edits,
   guards `i18nLanguages()` and `setPreferenceProfile()` against stale post-unmount/account-switch completions,
