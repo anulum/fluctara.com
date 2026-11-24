@@ -12,8 +12,10 @@ import type {
   SovereigntyProfileField,
 } from "./api";
 
-/** Browser-storage key for the unsubmitted calibration draft. */
+/** Legacy unscoped browser-storage key removed on first load for account isolation. */
 export const ONBOARDING_DRAFT_KEY = "fluctara_onboarding_draft_v1";
+/** Browser-storage key prefix binding an unsubmitted calibration draft to one account. */
+export const ONBOARDING_DRAFT_KEY_PREFIX = `${ONBOARDING_DRAFT_KEY}:` as const;
 /** Sovereignty-profile contract emitted by calibration onboarding. */
 export const PROFILE_SCHEMA_VERSION = "fluctara.body-sensory-profile.v1";
 
@@ -146,9 +148,19 @@ export function isOnboardingDraft(value: unknown): value is OnboardingDraft {
   );
 }
 
-/** Load a valid local draft, returning null for absence or malformed data. */
-export function loadOnboardingDraft(storage: Storage): OnboardingDraft | null {
-  const raw = storage.getItem(ONBOARDING_DRAFT_KEY);
+/** Return the account-scoped browser-storage key for an unsubmitted calibration draft. */
+export function onboardingDraftKey(userId: string): string {
+  return `${ONBOARDING_DRAFT_KEY_PREFIX}${userId}`;
+}
+
+/**
+ * Load a valid account-scoped local draft, returning null for absence or malformed data.
+ *
+ * Also clears the legacy device-wide draft key on load because its owner cannot be verified.
+ */
+export function loadOnboardingDraft(storage: Storage, userId: string): OnboardingDraft | null {
+  storage.removeItem(ONBOARDING_DRAFT_KEY);
+  const raw = storage.getItem(onboardingDraftKey(userId));
   if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -158,14 +170,34 @@ export function loadOnboardingDraft(storage: Storage): OnboardingDraft | null {
   }
 }
 
-/** Persist a validated caller-owned calibration draft in browser storage. */
-export function saveOnboardingDraft(storage: Storage, draft: OnboardingDraft): void {
-  storage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
+/** Persist a validated caller-owned calibration draft scoped to one account. */
+export function saveOnboardingDraft(
+  storage: Storage,
+  userId: string,
+  draft: OnboardingDraft,
+): void {
+  storage.setItem(onboardingDraftKey(userId), JSON.stringify(draft));
 }
 
-/** Remove the local calibration draft after submission or owner cancellation. */
-export function clearOnboardingDraft(storage: Storage): void {
-  storage.removeItem(ONBOARDING_DRAFT_KEY);
+/** Remove one account's local calibration draft after submission or owner cancellation. */
+export function clearOnboardingDraft(storage: Storage, userId: string): void {
+  storage.removeItem(onboardingDraftKey(userId));
+}
+
+/** Remove all account-scoped calibration drafts during sign-out or privacy clearing. */
+export function clearAllOnboardingDrafts(
+  storage: Storage | null = typeof window === "undefined" ? null : window.localStorage,
+): string[] {
+  if (!storage) return [];
+  const removed: string[] = [];
+  for (let index = storage.length - 1; index >= 0; index -= 1) {
+    const key = storage.key(index);
+    if (key && key.startsWith(ONBOARDING_DRAFT_KEY_PREFIX)) {
+      removed.push(key);
+      storage.removeItem(key);
+    }
+  }
+  return removed;
 }
 
 /** Return a new goal selection with the requested goal toggled. */

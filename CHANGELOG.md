@@ -15,6 +15,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/onboarding` (`src/app/onboarding/page.tsx`) and `src/lib/onboarding.ts` now scope calibration drafts
+  per account (`fluctara_onboarding_draft_v1:<userId>`), purge any legacy unscoped draft key on first load, clear all
+  account-scoped drafts during privacy browser-data clearing (`src/lib/privacy-controls.ts`), isolate sovereignty
+  profile baselines, receipts, revisions and errors per account via `<OnboardingContent key={user.id} />`, continue
+  user-requested `deletePrivacyFields` and post-save draft clearing / motion preference updates across plain unmounts
+  while stopping only on account switches, guard empty `body_and_sensory_profile.revisions` arrays against runtime
+  `TypeError`, and add JSDoc to `OnboardingPage`.
 - 2026-11-23: `/evs` (`src/app/evs/page.tsx`) now isolates session state per account via `<EVSContent key={user.id} />`,
   disables start while `api.evsDemoStart()` is in flight, guards `start()`, `tick()`, and `stop()` with a monotonic
   `runEpochRef` advanced in `teardown()` so late `evsDemoStart`/`evsDemoStep`/`evsDemoStop` settlements cannot leak

@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import {
   persistAccessibilityPreferences,
@@ -368,8 +368,13 @@ function StepContent({
   );
 }
 
-export default function OnboardingPage() {
-  const { user, hydrated } = useAuth();
+function OnboardingContent({
+  userId,
+  currentUserIdRef,
+}: {
+  userId: string;
+  currentUserIdRef: RefObject<string | null>;
+}) {
   const router = useRouter();
   const [draft, setDraft] = useState<OnboardingDraft | null>(null);
   const [goals, setGoals] = useState<Record<string, string>>({});
@@ -381,41 +386,44 @@ export default function OnboardingPage() {
   const [revoking, setRevoking] = useState(false);
   const [revoked, setRevoked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const activeRef = useRef(true);
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
-  useEffect(() => {
-    if (!user) return;
-    const restored = loadOnboardingDraft(window.localStorage);
+    activeRef.current = true;
+    const restored = loadOnboardingDraft(window.localStorage, userId);
     const initialDraft = restored ?? newOnboardingDraft(window.crypto.randomUUID());
     Promise.all([api.onboardingGoals(), api.privacyRegistry(), api.privacySovereignty()])
       .then(([goalResult, registry, sovereignty]) => {
+        if (!activeRef.current) return;
         setDraft(initialDraft);
         setGoals(goalResult.goals);
         setNoticeVersion(registry.purpose_registry_version);
         const profile = sovereignty.body_and_sensory_profile;
         if (profile) {
           setPreviousRevision(profile.current_revision);
-          setPreviousFields(profile.revisions[profile.revisions.length - 1].fields);
+          const latest = profile.revisions[profile.revisions.length - 1];
+          if (latest) setPreviousFields(latest.fields);
         }
       })
       .catch((reason: unknown) => {
+        if (!activeRef.current) return;
         setDraft(initialDraft);
         setError(reason instanceof Error ? reason.message : "Could not load onboarding");
       });
-  }, [user]);
+    return () => {
+      activeRef.current = false;
+    };
+  }, [userId]);
 
   const update = useCallback(
     <K extends keyof OnboardingDraft>(key: K, value: OnboardingDraft[K]) => {
       setDraft((current) => {
         const next = { ...(current as OnboardingDraft), [key]: value };
-        saveOnboardingDraft(window.localStorage, next);
+        saveOnboardingDraft(window.localStorage, userId, next);
         return next;
       });
     },
-    [],
+    [userId],
   );
 
   const currentTitle = useMemo(() => (draft ? TITLES[draft.step] : "Loading"), [draft]);
@@ -433,18 +441,18 @@ export default function OnboardingPage() {
   );
 
   const skip = useCallback(() => {
-    clearOnboardingDraft(window.localStorage);
+    clearOnboardingDraft(window.localStorage, userId);
     router.push("/session");
-  }, [router]);
+  }, [router, userId]);
 
   const startOver = useCallback(() => {
     const replacement = newOnboardingDraft(window.crypto.randomUUID());
-    saveOnboardingDraft(window.localStorage, replacement);
+    saveOnboardingDraft(window.localStorage, userId, replacement);
     setDraft(replacement);
     setCompletion(null);
     setRevoked(false);
     setError(null);
-  }, []);
+  }, [userId]);
 
   const submit = useCallback(async () => {
     const approvedDraft = draft as OnboardingDraft;
@@ -457,6 +465,7 @@ export default function OnboardingPage() {
         notice_version: noticeVersion,
         policy_region: "unknown",
       });
+      if (!activeRef.current) return;
       const request = buildProfileRevision(
         approvedDraft,
         previousFields,
@@ -465,7 +474,11 @@ export default function OnboardingPage() {
         new Date().toISOString(),
       );
       const revision = await api.appendBodyProfileRevision(request);
-      if (approvedDraft.visualMotion !== "prefer_not_to_say") {
+      clearOnboardingDraft(window.localStorage, userId);
+      if (
+        currentUserIdRef.current === userId &&
+        approvedDraft.visualMotion !== "prefer_not_to_say"
+      ) {
         const systemReduced =
           typeof window.matchMedia === "function" &&
           window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -480,6 +493,7 @@ export default function OnboardingPage() {
           reducedMotion,
         });
       }
+      if (!activeRef.current) return;
       setCompletion({
         recommendation: recommendPreset(goals, approvedDraft.goals),
         digest: revision.digest,
@@ -489,13 +503,15 @@ export default function OnboardingPage() {
       });
       setPreviousRevision(revision.revision);
       setPreviousFields(revision.fields);
-      clearOnboardingDraft(window.localStorage);
     } catch (reason: unknown) {
+      if (!activeRef.current) return;
       setError(reason instanceof Error ? reason.message : "Could not save calibration");
     } finally {
-      setSubmitting(false);
+      if (activeRef.current) {
+        setSubmitting(false);
+      }
     }
-  }, [draft, goals, noticeVersion, previousFields, previousRevision]);
+  }, [currentUserIdRef, draft, goals, noticeVersion, previousFields, previousRevision, userId]);
 
   const revoke = useCallback(async () => {
     const saved = completion as Completion;
@@ -503,6 +519,7 @@ export default function OnboardingPage() {
     setRevoking(true);
     try {
       await api.withdrawPrivacyConsent("PUR-PERSONALISE");
+      if (currentUserIdRef.current !== userId) return;
       try {
         const deleted = await api.deletePrivacyFields({
           domain: "body_profile",
@@ -510,17 +527,21 @@ export default function OnboardingPage() {
           expected_revision: saved.revision,
           field_ids: saved.fieldIds,
         });
-        const removed = new Set(saved.fieldIds);
-        setPreviousRevision(deleted.deletion.revision);
-        setPreviousFields((fields) => fields.filter((field) => !removed.has(field.field_id)));
+        if (activeRef.current) {
+          const removed = new Set(saved.fieldIds);
+          setPreviousRevision(deleted.deletion.revision);
+          setPreviousFields((fields) => fields.filter((field) => !removed.has(field.field_id)));
+        }
       } catch (reason: unknown) {
-        const detail = reason instanceof Error ? reason.message : "deletion failed";
-        setError(
-          `Personalisation permission was withdrawn, but the saved fields still need deletion: ${detail}. Open Privacy to retry against current data.`,
-        );
+        if (activeRef.current) {
+          const detail = reason instanceof Error ? reason.message : "deletion failed";
+          setError(
+            `Personalisation permission was withdrawn, but the saved fields still need deletion: ${detail}. Open Privacy to retry against current data.`,
+          );
+        }
         return;
       }
-      if (saved.fieldIds.includes("FLD-VIS-MOTION")) {
+      if (currentUserIdRef.current === userId && saved.fieldIds.includes("FLD-VIS-MOTION")) {
         const systemReduced =
           typeof window.matchMedia === "function" &&
           window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -529,15 +550,20 @@ export default function OnboardingPage() {
           reducedMotion: systemReduced,
         });
       }
-      setRevoked(true);
+      if (activeRef.current) {
+        setRevoked(true);
+      }
     } catch (reason: unknown) {
+      if (!activeRef.current) return;
       setError(reason instanceof Error ? reason.message : "Could not revoke calibration");
     } finally {
-      setRevoking(false);
+      if (activeRef.current) {
+        setRevoking(false);
+      }
     }
-  }, [completion]);
+  }, [completion, currentUserIdRef, userId]);
 
-  if (!hydrated || !user || !draft) {
+  if (!draft) {
     return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
   }
 
@@ -671,5 +697,33 @@ export default function OnboardingPage() {
         )}
       </main>
     </div>
+  );
+}
+
+/**
+ * Render the skippable calibration-first onboarding journey isolated per authenticated account.
+ *
+ * @returns The user-keyed onboarding flow, or a loading placeholder while auth hydrates or redirects.
+ */
+export default function OnboardingPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  const currentUserIdRef = useRef<string | null>(user?.id ?? null);
+
+  useEffect(() => {
+    currentUserIdRef.current = user?.id ?? null;
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return (
+    <OnboardingContent
+      key={user.id}
+      userId={user.id}
+      currentUserIdRef={currentUserIdRef}
+    />
   );
 }

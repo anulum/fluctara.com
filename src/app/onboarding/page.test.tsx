@@ -6,10 +6,15 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Progressive calibration-first onboarding tests
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newOnboardingDraft, saveOnboardingDraft } from "@/lib/onboarding";
+import {
+  ONBOARDING_DRAFT_KEY,
+  newOnboardingDraft,
+  onboardingDraftKey,
+  saveOnboardingDraft,
+} from "@/lib/onboarding";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -126,7 +131,7 @@ describe("OnboardingPage access and continuity", () => {
   });
 
   it("restores an interrupted draft at its exact step", async () => {
-    saveOnboardingDraft(localStorage, { ...newOnboardingDraft("resume-1"), step: 3 });
+    saveOnboardingDraft(localStorage, "u1", { ...newOnboardingDraft("resume-1"), step: 3 });
     render(<OnboardingPage />);
     expect(await screen.findByRole("heading", { name: "Tactile output" })).toBeVisible();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "4");
@@ -277,7 +282,7 @@ describe("OnboardingPage calibration journey", () => {
 
   it("synchronises standard motion and leaves accessibility untouched on prefer_not_to_say", async () => {
     const user = userEvent.setup();
-    saveOnboardingDraft(localStorage, {
+    saveOnboardingDraft(localStorage, "u1", {
       ...newOnboardingDraft("std-motion"),
       step: 7,
       visualMotion: "standard",
@@ -296,7 +301,7 @@ describe("OnboardingPage calibration journey", () => {
       JSON.stringify({ reducedMotion: true, highContrast: false, dyslexiaFont: false, fontScale: 1 }),
     );
     document.documentElement.dataset.reduceMotion = "true";
-    saveOnboardingDraft(localStorage, {
+    saveOnboardingDraft(localStorage, "u1", {
       ...newOnboardingDraft("skip-motion"),
       step: 7,
       visualMotion: "prefer_not_to_say",
@@ -352,5 +357,329 @@ describe("OnboardingPage calibration journey", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "permission was withdrawn, but the saved fields still need deletion: deletion failed",
     );
+  });
+
+  it("isolates drafts, completion receipts and revision baselines across account switches and handles empty revisions", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ ...newOnboardingDraft("legacy-unscoped"), step: 7, consent: true }),
+    );
+    saveOnboardingDraft(localStorage, "u1", {
+      ...newOnboardingDraft("acct-a"),
+      step: 7,
+      consent: true,
+    });
+    const { rerender } = render(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    expect(localStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+
+    // Switching to User B before saving must NOT restore User A's draft or consent tick.
+    authState.user = { id: "u2", email: "b@b.c", display_name: "Second" };
+    apiMock.privacySovereignty.mockResolvedValueOnce({
+      ...EMPTY_SOVEREIGNTY,
+      body_and_sensory_profile: {
+        profile_id: "profile-u2",
+        current_revision: 0,
+        revisions: [],
+      },
+    });
+    rerender(<OnboardingPage />);
+    await ready();
+    expect(screen.queryByRole("heading", { name: "Review before saving" })).not.toBeInTheDocument();
+
+    // Switching back to User A restores User A's own draft and saves cleanly.
+    authState.user = { id: "u1", email: "a@b.c", display_name: "Tester" };
+    rerender(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    expect(screen.getByLabelText("Save personalisation choices")).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration receipt · revision 1")).toBeVisible();
+
+    // Switch back to User B whose sovereignty profile carries an empty revisions array.
+    authState.user = { id: "u2", email: "b@b.c", display_name: "Second" };
+    apiMock.privacySovereignty.mockResolvedValueOnce({
+      ...EMPTY_SOVEREIGNTY,
+      body_and_sensory_profile: {
+        profile_id: "profile-u2",
+        current_revision: 0,
+        revisions: [],
+      },
+    });
+    rerender(<OnboardingPage />);
+    expect(screen.queryByText("Calibration receipt · revision 1")).not.toBeInTheDocument();
+    await ready();
+    await continueToReview(user);
+    expect(screen.getByLabelText("Save personalisation choices")).not.toBeChecked();
+    await user.click(screen.getByLabelText("Save personalisation choices"));
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(apiMock.appendBodyProfileRevision).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expected_revision: 0 }),
+    );
+  });
+
+  it("completes server deletion on plain unmount and clears draft/motion after unmount save", async () => {
+    const user = userEvent.setup();
+    let resolveRevision!: (value: unknown) => void;
+    let resolveWithdraw!: (value: unknown) => void;
+    let resolveDelete!: (value: unknown) => void;
+
+    // 1. Plain unmount while revision save is pending clears the draft and applies motion preference.
+    saveOnboardingDraft(localStorage, "u1", {
+      ...newOnboardingDraft("unmount-save"),
+      step: 7,
+      visualMotion: "reduce",
+      consent: true,
+    });
+    document.documentElement.dataset.reduceMotion = "false";
+    apiMock.appendBodyProfileRevision.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRevision = resolve;
+        }),
+    );
+    const first = render(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    first.unmount();
+    await act(async () => {
+      resolveRevision(REVISION);
+      await Promise.resolve();
+    });
+    expect(localStorage.getItem(onboardingDraftKey("u1"))).toBeNull();
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+
+    // 2. Plain unmount while revoke withdrawal is pending still deletes saved fields for the same account.
+    saveOnboardingDraft(localStorage, "u1", {
+      ...newOnboardingDraft("unmount-revoke"),
+      step: 7,
+      visualMotion: "reduce",
+      consent: true,
+    });
+    const second = render(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    apiMock.withdrawPrivacyConsent.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveWithdraw = resolve;
+        }),
+    );
+    apiMock.deletePrivacyFields.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));
+    second.unmount();
+    await act(async () => {
+      resolveWithdraw({ withdrawn: true });
+      await Promise.resolve();
+    });
+    expect(apiMock.deletePrivacyFields).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domain: "body_profile",
+        expected_revision: 1,
+        field_ids: expect.arrayContaining(["FLD-VIS-MOTION"]),
+      }),
+    );
+    await act(async () => {
+      resolveDelete({ deletion: { revision: 2 } });
+      await Promise.resolve();
+    });
+    expect(document.documentElement.dataset.reduceMotion).toBe("false");
+  });
+
+  it("discards stale load, submit and revoke settlements after account switch", async () => {
+    const user = userEvent.setup();
+    let resolveLoadA!: (value: unknown) => void;
+    let rejectLoadB!: (reason?: unknown) => void;
+    let resolveConsent!: (value: unknown) => void;
+    let resolveRevision!: (value: unknown) => void;
+    let rejectSubmit!: (reason?: unknown) => void;
+    let resolveWithdraw!: (value: unknown) => void;
+    let resolveDelete!: (value: unknown) => void;
+    let rejectDelete!: (reason?: unknown) => void;
+    let rejectWithdraw!: (reason?: unknown) => void;
+
+    // 1. Late load resolve/reject after account switch must not leak prior profile or error.
+    apiMock.privacySovereignty.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoadA = resolve;
+        }),
+    );
+    const { rerender } = render(<OnboardingPage />);
+
+    authState.user = { id: "u2", email: "b@b.c", display_name: "User B" };
+    apiMock.privacySovereignty.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectLoadB = reject;
+        }),
+    );
+    rerender(<OnboardingPage />);
+
+    authState.user = { id: "u3", email: "c@b.c", display_name: "User C" };
+    apiMock.privacySovereignty.mockResolvedValueOnce(EMPTY_SOVEREIGNTY);
+    rerender(<OnboardingPage />);
+    await ready();
+
+    await act(async () => {
+      resolveLoadA({
+        ...EMPTY_SOVEREIGNTY,
+        body_and_sensory_profile: {
+          profile_id: "profile-u1",
+          current_revision: 9,
+          revisions: [REVISION],
+        },
+      });
+      rejectLoadB(new Error("stale load failure"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // 2. Account switch mid-submit (consent pending, revision pending, rejection pending).
+    saveOnboardingDraft(localStorage, "u4", { ...newOnboardingDraft("sub-1"), step: 7, consent: true });
+    authState.user = { id: "u4", email: "d@b.c", display_name: "User D" };
+    rerender(<OnboardingPage />);
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    apiMock.recordPrivacyConsent.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveConsent = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    saveOnboardingDraft(localStorage, "u5", {
+      ...newOnboardingDraft("sub-1b"),
+      step: 7,
+      visualMotion: "reduce",
+      consent: true,
+    });
+    authState.user = { id: "u5", email: "e@b.c", display_name: "User E" };
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      resolveConsent({ granted: true });
+      await Promise.resolve();
+    });
+    expect(apiMock.appendBodyProfileRevision).not.toHaveBeenCalled();
+
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    document.documentElement.dataset.reduceMotion = "false";
+    apiMock.appendBodyProfileRevision.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRevision = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    saveOnboardingDraft(localStorage, "u6", { ...newOnboardingDraft("sub-1c"), step: 7, consent: true });
+    authState.user = { id: "u6", email: "f@b.c", display_name: "User F" };
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      resolveRevision(REVISION);
+      await Promise.resolve();
+    });
+    expect(localStorage.getItem(onboardingDraftKey("u5"))).toBeNull();
+    expect(document.documentElement.dataset.reduceMotion).toBe("false");
+    expect(screen.queryByText("Calibration saved")).not.toBeInTheDocument();
+
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    apiMock.recordPrivacyConsent.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectSubmit = reject;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    saveOnboardingDraft(localStorage, "u7", { ...newOnboardingDraft("sub-1d"), step: 7, consent: true });
+    authState.user = { id: "u7", email: "g@b.c", display_name: "User G" };
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      rejectSubmit(new Error("late submit error"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // 3. Account switch mid-revoke (withdraw pending, delete pending, delete reject, withdraw reject).
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    apiMock.withdrawPrivacyConsent.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveWithdraw = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));
+    authState.user = { id: "u8", email: "h@b.c", display_name: "User H" };
+    saveOnboardingDraft(localStorage, "u8", { ...newOnboardingDraft("sub-2"), step: 7, consent: true });
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      resolveWithdraw({ withdrawn: true });
+      await Promise.resolve();
+    });
+    expect(apiMock.deletePrivacyFields).not.toHaveBeenCalled();
+
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    document.documentElement.dataset.reduceMotion = "true";
+    apiMock.deletePrivacyFields.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));
+    authState.user = { id: "u9", email: "i@b.c", display_name: "User I" };
+    saveOnboardingDraft(localStorage, "u9", { ...newOnboardingDraft("sub-3"), step: 7, consent: true });
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      resolveDelete({ deletion: { revision: 2 } });
+      await Promise.resolve();
+    });
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(screen.queryByText("Calibration revoked and saved fields deleted")).not.toBeInTheDocument();
+
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    apiMock.deletePrivacyFields.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectDelete = reject;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));
+    authState.user = { id: "u10", email: "j@b.c", display_name: "User J" };
+    saveOnboardingDraft(localStorage, "u10", { ...newOnboardingDraft("sub-4"), step: 7, consent: true });
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      rejectDelete(new Error("late delete error"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    expect(await screen.findByRole("heading", { name: "Review before saving" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save calibration" }));
+    expect(await screen.findByText("Calibration saved")).toBeVisible();
+    apiMock.withdrawPrivacyConsent.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectWithdraw = reject;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));
+    authState.user = { id: "u11", email: "k@b.c", display_name: "User K" };
+    rerender(<OnboardingPage />);
+    await act(async () => {
+      rejectWithdraw(new Error("late withdraw error"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

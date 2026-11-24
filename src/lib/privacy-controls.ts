@@ -10,6 +10,7 @@ import { clearHistoryQueues } from "./history-offline-queue";
 import { clearAudioIntents } from "./audio-intents";
 import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
 import { clearAllAmbientPreferences } from "./ambient/preferences";
+import { clearAllOnboardingDrafts } from "./onboarding";
 import { OFFLINE_LEASE_STORAGE_KEY } from "./offline-listening-lease";
 
 const FUNCTIONAL_KEYS = [
@@ -116,7 +117,14 @@ export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> 
     ["offline cache", clearCaches],
     ["offline listening lease", () => clearKeys([OFFLINE_LEASE_STORAGE_KEY])],
     ["service workers", unregisterServiceWorkers],
-    ["preferences", () => [...clearKeys(FUNCTIONAL_KEYS), ...clearAllAmbientPreferences()]],
+    [
+      "preferences",
+      () => [
+        ...clearKeys(FUNCTIONAL_KEYS),
+        ...clearAllOnboardingDrafts(),
+        ...clearAllAmbientPreferences(),
+      ],
+    ],
     ["render IDs", clearAudioIntents],
   ]);
   const keys = (store: BrowserStore) => (values.get(store) as string[] | undefined) ?? [];

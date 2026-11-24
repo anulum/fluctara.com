@@ -11,10 +11,12 @@ import type { SovereigntyProfileField } from "./api";
 import {
   ONBOARDING_DRAFT_KEY,
   buildProfileRevision,
+  clearAllOnboardingDrafts,
   clearOnboardingDraft,
   isOnboardingDraft,
   loadOnboardingDraft,
   newOnboardingDraft,
+  onboardingDraftKey,
   profileDiff,
   recommendPreset,
   saveOnboardingDraft,
@@ -51,15 +53,26 @@ function field(
 beforeEach(() => localStorage.clear());
 
 describe("onboarding drafts", () => {
-  it("creates, saves, restores, and clears a valid minimised draft", () => {
-    const draft = newOnboardingDraft("draft-1");
-    expect(isOnboardingDraft(draft)).toBe(true);
-    expect(draft).toMatchObject({ step: 0, tactile: "unsupported", audioDevice: "none" });
-    expect(loadOnboardingDraft(localStorage)).toBeNull();
-    saveOnboardingDraft(localStorage, draft);
-    expect(loadOnboardingDraft(localStorage)).toEqual(draft);
-    clearOnboardingDraft(localStorage);
+  it("creates, saves, restores, isolates per account, and clears a valid minimised draft", () => {
+    const draftA = newOnboardingDraft("draft-1");
+    const draftB = { ...newOnboardingDraft("draft-b"), step: 4, consent: true };
+    expect(isOnboardingDraft(draftA)).toBe(true);
+    expect(draftA).toMatchObject({ step: 0, tactile: "unsupported", audioDevice: "none" });
+    localStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draftB));
+    expect(loadOnboardingDraft(localStorage, "u1")).toBeNull();
     expect(localStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+    saveOnboardingDraft(localStorage, "u1", draftA);
+    saveOnboardingDraft(localStorage, "u2", draftB);
+    expect(loadOnboardingDraft(localStorage, "u1")).toEqual(draftA);
+    expect(loadOnboardingDraft(localStorage, "u2")).toEqual(draftB);
+    clearOnboardingDraft(localStorage, "u1");
+    expect(localStorage.getItem(onboardingDraftKey("u1"))).toBeNull();
+    expect(loadOnboardingDraft(localStorage, "u2")).toEqual(draftB);
+    expect(clearAllOnboardingDrafts(null)).toEqual([]);
+    localStorage.setItem("other-key", "keep");
+    expect(clearAllOnboardingDrafts()).toEqual([onboardingDraftKey("u2")]);
+    expect(localStorage.getItem(onboardingDraftKey("u2"))).toBeNull();
+    expect(localStorage.getItem("other-key")).toBe("keep");
   });
 
   it("rejects malformed, truncated, and corrupt drafts", () => {
@@ -97,10 +110,10 @@ describe("onboarding drafts", () => {
       ]),
     ];
     for (const candidate of invalid) expect(isOnboardingDraft(candidate)).toBe(false);
-    localStorage.setItem(ONBOARDING_DRAFT_KEY, "{");
-    expect(loadOnboardingDraft(localStorage)).toBeNull();
-    localStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify({ version: 1 }));
-    expect(loadOnboardingDraft(localStorage)).toBeNull();
+    localStorage.setItem(onboardingDraftKey("u1"), "{");
+    expect(loadOnboardingDraft(localStorage, "u1")).toBeNull();
+    localStorage.setItem(onboardingDraftKey("u1"), JSON.stringify({ version: 1 }));
+    expect(loadOnboardingDraft(localStorage, "u1")).toBeNull();
   });
 
   it("toggles goals without mutating the input", () => {
