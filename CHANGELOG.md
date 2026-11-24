@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/schedule` initial load, preference edits, save/erase actions, and week
+  navigation with a monotonic `weekEpochRef` counter and effect cleanup so rapid Next/Previous
+  week switches, preference edits, or unmounts discard stale week responses and errors.
 - 2026-11-23: guard `/tracker` observation-type loads and trend refreshes with monotonic
   `typesEpochRef` and `refreshEpochRef` counters, `selectedRef`, and effect cleanup so switching
   measures, saving/deleting entries, or switching accounts cannot overwrite newer trend state or

@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Schedule screen behavior tests
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioSchedulePreferences, AudioScheduleWeek } from "@/lib/api";
@@ -101,5 +101,308 @@ describe("personal audio schedule", () => {
     render(<SchedulePage />);
     expect(router.replace).toHaveBeenCalledWith("/login");
     expect(apiMock.schedulePreferences).not.toHaveBeenCalled();
+  });
+
+  it("discards a slower week navigation response and rejection when switching weeks", async () => {
+    let resolveNext!: (v: AudioScheduleWeek) => void;
+    const pendingNext = new Promise<AudioScheduleWeek>((r) => {
+      resolveNext = r;
+    });
+    const prevWeek: AudioScheduleWeek = { ...week, week_start: "2026-09-14" };
+    const nextWeek: AudioScheduleWeek = { ...week, week_start: "2026-09-28" };
+    apiMock.scheduleWeek
+      .mockResolvedValueOnce(week)
+      .mockReturnValueOnce(pendingNext)
+      .mockResolvedValueOnce(prevWeek);
+
+    const user = userEvent.setup();
+    render(<SchedulePage />);
+    expect(await screen.findByText("Week of 2026-09-21")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Week of 2026-09-14")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveNext(nextWeek);
+      await pendingNext;
+    });
+    expect(screen.getByText("Week of 2026-09-14")).toBeInTheDocument();
+    expect(screen.queryByText("Week of 2026-09-28")).not.toBeInTheDocument();
+
+    // Also ignore a slower changeWeek rejection after a newer navigation succeeds.
+    let rejectSlow!: (e: Error) => void;
+    const failingNext = new Promise<AudioScheduleWeek>((_res, rej) => {
+      rejectSlow = rej;
+    });
+    apiMock.scheduleWeek
+      .mockReturnValueOnce(failingNext)
+      .mockResolvedValueOnce(nextWeek);
+
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Week of 2026-09-28")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectSlow(new Error("stale week boom"));
+      await failingNext.catch(() => {});
+    });
+    expect(screen.queryByText("stale week boom")).not.toBeInTheDocument();
+  });
+
+  it("discards an in-flight week fetch when preferences are edited", async () => {
+    let resolveNext!: (v: AudioScheduleWeek) => void;
+    const pendingNext = new Promise<AudioScheduleWeek>((r) => {
+      resolveNext = r;
+    });
+    apiMock.scheduleWeek
+      .mockResolvedValueOnce(week)
+      .mockReturnValueOnce(pendingNext);
+
+    const user = userEvent.setup();
+    render(<SchedulePage />);
+    expect(await screen.findByText("Week of 2026-09-21")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("checkbox", { name: /lower personal HRV trend/i }));
+    expect(
+      screen.getByText("Save your changes to rebuild the plan before exporting reminders."),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveNext({ ...week, week_start: "2026-09-28" });
+      await pendingNext;
+    });
+    expect(screen.queryByText("Week of 2026-09-28")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Save your changes to rebuild the plan before exporting reminders."),
+    ).toBeInTheDocument();
+  });
+
+  it("discards an in-flight initial scheduleWeek fetch after switching accounts", async () => {
+    let resolveUser1Week!: (v: AudioScheduleWeek) => void;
+    const pendingUser1Week = new Promise<AudioScheduleWeek>((r) => {
+      resolveUser1Week = r;
+    });
+    apiMock.schedulePreferences
+      .mockResolvedValueOnce({ preferences })
+      .mockResolvedValueOnce({ preferences: null });
+    apiMock.scheduleWeek.mockReturnValueOnce(pendingUser1Week);
+
+    const { rerender } = render(<SchedulePage />);
+    await waitFor(() => expect(apiMock.scheduleWeek).toHaveBeenCalledTimes(1));
+
+    authState.user = { id: "2" };
+    rerender(<SchedulePage />);
+    await waitFor(() => expect(apiMock.schedulePreferences).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveUser1Week(week);
+      await pendingUser1Week;
+    });
+    expect(screen.queryByText("Week of 2026-09-21")).not.toBeInTheDocument();
+  });
+
+  it("handles preference edits, empty/shortened slots, calendar export and errors", async () => {
+    const richWeek: AudioScheduleWeek = {
+      ...week,
+      slots: [
+        {
+          ...week.slots[0],
+          goal: "wind_down",
+          shortened: true,
+        },
+      ],
+      rules: [
+        { id: "focus", enabled: true, applied: false, basis: "No data." },
+        { id: "custom_rule", enabled: false, applied: false, basis: "Off." },
+      ],
+    };
+    apiMock.scheduleWeek
+      .mockResolvedValueOnce(richWeek)
+      .mockResolvedValueOnce({ ...richWeek, slots: [] });
+
+    const createObjectURL = vi.fn(() => "blob:schedule");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    const user = userEvent.setup();
+    render(<SchedulePage />);
+    expect(await screen.findByText(/shortened by your enabled caution rule/)).toBeInTheDocument();
+    expect(screen.getByText("Wind-down", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText(/no recent data/)).toBeInTheDocument();
+    expect(screen.getByText(/custom_rule: off/)).toBeInTheDocument();
+
+    // Export calendar reminders (.ics) success, Error and non-Error failure paths.
+    await user.click(screen.getByRole("button", { name: /Export calendar reminders/i }));
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(clickSpy).toHaveBeenCalledOnce();
+    createObjectURL.mockImplementationOnce(() => {
+      throw new Error("blob denied");
+    });
+    await user.click(screen.getByRole("button", { name: /Export calendar reminders/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent("blob denied");
+    createObjectURL.mockImplementationOnce(() => {
+      throw "blob-raw";
+    });
+    await user.click(screen.getByRole("button", { name: /Export calendar reminders/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not export calendar");
+
+    // Navigate to empty week and test changeWeek failures (Error and non-Error).
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      await screen.findByText("No slots fit your goals and quiet hours this week."),
+    ).toBeInTheDocument();
+    apiMock.scheduleWeek.mockRejectedValueOnce(new Error("week-err"));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("week-err");
+    apiMock.scheduleWeek.mockRejectedValueOnce("week-offline");
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load week");
+
+    // Exercise time, time-zone, MEQ, reminder, and goal inputs.
+    fireEvent.change(screen.getByLabelText("Usual wake time"), { target: { value: "06:30" } });
+    fireEvent.change(screen.getByLabelText("IANA time zone"), { target: { value: "UTC" } });
+    fireEvent.change(screen.getByLabelText("MEQ score"), { target: { value: "52" } });
+    fireEvent.change(screen.getByLabelText("MEQ score"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Reminder minutes"), { target: { value: "15" } });
+    const focusBox = screen.getByRole("checkbox", { name: "Focus" });
+    await user.click(focusBox);
+    await user.click(focusBox);
+
+    // Exercise save and erase failures (both Error and non-Error).
+    apiMock.saveSchedulePreferences.mockRejectedValueOnce(new Error("save-err"));
+    await user.click(screen.getByRole("button", { name: "Save and build week" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("save-err");
+    apiMock.saveSchedulePreferences.mockRejectedValueOnce("save-boom");
+    await user.click(screen.getByRole("button", { name: "Save and build week" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save schedule");
+
+    apiMock.deleteSchedulePreferences.mockRejectedValueOnce(new Error("erase-err"));
+    await user.click(screen.getByRole("button", { name: "Delete my schedule" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("erase-err");
+    apiMock.deleteSchedulePreferences.mockRejectedValueOnce("erase-boom");
+    await user.click(screen.getByRole("button", { name: "Delete my schedule" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not delete schedule");
+
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("surfaces initial load errors cleanly and ignores stale in-flight mutations on unmount", async () => {
+    apiMock.schedulePreferences.mockRejectedValueOnce(new Error("prefs offline"));
+    const first = render(<SchedulePage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("prefs offline");
+    first.unmount();
+
+    apiMock.schedulePreferences.mockRejectedValueOnce("raw-err");
+    const second = render(<SchedulePage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load schedule");
+    second.unmount();
+
+    // Unmount while initial preferences fetch resolves or rejects.
+    let resolvePrefs!: (v: { preferences: AudioSchedulePreferences | null }) => void;
+    const pendingPrefs = new Promise<{ preferences: AudioSchedulePreferences | null }>((r) => {
+      resolvePrefs = r;
+    });
+    apiMock.schedulePreferences.mockReturnValueOnce(pendingPrefs);
+    const third = render(<SchedulePage />);
+    third.unmount();
+    await act(async () => {
+      resolvePrefs({ preferences });
+      await pendingPrefs;
+    });
+
+    let rejectPrefs!: (e: Error) => void;
+    const failingPrefs = new Promise<{ preferences: AudioSchedulePreferences | null }>((_r, rej) => {
+      rejectPrefs = rej;
+    });
+    apiMock.schedulePreferences.mockReturnValueOnce(failingPrefs);
+    const fourth = render(<SchedulePage />);
+    fourth.unmount();
+    await act(async () => {
+      rejectPrefs(new Error("ignored"));
+      await failingPrefs.catch(() => {});
+    });
+
+    // Unmount while save() and erase() promises settle (success and failure).
+    apiMock.schedulePreferences.mockResolvedValue({ preferences });
+    apiMock.scheduleWeek.mockResolvedValue(week);
+    let resolveSave!: (v: AudioSchedulePreferences) => void;
+    const pendingSave = new Promise<AudioSchedulePreferences>((r) => {
+      resolveSave = r;
+    });
+    apiMock.saveSchedulePreferences.mockReturnValueOnce(pendingSave);
+    const user = userEvent.setup();
+    const fifth = render(<SchedulePage />);
+    await screen.findByText("Week of 2026-09-21");
+    await user.click(screen.getByRole("button", { name: "Save and build week" }));
+    fifth.unmount();
+    await act(async () => {
+      resolveSave(preferences);
+      await pendingSave;
+    });
+
+    let rejectSave!: (e: Error) => void;
+    const failingSave = new Promise<AudioSchedulePreferences>((_r, rej) => {
+      rejectSave = rej;
+    });
+    apiMock.saveSchedulePreferences.mockReturnValueOnce(failingSave);
+    const sixth = render(<SchedulePage />);
+    await screen.findByText("Week of 2026-09-21");
+    await user.click(screen.getByRole("button", { name: "Save and build week" }));
+    sixth.unmount();
+    await act(async () => {
+      rejectSave(new Error("ignored-save"));
+      await failingSave.catch(() => {});
+    });
+
+    let resolveSaveWeek!: (v: AudioScheduleWeek) => void;
+    const pendingSaveWeek = new Promise<AudioScheduleWeek>((r) => {
+      resolveSaveWeek = r;
+    });
+    apiMock.saveSchedulePreferences.mockResolvedValueOnce(preferences);
+    apiMock.scheduleWeek
+      .mockResolvedValueOnce(week)
+      .mockReturnValueOnce(pendingSaveWeek);
+    const seventh = render(<SchedulePage />);
+    await screen.findByText("Week of 2026-09-21");
+    await user.click(screen.getByRole("button", { name: "Save and build week" }));
+    await waitFor(() => expect(apiMock.saveSchedulePreferences).toHaveBeenCalled());
+    seventh.unmount();
+    await act(async () => {
+      resolveSaveWeek(week);
+      await pendingSaveWeek;
+    });
+
+    let resolveErase!: (v: { deleted: boolean }) => void;
+    const pendingErase = new Promise<{ deleted: boolean }>((r) => {
+      resolveErase = r;
+    });
+    apiMock.scheduleWeek.mockResolvedValue(week);
+    apiMock.deleteSchedulePreferences.mockReturnValueOnce(pendingErase);
+    const eighth = render(<SchedulePage />);
+    await screen.findByText("Week of 2026-09-21");
+    await user.click(screen.getByRole("button", { name: "Delete my schedule" }));
+    eighth.unmount();
+    await act(async () => {
+      resolveErase({ deleted: true });
+      await pendingErase;
+    });
+
+    let rejectErase!: (e: Error) => void;
+    const failingErase = new Promise<{ deleted: boolean }>((_r, rej) => {
+      rejectErase = rej;
+    });
+    apiMock.deleteSchedulePreferences.mockReturnValueOnce(failingErase);
+    const ninth = render(<SchedulePage />);
+    await screen.findByText("Week of 2026-09-21");
+    await user.click(screen.getByRole("button", { name: "Delete my schedule" }));
+    ninth.unmount();
+    await act(async () => {
+      rejectErase(new Error("ignored-erase"));
+      await failingErase.catch(() => {});
+    });
   });
 });

@@ -7,7 +7,7 @@
 // Fluctara — Personal audio schedule
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -66,6 +66,7 @@ export default function SchedulePage() {
   const [week, setWeek] = useState<AudioScheduleWeek | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const weekEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -73,47 +74,63 @@ export default function SchedulePage() {
 
   useEffect(() => {
     if (!user) return;
-    let active = true;
+    const epoch = ++weekEpochRef.current;
     api.schedulePreferences()
       .then(async ({ preferences: existing }) => {
-        if (!active) return;
+        if (weekEpochRef.current !== epoch) return;
         if (existing) {
           setPreferences(existing);
           setSaved(true);
-          setWeek(await api.scheduleWeek());
+          const loaded = await api.scheduleWeek();
+          if (weekEpochRef.current !== epoch) return;
+          setWeek(loaded);
         }
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Could not load schedule");
+        if (weekEpochRef.current === epoch) {
+          setError(cause instanceof Error ? cause.message : "Could not load schedule");
+        }
       });
-    return () => { active = false; };
+    return () => {
+      weekEpochRef.current += 1;
+    };
   }, [user]);
 
   async function save() {
+    const epoch = ++weekEpochRef.current;
     setBusy(true);
     setError(null);
     try {
       const updated = await api.saveSchedulePreferences(preferences);
+      if (weekEpochRef.current !== epoch) return;
       setPreferences(updated);
       setSaved(true);
-      setWeek(await api.scheduleWeek());
+      const built = await api.scheduleWeek();
+      if (weekEpochRef.current !== epoch) return;
+      setWeek(built);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save schedule");
+      if (weekEpochRef.current === epoch) {
+        setError(cause instanceof Error ? cause.message : "Could not save schedule");
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function erase() {
+    const epoch = ++weekEpochRef.current;
     setBusy(true);
     setError(null);
     try {
       await api.deleteSchedulePreferences();
+      if (weekEpochRef.current !== epoch) return;
       setSaved(false);
       setWeek(null);
       setPreferences(defaultPreferences());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not delete schedule");
+      if (weekEpochRef.current === epoch) {
+        setError(cause instanceof Error ? cause.message : "Could not delete schedule");
+      }
     } finally {
       setBusy(false);
     }
@@ -121,11 +138,16 @@ export default function SchedulePage() {
 
   async function changeWeek(offset: number) {
     if (!week) return;
+    const epoch = ++weekEpochRef.current;
     setError(null);
     try {
-      setWeek(await api.scheduleWeek(adjacentMonday(week.week_start, offset)));
+      const next = await api.scheduleWeek(adjacentMonday(week.week_start, offset));
+      if (weekEpochRef.current !== epoch) return;
+      setWeek(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load week");
+      if (weekEpochRef.current === epoch) {
+        setError(cause instanceof Error ? cause.message : "Could not load week");
+      }
     }
   }
 
@@ -147,6 +169,7 @@ export default function SchedulePage() {
   if (!hydrated || !user) return <div className="flex-1 p-8 text-muted">Loading…</div>;
 
   const editPreferences = (update: (current: AudioSchedulePreferences) => AudioSchedulePreferences) => {
+    weekEpochRef.current += 1;
     setPreferences(update);
     setWeek(null);
   };
