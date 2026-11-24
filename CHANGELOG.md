@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-24: `/evs` (`src/app/evs/page.tsx`) now tracks in-flight `api.evsDemoStop()` calls with a `stopping` state
+  that disables the primary action button (`Stopping…`) and target-frequency band controls until the stop settles or
+  the account changes, preventing a new `/demo/start` from overlapping a pending `/demo/stop`.
 - 2026-11-23: `/cosmos` (`src/app/cosmos/page.tsx`) now guards `loadOverview`, `cosmicBodies`, and
   `cosmicProvenanceRecords` async effects with per-effect cancellation cleanup flags, binds `selectedProvenance` to
   `{ body, records }` so body switches clear prior citations immediately without misattribution, clears `error`

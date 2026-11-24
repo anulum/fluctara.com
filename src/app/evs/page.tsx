@@ -78,6 +78,7 @@ function EVSContent() {
   const [actualHz, setActualHz] = useState(10);
   const [running, setRunning] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [snapshot, setSnapshot] = useState<EVSSnapshot | null>(null);
   const [trace, setTrace] = useState<number[]>([]);
   const [summary, setSummary] = useState<EVSSessionSummary | null>(null);
@@ -160,6 +161,7 @@ function EVSContent() {
     const stopEpoch = runEpochRef.current;
     setRunning(false);
     setStarting(false);
+    setStopping(true);
     try {
       const { summary: s } = await api.evsDemoStop();
       if (stopEpoch !== runEpochRef.current) return;
@@ -167,6 +169,10 @@ function EVSContent() {
     } catch (e) {
       if (stopEpoch !== runEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Could not stop session");
+    } finally {
+      if (stopEpoch === runEpochRef.current) {
+        setStopping(false);
+      }
     }
   }, [teardown]);
 
@@ -290,7 +296,7 @@ function EVSContent() {
                   setTargetHz(b.hz);
                   setActualHz(b.hz);
                 }}
-                disabled={running || starting}
+                disabled={running || starting || stopping}
                 className={`rounded-full px-3 py-1 text-xs ${
                   targetHz === b.hz
                     ? "bg-accent/20 text-accent"
@@ -320,10 +326,16 @@ function EVSContent() {
           <div className="mt-5">
             <button
               onClick={() => (running ? void stop() : void start())}
-              disabled={starting}
+              disabled={starting || stopping}
               className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
             >
-              {running ? "Stop & grade session" : starting ? "Starting…" : "Start measuring"}
+              {running
+                ? "Stop & grade session"
+                : starting
+                  ? "Starting…"
+                  : stopping
+                    ? "Stopping…"
+                    : "Start measuring"}
             </button>
           </div>
         </div>

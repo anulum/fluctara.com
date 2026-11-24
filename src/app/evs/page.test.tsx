@@ -109,10 +109,11 @@ describe("EVSPage", () => {
   it("picks a target band and moves the actual-frequency slider", () => {
     render(<EVSPage />);
     fireEvent.click(screen.getByRole("button", { name: /Gamma 40Hz/ }));
-    fireEvent.change(screen.getByLabelText("Actual brain frequency"), {
-      target: { value: "40" },
-    });
     expect(screen.getByText("40.0 Hz")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Actual brain frequency"), {
+      target: { value: "36.5" },
+    });
+    expect(screen.getByText("36.5 Hz")).toBeInTheDocument();
   });
 
   it("surfaces a start error", async () => {
@@ -190,7 +191,7 @@ describe("EVSPage", () => {
       });
       expect(apiMock.evsDemoStep).toHaveBeenCalledTimes(1);
 
-      // Stop with a pending evsDemoStop, then immediately start a new session before stop resolves.
+      // Stop with a pending evsDemoStop: controls stay disabled while stopping, then account switches to User 4.
       apiMock.evsDemoStop.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -198,12 +199,20 @@ describe("EVSPage", () => {
           }),
       );
       fireEvent.click(screen.getByRole("button", { name: "Stop & grade session" }));
+      expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Gamma 40Hz/ })).toBeDisabled();
+
+      authState.user = { id: "4" };
+      rerender(<EVSPage />);
+      expect(screen.getByRole("button", { name: "Start measuring" })).not.toBeDisabled();
+      expect(screen.getByRole("button", { name: /Gamma 40Hz/ })).not.toBeDisabled();
+
       fireEvent.click(screen.getByRole("button", { name: "Start measuring" }));
       await act(async () => {
         await Promise.resolve();
       });
 
-      // Resolve stale step and stale stop from previous run: neither may overwrite the new run.
+      // Resolve stale step and stale stop from previous account: neither may overwrite the active session.
       await act(async () => {
         resolveStepA({
           source: "synthetic",
@@ -243,7 +252,7 @@ describe("EVSPage", () => {
       expect(screen.queryByText("45.0")).not.toBeInTheDocument();
       expect(screen.queryByText("Session grade")).not.toBeInTheDocument();
 
-      // 4. Stale evsDemoStep rejection and evsDemoStop rejection across stop/restart are ignored.
+      // 4. Stale evsDemoStep rejection and evsDemoStop rejection across account switch are ignored.
       apiMock.evsDemoStep.mockImplementationOnce(
         () =>
           new Promise((_, reject) => {
@@ -260,7 +269,12 @@ describe("EVSPage", () => {
           }),
       );
       fireEvent.click(screen.getByRole("button", { name: "Stop & grade session" }));
-      fireEvent.click(screen.getByRole("button", { name: "Start measuring" }));
+      expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
+
+      authState.user = { id: "5" };
+      rerender(<EVSPage />);
+      expect(screen.getByRole("button", { name: "Start measuring" })).not.toBeDisabled();
+
       await act(async () => {
         rejectStepB(new Error("late step failure"));
         rejectStopB(new Error("late stop failure"));
@@ -268,6 +282,87 @@ describe("EVSPage", () => {
       });
       expect(screen.queryByText("late step failure")).not.toBeInTheDocument();
       expect(screen.queryByText("late stop failure")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("disables Start and target-band controls while stop is pending and re-enables after settlement or failure", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveStop!: (value: unknown) => void;
+      let rejectStop!: (reason?: unknown) => void;
+
+      render(<EVSPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Start measuring" }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(apiMock.evsDemoStart).toHaveBeenCalledTimes(1);
+
+      apiMock.evsDemoStop.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveStop = resolve;
+          }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Stop & grade session" }));
+
+      const stoppingBtn = screen.getByRole("button", { name: "Stopping…" });
+      expect(stoppingBtn).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Delta 2Hz/ })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Gamma 40Hz/ })).toBeDisabled();
+
+      // Clicking the disabled button while stop is pending must not trigger a premature start.
+      fireEvent.click(stoppingBtn);
+      expect(apiMock.evsDemoStart).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolveStop({
+          source: "synthetic",
+          summary: {
+            total_duration_s: 12,
+            avg_evs_score: 80,
+            peak_evs_score: 90,
+            time_verified_pct: 85,
+            avg_confidence: 0.9,
+            total_snapshots: 10,
+            verified_snapshots: 8,
+            artifact_count: 0,
+            verification_grade: "B",
+          },
+        });
+        await Promise.resolve();
+      });
+
+      const restartBtn = screen.getByRole("button", { name: "Start measuring" });
+      expect(restartBtn).not.toBeDisabled();
+      expect(screen.getByRole("button", { name: /Delta 2Hz/ })).not.toBeDisabled();
+      expect(screen.getByText("B")).toBeInTheDocument();
+
+      // Starting again succeeds only after the previous stop finished, and a stop failure also re-enables controls.
+      fireEvent.click(restartBtn);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(apiMock.evsDemoStart).toHaveBeenCalledTimes(2);
+
+      apiMock.evsDemoStop.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectStop = reject;
+          }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Stop & grade session" }));
+      expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
+
+      await act(async () => {
+        rejectStop(new Error("stop request failed"));
+        await Promise.resolve();
+      });
+      expect(screen.getByText("stop request failed")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start measuring" })).not.toBeDisabled();
+      expect(screen.getByRole("button", { name: /Gamma 40Hz/ })).not.toBeDisabled();
     } finally {
       vi.useRealTimers();
     }
