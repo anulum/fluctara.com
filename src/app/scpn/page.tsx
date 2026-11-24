@@ -156,10 +156,29 @@ const BAND_TONE: Record<string, string> = {
   gamma: "text-red-400",
 };
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 /** Interactive SCPN physics-core screen supporting classic UPDE and compiled Kuramoto v1. */
 export default function ScpnPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <ScpnContent key={user.id} />;
+}
+
+function ScpnContent() {
   const [mode, setMode] = useState<EngineMode>("upde");
   const [dt, setDt] = useState(0.01);
   const [fieldPressure, setFieldPressure] = useState(0.1);
@@ -177,6 +196,7 @@ export default function ScpnPage() {
   const dtRef = useRef(dt);
   const fpRef = useRef(fieldPressure);
   const noiseRef = useRef(noiseAmplitude);
+  const opEpochRef = useRef(0);
 
   useEffect(() => {
     dtRef.current = dt;
@@ -184,39 +204,46 @@ export default function ScpnPage() {
     noiseRef.current = noiseAmplitude;
   }, [dt, fieldPressure, noiseAmplitude]);
 
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+  const initUpde = useCallback(async (epoch: number): Promise<void> => {
+    try {
+      const info = await api.scpnInit(dtRef.current, fpRef.current, noiseRef.current);
+      const [dyn, layersResp] = await Promise.all([readDynamic(), api.scpnLayers("upde")]);
+      if (opEpochRef.current !== epoch) return;
+      setView({
+        mode: "upde",
+        backend: info.backend,
+        hasRust: info.has_rust,
+        programSha256: null,
+        seedDecimal: null,
+        passportSha256: null,
+        modelName: null,
+        modelVersion: null,
+        calibrated: null,
+        illustrative: null,
+        layers: layersResp.layers,
+        ...dyn,
+      });
+      setError(null);
+    } catch (e) {
+      if (opEpochRef.current !== epoch) return;
+      setError(errorMessage(e, "Could not initialise the SCPN engine"));
+    }
+  }, []);
 
-  const initUpde = useCallback(
-    () =>
-      api
-        .scpnInit(dtRef.current, fpRef.current, noiseRef.current)
-        .then(async (info) => {
-          const [dyn, layersResp] = await Promise.all([readDynamic(), api.scpnLayers("upde")]);
-          setView({
-            mode: "upde",
-            backend: info.backend,
-            hasRust: info.has_rust,
-            programSha256: null,
-            seedDecimal: null,
-            passportSha256: null,
-            modelName: null,
-            modelVersion: null,
-            calibrated: null,
-            illustrative: null,
-            layers: layersResp.layers,
-            ...dyn,
-          });
-          setError(null);
-        })
-        .catch((e) => setError(String((e as Error).message))),
-    [],
-  );
+  const runBusyUpde = async (): Promise<void> => {
+    const epoch = ++opEpochRef.current;
+    setBusy(true);
+    try {
+      await initUpde(epoch);
+    } finally {
+      if (opEpochRef.current === epoch) setBusy(false);
+    }
+  };
 
   const compileKuramoto = async (
     nextObjective: ScpnCompiledObjective = objective,
   ): Promise<void> => {
+    const epoch = ++opEpochRef.current;
     setBusy(true);
     try {
       const seedDecimal = parseOptionalSeedDecimal(seedInput);
@@ -230,6 +257,7 @@ export default function ScpnPage() {
         respiratory_resonance_hz: parseOptionalNumber(respiratoryInput),
       });
       const [sec, layersResp] = await Promise.all([readSec(), api.scpnLayers("compiled")]);
+      if (opEpochRef.current !== epoch) return;
       setView({
         mode: "compiled",
         backend: compiled.backend,
@@ -254,28 +282,27 @@ export default function ScpnPage() {
       });
       setError(null);
     } catch (e) {
-      setError(String((e as Error).message));
+      if (opEpochRef.current !== epoch) return;
+      setError(errorMessage(e, "Could not compile the SCPN program"));
     } finally {
-      setBusy(false);
+      if (opEpochRef.current === epoch) setBusy(false);
     }
   };
 
   useEffect(() => {
-    if (!user) return;
-    void initUpde();
-  }, [user, initUpde]);
+    const epoch = ++opEpochRef.current;
+    void initUpde(epoch);
+    return () => {
+      opEpochRef.current += 1;
+    };
+  }, [initUpde]);
 
   const switchMode = async (target: EngineMode) => {
     setMode(target);
     if (target === "compiled") {
       await compileKuramoto(objective);
     } else {
-      setBusy(true);
-      try {
-        await initUpde();
-      } finally {
-        setBusy(false);
-      }
+      await runBusyUpde();
     }
   };
 
@@ -284,33 +311,25 @@ export default function ScpnPage() {
       await compileKuramoto(objective);
       return;
     }
-    setBusy(true);
-    try {
-      await initUpde();
-    } finally {
-      setBusy(false);
-    }
+    await runBusyUpde();
   };
 
   const step = async () => {
+    const epoch = ++opEpochRef.current;
     setBusy(true);
     setError(null);
     try {
       await api.scpnStep(nSteps);
       const dyn = await readDynamic();
+      if (opEpochRef.current !== epoch) return;
       setView((prev) => ({ ...prev!, ...dyn }));
     } catch (e) {
-      setError(String((e as Error).message));
+      if (opEpochRef.current !== epoch) return;
+      setError(errorMessage(e, "Could not step the SCPN solver"));
     } finally {
-      setBusy(false);
+      if (opEpochRef.current === epoch) setBusy(false);
     }
   };
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   return (
     <div className="flex-1">

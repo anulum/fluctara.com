@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the SCPN physics-core screen (classic UPDE and compiled Kuramoto v1)
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -343,5 +343,182 @@ describe("ScpnPage", () => {
     apiMock.scpnStep.mockRejectedValueOnce(new Error("step failed"));
     await user.click(screen.getByRole("button", { name: "Step solver" }));
     expect(await screen.findByText("step failed")).toBeInTheDocument();
+  });
+
+  it("isolates compiled calibration state across account switches and discards late settlements", async () => {
+    const user = userEvent.setup();
+    authState.user = { id: "alice" };
+    apiMock.scpnCompile.mockResolvedValueOnce({
+      ...COMPILED_RESPONSE,
+      calibrated: true,
+      passport_sha256: PASSPORT_SHA,
+    });
+    const { rerender } = render(<ScpnPage />);
+    await screen.findByText("0.420");
+    await user.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    expect(await screen.findByText("Server-verified calibration")).toBeInTheDocument();
+
+    // Start a deferred compile for Alice, then switch account to Bob before it settles.
+    let resolveAliceCompile!: (
+      v: Omit<typeof COMPILED_RESPONSE, "passport_sha256"> & { passport_sha256: string | null },
+    ) => void;
+    apiMock.scpnCompile.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveAliceCompile = res;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Compile program" }));
+    await waitFor(() => expect(apiMock.scpnCompile).toHaveBeenCalledTimes(2));
+
+    let resolveBobInit!: (v: { status: string; has_rust: boolean; backend: string }) => void;
+    apiMock.scpnInit.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveBobInit = res;
+      }),
+    );
+
+    authState.user = { id: "bob" };
+    rerender(<ScpnPage />);
+    // Alice's compiled badge and calibrated provenance are gone immediately on frame 0.
+    expect(screen.queryByText("Server-verified calibration")).not.toBeInTheDocument();
+    expect(screen.getByText("Starting the engine…")).toBeInTheDocument();
+
+    // Alice's late compile resolves — must NOT appear on Bob's screen.
+    await act(async () => {
+      resolveAliceCompile({
+        ...COMPILED_RESPONSE,
+        calibrated: true,
+        passport_sha256: PASSPORT_SHA,
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Server-verified calibration")).not.toBeInTheDocument();
+
+    // Bob's init finishes cleanly in UPDE mode.
+    await act(async () => {
+      resolveBobInit({ status: "initialized", has_rust: true, backend: "rust" });
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("Rust UPDE engine")).toBeInTheDocument();
+    expect(screen.queryByText("Server-verified calibration")).not.toBeInTheDocument();
+  });
+
+  it("discards stale initial UPDE results and errors when superseded by Compiled mode", async () => {
+    // Race 1: stale initial UPDE resolves AFTER compiled Kuramoto finishes.
+    let resolveInit!: (v: { status: string; has_rust: boolean; backend: string }) => void;
+    apiMock.scpnInit.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveInit = res;
+      }),
+    );
+    const { unmount } = render(<ScpnPage />);
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveInit({ status: "initialized", has_rust: true, backend: "rust" });
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+    expect(screen.queryByText("Rust UPDE engine")).not.toBeInTheDocument();
+    unmount();
+
+    // Race 2: stale initial UPDE rejects AFTER compiled Kuramoto finishes.
+    let rejectInit!: (err: unknown) => void;
+    apiMock.scpnInit.mockReturnValueOnce(
+      new Promise((_res, rej) => {
+        rejectInit = rej;
+      }),
+    );
+    render(<ScpnPage />);
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectInit(new Error("stale upde failure"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("stale upde failure")).not.toBeInTheDocument();
+    expect(screen.getByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+  });
+
+  it("discards in-flight compile/step settlements on unmount and falls back on non-Error throws", async () => {
+    // Non-Error throw falls back to a human-readable message rather than "undefined".
+    apiMock.scpnInit.mockRejectedValueOnce("opaque-failure");
+    const first = render(<ScpnPage />);
+    expect(await screen.findByText("Could not initialise the SCPN engine")).toBeInTheDocument();
+    first.unmount();
+
+    // In-flight compile rejection after unmount is ignored.
+    let rejectCompile!: (err: unknown) => void;
+    apiMock.scpnCompile.mockReturnValueOnce(
+      new Promise((_res, rej) => {
+        rejectCompile = rej;
+      }),
+    );
+    const second = render(<ScpnPage />);
+    await screen.findByText("0.420");
+    fireEvent.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    await waitFor(() => expect(apiMock.scpnCompile).toHaveBeenCalledTimes(1));
+    second.unmount();
+    await act(async () => {
+      rejectCompile(new Error("late compile fail"));
+      await Promise.resolve();
+    });
+
+    // In-flight step resolution and rejection after unmount are ignored.
+    let resolveStep!: (v: unknown) => void;
+    apiMock.scpnStep.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveStep = res;
+      }),
+    );
+    const third = render(<ScpnPage />);
+    await screen.findByText("0.420");
+    fireEvent.click(screen.getByRole("button", { name: "Step solver" }));
+    await waitFor(() => expect(apiMock.scpnStep).toHaveBeenCalledTimes(1));
+    third.unmount();
+    await act(async () => {
+      resolveStep({ snapshot: { ...STATE, t: 0.5 }, audio_mapping: AUDIO });
+      await Promise.resolve();
+    });
+
+    let rejectStep!: (err: unknown) => void;
+    apiMock.scpnStep.mockReturnValueOnce(
+      new Promise((_res, rej) => {
+        rejectStep = rej;
+      }),
+    );
+    const fourth = render(<ScpnPage />);
+    await screen.findByText("0.420");
+    fireEvent.click(screen.getByRole("button", { name: "Step solver" }));
+    await waitFor(() => expect(apiMock.scpnStep).toHaveBeenCalledTimes(2));
+    fourth.unmount();
+    await act(async () => {
+      rejectStep("late step fail");
+      await Promise.resolve();
+    });
+
+    // In-flight busy UPDE re-initialisation settling after unmount skips setBusy(false).
+    const fifth = render(<ScpnPage />);
+    await screen.findByText("0.420");
+    apiMock.scpnInit.mockClear();
+    let resolveReinit!: (v: { status: string; has_rust: boolean; backend: string }) => void;
+    apiMock.scpnInit.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveReinit = res;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Re-initialise" }));
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(1));
+    fifth.unmount();
+    await act(async () => {
+      resolveReinit({ status: "initialized", has_rust: true, backend: "rust" });
+      await Promise.resolve();
+    });
   });
 });

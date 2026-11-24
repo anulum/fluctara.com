@@ -15,6 +15,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/scpn` (`src/app/scpn/page.tsx`) now isolates compiled Kuramoto calibration passports, anchors, and
+  phase trajectories per account via `<ScpnContent key={user.id} />`, guards `initUpde`, `runBusyUpde`,
+  `compileKuramoto`, and `step` with a monotonic `opEpochRef` and unmount cleanup so stale solver settlements cannot
+  overwrite active state, clobber `busy`, or flash late errors, and formats non-Error rejections safely via
+  `errorMessage`.
 - 2026-11-23: `/onboarding` (`src/app/onboarding/page.tsx`) and `src/lib/onboarding.ts` now scope calibration drafts
   per account (`fluctara_onboarding_draft_v1:<userId>`), purge any legacy unscoped draft key on first load, clear all
   account-scoped drafts during privacy browser-data clearing (`src/lib/privacy-controls.ts`), isolate sovereignty
