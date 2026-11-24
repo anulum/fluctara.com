@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/sessions-history` list loads and replay telemetry fetches with monotonic
+  `loadEpochRef` and `replayEpochRef` counters, `selectedRef`, and unmount cleanup so rapid
+  replay switches, deleting a session with an in-flight recording fetch, or account changes cannot
+  overwrite newer replay state or resurface stale errors.
 - 2026-11-23: guard `/analytics` dashboard range reloads and chart metric fetches with monotonic
   `loadEpochRef` and `chartEpochRef` counters plus effect cleanup so stale responses or errors from
   superseded range switches, chart switches, account changes, or unmounts cannot overwrite newer

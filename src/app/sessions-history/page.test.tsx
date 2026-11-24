@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the session history + replay screen
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -227,5 +227,139 @@ describe("SessionsHistoryPage", () => {
     await screen.findByText("deep_focus");
     await user.click(within(rowFor("deep_focus")).getByRole("button", { name: "Replay" }));
     expect(await screen.findByText("recording gone")).toBeInTheDocument();
+  });
+
+  it("uses fallback messages when API calls reject with non-Error values", async () => {
+    apiMock.listSessions.mockRejectedValueOnce("network");
+    const first = render(<SessionsHistoryPage />);
+    expect(await screen.findByText("Could not load sessions")).toBeInTheDocument();
+    first.unmount();
+
+    apiMock.listSessions.mockResolvedValueOnce(SESSIONS);
+    apiMock.sessionRecording.mockRejectedValueOnce("bad-rec");
+    apiMock.deleteSession.mockRejectedValueOnce("bad-del");
+    const user = userEvent.setup();
+    render(<SessionsHistoryPage />);
+    await screen.findByText("deep_focus");
+    await user.click(within(rowFor("deep_focus")).getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText("Could not load the recording")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete session deep_focus" }));
+    expect(await screen.findByText("Could not delete the session")).toBeInTheDocument();
+  });
+
+  it("discards a slower replay response and rejection when switching sessions", async () => {
+    let resolveSlow!: (v: typeof RECORDING) => void;
+    const slowS1 = new Promise<typeof RECORDING>((r) => {
+      resolveSlow = r;
+    });
+    const fastS2 = {
+      session_id: "s2",
+      sample_count: 2,
+      duration_s: 10,
+      samples: [sample(0, 38, false, 54), sample(10, 42, true, 56)],
+    };
+    apiMock.sessionRecording.mockReturnValueOnce(slowS1).mockResolvedValueOnce(fastS2);
+
+    const user = userEvent.setup();
+    render(<SessionsHistoryPage />);
+    await screen.findByText("deep_focus");
+
+    await user.click(within(rowFor("deep_focus")).getByRole("button", { name: "Replay" }));
+    await user.click(within(rowFor("Session")).getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText("Mean heart rate 55 bpm")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSlow(RECORDING);
+      await slowS1;
+    });
+    expect(screen.getByText("Mean heart rate 55 bpm")).toBeInTheDocument();
+    expect(screen.queryByText("Mean heart rate 70 bpm")).not.toBeInTheDocument();
+
+    // Now test a stale rejection arriving after a newer replay has already succeeded.
+    let rejectSlow!: (e: Error) => void;
+    const failingS1 = new Promise<typeof RECORDING>((_res, rej) => {
+      rejectSlow = rej;
+    });
+    apiMock.sessionRecording.mockReturnValueOnce(failingS1).mockResolvedValueOnce(fastS2);
+
+    await user.click(within(rowFor("deep_focus")).getByRole("button", { name: "Replay" }));
+    await user.click(within(rowFor("Session")).getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText("Mean heart rate 55 bpm")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectSlow(new Error("stale replay boom"));
+      await failingS1.catch(() => {});
+    });
+    expect(screen.queryByText("stale replay boom")).not.toBeInTheDocument();
+    expect(screen.getByText("Mean heart rate 55 bpm")).toBeInTheDocument();
+  });
+
+  it("discards an in-flight replay rejection when the selected session is deleted", async () => {
+    let rejectRec!: (e: Error) => void;
+    const pendingRec = new Promise<typeof RECORDING>((_res, rej) => {
+      rejectRec = rej;
+    });
+    apiMock.sessionRecording.mockReturnValueOnce(pendingRec);
+
+    const user = userEvent.setup();
+    render(<SessionsHistoryPage />);
+    await screen.findByText("deep_focus");
+
+    await user.click(within(rowFor("deep_focus")).getByRole("button", { name: "Replay" }));
+    expect(screen.getByText("Loading recording…")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete session deep_focus" }));
+    await waitFor(() => expect(screen.queryByText("deep_focus")).not.toBeInTheDocument());
+
+    await act(async () => {
+      rejectRec(new Error("deleted session recording failed"));
+      await pendingRec.catch(() => {});
+    });
+    expect(screen.queryByText("deleted session recording failed")).not.toBeInTheDocument();
+  });
+
+  it("discards stale session list responses and errors after an account switch", async () => {
+    let resolveUser1!: (v: typeof SESSIONS) => void;
+    const pendingUser1 = new Promise<typeof SESSIONS>((r) => {
+      resolveUser1 = r;
+    });
+    const user2Sessions = [
+      {
+        ...SESSIONS[0],
+        id: "u2-s1",
+        protocol_id: "calm_breath",
+      },
+    ];
+    apiMock.listSessions.mockReturnValueOnce(pendingUser1).mockResolvedValueOnce(user2Sessions);
+
+    const { rerender } = render(<SessionsHistoryPage />);
+    authState.user = { id: "2" };
+    rerender(<SessionsHistoryPage />);
+    expect(await screen.findByText("calm_breath")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveUser1(SESSIONS);
+      await pendingUser1;
+    });
+    expect(screen.getByText("calm_breath")).toBeInTheDocument();
+    expect(screen.queryByText("deep_focus")).not.toBeInTheDocument();
+
+    // Also ignore a stale list rejection after switching accounts again.
+    let rejectUser2!: (e: Error) => void;
+    const failingUser2 = new Promise<typeof SESSIONS>((_res, rej) => {
+      rejectUser2 = rej;
+    });
+    apiMock.listSessions.mockReturnValueOnce(failingUser2).mockResolvedValueOnce(user2Sessions);
+    authState.user = { id: "3" };
+    rerender(<SessionsHistoryPage />);
+    authState.user = { id: "4" };
+    rerender(<SessionsHistoryPage />);
+    expect(await screen.findByText("calm_breath")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectUser2(new Error("stale account error"));
+      await failingUser2.catch(() => {});
+    });
+    expect(screen.queryByText("stale account error")).not.toBeInTheDocument();
   });
 });

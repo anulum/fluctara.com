@@ -10,7 +10,7 @@
 // a session with no recording says so rather than drawing an empty graph.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import {
@@ -106,6 +106,7 @@ function stat(value: string, label: string) {
   );
 }
 
+/** Render the signed-in user's completed sessions and on-demand EVS telemetry replay. */
 export default function SessionsHistoryPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -114,40 +115,56 @@ export default function SessionsHistoryPage() {
   const [recording, setRecording] = useState<SessionRecording | null>(null);
   const [loadingRec, setLoadingRec] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadEpochRef = useRef(0);
+  const replayEpochRef = useRef(0);
+  const selectedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
-  const load = useCallback(
-    () =>
-      api
-        .listSessions(50)
-        .then((rows) => {
-          setSessions(rows);
-          setError(null);
-        })
-        .catch((e) =>
-          setError(e instanceof Error ? e.message : "Could not load sessions"),
-        ),
-    [],
-  );
+  const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
+    return api
+      .listSessions(50)
+      .then((rows) => {
+        if (loadEpochRef.current !== epoch) return;
+        setSessions(rows);
+        setError(null);
+      })
+      .catch((e) => {
+        if (loadEpochRef.current !== epoch) return;
+        setError(e instanceof Error ? e.message : "Could not load sessions");
+      });
+  }, []);
 
   useEffect(() => {
     if (!user) return;
     void load();
+    return () => {
+      loadEpochRef.current += 1;
+      replayEpochRef.current += 1;
+    };
   }, [user, load]);
 
   const openReplay = async (id: string) => {
+    const epoch = ++replayEpochRef.current;
+    selectedRef.current = id;
     setSelected(id);
     setRecording(null);
+    setError(null);
     setLoadingRec(true);
     try {
-      setRecording(await api.sessionRecording(id));
+      const rec = await api.sessionRecording(id);
+      if (replayEpochRef.current !== epoch) return;
+      setRecording(rec);
     } catch (e) {
+      if (replayEpochRef.current !== epoch) return;
       setError(e instanceof Error ? e.message : "Could not load the recording");
     } finally {
-      setLoadingRec(false);
+      if (replayEpochRef.current === epoch) {
+        setLoadingRec(false);
+      }
     }
   };
 
@@ -155,9 +172,12 @@ export default function SessionsHistoryPage() {
     try {
       await api.deleteSession(id);
       setSessions((prev) => (prev ? prev.filter((s) => s.id !== id) : prev));
-      if (selected === id) {
+      if (selectedRef.current === id) {
+        replayEpochRef.current += 1;
+        selectedRef.current = null;
         setSelected(null);
         setRecording(null);
+        setLoadingRec(false);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete the session");
