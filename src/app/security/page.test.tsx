@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the security (2FA) screen
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -115,6 +115,212 @@ describe("SecurityPage", () => {
     await waitFor(() =>
       expect(screen.getByText("Rust engine not available")).toBeInTheDocument(),
     );
+  });
+
+  it("clears TOTP setup keys and one-time recovery codes immediately on account switch", async () => {
+    const user = userEvent.setup();
+    authState.user = { id: "alice" };
+    apiMock.mfaStatus.mockResolvedValue({ enabled: false });
+    apiMock.mfaEnroll.mockResolvedValue({
+      secret: "ALICE-SECRET-KEY",
+      provisioning_uri: "otpauth://totp/Fluctara:alice@example.test?secret=ALICE-SECRET-KEY",
+    });
+    apiMock.mfaEnable.mockResolvedValue({
+      enabled: true,
+      recovery_codes: ["rec-1111", "rec-2222"],
+    });
+
+    // 1. Account switch while TOTP setup secret is on screen clears it on frame 0.
+    const { rerender, unmount } = render(<SecurityPage />);
+    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    expect(await screen.findByText("ALICE-SECRET-KEY")).toBeInTheDocument();
+
+    let resolveBobStatus!: (v: { enabled: boolean }) => void;
+    apiMock.mfaStatus.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          resolveBobStatus = res;
+        }),
+    );
+    authState.user = { id: "bob" };
+    rerender(<SecurityPage />);
+    expect(screen.queryByText("ALICE-SECRET-KEY")).not.toBeInTheDocument();
+    await act(async () => {
+      resolveBobStatus({ enabled: false });
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole("button", { name: "Enable two-factor" })).toBeInTheDocument();
+    unmount();
+
+    // 2. Account switch while one-time recovery codes are on screen clears them on frame 0.
+    authState.user = { id: "alice" };
+    apiMock.mfaStatus.mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true });
+    const second = render(<SecurityPage />);
+    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await user.type(await screen.findByLabelText("Authentication code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify & enable" }));
+    expect(await screen.findByText("rec-1111")).toBeInTheDocument();
+
+    authState.user = { id: "bob" };
+    second.rerender(<SecurityPage />);
+    expect(screen.queryByText("rec-1111")).not.toBeInTheDocument();
+    expect(screen.queryByText("rec-2222")).not.toBeInTheDocument();
+    second.unmount();
+
+    // 3. Clicking "Done — I saved them" dismisses recovery codes cleanly.
+    authState.user = { id: "alice" };
+    apiMock.mfaStatus.mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true });
+    render(<SecurityPage />);
+    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await user.type(await screen.findByLabelText("Authentication code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify & enable" }));
+    expect(await screen.findByText("rec-1111")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Done — I saved them" }));
+    expect(screen.queryByText("rec-1111")).not.toBeInTheDocument();
+  });
+
+  it("discards late MFA and sign-out settlements on unmount and surfaces active failures", async () => {
+    // Active error paths (including non-Error fallback and refreshStatus failure).
+    apiMock.mfaStatus.mockRejectedValueOnce("opaque-status-error");
+    const s0 = render(<SecurityPage />);
+    expect(await screen.findByText("Could not read status")).toBeInTheDocument();
+    s0.unmount();
+
+    apiMock.mfaStatus.mockResolvedValueOnce({ enabled: false }).mockRejectedValueOnce(new Error("refresh failed"));
+    apiMock.mfaEnroll.mockResolvedValue({ secret: "SEC", provisioning_uri: "otpauth://totp/x" });
+    apiMock.mfaEnable.mockRejectedValueOnce(new Error("bad totp")).mockResolvedValueOnce({
+      enabled: true,
+      recovery_codes: ["c1"],
+    });
+    const s1 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
+    expect(await screen.findByText("bad totp")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
+    expect(await screen.findByText("refresh failed")).toBeInTheDocument();
+    s1.unmount();
+
+    apiMock.mfaStatus.mockResolvedValue({ enabled: true });
+    apiMock.mfaDisable.mockRejectedValueOnce(new Error("disable failed"));
+    authState.logoutAll.mockRejectedValueOnce(new Error("logout failed"));
+    const s2 = render(<SecurityPage />);
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Disable two-factor" }));
+    expect(await screen.findByText("disable failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out all devices" }));
+    expect(await screen.findByText("logout failed")).toBeInTheDocument();
+    s2.unmount();
+
+    // Unmount during pending initial status (resolve + reject).
+    let resStatus!: (v: { enabled: boolean }) => void;
+    apiMock.mfaStatus.mockImplementationOnce(() => new Promise((r) => { resStatus = r; }));
+    const u1 = render(<SecurityPage />);
+    u1.unmount();
+    await act(async () => { resStatus({ enabled: true }); await Promise.resolve(); });
+
+    let rejStatus!: (e: unknown) => void;
+    apiMock.mfaStatus.mockImplementationOnce(() => new Promise((_r, j) => { rejStatus = j; }));
+    const u2 = render(<SecurityPage />);
+    u2.unmount();
+    await act(async () => { rejStatus(new Error("late")); await Promise.resolve(); });
+
+    // Unmount during pending mfaEnroll (resolve + reject).
+    apiMock.mfaStatus.mockResolvedValue({ enabled: false });
+    let resEnroll!: (v: { secret: string; provisioning_uri: string }) => void;
+    apiMock.mfaEnroll.mockImplementationOnce(() => new Promise((r) => { resEnroll = r; }));
+    const u3 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    u3.unmount();
+    await act(async () => { resEnroll({ secret: "LATE", provisioning_uri: "otpauth://late" }); await Promise.resolve(); });
+
+    let rejEnroll!: (e: unknown) => void;
+    apiMock.mfaEnroll.mockImplementationOnce(() => new Promise((_r, j) => { rejEnroll = j; }));
+    const u4 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    u4.unmount();
+    await act(async () => { rejEnroll(new Error("late enroll")); await Promise.resolve(); });
+
+    // Unmount during pending mfaEnable (resolve + reject) and post-enable refreshStatus (resolve + reject).
+    apiMock.mfaEnroll.mockResolvedValue({ secret: "SEC", provisioning_uri: "otpauth://x" });
+    let resEnable!: (v: { enabled: boolean; recovery_codes: string[] }) => void;
+    apiMock.mfaEnable.mockImplementationOnce(() => new Promise((r) => { resEnable = r; }));
+    const u5 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
+    u5.unmount();
+    await act(async () => { resEnable({ enabled: true, recovery_codes: ["x"] }); await Promise.resolve(); });
+
+    let rejEnable!: (e: unknown) => void;
+    apiMock.mfaEnable.mockImplementationOnce(() => new Promise((_r, j) => { rejEnable = j; }));
+    const u6 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
+    u6.unmount();
+    await act(async () => { rejEnable(new Error("late enable")); await Promise.resolve(); });
+
+    let resRefresh!: (v: { enabled: boolean }) => void;
+    apiMock.mfaStatus
+      .mockResolvedValueOnce({ enabled: false })
+      .mockImplementationOnce(() => new Promise((r) => { resRefresh = r; }));
+    apiMock.mfaEnable.mockResolvedValueOnce({ enabled: true, recovery_codes: ["x"] });
+    const u6b = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
+    await waitFor(() => expect(resRefresh).toBeDefined());
+    u6b.unmount();
+    await act(async () => { resRefresh({ enabled: true }); await Promise.resolve(); });
+
+    let rejRefresh!: (e: unknown) => void;
+    apiMock.mfaStatus
+      .mockResolvedValueOnce({ enabled: false })
+      .mockImplementationOnce(() => new Promise((_r, j) => { rejRefresh = j; }));
+    apiMock.mfaEnable.mockResolvedValueOnce({ enabled: true, recovery_codes: ["x"] });
+    const u6c = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
+    await waitFor(() => expect(rejRefresh).toBeDefined());
+    u6c.unmount();
+    await act(async () => { rejRefresh(new Error("late refresh")); await Promise.resolve(); });
+
+    // Unmount during pending mfaDisable (resolve + reject).
+    apiMock.mfaStatus.mockResolvedValue({ enabled: true });
+    let resDisable!: (v: { enabled: boolean }) => void;
+    apiMock.mfaDisable.mockImplementationOnce(() => new Promise((r) => { resDisable = r; }));
+    const u7 = render(<SecurityPage />);
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Disable two-factor" }));
+    u7.unmount();
+    await act(async () => { resDisable({ enabled: false }); await Promise.resolve(); });
+
+    let rejDisable!: (e: unknown) => void;
+    apiMock.mfaDisable.mockImplementationOnce(() => new Promise((_r, j) => { rejDisable = j; }));
+    const u8 = render(<SecurityPage />);
+    fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Disable two-factor" }));
+    u8.unmount();
+    await act(async () => { rejDisable(new Error("late disable")); await Promise.resolve(); });
+
+    // Unmount during pending logoutAll (resolve + reject) must not redirect the next screen.
+    router.replace.mockClear();
+    let resLogout!: () => void;
+    authState.logoutAll.mockImplementationOnce(() => new Promise<void>((r) => { resLogout = r; }));
+    const u9 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out all devices" }));
+    u9.unmount();
+    await act(async () => { resLogout(); await Promise.resolve(); });
+    expect(router.replace).not.toHaveBeenCalled();
+
+    let rejLogout!: (e: unknown) => void;
+    authState.logoutAll.mockImplementationOnce(() => new Promise<void>((_r, j) => { rejLogout = j; }));
+    const u10 = render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out all devices" }));
+    u10.unmount();
+    await act(async () => { rejLogout(new Error("late logout")); await Promise.resolve(); });
   });
 });
 

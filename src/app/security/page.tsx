@@ -7,7 +7,7 @@
 // Fluctara — Security: enrol / manage TOTP two-factor authentication.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
@@ -17,8 +17,29 @@ import { PasskeyControls } from "@/components/PasskeyControls";
 
 type Stage = "idle" | "enrolling" | "recovery";
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+/** Manage the signed-in account's two-factor authentication, passkeys, email, and sessions. */
 export default function SecurityPage() {
   const { user, hydrated, logoutAll } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <SecurityContent key={user.id} logoutAll={logoutAll} />;
+}
+
+function SecurityContent({ logoutAll }: { logoutAll: () => Promise<void> }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [stage, setStage] = useState<Stage>("idle");
@@ -27,21 +48,25 @@ export default function SecurityPage() {
   const [recovery, setRecovery] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const activeRef = useRef(true);
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
 
   const refreshStatus = useCallback(async () => {
     try {
-      setEnabled((await api.mfaStatus()).enabled);
+      const status = await api.mfaStatus();
+      if (activeRef.current) setEnabled(status.enabled);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not read status");
+      if (activeRef.current) setError(errorMessage(e, "Could not read status"));
     }
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     let active = true;
     api
       .mfaStatus()
@@ -49,23 +74,25 @@ export default function SecurityPage() {
         if (active) setEnabled(s.enabled);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Could not read status");
+        if (active) setError(errorMessage(e, "Could not read status"));
       });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, []);
 
   const startEnroll = async () => {
     setError(null);
     setBusy(true);
     try {
-      setEnroll(await api.mfaEnroll());
+      const next = await api.mfaEnroll();
+      if (!activeRef.current) return;
+      setEnroll(next);
       setStage("enrolling");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Enrollment failed");
+      if (activeRef.current) setError(errorMessage(e, "Enrollment failed"));
     } finally {
-      setBusy(false);
+      if (activeRef.current) setBusy(false);
     }
   };
 
@@ -74,14 +101,16 @@ export default function SecurityPage() {
     setBusy(true);
     try {
       const res = await api.mfaEnable(code.trim());
+      if (!activeRef.current) return;
+      setEnroll(null);
       setRecovery(res.recovery_codes);
       setStage("recovery");
       setCode("");
       await refreshStatus();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Invalid code");
+      if (activeRef.current) setError(errorMessage(e, "Invalid code"));
     } finally {
-      setBusy(false);
+      if (activeRef.current) setBusy(false);
     }
   };
 
@@ -90,13 +119,14 @@ export default function SecurityPage() {
     setBusy(true);
     try {
       await api.mfaDisable(code.trim());
+      if (!activeRef.current) return;
       setCode("");
       setStage("idle");
       await refreshStatus();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Invalid code");
+      if (activeRef.current) setError(errorMessage(e, "Invalid code"));
     } finally {
-      setBusy(false);
+      if (activeRef.current) setBusy(false);
     }
   };
 
@@ -105,19 +135,14 @@ export default function SecurityPage() {
     setBusy(true);
     try {
       await logoutAll();
+      if (!activeRef.current) return;
       router.replace("/login");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not sign out all devices");
+      if (activeRef.current) setError(errorMessage(e, "Could not sign out all devices"));
     } finally {
-      setBusy(false);
+      if (activeRef.current) setBusy(false);
     }
   };
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   const codeInput = (
     <input
@@ -210,7 +235,10 @@ export default function SecurityPage() {
                 ))}
               </ul>
               <button
-                onClick={() => setStage("idle")}
+                onClick={() => {
+                  setRecovery([]);
+                  setStage("idle");
+                }}
                 className="rounded-full border border-border px-5 py-2 text-sm"
               >
                 Done — I saved them

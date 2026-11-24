@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: isolate `/security` live TOTP setup secrets, one-time recovery codes, and passkey UI state
+  per account via `<SecurityContent key={user.id} />`, drop setup secrets on enable confirmation and
+  recovery codes on dismissal, and guard all async MFA and sign-out-all flows against post-unmount state
+  writes or stale redirects.
 - 2026-11-23: load `/therapy` crisis contacts independently from the exercise library with separate crisis and
   library error states so emergency helplines (and any crisis-contact load failure) remain visible even if
   exercises or assessments also fail, and guard both requests with a monotonic load epoch and effect cleanup
