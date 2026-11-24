@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the language & accessibility screen
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -176,5 +176,120 @@ describe("LanguagePage", () => {
     await screen.findByLabelText("Interface language");
     await user.click(screen.getByRole("button", { name: "Save preferences" }));
     expect(await screen.findByText("Could not save preferences")).toBeInTheDocument();
+  });
+
+  it("keeps local user edits when a slow initial preference profile resolves later", async () => {
+    let resolveProfile!: (value: Record<string, unknown>) => void;
+    const pendingProfile = new Promise<Record<string, unknown>>((resolve) => {
+      resolveProfile = resolve;
+    });
+    apiMock.getPreferenceProfile.mockReturnValueOnce(pendingProfile);
+
+    const user = userEvent.setup();
+    render(<LanguagePage />);
+    const select = (await screen.findByLabelText("Interface language")) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(3));
+
+    fireEvent.click(screen.getByLabelText("Reduce motion"));
+    await user.selectOptions(select, "sk");
+
+    await act(async () => {
+      resolveProfile({
+        language: "ar",
+        reduced_motion: false,
+        high_contrast: true,
+        font_scale: 1.125,
+      });
+      await pendingProfile;
+    });
+
+    expect((screen.getByLabelText("Jazyk rozhrania") as HTMLSelectElement).value).toBe("sk");
+    expect(screen.getByLabelText("Obmedziť pohyb")).toBeChecked();
+    expect(screen.getByLabelText("Vysoký kontrast")).not.toBeChecked();
+  });
+
+  it("discards stale language fetches and resets state when switching accounts", async () => {
+    let resolveLangs!: (value: typeof LANGUAGES) => void;
+    const firstLangs = new Promise<typeof LANGUAGES>((resolve) => {
+      resolveLangs = resolve;
+    });
+    let rejectLangs!: (reason?: unknown) => void;
+    const secondLangs = new Promise<typeof LANGUAGES>((_, reject) => {
+      rejectLangs = reject;
+    });
+    apiMock.i18nLanguages
+      .mockReturnValueOnce(firstLangs)
+      .mockReturnValueOnce(secondLangs)
+      .mockResolvedValueOnce(LANGUAGES);
+
+    const { rerender } = render(<LanguagePage />);
+    await waitFor(() => expect(apiMock.i18nLanguages).toHaveBeenCalledTimes(1));
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    rerender(<LanguagePage />);
+    await waitFor(() => expect(apiMock.i18nLanguages).toHaveBeenCalledTimes(2));
+
+    authState.user = { id: "3", email: "third@b.c", display_name: "Third" };
+    rerender(<LanguagePage />);
+    const select = (await screen.findByLabelText("Interface language")) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(3));
+
+    await act(async () => {
+      resolveLangs({ languages: [{ code: "en", name: "English", native: "English", dir: "ltr" }] });
+      await firstLangs;
+      rejectLangs(new Error("stale language outage"));
+      await secondLangs.catch(() => undefined);
+    });
+
+    expect((screen.getByLabelText("Interface language") as HTMLSelectElement).options).toHaveLength(
+      3,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("discards in-flight save resolution and rejection after switching accounts", async () => {
+    let resolveSave!: (value: Record<string, unknown>) => void;
+    const firstSave = new Promise<Record<string, unknown>>((resolve) => {
+      resolveSave = resolve;
+    });
+    apiMock.setPreferenceProfile.mockReturnValueOnce(firstSave);
+
+    const user = userEvent.setup();
+    const { rerender } = render(<LanguagePage />);
+    const select = await screen.findByLabelText("Interface language");
+    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(3));
+    await user.selectOptions(select, "ar");
+    await user.click(screen.getByRole("button", { name: /save|حفظ/i }));
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    apiMock.getPreferenceProfile.mockResolvedValueOnce({ language: "en" });
+    rerender(<LanguagePage />);
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveSave({});
+      await firstSave;
+    });
+
+    expect(localStorage.getItem("fluctara_language")).toBe("en");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    let rejectSave!: (reason?: unknown) => void;
+    const secondSave = new Promise<Record<string, unknown>>((_, reject) => {
+      rejectSave = reject;
+    });
+    apiMock.setPreferenceProfile.mockReturnValueOnce(secondSave);
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    authState.user = { id: "3", email: "third@b.c", display_name: "Third" };
+    rerender(<LanguagePage />);
+    await waitFor(() => expect(apiMock.i18nLanguages).toHaveBeenCalledTimes(3));
+
+    await act(async () => {
+      rejectSave(new Error("stale save failure"));
+      await secondSave.catch(() => undefined);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

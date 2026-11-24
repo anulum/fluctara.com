@@ -9,7 +9,7 @@
 // and toggle accessibility preferences, persisted to the i18n profile.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -52,9 +52,29 @@ const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor
   { key: "dyslexia_font", labelKey: "dyslexiaFont", hintKey: "dyslexiaFontHint" },
 ];
 
+/** Authenticated language and accessibility preferences screen. */
 export default function LanguagePage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  const messages = useMessages();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">
+        {messages.app.loading}
+      </div>
+    );
+  }
+
+  return <LanguageContent key={user.id} />;
+}
+
+/** Per-account language and accessibility controls with stale-response guards. */
+function LanguageContent() {
   const activeLanguage = useInterfaceLanguage();
   const messages = useMessages();
 
@@ -66,20 +86,26 @@ export default function LanguagePage() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+  const activeRef = useRef(false);
+  const profileEpochRef = useRef(0);
 
   const load = useCallback(() => {
+    const profileEpoch = ++profileEpochRef.current;
     api
       .i18nLanguages()
-      .then((d) => setLanguages(d.languages))
-      .catch((e) => setError(e instanceof Error ? e.message : messagesFor(DEFAULT_LANGUAGE).language.loadError));
+      .then((d) => {
+        if (!activeRef.current) return;
+        setLanguages(d.languages);
+      })
+      .catch((e) => {
+        if (!activeRef.current) return;
+        setError(e instanceof Error ? e.message : messagesFor(DEFAULT_LANGUAGE).language.loadError);
+      });
     const savedLang = localStorage.getItem(LANGUAGE_KEY);
     api
       .getPreferenceProfile()
       .then((profile) => {
+        if (profileEpochRef.current !== profileEpoch) return;
         const p = profileSettings(profile);
         const language = normalizedLanguage(p.language ?? savedLang ?? DEFAULT_LANGUAGE);
         setInterfaceLanguage(language);
@@ -96,8 +122,13 @@ export default function LanguagePage() {
   }, []);
 
   useEffect(() => {
-    if (user) load();
-  }, [user, load]);
+    activeRef.current = true;
+    load();
+    return () => {
+      activeRef.current = false;
+      profileEpochRef.current += 1;
+    };
+  }, [load]);
 
   // Apply the preferences to the live document.
   useEffect(() => {
@@ -115,10 +146,10 @@ export default function LanguagePage() {
   }, [prefs, languages]);
 
   const save = useCallback(async () => {
+    profileEpochRef.current += 1;
     setError(null);
     setBusy(true);
     try {
-      localStorage.setItem(LANGUAGE_KEY, prefs.language);
       await api.setPreferenceProfile({
         language: prefs.language,
         high_contrast: prefs.high_contrast,
@@ -126,6 +157,8 @@ export default function LanguagePage() {
         dyslexia_friendly: prefs.dyslexia_font,
         font_scale: prefs.large_text ? 1.125 : 1.0,
       });
+      if (!activeRef.current) return;
+      localStorage.setItem(LANGUAGE_KEY, prefs.language);
       persistAccessibilityPreferences({
         reducedMotion: prefs.reduce_motion,
         highContrast: prefs.high_contrast,
@@ -134,24 +167,18 @@ export default function LanguagePage() {
       });
       setSaved(true);
     } catch (e) {
+      if (!activeRef.current) return;
       setError(e instanceof Error ? e.message : messages.language.saveError);
     } finally {
-      setBusy(false);
+      if (activeRef.current) setBusy(false);
     }
   }, [messages.language.saveError, prefs]);
 
   const update = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => {
+    profileEpochRef.current += 1;
     setPrefs((p) => ({ ...p, [key]: value }));
     setSaved(false);
   }, []);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">
-        {messages.app.loading}
-      </div>
-    );
-  }
 
   return (
     <div className="flex-1">

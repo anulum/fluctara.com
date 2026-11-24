@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: the `/language` page isolates per-account state via a user-keyed content component, guards
+  `getPreferenceProfile()` with a monotonic epoch so slower initial profile loads never overwrite local edits,
+  guards `i18nLanguages()` and `setPreferenceProfile()` against stale post-unmount/account-switch completions,
+  and persists `fluctara_language` only after the server save succeeds.
 - 2026-11-23: the `/spaceweather` page guards `load()` with a monotonic request epoch plus effect cleanup and clears
   stale error state on fresh successful loads so slower in-flight responses or rejections from an earlier request
   cannot overwrite live NOAA SWPC measurements or leave a stale error banner on screen.
