@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the Sound Presets screen and legacy route implementation
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preset } from "@/lib/api";
@@ -255,6 +255,11 @@ describe("SoundPresetsPage", () => {
   });
 
   it("falls back to generic messages for non-Error rejections", async () => {
+    apiMock.listPresets.mockRejectedValueOnce("nope");
+    const first = render(<SoundPresetsPage />);
+    expect(await screen.findByText("Could not load sound presets")).toBeInTheDocument();
+    first.unmount();
+
     apiMock.createPreset.mockRejectedValue("nope");
     apiMock.deletePreset.mockRejectedValue("nope");
     genMock.generateAudio.mockRejectedValue("nope");
@@ -272,4 +277,157 @@ describe("SoundPresetsPage", () => {
     await user.click(screen.getByRole("button", { name: "Delete Focus" }));
     expect(await screen.findByText("Could not delete sound preset")).toBeInTheDocument();
   });
+
+  it("discards a slower initial preset list that resolves after saving a new preset", async () => {
+    let resolveInitial!: (value: { presets: Preset[] }) => void;
+    const initialList = new Promise<{ presets: Preset[] }>((resolve) => {
+      resolveInitial = resolve;
+    });
+    const savedPreset = preset({ preset_id: "p2", name: "Evening Glow", created_by: "1" });
+    apiMock.listPresets
+      .mockReturnValueOnce(initialList)
+      .mockResolvedValueOnce({ presets: [SYSTEM, savedPreset] });
+
+    render(<SoundPresetsPage />);
+    fireEvent.change(screen.getByLabelText("Sound preset name"), {
+      target: { value: "Evening Glow" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save sound preset" }));
+    expect(await screen.findByText("Evening Glow")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveInitial({ presets: [SYSTEM, MINE] });
+      await initialList;
+    });
+    expect(screen.getByText("Evening Glow")).toBeInTheDocument();
+    expect(screen.queryByText("Focus")).not.toBeInTheDocument();
+  });
+
+  it("discards stale list rejections and in-flight save/delete mutations after switching accounts", async () => {
+    let rejectOldList!: (reason?: unknown) => void;
+    const oldListFail = new Promise<{ presets: Preset[] }>((_resolve, reject) => {
+      rejectOldList = reject;
+    });
+    const secondPreset = preset({ preset_id: "p9", name: "Second Account Preset", created_by: "2" });
+    apiMock.listPresets
+      .mockReturnValueOnce(oldListFail)
+      .mockResolvedValue({ presets: [SYSTEM, secondPreset] });
+
+    const { rerender } = render(<SoundPresetsPage />);
+    authState.user = { id: "2", email: "two@b.c", display_name: "Two" };
+    rerender(<SoundPresetsPage />);
+    expect(await screen.findByText("Second Account Preset")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectOldList(new Error("stale list error"));
+      await oldListFail.catch(() => undefined);
+    });
+    expect(screen.queryByText("stale list error")).not.toBeInTheDocument();
+
+    // In-flight save resolution and rejection discarded on account switch
+    let resolveSave!: (value: Preset) => void;
+    const savePending = new Promise<Preset>((resolve) => {
+      resolveSave = resolve;
+    });
+    apiMock.createPreset.mockReturnValueOnce(savePending);
+    fireEvent.change(screen.getByLabelText("Sound preset name"), { target: { value: "KeepMe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save sound preset" }));
+
+    authState.user = { id: "3", email: "three@b.c", display_name: "Three" };
+    rerender(<SoundPresetsPage />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save sound preset" })).toBeEnabled(),
+    );
+    const listCountBefore = apiMock.listPresets.mock.calls.length;
+    await act(async () => {
+      resolveSave(savedStub("p3"));
+      await savePending;
+    });
+    expect(apiMock.listPresets.mock.calls.length).toBe(listCountBefore);
+    expect((screen.getByLabelText("Sound preset name") as HTMLInputElement).value).toBe("KeepMe");
+
+    let rejectSave!: (reason?: unknown) => void;
+    const saveFailPending = new Promise<Preset>((_resolve, reject) => {
+      rejectSave = reject;
+    });
+    apiMock.createPreset.mockReturnValueOnce(saveFailPending);
+    fireEvent.click(screen.getByRole("button", { name: "Save sound preset" }));
+    authState.user = { id: "4", email: "four@b.c", display_name: "Four" };
+    rerender(<SoundPresetsPage />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save sound preset" })).toBeEnabled(),
+    );
+    await act(async () => {
+      rejectSave(new Error("stale save failure"));
+      await saveFailPending.catch(() => undefined);
+    });
+    expect(screen.queryByText("stale save failure")).not.toBeInTheDocument();
+
+    // In-flight delete resolution and rejection discarded on account switch
+    let resolveDel!: (value: { status: string }) => void;
+    const delPending = new Promise<{ status: string }>((resolve) => {
+      resolveDel = resolve;
+    });
+    apiMock.deletePreset.mockReturnValueOnce(delPending);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Second Account Preset" }));
+    authState.user = { id: "5", email: "five@b.c", display_name: "Five" };
+    rerender(<SoundPresetsPage />);
+    await waitFor(() => expect(apiMock.listPresets).toHaveBeenCalledTimes(5));
+    const listBeforeDel = apiMock.listPresets.mock.calls.length;
+    await act(async () => {
+      resolveDel({ status: "deleted" });
+      await delPending;
+    });
+    expect(apiMock.listPresets.mock.calls.length).toBe(listBeforeDel);
+
+    let rejectDel!: (reason?: unknown) => void;
+    const delFailPending = new Promise<{ status: string }>((_resolve, reject) => {
+      rejectDel = reject;
+    });
+    apiMock.deletePreset.mockReturnValueOnce(delFailPending);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Second Account Preset" }));
+    authState.user = { id: "6", email: "six@b.c", display_name: "Six" };
+    rerender(<SoundPresetsPage />);
+    await waitFor(() => expect(apiMock.listPresets).toHaveBeenCalledTimes(6));
+    await act(async () => {
+      rejectDel(new Error("stale delete failure"));
+      await delFailPending.catch(() => undefined);
+    });
+    expect(screen.queryByText("stale delete failure")).not.toBeInTheDocument();
+  });
+
+  it("discards stale preview errors and progress updates after switching accounts", async () => {
+    let failPreview!: (reason?: unknown) => void;
+    let sendProgress!: (update: unknown) => void;
+    const previewFailPending = new Promise<Blob>((_resolve, reject) => {
+      failPreview = reject;
+    });
+    genMock.generateAudio.mockImplementationOnce(
+      (_endpoint, _body, _signal, _intent, _owner, onProgress: (update: unknown) => void) => {
+        sendProgress = onProgress;
+        return previewFailPending;
+      },
+    );
+
+    const view = render(<SoundPresetsPage />);
+    await screen.findByText("Focus");
+    fireEvent.click(screen.getByRole("button", { name: "Preview Focus" }));
+    await waitFor(() => expect(genMock.generateAudio).toHaveBeenCalledTimes(1));
+
+    authState.user = { id: "2", email: "two@b.c", display_name: "Two" };
+    view.rerender(<SoundPresetsPage />);
+    await waitFor(() => expect(apiMock.listPresets).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      sendProgress({ operation: "a".repeat(32), state: "running", queuedAhead: null });
+      failPreview(new Error("aborted preview"));
+      await previewFailPending.catch(() => undefined);
+    });
+    expect(screen.queryByText("aborted preview")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rendering on the server/)).not.toBeInTheDocument();
+  });
 });
+
+function savedStub(id: string): Preset {
+  return preset({ preset_id: id, name: "Saved", created_by: "2" });
+}

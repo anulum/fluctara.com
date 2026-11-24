@@ -52,6 +52,9 @@ export default function SoundPresetsPage() {
   const [audioResult, setAudioResult] = useState<{ owner: string; src: string } | null>(null);
   const src = audioResult && audioResult.owner === user?.id ? audioResult.src : null;
   const urlRef = useRef<string | null>(null);
+  const accountEpochRef = useRef(0);
+  const listEpochRef = useRef(0);
+  const previewEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -61,15 +64,38 @@ export default function SoundPresetsPage() {
     // Loading starts true and is only cleared in `finally`; re-fetches after a
     // save or delete reuse the same path without a synchronous state write
     // (which would cascade renders when called from the mount effect).
+    const epoch = ++listEpochRef.current;
     api
       .listPresets()
-      .then((r) => setPresets(r.presets))
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+      .then((r) => {
+        if (listEpochRef.current !== epoch) return;
+        setError(null);
+        setSaving(false);
+        setPreviewing(null);
+        setProgress(null);
+        setPresets(r.presets);
+      })
+      .catch((e: unknown) => {
+        if (listEpochRef.current !== epoch) return;
+        setError(e instanceof Error ? e.message : "Could not load sound presets");
+      })
+      .finally(() => {
+        if (listEpochRef.current === epoch) {
+          setLoading(false);
+        }
+      });
   }, []);
 
   useEffect(() => {
-    if (user) refresh();
+    if (!user) return;
+    accountEpochRef.current += 1;
+    previewEpochRef.current += 1;
+    refresh();
+    return () => {
+      accountEpochRef.current += 1;
+      listEpochRef.current += 1;
+      previewEpochRef.current += 1;
+    };
   }, [user, refresh]);
 
   useEffect(
@@ -82,6 +108,8 @@ export default function SoundPresetsPage() {
   const mine = presets.filter((p) => p.created_by !== "system");
 
   const save = async () => {
+    const accountEpoch = accountEpochRef.current;
+    listEpochRef.current += 1;
     setError(null);
     setSaving(true);
     try {
@@ -92,47 +120,68 @@ export default function SoundPresetsPage() {
         duration_min: durationMin === "" ? 1 : durationMin,
         category,
       });
+      if (accountEpochRef.current !== accountEpoch) return;
       setName("");
       refresh();
     } catch (e) {
+      if (accountEpochRef.current !== accountEpoch) return;
       setError(e instanceof Error ? e.message : "Could not save sound preset");
     } finally {
-      setSaving(false);
+      if (accountEpochRef.current === accountEpoch) {
+        setSaving(false);
+      }
     }
   };
 
   const remove = async (preset: Preset) => {
+    const accountEpoch = accountEpochRef.current;
+    listEpochRef.current += 1;
     setError(null);
     try {
       await api.deletePreset(preset.preset_id);
+      if (accountEpochRef.current !== accountEpoch) return;
       refresh();
     } catch (e) {
+      if (accountEpochRef.current !== accountEpoch) return;
       setError(e instanceof Error ? e.message : "Could not delete sound preset");
     }
   };
 
   const preview = async (preset: Preset, owner: string) => {
+    const epoch = ++previewEpochRef.current;
     setError(null);
     setPreviewing(preset.preset_id);
     try {
-      const blob = await generation.generate("binaural", {
-        carrier_hz: preset.carrier_frequency,
-        beat_hz: preset.beat_frequency,
-        amplitude: 0.8,
-        phase_offset: 0,
-        duration_s: PREVIEW_SECONDS,
-        sample_rate: QUALITY_PRESETS[0].sample_rate,
-        bit_depth: QUALITY_PRESETS[0].bit_depth,
-      }, undefined, (update) => setProgress(renderProgressMessage(update)));
+      const blob = await generation.generate(
+        "binaural",
+        {
+          carrier_hz: preset.carrier_frequency,
+          beat_hz: preset.beat_frequency,
+          amplitude: 0.8,
+          phase_offset: 0,
+          duration_s: PREVIEW_SECONDS,
+          sample_rate: QUALITY_PRESETS[0].sample_rate,
+          bit_depth: QUALITY_PRESETS[0].bit_depth,
+        },
+        undefined,
+        (update) => {
+          if (previewEpochRef.current === epoch) {
+            setProgress(renderProgressMessage(update));
+          }
+        },
+      );
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       setAudioResult({ owner, src: url });
     } catch (e) {
+      if (previewEpochRef.current !== epoch) return;
       setError(e instanceof Error ? e.message : "Preview failed");
     } finally {
-      setPreviewing(null);
-      setProgress(null);
+      if (previewEpochRef.current === epoch) {
+        setPreviewing(null);
+        setProgress(null);
+      }
     }
   };
 

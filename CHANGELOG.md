@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/sound-presets` (`/profiles`) preset listing, save/delete refreshes, and audio preview
+  generation with monotonic account, list, and preview epochs so slower initial loads cannot overwrite newly
+  saved presets and account-switched or unmounted previews cannot surface stale progress updates or abort errors.
 - 2026-11-23: guard `/devices` status polling, catalogue loading, connect/disconnect mutations, and discovered
   physical device capability queries with monotonic account/status epochs so slow in-flight polls cannot resurrect
   a disconnected device and stale previous-account responses or errors are discarded on account switch.
