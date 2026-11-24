@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/biometrics` (`src/app/biometrics/page.tsx`) now guards synthetic simulation ticks with a monotonic
+  `runEpochRef` advanced on `start()`, `stop()` and unmount so late in-flight `api.bioDemoStep()` resolutions or
+  rejections cannot mutate metrics, clear the next run's `restart` flag, block subsequent ticks via `busyRef`, or
+  flash stale errors after stopping; successful ticks now clear prior transient error banners.
 - 2026-11-23: `/gamma` (`src/app/gamma/page.tsx`) now isolates state per account via `<GammaContent key={user.id} />`,
   guards `Promise.all([api.genusProtocol(), api.genusTests()])` with a monotonic `loadEpochRef` and unmount cleanup
   so late resolutions or rejections from a previous account are discarded, clears stale errors on fresh load success,

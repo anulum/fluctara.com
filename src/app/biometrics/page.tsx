@@ -54,6 +54,7 @@ function BiometricsWorkspace() {
   const coherenceRef = useRef(coherence);
   const brainHzRef = useRef(brainHz);
   const busyRef = useRef(false);
+  const runEpochRef = useRef(0);
 
   useEffect(() => {
     coherenceRef.current = coherence;
@@ -63,6 +64,8 @@ function BiometricsWorkspace() {
   }, [brainHz]);
 
   const teardown = useCallback(() => {
+    runEpochRef.current += 1;
+    busyRef.current = false;
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -73,6 +76,7 @@ function BiometricsWorkspace() {
 
   const tick = useCallback(async () => {
     if (busyRef.current) return;
+    const epoch = runEpochRef.current;
     busyRef.current = true;
     try {
       tickRef.current += 1;
@@ -84,26 +88,32 @@ function BiometricsWorkspace() {
         brain_hz: brainHzRef.current,
         restart: restartRef.current,
       });
+      if (epoch !== runEpochRef.current) return;
       restartRef.current = false;
+      setError(null);
       setBufferLen(step.buffer_len);
       setHrv(step.hrv);
       setBand(step.band_powers);
       setPeakHz(step.peak_hz);
       setArtifact(step.has_artifact);
     } catch (e) {
+      if (epoch !== runEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Analysis failed");
     } finally {
-      busyRef.current = false;
+      if (epoch === runEpochRef.current) {
+        busyRef.current = false;
+      }
     }
   }, []);
 
   const start = useCallback(() => {
+    teardown();
     setError(null);
     tickRef.current = 0;
     restartRef.current = true;
     setRunning(true);
     timerRef.current = setInterval(() => void tick(), TICK_MS);
-  }, [tick]);
+  }, [teardown, tick]);
 
   const stop = useCallback(() => {
     teardown();

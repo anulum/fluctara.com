@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the biometrics dashboard
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -147,5 +147,169 @@ describe("BiometricsPage", () => {
     view.rerender(<BiometricsPage />);
     expect(screen.getByRole("button", { name: "Start synthetic analysis" })).toBeInTheDocument();
     expect(screen.getByText("Start synthetic R-R analysis.")).toBeInTheDocument();
+  });
+
+  it("discards stale in-flight ticks across stop/restart and clears transient errors on recovery", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveStale!: (value: unknown) => void;
+      let rejectStale!: (reason?: unknown) => void;
+
+      apiMock.bioDemoStep.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveStale = resolve;
+          }),
+      );
+
+      render(<BiometricsPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1200);
+      });
+      expect(apiMock.bioDemoStep).toHaveBeenCalledTimes(1);
+
+      // Stop and immediately restart while run 1's request is still pending.
+      fireEvent.click(screen.getByRole("button", { name: "Stop simulation" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
+
+      // Run 1's stale response resolves after restart: must NOT render metrics or clear restartRef.
+      await act(async () => {
+        resolveStale({
+          source: "synthetic",
+          rr_ms: 900,
+          buffer_len: 9,
+          hrv: {
+            mean_rr_ms: 900,
+            mean_hr_bpm: 99,
+            sdnn_ms: 30,
+            rmssd_ms: 99,
+            pnn50: 0.1,
+            lf_power: 100,
+            hf_power: 100,
+            lf_hf_ratio: 1,
+            stress_index: 20,
+            recovery_index: 80,
+            coherence_score: 77,
+            state: "Stress",
+          },
+          band_powers: {
+            delta: 0.1,
+            theta: 0.1,
+            alpha: 0.8,
+            beta: 0.1,
+            gamma: 0.1,
+            dominant: "Alpha",
+          },
+          peak_hz: 11.5,
+          has_artifact: true,
+        });
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("99")).not.toBeInTheDocument();
+
+      // Run 2's first tick must still send restart: true and not be blocked by run 1's busyRef.
+      apiMock.bioDemoStep.mockRejectedValueOnce(new Error("temporary drop"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1200);
+      });
+      expect(apiMock.bioDemoStep).toHaveBeenNthCalledWith(2, {
+        coherence: 0.65,
+        step: 1,
+        brain_hz: 10,
+        restart: true,
+      });
+      expect(screen.getByText("temporary drop")).toBeInTheDocument();
+
+      // Next successful tick must clear the transient error banner cleanly.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1200);
+      });
+      expect(screen.queryByText("temporary drop")).not.toBeInTheDocument();
+      expect(screen.getByText("48")).toBeInTheDocument();
+
+      // In-flight tick rejecting after stop must not flash a stale error banner.
+      apiMock.bioDemoStep.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectStale = reject;
+          }),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1200);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Stop simulation" }));
+      await act(async () => {
+        rejectStale(new Error("late failure after stop"));
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("late failure after stop")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips overlapping ticks while busy, renders artifact/fallback state badges, and handles non-Error failures", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFirst!: (value: unknown) => void;
+      apiMock.bioDemoStep.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      );
+
+      render(<BiometricsPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Start synthetic analysis" }));
+      // Advance across two tick intervals while the first request is still pending.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2400);
+      });
+      expect(apiMock.bioDemoStep).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolveFirst({
+          source: "synthetic",
+          rr_ms: 950,
+          buffer_len: 6,
+          hrv: {
+            mean_rr_ms: 950,
+            mean_hr_bpm: 63,
+            sdnn_ms: 42,
+            rmssd_ms: 35,
+            pnn50: 0.1,
+            lf_power: 200,
+            hf_power: 150,
+            lf_hf_ratio: 1.33,
+            stress_index: 50,
+            recovery_index: 55,
+            coherence_score: 52,
+            state: "UnmappedState",
+          },
+          band_powers: {
+            delta: 0.2,
+            theta: 0.3,
+            alpha: 0.4,
+            beta: 0.5,
+            gamma: 0.1,
+            dominant: "Beta",
+          },
+          peak_hz: 18.0,
+          has_artifact: true,
+        });
+        await Promise.resolve();
+      });
+      expect(screen.getByText("Unmapped State")).toBeInTheDocument();
+      expect(screen.getByText("artifact")).toBeInTheDocument();
+
+      apiMock.bioDemoStep.mockRejectedValueOnce("non-error");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1200);
+      });
+      expect(screen.getByText("Analysis failed")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
