@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-24: `/scpn` (`src/app/scpn/page.tsx`) now starts in the `busy` state and clears `busy` inside `initUpde`'s
+  epoch-guarded `finally` block so the solver mode buttons remain disabled while the initial `/scpn/init` request is
+  in flight, preventing a concurrent `/scpn/compile` from racing ahead of initial UPDE bridge setup on the server.
 - 2026-11-24: `/evs` (`src/app/evs/page.tsx`) now tracks in-flight `api.evsDemoStop()` calls with a `stopping` state
   that disables the primary action button (`Stopping…`) and target-frequency band controls until the stop settles or
   the account changes, preventing a new `/demo/start` from overlapping a pending `/demo/stop`.

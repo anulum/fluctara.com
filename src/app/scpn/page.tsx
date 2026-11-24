@@ -191,7 +191,7 @@ function ScpnContent() {
   const [seedInput, setSeedInput] = useState("42");
   const [nSteps, setNSteps] = useState(50);
   const [view, setView] = useState<ScpnView | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const dtRef = useRef(dt);
   const fpRef = useRef(fieldPressure);
@@ -227,17 +227,15 @@ function ScpnContent() {
     } catch (e) {
       if (opEpochRef.current !== epoch) return;
       setError(errorMessage(e, "Could not initialise the SCPN engine"));
+    } finally {
+      if (opEpochRef.current === epoch) setBusy(false);
     }
   }, []);
 
   const runBusyUpde = async (): Promise<void> => {
     const epoch = ++opEpochRef.current;
     setBusy(true);
-    try {
-      await initUpde(epoch);
-    } finally {
-      if (opEpochRef.current === epoch) setBusy(false);
-    }
+    await initUpde(epoch);
   };
 
   const compileKuramoto = async (

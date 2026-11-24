@@ -403,47 +403,107 @@ describe("ScpnPage", () => {
     expect(screen.queryByText("Server-verified calibration")).not.toBeInTheDocument();
   });
 
-  it("discards stale initial UPDE results and errors when superseded by Compiled mode", async () => {
-    // Race 1: stale initial UPDE resolves AFTER compiled Kuramoto finishes.
+  it("disables mode switching while initial UPDE load is pending and re-enables after settlement or failure", async () => {
+    // 1. Initial UPDE load pending: mode buttons stay disabled so Compiled cannot race ahead on the server.
     let resolveInit!: (v: { status: string; has_rust: boolean; backend: string }) => void;
     apiMock.scpnInit.mockReturnValueOnce(
       new Promise((res) => {
         resolveInit = res;
       }),
     );
-    const { unmount } = render(<ScpnPage />);
+    const first = render(<ScpnPage />);
     await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(1));
 
-    fireEvent.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
-    expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+    const updeBtn = screen.getByRole("button", { name: "Classic 16-layer UPDE" });
+    const compiledBtn = screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" });
+    expect(updeBtn).toBeDisabled();
+    expect(compiledBtn).toBeDisabled();
 
+    fireEvent.click(compiledBtn);
+    expect(apiMock.scpnCompile).not.toHaveBeenCalled();
+
+    // Once initial UPDE finishes, mode buttons re-enable and switching to Compiled works cleanly.
     await act(async () => {
       resolveInit({ status: "initialized", has_rust: true, backend: "rust" });
       await Promise.resolve();
     });
-    expect(screen.getByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
-    expect(screen.queryByText("Rust UPDE engine")).not.toBeInTheDocument();
-    unmount();
+    expect(await screen.findByText("Rust UPDE engine")).toBeInTheDocument();
+    expect(updeBtn).not.toBeDisabled();
+    expect(compiledBtn).not.toBeDisabled();
 
-    // Race 2: stale initial UPDE rejects AFTER compiled Kuramoto finishes.
+    fireEvent.click(compiledBtn);
+    expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+    first.unmount();
+
+    // 2. Initial UPDE failure also clears busy so the user can retry or switch modes.
     let rejectInit!: (err: unknown) => void;
     apiMock.scpnInit.mockReturnValueOnce(
       new Promise((_res, rej) => {
         rejectInit = rej;
       }),
     );
-    render(<ScpnPage />);
+    const second = render(<ScpnPage />);
     await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Classic 16-layer UPDE" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }),
+    ).toBeDisabled();
 
+    await act(async () => {
+      rejectInit(new Error("initial upde failure"));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("initial upde failure")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Classic 16-layer UPDE" })).not.toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }),
+    ).not.toBeDisabled();
+    second.unmount();
+
+    // 3. Stale initial UPDE resolution and rejection after account switch are discarded cleanly.
+    let resolveStaleInit!: (v: { status: string; has_rust: boolean; backend: string }) => void;
+    apiMock.scpnInit.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveStaleInit = res;
+      }),
+    );
+    authState.user = { id: "user-a" };
+    const { rerender, unmount } = render(<ScpnPage />);
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(3));
+
+    authState.user = { id: "user-b" };
+    rerender(<ScpnPage />);
+    expect(await screen.findByText("Rust UPDE engine")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
     expect(await screen.findByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
 
     await act(async () => {
-      rejectInit(new Error("stale upde failure"));
+      resolveStaleInit({ status: "initialized", has_rust: true, backend: "rust" });
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+    expect(screen.queryByText("Rust UPDE engine")).not.toBeInTheDocument();
+
+    let rejectStaleInit!: (err: unknown) => void;
+    apiMock.scpnInit.mockReturnValueOnce(
+      new Promise((_res, rej) => {
+        rejectStaleInit = rej;
+      }),
+    );
+    authState.user = { id: "user-c" };
+    rerender(<ScpnPage />);
+    await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalledTimes(5));
+
+    authState.user = { id: "user-d" };
+    rerender(<ScpnPage />);
+    expect(await screen.findByText("Rust UPDE engine")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectStaleInit(new Error("stale upde failure"));
       await Promise.resolve();
     });
     expect(screen.queryByText("stale upde failure")).not.toBeInTheDocument();
-    expect(screen.getByText("Rust CompiledKuramotoV1")).toBeInTheDocument();
+    unmount();
   });
 
   it("discards in-flight compile/step settlements on unmount and falls back on non-Error throws", async () => {
