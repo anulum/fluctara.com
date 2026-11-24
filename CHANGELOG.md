@@ -15,6 +15,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: the `/spaceweather` page guards `load()` with a monotonic request epoch plus effect cleanup and clears
+  stale error state on fresh successful loads so slower in-flight responses or rejections from an earlier request
+  cannot overwrite live NOAA SWPC measurements or leave a stale error banner on screen.
 - 2026-11-23: the `/experiments` page clears any open study workspace, prior study list, prerequisites, and error
   state when switching accounts, keys `StudyWorkspace` and `StudyBuilder` per user, and guards `load()` with a
   monotonic request epoch plus effect cleanup so slower in-flight responses or failures from a previous account or

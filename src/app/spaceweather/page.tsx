@@ -8,7 +8,7 @@
 // NOAA SWPC, or the reason no measurement is available. No recommendation is derived.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -33,20 +33,34 @@ export default function SpaceWeatherPage() {
 
   const [data, setData] = useState<SpaceWeather | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
   const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
     api
       .spaceWeatherCurrent()
-      .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load space weather"));
+      .then((next) => {
+        if (loadEpochRef.current !== epoch) return;
+        setData(next);
+        setError(null);
+      })
+      .catch((e) => {
+        if (loadEpochRef.current !== epoch) return;
+        setError(e instanceof Error ? e.message : "Could not load space weather");
+      });
   }, []);
 
   useEffect(() => {
-    if (user) load();
+    loadEpochRef.current += 1;
+    if (!user) return;
+    load();
+    return () => {
+      loadEpochRef.current += 1;
+    };
   }, [user, load]);
 
   if (!hydrated || !user) {

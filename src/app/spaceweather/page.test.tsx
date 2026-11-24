@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the space-weather screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpaceWeather } from "@/lib/api";
 
@@ -132,5 +132,66 @@ describe("SpaceWeatherPage", () => {
     apiMock.spaceWeatherCurrent.mockRejectedValueOnce("x");
     render(<SpaceWeatherPage />);
     expect(await screen.findByText("Could not load space weather")).toBeInTheDocument();
+  });
+
+  it("clears a prior error banner when a later load succeeds", async () => {
+    apiMock.spaceWeatherCurrent.mockRejectedValueOnce(new Error("feed down"));
+    const { rerender } = render(<SpaceWeatherPage />);
+    expect(await screen.findByText("feed down")).toBeInTheDocument();
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    apiMock.spaceWeatherCurrent.mockResolvedValueOnce(MEASURED);
+    rerender(<SpaceWeatherPage />);
+
+    expect(await screen.findByText("1.33")).toBeInTheDocument();
+    expect(screen.queryByText("feed down")).not.toBeInTheDocument();
+  });
+
+  it("discards a stale measurement that resolves after a newer load", async () => {
+    let resolveFirst!: (value: SpaceWeather) => void;
+    const first = new Promise<SpaceWeather>((resolve) => {
+      resolveFirst = resolve;
+    });
+    apiMock.spaceWeatherCurrent.mockReturnValueOnce(first);
+
+    const { rerender } = render(<SpaceWeatherPage />);
+    await waitFor(() => expect(apiMock.spaceWeatherCurrent).toHaveBeenCalledTimes(1));
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    apiMock.spaceWeatherCurrent.mockResolvedValueOnce(MEASURED);
+    rerender(<SpaceWeatherPage />);
+    expect(await screen.findByText("1.33")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst(UNAVAILABLE);
+      await first;
+    });
+
+    expect(screen.getByText("1.33")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("discards a stale failure that rejects after a newer load", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const first = new Promise<SpaceWeather>((_, reject) => {
+      rejectFirst = reject;
+    });
+    apiMock.spaceWeatherCurrent.mockReturnValueOnce(first);
+
+    const { rerender } = render(<SpaceWeatherPage />);
+    await waitFor(() => expect(apiMock.spaceWeatherCurrent).toHaveBeenCalledTimes(1));
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    apiMock.spaceWeatherCurrent.mockResolvedValueOnce(MEASURED);
+    rerender(<SpaceWeatherPage />);
+    expect(await screen.findByText("1.33")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectFirst(new Error("stale outage"));
+      await first.catch(() => undefined);
+    });
+
+    expect(screen.queryByText("stale outage")).not.toBeInTheDocument();
+    expect(screen.getByText("1.33")).toBeInTheDocument();
   });
 });
