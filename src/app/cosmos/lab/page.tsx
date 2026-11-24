@@ -7,7 +7,7 @@
 // Fluctara — Private COSMIC Experimental Lab workspace
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -41,6 +41,19 @@ function saveBlob(blob: Blob, filename: string): void {
 export default function CosmicLabPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, router, user]);
+
+  if (!hydrated || !user) {
+    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return <CosmicLabContent key={user.id} />;
+}
+
+function CosmicLabContent() {
   const [items, setItems] = useState<LabExploration[]>([]);
   const [draft, setDraft] = useState<LabDraft>({ ...EMPTY_LAB_DRAFT });
   const [editing, setEditing] = useState<LabExploration | null>(null);
@@ -48,13 +61,17 @@ export default function CosmicLabPage() {
   const [busy, setBusy] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const activeRef = useRef(true);
+  const editingIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, router, user]);
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
-    if (!user) return;
     let active = true;
     cosmicLabApi
       .list()
@@ -67,13 +84,14 @@ export default function CosmicLabPage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, []);
 
   const change = (field: keyof LabDraft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
   const reset = () => {
+    editingIdRef.current = null;
     setDraft({ ...EMPTY_LAB_DRAFT });
     setEditing(null);
   };
@@ -92,6 +110,7 @@ export default function CosmicLabPage() {
             content,
           )
         : await cosmicLabApi.create(identity("lab-create"), content);
+      if (!activeRef.current) return;
       setItems((current) =>
         editing
           ? current.map((item) => (item.exploration_id === saved.exploration_id ? saved : item))
@@ -100,13 +119,14 @@ export default function CosmicLabPage() {
       setStatus(editing ? "Exploration revision saved" : "Private exploration saved");
       reset();
     } catch (reason) {
-      setError(message(reason));
+      if (activeRef.current) setError(message(reason));
     } finally {
-      setBusy("");
+      if (activeRef.current) setBusy("");
     }
   };
 
   const edit = (item: LabExploration) => {
+    editingIdRef.current = item.exploration_id;
     setEditing(item);
     setDraft(draftFromExploration(item));
     setStatus(`Editing revision ${item.revision}`);
@@ -122,15 +142,19 @@ export default function CosmicLabPage() {
         target.revision,
         identity("lab-delete"),
       );
+      if (!activeRef.current) return;
       setItems((current) =>
         current.filter((item) => item.exploration_id !== target.exploration_id),
       );
+      if (editingIdRef.current === target.exploration_id) {
+        reset();
+      }
       setStatus("Exploration content deleted; only value-free deletion evidence remains");
       setDeleteTarget(null);
     } catch (reason) {
-      setError(message(reason));
+      if (activeRef.current) setError(message(reason));
     } finally {
-      setBusy("");
+      if (activeRef.current) setBusy("");
     }
   };
 
@@ -142,18 +166,15 @@ export default function CosmicLabPage() {
         kind === "audition"
           ? await cosmicLabApi.audition(item.exploration_id)
           : await cosmicLabApi.bundle(item.exploration_id);
+      if (!activeRef.current) return;
       saveBlob(blob, `${item.exploration_id}-${kind}.zip`);
       setStatus(`${kind === "audition" ? "Audition" : "Reproducibility bundle"} downloaded`);
     } catch (reason) {
-      setError(message(reason));
+      if (activeRef.current) setError(message(reason));
     } finally {
-      setBusy("");
+      if (activeRef.current) setBusy("");
     }
   };
-
-  if (!hydrated || !user) {
-    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
-  }
 
   const fields: Array<{
     key: keyof LabDraft;

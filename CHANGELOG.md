@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: isolate `/cosmos/lab` private explorations, unsaved drafts, revision editor, and delete
+  dialog per account via `<CosmicLabContent key={user.id} />`, guard submit/remove/download against
+  post-unmount state writes and cross-account ZIP saves, and reset the active revision editor when the
+  edited exploration is deleted.
 - 2026-11-23: isolate `/security` live TOTP setup secrets, one-time recovery codes, and passkey UI state
   per account via `<SecurityContent key={user.id} />`, drop setup secrets on enable confirmation and
   recovery codes on dismissal, and guard all async MFA and sign-out-all flows against post-unmount state

@@ -270,4 +270,102 @@ describe("CosmicLabPage", () => {
     await user.click(within(article).getByRole("button", { name: "Download audition" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Renderer unavailable");
   });
+
+  it("isolates explorations, editor drafts, delete modal, and pending downloads across account switches", async () => {
+    const user = userEvent.setup();
+    const bobList = deferred<{ items: LabExploration[]; count: number }>();
+    const aliceBundle = deferred<Blob>();
+    labApi.list
+      .mockResolvedValueOnce({ items: [FIRST], count: 1 })
+      .mockImplementationOnce(() => bobList.promise);
+    labApi.bundle.mockImplementationOnce(() => aliceBundle.promise);
+
+    const { rerender } = render(<CosmicLabPage />);
+    const article = (await screen.findByRole("heading", { name: "First exploration" })).closest("article")!;
+    await user.click(within(article).getByRole("button", { name: "Revise" }));
+    await user.click(within(article).getByRole("button", { name: "Export bundle" }));
+    await user.click(within(article).getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Revise First exploration" })).toBeInTheDocument();
+
+    authState.user = { id: "other-owner", email: "other@example.test", display_name: "Other" };
+    rerender(<CosmicLabPage />);
+
+    expect(screen.queryByRole("heading", { name: "First exploration" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Revise First exploration" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "New exploration" })).toBeInTheDocument();
+
+    await act(async () => aliceBundle.resolve(new Blob(["alice-private-bundle"])));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+    await act(async () => bobList.resolve({ items: [SECOND], count: 1 }));
+    expect(await screen.findByRole("heading", { name: "Second exploration" })).toBeInTheDocument();
+  });
+
+  it("resets the revision editor when deleting the exploration currently being edited", async () => {
+    const user = userEvent.setup();
+    labApi.list.mockResolvedValueOnce({ items: [FIRST, SECOND], count: 2 });
+    render(<CosmicLabPage />);
+    const firstArticle = (await screen.findByRole("heading", { name: "First exploration" })).closest("article")!;
+    await user.click(within(firstArticle).getByRole("button", { name: "Revise" }));
+    expect(screen.getByRole("heading", { name: "Revise First exploration" })).toBeInTheDocument();
+
+    await user.click(within(firstArticle).getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText(/only value-free deletion evidence remains/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "New exploration" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save private exploration" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Exploration title")).toHaveValue("");
+  });
+
+  it("suppresses late settlements across submit, delete, and download on unmount", async () => {
+    const user = userEvent.setup();
+
+    const pendingCreate = deferred<LabExploration>();
+    labApi.create.mockImplementationOnce(() => pendingCreate.promise);
+    const viewCreate = render(<CosmicLabPage />);
+    await fillRequiredForm(user);
+    await user.click(screen.getByRole("button", { name: "Save private exploration" }));
+    viewCreate.unmount();
+    await act(async () => pendingCreate.resolve(FIRST));
+
+    const failingCreate = deferred<LabExploration>();
+    labApi.create.mockImplementationOnce(() => failingCreate.promise);
+    const viewCreateFail = render(<CosmicLabPage />);
+    await fillRequiredForm(user);
+    await user.click(screen.getByRole("button", { name: "Save private exploration" }));
+    viewCreateFail.unmount();
+    await act(async () => failingCreate.reject(new Error("late save error")));
+
+    const pendingDelete = deferred<object>();
+    labApi.list.mockResolvedValueOnce({ items: [FIRST], count: 1 });
+    labApi.delete.mockImplementationOnce(() => pendingDelete.promise);
+    const viewDelete = render(<CosmicLabPage />);
+    const articleDel = (await screen.findByRole("heading", { name: "First exploration" })).closest("article")!;
+    await user.click(within(articleDel).getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    viewDelete.unmount();
+    await act(async () => pendingDelete.resolve({ deleted: true }));
+
+    const failingDelete = deferred<object>();
+    labApi.list.mockResolvedValueOnce({ items: [FIRST], count: 1 });
+    labApi.delete.mockImplementationOnce(() => failingDelete.promise);
+    const viewDeleteFail = render(<CosmicLabPage />);
+    const articleDelFail = (await screen.findByRole("heading", { name: "First exploration" })).closest("article")!;
+    await user.click(within(articleDelFail).getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    viewDeleteFail.unmount();
+    await act(async () => failingDelete.reject(new Error("late delete error")));
+
+    const failingDownload = deferred<Blob>();
+    labApi.list.mockResolvedValueOnce({ items: [FIRST], count: 1 });
+    labApi.audition.mockImplementationOnce(() => failingDownload.promise);
+    const viewDownloadFail = render(<CosmicLabPage />);
+    const articleDl = (await screen.findByRole("heading", { name: "First exploration" })).closest("article")!;
+    await user.click(within(articleDl).getByRole("button", { name: "Download audition" }));
+    viewDownloadFail.unmount();
+    await act(async () => failingDownload.reject(new Error("late download error")));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
 });
