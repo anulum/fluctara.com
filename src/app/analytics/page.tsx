@@ -120,6 +120,7 @@ function metricCard(value: string, label: string) {
   );
 }
 
+/** Account-scoped analytics dashboard displaying persisted metrics, trends, goals and insights. */
 export default function AnalyticsPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -133,6 +134,8 @@ export default function AnalyticsPage() {
   const [insights, setInsights] = useState<AnalyticsInsight[]>([]);
   const [error, setError] = useState<string | null>(null);
   const chartMetricRef = useRef(chartMetric);
+  const loadEpochRef = useRef(0);
+  const chartEpochRef = useRef(0);
 
   useEffect(() => {
     chartMetricRef.current = chartMetric;
@@ -144,33 +147,45 @@ export default function AnalyticsPage() {
 
   // All setState happens inside the promise callbacks (never synchronously in
   // the effect body) so a range change cannot trigger a cascading render.
-  const load = useCallback(
-    (r: Range) =>
-      Promise.all([
-        api.analyticsMetrics(r),
-        api.analyticsTrend("duration"),
-        api.analyticsTrend("completion"),
-        api.analyticsGoals(),
-        api.analyticsInsights(8),
-        api.analyticsChart(chartMetricRef.current, toChartRange(r)),
-      ])
-        .then(([metrics, durationTrend, completionTrend, g, ins, chart]) => {
-          setDash({ metrics, durationTrend, completionTrend, chart });
-          setGoals(g.goals);
-          setInsights(ins.insights);
-          setError(null);
-        })
-        .catch((e) =>
-          setError(e instanceof Error ? e.message : "Could not load analytics"),
-        ),
-    [],
-  );
+  // Monotonic request epochs discard stale responses and errors from superseded
+  // range switches, chart metric changes, account changes, or unmount.
+  const load = useCallback((r: Range) => {
+    const epoch = ++loadEpochRef.current;
+    const chartEpoch = ++chartEpochRef.current;
+    return Promise.all([
+      api.analyticsMetrics(r),
+      api.analyticsTrend("duration"),
+      api.analyticsTrend("completion"),
+      api.analyticsGoals(),
+      api.analyticsInsights(8),
+      api.analyticsChart(chartMetricRef.current, toChartRange(r)),
+    ])
+      .then(([metrics, durationTrend, completionTrend, g, ins, chart]) => {
+        if (epoch !== loadEpochRef.current) return;
+        setDash((prev) => ({
+          metrics,
+          durationTrend,
+          completionTrend,
+          chart: prev && chartEpoch !== chartEpochRef.current ? prev.chart : chart,
+        }));
+        setGoals(g.goals);
+        setInsights(ins.insights);
+        setError(null);
+      })
+      .catch((e) => {
+        if (epoch !== loadEpochRef.current) return;
+        setError(e instanceof Error ? e.message : "Could not load analytics");
+      });
+  }, []);
 
   const loadChart = useCallback(async (r: Range, metric: ChartMetric) => {
+    const chartEpoch = ++chartEpochRef.current;
     try {
       const chart = await api.analyticsChart(metric, toChartRange(r));
+      if (chartEpoch !== chartEpochRef.current) return;
       setDash((prev) => (prev ? { ...prev, chart } : prev));
     } catch (e) {
+      if (chartEpoch !== chartEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Could not load chart");
     }
   }, []);
@@ -178,6 +193,10 @@ export default function AnalyticsPage() {
   useEffect(() => {
     if (!user) return;
     void load(range);
+    return () => {
+      loadEpochRef.current += 1;
+      chartEpochRef.current += 1;
+    };
   }, [user, range, load]);
 
   const selectRange = (r: Range) => setRange(r);

@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/analytics` dashboard range reloads and chart metric fetches with monotonic
+  `loadEpochRef` and `chartEpochRef` counters plus effect cleanup so stale responses or errors from
+  superseded range switches, chart switches, account changes, or unmounts cannot overwrite newer
+  analytics state, and preserve a newer chart selection when an earlier range reload finishes afterwards.
 - 2026-11-23: isolate `/privacy` sovereignty records, consent choices, and typed erasure confirmation per
   account via `<PrivacyContent key={user.id} />`, guard UI state and export downloads against stale async
   settlements on unmount, and still complete `clearAllBrowserData()` and `rememberIncompleteCleanup()` once

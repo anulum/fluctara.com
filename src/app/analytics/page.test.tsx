@@ -222,6 +222,9 @@ describe("AnalyticsPage", () => {
     apiMock.analyticsChart.mockRejectedValueOnce(new Error("chart down"));
     await user.click(screen.getByRole("button", { name: "Avg minutes" }));
     expect(await screen.findByText("chart down")).toBeInTheDocument();
+    apiMock.analyticsChart.mockRejectedValueOnce("non-error chart failure");
+    await user.click(screen.getByRole("button", { name: "Total minutes" }));
+    expect(await screen.findByText("Could not load chart")).toBeInTheDocument();
   });
 
   it("keeps the insight and reports an error if dismiss fails", async () => {
@@ -232,6 +235,9 @@ describe("AnalyticsPage", () => {
     await user.click(screen.getByRole("button", { name: "Dismiss Five-day streak" }));
     expect(await screen.findByText("dismiss failed")).toBeInTheDocument();
     expect(screen.getByText("Five-day streak")).toBeInTheDocument();
+    apiMock.dismissInsight.mockRejectedValueOnce("non-error dismiss failure");
+    await user.click(screen.getByRole("button", { name: "Dismiss Five-day streak" }));
+    expect(await screen.findByText("Could not dismiss insight")).toBeInTheDocument();
   });
 
   it("shows the no-new-insights state when sessions exist but none surfaced", async () => {
@@ -276,5 +282,103 @@ describe("AnalyticsPage", () => {
     apiMock.analyticsMetrics.mockRejectedValueOnce("socket hung up");
     render(<AnalyticsPage />);
     expect(await screen.findByText("Could not load analytics")).toBeInTheDocument();
+  });
+
+  it("ignores stale dashboard responses and errors after a newer range switch", async () => {
+    const user = userEvent.setup();
+    render(<AnalyticsPage />);
+    await screen.findByText("12");
+
+    let resolveWeek!: (v: typeof METRICS) => void;
+    let rejectQuarter!: (err: Error) => void;
+    apiMock.analyticsMetrics.mockImplementation((r: string) => {
+      if (r === "week") {
+        return new Promise((res) => {
+          resolveWeek = res;
+        });
+      }
+      if (r === "quarter") {
+        return new Promise((_res, rej) => {
+          rejectQuarter = rej;
+        });
+      }
+      return Promise.resolve({ ...METRICS, time_range: r, total_sessions: 99 });
+    });
+
+    await user.click(screen.getByRole("button", { name: "Week" }));
+    await user.click(screen.getByRole("button", { name: "Quarter" }));
+    await user.click(screen.getByRole("button", { name: "Year" }));
+    expect(await screen.findByText("99")).toBeInTheDocument();
+
+    // Late resolution and late rejection from superseded ranges must not overwrite Year.
+    resolveWeek({ ...METRICS, time_range: "week", total_sessions: 3 });
+    rejectQuarter(new Error("stale quarter error"));
+    await waitFor(() => expect(screen.getByText("99")).toBeInTheDocument());
+    expect(screen.queryByText("3")).not.toBeInTheDocument();
+    expect(screen.queryByText("stale quarter error")).not.toBeInTheDocument();
+  });
+
+  it("ignores stale chart responses and errors after a newer chart metric switch", async () => {
+    const user = userEvent.setup();
+    render(<AnalyticsPage />);
+    await screen.findByText("Sessions over month");
+
+    let resolveTotal!: (v: typeof CHART) => void;
+    let rejectAvg!: (err: Error) => void;
+    apiMock.analyticsChart.mockImplementation((metric: string) => {
+      if (metric === "total_duration") {
+        return new Promise((res) => {
+          resolveTotal = res;
+        });
+      }
+      if (metric === "avg_duration") {
+        return new Promise((_res, rej) => {
+          rejectAvg = rej;
+        });
+      }
+      return Promise.resolve({ ...CHART, title: "Completion over month" });
+    });
+
+    await user.click(screen.getByRole("button", { name: "Total minutes" }));
+    await user.click(screen.getByRole("button", { name: "Avg minutes" }));
+    await user.click(screen.getByRole("button", { name: "Completion %" }));
+    expect(await screen.findByText("Completion over month")).toBeInTheDocument();
+
+    // Late resolution and late rejection from superseded chart requests must be discarded.
+    resolveTotal({ ...CHART, title: "Total minutes over month" });
+    rejectAvg(new Error("stale avg chart error"));
+    await waitFor(() => expect(screen.getByText("Completion over month")).toBeInTheDocument());
+    expect(screen.queryByText("Total minutes over month")).not.toBeInTheDocument();
+    expect(screen.queryByText("stale avg chart error")).not.toBeInTheDocument();
+  });
+
+  it("preserves a newer chart metric when an earlier range reload finishes afterwards", async () => {
+    const user = userEvent.setup();
+    render(<AnalyticsPage />);
+    await screen.findByText("Sessions over month");
+
+    let resolveWeekMetrics!: (v: typeof METRICS) => void;
+    apiMock.analyticsMetrics.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          resolveWeekMetrics = res;
+        }),
+    );
+    apiMock.analyticsChart.mockImplementation((metric: string) =>
+      Promise.resolve({
+        ...CHART,
+        title: metric === "total_duration" ? "Total minutes over week" : "Sessions over week",
+      }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Week" }));
+    await user.click(screen.getByRole("button", { name: "Total minutes" }));
+    expect(await screen.findByText("Total minutes over week")).toBeInTheDocument();
+
+    // Now let the Week dashboard reload resolve: metrics update to 77, chart stays Total minutes.
+    resolveWeekMetrics({ ...METRICS, time_range: "week", total_sessions: 77 });
+    expect(await screen.findByText("77")).toBeInTheDocument();
+    expect(screen.getByText("Total minutes over week")).toBeInTheDocument();
+    expect(screen.queryByText("Sessions over week")).not.toBeInTheDocument();
   });
 });
