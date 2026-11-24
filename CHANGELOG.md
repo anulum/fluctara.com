@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/gamma` (`src/app/gamma/page.tsx`) now isolates state per account via `<GammaContent key={user.id} />`,
+  guards `Promise.all([api.genusProtocol(), api.genusTests()])` with a monotonic `loadEpochRef` and unmount cleanup
+  so late resolutions or rejections from a previous account are discarded, clears stale errors on fresh load success,
+  and adds JSDoc to `GammaPage`.
 - 2026-11-23: `/generator` (`src/app/generator/page.tsx`) now isolates workspace state per account via a user-keyed
   `<GeneratorContent key={user.id} />` boundary and guards `protocolGoals()` and `generateBlueprint()` with monotonic
   request epochs and unmount cleanup so account switches clear prior blueprints, selections and errors immediately

@@ -9,7 +9,7 @@
 // cognitive test battery used to measure its effect.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -23,36 +23,33 @@ function titleCase(s: string): string {
     .join(" ");
 }
 
-export default function GammaPage() {
-  const { user, hydrated } = useAuth();
-  const router = useRouter();
-
+function GammaContent() {
   const [protocol, setProtocol] = useState<GenusProtocol | null>(null);
   const [tests, setTests] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+  const loadEpochRef = useRef(0);
 
   const load = useCallback(() => {
+    const epoch = ++loadEpochRef.current;
     Promise.all([api.genusProtocol(), api.genusTests()])
       .then(([p, t]) => {
+        if (epoch !== loadEpochRef.current) return;
         setProtocol(p);
         setTests(t.tests);
+        setError(null);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load the protocol"));
+      .catch((e) => {
+        if (epoch !== loadEpochRef.current) return;
+        setError(e instanceof Error ? e.message : "Could not load the protocol");
+      });
   }, []);
 
   useEffect(() => {
-    if (user) load();
-  }, [user, load]);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
+    load();
+    return () => {
+      loadEpochRef.current += 1;
+    };
+  }, [load]);
 
   return (
     <div className="flex-1">
@@ -138,4 +135,26 @@ export default function GammaPage() {
       </main>
     </div>
   );
+}
+
+/**
+ * Render the 40 Hz gamma (GENUS) protocol, contraindications and cognitive battery screen.
+ *
+ * @returns The authenticated gamma specification view keyed per user account, or a loading placeholder while redirecting.
+ */
+export default function GammaPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <GammaContent key={user.id} />;
 }

@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the gamma (GENUS) screen
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GenusProtocol } from "@/lib/api";
 
@@ -84,5 +84,76 @@ describe("GammaPage", () => {
     apiMock.genusProtocol.mockRejectedValueOnce("x");
     render(<GammaPage />);
     expect(await screen.findByText("Could not load the protocol")).toBeInTheDocument();
+  });
+
+  it("omits contraindications and research sections when empty", async () => {
+    apiMock.genusProtocol.mockResolvedValueOnce({
+      ...PROTOCOL,
+      contraindications: [],
+      research_refs: [],
+    });
+    render(<GammaPage />);
+    expect(await screen.findByText("40 Hz")).toBeInTheDocument();
+    expect(screen.queryByText("Do not use if you have")).not.toBeInTheDocument();
+    expect(screen.queryByText("Research")).not.toBeInTheDocument();
+  });
+
+  it("clears errors and discards stale protocol responses and rejections across account switches", async () => {
+    let resolveProtoA!: (value: GenusProtocol) => void;
+    let rejectProtoB!: (reason?: unknown) => void;
+
+    // 1. User A encounters an error; switching to User B must clear the error and load fresh data.
+    apiMock.genusProtocol.mockRejectedValueOnce(new Error("user A outage"));
+    const { rerender } = render(<GammaPage />);
+    expect(await screen.findByText("user A outage")).toBeInTheDocument();
+
+    authState.user = { id: "2", email: "b@b.c", display_name: "User B" };
+    apiMock.genusProtocol.mockImplementationOnce(
+      () =>
+        new Promise<GenusProtocol>((resolve) => {
+          resolveProtoA = resolve;
+        }),
+    );
+    apiMock.genusTests.mockResolvedValueOnce({ tests: ["stale_test"] });
+    rerender(<GammaPage />);
+    expect(screen.queryByText("user A outage")).not.toBeInTheDocument();
+
+    // 2. Switch to User C before User B settles; late resolution from User B must be discarded.
+    authState.user = { id: "3", email: "c@b.c", display_name: "User C" };
+    apiMock.genusProtocol.mockResolvedValueOnce({ ...PROTOCOL, name: "Fresh User C Protocol" });
+    apiMock.genusTests.mockResolvedValueOnce({ tests: ["digit_span_forward"] });
+    rerender(<GammaPage />);
+    expect(await screen.findByText("Fresh User C Protocol")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveProtoA({ ...PROTOCOL, name: "Stale User B Protocol" });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Stale User B Protocol")).not.toBeInTheDocument();
+    expect(screen.getByText("Fresh User C Protocol")).toBeInTheDocument();
+
+    // 3. Switch to User D whose fetch rejects after switching to User E; late rejection discarded.
+    authState.user = { id: "4", email: "d@b.c", display_name: "User D" };
+    apiMock.genusProtocol.mockImplementationOnce(
+      () =>
+        new Promise<GenusProtocol>((_, reject) => {
+          rejectProtoB = reject;
+        }),
+    );
+    apiMock.genusTests.mockResolvedValueOnce({ tests: [] });
+    rerender(<GammaPage />);
+
+    authState.user = { id: "5", email: "e@b.c", display_name: "User E" };
+    apiMock.genusProtocol.mockResolvedValueOnce(PROTOCOL);
+    apiMock.genusTests.mockResolvedValueOnce({ tests: ["face_name"] });
+    rerender(<GammaPage />);
+    expect(await screen.findByText("40 Hz")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectProtoB(new Error("stale gamma failure"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("stale gamma failure")).not.toBeInTheDocument();
+    expect(screen.getByText("40 Hz")).toBeInTheDocument();
   });
 });
