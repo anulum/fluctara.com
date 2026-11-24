@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: guard `/tracker` observation-type loads and trend refreshes with monotonic
+  `typesEpochRef` and `refreshEpochRef` counters, `selectedRef`, and effect cleanup so switching
+  measures, saving/deleting entries, or switching accounts cannot overwrite newer trend state or
+  surface stale errors.
 - 2026-11-23: guard `/sessions-history` list loads and replay telemetry fetches with monotonic
   `loadEpochRef` and `replayEpochRef` counters, `selectedRef`, and unmount cleanup so rapid
   replay switches, deleting a session with an in-flight recording fetch, or account changes cannot

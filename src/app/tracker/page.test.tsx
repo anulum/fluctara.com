@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the tracker screen
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Observation, ObservationTrend, ObservationType, TrackerDay } from "@/lib/api";
@@ -227,5 +227,193 @@ describe("Tracker", () => {
     authState.user = null;
     render(<TrackerPage />);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  });
+
+  it("discards a slower trend response and error after switching observation types", async () => {
+    let resolveSlowMood!: (v: ObservationTrend) => void;
+    const slowMoodTrend = new Promise<ObservationTrend>((r) => {
+      resolveSlowMood = r;
+    });
+    const stressTrend: ObservationTrend = {
+      type: "stress",
+      unit: "rating 0-10",
+      direction: "lower_is_better",
+      trend: "declining",
+      change_pct: -8.0,
+      sample_size: 5,
+      basis: "least-squares fit over the account's own recorded observations",
+    };
+    apiMock.observationTrend
+      .mockReturnValueOnce(slowMoodTrend)
+      .mockResolvedValueOnce(stressTrend);
+
+    const user = userEvent.setup();
+    render(<TrackerPage />);
+    await screen.findByRole("option", { name: "Stress (rating 0-10)" });
+    await user.selectOptions(screen.getByLabelText("Observation type"), "stress");
+    expect(await screen.findByText("declining")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSlowMood(TREND);
+      await slowMoodTrend;
+    });
+    expect(screen.getByText("declining")).toBeInTheDocument();
+    expect(screen.queryByText("improving")).not.toBeInTheDocument();
+
+    // Now ensure a slower rejection for stress cannot surface after switching back to mood.
+    let rejectSlowDay!: (e: Error) => void;
+    const failingDay = new Promise<TrackerDay>((_res, rej) => {
+      rejectSlowDay = rej;
+    });
+    apiMock.trackerToday.mockReturnValueOnce(failingDay).mockResolvedValueOnce(DAY);
+    apiMock.observationTrend.mockResolvedValueOnce(TREND).mockResolvedValueOnce(stressTrend);
+
+    await user.selectOptions(screen.getByLabelText("Observation type"), "mood");
+    await user.selectOptions(screen.getByLabelText("Observation type"), "stress");
+    expect(await screen.findByText("declining")).toBeInTheDocument();
+
+    await act(async () => {
+      rejectSlowDay(new Error("stale mood failure"));
+      await failingDay.catch(() => {});
+    });
+    expect(screen.queryByText("stale mood failure")).not.toBeInTheDocument();
+  });
+
+  it("refreshes the newly selected measure if switched while saving an entry", async () => {
+    let resolveSave!: (v: Observation) => void;
+    const pendingSave = new Promise<Observation>((r) => {
+      resolveSave = r;
+    });
+    const stressTrend: ObservationTrend = {
+      type: "stress",
+      unit: "rating 0-10",
+      direction: "lower_is_better",
+      trend: "falling",
+      change_pct: -5.0,
+      sample_size: 3,
+      basis: "least-squares fit over the account's own recorded observations",
+    };
+    apiMock.recordObservation.mockReturnValueOnce(pendingSave);
+    apiMock.observationTrend.mockImplementation((type: string) =>
+      Promise.resolve(type === "stress" ? stressTrend : TREND),
+    );
+
+    const user = userEvent.setup();
+    render(<TrackerPage />);
+    await screen.findByText("improving");
+
+    await user.click(screen.getByRole("button", { name: "Record" }));
+    await user.selectOptions(screen.getByLabelText("Observation type"), "stress");
+    expect(await screen.findByText("falling")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSave(ENTRY);
+      await pendingSave;
+    });
+    // The post-save refresh must ask for stress (current selection), not revert to mood.
+    expect(await screen.findByText("falling")).toBeInTheDocument();
+    expect(screen.queryByText("improving")).not.toBeInTheDocument();
+  });
+
+  it("discards stale observationTypes responses and errors after switching accounts", async () => {
+    let resolveTypes1!: (v: { types: ObservationType[]; limits: Record<string, unknown> }) => void;
+    const pendingTypes1 = new Promise<{ types: ObservationType[]; limits: Record<string, unknown> }>(
+      (r) => {
+        resolveTypes1 = r;
+      },
+    );
+    const user2Types: ObservationType[] = [
+      {
+        type: "focus",
+        name: "Focus",
+        kind: "measure",
+        unit: "rating 0-10",
+        minimum: 0,
+        maximum: 10,
+        direction: "higher_is_better",
+      },
+    ];
+    apiMock.observationTypes
+      .mockReturnValueOnce(pendingTypes1)
+      .mockResolvedValueOnce({ types: user2Types, limits: {} });
+
+    const { rerender } = render(<TrackerPage />);
+    authState.user = { id: "2", email: "b@c.d", display_name: "Other" };
+    rerender(<TrackerPage />);
+    expect(await screen.findByRole("option", { name: "Focus (rating 0-10)" })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveTypes1({ types: TYPES, limits: {} });
+      await pendingTypes1;
+    });
+    expect(screen.getByRole("option", { name: "Focus (rating 0-10)" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Mood (rating 0-10)" })).not.toBeInTheDocument();
+
+    // Also discard a stale observationTypes rejection after switching accounts again.
+    let rejectTypes2!: (e: Error) => void;
+    const failingTypes2 = new Promise<{ types: ObservationType[]; limits: Record<string, unknown> }>(
+      (_res, rej) => {
+        rejectTypes2 = rej;
+      },
+    );
+    apiMock.observationTypes
+      .mockReturnValueOnce(failingTypes2)
+      .mockResolvedValueOnce({ types: user2Types, limits: {} });
+    authState.user = { id: "3", email: "c@d.e", display_name: "Third" };
+    rerender(<TrackerPage />);
+    authState.user = { id: "4", email: "d@e.f", display_name: "Fourth" };
+    rerender(<TrackerPage />);
+    expect(await screen.findByRole("option", { name: "Focus (rating 0-10)" })).toBeInTheDocument();
+
+    await act(async () => {
+      rejectTypes2(new Error("stale types error"));
+      await failingTypes2.catch(() => {});
+    });
+    expect(screen.queryByText("stale types error")).not.toBeInTheDocument();
+  });
+
+  it("uses fallback messages when API calls reject with non-Error values", async () => {
+    apiMock.observationTypes.mockRejectedValueOnce("bad-types");
+    apiMock.trackerToday.mockResolvedValueOnce(DAY);
+    const first = render(<TrackerPage />);
+    expect(await screen.findByText("Could not load what can be recorded")).toBeInTheDocument();
+    first.unmount();
+
+    apiMock.observationTypes.mockRejectedValueOnce(new Error("types offline"));
+    apiMock.trackerToday.mockResolvedValueOnce(DAY);
+    const firstErr = render(<TrackerPage />);
+    expect(await screen.findByText("types offline")).toBeInTheDocument();
+    firstErr.unmount();
+
+    apiMock.observationTypes.mockResolvedValueOnce({ types: TYPES, limits: {} });
+    apiMock.trackerToday.mockRejectedValueOnce("bad-day");
+    const second = render(<TrackerPage />);
+    expect(await screen.findByText("Could not load your tracker")).toBeInTheDocument();
+    second.unmount();
+
+    // Also cover record and delete failures (both Error and non-Error rejections).
+    apiMock.observationTypes.mockResolvedValue({ types: TYPES, limits: {} });
+    apiMock.trackerToday.mockResolvedValue(DAY);
+    apiMock.observationTrend.mockResolvedValue(TREND);
+    apiMock.recordObservation
+      .mockRejectedValueOnce(new Error("record denied"))
+      .mockRejectedValueOnce("bad-record");
+    apiMock.deleteObservation
+      .mockRejectedValueOnce(new Error("delete denied"))
+      .mockRejectedValueOnce("bad-delete");
+
+    const user = userEvent.setup();
+    render(<TrackerPage />);
+    await screen.findByText("you entered this");
+
+    await user.click(screen.getByRole("button", { name: "Record" }));
+    expect(await screen.findByText("record denied")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Record" }));
+    expect(await screen.findByText("Could not record that")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete mood entry" }));
+    expect(await screen.findByText("delete denied")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete mood entry" }));
+    expect(await screen.findByText("Could not delete that entry")).toBeInTheDocument();
   });
 });

@@ -9,7 +9,7 @@
 // records. Every value shows where it came from.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -65,6 +65,9 @@ export default function TrackerPage() {
   const [trend, setTrend] = useState<ObservationTrend | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const typesEpochRef = useRef(0);
+  const refreshEpochRef = useRef(0);
+  const selectedRef = useRef<string>("mood");
 
   const timeZone = useMemo(() => localTimeZone(), []);
   const measures = useMemo(() => types.filter((t) => t.kind === "measure"), [types]);
@@ -78,30 +81,47 @@ export default function TrackerPage() {
   }, [hydrated, user, router]);
 
   const refresh = useCallback(
-    (type: string) =>
-      Promise.all([api.trackerToday(timeZone), api.observationTrend(type).catch(() => null)])
+    (type: string) => {
+      const epoch = ++refreshEpochRef.current;
+      return Promise.all([api.trackerToday(timeZone), api.observationTrend(type).catch(() => null)])
         .then(([today, moved]) => {
+          if (refreshEpochRef.current !== epoch) return;
           setDay(today);
           setTrend(moved);
         })
-        .catch((err) =>
-          setError(err instanceof Error ? err.message : "Could not load your tracker"),
-        ),
+        .catch((err) => {
+          if (refreshEpochRef.current !== epoch) return;
+          setError(err instanceof Error ? err.message : "Could not load your tracker");
+        });
+    },
     [timeZone],
   );
 
   useEffect(() => {
     if (!user) return;
+    const epoch = ++typesEpochRef.current;
     api
       .observationTypes()
-      .then((answer) => setTypes(answer.types))
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "Could not load what can be recorded"),
-      );
+      .then((answer) => {
+        if (typesEpochRef.current !== epoch) return;
+        setTypes(answer.types);
+      })
+      .catch((err) => {
+        if (typesEpochRef.current !== epoch) return;
+        setError(err instanceof Error ? err.message : "Could not load what can be recorded");
+      });
+    return () => {
+      typesEpochRef.current += 1;
+    };
   }, [user]);
 
   useEffect(() => {
-    if (user) void refresh(selected);
+    selectedRef.current = selected;
+    if (!user) return;
+    void refresh(selected);
+    return () => {
+      refreshEpochRef.current += 1;
+    };
   }, [user, selected, refresh]);
 
   const record = useCallback(async () => {
@@ -115,7 +135,7 @@ export default function TrackerPage() {
         note: note.trim(),
       });
       setNote("");
-      await refresh(selected);
+      await refresh(selectedRef.current);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record that");
     } finally {
@@ -128,12 +148,12 @@ export default function TrackerPage() {
       setError(null);
       try {
         await api.deleteObservation(id);
-        await refresh(selected);
+        await refresh(selectedRef.current);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not delete that entry");
       }
     },
-    [selected, refresh],
+    [refresh],
   );
 
   if (!hydrated || !user) {
@@ -163,7 +183,11 @@ export default function TrackerPage() {
             <span className="text-muted">What are you recording?</span>
             <select
               value={selected}
-              onChange={(e) => setSelected(e.target.value)}
+              onChange={(e) => {
+                setError(null);
+                selectedRef.current = e.target.value;
+                setSelected(e.target.value);
+              }}
               aria-label="Observation type"
               className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
             >
