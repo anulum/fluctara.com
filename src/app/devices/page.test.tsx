@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the device-manager screen
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceConnection } from "@/lib/api";
@@ -341,5 +341,172 @@ describe("DevicesPage", () => {
     expect(await screen.findByText(/42 samples/)).toBeInTheDocument();
     // The rejected refresh must not surface an error banner.
     await waitFor(() => expect(screen.queryByText("blip")).not.toBeInTheDocument());
+  });
+
+  it("discards a slow in-flight poll that resolves after disconnect", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveSlowPoll!: (value: { connections: Record<string, DeviceConnection> }) => void;
+      const slowPoll = new Promise<{ connections: Record<string, DeviceConnection> }>((resolve) => {
+        resolveSlowPoll = resolve;
+      });
+      apiMock.deviceStatus
+        .mockResolvedValueOnce({ connections: { abc: CONN } })
+        .mockReturnValueOnce(slowPoll)
+        .mockResolvedValue({ connections: {} });
+
+      render(<DevicesPage />);
+      await vi.waitFor(() => expect(screen.getByText(/42 samples/)).toBeInTheDocument());
+
+      // Trigger the periodic poll, leaving its deviceStatus request in flight.
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(apiMock.deviceStatus).toHaveBeenCalledTimes(2);
+
+      // Disconnect completes and refreshes to empty connections before the old poll resolves.
+      fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+      await vi.waitFor(() => expect(screen.getByText("No devices connected.")).toBeInTheDocument());
+
+      // Stale poll resolves with the old connection and must be ignored.
+      await act(async () => {
+        resolveSlowPoll({ connections: { abc: CONN } });
+        await slowPoll;
+      });
+      expect(screen.getByText("No devices connected.")).toBeInTheDocument();
+      expect(screen.queryByText(/42 samples/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("discards stale catalogue loads, rejections, and in-flight connect/disconnect mutations on account switch", async () => {
+    let resolveFirstCatalog!: (value: typeof CATALOG) => void;
+    const firstCatalog = new Promise<typeof CATALOG>((resolve) => {
+      resolveFirstCatalog = resolve;
+    });
+    const secondCatalog = {
+      devices: [CATALOG.devices[0]],
+    };
+    apiMock.deviceCatalog
+      .mockReturnValueOnce(firstCatalog)
+      .mockResolvedValueOnce(secondCatalog);
+
+    const { rerender } = render(<DevicesPage />);
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    rerender(<DevicesPage />);
+    expect(await screen.findByRole("button", { name: /Synthetic EEG/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Polar H10/ })).not.toBeInTheDocument();
+
+    resolveFirstCatalog(CATALOG);
+    await Promise.resolve();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Polar H10/ })).not.toBeInTheDocument(),
+    );
+
+    // Stale catalogue rejection on account switch
+    let rejectOldCatalog!: (reason?: unknown) => void;
+    const oldCatalogFail = new Promise<typeof CATALOG>((_resolve, reject) => {
+      rejectOldCatalog = reject;
+    });
+    apiMock.deviceCatalog
+      .mockReturnValueOnce(oldCatalogFail)
+      .mockResolvedValueOnce(CATALOG);
+    authState.user = { id: "3", email: "third@b.c", display_name: "Third" };
+    rerender(<DevicesPage />);
+    authState.user = { id: "4", email: "fourth@b.c", display_name: "Fourth" };
+    rerender(<DevicesPage />);
+    expect(await screen.findByRole("button", { name: /Polar H10/ })).toBeInTheDocument();
+    rejectOldCatalog(new Error("stale catalog failure"));
+    await Promise.resolve();
+    await waitFor(() =>
+      expect(screen.queryByText("stale catalog failure")).not.toBeInTheDocument(),
+    );
+
+    // In-flight connect resolution and rejection discarded on account switch
+    let resolveConnect!: (value: unknown) => void;
+    apiMock.connectDevice.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveConnect = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Synthetic EEG/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Connect Synthetic EEG/ }));
+    authState.user = { id: "5", email: "fifth@b.c", display_name: "Fifth" };
+    rerender(<DevicesPage />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeEnabled(),
+    );
+    const statusCallsBefore = apiMock.deviceStatus.mock.calls.length;
+    resolveConnect({ device_id: "stale", device_type: "synthetic_eeg", status: "connected" });
+    await Promise.resolve();
+    expect(apiMock.deviceStatus.mock.calls.length).toBe(statusCallsBefore);
+
+    let rejectConnect!: (reason?: unknown) => void;
+    apiMock.connectDevice.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectConnect = reject;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Connect Synthetic EEG/ }));
+    authState.user = { id: "6", email: "sixth@b.c", display_name: "Sixth" };
+    rerender(<DevicesPage />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeEnabled(),
+    );
+    rejectConnect(new Error("stale connect error"));
+    await Promise.resolve();
+    await waitFor(() =>
+      expect(screen.queryByText("stale connect error")).not.toBeInTheDocument(),
+    );
+
+    // In-flight disconnect resolution and rejection discarded on account switch
+    apiMock.deviceStatus.mockResolvedValue({ connections: { abc: CONN } });
+    authState.user = { id: "7", email: "seventh@b.c", display_name: "Seventh" };
+    rerender(<DevicesPage />);
+    expect(await screen.findByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+
+    let resolveDisconnect!: (value: unknown) => void;
+    apiMock.disconnectDevice.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveDisconnect = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    authState.user = { id: "8", email: "eighth@b.c", display_name: "Eighth" };
+    rerender(<DevicesPage />);
+    await waitFor(() => expect(apiMock.deviceCatalog).toHaveBeenCalledTimes(8));
+    const statusBeforeDisc = apiMock.deviceStatus.mock.calls.length;
+    resolveDisconnect({ status: "disconnected" });
+    await Promise.resolve();
+    expect(apiMock.deviceStatus.mock.calls.length).toBe(statusBeforeDisc);
+
+    let rejectDisconnect!: (reason?: unknown) => void;
+    apiMock.disconnectDevice.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectDisconnect = reject;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    authState.user = { id: "9", email: "ninth@b.c", display_name: "Ninth" };
+    rerender(<DevicesPage />);
+    await waitFor(() => expect(apiMock.deviceCatalog).toHaveBeenCalledTimes(9));
+    rejectDisconnect(new Error("stale disconnect error"));
+    await Promise.resolve();
+    await waitFor(() =>
+      expect(screen.queryByText("stale disconnect error")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("refreshes discovered physical capabilities when switching accounts", async () => {
+    apiMock.capabilities
+      .mockResolvedValueOnce([descriptor("muse_2", "present", "dev_a", "Account A Muse")])
+      .mockResolvedValueOnce([descriptor("muse_2", "present", "dev_b", "Account B Muse")]);
+    const user = userEvent.setup();
+    const { rerender } = render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    expect(await screen.findByRole("option", { name: "Account A Muse (present)" })).toBeInTheDocument();
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    rerender(<DevicesPage />);
+    expect(await screen.findByRole("option", { name: "Account B Muse (present)" })).toBeInTheDocument();
   });
 });

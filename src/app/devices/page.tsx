@@ -58,6 +58,10 @@ function connectable(descriptor: CapabilityDescriptor, deviceType: string): bool
   );
 }
 
+/**
+ * Render the authenticated device manager for inspecting biosignal adapters,
+ * connecting synthetic or discovered devices, and polling live stream status.
+ */
 export default function DevicesPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -75,14 +79,18 @@ export default function DevicesPage() {
   const [allowUnqualified, setAllowUnqualified] = useState(false);
 
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const accountEpochRef = useRef(0);
+  const statusEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
   const refresh = useCallback(async () => {
+    const epoch = ++statusEpochRef.current;
     try {
       const [s, d] = await Promise.all([api.deviceStatus(), api.deviceData()]);
+      if (statusEpochRef.current !== epoch) return;
       setConnections(s.connections);
       setData(d);
     } catch {
@@ -91,19 +99,30 @@ export default function DevicesPage() {
   }, []);
 
   const load = useCallback(() => {
+    const accountEpoch = ++accountEpochRef.current;
+    statusEpochRef.current += 1;
     api
       .deviceCatalog()
       .then((c) => {
+        if (accountEpochRef.current !== accountEpoch) return;
+        setError(null);
+        setBusy(false);
         setCatalog(c.devices);
         return refresh();
       })
-      .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load devices"),
-      );
+      .catch((e) => {
+        if (accountEpochRef.current !== accountEpoch) return;
+        setError(e instanceof Error ? e.message : "Could not load devices");
+      });
   }, [refresh]);
 
   useEffect(() => {
-    if (user) load();
+    if (!user) return;
+    load();
+    return () => {
+      accountEpochRef.current += 1;
+      statusEpochRef.current += 1;
+    };
   }, [user, load]);
 
   const hasConnections = Object.keys(connections).length > 0;
@@ -130,7 +149,7 @@ export default function DevicesPage() {
   const chosen = matching.find((descriptor) => descriptor.descriptor_id === descriptorId) ?? matching[0] ?? null;
 
   useEffect(() => {
-    if (!physicalConnectable) return;
+    if (!physicalConnectable || !user) return;
     let active = true;
     api
       .capabilities()
@@ -143,28 +162,38 @@ export default function DevicesPage() {
     return () => {
       active = false;
     };
-  }, [physicalConnectable]);
+  }, [physicalConnectable, user]);
 
   const connect = async (body: ConnectDeviceBody) => {
+    const accountEpoch = accountEpochRef.current;
+    statusEpochRef.current += 1;
     setError(null);
     setBusy(true);
     try {
       await api.connectDevice(body);
+      if (accountEpochRef.current !== accountEpoch) return;
       await refresh();
     } catch (e) {
+      if (accountEpochRef.current !== accountEpoch) return;
       setError(e instanceof Error ? e.message : "Could not connect");
     } finally {
-      setBusy(false);
+      if (accountEpochRef.current === accountEpoch) {
+        setBusy(false);
+      }
     }
   };
 
   const disconnect = useCallback(
     async (deviceId: string) => {
+      const accountEpoch = accountEpochRef.current;
+      statusEpochRef.current += 1;
       setError(null);
       try {
         await api.disconnectDevice(deviceId);
+        if (accountEpochRef.current !== accountEpoch) return;
         await refresh();
       } catch (e) {
+        if (accountEpochRef.current !== accountEpoch) return;
         setError(e instanceof Error ? e.message : "Could not disconnect");
       }
     },
