@@ -73,12 +73,11 @@ function Trace({ data }: { data: number[] }) {
   );
 }
 
-export default function EVSPage() {
-  const { user, hydrated } = useAuth();
-  const router = useRouter();
+function EVSContent() {
   const [targetHz, setTargetHz] = useState(10);
   const [actualHz, setActualHz] = useState(10);
   const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [snapshot, setSnapshot] = useState<EVSSnapshot | null>(null);
   const [trace, setTrace] = useState<number[]>([]);
   const [summary, setSummary] = useState<EVSSessionSummary | null>(null);
@@ -88,16 +87,15 @@ export default function EVSPage() {
   const stepRef = useRef(0);
   const actualRef = useRef(actualHz);
   const busyRef = useRef(false);
+  const runEpochRef = useRef(0);
 
   useEffect(() => {
     actualRef.current = actualHz;
   }, [actualHz]);
 
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
   const teardown = useCallback(() => {
+    runEpochRef.current += 1;
+    busyRef.current = false;
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -110,54 +108,67 @@ export default function EVSPage() {
   // frequency; only the frequency and the step number are sent.
   const tick = useCallback(async () => {
     if (busyRef.current) return; // never overlap requests
+    const epoch = runEpochRef.current;
     busyRef.current = true;
     try {
       stepRef.current += 1;
       const { snapshot: snap } = await api.evsDemoStep(actualRef.current, stepRef.current);
+      if (epoch !== runEpochRef.current) return;
+      setError(null);
       if (snap) {
         setSnapshot(snap);
         setTrace((t) => [...t, snap.evs_score].slice(-TRACE_LEN));
       }
     } catch (e) {
+      if (epoch !== runEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Sample failed");
     } finally {
-      busyRef.current = false;
+      if (epoch === runEpochRef.current) {
+        busyRef.current = false;
+      }
     }
   }, []);
 
   const start = useCallback(async () => {
+    teardown();
+    const epoch = runEpochRef.current;
     setError(null);
     setSummary(null);
     setSnapshot(null);
     setTrace([]);
+    setStarting(true);
     stepRef.current = 0;
     try {
       // The server resets the demonstration scorer and gives it a synthetic resting baseline
       // with a weak target rhythm, so the score measures a genuine rise once the session runs.
       await api.evsDemoStart(targetHz);
+      if (epoch !== runEpochRef.current) return;
       setRunning(true);
       timerRef.current = setInterval(() => void tick(), TICK_MS);
     } catch (e) {
+      if (epoch !== runEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Could not start session");
+    } finally {
+      if (epoch === runEpochRef.current) {
+        setStarting(false);
+      }
     }
-  }, [targetHz, tick]);
+  }, [targetHz, teardown, tick]);
 
   const stop = useCallback(async () => {
     teardown();
+    const stopEpoch = runEpochRef.current;
     setRunning(false);
+    setStarting(false);
     try {
       const { summary: s } = await api.evsDemoStop();
+      if (stopEpoch !== runEpochRef.current) return;
       setSummary(s);
     } catch (e) {
+      if (stopEpoch !== runEpochRef.current) return;
       setError(e instanceof Error ? e.message : "Could not stop session");
     }
   }, [teardown]);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   const score = snapshot?.evs_score ?? 0;
   const bands = snapshot?.band_powers_relative;
@@ -277,9 +288,9 @@ export default function EVSPage() {
                 key={b.label}
                 onClick={() => {
                   setTargetHz(b.hz);
-                  if (!running) setActualHz(b.hz);
+                  setActualHz(b.hz);
                 }}
-                disabled={running}
+                disabled={running || starting}
                 className={`rounded-full px-3 py-1 text-xs ${
                   targetHz === b.hz
                     ? "bg-accent/20 text-accent"
@@ -309,9 +320,10 @@ export default function EVSPage() {
           <div className="mt-5">
             <button
               onClick={() => (running ? void stop() : void start())}
-              className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white"
+              disabled={starting}
+              className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
             >
-              {running ? "Stop & grade session" : "Start measuring"}
+              {running ? "Stop & grade session" : starting ? "Starting…" : "Start measuring"}
             </button>
           </div>
         </div>
@@ -347,4 +359,26 @@ export default function EVSPage() {
       </main>
     </div>
   );
+}
+
+/**
+ * Render the Entrainment Verification Score dashboard isolated per authenticated account.
+ *
+ * @returns The user-keyed EVS workspace, or a loading placeholder while auth hydrates or redirects.
+ */
+export default function EVSPage() {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <EVSContent key={user.id} />;
 }

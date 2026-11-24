@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-23: `/evs` (`src/app/evs/page.tsx`) now isolates session state per account via `<EVSContent key={user.id} />`,
+  disables start while `api.evsDemoStart()` is in flight, guards `start()`, `tick()`, and `stop()` with a monotonic
+  `runEpochRef` advanced in `teardown()` so late `evsDemoStart`/`evsDemoStep`/`evsDemoStop` settlements cannot leak
+  intervals or overwrite active sessions, clears transient errors on successful ticks, and adds JSDoc to `EVSPage`.
 - 2026-11-23: `/biometrics` (`src/app/biometrics/page.tsx`) now guards synthetic simulation ticks with a monotonic
   `runEpochRef` advanced on `start()`, `stop()` and unmount so late in-flight `api.bioDemoStep()` resolutions or
   rejections cannot mutate metrics, clear the next run's `restart` flag, block subsequent ticks via `busyRef`, or
