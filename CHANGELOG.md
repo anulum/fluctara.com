@@ -15,6 +15,18 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-25: Added whole-frame ITU-R BT.1702-3 spatial-pattern photosensitivity screening
+  (`src/lib/cymatics/spatial-pattern.ts`: `screenSpatialPatternFrame` and `screenRgbaFrameSpatialPattern`) scanning
+  every horizontal row and vertical column across the whole frame together with sixteen centred diametric traverses
+  and three centred concentric azimuthal rings (3-tap transverse median and 5-tap longitudinal binomial anti-aliasing,
+  with nematic coherence and radial-spoke alignment rejecting closed-ring double counting of parallel gratings while
+  still catching radial pinwheels). Contrast is measured absolutely per traverse (`>= 0.10` bar difference with dark
+  bar `< 0.80` per ITU-R BT.1702-3 Annex 1, Guideline 1 and informative Attachment 1) so bright overlays cannot mask
+  a grating, and `litFraction` reports the contrast-binarised lit-bar pixel fraction rather than mean luminance.
+  Pending an explicit owner policy decision between single-cycle whole-frame spatial-frequency enforcement and a
+  sustained-grating rule, `MINIMUM_PROVOCATIVE_CYCLES` currently requires five contiguous in-band cycles. Pinned in
+  exact numerical parity with Python `fluctara.visualization.photosensitivity.screen_frame` across 18 shared fixtures
+  (`tests/fixtures/photosensitivity_spatial_vectors.json`); wired into real-Chromium WebGL2 quadrature browser checks.
 - 2026-11-25: `assessAudioRouteLatency` (`src/lib/closedloop-worklet-engine.ts`) previously mapped missing, non-finite, or zero `AudioContext.outputLatency` / `baseLatency` readings to `0`, admitting unmeasured routes (Safari, Firefox, or unmeasured wireless sinks) to Tier-1 sub-cycle stimulation. Unmeasured routes and uncalibrated manual latency overrides now fail closed with `route_latency_unmeasured` (`RouteRefusalCode::RouteLatencyUnmeasured = 4` in the rebuilt `public/fluctara_wasm_bg.wasm`) unless a calibrated `< 40 ms` acoustic loopback receipt (`calibratedLoopbackUnder40Ms: true`) is supplied.
 - 2026-11-25: `public/closedloop-worklet.js` now reads the SPSC `SharedArrayBuffer` ring overflow counter (`header[2]`) on every drain; any positive dropped-slot delta drives the Rust `ClosedLoopTrustGate` to latched `Off` via `closedloop_worklet_report_ring_overflow` (passing `nowMs` for silence staleness enforcement on zero deltas) and emits a `trust_fault` (`ring_overflow`) notice surfaced on `/closedloop` until an explicit trust-gate reset.
 - 2026-11-25: `/breathe` (`src/app/breathe/page.tsx`, `src/lib/breath-phases.ts`) now paces a pattern's second,

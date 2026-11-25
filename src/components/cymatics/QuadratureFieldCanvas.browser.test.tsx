@@ -13,6 +13,7 @@ import {
   SATURATED_RED_RATIO_LIMIT,
   screenRgbaFramesItuBt1702,
 } from "@/lib/cymatics/quadrature-field";
+import { screenRgbaFrameSpatialPattern } from "@/lib/cymatics/spatial-pattern";
 import { createQuadratureRenderer } from "@/lib/cymatics/quadrature-renderer";
 
 afterEach(() => {
@@ -58,6 +59,12 @@ it("renders real-Chromium WebGL2 quadrature fields across all 6 studies and 6 pa
       expect(verdict.maxFrameMeanSwing).toBeLessThan(0.005);
       expect(verdict.maxRedRatio).toBeLessThan(SATURATED_RED_RATIO_LIMIT);
       expect(verdict.maxRedTransition).toBe(0);
+
+      for (const frame of frames) {
+        const spatial = screenRgbaFrameSpatialPattern(frame, 64, 36);
+        expect(spatial.passes).toBe(true);
+        expect(spatial.stripePairs).toBe(0);
+      }
     }
 
     renderer.dispose();
