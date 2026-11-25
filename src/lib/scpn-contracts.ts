@@ -529,6 +529,108 @@ export function validateScpnLayersResponse(value: unknown): ScpnLayersResponse {
   return { layers, count };
 }
 
+/** One finite Vietoris-Rips persistence bar returned by `/api/v1/scpn/topology`. */
+export interface ScpnPersistenceBar {
+  /** Filtration distance where the feature appears. */
+  birth: number;
+  /** Filtration distance where the feature disappears. */
+  death: number;
+  /** Finite bar lifetime (`death - birth`). */
+  lifetime: number;
+}
+
+/** Time-budgeted Vietoris-Rips H0/H1 barcode and `phi_e` summary from `/api/v1/scpn/topology`. */
+export interface ScpnTopologySummary {
+  /** Finite H0 component-merge bars sorted descending by lifetime. */
+  h0_bars: ScpnPersistenceBar[];
+  /** Finite H1 loop bars sorted descending by lifetime (empty when `truncated_by_budget`). */
+  h1_bars: ScpnPersistenceBar[];
+  /** Number of finite H0 bars. */
+  h0_count: number;
+  /** Number of finite H1 bars (`null` when truncated by budget). */
+  h1_count: number | null;
+  /** Longest finite H1 bar lifetime (`null` when truncated by budget). */
+  h1_max_lifetime: number | null;
+  /** Scale-invariant topological complexity proxy in `[0, 1]` (`null` when truncated). */
+  phi_e: number | null;
+  /** Point count evaluated after uniform strided subsampling. */
+  point_count: number;
+  /** Requested wall-clock budget in milliseconds. */
+  budget_ms: number;
+  /** Measured computation duration in milliseconds. */
+  elapsed_ms: number;
+  /** True when computation completed without truncation inside `budget_ms`. */
+  within_budget: boolean;
+  /** True when triangle assembly or reduction stopped early; H1 metrics are withheld. */
+  truncated_by_budget: boolean;
+  /** Cloud provenance: `"delay_embedding"`, `"instantaneous_phases"`, or `"empty"`. */
+  cloud_source: string;
+  /** Epistemic classification for the barcode maths (`"mathematics"`). */
+  evidence_tier: string;
+  /** Research framing status (`"contested_research"`). */
+  research_status: string;
+}
+
+function parseBars(value: unknown): ScpnPersistenceBar[] {
+  if (!Array.isArray(value)) throw new Error("Invalid SCPN topology barcode arrays");
+  return value.map((item) => {
+    const r = asRecord(item, "bar");
+    const birth = finiteInRange(r.birth, 0, Number.MAX_VALUE, "bar");
+    const death = finiteInRange(r.death, birth, Number.MAX_VALUE, "bar death");
+    return { birth, death, lifetime: finiteInRange(r.lifetime, 0, Number.MAX_VALUE, "bar") };
+  });
+}
+
+/**
+ * Validate a live Vietoris-Rips H0/H1 barcode and `phi_e` summary from `/api/v1/scpn/topology`.
+ * @param value Decoded JSON value.
+ */
+export function validateScpnTopology(value: unknown): ScpnTopologySummary {
+  const r = asRecord(value, "topology");
+  if (typeof r.within_budget !== "boolean" || typeof r.truncated_by_budget !== "boolean") {
+    throw new Error("Invalid SCPN topology budget flags");
+  }
+  const n = (v: unknown) => nonNegativeInteger(v, 4096, "topology");
+  const s = (v: unknown) => nonEmptyString(v, "topology");
+  const h1Bars = parseBars(r.h1_bars);
+  let h1Count: number | null;
+  let h1MaxLifetime: number | null;
+  let phiE: number | null;
+  if (r.truncated_by_budget) {
+    if (
+      h1Bars.length !== 0 ||
+      r.h1_count !== null ||
+      r.h1_max_lifetime !== null ||
+      r.phi_e !== null
+    ) {
+      throw new Error("Truncated SCPN topology must withhold H1 metrics");
+    }
+    h1Count = null;
+    h1MaxLifetime = null;
+    phiE = null;
+  } else {
+    h1Count = n(r.h1_count);
+    h1MaxLifetime = finiteInRange(r.h1_max_lifetime, 0, Number.MAX_VALUE, "topology");
+    phiE = finiteInRange(r.phi_e, 0, 1, "SCPN phi_e");
+  }
+  return {
+    h0_bars: parseBars(r.h0_bars),
+    h1_bars: h1Bars,
+    h0_count: n(r.h0_count),
+    h1_count: h1Count,
+    h1_max_lifetime: h1MaxLifetime,
+    phi_e: phiE,
+    point_count: n(r.point_count),
+    budget_ms: finiteInRange(r.budget_ms, 0.1, 10_000, "topology budget_ms"),
+    elapsed_ms: finiteInRange(r.elapsed_ms, 0, 10_000, "topology"),
+    within_budget: r.within_budget,
+    truncated_by_budget: r.truncated_by_budget,
+    cloud_source: s(r.cloud_source),
+    evidence_tier: s(r.evidence_tier),
+    research_status: s(r.research_status),
+  };
+}
+
 /**
  * Validate an attested `ScpnCompiledResponse` from `POST /api/v1/scpn/compile`.
  * @param value Decoded JSON value.

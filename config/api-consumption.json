@@ -1632,6 +1632,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/scpn/topology",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/self-tracking-studies",
       "sources": [
         "src/lib/experiment-studio-api.ts"

@@ -21,6 +21,7 @@ const apiMock = vi.hoisted(() => ({
   scpnState: vi.fn(),
   scpnAudio: vi.fn(),
   scpnSec: vi.fn(),
+  scpnTopology: vi.fn(),
   scpnLayers: vi.fn(),
 }));
 
@@ -51,6 +52,25 @@ const SEC = {
   r_global: 0.42,
   dv_dt: -0.01,
   coherence_score: 0.77,
+};
+const TOPOLOGY = {
+  h0_bars: [{ birth: 0, death: 0.26, lifetime: 0.26 }],
+  h1_bars: [{ birth: 0.26, death: 1.73, lifetime: 1.47 }],
+  h0_count: 15,
+  h1_count: 1,
+  h1_max_lifetime: 1.47,
+  normalised_entropy_total: 0.91,
+  loop_dominance: 0.2,
+  phi_e: 0.182,
+  point_count: 16,
+  original_point_count: 16,
+  budget_ms: 5.0,
+  elapsed_ms: 0.28,
+  within_budget: true,
+  truncated_by_budget: false,
+  cloud_source: "instantaneous_phases",
+  evidence_tier: "mathematics",
+  research_status: "contested_research",
 };
 const LAYERS = {
   layers: [
@@ -103,6 +123,7 @@ function primeHappyPath() {
   apiMock.scpnState.mockResolvedValue(STATE);
   apiMock.scpnAudio.mockResolvedValue(AUDIO);
   apiMock.scpnSec.mockResolvedValue(SEC);
+  apiMock.scpnTopology.mockResolvedValue(TOPOLOGY);
   apiMock.scpnLayers.mockResolvedValue(LAYERS);
 }
 
@@ -580,5 +601,70 @@ describe("ScpnPage", () => {
       resolveReinit({ status: "initialized", has_rust: true, backend: "rust" });
       await Promise.resolve();
     });
+  });
+
+  it("renders Vietoris-Rips H0/H1 barcode and Phi_E telemetry with mathematics/contested_research badges", async () => {
+    const first = render(<ScpnPage />);
+    expect(await screen.findByText("Vietoris-Rips topology (H0 / H1 & Φ_E)")).toBeInTheDocument();
+    expect(screen.getByText("mathematics")).toBeInTheDocument();
+    expect(screen.getByText("contested_research")).toBeInTheDocument();
+    expect(screen.getByText("0.182")).toBeInTheDocument();
+    expect(screen.getByText("1.470")).toBeInTheDocument();
+    expect(screen.getByText("15 / 1")).toBeInTheDocument();
+    expect(screen.getByText("Within 5.0 ms")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Vietoris-Rips H0 and H1 persistence barcode" }),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    // Budget-capped partial summary withholds H1 metrics cleanly instead of showing 0/-0.0.
+    apiMock.scpnTopology.mockResolvedValueOnce({
+      ...TOPOLOGY,
+      h1_bars: [],
+      h1_count: null,
+      h1_max_lifetime: null,
+      phi_e: null,
+      budget_ms: 2.5,
+      elapsed_ms: 2.6,
+      within_budget: false,
+      truncated_by_budget: true,
+    });
+    const partial = render(<ScpnPage />);
+    expect(await screen.findByText("Partial — H1 withheld")).toBeInTheDocument();
+    expect(screen.getByText("Capped (2.5 ms)")).toBeInTheDocument();
+    expect(screen.getAllByText("Withheld")).toHaveLength(2);
+    expect(screen.getByText("15 / —")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Vietoris-Rips H0 persistence barcode (H1 withheld due to budget cap)",
+      }),
+    ).toBeInTheDocument();
+    partial.unmount();
+
+    // Budget-capped empty barcode hides the SVG cleanly.
+    apiMock.scpnTopology.mockResolvedValueOnce({
+      ...TOPOLOGY,
+      h0_bars: [],
+      h1_bars: [],
+      h0_count: 0,
+      h1_count: null,
+      h1_max_lifetime: null,
+      phi_e: null,
+      within_budget: false,
+      truncated_by_budget: true,
+    });
+    const second = render(<ScpnPage />);
+    expect(await screen.findByText("Capped (5.0 ms)")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("img", { name: /persistence barcode/i }),
+    ).not.toBeInTheDocument();
+    second.unmount();
+
+    // Topology fetch failure degrades gracefully without breaking the page.
+    apiMock.scpnTopology.mockRejectedValueOnce(new Error("503"));
+    const third = render(<ScpnPage />);
+    expect(await screen.findByText("0.420")).toBeInTheDocument();
+    expect(screen.queryByText("Vietoris-Rips topology (H0 / H1 & Φ_E)")).not.toBeInTheDocument();
+    third.unmount();
   });
 });

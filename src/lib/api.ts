@@ -28,6 +28,7 @@ import {
   validateScpnSecOrError,
   validateScpnState,
   validateScpnStepResponse,
+  validateScpnTopology,
   type ScpnAudio,
   type ScpnCompiledObjective,
   type ScpnCompiledResponse,
@@ -36,6 +37,7 @@ import {
   type ScpnLayer,
   type ScpnSec,
   type ScpnState,
+  type ScpnTopologySummary,
 } from "./scpn-contracts";
 import { API_BASE } from "./config";
 import type {
@@ -1831,6 +1833,7 @@ export {
   type ScpnLayer,
   type ScpnSec,
   type ScpnState,
+  type ScpnTopologySummary,
 };
 
 /** Equatorial (RA/dec) coordinates of a catalogued cosmic body. */
@@ -3280,6 +3283,10 @@ export const api = {
   /** The SEC Lyapunov reading (Rust engine only; 501 on the Python fallback). */
   scpnSec: (dt = 0.01) =>
     request<unknown>(`/api/v1/scpn/sec?dt=${dt}`, {}, true).then(validateScpnSecOrError),
+
+  /** Time-budgeted Vietoris-Rips H0/H1 persistence barcode and `phi_e` summary. */
+  scpnTopology: () =>
+    request<unknown>("/api/v1/scpn/topology", {}, true).then(validateScpnTopology),
 
   /** The 16 SCPN or compiled-prior nodes with their intrinsic frequency and brainwave band. */
   scpnLayers: (mode: "upde" | "compiled" = "upde") =>

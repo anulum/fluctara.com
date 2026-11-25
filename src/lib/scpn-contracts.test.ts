@@ -23,6 +23,7 @@ import {
   validateScpnSecOrError,
   validateScpnState,
   validateScpnStepResponse,
+  validateScpnTopology,
 } from "./scpn-contracts";
 
 const VALID_SHA = "8c503782f8d0a5d448d7d8ceeef4a70b87cd77dc11a97e8178e1f73f13b89a0f";
@@ -293,5 +294,73 @@ describe("scpn-contracts", () => {
         snapshot: { ...BASE_COMPILED.snapshot, program_sha256: PASSPORT_SHA },
       }),
     ).toThrow("SCPN compiled snapshot program_sha256 mismatch");
+  });
+
+  it("validates live Vietoris-Rips topology summaries and refuses malformed payloads", () => {
+    const valid = {
+      h0_bars: [{ birth: 0, death: 0.26, lifetime: 0.26 }],
+      h1_bars: [{ birth: 0.26, death: 1.73, lifetime: 1.47 }],
+      h0_count: 1,
+      h1_count: 1,
+      h1_max_lifetime: 1.47,
+      normalised_entropy_total: 0.91,
+      loop_dominance: 0.2,
+      phi_e: 0.182,
+      point_count: 24,
+      original_point_count: 24,
+      budget_ms: 5.0,
+      elapsed_ms: 0.32,
+      within_budget: true,
+      truncated_by_budget: false,
+      cloud_source: "delay_embedding",
+      evidence_tier: "mathematics",
+      research_status: "contested_research",
+    };
+    const parsed = validateScpnTopology(valid);
+    expect(parsed.h1_count).toBe(1);
+    expect(parsed.phi_e).toBeCloseTo(0.182);
+    expect(parsed.budget_ms).toBeCloseTo(5.0);
+    expect(parsed.truncated_by_budget).toBe(false);
+    expect(parsed.evidence_tier).toBe("mathematics");
+    expect(parsed.research_status).toBe("contested_research");
+
+    const truncated = validateScpnTopology({
+      ...valid,
+      h1_bars: [],
+      h1_count: null,
+      h1_max_lifetime: null,
+      phi_e: null,
+      within_budget: false,
+      truncated_by_budget: true,
+    });
+    expect(truncated.truncated_by_budget).toBe(true);
+    expect(truncated.h1_count).toBeNull();
+    expect(truncated.h1_max_lifetime).toBeNull();
+    expect(truncated.phi_e).toBeNull();
+
+    expect(() => validateScpnTopology({ ...valid, h0_bars: "bad" })).toThrow(
+      "Invalid SCPN topology barcode arrays",
+    );
+    expect(() => validateScpnTopology({ ...valid, within_budget: "yes" })).toThrow(
+      "Invalid SCPN topology budget flags",
+    );
+    expect(() => validateScpnTopology({ ...valid, truncated_by_budget: "no" })).toThrow(
+      "Invalid SCPN topology budget flags",
+    );
+    expect(() =>
+      validateScpnTopology({
+        ...valid,
+        truncated_by_budget: true,
+        within_budget: false,
+      }),
+    ).toThrow("Truncated SCPN topology must withhold H1 metrics");
+    expect(() =>
+      validateScpnTopology({
+        ...valid,
+        h1_bars: [{ birth: 1.5, death: 1.0, lifetime: 0.1 }],
+      }),
+    ).toThrow("bar death");
+    expect(() => validateScpnTopology({ ...valid, phi_e: 1.5 })).toThrow("SCPN phi_e");
+    expect(() => validateScpnTopology({ ...valid, budget_ms: 0.01 })).toThrow("topology budget_ms");
   });
 });

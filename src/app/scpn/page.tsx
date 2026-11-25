@@ -21,6 +21,7 @@ import {
   type ScpnCompiledObjective,
   type ScpnLayer,
   type ScpnSec,
+  type ScpnTopologySummary,
 } from "@/lib/api";
 import { decimalScpnSeed } from "@/lib/scpn-contracts";
 import { AppHeader } from "@/components/AppHeader";
@@ -47,6 +48,7 @@ interface ScpnView {
   illustrative: boolean | null;
   audio: ScpnAudio | null;
   sec: ScpnSec | null;
+  topology: ScpnTopologySummary | null;
   layers: ScpnLayer[];
 }
 
@@ -66,9 +68,19 @@ async function readSec(): Promise<ScpnSec | null> {
     .catch(() => null);
 }
 
+/** Resolve live Vietoris-Rips topology, folding unavailability to null. */
+async function readTopology(): Promise<ScpnTopologySummary | null> {
+  return api.scpnTopology().catch(() => null);
+}
+
 /** Read dynamic state (phases, coherence, subnetwork observables, mappings). */
 async function readDynamic() {
-  const [st, audio, sec] = await Promise.all([api.scpnState(), readAudio(), readSec()]);
+  const [st, audio, sec, topology] = await Promise.all([
+    api.scpnState(),
+    readAudio(),
+    readSec(),
+    readTopology(),
+  ]);
   return {
     theta: st.theta,
     rGlobal: st.r_global,
@@ -79,6 +91,7 @@ async function readDynamic() {
     meanCouplingK: st.mean_coupling_k ?? null,
     audio,
     sec,
+    topology,
   };
 }
 
@@ -254,7 +267,11 @@ function ScpnContent() {
         iaf_hz: parseOptionalNumber(iafInput),
         respiratory_resonance_hz: parseOptionalNumber(respiratoryInput),
       });
-      const [sec, layersResp] = await Promise.all([readSec(), api.scpnLayers("compiled")]);
+      const [sec, topology, layersResp] = await Promise.all([
+        readSec(),
+        readTopology(),
+        api.scpnLayers("compiled"),
+      ]);
       if (opEpochRef.current !== epoch) return;
       setView({
         mode: "compiled",
@@ -276,6 +293,7 @@ function ScpnContent() {
         illustrative: compiled.illustrative,
         audio: compiled.audio_mapping,
         sec,
+        topology,
         layers: layersResp.layers,
       });
       setError(null);
@@ -500,6 +518,57 @@ function ScpnContent() {
               )}
             </section>
 
+            {/* Topological persistence (Vietoris-Rips H0/H1 + Phi_E) */}
+            {view.topology && (
+              <section className="mt-6">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+                  <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-muted">
+                    Vietoris-Rips topology (H0 / H1 &amp; Φ_E)
+                  </h3>
+                  <span className="rounded-full border border-border px-2 py-0.5 text-muted">
+                    {view.topology.evidence_tier}
+                  </span>
+                  <span className="rounded-full border border-amber-500/40 px-2 py-0.5 text-amber-400">
+                    {view.topology.research_status}
+                  </span>
+                  {view.topology.truncated_by_budget && (
+                    <span className="rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                      Partial — H1 withheld
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] text-muted">
+                  Mathematical summary ({view.topology.cloud_source}, n={view.topology.point_count});
+                  not consciousness detection.
+                  {view.topology.truncated_by_budget &&
+                    " H1 loop metrics were withheld because triangle reduction reached the time budget."}
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {stat(
+                    view.topology.phi_e === null ? "Withheld" : view.topology.phi_e.toFixed(3),
+                    "Φ_E proxy",
+                  )}
+                  {stat(
+                    view.topology.h1_max_lifetime === null
+                      ? "Withheld"
+                      : view.topology.h1_max_lifetime.toFixed(3),
+                    "H1 max bar",
+                  )}
+                  {stat(
+                    `${view.topology.h0_count} / ${view.topology.h1_count === null ? "—" : view.topology.h1_count}`,
+                    "H0 / H1 bars",
+                  )}
+                  {stat(
+                    `${view.topology.elapsed_ms.toFixed(2)} ms`,
+                    view.topology.within_budget
+                      ? `Within ${view.topology.budget_ms.toFixed(1)} ms`
+                      : `Capped (${view.topology.budget_ms.toFixed(1)} ms)`,
+                  )}
+                </div>
+                <PersistenceBarcode topology={view.topology} />
+              </section>
+            )}
+
             {/* Controls */}
             <section className="mt-6 rounded-xl border border-border bg-surface p-5">
               {mode === "upde" ? (
@@ -674,6 +743,43 @@ function ScpnContent() {
         )}
       </main>
     </div>
+  );
+}
+
+function PersistenceBarcode({ topology }: { topology: ScpnTopologySummary }) {
+  const h1 = topology.h1_bars.slice(0, 6);
+  const bars = [...h1, ...topology.h0_bars.slice(0, 6)];
+  if (!bars.length) return null;
+  const maxD = bars.reduce((m, b) => Math.max(m, b.death), 1e-6);
+  return (
+    <svg
+      viewBox={`0 0 240 ${bars.length * 10 + 8}`}
+      className="mt-3 w-full rounded-lg border border-border bg-surface p-2"
+      role="img"
+      aria-label={
+        topology.truncated_by_budget
+          ? "Vietoris-Rips H0 persistence barcode (H1 withheld due to budget cap)"
+          : "Vietoris-Rips H0 and H1 persistence barcode"
+      }
+    >
+      {bars.map((b, i) => {
+        const x1 = (b.birth / maxD) * 224 + 8;
+        const y = i * 10 + 8;
+        return (
+          <line
+            key={i}
+            x1={x1}
+            y1={y}
+            x2={Math.max(x1 + 2, (b.death / maxD) * 224 + 8)}
+            y2={y}
+            stroke="currentColor"
+            strokeWidth={4}
+            strokeLinecap="round"
+            className={i < h1.length ? "text-amber-400" : "text-accent/70"}
+          />
+        );
+      })}
+    </svg>
   );
 }
 
