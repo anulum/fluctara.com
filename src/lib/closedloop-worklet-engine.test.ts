@@ -272,6 +272,10 @@ describe("closedloop-worklet-engine", () => {
     expect(unmeasuredRef.routeRefusal).toBe("route_latency_unmeasured");
     expect(unmeasuredRef.refusalReason).toMatch(/route_latency_unmeasured/);
 
+    const missingRoleRef = decodeClosedLoopTelemetry([1, 0, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(missingRoleRef.routeRefusal).toBe("missing_oscillator_role");
+    expect(missingRoleRef.refusalReason).toMatch(/rhythm node role/);
+
     expect(() => createClosedLoopTelemetryReader(new SharedArrayBuffer(16))).toThrow(RangeError);
     const preallocReader = createClosedLoopTelemetryReader(
       new SharedArrayBuffer(CLOSEDLOOP_TELEMETRY_SAB_BYTES),
@@ -392,6 +396,7 @@ describe("closedloop-worklet-engine", () => {
     const harness = makeFakeWorkletCtor();
     const receivedTelemetry: number[] = [];
     const receivedFaults: Array<{ reason: string; droppedSlots: number; totalDroppedSlots: number }> = [];
+    const receivedModeRefusals: Array<{ mode: string; reason: string; message: string }> = [];
 
     const session = await startClosedLoopWorkletSession({
       mode: "theta_gamma_pac",
@@ -404,6 +409,7 @@ describe("closedloop-worklet-engine", () => {
       WorkletNodeCtor: harness.Ctor,
       onTelemetry: (t) => receivedTelemetry.push(t.renderedFrames),
       onTrustFault: (f) => receivedFaults.push(f),
+      onModeRefused: (r) => receivedModeRefusals.push(r),
     });
 
     expect(ctx.events).toContain(`addModule:${CLOSEDLOOP_WORKLET_MODULE_PATH}`);
@@ -557,6 +563,28 @@ describe("closedloop-worklet-engine", () => {
       { reason: "ring_overflow", droppedSlots: 2, totalDroppedSlots: 5 },
       { reason: "ring_overflow", droppedSlots: 1, totalDroppedSlots: 1 },
     ]);
+    harness.ports[0]!.onmessage?.({
+      data: { type: "mode_refused", mode: "theta_gamma_pac", reason: "missing_oscillator_role" },
+    });
+    harness.ports[0]!.onmessage?.({
+      data: { type: "mode_refused", mode: 2, reason: "missing_oscillator_role" },
+    });
+    harness.ports[0]!.onmessage?.({
+      data: { type: "mode_refused", mode: 0, reason: "missing_oscillator_role" },
+    });
+    harness.ports[0]!.onmessage?.({
+      data: { type: "mode_refused", mode: 99, reason: "missing_oscillator_role" },
+    });
+    harness.ports[2]!.onmessage?.({
+      data: { type: "mode_refused", mode: 1, reason: "missing_oscillator_role" },
+    });
+    expect(receivedModeRefusals.map((r) => [r.mode, r.reason])).toEqual([
+      ["theta_gamma_pac", "missing_oscillator_role"],
+      ["rsa_baroreflex", "missing_oscillator_role"],
+      ["sws_plas", "missing_oscillator_role"],
+      ["unknown", "missing_oscillator_role"],
+    ]);
+    expect(receivedModeRefusals[0]!.message).toMatch(/rhythm node role/);
     harness.ports[0]!.onmessage?.({
       data: { type: "telemetry", values: [2, 0, 1, 0, 1, 1, 0.9, 0.1, 0.7, 10, 2.5, 0, 0.8, 0.1, 256, 2] },
     });

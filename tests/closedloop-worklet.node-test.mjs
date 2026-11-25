@@ -254,8 +254,9 @@ test("covers MessagePort fallback, A2DP refusal, custom program loading, and cle
     seed: 42,
     dt_s: 0.001,
     objective: "phase_synchronisation",
-    node_names: ["theta", "gamma"],
-    omega_rad_s: [37.69911184307752, 251.32741228718345],
+    node_names: ["theta", "respiratory"],
+    node_roles: ["theta", "respiratory"],
+    omega_rad_s: [37.69911184307752, 0.6283185307179586],
     sigma: [0.01, 0.01],
     prc_kinds: ["type_ii", "type_ii"],
     initial_phases_rad: [0, 0],
@@ -361,4 +362,146 @@ test("covers MessagePort fallback, A2DP refusal, custom program loading, and cle
   host.send({ type: "mode", mode: "sws_plas" }); // ignored after stop
   assert.equal(host.render(512, 128).keepAlive, false);
   assert.ok(host.posted.some((m) => m.type === "stopped"));
+});
+
+test("16-node connectome binds PAC/RSA by declared node_roles, refuses missing roles, and centres 70 bpm RR", () => {
+  const build16NodeJson = (thetaIdx, respIdx, initPhases) => {
+    const roles = new Array(16).fill(null);
+    roles[2] = "gamma";
+    if (thetaIdx !== null) roles[thetaIdx] = "theta";
+    if (respIdx !== null) roles[respIdx] = "respiratory";
+    const omegas = new Array(16).fill(2 * Math.PI * 10);
+    omegas[2] = 2 * Math.PI * 40;
+    omegas[3] = 2 * Math.PI * 40;
+    omegas[6] = 2 * Math.PI * 6;
+    omegas[15] = 2 * Math.PI * 0.1;
+    return JSON.stringify({
+      schema: "fluctara.compiled-kuramoto-program.v1",
+      model_name: "fluctara.compiled-kuramoto-sakaguchi-prc",
+      model_version: "1.0.0",
+      program_sha256: "f".repeat(64),
+      calibrated: false,
+      illustrative: true,
+      frequency_recipe: "connectome_16_wasm_role_test",
+      seed: 42,
+      dt_s: 0.001,
+      objective: "phase_synchronisation",
+      node_names: [
+        "auditory_a1_left",
+        "auditory_a1_right",
+        "auditory_belt_assoc",
+        "visual_v1_calcarine",
+        "visual_extrastriate",
+        "thalamocortical_relay",
+        "hippocampal_theta",
+        "prefrontal_dlpf",
+        "parietal_precuneus",
+        "sensorimotor_c3c4",
+        "anterior_insula_salience",
+        "posterior_cingulate_dmn",
+        "locus_coeruleus_arousal",
+        "vagal_nts_nucleus",
+        "cardiac_sa_pacemaker",
+        "respiratory_pacer",
+      ],
+      node_roles: roles,
+      omega_rad_s: omegas,
+      sigma: new Array(16).fill(0),
+      prc_kinds: new Array(16).fill("type_ii"),
+      initial_phases_rad: initPhases,
+      edges: [],
+      stimulus_channels: [],
+      stimulus_links: [],
+      observation_channel_count: 6,
+      observation_links: [],
+      target_indices: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      cluster_indices: [],
+      metastability_window: 16,
+    });
+  };
+
+  const initPhases = new Array(16).fill(0);
+  initPhases[6] = 2.4;
+  initPhases[15] = 4.1;
+  const full16Utf8 = new TextEncoder().encode(build16NodeJson(6, 15, initPhases));
+
+  // 1. PAC follows node 6 (2.40 rad), not decoy index 1 (0.0 rad).
+  const pacTelemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
+  const pacHost = createWorkletHost(48000, {
+    wasmModule,
+    mode: "sws_plas",
+    outputLatencyMs: 8,
+    latencyMeasured: true,
+    programUtf8: full16Utf8,
+    telemetrySab: pacTelemetrySab,
+    reportEveryQuanta: 1,
+  });
+  pacHost.send({ type: "mode", mode: "theta_gamma_pac" });
+  const shortTheta = Array.from({ length: 12 }, (_, n) => 35 * Math.cos((2 * Math.PI * 6 * n) / 250));
+  pacHost.send({
+    type: "ingest",
+    slotIdx: 1,
+    samples: shortTheta,
+    sampleRateHz: 250,
+    clockUncertaintyNs: 500_000,
+    qualityFlagCode: 0,
+    enqueueMs: 0,
+  });
+  pacHost.render(0, 128);
+  const pacTel = new Float64Array(pacTelemetrySab, 8, 16);
+  assert.equal(pacTel[3], 0);
+  assert.ok(
+    pacTel[5] > 1.2 && pacTel[5] < 3.0,
+    `expected WASM PAC ear phase to follow theta node 6 (2.40 rad), got ${pacTel[5]}`,
+  );
+  pacHost.send({ type: "stop" });
+
+  // 2. RSA follows node 15 (4.10 rad) and centres steady 70 bpm RR around 0 rad deviation.
+  const rsaTelemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
+  const rsaHost = createWorkletHost(48000, {
+    wasmModule,
+    mode: "sws_plas",
+    programUtf8: full16Utf8,
+    telemetrySab: rsaTelemetrySab,
+    reportEveryQuanta: 1,
+  });
+  rsaHost.send({ type: "mode", mode: "rsa_baroreflex" });
+  const rr70 = 60_000 / 70;
+  rsaHost.send({
+    type: "ingest",
+    slotIdx: 2,
+    samples: [rr70, rr70, rr70],
+    sampleRateHz: 1,
+    clockUncertaintyNs: 0,
+    qualityFlagCode: 0,
+    enqueueMs: 0,
+  });
+  rsaHost.render(0, 128);
+  const rsaTel = new Float64Array(rsaTelemetrySab, 8, 16);
+  assert.equal(rsaTel[3], 0);
+  const expectedRsaEnd = (4.1 + (127 / 48000) * 2 * Math.PI * 0.1) % (2 * Math.PI);
+  const wrapSignedPi = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  assert.ok(
+    Math.abs(wrapSignedPi(rsaTel[5] - expectedRsaEnd)) < 1e-3,
+    `expected WASM RSA ear phase near node 15 (${expectedRsaEnd}), got ${rsaTel[5]}`,
+  );
+
+  // 3. Missing role refuses render_quantum (refusal code 5 -> slews smoothly to strict silence
+  // over the 12 ms de-click ramp) and refuses mode switch (mode_refused).
+  const noRespUtf8 = new TextEncoder().encode(build16NodeJson(6, null, initPhases));
+  rsaHost.send({ type: "program", utf8Bytes: noRespUtf8 });
+  let refusedRender = rsaHost.render(128, 128);
+  assert.equal(rsaTel[3], 5);
+  for (let step = 1; step <= 6; step += 1) {
+    refusedRender = rsaHost.render(128 + step * 128, 128);
+  }
+  assert.equal(rsaTel[3], 5);
+  assert.ok(refusedRender.out[0].every((v) => v === 0));
+  rsaHost.send({ type: "mode", mode: "sws_plas" });
+  rsaHost.send({ type: "mode", mode: "rsa_baroreflex" });
+  const modeRefusals = rsaHost.posted.filter((m) => m.type === "mode_refused");
+  assert.equal(modeRefusals.length, 1);
+  assert.equal(modeRefusals[0].mode, "rsa_baroreflex");
+  assert.equal(modeRefusals[0].reason, "missing_oscillator_role");
+  rsaHost.send({ type: "stop" });
 });

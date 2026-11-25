@@ -284,9 +284,18 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           );
         }
         break;
-      case "mode":
-        this.wasm.closedloop_worklet_set_mode(this.handle, modeCodeFrom(message.mode));
+      case "mode": {
+        const modeCode = modeCodeFrom(message.mode);
+        const switched = this.wasm.closedloop_worklet_set_mode(this.handle, modeCode) === 1;
+        if (!switched) {
+          this.port.postMessage({
+            type: "mode_refused",
+            mode: message.mode,
+            reason: "missing_oscillator_role",
+          });
+        }
         break;
+      }
       case "route":
         this.wasm.closedloop_worklet_set_route_profile(
           this.handle,

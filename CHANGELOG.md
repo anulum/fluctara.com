@@ -15,6 +15,7 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-25: Rebuilt `public/fluctara_wasm_bg.wasm` and updated `public/closedloop-worklet.js` and `src/lib/closedloop-worklet-engine.ts` so `ThetaGammaPac` and `RsaBaroreflex` resolve Kuramoto oscillators by declared `node_roles` metadata (`theta` / `respiratory`) instead of fixed array indices, refuse modes whose required role is absent (`missing_oscillator_role`, code `5`, and `mode_refused` / `onModeRefused` callback), and centre RSA cardiac IBI deviations around the measured 60-beat RR baseline (gated by ±25% successive beat-to-beat artefact editing so large-amplitude 0.1 Hz RSA passes unclipped) instead of a hardcoded `1000 ms` constant.
 - 2026-11-25: Added whole-frame ITU-R BT.1702-3 spatial-pattern photosensitivity screening
   (`src/lib/cymatics/spatial-pattern.ts`: `screenSpatialPatternFrame` and `screenRgbaFrameSpatialPattern`) scanning
   every horizontal row and vertical column across the whole frame together with sixteen centred diametric traverses

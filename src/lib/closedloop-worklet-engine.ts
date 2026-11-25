@@ -48,13 +48,24 @@ export type ClosedLoopWorkletMode = "sws_plas" | "theta_gamma_pac" | "rsa_barore
 /** Real-time ControlTrustGate admission state reported by the worklet engine. */
 export type WorkletTrustState = "admit" | "hold" | "off";
 
-/** Route or timing-uncertainty refusal code emitted for Tier-1 modes. */
+/** Route, timing-uncertainty, or network-role refusal code emitted by the worklet. */
 export type WorkletRouteRefusal =
   | "none"
   | "bluetooth_a2dp_refused"
   | "total_latency_exceeded_40ms"
   | "tier2_insufficient_for_sub_cycle"
-  | "route_latency_unmeasured";
+  | "route_latency_unmeasured"
+  | "missing_oscillator_role";
+
+/** Caller-safe refusal notice emitted when a mode switch asks for an undeclared oscillator role. */
+export interface WorkletModeRefusal {
+  /** Requested closed-loop mode that was refused (or `"unknown"` if unrecognised). */
+  mode: ClosedLoopWorkletMode | "unknown";
+  /** Machine-readable refusal cause ("missing_oscillator_role"). */
+  reason: "missing_oscillator_role";
+  /** Caller-safe explanation suitable for display in the session UI. */
+  message: string;
+}
 
 /** Real-time trust-gate fault notice emitted by the worklet when SPSC ring overflow occurs. */
 export interface WorkletTrustFault {
@@ -330,6 +341,8 @@ export interface ClosedLoopWorkletSessionOptions {
   onTelemetry?: (telemetry: ClosedLoopWorkletTelemetry) => void;
   /** Callback invoked whenever the worklet latches the trust gate off due to SPSC ring overflow. */
   onTrustFault?: (fault: WorkletTrustFault) => void;
+  /** Callback invoked whenever the worklet refuses a mode whose oscillator role is absent. */
+  onModeRefused?: (refusal: WorkletModeRefusal) => void;
   /** Optional pre-compiled WebAssembly.Module (skips network fetch when supplied). */
   wasmModule?: WebAssembly.Module;
   /** Optional custom fetch implementation for loading /fluctara_wasm_bg.wasm. */
@@ -413,6 +426,8 @@ function refusalMessageFor(code: WorkletRouteRefusal): string | null {
       return "Sensor timing jitter exceeds 30 degrees of phase uncertainty (Tier 2); sub-cycle cortical stimulation is held until phase lock improves.";
     case "route_latency_unmeasured":
       return "Audio output latency could not be measured on this browser or route (route_latency_unmeasured); verify a wired route under 40 ms via calibrated acoustic loopback before enabling Tier-1 cortical stimulation, or switch to 0.1 Hz RSA baroreflex pacing.";
+    case "missing_oscillator_role":
+      return "Loaded oscillator network does not declare the rhythm node role required for the selected closed-loop mode; stimulation is held until a compatible network or mode is selected.";
     default:
       return null;
   }
@@ -566,7 +581,9 @@ export function decodeClosedLoopTelemetry(
           ? "tier2_insufficient_for_sub_cycle"
           : refNum === 4
             ? "route_latency_unmeasured"
-            : "none";
+            : refNum === 5
+              ? "missing_oscillator_role"
+              : "none";
 
   return {
     mode,
@@ -906,6 +923,7 @@ export async function startClosedLoopWorkletSession(
     const payload = event.data as {
       type?: string;
       values?: number[];
+      mode?: unknown;
       reason?: string;
       droppedSlots?: number;
       totalDroppedSlots?: number;
@@ -918,6 +936,20 @@ export async function startClosedLoopWorkletSession(
         reason: "ring_overflow",
         droppedSlots: Math.max(1, Math.trunc(Number(payload.droppedSlots) || 1)),
         totalDroppedSlots: Math.max(1, Math.trunc(Number(payload.totalDroppedSlots) || 1)),
+      });
+    } else if (payload?.type === "mode_refused" && payload.reason === "missing_oscillator_role") {
+      const refusedMode: ClosedLoopWorkletMode | "unknown" =
+        payload.mode === "theta_gamma_pac" || payload.mode === 1
+          ? "theta_gamma_pac"
+          : payload.mode === "rsa_baroreflex" || payload.mode === 2
+            ? "rsa_baroreflex"
+            : payload.mode === "sws_plas" || payload.mode === 0
+              ? "sws_plas"
+              : "unknown";
+      options.onModeRefused?.({
+        mode: refusedMode,
+        reason: "missing_oscillator_role",
+        message: refusalMessageFor("missing_oscillator_role") as string,
       });
     }
   };
