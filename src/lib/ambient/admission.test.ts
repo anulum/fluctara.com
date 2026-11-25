@@ -34,7 +34,7 @@ const fixture = nativePackets[0];
  * copies, so editing either one to suit a changed implementation fails on that
  * side's digest instead of letting the two verdicts quietly diverge.
  */
-const FIXTURE_SHA256 = "7560f7f71feb82be16e22af59e666c0fd27801b0d7c17fb4d1ade96829da419b";
+const FIXTURE_SHA256 = "86e3611017401206acc680f58df9f4c548b40146707d477eeb95fffebb883b43";
 
 interface ParityCase {
   name: string;

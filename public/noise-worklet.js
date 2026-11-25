@@ -5,17 +5,24 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Bounded continuous environmental-noise worklet.
-/* global AudioWorkletProcessor, currentFrame, registerProcessor */
+/* global AudioWorkletProcessor, currentFrame, registerProcessor, sampleRate */
+
+const RAMP_SECONDS = 0.012;
 
 /** Emit seeded environmental noise at the host audio clock, sharing each sample across output channels. */
 class FluctaraNoiseStream extends AudioWorkletProcessor {
-  /** Bind the supplied seed, colour and amplitude and accept stop, reset and frame-arming messages. */
+  /** Bind the supplied seed, colour and amplitude and accept stop, reset, update and frame-arming messages. */
   constructor(options) {
     super();
     const config = options.processorOptions ?? {};
     this.initialSeed = (Number(config.seed) >>> 0) || 0x6d2b79f5;
     this.color = config.color ?? "pink";
-    this.amplitude = Math.min(1, Math.max(0, Number(config.amplitude) || 0));
+    const initialAmp = Math.min(1, Math.max(0, Number(config.amplitude) || 0));
+    this.amplitude = initialAmp;
+    this.targetAmplitude = initialAmp;
+    this.rampFrames = Math.max(1, Math.round(RAMP_SECONDS * sampleRate));
+    this.rampRemaining = 0;
+    this.rampStep = 0;
     this.active = true;
     this.startFrame = Math.max(0, Math.trunc(Number(config.startFrame) || 0));
     this.reset();
@@ -29,12 +36,23 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
         this.startFrame = Math.max(0, Math.trunc(Number(event.data.startFrame) || 0));
         this.reset();
       }
+      if (event.data?.type === "update") {
+        const next = Number(event.data.amplitude);
+        if (Number.isFinite(next) && next >= 0 && next <= 1 && next !== this.targetAmplitude) {
+          this.targetAmplitude = next;
+          this.rampRemaining = this.rampFrames;
+          this.rampStep = (next - this.amplitude) / this.rampFrames;
+        }
+      }
     };
   }
 
   /** Restore the initial random/filter state at the authored sample-clock anchor. */
   reset() {
     this.state = this.initialSeed;
+    this.amplitude = this.targetAmplitude;
+    this.rampRemaining = 0;
+    this.rampStep = 0;
     this.pinkB0 = 0;
     this.pinkB1 = 0;
     this.pinkB2 = 0;
@@ -55,8 +73,12 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     return this.state / 0x80000000 - 1;
   }
 
-  /** Shape one seeded sample with the selected colour filter and configured amplitude. */
+  /** Shape one seeded sample with the selected colour filter and smoothed amplitude. */
   sample() {
+    if (this.rampRemaining > 0) {
+      this.rampRemaining -= 1;
+      this.amplitude = this.rampRemaining === 0 ? this.targetAmplitude : this.amplitude + this.rampStep;
+    }
     const white = this.white();
     let shaped;
     switch (this.color) {

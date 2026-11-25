@@ -15,6 +15,31 @@
 /** The fade shapes the timeline may request at a scene boundary. */
 export type CrossfadeCurve = "linear" | "logarithmic" | "raised-cosine" | "hold";
 
+/**
+ * The curves a boundary actually schedules.
+ *
+ * `"hold"` maps to `"linear"`, while `"equal-gain"` is the C1-smooth Hann pair
+ * (`0.5 * (1 ∓ cos(π·p))`) selected automatically by {@link boundaryCurve} when
+ * an authored `"raised-cosine"` boundary joins two phase-correlated tonal scenes.
+ */
+export type AudibleCrossfadeCurve = "linear" | "logarithmic" | "raised-cosine" | "equal-gain";
+
+/** Any fade shape accepted by {@link fadeGain} and {@link fadeCurveTable}. */
+export type EvaluableCrossfadeCurve = CrossfadeCurve | AudibleCrossfadeCurve;
+
+/**
+ * Carrier-frequency tolerance in hertz within which two phase-continuous tonal
+ * scenes stay phase-correlated across a crossfade boundary.
+ */
+export const CORRELATED_CARRIER_TOLERANCE_HZ = 0.5;
+
+/** Minimal carrier shape needed to determine boundary phase correlation. */
+export type CorrelatableSceneBody =
+  | { readonly type: "binaural"; readonly carrierHz: number; readonly beatHz: number }
+  | { readonly type: "isochronic"; readonly carrierHz: number }
+  | { readonly type: "solfeggio"; readonly frequencyHz: number }
+  | { readonly type: "noise" };
+
 /** Clamp a fade ratio to [0, 1]; non-finite input is treated as fully faded in. */
 export function clamp01(x: number): number {
   if (!Number.isFinite(x)) return 1;
@@ -30,10 +55,21 @@ export function linearFade(p: number): number {
 
 /**
  * Raised-cosine (equal-power) fade-in: `gain = sin(π·p/2)`. Paired with its
- * `cos(π·p/2)` outgoing counterpart it preserves summed power through the fade.
+ * `cos(π·p/2)` outgoing counterpart it preserves summed power through the fade
+ * for uncorrelated signals.
  */
 export function raisedCosineFade(p: number): number {
   return Math.sin((Math.PI * clamp01(p)) / 2);
+}
+
+/**
+ * Equal-gain Hann fade-in: `gain = 0.5·(1 − cos(π·p))`. Paired with its
+ * `0.5·(1 + cos(π·p))` outgoing counterpart, both weights sum identically to
+ * unity with zero slope at both endpoints so correlated carriers crossfade
+ * without a +3 dB midpoint level bump.
+ */
+export function equalGainFade(p: number): number {
+  return 0.5 * (1 - Math.cos(Math.PI * clamp01(p)));
 }
 
 /**
@@ -56,7 +92,7 @@ export function holdFade(p: number): number {
 }
 
 /** Incoming (fade-in) gain for a curve at progress `p` ∈ [0, 1]. */
-export function fadeGain(curve: CrossfadeCurve, progress: number): number {
+export function fadeGain(curve: EvaluableCrossfadeCurve, progress: number): number {
   switch (curve) {
     case "linear":
       return linearFade(progress);
@@ -64,6 +100,8 @@ export function fadeGain(curve: CrossfadeCurve, progress: number): number {
       return logarithmicFade(progress);
     case "raised-cosine":
       return raisedCosineFade(progress);
+    case "equal-gain":
+      return equalGainFade(progress);
     case "hold":
       return holdFade(progress);
   }
@@ -71,7 +109,7 @@ export function fadeGain(curve: CrossfadeCurve, progress: number): number {
 
 /** Outgoing (fade-out) gain that complements {@link fadeGain} for the same curve. */
 export function complementaryFadeGain(
-  curve: CrossfadeCurve,
+  curve: EvaluableCrossfadeCurve,
   progress: number,
 ): number {
   const c = clamp01(progress);
@@ -82,6 +120,8 @@ export function complementaryFadeGain(
       return logarithmicFade(1 - c);
     case "raised-cosine":
       return Math.cos((Math.PI * c) / 2);
+    case "equal-gain":
+      return 0.5 * (1 + Math.cos(Math.PI * c));
     case "hold":
       return c < 1 ? 1 : 0;
   }
@@ -91,11 +131,11 @@ export function complementaryFadeGain(
  * Sample a fade curve into `steps + 1` gain values across p ∈ [0, 1] inclusive.
  * The incoming side ({@link fadeGain}) feeds Web Audio's `setValueCurveAtTime`;
  * the outgoing side uses {@link complementaryFadeGain}. A curve table is exact
- * (no per-frame `linearRamp` approximation), so the constant-power property of
- * the raised-cosine pair survives into the scheduled crossfade.
+ * (no per-frame `linearRamp` approximation), so the equal-power or equal-gain
+ * property of the chosen pair survives into the scheduled crossfade.
  */
 export function fadeCurveTable(
-  curve: CrossfadeCurve,
+  curve: EvaluableCrossfadeCurve,
   outgoing: boolean,
   steps = 64,
 ): Float32Array {
@@ -125,6 +165,52 @@ export const MIN_FADE_S = 0.02;
  * boundary between two running scenes it is a step, and a step clicks. Boundary
  * scheduling therefore substitutes the linear pair.
  */
-export function audibleCurve(curve: CrossfadeCurve): CrossfadeCurve {
+export function audibleCurve(curve: CrossfadeCurve): AudibleCrossfadeCurve {
   return curve === "hold" ? "linear" : curve;
+}
+
+function tonalCarriers(body: CorrelatableSceneBody): readonly [number, number] | null {
+  switch (body.type) {
+    case "binaural":
+      return [body.carrierHz, body.carrierHz + body.beatHz];
+    case "isochronic":
+      return [body.carrierHz, body.carrierHz];
+    case "solfeggio":
+      return [body.frequencyHz, body.frequencyHz + 0.1];
+    case "noise":
+      return null;
+  }
+}
+
+/**
+ * True when two adjacent scenes share a phase-correlated carrier channel.
+ *
+ * Tonal scenes carry continuous oscillator phase across boundaries, so whenever
+ * either stereo channel stays within {@link CORRELATED_CARRIER_TOLERANCE_HZ},
+ * an equal-power sin/cos crossfade adds coherently (+3 dB bump). Noise scenes
+ * use independent xorshift32 seeds and are never correlated.
+ */
+export function scenesAreCorrelated(
+  outgoing: CorrelatableSceneBody,
+  incoming: CorrelatableSceneBody,
+): boolean {
+  const outCarriers = tonalCarriers(outgoing);
+  const inCarriers = tonalCarriers(incoming);
+  if (outCarriers === null || inCarriers === null) return false;
+  return (
+    Math.abs(outCarriers[0] - inCarriers[0]) <= CORRELATED_CARRIER_TOLERANCE_HZ ||
+    Math.abs(outCarriers[1] - inCarriers[1]) <= CORRELATED_CARRIER_TOLERANCE_HZ
+  );
+}
+
+/**
+ * Select the boundary crossfade curve, choosing equal-gain Hann for correlated
+ * raised-cosine boundaries and equal-power sin/cos for uncorrelated ones.
+ */
+export function boundaryCurve(
+  curve: CrossfadeCurve,
+  correlated = false,
+): AudibleCrossfadeCurve {
+  const base = audibleCurve(curve);
+  return correlated && base === "raised-cosine" ? "equal-gain" : base;
 }

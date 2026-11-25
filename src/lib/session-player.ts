@@ -27,12 +27,13 @@ import { admitBed, type BedAdmission } from "./ambient/headroom";
 import { carrierOf } from "./ambient/carrier";
 import type { AmbientAnchor, AmbientConsumption, AmbientStatus } from "./ambient/controller";
 import {
+  boundaryCurve,
   complementaryFadeGain,
   fadeCurveTable,
   MIN_FADE_S,
-  audibleCurve,
   fadeGain,
-  type CrossfadeCurve,
+  scenesAreCorrelated,
+  type AudibleCrossfadeCurve,
 } from "./crossfade";
 import {
   createNoiseStreamSource,
@@ -264,7 +265,7 @@ function finiteLatency(value: unknown): number | null {
 }
 
 function partialFadeCurve(
-  curve: CrossfadeCurve,
+  curve: AudibleCrossfadeCurve,
   outgoing: boolean,
   startProgress: number,
   steps = 64,
@@ -415,6 +416,10 @@ export function createSessionPlayer(
     const sceneNode = plan.scenes[item.index];
     const startS = cycleStartS + offsetsMs[item.index] / 1_000;
     const boundaryS = startS + sceneNode.durationMs / 1_000;
+    const hasPrev = item.index > 0 || (plan.loop && item.cycle > 0);
+    const prevIndex = (item.index - 1 + plan.scenes.length) % plan.scenes.length;
+    const inCorrelated =
+      hasPrev && scenesAreCorrelated(plan.scenes[prevIndex].body, sceneNode.body);
     const hasNext = item.index + 1 < plan.scenes.length || plan.loop;
     const nextIndex = (item.index + 1) % plan.scenes.length;
     const fadeInS = Math.max(MIN_FADE_S, sceneNode.transitionInMs / 1_000);
@@ -422,16 +427,17 @@ export function createSessionPlayer(
 
     item.gain.gain.setValueAtTime(0, Math.min(context!.currentTime, startS));
     item.gain.gain.setValueCurveAtTime(
-      fadeCurveTable(audibleCurve(sceneNode.transitionCurve), false),
+      fadeCurveTable(boundaryCurve(sceneNode.transitionCurve, inCorrelated), false),
       startS,
       fadeInS,
     );
     if (hasNext) {
       const next = plan.scenes[nextIndex];
+      const outCorrelated = scenesAreCorrelated(sceneNode.body, next.body);
       const fadeOutS = Math.max(MIN_FADE_S, next.transitionInMs / 1_000);
       item.gain.gain.setValueAtTime(1, boundaryS);
       item.gain.gain.setValueCurveAtTime(
-        fadeCurveTable(audibleCurve(next.transitionCurve), true),
+        fadeCurveTable(boundaryCurve(next.transitionCurve, outCorrelated), true),
         boundaryS,
         fadeOutS,
       );
@@ -461,13 +467,12 @@ export function createSessionPlayer(
 
   function schedulePartialFade(
     param: AudioParam,
-    curve: CrossfadeCurve,
+    safeCurve: AudibleCrossfadeCurve,
     outgoing: boolean,
     anchorS: number,
     endS: number,
     initialProgress: number,
   ): void {
-    const safeCurve = audibleCurve(curve);
     // Both callers enter only while the sample-quantized seek is inside the fade.
     const remainingS = endS - anchorS;
     const rampS = Math.min(SEEK_RAMP_S, remainingS);
@@ -498,9 +503,13 @@ export function createSessionPlayer(
     const fadeInS = Math.max(MIN_FADE_S, sceneNode.transitionInMs / 1_000);
     const fadeProgress = Math.min(1, sceneElapsedMs / (fadeInS * 1_000));
     if (fadeProgress < 1) {
+      const hasPrev = item.index > 0 || (plan.loop && item.cycle > 0);
+      const prevIndex = (item.index - 1 + plan.scenes.length) % plan.scenes.length;
+      const inCorrelated =
+        hasPrev && scenesAreCorrelated(plan.scenes[prevIndex].body, sceneNode.body);
       schedulePartialFade(
         item.gain.gain,
-        sceneNode.transitionCurve,
+        boundaryCurve(sceneNode.transitionCurve, inCorrelated),
         false,
         anchorS,
         authoredStartS + fadeInS,
@@ -516,10 +525,11 @@ export function createSessionPlayer(
     if (hasNext) {
       const nextIndex = (item.index + 1) % plan.scenes.length;
       const next = plan.scenes[nextIndex];
+      const outCorrelated = scenesAreCorrelated(sceneNode.body, next.body);
       const fadeOutS = Math.max(MIN_FADE_S, next.transitionInMs / 1_000);
       item.gain.gain.setValueAtTime(1, boundaryS);
       item.gain.gain.setValueCurveAtTime(
-        fadeCurveTable(audibleCurve(next.transitionCurve), true),
+        fadeCurveTable(boundaryCurve(next.transitionCurve, outCorrelated), true),
         boundaryS,
         fadeOutS,
       );
@@ -545,12 +555,13 @@ export function createSessionPlayer(
     transitionElapsedMs: number,
   ): void {
     const owner = plan.scenes[fadeOwnerIndex];
+    const outCorrelated = scenesAreCorrelated(plan.scenes[item.index].body, owner.body);
     const fadeS = Math.max(MIN_FADE_S, owner.transitionInMs / 1_000);
     const progress = Math.min(1, transitionElapsedMs / (fadeS * 1_000));
     const endS = anchorS + fadeS - transitionElapsedMs / 1_000;
     schedulePartialFade(
       item.gain.gain,
-      owner.transitionCurve,
+      boundaryCurve(owner.transitionCurve, outCorrelated),
       true,
       anchorS,
       endS,

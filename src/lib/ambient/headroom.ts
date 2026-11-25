@@ -16,8 +16,7 @@
 // the carrier is never lowered to make a bed fit. The bed gets whatever
 // headroom the carrier leaves, and is clamped or refused when it wants more.
 
-import type { CrossfadeCurve } from "../crossfade";
-import { MIN_FADE_S, audibleCurve, fadeCurveTable } from "../crossfade";
+import { MIN_FADE_S, boundaryCurve, fadeCurveTable, scenesAreCorrelated } from "../crossfade";
 import type { SceneBody, SessionPlan } from "../session-plans";
 import { sceneOffsets, totalPlanDurationMs } from "../session-timeline";
 import { unqualifiableScenes } from "./bed-scope";
@@ -133,16 +132,19 @@ function gainAt(occurrence: Occurrence, t: number): number {
 }
 
 /** Build the occurrences one cycle of the plan schedules, at `cycleStartS`. */
-function cycleOccurrences(plan: SessionPlan, cycleStartS: number): Occurrence[] {
+function cycleOccurrences(plan: SessionPlan, cycleStartS: number, cycleIndex = 0): Occurrence[] {
   const offsets = sceneOffsets(plan);
   return plan.scenes.map((scene, index) => {
     const startS = cycleStartS + offsets[index] / 1_000;
     const boundaryS = startS + scene.durationMs / 1_000;
+    const hasPrev = index > 0 || (plan.loop && cycleIndex > 0);
+    const prev = plan.scenes[(index - 1 + plan.scenes.length) % plan.scenes.length];
+    const inCorrelated = hasPrev && scenesAreCorrelated(prev.body, scene.body);
     const hasNext = index + 1 < plan.scenes.length || plan.loop;
     const next = plan.scenes[(index + 1) % plan.scenes.length];
+    const outCorrelated = hasNext && scenesAreCorrelated(scene.body, next.body);
     const fadeInS = Math.max(MIN_FADE_S, scene.transitionInMs / 1_000);
     const fadeOutS = Math.max(MIN_FADE_S, next.transitionInMs / 1_000);
-    const curve: CrossfadeCurve = audibleCurve(scene.transitionCurve);
     return {
       peak: scenePeak(scene.body),
       startS,
@@ -150,9 +152,11 @@ function cycleOccurrences(plan: SessionPlan, cycleStartS: number): Occurrence[] 
       stopAtS: hasNext ? boundaryS + fadeOutS : boundaryS,
       fadeInS,
       fadeOutS,
-      fadeIn: fadeCurveTable(curve, false),
-      fadeOut: hasNext ? fadeCurveTable(audibleCurve(next.transitionCurve), true) : null,
-      };
+      fadeIn: fadeCurveTable(boundaryCurve(scene.transitionCurve, inCorrelated), false),
+      fadeOut: hasNext
+        ? fadeCurveTable(boundaryCurve(next.transitionCurve, outCorrelated), true)
+        : null,
+    };
   });
 }
 
@@ -175,7 +179,7 @@ export function carrierWorstCasePeak(plan: SessionPlan): CarrierPeak {
   const cycleS = totalPlanDurationMs(plan) / 1_000;
   const occurrences: Occurrence[] = [];
   for (let cycle = 0; cycle < passes; cycle++) {
-    occurrences.push(...cycleOccurrences(plan, cycle * cycleS));
+    occurrences.push(...cycleOccurrences(plan, cycle * cycleS, cycle));
   }
   const knots = new Set<number>();
   for (const occurrence of occurrences) {

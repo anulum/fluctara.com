@@ -519,12 +519,12 @@ describe("createSessionPlayer", () => {
   });
 
   it("builds no ambient node at all when the carrier leaves no headroom", async () => {
-    // Two loud scenes crossing in quadrature already reach the ceiling, so the
-    // bed loses — never the carrier, which arms exactly as it would alone.
+    // Two loud uncorrelated scenes crossing in quadrature already reach the
+    // ceiling, so the bed loses — never the carrier, which arms exactly as alone.
     const plan = planWithBed();
     plan.scenes = [
       scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 100 }),
-      scene("b", "B", { type: "binaural", carrierHz: 200, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
+      scene("b", "B", { type: "binaural", carrierHz: 300, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
     ];
     const admissions: BedAdmission[] = [];
     const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
@@ -557,7 +557,7 @@ describe("createSessionPlayer", () => {
     const plan = tonalTwoScenePlan();
     plan.scenes = [
       scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 100 }),
-      scene("b", "B", { type: "binaural", carrierHz: 200, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
+      scene("b", "B", { type: "binaural", carrierHz: 300, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
     ];
     const admissions: BedAdmission[] = [];
     const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
@@ -568,6 +568,23 @@ describe("createSessionPlayer", () => {
     expect(admissions[0].outcome).toBe("refused");
     expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
     expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
+
+  it("admits a bed under correlated scenes that use equal-gain Hann instead of quadrature", async () => {
+    const plan = tonalTwoScenePlan();
+    plan.scenes = [
+      scene("a", "A", { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 100 }),
+      scene("b", "B", { type: "binaural", carrierHz: 200, beatHz: 12, amplitude: 0.7 }, { durationMs: 1_000, transitionInMs: 200 }),
+    ];
+    const admissions: BedAdmission[] = [];
+    const h = harness({ onAmbientAdmission: (a) => admissions.push(a) });
+    const player = createSessionPlayer(plan, h.deps);
+    await player.start();
+
+    player.setAmbient(planWithBed().ambient ?? null);
+    expect(admissions[0].outcome).toBe("admitted");
+    expect(admissions[0].carrierPeakLinear).toBeCloseTo(0.7, 6);
     player.dispose();
   });
 

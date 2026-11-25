@@ -22,8 +22,8 @@ import {
 
 const MIN_GAIN_DB = -60;
 
-function tone(amplitude: number): SceneBody {
-  return { type: "binaural", carrierHz: 200, beatHz: 10, amplitude };
+function tone(amplitude: number, carrierHz = 200): SceneBody {
+  return { type: "binaural", carrierHz, beatHz: 10, amplitude };
 }
 
 function makeScene(
@@ -31,14 +31,15 @@ function makeScene(
   durationMs: number,
   transitionInMs: number,
   transitionCurve: CrossfadeCurve = "raised-cosine",
+  carrierHz = 200,
 ): Scene {
   return {
-    id: `s${amplitude}-${durationMs}`,
+    id: `s${amplitude}-${durationMs}-${carrierHz}`,
     label: "scene",
     durationMs,
     transitionInMs,
     transitionCurve,
-    body: tone(amplitude),
+    body: tone(amplitude, carrierHz),
   };
 }
 
@@ -78,11 +79,14 @@ describe("carrierWorstCasePeak", () => {
     expect(peak.overlappingScenes).toBe(1);
   });
 
-  it("sums an equal-power crossfade in quadrature, not linearly", () => {
-    // The raised-cosine pair is cos/sin of one angle, so the worst case over the
-    // transition is sqrt(a1^2 + a2^2) — above max(a1, a2) and below a1 + a2.
+  it("sums an uncorrelated equal-power crossfade in quadrature, not linearly", () => {
+    // Distinct carriers are uncorrelated, so the raised-cosine pair stays cos/sin
+    // and the worst case over the transition is sqrt(a1^2 + a2^2).
     const peak = carrierWorstCasePeak(
-      makePlan([makeScene(0.6, 60_000, 250), makeScene(0.7, 60_000, 250)]),
+      makePlan([
+        makeScene(0.6, 60_000, 250, "raised-cosine", 200),
+        makeScene(0.7, 60_000, 250, "raised-cosine", 300),
+      ]),
     );
     expect(peak.linear).toBeCloseTo(Math.hypot(0.6, 0.7), 3);
     expect(peak.linear).toBeGreaterThan(0.7);
@@ -91,6 +95,25 @@ describe("carrierWorstCasePeak", () => {
     // 60 s in, at the boundary the two scenes share.
     expect(peak.atSeconds).toBeGreaterThan(59.9);
     expect(peak.atSeconds).toBeLessThan(60.3);
+  });
+
+  it("holds peak level at unity across a correlated raised-cosine crossfade", () => {
+    // Same carrier (200 Hz) is phase-locked across the boundary, so equal-gain
+    // Hann prevents the +3 dB midpoint bump and keeps peak at max(a1, a2).
+    const peak = carrierWorstCasePeak(
+      makePlan([
+        makeScene(0.6, 60_000, 250, "raised-cosine", 200),
+        makeScene(0.7, 60_000, 250, "raised-cosine", 200),
+      ]),
+    );
+    expect(peak.linear).toBeCloseTo(0.7, 6);
+    const equalPeak = carrierWorstCasePeak(
+      makePlan([
+        makeScene(0.6, 60_000, 250, "raised-cosine", 200),
+        makeScene(0.6, 60_000, 250, "raised-cosine", 200),
+      ]),
+    );
+    expect(equalPeak.linear).toBeCloseTo(0.6, 6);
   });
 
   it("a linear crossfade never exceeds the louder of the two scenes", () => {
@@ -117,16 +140,22 @@ describe("carrierWorstCasePeak", () => {
   });
 
   it("counts the wrap from the last scene into the next cycle's first", () => {
-    // The loudest pair is last-into-first, which exists only when the plan
-    // loops. A single pass would never schedule it and would understate.
-    const scenes = [makeScene(0.7, 60_000, 250), makeScene(0.2, 60_000, 250)];
+    // Distinct carriers cross in quadrature on both the interior boundary and
+    // the looping wrap from last into first.
+    const scenes = [
+      makeScene(0.7, 60_000, 250, "raised-cosine", 200),
+      makeScene(0.2, 60_000, 250, "raised-cosine", 300),
+    ];
     const looping = carrierWorstCasePeak(makePlan(scenes, true));
     const once = carrierWorstCasePeak(makePlan(scenes, false));
     expect(once.linear).toBeCloseTo(Math.hypot(0.7, 0.2), 3);
     expect(looping.linear).toBeCloseTo(Math.hypot(0.2, 0.7), 3);
     // The wrap pair repeats the same amplitudes here, so prove the wrap is
     // reached by a plan whose only loud pair is the wrap itself.
-    const wrapOnly = [makeScene(0.75, 60_000, 250), makeScene(0.05, 60_000, 250)];
+    const wrapOnly = [
+      makeScene(0.75, 60_000, 250, "raised-cosine", 200),
+      makeScene(0.05, 60_000, 250, "raised-cosine", 300),
+    ];
     expect(carrierWorstCasePeak(makePlan(wrapOnly, true)).linear).toBeCloseTo(
       Math.hypot(0.75, 0.05),
       3,
@@ -254,23 +283,21 @@ describe("the shipped catalogue", () => {
     return { id: plan.id, peak: carrierWorstCasePeak(plan).linear };
   });
 
-  it("has two plans whose own crossfade peak leaves no bed headroom at unity gain", () => {
-    // Recorded deliberately: alpha-focus-20 and theta-meditation-40 cross scenes
-    // at amplitudes whose quadrature sum is above the ceiling, so at a master
-    // volume of 1 no bed can be admitted under them. Nothing audible changes —
-    // no catalogue plan carries a bed — but a plan that lowers these amplitudes
-    // should make this test fail rather than pass silently.
+  it("keeps every built-in plan below the -1 dBFS ceiling once correlated boundaries use equal-gain", () => {
+    // alpha-focus-20 (200 Hz across all 3 scenes) and theta-meditation-40 (180 Hz
+    // across warmup -> descent -> theta) previously bumped above -1 dBFS under
+    // equal-power sin/cos. Equal-gain Hann holds correlated boundaries flat so
+    // every built-in plan stays below PEAK_SUM_CEILING_LINEAR.
     const overCeiling = peaks.filter((p) => p.peak > PEAK_SUM_CEILING_LINEAR).map((p) => p.id);
-    expect(overCeiling.sort()).toEqual(["alpha-focus-20", "theta-meditation-40"]);
-    for (const id of overCeiling) {
-      const plan = Object.values(BUILT_IN_PLANS)
-        .map((factory) => factory())
-        .find((candidate) => candidate.id === id)!;
-      expect(maxAdmissibleBedGainDb(plan)).toBeNull();
-    }
+    expect(overCeiling).toEqual([]);
+    const byId = Object.fromEntries(peaks.map((p) => [p.id, p.peak]));
+    expect(byId["alpha-focus-20"]).toBeCloseTo(0.7, 6);
+    expect(byId["theta-meditation-40"]).toBeCloseTo(Math.hypot(0.75, 0.4), 3);
+    expect(byId["breath-pacer-5"]).toBeCloseTo(0.5, 6);
+    expect(byId["gamma-focus-30"]).toBeCloseTo(Math.hypot(0.7, 0.4), 3);
   });
 
-  it("admits a bed under exactly one plan today, and says why not for the rest", () => {
+  it("admits a -40 dB bed under all three tonal built-in plans, refusing only the noise plan", () => {
     // Written out rather than derived, so a change to any plan has to be seen.
     const outcomes = Object.values(BUILT_IN_PLANS)
       .map((factory) => factory())
@@ -278,14 +305,11 @@ describe("the shipped catalogue", () => {
     const byId = Object.fromEntries(outcomes);
 
     expect(byId["breath-pacer-5"].outcome).toBe("admitted");
+    expect(byId["alpha-focus-20"].outcome).toBe("admitted");
+    expect(byId["theta-meditation-40"].outcome).toBe("admitted");
     // Out of qualification scope: its taper is noise, which has no probe.
     expect(byId["gamma-focus-30"].outcome).toBe("refused");
     expect(byId["gamma-focus-30"].outcome === "refused" && byId["gamma-focus-30"].reason)
       .toContain("no probe");
-    // Out of headroom: the carrier alone reaches the ceiling.
-    for (const id of ["alpha-focus-20", "theta-meditation-40"]) {
-      expect(byId[id].outcome).toBe("refused");
-      expect(byId[id].outcome === "refused" && byId[id].reason).toContain("no room");
-    }
   });
 });

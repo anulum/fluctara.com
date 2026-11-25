@@ -7,14 +7,18 @@
 // Fluctara — Tests for the scene crossfade curves
 import { describe, expect, it } from "vitest";
 import {
+  boundaryCurve,
   clamp01,
   complementaryFadeGain,
+  CORRELATED_CARRIER_TOLERANCE_HZ,
+  equalGainFade,
   fadeCurveTable,
   fadeGain,
   holdFade,
   linearFade,
   logarithmicFade,
   raisedCosineFade,
+  scenesAreCorrelated,
   type CrossfadeCurve,
 } from "./crossfade";
 
@@ -103,5 +107,46 @@ describe("fadeCurveTable", () => {
   });
   it("guards a non-positive step count to a single segment", () => {
     expect(fadeCurveTable("linear", false, 0)).toHaveLength(2);
+  });
+});
+
+describe("correlation-aware equal-gain Hann fade", () => {
+  it("equalGainFade spans 0→1 smoothly and complements to unity everywhere", () => {
+    expect(equalGainFade(0)).toBeCloseTo(0, 12);
+    expect(equalGainFade(0.5)).toBeCloseTo(0.5, 12);
+    expect(equalGainFade(1)).toBeCloseTo(1, 12);
+    for (let p = 0; p <= 1.00001; p += 0.05) {
+      const inc = fadeGain("equal-gain", p);
+      const out = complementaryFadeGain("equal-gain", p);
+      expect(inc + out).toBeCloseTo(1, 12);
+    }
+    const incTable = fadeCurveTable("equal-gain", false, 64);
+    const outTable = fadeCurveTable("equal-gain", true, 64);
+    for (let i = 0; i < incTable.length; i++) {
+      expect(incTable[i] + outTable[i]).toBeCloseTo(1, 6);
+    }
+  });
+
+  it("selects equal-gain only for correlated raised-cosine boundaries", () => {
+    expect(CORRELATED_CARRIER_TOLERANCE_HZ).toBe(0.5);
+    expect(boundaryCurve("raised-cosine", true)).toBe("equal-gain");
+    expect(boundaryCurve("raised-cosine", false)).toBe("raised-cosine");
+    expect(boundaryCurve("linear", true)).toBe("linear");
+    expect(boundaryCurve("logarithmic", true)).toBe("logarithmic");
+    expect(boundaryCurve("hold", true)).toBe("linear");
+
+    const b200_10 = { type: "binaural" as const, carrierHz: 200, beatHz: 10 };
+    const b200_12 = { type: "binaural" as const, carrierHz: 200, beatHz: 12 };
+    const b300_10 = { type: "binaural" as const, carrierHz: 300, beatHz: 10 };
+    const iso210 = { type: "isochronic" as const, carrierHz: 210 };
+    const sol528 = { type: "solfeggio" as const, frequencyHz: 528 };
+    const noise = { type: "noise" as const };
+
+    expect(scenesAreCorrelated(b200_10, b200_12)).toBe(true);
+    expect(scenesAreCorrelated(b200_10, iso210)).toBe(true);
+    expect(scenesAreCorrelated(b200_10, b300_10)).toBe(false);
+    expect(scenesAreCorrelated(b200_10, sol528)).toBe(false);
+    expect(scenesAreCorrelated(b200_10, noise)).toBe(false);
+    expect(scenesAreCorrelated(noise, noise)).toBe(false);
   });
 });

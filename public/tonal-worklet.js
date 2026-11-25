@@ -8,6 +8,30 @@
 /* global AudioWorkletProcessor, currentFrame, registerProcessor, sampleRate */
 
 const TAU = Math.PI * 2;
+const RAMP_SECONDS = 0.012;
+
+/** Deterministic per-sample linear parameter smoother mirroring Rust LinearParameterRamp. */
+function makeRamp(initial) {
+  return { current: initial, target: initial, step: 0, remaining: 0 };
+}
+
+/** Retarget a linear ramp across `frames` samples without resetting an identical target. */
+function retargetRamp(ramp, target, frames) {
+  if (target === ramp.target) return;
+  const n = Math.max(1, frames);
+  ramp.target = target;
+  ramp.remaining = n;
+  ramp.step = (target - ramp.current) / n;
+}
+
+/** Advance one sample and land on the exact target when complete. */
+function stepRamp(ramp) {
+  if (ramp.remaining > 0) {
+    ramp.remaining -= 1;
+    ramp.current = ramp.remaining === 0 ? ramp.target : ramp.current + ramp.step;
+  }
+  return ramp.current;
+}
 
 class FluctaraTonalStream extends AudioWorkletProcessor {
   /** Retain the authored start frame and independent stereo/pulse phase cursor. */
@@ -19,6 +43,11 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
       0,
       Math.trunc(Number(options.processorOptions?.startFrame) || 0),
     );
+    this.rampFrames = Math.max(1, Math.round(RAMP_SECONDS * sampleRate));
+    this.leftHz = makeRamp(Number(this.config.leftHz) || 0);
+    this.rightHz = makeRamp(Number(this.config.rightHz) || 0);
+    this.pulseHz = makeRamp(Math.max(0, Number(this.config.pulseHz) || 0));
+    this.amplitude = makeRamp(Math.min(1, Math.max(0, Number(this.config.amplitude) || 0)));
     this.active = true;
     this.reset();
     this.port.onmessage = (event) => {
@@ -31,7 +60,21 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
         this.startFrame = Math.max(0, Math.trunc(Number(event.data.startFrame) || 0));
         this.reset();
       }
+      if (event.data?.type === "update") this.applyUpdate(event.data);
     };
+  }
+
+  /** Smoothly retune finite in-range rates and amplitude across the 12 ms ramp. */
+  applyUpdate(data) {
+    const nyquist = sampleRate * 0.5;
+    const left = Number(data.leftHz);
+    const right = Number(data.rightHz);
+    const pulse = Number(data.pulseHz);
+    const amp = Number(data.amplitude);
+    if (Number.isFinite(left) && left > 0 && left <= nyquist) retargetRamp(this.leftHz, left, this.rampFrames);
+    if (Number.isFinite(right) && right > 0 && right <= nyquist) retargetRamp(this.rightHz, right, this.rampFrames);
+    if (Number.isFinite(pulse) && pulse >= 0 && pulse <= nyquist) retargetRamp(this.pulseHz, pulse, this.rampFrames);
+    if (Number.isFinite(amp) && amp >= 0 && amp <= 1) retargetRamp(this.amplitude, amp, this.rampFrames);
   }
 
   /** Restore the initial phase at the authored sample-clock anchor. */
@@ -39,14 +82,17 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     this.leftPhase = Number(this.initialPhase.leftRad) || 0;
     this.rightPhase = Number(this.initialPhase.rightRad) || 0;
     this.pulsePhase = Number(this.initialPhase.pulseRad) || 0;
+    this.leftHz = makeRamp(this.leftHz.target);
+    this.rightHz = makeRamp(this.rightHz.target);
+    this.pulseHz = makeRamp(this.pulseHz.target);
+    this.amplitude = makeRamp(this.amplitude.target);
     this.nextFrame = this.startFrame;
     this.expectedFrame = 0;
   }
 
   /** Evaluate the existing duty-cycle envelope, with bounded cosine edge smoothing. */
-  pulseEnvelope() {
+  pulseEnvelope(pulseHz) {
     const duty = Math.min(1, Math.max(0, Number(this.config.dutyCycle) || 0));
-    const pulseHz = Math.max(0, Number(this.config.pulseHz) || 0);
     const cycle = ((this.pulsePhase / TAU) % 1 + 1) % 1;
     const edgeFraction = Math.min(
       (Math.max(0, Number(this.config.edgeSamples) || 0) / sampleRate) * pulseHz,
@@ -63,10 +109,10 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
   }
 
   /** Advance across emitted or missed frames without restarting the authored oscillator. */
-  advance(frames = 1) {
-    this.leftPhase = (this.leftPhase + (TAU * this.config.leftHz * frames) / sampleRate) % TAU;
-    this.rightPhase = (this.rightPhase + (TAU * this.config.rightHz * frames) / sampleRate) % TAU;
-    this.pulsePhase = (this.pulsePhase + (TAU * this.config.pulseHz * frames) / sampleRate) % TAU;
+  advance(frames = 1, leftHz = this.leftHz.current, rightHz = this.rightHz.current, pulseHz = this.pulseHz.current) {
+    this.leftPhase = (this.leftPhase + (TAU * leftHz * frames) / sampleRate) % TAU;
+    this.rightPhase = (this.rightPhase + (TAU * rightHz * frames) / sampleRate) % TAU;
+    this.pulsePhase = (this.pulsePhase + (TAU * pulseHz * frames) / sampleRate) % TAU;
     this.nextFrame += frames;
   }
 
@@ -78,14 +124,17 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     const quantumFrame = Math.max(currentFrame, this.expectedFrame);
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
-    const amplitude = Math.min(1, Math.max(0, Number(this.config.amplitude) || 0));
     if (quantumFrame > this.nextFrame) this.advance(quantumFrame - this.nextFrame);
     for (let frame = 0; frame < frames; frame++) {
       if (quantumFrame + frame < this.startFrame) {
         for (const channel of channels) channel[frame] = 0;
         continue;
       }
-      const envelope = this.config.kind === "isochronic" ? this.pulseEnvelope() : 1;
+      const leftHz = stepRamp(this.leftHz);
+      const rightHz = stepRamp(this.rightHz);
+      const pulseHz = stepRamp(this.pulseHz);
+      const amplitude = stepRamp(this.amplitude);
+      const envelope = this.config.kind === "isochronic" ? this.pulseEnvelope(pulseHz) : 1;
       const left = Math.sin(this.leftPhase) * amplitude * envelope;
       const right = Math.sin(this.rightPhase) * amplitude * envelope;
       if (channels[0]) channels[0][frame] = left;
@@ -93,7 +142,7 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
       for (let channel = 2; channel < channels.length; channel++) {
         channels[channel][frame] = (left + right) * 0.5;
       }
-      this.advance();
+      this.advance(1, leftHz, rightHz, pulseHz);
     }
     this.expectedFrame = quantumFrame + frames;
     return true;

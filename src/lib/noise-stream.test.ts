@@ -5,6 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Continuous browser noise-source tests.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNoiseStreamSource, prepareNoiseStream } from "./noise-stream";
 
@@ -89,5 +92,61 @@ describe("createNoiseStreamSource", () => {
     await expect(
       createNoiseStreamSource(context, { type: "noise", color: "white", amplitude: 0.2 }),
     ).rejects.toThrow("AudioWorklet is required");
+  });
+});
+
+describe("noise-worklet.js per-sample amplitude smoothing", () => {
+  it("glides amplitude updates linearly over 12 ms without resetting filter state", () => {
+    const source = readFileSync(resolve(process.cwd(), "public/noise-worklet.js"), "utf8");
+    const spawn = (amplitude: number) => {
+      let Ctor: (new (options: unknown) => {
+        port: { onmessage: ((e: { data: unknown }) => void) | null };
+        process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean;
+      }) | undefined;
+      let clockFrame = 0;
+      const ctx = createContext({
+        sampleRate: 48_000,
+        get currentFrame() {
+          return clockFrame;
+        },
+        AudioWorkletProcessor: class {
+          port = { postMessage: () => undefined, onmessage: null };
+        },
+        registerProcessor: (_name: string, type: typeof Ctor) => {
+          Ctor = type;
+        },
+      });
+      runInContext(source, ctx, { filename: resolve(process.cwd(), "public/noise-worklet.js") });
+      const proc = new Ctor!({
+        processorOptions: { seed: 9876, color: "white", amplitude, startFrame: 0 },
+      });
+      return {
+        send: (data: unknown) => proc.port.onmessage?.({ data }),
+        render: (frames: number) => {
+          const l = new Float32Array(frames);
+          const r = new Float32Array(frames);
+          proc.process([], [[l, r]]);
+          clockFrame += frames;
+          return l;
+        },
+      };
+    };
+    const ramped = spawn(0);
+    const unit = spawn(1);
+    ramped.send({ type: "update", amplitude: Number.NaN });
+    ramped.send({ type: "update", amplitude: 0.8 });
+    const first = ramped.render(288);
+    ramped.send({ type: "update", amplitude: 0.8 });
+    const second = ramped.render(576);
+    const ref = unit.render(288 + 576);
+    const combined = new Float32Array(288 + 576);
+    combined.set(first, 0);
+    combined.set(second, 288);
+    expect(combined[0] / ref[0]).toBeCloseTo(0.8 / 576, 5);
+    for (let i = 576; i < combined.length; i++) {
+      if (Math.abs(ref[i]) > 0.1) {
+        expect(combined[i] / ref[i]).toBeCloseTo(0.8, 5);
+      }
+    }
   });
 });
