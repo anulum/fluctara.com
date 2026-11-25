@@ -268,6 +268,10 @@ describe("closedloop-worklet-engine", () => {
     expect(tier2Ref.routeRefusal).toBe("tier2_insufficient_for_sub_cycle");
     expect(tier2Ref.refusalReason).toMatch(/30 degrees/);
 
+    const unmeasuredRef = decodeClosedLoopTelemetry([0, 1, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(unmeasuredRef.routeRefusal).toBe("route_latency_unmeasured");
+    expect(unmeasuredRef.refusalReason).toMatch(/route_latency_unmeasured/);
+
     expect(() => createClosedLoopTelemetryReader(new SharedArrayBuffer(16))).toThrow(RangeError);
     const preallocReader = createClosedLoopTelemetryReader(
       new SharedArrayBuffer(CLOSEDLOOP_TELEMETRY_SAB_BYTES),
@@ -314,19 +318,40 @@ describe("closedloop-worklet-engine", () => {
     expect(createClosedLoopTelemetryReader()).toBeNull();
   });
 
-  it("assesses audio output latency, Bluetooth A2DP sinks, calibrated overrides, and mono downmix", () => {
+  it("assesses audio output latency, unmeasured routes, Bluetooth A2DP sinks, calibrated overrides, and mono downmix", () => {
     const wired = assessAudioRouteLatency({
       baseLatencyS: 0.004,
-      outputLatencyS: 0.004,
+      outputLatencyS: 0.00533,
       sampleRateHz: 48_000,
       maxChannelCount: 2,
       sinkLabel: "Studio USB DAC",
       sensorLatencyMs: 4,
     });
+    expect(wired.latencyMeasured).toBe(true);
     expect(wired.tier1Admissible).toBe(true);
+    expect(wired.routeRefusal).toBe("none");
     expect(wired.isBluetoothA2dp).toBe(false);
     expect(wired.isMonoDestination).toBe(false);
     expect(wired.refusalReason).toBeNull();
+    expect(wired.outputLatencyMs).toBeCloseTo(12, 1);
+
+    // Unmeasured routes (undefined, NaN, negative, or zero outputLatencyS without calibrated loopback) MUST be refused.
+    for (const unmeasuredCase of [
+      { sampleRateHz: 48_000 },
+      { sampleRateHz: 48_000, baseLatencyS: 0.004, outputLatencyS: undefined },
+      { sampleRateHz: 48_000, baseLatencyS: 0.004, outputLatencyS: NaN },
+      { sampleRateHz: 48_000, baseLatencyS: 0.004, outputLatencyS: 0 },
+      { sampleRateHz: 48_000, baseLatencyS: 0, outputLatencyS: 0 },
+      { sampleRateHz: 48_000, baseLatencyS: NaN, outputLatencyS: 0.004 },
+      { sampleRateHz: 48_000, baseLatencyS: -0.001, outputLatencyS: 0.004 },
+      { sampleRateHz: 48_000, sinkLabel: "" },
+    ]) {
+      const assessed = assessAudioRouteLatency(unmeasuredCase);
+      expect(assessed.latencyMeasured).toBe(false);
+      expect(assessed.tier1Admissible).toBe(false);
+      expect(assessed.routeRefusal).toBe("route_latency_unmeasured");
+      expect(assessed.refusalReason).toMatch(/route_latency_unmeasured/);
+    }
 
     const a2dpLabel = assessAudioRouteLatency({
       sampleRateHz: 48_000,
@@ -336,24 +361,29 @@ describe("closedloop-worklet-engine", () => {
     expect(a2dpLabel.isBluetoothA2dp).toBe(true);
     expect(a2dpLabel.isMonoDestination).toBe(true);
     expect(a2dpLabel.tier1Admissible).toBe(false);
+    expect(a2dpLabel.routeRefusal).toBe("bluetooth_a2dp_refused");
     expect(a2dpLabel.refusalReason).toMatch(/Bluetooth A2DP/);
 
     const calibratedWireless = assessAudioRouteLatency({
       sampleRateHz: 0, // fallback to 48k
-      baseLatencyS: -1, // fallback to 0
-      outputLatencyS: NaN, // fallback to 0
+      baseLatencyS: -1, // fallback to 0 under calibrated loopback
+      outputLatencyS: NaN, // fallback to 0 under calibrated loopback
       sensorLatencyMs: -5, // fallback to 0
       sinkLabel: "Wireless Low-Latency Dongle",
       calibratedLoopbackUnder40Ms: true,
     });
+    expect(calibratedWireless.latencyMeasured).toBe(true);
     expect(calibratedWireless.tier1Admissible).toBe(true);
+    expect(calibratedWireless.routeRefusal).toBe("none");
 
     const highLat = assessAudioRouteLatency({
       baseLatencyS: 0.025,
       outputLatencyS: 0.025,
       sampleRateHz: 48_000,
     });
+    expect(highLat.latencyMeasured).toBe(true);
     expect(highLat.tier1Admissible).toBe(false);
+    expect(highLat.routeRefusal).toBe("total_latency_exceeded_40ms");
     expect(highLat.refusalReason).toMatch(/40 ms/);
   });
 
@@ -361,6 +391,7 @@ describe("closedloop-worklet-engine", () => {
     const ctx = makeFakeContext({ state: "suspended", withRamps: true });
     const harness = makeFakeWorkletCtor();
     const receivedTelemetry: number[] = [];
+    const receivedFaults: Array<{ reason: string; droppedSlots: number; totalDroppedSlots: number }> = [];
 
     const session = await startClosedLoopWorkletSession({
       mode: "theta_gamma_pac",
@@ -372,6 +403,7 @@ describe("closedloop-worklet-engine", () => {
       context: ctx,
       WorkletNodeCtor: harness.Ctor,
       onTelemetry: (t) => receivedTelemetry.push(t.renderedFrames),
+      onTrustFault: (f) => receivedFaults.push(f),
     });
 
     expect(ctx.events).toContain(`addModule:${CLOSEDLOOP_WORKLET_MODULE_PATH}`);
@@ -451,15 +483,44 @@ describe("closedloop-worklet-engine", () => {
     session2.ingestSignalFrame(sampleMajorRespAndRr);
     session2.ingestSignalFrame({ ...swsFrame, channels: [], sample_count: 0 });
 
-    // Update route overrides (wired low, wired > 40 ms, A2DP)
+    // Update route overrides (uncalibrated low override refused, calibrated low/zero admitted, > 40 ms & A2DP refused)
+    const uncalibratedLowOverride = session.updateRouteProfile({
+      outputLatencyOverrideMs: 12,
+      transportKind: "wired",
+      calibratedLoopbackUnder40Ms: false,
+    });
+    expect(uncalibratedLowOverride.tier1Admissible).toBe(false);
+    expect(uncalibratedLowOverride.latencyMeasured).toBe(false);
+    expect(uncalibratedLowOverride.routeRefusal).toBe("route_latency_unmeasured");
+
     expect(
-      session.updateRouteProfile({ outputLatencyOverrideMs: 12, transportKind: "wired" })
-        .tier1Admissible,
+      session.updateRouteProfile({
+        outputLatencyOverrideMs: 12,
+        transportKind: "wired",
+        calibratedLoopbackUnder40Ms: true,
+      }).tier1Admissible,
     ).toBe(true);
+    const zeroOverrideUnmeasured = session.updateRouteProfile({
+      outputLatencyOverrideMs: 0,
+      transportKind: "wired",
+      calibratedLoopbackUnder40Ms: false,
+    });
+    expect(zeroOverrideUnmeasured.tier1Admissible).toBe(false);
+    expect(zeroOverrideUnmeasured.routeRefusal).toBe("route_latency_unmeasured");
     expect(
-      session.updateRouteProfile({ outputLatencyOverrideMs: 55, transportKind: "wired" })
-        .tier1Admissible,
-    ).toBe(false);
+      session.updateRouteProfile({
+        outputLatencyOverrideMs: 0,
+        transportKind: "wired",
+        calibratedLoopbackUnder40Ms: true,
+      }).tier1Admissible,
+    ).toBe(true);
+    const slowOverride = session.updateRouteProfile({
+      outputLatencyOverrideMs: 55,
+      transportKind: "wired",
+      calibratedLoopbackUnder40Ms: false,
+    });
+    expect(slowOverride.tier1Admissible).toBe(false);
+    expect(slowOverride.routeRefusal).toBe("total_latency_exceeded_40ms");
     expect(
       session.updateRouteProfile({
         sinkLabel: "Bluetooth Headset",
@@ -471,7 +532,7 @@ describe("closedloop-worklet-engine", () => {
       true,
     );
 
-    // Control messages + SAB telemetry read + port telemetry callback
+    // Control messages + SAB telemetry read + port telemetry and trust_fault callbacks
     session.setMode("rsa_baroreflex");
     session.unplugSlot(1);
     session.loadCompiledProgram("");
@@ -483,6 +544,19 @@ describe("closedloop-worklet-engine", () => {
     expect(telSab).toBeDefined();
     harness.ports[0]!.onmessage?.({ data: null });
     harness.ports[0]!.onmessage?.({ data: { type: "other" } });
+    harness.ports[0]!.onmessage?.({
+      data: { type: "trust_fault", reason: "ring_overflow", droppedSlots: 2, totalDroppedSlots: 5 },
+    });
+    harness.ports[0]!.onmessage?.({
+      data: { type: "trust_fault", reason: "ring_overflow" },
+    });
+    harness.ports[2]!.onmessage?.({
+      data: { type: "trust_fault", reason: "ring_overflow", droppedSlots: 1, totalDroppedSlots: 1 },
+    });
+    expect(receivedFaults).toEqual([
+      { reason: "ring_overflow", droppedSlots: 2, totalDroppedSlots: 5 },
+      { reason: "ring_overflow", droppedSlots: 1, totalDroppedSlots: 1 },
+    ]);
     harness.ports[0]!.onmessage?.({
       data: { type: "telemetry", values: [2, 0, 1, 0, 1, 1, 0.9, 0.1, 0.7, 10, 2.5, 0, 0.8, 0.1, 256, 2] },
     });

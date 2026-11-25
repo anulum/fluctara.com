@@ -155,7 +155,13 @@ test("shipped and original processors produce identical PCM, messages and stop b
     for (const mode of ["theta_gamma_pac", "rsa_baroreflex"]) {
       scenarios.push({
         name: "closedloop-worklet.js",
-        options: { wasmModule: closedLoopWasmModule, mode, outputLatencyMs: 6, isBluetoothA2dp: false },
+        options: {
+          wasmModule: closedLoopWasmModule,
+          mode,
+          outputLatencyMs: 6,
+          isBluetoothA2dp: false,
+          latencyMeasured: true,
+        },
         closedLoopSlot: mode === "theta_gamma_pac" ? 1 : 2,
       });
     }

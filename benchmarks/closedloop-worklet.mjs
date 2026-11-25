@@ -30,10 +30,11 @@ const QUANTA_COUNT = TOTAL_FRAMES / QUANTUM_FRAMES;
 const REPEATS = 5;
 
 const SCENARIOS = [
-  { name: "sws_plas_48k", mode: "sws_plas", slotIdx: 0, freqHz: 0.85, amp: 60, isA2dp: false },
-  { name: "theta_gamma_pac_48k", mode: "theta_gamma_pac", slotIdx: 1, freqHz: 6.0, amp: 35, isA2dp: false },
-  { name: "rsa_baroreflex_48k", mode: "rsa_baroreflex", slotIdx: 2, freqHz: 0.10, amp: 1000, isA2dp: false },
-  { name: "theta_gamma_pac_a2dp_refused", mode: "theta_gamma_pac", slotIdx: 1, freqHz: 6.0, amp: 35, isA2dp: true },
+  { name: "sws_plas_48k", mode: "sws_plas", slotIdx: 0, freqHz: 0.85, amp: 60, isA2dp: false, latencyMeasured: true },
+  { name: "theta_gamma_pac_48k", mode: "theta_gamma_pac", slotIdx: 1, freqHz: 6.0, amp: 35, isA2dp: false, latencyMeasured: true },
+  { name: "rsa_baroreflex_48k", mode: "rsa_baroreflex", slotIdx: 2, freqHz: 0.10, amp: 1000, isA2dp: false, latencyMeasured: true },
+  { name: "theta_gamma_pac_a2dp_refused", mode: "theta_gamma_pac", slotIdx: 1, freqHz: 6.0, amp: 35, isA2dp: true, latencyMeasured: true },
+  { name: "theta_gamma_pac_unmeasured_refused", mode: "theta_gamma_pac", slotIdx: 1, freqHz: 6.0, amp: 35, isA2dp: false, latencyMeasured: false },
 ];
 
 const results = [];
@@ -76,8 +77,9 @@ for (const scenario of SCENARIOS) {
       processorOptions: {
         wasmModule,
         mode: scenario.mode,
-        outputLatencyMs: scenario.isA2dp ? 140 : 6,
+        outputLatencyMs: scenario.isA2dp ? 140 : scenario.latencyMeasured ? 6 : 0,
         isBluetoothA2dp: scenario.isA2dp,
+        latencyMeasured: scenario.latencyMeasured,
         sensorRingSab,
         telemetrySab,
         postPortTelemetry: false,

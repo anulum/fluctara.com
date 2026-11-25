@@ -32,14 +32,19 @@ const workletMockState = vi.hoisted(() => ({
   assessment: {
     outputLatencyMs: 8,
     totalLatencyMs: 12,
+    latencyMeasured: true,
     isBluetoothA2dp: false,
     isMonoDestination: false,
     tier1Admissible: true,
+    routeRefusal: "none" as import("@/lib/closedloop-worklet-engine").WorkletRouteRefusal,
     refusalReason: null as string | null,
   },
   telemetry: null as import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry | null,
   onTelemetryCb: null as
     | ((t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void)
+    | null,
+  onTrustFaultCb: null as
+    | ((f: import("@/lib/closedloop-worklet-engine").WorkletTrustFault) => void)
     | null,
   setMode: vi.fn(),
   updateRouteProfile: vi.fn(),
@@ -75,6 +80,7 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
     ...actual,
     startClosedLoopWorkletSession: async (opts: {
       onTelemetry?: (t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void;
+      onTrustFault?: (f: import("@/lib/closedloop-worklet-engine").WorkletTrustFault) => void;
     }) => {
       if (workletMockState.failNonError) {
         throw "raw-worklet-error";
@@ -83,6 +89,7 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
         throw new Error(workletMockState.failMessage);
       }
       workletMockState.onTelemetryCb = opts.onTelemetry ?? null;
+      workletMockState.onTrustFaultCb = opts.onTrustFault ?? null;
       return {
         get usesSharedArrayBuffer() {
           return workletMockState.usesSharedArrayBuffer;
@@ -150,13 +157,16 @@ beforeEach(() => {
   workletMockState.assessment = {
     outputLatencyMs: 8,
     totalLatencyMs: 12,
+    latencyMeasured: true,
     isBluetoothA2dp: false,
     isMonoDestination: false,
     tier1Admissible: true,
+    routeRefusal: "none",
     refusalReason: null,
   };
   workletMockState.telemetry = null;
   workletMockState.onTelemetryCb = null;
+  workletMockState.onTrustFaultCb = null;
   workletMockState.setMode.mockReset();
   workletMockState.updateRouteProfile.mockReset();
   workletMockState.ingestSamples.mockReset();
@@ -553,9 +563,11 @@ describe("ClosedLoopPage", () => {
       workletMockState.assessment = {
         outputLatencyMs: 140,
         totalLatencyMs: 144,
+        latencyMeasured: true,
         isBluetoothA2dp: true,
         isMonoDestination: true,
         tier1Admissible: false,
+        routeRefusal: "bluetooth_a2dp_refused",
         refusalReason:
           "Bluetooth A2DP wireless output introduces variable codec buffering above 40 ms.",
       };
@@ -604,9 +616,28 @@ describe("ClosedLoopPage", () => {
       expect(screen.getByText("SAB ring", { exact: false })).toBeInTheDocument();
       expect(screen.getByText("3")).toBeInTheDocument();
 
+      // Simulate ring-overflow trust fault alert (singular & plural wording), then reset latched OFF trust gate
+      act(() =>
+        workletMockState.onTrustFaultCb?.({
+          reason: "ring_overflow",
+          droppedSlots: 1,
+          totalDroppedSlots: 1,
+        }),
+      );
+      expect(screen.getByText(/dropped 1 packet \(ring_overflow\)/)).toBeInTheDocument();
+      act(() =>
+        workletMockState.onTrustFaultCb?.({
+          reason: "ring_overflow",
+          droppedSlots: 2,
+          totalDroppedSlots: 3,
+        }),
+      );
+      expect(screen.getByText(/dropped 3 packets \(ring_overflow\)/)).toBeInTheDocument();
+
       // Reset latched OFF trust gate
       fireEvent.click(screen.getByRole("button", { name: "Reset trust gate" }));
       expect(workletMockState.resetTrust).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/ring_overflow/)).not.toBeInTheDocument();
 
       // Switch live to Theta-Gamma PAC and Buffered 65 ms route, then Wired route
       fireEvent.click(screen.getByRole("button", { name: "EEG θ–γ PAC (6→40 Hz)" }));

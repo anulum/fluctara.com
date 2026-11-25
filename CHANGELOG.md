@@ -15,6 +15,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-25: `assessAudioRouteLatency` (`src/lib/closedloop-worklet-engine.ts`) previously mapped missing, non-finite, or zero `AudioContext.outputLatency` / `baseLatency` readings to `0`, admitting unmeasured routes (Safari, Firefox, or unmeasured wireless sinks) to Tier-1 sub-cycle stimulation. Unmeasured routes and uncalibrated manual latency overrides now fail closed with `route_latency_unmeasured` (`RouteRefusalCode::RouteLatencyUnmeasured = 4` in the rebuilt `public/fluctara_wasm_bg.wasm`) unless a calibrated `< 40 ms` acoustic loopback receipt (`calibratedLoopbackUnder40Ms: true`) is supplied.
+- 2026-11-25: `public/closedloop-worklet.js` now reads the SPSC `SharedArrayBuffer` ring overflow counter (`header[2]`) on every drain; any positive dropped-slot delta drives the Rust `ClosedLoopTrustGate` to latched `Off` via `closedloop_worklet_report_ring_overflow` (passing `nowMs` for silence staleness enforcement on zero deltas) and emits a `trust_fault` (`ring_overflow`) notice surfaced on `/closedloop` until an explicit trust-gate reset.
 - 2026-11-25: `/breathe` (`src/app/breathe/page.tsx`, `src/lib/breath-phases.ts`) now paces a pattern's second,
   topping-up inhale (`inhale2`, cyclic sighing) before the exhale instead of skipping it: the first inhale fills the
   circle to 80% and "Breathe in again" tops it up. The pattern card lists the second inhale and shows the pattern's

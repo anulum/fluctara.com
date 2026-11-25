@@ -78,6 +78,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
           mode: "theta_gamma_pac",
           outputLatencyMs: 8,
           isBluetoothA2dp: false,
+          latencyMeasured: true,
           reportEveryQuanta: 4,
           postPortTelemetry: true,
         },
@@ -176,8 +177,56 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
         if (a > a2dpMaxAbs) a2dpMaxAbs = a;
       }
 
+      // Case C: Unmeasured audio route Tier-1 refusal produces code 4 and strict silence
+      const unmeasuredCtx = new OfflineAudioContext(2, 12_000, 48_000);
+      await unmeasuredCtx.audioWorklet.addModule("/closedloop-worklet.js");
+      const unmeasuredNode = new AudioWorkletNode(unmeasuredCtx, "fluctara-closedloop-worklet-v1", {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions: {
+          wasmModule,
+          mode: "theta_gamma_pac",
+          outputLatencyMs: 0,
+          isBluetoothA2dp: false,
+          latencyMeasured: false,
+          reportEveryQuanta: 4,
+          postPortTelemetry: true,
+        },
+      });
+      const unmeasuredTelemetry: number[][] = [];
+      unmeasuredNode.port.onmessage = (ev) => {
+        if (ev.data?.type === "telemetry" && Array.isArray(ev.data.values)) {
+          unmeasuredTelemetry.push(ev.data.values as number[]);
+        }
+      };
+      void unmeasuredCtx.suspend(injectAtS).then(() => {
+        unmeasuredNode.port.postMessage({
+          type: "ingest",
+          slotIdx: 1,
+          samples: thetaSamples,
+          sampleRateHz: 250,
+          clockUncertaintyNs: 500_000,
+          qualityFlagCode: 0,
+          enqueueMs: injectAtS * 1000,
+        });
+        setTimeout(() => {
+          void unmeasuredCtx.resume();
+        }, 20);
+      });
+      unmeasuredNode.connect(unmeasuredCtx.destination);
+      const unmeasuredBuf = await unmeasuredCtx.startRendering();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const unmeasuredL = unmeasuredBuf.getChannelData(0);
+      let unmeasuredMaxAbs = 0;
+      for (let i = 0; i < unmeasuredL.length; i += 1) {
+        const a = Math.abs(unmeasuredL[i]);
+        if (a > unmeasuredMaxAbs) unmeasuredMaxAbs = a;
+      }
+
       const lastPacTel = pacTelemetry.at(-1) ?? [];
       const lastA2dpTel = a2dpTelemetry.at(-1) ?? [];
+      const lastUnmeasuredTel = unmeasuredTelemetry.at(-1) ?? [];
       const violations = (window as unknown as { __cspViolations: string[] }).__cspViolations;
 
       return {
@@ -192,6 +241,8 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
         pacKuramotoR: lastPacTel[8],
         a2dpMaxAbs,
         a2dpRefusalCode: lastA2dpTel[3],
+        unmeasuredMaxAbs,
+        unmeasuredRefusalCode: lastUnmeasuredTel[3],
         violations,
       };
     });
@@ -209,6 +260,8 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     expect(offlineProof.pacDichoticRmsDiff).toBeGreaterThan(0.01); // True dichotic L != R
     expect(offlineProof.a2dpRefusalCode).toBe(1); // BluetoothA2dpRefused
     expect(offlineProof.a2dpMaxAbs).toBe(0);
+    expect(offlineProof.unmeasuredRefusalCode).toBe(4); // RouteLatencyUnmeasured
+    expect(offlineProof.unmeasuredMaxAbs).toBe(0);
 
     // 2. Live UI interaction on /closedloop
     await page.getByRole("button", { name: "EEG θ–γ PAC (6→40 Hz)" }).click();

@@ -125,6 +125,7 @@ test("executes SWS PLAS, Theta-Gamma PAC, and RSA over lock-free SharedArrayBuff
     mode: "sws_plas",
     outputLatencyMs: 6,
     isBluetoothA2dp: false,
+    latencyMeasured: true,
     sensorRingSab,
     telemetrySab,
     reportEveryQuanta: 4,
@@ -176,7 +177,69 @@ test("executes SWS PLAS, Theta-Gamma PAC, and RSA over lock-free SharedArrayBuff
   Atomics.add(ringHeader, 3, 1);
   pushSabPacket(0, [50, 52, 54], 250, 0, 0, (audioFrame / 48000) * 1000);
   host.render(audioFrame, 128);
+  audioFrame += 128;
   assert.equal(telemetryData[1], 0); // Admit
+
+  // SPSC ring overflow counter (header[2]) drives Rust trust gate to latched Off and emits trust_fault message.
+  Atomics.add(ringHeader, 2, 2);
+  pushSabPacket(0, [55, 57, 59], 250, 0, 0, (audioFrame / 48000) * 1000);
+  host.render(audioFrame, 128);
+  audioFrame += 128;
+  assert.equal(telemetryData[1], 2); // Off (latched by ring overflow)
+  const faultMessages = host.posted.filter((m) => m.type === "trust_fault");
+  assert.deepEqual(faultMessages, [
+    { type: "trust_fault", reason: "ring_overflow", droppedSlots: 2, totalDroppedSlots: 2 },
+  ]);
+
+  // Subsequent normal packets stay latched Off until explicit trust reset (also syncing overflow baseline).
+  pushSabPacket(0, [60, 62, 64], 250, 0, 0, (audioFrame / 48000) * 1000);
+  host.render(audioFrame, 128);
+  audioFrame += 128;
+  assert.equal(telemetryData[1], 2); // still Off
+  assert.equal(host.posted.filter((m) => m.type === "trust_fault").length, 1);
+
+  // Explicit MessagePort reset_trust & reset while ringHeader is attached syncs overflow counter and recovers cleanly.
+  host.send({ type: "reset_trust" });
+  pushSabPacket(0, [60, 62, 64], 250, 0, 0, (audioFrame / 48000) * 1000);
+  host.render(audioFrame, 128);
+  audioFrame += 128;
+  assert.equal(telemetryData[1], 0); // Admit
+  host.send({ type: "reset" });
+});
+
+test("refuses unmeasured audio route on Tier-1 modes with RouteLatencyUnmeasured (4) and silence", () => {
+  const telemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
+  const telemetryData = new Float64Array(telemetrySab, 8, 16);
+  const host = createWorkletHost(48000, {
+    wasmModule,
+    mode: "theta_gamma_pac",
+    outputLatencyMs: 0,
+    isBluetoothA2dp: false,
+    latencyMeasured: false,
+    telemetrySab,
+    postPortTelemetry: false,
+  });
+  const theta = Array.from({ length: 125 }, (_, n) => 35 * Math.cos((2 * Math.PI * 6 * n) / 250));
+  host.send({
+    type: "ingest",
+    slotIdx: 1,
+    samples: theta,
+    sampleRateHz: 250,
+    clockUncertaintyNs: 500_000,
+    qualityFlagCode: 0,
+    enqueueMs: 0,
+  });
+  const { out } = host.render(0, 128, 2);
+  assert.equal(telemetryData[3], 4); // RouteLatencyUnmeasured
+  assert.ok(out[0].every((v) => v === 0));
+  assert.ok(out[1].every((v) => v === 0));
+
+  // Upgrading to a measured wired route (12 ms) immediately admits Tier-1 PAC audio.
+  host.send({ type: "route", outputLatencyMs: 12, isBluetoothA2dp: false, latencyMeasured: true });
+  const admitted = host.render(128, 128, 2);
+  assert.equal(telemetryData[3], 0); // None
+  assert.ok(admitted.out[0].some((v) => Math.abs(v) > 0.001));
+  host.send({ type: "stop" });
 });
 
 test("covers MessagePort fallback, A2DP refusal, custom program loading, and clean stop", () => {

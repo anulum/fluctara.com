@@ -53,7 +53,18 @@ export type WorkletRouteRefusal =
   | "none"
   | "bluetooth_a2dp_refused"
   | "total_latency_exceeded_40ms"
-  | "tier2_insufficient_for_sub_cycle";
+  | "tier2_insufficient_for_sub_cycle"
+  | "route_latency_unmeasured";
+
+/** Real-time trust-gate fault notice emitted by the worklet when SPSC ring overflow occurs. */
+export interface WorkletTrustFault {
+  /** Machine-readable trust fault cause ("ring_overflow"). */
+  reason: "ring_overflow";
+  /** Number of dropped ring slots observed in this drain delta. */
+  droppedSlots: number;
+  /** Cumulative dropped ring slots reported in header[2]. */
+  totalDroppedSlots: number;
+}
 
 /** Packet quality classification forwarded to the real-time ControlTrustGate. */
 export type RealtimePacketQuality = "normal" | "warning" | "invalid";
@@ -168,12 +179,16 @@ export interface AudioRouteAssessment {
   outputLatencyMs: number;
   /** Combined sensor + audio output latency in ms. */
   totalLatencyMs: number;
+  /** True when positive browser output latency was measured or a calibrated < 40 ms loopback receipt was provided. */
+  latencyMeasured: boolean;
   /** True when Bluetooth A2DP wireless codec buffering is active without calibrated < 40 ms proof. */
   isBluetoothA2dp: boolean;
   /** True when the audio destination has only 1 output channel (destroying dichotic separation). */
   isMonoDestination: boolean;
   /** Whether Tier-1 cortical phase-locking (SWS PLAS, Theta-Gamma PAC) is admissible on this route. */
   tier1Admissible: boolean;
+  /** Machine-readable route refusal code ("none" when admissible). */
+  routeRefusal: WorkletRouteRefusal;
   /** Non-medical caller-safe refusal explanation when tier1Admissible is false. */
   refusalReason: string | null;
 }
@@ -307,10 +322,14 @@ export interface ClosedLoopWorkletSessionOptions {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Optional override for output latency in milliseconds (used when simulating routes or calibrated). */
   outputLatencyOverrideMs?: number | null;
+  /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
+  calibratedLoopbackUnder40Ms?: boolean;
   /** Optional initial CompiledKuramotoProgramV1 JSON string. */
   compiledProgramJson?: string | null;
   /** Callback invoked whenever fresh telemetry arrives from the worklet. */
   onTelemetry?: (telemetry: ClosedLoopWorkletTelemetry) => void;
+  /** Callback invoked whenever the worklet latches the trust gate off due to SPSC ring overflow. */
+  onTrustFault?: (fault: WorkletTrustFault) => void;
   /** Optional pre-compiled WebAssembly.Module (skips network fetch when supplied). */
   wasmModule?: WebAssembly.Module;
   /** Optional custom fetch implementation for loading /fluctara_wasm_bg.wasm. */
@@ -331,6 +350,8 @@ export interface RouteProfileUpdateInput {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Explicit output latency override in ms. */
   outputLatencyOverrideMs?: number | null;
+  /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
+  calibratedLoopbackUnder40Ms?: boolean;
 }
 
 /** Contiguous sensor sample chunk accepted by {@link ClosedLoopWorkletSession.ingestSamples}. */
@@ -390,6 +411,8 @@ function refusalMessageFor(code: WorkletRouteRefusal): string | null {
       return "Combined sensor and audio output latency exceeds the 40 ms Tier-1 phase-locking bound; sub-cycle cortical stimulation is held until a lower-latency route is active.";
     case "tier2_insufficient_for_sub_cycle":
       return "Sensor timing jitter exceeds 30 degrees of phase uncertainty (Tier 2); sub-cycle cortical stimulation is held until phase lock improves.";
+    case "route_latency_unmeasured":
+      return "Audio output latency could not be measured on this browser or route (route_latency_unmeasured); verify a wired route under 40 ms via calibrated acoustic loopback before enabling Tier-1 cortical stimulation, or switch to 0.1 Hz RSA baroreflex pacing.";
     default:
       return null;
   }
@@ -541,7 +564,9 @@ export function decodeClosedLoopTelemetry(
         ? "total_latency_exceeded_40ms"
         : refNum === 3
           ? "tier2_insufficient_for_sub_cycle"
-          : "none";
+          : refNum === 4
+            ? "route_latency_unmeasured"
+            : "none";
 
   return {
     mode,
@@ -616,16 +641,34 @@ function nonNegativeFinite(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
+function isNonNegativeFinite(value: number | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isPositiveFinite(value: number | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
 /**
  * Assess audio output latency and Bluetooth A2DP wireless buffering against the 40 ms Tier-1 limit.
+ *
+ * Unmeasured routes (missing, non-finite, or zero `outputLatencyS`, or missing/non-finite/negative
+ * `baseLatencyS`) are refused with `route_latency_unmeasured` unless a calibrated `< 40 ms`
+ * acoustic loopback receipt (`calibratedLoopbackUnder40Ms: true`) is supplied.
  *
  * @param input Observed `AudioContext` latencies, channel count, and route metadata.
  * @returns Route latency assessment with caller-safe refusal messaging.
  */
 export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRouteAssessment {
-  const safeRate = Number.isFinite(input.sampleRateHz) && input.sampleRateHz > 0 ? input.sampleRateHz : 48_000;
-  const baseS = nonNegativeFinite(input.baseLatencyS);
-  const outS = nonNegativeFinite(input.outputLatencyS);
+  const safeRate =
+    Number.isFinite(input.sampleRateHz) && input.sampleRateHz > 0 ? input.sampleRateHz : 48_000;
+  const baseMeasured = isNonNegativeFinite(input.baseLatencyS);
+  const outputMeasured = isPositiveFinite(input.outputLatencyS);
+  const calibratedLoopback = input.calibratedLoopbackUnder40Ms === true;
+  const latencyMeasured = (baseMeasured && outputMeasured) || calibratedLoopback;
+
+  const baseS = isNonNegativeFinite(input.baseLatencyS) ? input.baseLatencyS : 0;
+  const outS = isPositiveFinite(input.outputLatencyS) ? input.outputLatencyS : 0;
   const quantumMs = (128 / safeRate) * 1000;
   const outputLatencyMs = (baseS + outS) * 1000 + quantumMs;
   const sensorMs = nonNegativeFinite(input.sensorLatencyMs);
@@ -635,35 +678,53 @@ export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRoute
     typeof input.sinkLabel === "string" && BLUETOOTH_A2DP_LABEL_PATTERN.test(input.sinkLabel);
   const isBluetoothA2dp =
     input.transportKind === "bluetooth_a2dp" ||
-    (input.transportKind == null && labelMatchesA2dp && input.calibratedLoopbackUnder40Ms !== true);
+    (input.transportKind == null && labelMatchesA2dp && !calibratedLoopback);
   const isMonoDestination = input.maxChannelCount === 1;
 
   if (isBluetoothA2dp) {
     return {
       outputLatencyMs,
       totalLatencyMs,
+      latencyMeasured,
       isBluetoothA2dp: true,
       isMonoDestination,
       tier1Admissible: false,
+      routeRefusal: "bluetooth_a2dp_refused",
       refusalReason: refusalMessageFor("bluetooth_a2dp_refused"),
+    };
+  }
+  if (!latencyMeasured) {
+    return {
+      outputLatencyMs,
+      totalLatencyMs,
+      latencyMeasured: false,
+      isBluetoothA2dp: false,
+      isMonoDestination,
+      tier1Admissible: false,
+      routeRefusal: "route_latency_unmeasured",
+      refusalReason: refusalMessageFor("route_latency_unmeasured"),
     };
   }
   if (totalLatencyMs > TIER1_MAX_ROUTE_LATENCY_MS) {
     return {
       outputLatencyMs,
       totalLatencyMs,
+      latencyMeasured: true,
       isBluetoothA2dp: false,
       isMonoDestination,
       tier1Admissible: false,
+      routeRefusal: "total_latency_exceeded_40ms",
       refusalReason: refusalMessageFor("total_latency_exceeded_40ms"),
     };
   }
   return {
     outputLatencyMs,
     totalLatencyMs,
+    latencyMeasured: true,
     isBluetoothA2dp: false,
     isMonoDestination,
     tier1Admissible: true,
+    routeRefusal: "none",
     refusalReason: null,
   };
 }
@@ -745,6 +806,7 @@ export async function startClosedLoopWorkletSession(
   let sinkLabel = options.sinkLabel ?? null;
   let transportKind = options.transportKind ?? null;
   let latencyOverrideMs = options.outputLatencyOverrideMs ?? null;
+  let calibratedLoopback = options.calibratedLoopbackUnder40Ms === true;
 
   const computeAssessment = (): AudioRouteAssessment => {
     const probed = assessAudioRouteLatency({
@@ -755,21 +817,26 @@ export async function startClosedLoopWorkletSession(
       sinkLabel,
       transportKind,
       sensorLatencyMs: 4,
+      calibratedLoopbackUnder40Ms: calibratedLoopback,
     });
     if (latencyOverrideMs !== null && Number.isFinite(latencyOverrideMs) && latencyOverrideMs >= 0) {
       const total = latencyOverrideMs + 4;
-      const tier1Ok = !probed.isBluetoothA2dp && total <= TIER1_MAX_ROUTE_LATENCY_MS;
+      const routeRefusal: WorkletRouteRefusal = probed.isBluetoothA2dp
+        ? "bluetooth_a2dp_refused"
+        : total > TIER1_MAX_ROUTE_LATENCY_MS
+          ? "total_latency_exceeded_40ms"
+          : !calibratedLoopback
+            ? "route_latency_unmeasured"
+            : "none";
       return {
         outputLatencyMs: latencyOverrideMs,
         totalLatencyMs: total,
+        latencyMeasured: calibratedLoopback,
         isBluetoothA2dp: probed.isBluetoothA2dp,
         isMonoDestination: probed.isMonoDestination,
-        tier1Admissible: tier1Ok,
-        refusalReason: probed.isBluetoothA2dp
-          ? refusalMessageFor("bluetooth_a2dp_refused")
-          : tier1Ok
-            ? null
-            : refusalMessageFor("total_latency_exceeded_40ms"),
+        tier1Admissible: routeRefusal === "none",
+        routeRefusal,
+        refusalReason: refusalMessageFor(routeRefusal),
       };
     }
     return probed;
@@ -793,6 +860,7 @@ export async function startClosedLoopWorkletSession(
       mode: options.mode ?? "sws_plas",
       outputLatencyMs: currentAssessment.outputLatencyMs,
       isBluetoothA2dp: currentAssessment.isBluetoothA2dp,
+      latencyMeasured: currentAssessment.latencyMeasured,
       sensorRingSab: ring?.buffer,
       telemetrySab: telemetryReader?.buffer,
       programUtf8,
@@ -835,10 +903,22 @@ export async function startClosedLoopWorkletSession(
 
   let latestTelemetry: ClosedLoopWorkletTelemetry | null = null;
   node.port.onmessage = (event) => {
-    const payload = event.data as { type?: string; values?: number[] } | null;
+    const payload = event.data as {
+      type?: string;
+      values?: number[];
+      reason?: string;
+      droppedSlots?: number;
+      totalDroppedSlots?: number;
+    } | null;
     if (payload?.type === "telemetry" && Array.isArray(payload.values)) {
       latestTelemetry = decodeClosedLoopTelemetry(payload.values);
       options.onTelemetry?.(latestTelemetry);
+    } else if (payload?.type === "trust_fault" && payload.reason === "ring_overflow") {
+      options.onTrustFault?.({
+        reason: "ring_overflow",
+        droppedSlots: Math.max(1, Math.trunc(Number(payload.droppedSlots) || 1)),
+        totalDroppedSlots: Math.max(1, Math.trunc(Number(payload.totalDroppedSlots) || 1)),
+      });
     }
   };
 
@@ -890,12 +970,16 @@ export async function startClosedLoopWorkletSession(
       if (update.outputLatencyOverrideMs !== undefined) {
         latencyOverrideMs = update.outputLatencyOverrideMs;
       }
+      if (update.calibratedLoopbackUnder40Ms !== undefined) {
+        calibratedLoopback = update.calibratedLoopbackUnder40Ms === true;
+      }
       currentAssessment = computeAssessment();
       if (!disposed) {
         node.port.postMessage({
           type: "route",
           outputLatencyMs: currentAssessment.outputLatencyMs,
           isBluetoothA2dp: currentAssessment.isBluetoothA2dp,
+          latencyMeasured: currentAssessment.latencyMeasured,
         });
       }
       return currentAssessment;

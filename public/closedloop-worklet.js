@@ -85,6 +85,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
       this.handle,
       Math.max(0, Number(settings.outputLatencyMs) || 0),
       Boolean(settings.isBluetoothA2dp),
+      Boolean(settings.latencyMeasured),
     );
 
     /** Last observed WASM ArrayBuffer backing cached TypedArray views. */
@@ -129,6 +130,8 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     this.postPortTelemetry = settings.postPortTelemetry !== false;
     /** Last processed atomic trust-reset sequence number. */
     this.lastTrustResetSeq = this.ringHeader ? Atomics.load(this.ringHeader, 3) : 0;
+    /** Last observed SPSC ring overflow counter (header[2]); starts at 0 so pre-start overflows still latch. */
+    this.lastOverflowCount = 0;
     /** Expected next sample-clock frame used to guard stale currentFrame updates. */
     this.expectedFrame = 0;
     /** Count of rendered audio quanta. */
@@ -207,13 +210,29 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     }
   }
 
-  /** Drain queued SPSC SharedArrayBuffer packets without allocating on the audio thread. */
-  drainSharedRing() {
+  /**
+   * Drain queued SPSC SharedArrayBuffer packets without allocating on the audio thread.
+   * @param {number} nowMs Current AudioContext clock timestamp in milliseconds.
+   */
+  drainSharedRing(nowMs) {
     if (!this.ringHeader || !this.ringSlots) return;
     const resetSeq = Atomics.load(this.ringHeader, 3);
     if (resetSeq !== this.lastTrustResetSeq) {
       this.lastTrustResetSeq = resetSeq;
+      this.lastOverflowCount = Atomics.load(this.ringHeader, 2);
       this.wasm.closedloop_worklet_reset_trust(this.handle);
+    }
+    const overflowCount = Atomics.load(this.ringHeader, 2);
+    const overflowDelta = (overflowCount - this.lastOverflowCount) >>> 0;
+    if (overflowDelta > 0) {
+      this.lastOverflowCount = overflowCount;
+      this.wasm.closedloop_worklet_report_ring_overflow(this.handle, overflowDelta, nowMs);
+      this.port.postMessage({
+        type: "trust_fault",
+        reason: "ring_overflow",
+        droppedSlots: overflowDelta,
+        totalDroppedSlots: overflowCount >>> 0,
+      });
     }
     const writeSeq = Atomics.load(this.ringHeader, 0);
     let readSeq = Atomics.load(this.ringHeader, 1);
@@ -273,6 +292,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           this.handle,
           Math.max(0, Number(message.outputLatencyMs) || 0),
           Boolean(message.isBluetoothA2dp),
+          Boolean(message.latencyMeasured),
         );
         break;
       case "plas":
@@ -317,9 +337,15 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         }
         break;
       case "reset_trust":
+        if (this.ringHeader) {
+          this.lastOverflowCount = Atomics.load(this.ringHeader, 2);
+        }
         this.wasm.closedloop_worklet_reset_trust(this.handle);
         break;
       case "reset":
+        if (this.ringHeader) {
+          this.lastOverflowCount = Atomics.load(this.ringHeader, 2);
+        }
         this.wasm.closedloop_worklet_reset(this.handle);
         this.expectedFrame = 0;
         break;
@@ -366,10 +392,10 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     const frames = channels[0]?.length ?? 0;
     if (frames === 0) return true;
 
-    this.refreshViews();
-    this.drainSharedRing();
-
     const nowMs = (quantumFrame / sampleRate) * 1000;
+    this.refreshViews();
+    this.drainSharedRing(nowMs);
+
     this.wasm.closedloop_worklet_render_quantum(this.handle, frames, nowMs);
     this.refreshViews();
 

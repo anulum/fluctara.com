@@ -25,6 +25,7 @@ import {
   type ClosedLoopWorkletMode,
   type ClosedLoopWorkletSession,
   type ClosedLoopWorkletTelemetry,
+  type WorkletTrustFault,
 } from "@/lib/closedloop-worklet-engine";
 import {
   createEntrainmentTone,
@@ -103,6 +104,7 @@ export default function ClosedLoopPage() {
   const [bleSession, setBleSession] = useState<BrowserSensorSession | null>(null);
   const [liveProjection, setLiveProjection] = useState<ProjectedChannelSummary | null>(null);
   const [workletTelemetry, setWorkletTelemetry] = useState<ClosedLoopWorkletTelemetry | null>(null);
+  const [trustFault, setTrustFault] = useState<WorkletTrustFault | null>(null);
   const [routeAssessment, setRouteAssessment] = useState<AudioRouteAssessment | null>(null);
   const [workletSharedSab, setWorkletSharedSab] = useState(false);
   const [bleSupported] = useState(() => detectBrowserSensorSupport().webBluetooth);
@@ -360,6 +362,7 @@ export default function ClosedLoopPage() {
     sampleCursorRef.current = 0;
 
     if (engineChoice !== "server_macro") {
+      setTrustFault(null);
       try {
         const profile = routePresetProfile(routePreset);
         const session = await startClosedLoopWorkletSession({
@@ -369,6 +372,7 @@ export default function ClosedLoopPage() {
           transportKind: profile.transportKind,
           outputLatencyOverrideMs: profile.outputLatencyOverrideMs,
           onTelemetry: (snap) => setWorkletTelemetry(snap),
+          onTrustFault: (fault) => setTrustFault(fault),
         });
         workletRef.current = session;
         setWorkletSharedSab(session.usesSharedArrayBuffer);
@@ -383,6 +387,7 @@ export default function ClosedLoopPage() {
       }
     } else {
       setWorkletTelemetry(null);
+      setTrustFault(null);
       setRouteAssessment(null);
       const tone = createEntrainmentTone(CARRIER_HZ, targetHz);
       toneRef.current = tone;
@@ -444,6 +449,17 @@ export default function ClosedLoopPage() {
             </Link>
             , or unplug the sensor to go back to the demonstration, which needs none.
           </p>
+        )}
+
+        {trustFault && (
+          <div
+            role="alert"
+            className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300"
+          >
+            Sensor ring overflow dropped {trustFault.totalDroppedSlots} packet
+            {trustFault.totalDroppedSlots === 1 ? "" : "s"} ({trustFault.reason}); closed-loop
+            actuation is latched off until you reset the trust gate.
+          </div>
         )}
 
         {refusalNotice && (
@@ -577,7 +593,10 @@ export default function ClosedLoopPage() {
             {workletTelemetry?.trustState === "off" && (
               <button
                 type="button"
-                onClick={() => workletRef.current?.resetTrust()}
+                onClick={() => {
+                  setTrustFault(null);
+                  workletRef.current?.resetTrust();
+                }}
                 className="rounded-full border border-amber-500/40 px-4 py-2 text-xs font-medium text-amber-300 hover:border-amber-400"
               >
                 Reset trust gate
