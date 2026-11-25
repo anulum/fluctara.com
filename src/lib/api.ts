@@ -1280,12 +1280,18 @@ export interface BreathPattern {
   description: string;
   inhale: number;
   hold_in: number;
+  /** A second inhale that tops the lungs up before the exhale (cyclic sighing). */
+  inhale2?: number;
   exhale: number;
   hold_out: number;
   frequency_hz: number;
   breaths_per_min: number;
   benefits: string[];
   recommended_for: string[];
+  /** The published source of the pattern's timing. */
+  citation?: string;
+  /** `specified` when the source gives the seconds; `self_paced` when the seconds are the app's default pace. */
+  timing_source?: "specified" | "self_paced";
 }
 
 /** A protocol-generator goal with its stage count. */

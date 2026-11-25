@@ -213,10 +213,19 @@ export default function BreathePage() {
               <p className="mt-1 text-sm text-muted">{selected.description}</p>
               <p className="mt-2 font-mono text-xs text-muted">
                 {selected.breaths_per_min} breaths/min · in {selected.inhale}s
+                {(selected.inhale2 ?? 0) > 0 ? ` · in again ${selected.inhale2}s` : ""}
                 {selected.hold_in > 0 ? ` · hold ${selected.hold_in}s` : ""} · out{" "}
                 {selected.exhale}s
                 {selected.hold_out > 0 ? ` · hold ${selected.hold_out}s` : ""}
               </p>
+              {selected.citation && (
+                <p className="mt-2 text-xs text-muted">
+                  Source: {selected.citation}
+                  {selected.timing_source === "self_paced"
+                    ? " The source sets the order of the phases, not their seconds; these are the app's default pace."
+                    : ""}
+                </p>
+              )}
               {selected.benefits.length > 0 && (
                 <ul className="mt-3 flex flex-wrap gap-2">
                   {selected.benefits.map((b) => (

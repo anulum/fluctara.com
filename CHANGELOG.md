@@ -15,6 +15,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-25: `/breathe` (`src/app/breathe/page.tsx`, `src/lib/breath-phases.ts`) now paces a pattern's second,
+  topping-up inhale (`inhale2`, cyclic sighing) before the exhale instead of skipping it: the first inhale fills the
+  circle to 80% and "Breathe in again" tops it up. The pattern card lists the second inhale and shows the pattern's
+  published source; a pattern whose source gives no seconds says they are the app's default pace.
 - 2026-11-24: `/scpn` (`src/app/scpn/page.tsx`) now starts in the `busy` state and clears `busy` inside `initUpde`'s
   epoch-guarded `finally` block so the solver mode buttons remain disabled while the initial `/scpn/init` request is
   in flight, preventing a concurrent `/scpn/compile` from racing ahead of initial UPDE bridge setup on the server.

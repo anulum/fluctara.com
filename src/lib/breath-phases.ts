@@ -19,10 +19,23 @@ interface Phase {
   kind: BreathPhaseKind;
 }
 
-/** Expand a pattern into its ordered non-zero phases. */
+/** Circle size after the first of two inhales, so the second visibly tops it up. */
+const FIRST_OF_TWO_INHALES_TARGET = 0.8;
+
+/**
+ * Expand a pattern into its ordered non-zero phases.
+ *
+ * A pattern with `inhale2` (cyclic sighing) breathes in twice before the exhale: the first
+ * inhale fills the circle most of the way and the second tops it up.
+ */
 export function phasesOf(p: BreathPattern): Phase[] {
   const phases: Phase[] = [];
-  if (p.inhale > 0) phases.push({ label: "Breathe in", secs: p.inhale, target: 1, kind: "inhale" });
+  const topUp = p.inhale2 ?? 0;
+  if (p.inhale > 0) {
+    const target = topUp > 0 ? FIRST_OF_TWO_INHALES_TARGET : 1;
+    phases.push({ label: "Breathe in", secs: p.inhale, target, kind: "inhale" });
+  }
+  if (topUp > 0) phases.push({ label: "Breathe in again", secs: topUp, target: 1, kind: "inhale" });
   if (p.hold_in > 0) phases.push({ label: "Hold", secs: p.hold_in, target: 1, kind: "hold" });
   if (p.exhale > 0) phases.push({ label: "Breathe out", secs: p.exhale, target: 0, kind: "exhale" });
   if (p.hold_out > 0) phases.push({ label: "Hold", secs: p.hold_out, target: 0, kind: "hold" });

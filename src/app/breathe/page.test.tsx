@@ -66,6 +66,17 @@ const PATTERNS = {
       hold_in: 4,
       exhale: 4,
       hold_out: 4,
+      citation: "Balban MY, et al. Cell Reports Medicine 2023;4(1):100895.",
+      timing_source: "specified",
+    }),
+    physiological_sigh: pattern({
+      id: "physiological_sigh",
+      name: "Cyclic Sighing",
+      inhale: 1.5,
+      inhale2: 1.5,
+      exhale: 6,
+      citation: "Balban MY, et al. Cell Reports Medicine 2023;4(1):100895.",
+      timing_source: "self_paced",
     }),
   },
 };
@@ -90,6 +101,14 @@ describe("phasesOf", () => {
     ]);
     expect(phasesOf(pattern({ inhale: 0, hold_in: 3, exhale: 0, hold_out: 0 }))).toEqual([
       { label: "Hold", secs: 3, target: 1, kind: "hold" },
+    ]);
+  });
+
+  it("breathes in twice before the exhale when a pattern tops up (cyclic sighing)", () => {
+    expect(phasesOf(pattern({ inhale: 1.5, inhale2: 1.5, exhale: 6, hold_in: 0, hold_out: 0 }))).toEqual([
+      { label: "Breathe in", secs: 1.5, target: 0.8, kind: "inhale" },
+      { label: "Breathe in again", secs: 1.5, target: 1, kind: "inhale" },
+      { label: "Breathe out", secs: 6, target: 0, kind: "exhale" },
     ]);
   });
 });
@@ -152,6 +171,17 @@ describe("BreathePage", () => {
     render(<BreathePage />);
     await user.click(await screen.findByRole("button", { name: "Box Breathing" }));
     expect(screen.getByText(/in 4s · hold 4s · out 4s · hold 4s/)).toBeInTheDocument();
+    expect(screen.getByText("Source: Balban MY, et al. Cell Reports Medicine 2023;4(1):100895.")).toBeInTheDocument();
+  });
+
+  it("shows cyclic sighing's second inhale and says its seconds are the app's pace", async () => {
+    const user = userEvent.setup();
+    render(<BreathePage />);
+    await user.click(await screen.findByRole("button", { name: "Cyclic Sighing" }));
+    expect(screen.getByText(/in 1.5s · in again 1.5s · out 6s/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/The source sets the order of the phases, not their seconds; these are the app's default pace\./),
+    ).toBeInTheDocument();
   });
 
   it("starts the pacer on the first inhale and stops back to ready", async () => {
