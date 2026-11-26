@@ -15,6 +15,7 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Added
 
+- 2026-11-26: Synced `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` with the backend `CompiledKuramotoV2` (`WasmCompiledKuramotoV2`) four-organ Stuart-Landau multi-organ oscillator engine (rebased onto SSPE and rebuilt reproducibly on `rustc 1.98.1`), and advanced the static export `totalBytes` budget in `config/web-baseline.json` (`4,390,912` to `4,456,448` B; all JS/CSS/HTML ceilings unchanged).
 - 2026-11-26: Wired causal SSPE Kalman phase forecasting (`SspePhaseForecaster`, default unit-independent `AdaptiveRms` scaling across V and µV streams) and posterior circular phase-variance `Hold` gating into `public/closedloop-worklet.js`, `src/lib/closedloop-worklet-engine.ts`, and the reproducibly rebuilt `public/fluctara_wasm_bg.wasm` (`config/wasm-provenance.json`), staging SSPE parameters zero-allocation through the linear-memory staging buffer (`closedloop_worklet_configure_sspe_from_staging`) and exposing `query_sspe_variance` (`closedloop_worklet_sspe_last_variance_rad2`).
 
 ### Changed
