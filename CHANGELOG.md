@@ -15,6 +15,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Fixed
 
+- 2026-11-26: Updated `/theta-gamma` (`src/app/theta-gamma/page.tsx`) and `PACResult` (`src/lib/api.ts`) to display the Tort et al. (2010) 18-bin KL-divergence Modulation Index on its true `[0, 1]` scale (4 significant digits) alongside optional Canolty `raw_mvl`, replacing the legacy `coupling_strength * 100 %` readout and recalibrating colour bands against analytic demo depths and the 4 s finite-sample noise floor (`>= 0.005` emerald, `>= 0.0025` amber, `< 0.0025` near noise floor).
+
 - 2026-11-25: Added `config/wasm-provenance.json` (the backend's provenance record for the served engine) and
   `src/lib/wasm-provenance.test.ts`, which fails when `public/fluctara_wasm_bg.wasm` is not the binary the backend
   recorded.

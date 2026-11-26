@@ -19,10 +19,27 @@ function prettyMode(key: string): string {
   return key.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 }
 
-function couplingColor(strength: number): string {
-  if (strength >= 0.6) return "text-emerald-400";
-  if (strength >= 0.3) return "text-amber-400";
-  return "text-red-400";
+/** Format a Tort (2010) 18-bin KL-divergence Modulation Index on its true [0, 1] scale. */
+function formatTortMi(mi: number): string {
+  if (!Number.isFinite(mi) || mi <= 0) return "0.0000";
+  if (mi < 0.0001) return mi.toFixed(6);
+  if (mi < 0.1) return mi.toPrecision(4);
+  return mi.toFixed(4);
+}
+
+/**
+ * Classify a 4-second Tort MI readout against the analytic demo depths and
+ * finite-sample noise floor (1024-sample white noise: median ~0.0014, p95 ~0.0027;
+ * demo c = 0.5 -> ~0.0029, c = 0.75 -> ~0.0055, c = 1.0 -> ~0.0083).
+ */
+function couplingBand(mi: number): { label: string; colorClass: string } {
+  if (mi >= 0.005) {
+    return { label: "Strong (above noise floor)", colorClass: "text-emerald-400" };
+  }
+  if (mi >= 0.0025) {
+    return { label: "Moderate (near/above p95 noise)", colorClass: "text-amber-400" };
+  }
+  return { label: "Near noise floor", colorClass: "text-muted" };
 }
 
 export default function ThetaGammaPage() {
@@ -124,19 +141,32 @@ export default function ThetaGammaPage() {
         {/* Result */}
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-surface p-4">
-            <p className={`font-mono text-3xl ${result ? couplingColor(result.coupling_strength) : ""}`}>
-              {result ? `${(result.coupling_strength * 100).toFixed(0)}%` : "—"}
+            <p
+              className={`font-mono text-3xl ${
+                result ? couplingBand(result.modulation_index).colorClass : ""
+              }`}
+            >
+              {result ? formatTortMi(result.modulation_index) : "—"}
             </p>
             <p className="text-[10px] uppercase tracking-wide text-muted">
-              Coupling strength
+              Tort MI (18-bin KL)
             </p>
+            {result && (
+              <p className="mt-1 text-xs text-muted">
+                {couplingBand(result.modulation_index).label}
+              </p>
+            )}
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
             <p className="font-mono text-3xl">
-              {result ? result.modulation_index.toFixed(3) : "—"}
+              {result
+                ? result.raw_mvl !== undefined
+                  ? result.raw_mvl.toFixed(4)
+                  : formatTortMi(result.coupling_strength)
+                : "—"}
             </p>
             <p className="text-[10px] uppercase tracking-wide text-muted">
-              Modulation index
+              {result?.raw_mvl !== undefined ? "Raw MVL (Canolty)" : "Coupling strength"}
             </p>
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
@@ -148,6 +178,12 @@ export default function ThetaGammaPage() {
             </p>
           </div>
         </div>
+
+        <p className="mt-3 text-xs text-muted">
+          Scale-invariant Tort et al. (2010) 18-bin KL Modulation Index in [0, 1]. Four-second
+          coupled demo envelopes span ~0.0009 (25% drive) to ~0.0083 (100% drive); finite-length
+          4 s uncoupled white noise has median ~0.0014 (95th percentile ~0.0027).
+        </p>
 
         {result && (
           <div className="mt-4 grid grid-cols-2 gap-3">

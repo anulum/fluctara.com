@@ -1702,6 +1702,7 @@ export interface PACResult {
   coupling_strength: number;
   theta_power: number;
   gamma_power: number;
+  raw_mvl?: number;
 }
 
 /** A named theta–gamma coupling protocol (memory encoding, attention, …). */

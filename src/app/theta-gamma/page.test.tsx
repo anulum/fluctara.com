@@ -23,11 +23,12 @@ const apiMock = vi.hoisted(() => ({
   }),
   measureDemoPac: vi.fn().mockResolvedValue({
     source: "synthetic",
-    modulation_index: 0.113,
+    modulation_index: 0.006053,
     preferred_phase: 0,
-    coupling_strength: 0.9,
+    coupling_strength: 0.006053,
     theta_power: 1,
     gamma_power: 0.33,
+    raw_mvl: 0.1125,
   }),
 }));
 
@@ -71,11 +72,44 @@ describe("ThetaGammaPage", () => {
     render(<ThetaGammaPage />);
     await waitFor(() => expect(apiMock.thetaGammaModes).toHaveBeenCalled());
     expect(await screen.findByText("Memory Encoding")).toBeInTheDocument();
-    // The first measurement renders the coupling strength (90%) and MI.
-    expect(await screen.findByText("90%")).toBeInTheDocument();
-    expect(screen.getByText("0.113")).toBeInTheDocument();
+    // Renders the Tort MI on its own [0, 1] scale (4 sig figs) in emerald for strong demo coupling,
+    // alongside Canolty raw MVL rather than a legacy percentage.
+    const miEl = await screen.findByText("0.006053");
+    expect(miEl).toHaveClass("text-emerald-400");
+    expect(screen.getByText("Strong (above noise floor)")).toBeInTheDocument();
+    expect(screen.getByText("0.1125")).toBeInTheDocument();
     // Only the mode's frequencies and the coupling drive are sent; the server makes the signal.
     expect(apiMock.measureDemoPac.mock.calls[0]).toEqual([6, 40, expect.any(Number)]);
+  });
+
+  it("classifies moderate and noise-floor Tort MI values with calibrated bands", async () => {
+    apiMock.measureDemoPac.mockResolvedValueOnce({
+      source: "synthetic",
+      modulation_index: 0.002901,
+      preferred_phase: 0.1,
+      coupling_strength: 0.002901,
+      theta_power: 1,
+      gamma_power: 0.33,
+      raw_mvl: 0.0642,
+    });
+    render(<ThetaGammaPage />);
+    const moderateEl = await screen.findByText("0.002901");
+    expect(moderateEl).toHaveClass("text-amber-400");
+    expect(screen.getByText("Moderate (near/above p95 noise)")).toBeInTheDocument();
+
+    apiMock.measureDemoPac.mockResolvedValueOnce({
+      source: "synthetic",
+      modulation_index: 0.000877,
+      preferred_phase: -0.2,
+      coupling_strength: 0.000877,
+      theta_power: 1,
+      gamma_power: 0.33,
+      raw_mvl: 0.0211,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Measure coupling" }));
+    const lowEl = await screen.findByText("0.0008770");
+    expect(lowEl).toHaveClass("text-muted");
+    expect(screen.getByText("Near noise floor")).toBeInTheDocument();
   });
 
   it("re-measures when another mode is selected", async () => {
@@ -92,7 +126,7 @@ describe("ThetaGammaPage", () => {
   it("re-measures from the button after moving the coupling slider", async () => {
     const user = userEvent.setup();
     render(<ThetaGammaPage />);
-    await screen.findByText("90%");
+    await screen.findByText("0.006053");
     apiMock.measureDemoPac.mockClear();
     fireEvent.change(screen.getByLabelText("Coupling drive"), { target: { value: "0.5" } });
     expect(screen.getByText("50%")).toBeInTheDocument();
