@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added
+
+- 2026-11-26: Wired causal SSPE Kalman phase forecasting (`SspePhaseForecaster`, default unit-independent `AdaptiveRms` scaling across V and µV streams) and posterior circular phase-variance `Hold` gating into `public/closedloop-worklet.js`, `src/lib/closedloop-worklet-engine.ts`, and the reproducibly rebuilt `public/fluctara_wasm_bg.wasm` (`config/wasm-provenance.json`), staging SSPE parameters zero-allocation through the linear-memory staging buffer (`closedloop_worklet_configure_sspe_from_staging`) and exposing `query_sspe_variance` (`closedloop_worklet_sspe_last_variance_rad2`).
+
 ### Fixed
 
 - 2026-11-26: Updated `/theta-gamma` (`src/app/theta-gamma/page.tsx`) and `PACResult` (`src/lib/api.ts`) to display the Tort et al. (2010) 18-bin KL-divergence Modulation Index on its true `[0, 1]` scale (4 significant digits) alongside optional Canolty `raw_mvl`, replacing the legacy `coupling_strength * 100 %` readout and recalibrating colour bands against analytic demo depths and the 4 s finite-sample noise floor (`>= 0.005` emerald, `>= 0.0025` amber, `< 0.0025` near noise floor).

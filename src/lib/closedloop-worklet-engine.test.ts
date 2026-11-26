@@ -540,6 +540,17 @@ describe("closedloop-worklet-engine", () => {
 
     // Control messages + SAB telemetry read + port telemetry and trust_fault callbacks
     session.setMode("rsa_baroreflex");
+    session.configureSspeSlot({
+      slotIdx: 0,
+      sampleRateHz: 256,
+      centerHz: 0.85,
+      dampingA: 0.996,
+      processNoiseVar: 0.5,
+      observationNoiseVar: 25,
+      initialCov: 100,
+    });
+    session.setMaxPhaseVarianceRad2(0.25);
+    session.disableSspeSlot(0);
     session.unplugSlot(1);
     session.loadCompiledProgram("");
     session.loadCompiledProgram('{"schema":"test"}');
@@ -602,6 +613,9 @@ describe("closedloop-worklet-engine", () => {
     await session.dispose(); // idempotent
     // Post-dispose calls are no-ops
     session.setMode("sws_plas");
+    session.configureSspeSlot({ slotIdx: 0, sampleRateHz: 256, centerHz: 0.85 });
+    session.disableSspeSlot(0);
+    session.setMaxPhaseVarianceRad2(0.25);
     session.ingestSamples({ slotIdx: 0, samples: [1], sampleRateHz: 250 });
     session.unplugSlot(0);
     session.loadCompiledProgram('{"a":1}');

@@ -381,6 +381,29 @@ export interface WorkletSampleIngestInput {
   quality?: RealtimePacketQuality;
 }
 
+/** Causal State-Space Phase Estimator (SSPE) slot parameters forwarded to the worklet. */
+export interface SspeSlotConfig {
+  /** Target real-time sensor slot index (0..7). */
+  slotIdx: number;
+  /** Sensor stream sampling rate in hertz (`1..=4000`). */
+  sampleRateHz: number;
+  /** Narrowband centre frequency in hertz (`(0, 0.45 * sampleRateHz]`). */
+  centerHz: number;
+  /** Discrete-time damping factor `a` strictly inside `(0, 1)`. */
+  dampingA?: number;
+  /** Isotropic process-noise variance `sigma_q^2 > 0`. */
+  processNoiseVar?: number;
+  /** Scalar observation-noise variance `sigma_v^2 > 0`. */
+  observationNoiseVar?: number;
+  /** Initial isotropic state covariance diagonal `> 0`. */
+  initialCov?: number;
+  /**
+   * When true (default), causally normalise samples by a 2 s running RMS estimate so
+   * `processNoiseVar` and `observationNoiseVar` act as dimensionless variance ratios.
+   */
+  adaptiveRms?: boolean;
+}
+
 /** Active sub-5 ms WebAssembly AudioWorklet closed-loop session controller. */
 export interface ClosedLoopWorkletSession {
   /** Whether lock-free SharedArrayBuffer SPSC transport is active. */
@@ -395,6 +418,12 @@ export interface ClosedLoopWorkletSession {
   ingestSamples(input: WorkletSampleIngestInput): void;
   /** Route a canonical fluctara.frame.v1 SignalFrame directly into the real-time worklet slots. */
   ingestSignalFrame(frame: SignalFrameV1): void;
+  /** Attach a causal SSPE Kalman phase forecaster to `config.slotIdx`. */
+  configureSspeSlot(config: SspeSlotConfig): void;
+  /** Detach any SSPE Kalman phase forecaster attached to `slotIdx`. */
+  disableSspeSlot(slotIdx: number): void;
+  /** Configure the posterior circular phase-variance ceiling (`rad^2`) on the worklet trust gate. */
+  setMaxPhaseVarianceRad2(limitRad2: number): void;
   /** Hot-unplug a sensor slot and detach its Kuramoto observation link cleanly. */
   unplugSlot(slotIdx: number): void;
   /** Load a validated CompiledKuramotoProgramV1 JSON payload into the worklet engine. */
@@ -1052,6 +1081,18 @@ export async function startClosedLoopWorkletSession(
           quality,
         });
       }
+    },
+    configureSspeSlot(config: SspeSlotConfig): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "configure_sspe_slot", ...config });
+    },
+    disableSspeSlot(slotIdx: number): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "disable_sspe_slot", slotIdx });
+    },
+    setMaxPhaseVarianceRad2(limitRad2: number): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "max_phase_variance", limitRad2 });
     },
     unplugSlot(slotIdx: number): void {
       if (disposed) return;

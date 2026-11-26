@@ -339,6 +339,47 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           Math.trunc(Number(message.slotIdx) || 0),
         );
         break;
+      case "configure_sspe_slot": {
+        this.refreshViews();
+        this.stagingView[0] = Number(message.sampleRateHz) || 256;
+        this.stagingView[1] = Number(message.centerHz) || 6;
+        this.stagingView[2] = Number(message.dampingA ?? 0.996);
+        this.stagingView[3] = Number(message.processNoiseVar ?? 1e-3);
+        this.stagingView[4] = Number(message.observationNoiseVar ?? 2);
+        this.stagingView[5] = Number(message.initialCov ?? 1);
+        this.stagingView[6] = message.adaptiveRms === false ? 0 : 1;
+        this.wasm.closedloop_worklet_configure_sspe_from_staging(
+          this.handle,
+          Math.trunc(Number(message.slotIdx) || 0),
+          7,
+        );
+        break;
+      }
+      case "query_sspe_variance": {
+        const slotIdx = Math.trunc(Number(message.slotIdx) || 0);
+        const varianceRad2 = this.wasm.closedloop_worklet_sspe_last_variance_rad2(
+          this.handle,
+          slotIdx,
+        );
+        this.port.postMessage({
+          type: "sspe_variance",
+          slotIdx,
+          varianceRad2: Number.isFinite(varianceRad2) ? varianceRad2 : null,
+        });
+        break;
+      }
+      case "disable_sspe_slot":
+        this.wasm.closedloop_worklet_disable_sspe_slot(
+          this.handle,
+          Math.trunc(Number(message.slotIdx) || 0),
+        );
+        break;
+      case "max_phase_variance":
+        this.wasm.closedloop_worklet_set_max_phase_variance(
+          this.handle,
+          Number(message.limitRad2),
+        );
+        break;
       case "program":
         if (message.utf8Bytes instanceof Uint8Array) {
           const loaded = this.loadProgramBytes(message.utf8Bytes);

@@ -505,3 +505,134 @@ test("16-node connectome binds PAC/RSA by declared node_roles, refuses missing r
   assert.equal(modeRefusals[0].reason, "missing_oscillator_role");
   rsaHost.send({ type: "stop" });
 });
+
+test("SSPE worklet slot holds pure Gaussian noise and admits clean slow waves with one fixed unit-independent config across uV and V scales", () => {
+  for (const scenario of [
+    { label: "microvolt", noiseSd: 40, waveAmp: 50, minAmp: 1 },
+    { label: "volt", noiseSd: 40e-6, waveAmp: 50e-6, minAmp: 1e-6 },
+  ]) {
+    const telemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
+    const telemetryData = new Float64Array(telemetrySab, 8, 16);
+    const host = createWorkletHost(48000, {
+      wasmModule,
+      mode: "sws_plas",
+      outputLatencyMs: 8,
+      isBluetoothA2dp: false,
+      latencyMeasured: true,
+      telemetrySab,
+      postPortTelemetry: false,
+    });
+
+    host.send({ type: "plas", targetPhaseRad: 0, minAmplitudeUv: scenario.minAmp });
+    // ONE fixed default narrowband (adaptiveRms=true) configuration — NO per-scenario noise tuning!
+    host.send({
+      type: "configure_sspe_slot",
+      slotIdx: 0,
+      sampleRateHz: 256,
+      centerHz: 0.85,
+    });
+    host.send({ type: "max_phase_variance", limitRad2: 0.25 });
+
+    let state = 0x12345678n;
+    const nextU = () => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+      return (Number(state >> 11n) + 0.5) / 2 ** 53;
+    };
+    const nextGauss = (sd) => sd * Math.sqrt(-2 * Math.log(nextU())) * Math.cos(2 * Math.PI * nextU());
+
+    let frame = 0;
+    let holdQuanta = 0;
+    let evalQuanta = 0;
+    for (let pkt = 0; pkt < 96; pkt += 1) {
+      const samples = Array.from({ length: 16 }, () => nextGauss(scenario.noiseSd));
+      host.send({
+        type: "ingest",
+        slotIdx: 0,
+        samples,
+        sampleRateHz: 256,
+        clockUncertaintyNs: 200_000,
+        qualityFlagCode: 0,
+        enqueueMs: (frame / 48000) * 1000,
+      });
+      for (let q = 0; q < 8; q += 1) {
+        host.render(frame, 375);
+        frame += 375;
+        if (pkt >= 16) {
+          evalQuanta += 1;
+          if (telemetryData[1] === 1) holdQuanta += 1;
+        }
+      }
+    }
+    assert.equal(
+      telemetryData[11],
+      0,
+      `${scenario.label}: pure Gaussian noise must trigger zero SWS PLAS bursts`,
+    );
+    assert.ok(
+      holdQuanta / evalQuanta > 0.95,
+      `${scenario.label}: expected >95% Hold quanta, got ${holdQuanta}/${evalQuanta}`,
+    );
+
+    // Query exposed sspe_last_variance_rad2 through worklet port: must breach 0.25 on noise.
+    host.send({ type: "query_sspe_variance", slotIdx: 0 });
+    const noiseVarMsgs = host.posted.filter((m) => m.type === "sspe_variance");
+    assert.ok(noiseVarMsgs.length >= 1);
+    const noiseVar = noiseVarMsgs[noiseVarMsgs.length - 1].varianceRad2;
+    assert.ok(
+      typeof noiseVar === "number" && noiseVar > 0.25,
+      `${scenario.label}: expected noise variance > 0.25, got ${noiseVar}`,
+    );
+
+    // Feed clean 0.85 Hz slow wave on the EXACT SAME config (no reconfiguration!).
+    let sampleIdx = 0;
+    let admitQuanta = 0;
+    for (let pkt = 0; pkt < 128; pkt += 1) {
+      const samples = Array.from({ length: 16 }, () => {
+        const v =
+          scenario.waveAmp * Math.cos((2 * Math.PI * 0.85 * sampleIdx) / 256) +
+          nextGauss(scenario.waveAmp * 0.1);
+        sampleIdx += 1;
+        return v;
+      });
+      host.send({
+        type: "ingest",
+        slotIdx: 0,
+        samples,
+        sampleRateHz: 256,
+        clockUncertaintyNs: 200_000,
+        qualityFlagCode: 0,
+        enqueueMs: (frame / 48000) * 1000,
+      });
+      for (let q = 0; q < 8; q += 1) {
+        host.render(frame, 375);
+        frame += 375;
+        if (pkt >= 32 && telemetryData[1] === 0) admitQuanta += 1;
+      }
+    }
+    assert.ok(
+      admitQuanta > 500,
+      `${scenario.label}: expected >500 Admit quanta on clean slow wave, got ${admitQuanta}`,
+    );
+    assert.ok(
+      telemetryData[11] >= 2,
+      `${scenario.label}: expected >= 2 SWS PLAS bursts, got ${telemetryData[11]}`,
+    );
+
+    host.send({ type: "query_sspe_variance", slotIdx: 0 });
+    const cleanVarMsgs = host.posted.filter((m) => m.type === "sspe_variance");
+    const cleanVar = cleanVarMsgs[cleanVarMsgs.length - 1].varianceRad2;
+    assert.ok(
+      typeof cleanVar === "number" && cleanVar < 0.25,
+      `${scenario.label}: expected clean variance < 0.25, got ${cleanVar}`,
+    );
+
+    // Cover default fallbacks, fixed-units flag, disable_sspe_slot, and null variance after disable.
+    host.send({ type: "configure_sspe_slot", adaptiveRms: false });
+    host.send({ type: "disable_sspe_slot", slotIdx: 0 });
+    host.send({ type: "query_sspe_variance", slotIdx: 0 });
+    const disabledMsgs = host.posted.filter((m) => m.type === "sspe_variance");
+    assert.equal(disabledMsgs[disabledMsgs.length - 1].varianceRad2, null);
+    host.send({ type: "disable_sspe_slot" });
+    host.send({ type: "stop" });
+  }
+});
