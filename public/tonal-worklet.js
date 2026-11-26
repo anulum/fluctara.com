@@ -134,9 +134,21 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
       const rightHz = stepRamp(this.rightHz);
       const pulseHz = stepRamp(this.pulseHz);
       const amplitude = stepRamp(this.amplitude);
-      const envelope = this.config.kind === "isochronic" ? this.pulseEnvelope(pulseHz) : 1;
-      const left = Math.sin(this.leftPhase) * amplitude * envelope;
-      const right = Math.sin(this.rightPhase) * amplitude * envelope;
+      const kind = this.config.kind;
+      const envelope = kind === "isochronic" ? this.pulseEnvelope(pulseHz) : 1;
+      const rawLeft = Math.sin(this.leftPhase) * amplitude * envelope;
+      const rawRight = Math.sin(this.rightPhase) * amplitude * envelope;
+      let left = rawLeft;
+      let right = rawRight;
+      if (kind === "monaural") {
+        left = (rawLeft + rawRight) * 0.5;
+        right = left;
+      } else if (kind === "spatial_am") {
+        const depth = Math.min(1, Math.max(0, Number(this.config.modulationDepth) || 0));
+        const offset = Number(this.config.interauralPhaseOffsetRad) || 0;
+        left = rawLeft * (1 - depth + depth * 0.5 * (1 + Math.cos(this.pulsePhase)));
+        right = rawRight * (1 - depth + depth * 0.5 * (1 + Math.cos(this.pulsePhase + offset)));
+      }
       if (channels[0]) channels[0][frame] = left;
       if (channels[1]) channels[1][frame] = right;
       for (let channel = 2; channel < channels.length; channel++) {

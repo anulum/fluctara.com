@@ -78,3 +78,54 @@ test("zero-edge isochronic voices hold their duty plateau after a late start", (
   const audible = voice.render(4096, 1).output;
   assert.ok(Math.abs(audible[0][0] - Math.sin(2 * Math.PI * 220 * (4096 - 128) / 48000) * 0.25) < 1e-7);
 });
+
+test("monaural worklet branch sums symmetric carriers identically on L, R, and folddown channels", () => {
+  const rate = 48000;
+  const monConfig = {
+    kind: "monaural",
+    leftHz: 215,
+    rightHz: 225,
+    pulseHz: 0,
+    amplitude: 0.8,
+  };
+  const start = 128;
+  const voice = processor(rate, { config: monConfig, initialPhase: { leftRad: 0, rightRad: 0, pulseRad: 0 }, startFrame: start });
+  const { output } = voice.render(start, 256, 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / rate;
+    const expected = 0.5 * 0.8 * (Math.sin(2 * Math.PI * 215 * t) + Math.sin(2 * Math.PI * 225 * t));
+    assert.equal(output[0][i], output[1][i]);
+    assert.equal(output[2][i], output[0][i]);
+    assert.ok(Math.abs(output[0][i] - expected) < 1e-6);
+  }
+});
+
+test("spatial_am worklet branch applies exact phase-offset raised-cosine envelopes across L and R", () => {
+  const rate = 48000;
+  const depth = 0.75;
+  const offset = Math.PI / 2;
+  const amConfig = {
+    kind: "spatial_am",
+    leftHz: 220,
+    rightHz: 220,
+    pulseHz: 8,
+    amplitude: 0.5,
+    modulationDepth: depth,
+    interauralPhaseOffsetRad: offset,
+  };
+  const start = 64;
+  const voice = processor(rate, { config: amConfig, initialPhase: { leftRad: 0.3, rightRad: 0.3, pulseRad: 0 }, startFrame: start });
+  const { output } = voice.render(start + 128, 256, 2);
+  let maxLrDiff = 0;
+  for (let i = 0; i < 256; i++) {
+    const elapsed = 128 + i;
+    const carrier = Math.sin(0.3 + (2 * Math.PI * 220 * elapsed) / rate) * 0.5;
+    const modPhase = (2 * Math.PI * 8 * elapsed) / rate;
+    const envL = (1 - depth) + depth * 0.5 * (1 + Math.cos(modPhase));
+    const envR = (1 - depth) + depth * 0.5 * (1 + Math.cos(modPhase + offset));
+    assert.ok(Math.abs(output[0][i] - carrier * envL) < 1e-6);
+    assert.ok(Math.abs(output[1][i] - carrier * envR) < 1e-6);
+    maxLrDiff = Math.max(maxLrDiff, Math.abs(output[0][i] - output[1][i]));
+  }
+  assert.ok(maxLrDiff > 0.05, "non-zero interaural phase offset must separate L and R envelopes");
+});
