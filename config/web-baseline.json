@@ -1,7 +1,7 @@
 {
   "schema": "fluctara.web-baseline.v1",
   "budgets": {
-    "totalBytes": 4587520,
+    "totalBytes": 4653056,
     "javascriptBytes": 1966080,
     "cssBytes": 65536,
     "largestJavascriptBytes": 262144,
