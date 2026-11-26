@@ -36,7 +36,73 @@ describe("Providers", () => {
     document.documentElement.removeAttribute("data-reduce-motion");
     document.documentElement.removeAttribute("data-high-contrast");
     document.documentElement.removeAttribute("data-dyslexia-font");
+    document.documentElement.removeAttribute("data-tactile-output");
+    document.documentElement.removeAttribute("data-haptic-cues");
     document.documentElement.style.fontSize = "";
+  });
+
+  function storedPreferences(): Record<string, unknown> {
+    return JSON.parse(localStorage.getItem("fluctara_accessibility") ?? "{}") as Record<
+      string,
+      unknown
+    >;
+  }
+
+  it("keeps this device's tactile and vibration choices when the profile refreshes", async () => {
+    localStorage.setItem(
+      "fluctara_accessibility",
+      JSON.stringify({
+        reducedMotion: false,
+        tactileOutput: false,
+        hapticCues: false,
+        highContrast: false,
+        dyslexiaFont: false,
+        fontScale: 1,
+      }),
+    );
+    authState.user = { id: "1" };
+    apiMock.getPreferenceProfile.mockResolvedValue({
+      settings: { reduced_motion: true, high_contrast: true },
+    });
+    render(<Providers>device choices</Providers>);
+    expect(await screen.findByText("device choices")).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.documentElement.dataset.highContrast).toBe("true"));
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(document.documentElement.dataset.tactileOutput).toBe("off");
+    expect(document.documentElement.dataset.hapticCues).toBe("off");
+    expect(storedPreferences()).toMatchObject({
+      reducedMotion: true,
+      tactileOutput: false,
+      hapticCues: false,
+      highContrast: true,
+    });
+  });
+
+  it("keeps a migrated legacy reduced-motion record through the profile refresh", async () => {
+    localStorage.setItem(
+      "fluctara_accessibility",
+      JSON.stringify({ reducedMotion: true, highContrast: false, dyslexiaFont: false, fontScale: 1 }),
+    );
+    authState.user = { id: "1" };
+    apiMock.getPreferenceProfile.mockResolvedValue({
+      settings: { reduced_motion: true, dyslexia_friendly: true },
+    });
+    render(<Providers>legacy record</Providers>);
+    expect(await screen.findByText("legacy record")).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.documentElement.dataset.dyslexiaFont).toBe("true"));
+    expect(document.documentElement.dataset.tactileOutput).toBe("off");
+    expect(document.documentElement.dataset.hapticCues).toBe("off");
+    expect(storedPreferences()).toMatchObject({ tactileOutput: false, hapticCues: false });
+  });
+
+  it("allows touch and vibration on a device with no record, whatever the profile says", async () => {
+    authState.user = { id: "1" };
+    apiMock.getPreferenceProfile.mockResolvedValue({ settings: { reduced_motion: true } });
+    render(<Providers>new device</Providers>);
+    expect(await screen.findByText("new device")).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.documentElement.dataset.reduceMotion).toBe("true"));
+    expect(document.documentElement.dataset.tactileOutput).toBe("on");
+    expect(document.documentElement.dataset.hapticCues).toBe("on");
   });
 
   it("applies cached preferences for signed-out routes", () => {

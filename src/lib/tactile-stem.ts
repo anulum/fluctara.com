@@ -13,8 +13,9 @@
 // tactile stem derived from the session's own rhythm (2nd-order Butterworth 25 Hz high-pass
 // + 4th-order Linkwitz-Riley 80 Hz low-pass, hard <= -12 dBFS excursion ceiling, 12 ms
 // click-free AudioParam ramps), gated per session by the four-item somatic contraindication
-// screen, and muted immediately on reduced motion or page visibility loss.
+// screen, and muted immediately when tactile output is switched off or the page is hidden.
 
+import { isTactileOutputAllowed } from "./sensory-axes";
 import { AUDIO_GRAPH_RAMP_S } from "./audio-graph";
 import type { Scene } from "./session-plans";
 import type { VagalMode } from "./vagal-rhythm";
@@ -150,9 +151,9 @@ export interface TactileStemEnvironment {
   supportsSetSinkId?: boolean;
   /** Custom `MediaDevices` implementation for sink enumeration. */
   mediaDevices?: TactileMediaDevices;
-  /** Document observed for `visibilityState` and `dataset.reduceMotion`. */
+  /** Document observed for `visibilityState` and `dataset.tactileOutput`. */
   document?: Document;
-  /** Window observed for `prefers-reduced-motion` media query changes. */
+  /** Window whose `AudioContext` constructor creates the secondary context. */
   window?: Window;
 }
 
@@ -397,7 +398,7 @@ export function deriveTactileStemSpec(input: TactileRhythmInput): TactileStemSpe
 }
 
 /** Reason a running tactile stem is currently muted to `0` linear gain. */
-export type TactileMuteReason = "reduced_motion" | "page_hidden" | "no_rhythm" | null;
+export type TactileMuteReason = "tactile_off" | "page_hidden" | "no_rhythm" | null;
 
 /** Observable runtime snapshot emitted by {@link TactileStemController}. */
 export interface TactileStemStatus {
@@ -611,14 +612,9 @@ export async function startTactileStem(
   };
 
   const currentMuteReason = (): TactileMuteReason => {
-    if (
-      doc?.documentElement?.dataset.reduceMotion === "true" ||
-      Boolean(
-        typeof win?.matchMedia === "function" &&
-          win.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      )
-    ) {
-      return "reduced_motion";
+    // Reduced motion governs visual motion only; tactile output has its own axis.
+    if (doc?.documentElement && !isTactileOutputAllowed(doc)) {
+      return "tactile_off";
     }
     if (doc && doc.visibilityState !== "visible") return "page_hidden";
     if (!currentSpec) return "no_rhythm";
@@ -660,15 +656,10 @@ export async function startTactileStem(
 
   const onEnvironmentChange = () => syncOutputGain();
   doc?.addEventListener("visibilitychange", onEnvironmentChange);
-  const mediaQuery =
-    typeof win?.matchMedia === "function"
-      ? win.matchMedia("(prefers-reduced-motion: reduce)")
-      : null;
-  mediaQuery?.addEventListener?.("change", onEnvironmentChange);
   const observer = doc?.documentElement ? new MutationObserver(onEnvironmentChange) : null;
   observer?.observe(doc!.documentElement, {
     attributes: true,
-    attributeFilter: ["data-reduce-motion"],
+    attributeFilter: ["data-tactile-output"],
   });
 
   let stopPromise: Promise<void> | null = null;
@@ -688,7 +679,6 @@ export async function startTactileStem(
       if (stopPromise) return stopPromise;
       stopped = true;
       doc?.removeEventListener("visibilitychange", onEnvironmentChange);
-      mediaQuery?.removeEventListener?.("change", onEnvironmentChange);
       observer?.disconnect();
       rampAudioParam(outputGain.gain, 0, context);
       snapshot = {

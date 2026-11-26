@@ -185,6 +185,7 @@ function evalWaveShaper(curve: Float32Array, x: number): number {
 
 afterEach(() => {
   delete document.documentElement.dataset.reduceMotion;
+  delete document.documentElement.dataset.tactileOutput;
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
     get: () => "visible",
@@ -410,7 +411,7 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
     ).rejects.toThrow("Could not route tactile output to the selected device.");
   });
 
-  it("routes via setSinkId, builds HPF25 + LR4 LPF80, enforces <= -12 dBFS with 12 ms ramps, and mutes on reduced motion and visibility loss", async () => {
+  it("routes via setSinkId, builds HPF25 + LR4 LPF80, enforces <= -12 dBFS with 12 ms ramps, mutes when tactile output is off or the page is hidden, and ignores reduced motion", async () => {
     vi.useFakeTimers();
     const { context, oscillators, gains, filters, waveShapers } = makeFakeSinkContext({
       state: "suspended",
@@ -418,16 +419,10 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
       withHold: true,
     });
     const statuses: TactileStemStatus[] = [];
-    let mqListener: (() => void) | null = null;
-    let prefersReduce = false;
     const fakeWin = {
       matchMedia: vi.fn(() => ({
-        get matches() {
-          return prefersReduce;
-        },
-        addEventListener: (_e: string, cb: () => void) => {
-          mqListener = cb;
-        },
+        matches: true,
+        addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
       })),
     } as unknown as Window;
@@ -515,14 +510,21 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
     document.dispatchEvent(new Event("visibilitychange"));
     expect(controller.status().muteReason).toBeNull();
 
-    // prefers-reduced-motion media query & dataset.reduceMotion -> immediate 12 ms mute.
-    prefersReduce = true;
-    mqListener!();
-    expect(controller.status().muteReason).toBe("reduced_motion");
-    prefersReduce = false;
+    // Reduced motion (system or app) governs visual motion only: tactile output keeps playing.
     document.documentElement.dataset.reduceMotion = "true";
     await Promise.resolve();
-    expect(controller.status().muteReason).toBe("reduced_motion");
+    expect(fakeWin.matchMedia).not.toHaveBeenCalled();
+    expect(controller.status().muteReason).toBeNull();
+    expect(controller.status().targetGainLinear).toBeCloseTo(0.5 * TACTILE_CEILING_GAIN, 8);
+
+    // Its own axis switched off -> immediate 12 ms mute; switched back on -> restored.
+    document.documentElement.dataset.tactileOutput = "off";
+    await Promise.resolve();
+    expect(controller.status().muteReason).toBe("tactile_off");
+    expect(controller.status().targetGainLinear).toBe(0);
+    document.documentElement.dataset.tactileOutput = "on";
+    await Promise.resolve();
+    expect(controller.status().muteReason).toBeNull();
 
     // Idempotent stop ramps to 0 over 12 ms, stops oscillators, and closes secondary AudioContext.
     const stop1 = controller.stop();

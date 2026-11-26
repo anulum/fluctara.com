@@ -102,6 +102,7 @@ function checkAllFourScreeningBoxes() {
 afterEach(() => {
   cleanup();
   delete document.documentElement.dataset.reduceMotion;
+  delete document.documentElement.dataset.tactileOutput;
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
     get: () => "visible",
@@ -187,14 +188,20 @@ describe("TactileStemPanel", () => {
     });
     expect(screen.getByRole("status")).toHaveTextContent("Muted while the page is hidden.");
 
+    // Reduced motion governs visual motion only; the tactile axis has its own switch.
     await act(async () => {
       document.documentElement.dataset.reduceMotion = "true";
     });
+    expect(screen.getByRole("status")).not.toHaveTextContent("reduced-motion");
+    await act(async () => {
+      document.documentElement.dataset.tactileOutput = "off";
+    });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Muted because reduced-motion preference is active.",
+      "Muted because tactile output is switched off in your accessibility settings.",
     );
     await act(async () => {
       delete document.documentElement.dataset.reduceMotion;
+      delete document.documentElement.dataset.tactileOutput;
     });
 
     // Unchecking any screening item stops the running stem immediately while keeping remaining boxes.

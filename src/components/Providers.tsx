@@ -32,8 +32,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     void api
       .getPreferenceProfile()
       .then((profile) => {
+        // The profile carries no tactile or haptic field: keep this device's choices.
         persistAccessibilityPreferences(
-          accessibilityPreferencesFromProfile(profileSettings(profile)),
+          accessibilityPreferencesFromProfile(
+            profileSettings(profile),
+            readAccessibilityPreferences(),
+          ),
         );
       })
       .catch(() => undefined);

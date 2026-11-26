@@ -54,8 +54,8 @@ const SCREEN_ITEMS: readonly {
 
 function describeMuteReason(reason: TactileMuteReason): string | null {
   switch (reason) {
-    case "reduced_motion":
-      return "Muted because reduced-motion preference is active.";
+    case "tactile_off":
+      return "Muted because tactile output is switched off in your accessibility settings.";
     case "page_hidden":
       return "Muted while the page is hidden.";
     case "no_rhythm":

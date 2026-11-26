@@ -38,6 +38,10 @@ type Messages = {
     accessibility: string;
     reduceMotion: string;
     reduceMotionHint: string;
+    tactileOutput: string;
+    tactileOutputHint: string;
+    hapticCues: string;
+    hapticCuesHint: string;
     highContrast: string;
     highContrastHint: string;
     largeText: string;
@@ -113,6 +117,10 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       accessibility: "Accessibility",
       reduceMotion: "Reduce motion",
       reduceMotionHint: "Calmer transitions and pacer animation.",
+      tactileOutput: "Tactile output",
+      tactileOutputHint: "Lets a tactile stem you start play; reduced motion does not affect it. Stored on this device.",
+      hapticCues: "Vibration cues",
+      hapticCuesHint: "Lets vibration cues you ask for play; reduced motion does not affect them. Stored on this device.",
       highContrast: "High contrast",
       highContrastHint: "Stronger foreground/background separation.",
       largeText: "Larger text",
@@ -186,6 +194,10 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       accessibility: "Prístupnosť",
       reduceMotion: "Obmedziť pohyb",
       reduceMotionHint: "Pokojnejšie prechody a animácia dychového rytmu.",
+      tactileOutput: "Hmatový výstup",
+      tactileOutputHint: "Povolí hmatovú stopu, ktorú spustíte; obmedzenie pohybu ju neovplyvní. Uložené v tomto zariadení.",
+      hapticCues: "Vibračné signály",
+      hapticCuesHint: "Povolí vibračné signály, o ktoré požiadate; obmedzenie pohybu ich neovplyvní. Uložené v tomto zariadení.",
       highContrast: "Vysoký kontrast",
       highContrastHint: "Výraznejšie oddelenie popredia a pozadia.",
       largeText: "Väčšie písmo",

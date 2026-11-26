@@ -15,11 +15,14 @@ import {
   profileSettings,
   readAccessibilityPreferences,
 } from "./accessibility";
+import { isHapticCuesAllowed, isTactileOutputAllowed } from "./sensory-axes";
 
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   document.documentElement.removeAttribute("data-reduce-motion");
+  document.documentElement.removeAttribute("data-tactile-output");
+  document.documentElement.removeAttribute("data-haptic-cues");
   document.documentElement.removeAttribute("data-high-contrast");
   document.documentElement.removeAttribute("data-dyslexia-font");
   document.documentElement.style.fontSize = "";
@@ -31,23 +34,40 @@ describe("accessibility preferences", () => {
       reduced_motion: true,
     });
     expect(
-      accessibilityPreferencesFromProfile({
-        reduced_motion: true,
-        high_contrast: true,
-        dyslexia_friendly: true,
-        font_scale: 1.125,
-      }),
+      accessibilityPreferencesFromProfile(
+        {
+          reduced_motion: true,
+          high_contrast: true,
+          dyslexia_friendly: true,
+          font_scale: 1.125,
+        },
+        { tactileOutput: true, hapticCues: true },
+      ),
     ).toEqual({
       reducedMotion: true,
+      tactileOutput: true,
+      hapticCues: true,
       highContrast: true,
       dyslexiaFont: true,
       fontScale: 1.125,
     });
   });
 
+  it("takes the tactile and haptic axes from the device, never from the profile", () => {
+    const profile = { reduced_motion: false, high_contrast: false };
+    expect(
+      accessibilityPreferencesFromProfile(profile, { tactileOutput: false, hapticCues: true }),
+    ).toMatchObject({ reducedMotion: false, tactileOutput: false, hapticCues: true });
+    expect(
+      accessibilityPreferencesFromProfile(profile, { tactileOutput: true, hapticCues: false }),
+    ).toMatchObject({ tactileOutput: true, hapticCues: false });
+  });
+
   it("persists and applies valid preferences", () => {
     const preferences = {
       reducedMotion: true,
+      tactileOutput: false,
+      hapticCues: true,
       highContrast: true,
       dyslexiaFont: true,
       fontScale: 1.25,
@@ -58,6 +78,8 @@ describe("accessibility preferences", () => {
     );
     expect(readAccessibilityPreferences()).toEqual(preferences);
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(document.documentElement.dataset.tactileOutput).toBe("off");
+    expect(document.documentElement.dataset.hapticCues).toBe("on");
     expect(document.documentElement.dataset.highContrast).toBe("true");
     expect(document.documentElement.dataset.dyslexiaFont).toBe("true");
     expect(document.documentElement.style.fontSize).toBe("125%");
@@ -76,6 +98,8 @@ describe("accessibility preferences", () => {
     });
     persistAccessibilityPreferences({
       reducedMotion: true,
+      tactileOutput: true,
+      hapticCues: true,
       highContrast: false,
       dyslexiaFont: false,
       fontScale: Number.POSITIVE_INFINITY,
@@ -88,10 +112,74 @@ describe("accessibility preferences", () => {
     document.documentElement.style.fontSize = "125%";
     applyAccessibilityPreferences({
       reducedMotion: false,
+      tactileOutput: true,
+      hapticCues: true,
       highContrast: false,
       dyslexiaFont: false,
       fontScale: 1,
     });
     expect(document.documentElement.style.fontSize).toBe("");
+  });
+
+  it("migrates a record from before the tactile and haptic axes without changing its effect", () => {
+    // Reduced motion used to silence both, so a legacy record with it keeps both off ...
+    localStorage.setItem(
+      ACCESSIBILITY_KEY,
+      JSON.stringify({ reducedMotion: true, highContrast: false, dyslexiaFont: false, fontScale: 1 }),
+    );
+    expect(readAccessibilityPreferences()).toMatchObject({
+      reducedMotion: true,
+      tactileOutput: false,
+      hapticCues: false,
+    });
+    // ... and a legacy record without it keeps both on.
+    localStorage.setItem(ACCESSIBILITY_KEY, JSON.stringify({ reducedMotion: false, fontScale: 1 }));
+    expect(readAccessibilityPreferences()).toMatchObject({ tactileOutput: true, hapticCues: true });
+    // Explicit choices are kept whatever reduced motion says.
+    localStorage.setItem(
+      ACCESSIBILITY_KEY,
+      JSON.stringify({ reducedMotion: true, tactileOutput: true, hapticCues: false }),
+    );
+    expect(readAccessibilityPreferences()).toMatchObject({
+      reducedMotion: true,
+      tactileOutput: true,
+      hapticCues: false,
+    });
+  });
+
+  it("keeps the three axes independent on the document", () => {
+    expect(isTactileOutputAllowed(document)).toBe(true);
+    expect(isHapticCuesAllowed(document)).toBe(true);
+    applyAccessibilityPreferences({
+      reducedMotion: true,
+      tactileOutput: true,
+      hapticCues: true,
+      highContrast: false,
+      dyslexiaFont: false,
+      fontScale: 1,
+    });
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(isTactileOutputAllowed(document)).toBe(true);
+    expect(isHapticCuesAllowed(document)).toBe(true);
+    applyAccessibilityPreferences({
+      reducedMotion: false,
+      tactileOutput: false,
+      hapticCues: true,
+      highContrast: false,
+      dyslexiaFont: false,
+      fontScale: 1,
+    });
+    expect(isTactileOutputAllowed(document)).toBe(false);
+    expect(isHapticCuesAllowed(document)).toBe(true);
+    applyAccessibilityPreferences({
+      reducedMotion: false,
+      tactileOutput: true,
+      hapticCues: false,
+      highContrast: false,
+      dyslexiaFont: false,
+      fontScale: 1,
+    });
+    expect(isTactileOutputAllowed(document)).toBe(true);
+    expect(isHapticCuesAllowed(document)).toBe(false);
   });
 });

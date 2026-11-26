@@ -11,10 +11,20 @@ import type { PreferenceProfile } from "./api";
 /** First-party storage key for the validated accessibility preference record. */
 export const ACCESSIBILITY_KEY = "fluctara_accessibility";
 
-/** Persisted visual and motion preferences applied to the document root. */
+/**
+ * Persisted visual, motion and non-visual output preferences applied to the document root.
+ *
+ * Visual motion, tactile output and haptic cues are three separate axes. Reduced motion
+ * governs only the visual axis: people who turn animation off, often for photosensitivity
+ * or migraine, keep the non-visual channels unless they switch those off too.
+ */
 export interface AccessibilityPreferences {
   /** Disable non-essential motion and animated visualisation. */
   reducedMotion: boolean;
+  /** Allow tactile output (the tactile stem) once the listener starts it. */
+  tactileOutput: boolean;
+  /** Allow vibration cues (for example the breathing pacer's) once the listener asks for them. */
+  hapticCues: boolean;
   /** Use the explicit higher-contrast colour palette. */
   highContrast: boolean;
   /** Use the wider-spaced system-font alternative. */
@@ -26,6 +36,8 @@ export interface AccessibilityPreferences {
 /** Preferences used when no valid local or authenticated profile exists. */
 export const DEFAULT_ACCESSIBILITY_PREFERENCES: AccessibilityPreferences = {
   reducedMotion: false,
+  tactileOutput: true,
+  hapticCues: true,
   highContrast: false,
   dyslexiaFont: false,
   fontScale: 1,
@@ -39,11 +51,25 @@ function boundedFontScale(value: unknown): number {
     : 1;
 }
 
+/**
+ * Validate a stored or supplied record.
+ *
+ * A record written before the tactile and haptic axes existed has neither field. Reduced
+ * motion used to silence both, so such a record keeps that effect: each missing axis is
+ * off when reduced motion is on and on otherwise. Nobody's tactile or haptic behaviour
+ * changes silently; the settings page shows all three axes for an explicit change.
+ */
 function normalisePreferences(
   preferences: Partial<AccessibilityPreferences>,
 ): AccessibilityPreferences {
+  const reducedMotion = preferences.reducedMotion === true;
+  const legacyDefault = !reducedMotion;
   return {
-    reducedMotion: preferences.reducedMotion === true,
+    reducedMotion,
+    tactileOutput:
+      typeof preferences.tactileOutput === "boolean" ? preferences.tactileOutput : legacyDefault,
+    hapticCues:
+      typeof preferences.hapticCues === "boolean" ? preferences.hapticCues : legacyDefault,
     highContrast: preferences.highContrast === true,
     dyslexiaFont: preferences.dyslexiaFont === true,
     fontScale: boundedFontScale(preferences.fontScale),
@@ -55,12 +81,22 @@ export function profileSettings(profile: PreferenceProfileResponse): PreferenceP
   return "settings" in profile ? profile.settings ?? {} : profile;
 }
 
-/** Convert an authenticated preference profile into the local document model. */
+/**
+ * Convert an authenticated preference profile into the local document model.
+ *
+ * The account profile has no tactile or haptic field, so those two axes come from this
+ * device's own record (`device`, normally `readAccessibilityPreferences()`): a choice made
+ * on this device, or a migrated legacy record, survives every profile refresh. Reduced
+ * motion in the profile does not switch them off.
+ */
 export function accessibilityPreferencesFromProfile(
   profile: PreferenceProfile,
+  device: Pick<AccessibilityPreferences, "tactileOutput" | "hapticCues">,
 ): AccessibilityPreferences {
   return normalisePreferences({
     reducedMotion: profile.reduced_motion ?? false,
+    tactileOutput: device.tactileOutput,
+    hapticCues: device.hapticCues,
     highContrast: profile.high_contrast ?? false,
     dyslexiaFont: profile.dyslexia_friendly ?? false,
     fontScale: profile.font_scale ?? 1,
@@ -89,6 +125,8 @@ export function applyAccessibilityPreferences(
   const normalised = normalisePreferences(preferences);
   const root = document.documentElement;
   root.dataset.reduceMotion = normalised.reducedMotion ? "true" : "false";
+  root.dataset.tactileOutput = normalised.tactileOutput ? "on" : "off";
+  root.dataset.hapticCues = normalised.hapticCues ? "on" : "off";
   root.dataset.highContrast = normalised.highContrast ? "true" : "false";
   root.dataset.dyslexiaFont = normalised.dyslexiaFont ? "true" : "false";
   root.style.fontSize =

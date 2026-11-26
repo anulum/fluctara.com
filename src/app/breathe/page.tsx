@@ -18,7 +18,7 @@ import { api, type BreathPattern } from "@/lib/api";
 import { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import { resonancePattern } from "@/lib/calibration-values";
 import { canVibrate, sendBreathCue, stopVibration } from "@/lib/haptic-bridge";
-import { isDocumentReducedMotion } from "@/lib/visual-dose";
+import { isHapticCuesAllowed } from "@/lib/sensory-axes";
 
 const noSubscription = () => () => {};
 
@@ -76,10 +76,10 @@ export default function BreathePage() {
     return () => clearTimeout(t);
   }, [running, phaseIdx, phases]);
 
-  // Optional cue at the start of each phase; never while hidden or with reduced motion.
+  // Optional cue at the start of each phase; never while hidden or with haptic cues switched off.
   useEffect(() => {
     if (!running || !vibrate || phases.length === 0) return;
-    sendBreathCue(navigator, phases[phaseIdx % phases.length].kind, document.visibilityState === "visible", isDocumentReducedMotion());
+    sendBreathCue(navigator, phases[phaseIdx % phases.length].kind, document.visibilityState === "visible", isHapticCuesAllowed(document));
   }, [running, vibrate, phaseIdx, phases]);
 
   // Vibration is chosen for one session; ending it silences and clears the choice.

@@ -18,6 +18,7 @@ import {
   applyAccessibilityPreferences,
   persistAccessibilityPreferences,
   profileSettings,
+  readAccessibilityPreferences,
 } from "@/lib/accessibility";
 import {
   DEFAULT_LANGUAGE,
@@ -32,6 +33,10 @@ import {
 interface Prefs {
   language: string;
   reduce_motion: boolean;
+  /** Tactile output axis; kept on this device, independent of reduced motion. */
+  tactile_output: boolean;
+  /** Vibration-cue axis; kept on this device, independent of reduced motion. */
+  haptic_cues: boolean;
   high_contrast: boolean;
   large_text: boolean;
   dyslexia_font: boolean;
@@ -40,6 +45,8 @@ interface Prefs {
 const DEFAULTS: Prefs = {
   language: DEFAULT_LANGUAGE,
   reduce_motion: false,
+  tactile_output: true,
+  haptic_cues: true,
   high_contrast: false,
   large_text: false,
   dyslexia_font: false,
@@ -47,6 +54,8 @@ const DEFAULTS: Prefs = {
 
 const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor>["language"]; hintKey: keyof ReturnType<typeof messagesFor>["language"] }[] = [
   { key: "reduce_motion", labelKey: "reduceMotion", hintKey: "reduceMotionHint" },
+  { key: "tactile_output", labelKey: "tactileOutput", hintKey: "tactileOutputHint" },
+  { key: "haptic_cues", labelKey: "hapticCues", hintKey: "hapticCuesHint" },
   { key: "high_contrast", labelKey: "highContrast", hintKey: "highContrastHint" },
   { key: "large_text", labelKey: "largeText", hintKey: "largeTextHint" },
   { key: "dyslexia_font", labelKey: "dyslexiaFont", hintKey: "dyslexiaFontHint" },
@@ -79,10 +88,17 @@ function LanguageContent() {
   const messages = useMessages();
 
   const [languages, setLanguages] = useState<Language[]>([]);
-  const [prefs, setPrefs] = useState<Prefs>(() => ({
-    ...DEFAULTS,
-    language: activeLanguage,
-  }));
+  const [prefs, setPrefs] = useState<Prefs>(() => {
+    // The tactile and haptic axes live on this device only; the account profile has no
+    // field for them. A record from before they existed is migrated by the reader.
+    const local = readAccessibilityPreferences();
+    return {
+      ...DEFAULTS,
+      language: activeLanguage,
+      tactile_output: local.tactileOutput,
+      haptic_cues: local.hapticCues,
+    };
+  });
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +154,8 @@ function LanguageContent() {
     root.dir = lang?.dir ?? "ltr";
     applyAccessibilityPreferences({
       reducedMotion: prefs.reduce_motion,
+      tactileOutput: prefs.tactile_output,
+      hapticCues: prefs.haptic_cues,
       highContrast: prefs.high_contrast,
       dyslexiaFont: prefs.dyslexia_font,
       fontScale: prefs.large_text ? 1.125 : 1,
@@ -161,6 +179,8 @@ function LanguageContent() {
       localStorage.setItem(LANGUAGE_KEY, prefs.language);
       persistAccessibilityPreferences({
         reducedMotion: prefs.reduce_motion,
+        tactileOutput: prefs.tactile_output,
+        hapticCues: prefs.haptic_cues,
         highContrast: prefs.high_contrast,
         dyslexiaFont: prefs.dyslexia_font,
         fontScale: prefs.large_text ? 1.125 : 1,

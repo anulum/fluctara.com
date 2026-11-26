@@ -243,7 +243,7 @@ describe("BreathePage", () => {
     expect(screen.queryByRole("checkbox", { name: /Vibrate at each breath/ })).toBeNull();
   });
 
-  it("vibrates at each breath for one session, never while hidden or with reduced motion", async () => {
+  it("vibrates at each breath for one session, also with reduced motion, never while hidden or with vibration cues off", async () => {
     const vibrate = vi.fn(() => true);
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
     vi.useFakeTimers();
@@ -267,12 +267,20 @@ describe("BreathePage", () => {
         vi.advanceTimersByTime(5000);
       });
       Reflect.deleteProperty(document, "visibilityState");
+      // Reduced motion governs visual motion only: the next cue still plays.
       document.documentElement.dataset.reduceMotion = "true";
       act(() => {
         vi.advanceTimersByTime(5000);
       });
+      expect(vibrate).toHaveBeenCalledTimes(3);
+      // Vibration cues switched off on their own axis: nothing more is sent.
+      document.documentElement.dataset.hapticCues = "off";
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
       delete document.documentElement.dataset.reduceMotion;
-      expect(vibrate).toHaveBeenCalledTimes(2);
+      delete document.documentElement.dataset.hapticCues;
+      expect(vibrate).toHaveBeenCalledTimes(3);
       fireEvent.click(screen.getByRole("button", { name: "Stop" }));
       expect(vibrate).toHaveBeenLastCalledWith(0);
       expect(choice().checked).toBe(false);

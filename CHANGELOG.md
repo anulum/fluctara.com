@@ -13,6 +13,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — Reduced motion stops motion, not touch)
+
+- `prefers-reduced-motion` and the app's reduce-motion flag silenced the tactile stem (`src/lib/tactile-stem.ts`) and the breathing pacer's vibration cues (`src/lib/haptic-bridge.ts`). People who turn animation off, often for photosensitivity or migraine, lost the non-visual channel.
+- Visual motion, tactile output and vibration cues are now three separate accessibility axes. `AccessibilityPreferences` gains `tactileOutput` and `hapticCues`, applied to the document as `data-tactile-output` and `data-haptic-cues`. Reduced motion governs only the visual axis.
+- The tactile stem mutes for its own axis (new mute reason `tactile_off`, which replaces `reduced_motion`), for a hidden page, or with no rhythm. Breathing cues are sent only while `isHapticCuesAllowed`.
+- A stored preference record from before the axes existed keeps its effect: reduced motion on means both axes off, otherwise both on. Explicit choices are kept. Nobody's tactile or vibration behaviour changes silently.
+- The language and accessibility page shows the three axes. The two new ones are stored on this device; the account profile has no field for them. When a signed-in page refreshes the profile, it takes reduced motion, contrast, font and scale from the account and keeps this device's tactile and vibration choices (`accessibilityPreferencesFromProfile` now requires them).
+
 ### Added
 
 - 2026-11-26: Synced `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` with the backend `CompiledKuramotoV2` (`WasmCompiledKuramotoV2`) four-organ Stuart-Landau multi-organ oscillator engine (rebased onto SSPE and rebuilt reproducibly on `rustc 1.98.1`), and advanced the static export `totalBytes` budget in `config/web-baseline.json` (`4,390,912` to `4,456,448` B; all JS/CSS/HTML ceilings unchanged).

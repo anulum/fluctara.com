@@ -33,12 +33,13 @@ export function canVibrate(nav: VibratingNavigator): boolean {
 /**
  * Send the cue for a phase that has just begun; returns whether a cue went out.
  *
- * Nothing is sent for a hold, on a hidden page or while motion is reduced, so the cue never
- * reaches a listener who did not ask for stimulation or cannot see the pacer it follows.
+ * Nothing is sent for a hold, on a hidden page or while haptic cues are switched off, so the
+ * cue never reaches a listener who did not ask for it or cannot see the pacer it follows.
+ * Reduced motion does not silence it: that preference governs visual motion only.
  */
-export function sendBreathCue(nav: VibratingNavigator, kind: BreathPhaseKind, visible: boolean, reducedMotion: boolean): boolean {
+export function sendBreathCue(nav: VibratingNavigator, kind: BreathPhaseKind, visible: boolean, hapticCuesAllowed: boolean): boolean {
   const cue = breathCue(kind);
-  if (!cue || !visible || reducedMotion || !nav.vibrate) return false;
+  if (!cue || !visible || !hapticCuesAllowed || !nav.vibrate) return false;
   return nav.vibrate([...cue]);
 }
 

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Breath pacer vibration cue tests
 import { describe, expect, it, vi } from "vitest";
+import { isHapticCuesAllowed } from "./sensory-axes";
 import { breathCue, canVibrate, sendBreathCue, stopVibration } from "./haptic-bridge";
 
 describe("breath vibration cues", () => {
@@ -20,15 +21,29 @@ describe("breath vibration cues", () => {
     expect(canVibrate({})).toBe(false);
   });
 
-  it("sends a cue only for a moving phase on a visible page without reduced motion", () => {
+  it("sends a cue only for a moving phase on a visible page while haptic cues are allowed", () => {
     const vibrate = vi.fn(() => true);
-    expect(sendBreathCue({ vibrate }, "inhale", true, false)).toBe(true);
+    expect(sendBreathCue({ vibrate }, "inhale", true, true)).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith([60]);
-    expect(sendBreathCue({ vibrate }, "hold", true, false)).toBe(false);
-    expect(sendBreathCue({ vibrate }, "exhale", false, false)).toBe(false);
-    expect(sendBreathCue({ vibrate }, "exhale", true, true)).toBe(false);
+    expect(sendBreathCue({ vibrate }, "hold", true, true)).toBe(false);
+    expect(sendBreathCue({ vibrate }, "exhale", false, true)).toBe(false);
+    expect(sendBreathCue({ vibrate }, "exhale", true, false)).toBe(false);
     expect(vibrate).toHaveBeenCalledOnce();
-    expect(sendBreathCue({}, "inhale", true, false)).toBe(false);
+    expect(sendBreathCue({}, "inhale", true, true)).toBe(false);
+  });
+
+  it("keeps cueing with reduced motion on, until haptic cues themselves are switched off", () => {
+    const vibrate = vi.fn(() => true);
+    document.documentElement.dataset.reduceMotion = "true";
+    try {
+      expect(sendBreathCue({ vibrate }, "exhale", true, isHapticCuesAllowed(document))).toBe(true);
+      document.documentElement.dataset.hapticCues = "off";
+      expect(sendBreathCue({ vibrate }, "exhale", true, isHapticCuesAllowed(document))).toBe(false);
+    } finally {
+      delete document.documentElement.dataset.reduceMotion;
+      delete document.documentElement.dataset.hapticCues;
+    }
+    expect(vibrate).toHaveBeenCalledOnce();
   });
 
   it("silences a vibration in progress where the browser can vibrate", () => {

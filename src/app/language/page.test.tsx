@@ -149,6 +149,42 @@ describe("LanguagePage", () => {
     expect(await screen.findByText("Uložené")).toBeInTheDocument();
   });
 
+  it("shows motion, tactile and vibration as three axes and saves them independently", async () => {
+    const user = userEvent.setup();
+    render(<LanguagePage />);
+    await screen.findByLabelText("Interface language");
+    expect(screen.getByLabelText("Reduce motion")).not.toBeChecked();
+    expect(screen.getByLabelText("Tactile output")).toBeChecked();
+    expect(screen.getByLabelText("Vibration cues")).toBeChecked();
+    // Turning reduced motion on leaves the two non-visual axes as they are.
+    fireEvent.click(screen.getByLabelText("Reduce motion"));
+    expect(screen.getByLabelText("Tactile output")).toBeChecked();
+    expect(screen.getByLabelText("Vibration cues")).toBeChecked();
+    expect(document.documentElement.dataset.reduceMotion).toBe("true");
+    expect(document.documentElement.dataset.tactileOutput).toBe("on");
+    // Vibration cues switched off on their own.
+    fireEvent.click(screen.getByLabelText("Vibration cues"));
+    expect(document.documentElement.dataset.hapticCues).toBe("off");
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("fluctara_accessibility") ?? "{}")).toMatchObject({
+      reducedMotion: true,
+      tactileOutput: true,
+      hapticCues: false,
+    });
+  });
+
+  it("starts the non-visual axes from this device's migrated record", async () => {
+    localStorage.setItem(
+      "fluctara_accessibility",
+      JSON.stringify({ reducedMotion: true, highContrast: false, dyslexiaFont: false, fontScale: 1 }),
+    );
+    render(<LanguagePage />);
+    await screen.findByLabelText("Interface language");
+    expect(screen.getByLabelText("Tactile output")).not.toBeChecked();
+    expect(screen.getByLabelText("Vibration cues")).not.toBeChecked();
+  });
+
   it("surfaces a languages load failure", async () => {
     apiMock.i18nLanguages.mockRejectedValueOnce(new Error("langs down"));
     render(<LanguagePage />);
