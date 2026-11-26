@@ -8,18 +8,24 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CANONICAL_5LIMIT_RATIOS,
   CHORD_VOICINGS,
   DEFAULT_CEILING_DBTP,
   DEFAULT_TARGET_LUFS,
+  TONNETZ_HARMONY_GOVERNANCE,
   TUNING_PROFILES,
   VELVET_PINK_GOVERNANCE,
+  applyTonnetzTransform,
   fetchFunctionalCarrierCatalogue,
   generateHarmonicTriad,
   generateVelvetPinkCarrier,
   normaliseLufsDbtp,
   projectServerAcousticDose,
   renderServerFunctionalCarrierWav,
+  triadFiveLimitRatios,
   type ChordVoicingId,
+  type TonnetzTransform,
+  type TonnetzTriad,
   type TuningProfileId,
 } from "./functional-carriers";
 
@@ -213,5 +219,72 @@ describe("functional harmonic carriers and velvet-pink envelopes", () => {
       status: 200, headers: { "X-Fluctara-LAeq-dBA": "loud" },
     })));
     expect((await renderServerFunctionalCarrierWav({})).estimatedLaeqDba).toBeNull();
+  });
+
+  it("enforces exact Neo-Riemannian involutions and bounded 5-limit JI ratios with zero comma drift", () => {
+    expect(TONNETZ_HARMONY_GOVERNANCE.claim_stage).toBe("exploratory");
+    expect(CANONICAL_5LIMIT_RATIOS[0]).toEqual([1, 1]);
+    expect(CANONICAL_5LIMIT_RATIOS[4]).toEqual([5, 4]);
+    expect(CANONICAL_5LIMIT_RATIOS[7]).toEqual([3, 2]);
+    expect(CANONICAL_5LIMIT_RATIOS[11]).toEqual([15, 8]);
+
+    const transforms: readonly TonnetzTransform[] = ["P", "L", "R", "N", "S"];
+    for (let pc = 0; pc < 12; pc += 1) {
+      for (const mode of ["major", "minor"] as const) {
+        const tri: TonnetzTriad = { rootPc: pc, mode };
+        for (const t of transforms) {
+          expect(applyTonnetzTransform(applyTonnetzTransform(tri, t), t)).toEqual(tri);
+        }
+      }
+    }
+    const commaCycle: readonly TonnetzTransform[] = ["N", "P", "N", "P", "N", "P", "N", "P", "L", "P"];
+    let state: TonnetzTriad = { rootPc: 0, mode: "major" };
+    for (let rep = 0; rep < 6; rep += 1) {
+      for (const t of commaCycle) state = applyTonnetzTransform(state, t);
+    }
+    expect(state).toEqual({ rootPc: 0, mode: "major" });
+    expect(triadFiveLimitRatios(state)).toEqual([1, 1.25, 1.5]);
+
+    // Verify all 24 major/minor triads match Rust TriadState::five_limit_fraction_pairs
+    // exactly (root anchored on CANONICAL_5LIMIT_RATIOS, third 5/4 or 6/5, fifth 3/2 pure).
+    const rustTable: readonly [number, "major" | "minor", readonly [number, number, number]][] = [
+      [0, "major", [1 / 1, 5 / 4, 3 / 2]],
+      [0, "minor", [1 / 1, 6 / 5, 3 / 2]],
+      [1, "major", [16 / 15, 4 / 3, 8 / 5]],
+      [1, "minor", [16 / 15, 32 / 25, 8 / 5]],
+      [2, "major", [9 / 8, 45 / 32, 27 / 16]],
+      [2, "minor", [9 / 8, 27 / 20, 27 / 16]],
+      [3, "major", [6 / 5, 3 / 2, 9 / 5]],
+      [3, "minor", [6 / 5, 36 / 25, 9 / 5]],
+      [4, "major", [5 / 4, 25 / 16, 15 / 8]],
+      [4, "minor", [5 / 4, 3 / 2, 15 / 8]],
+      [5, "major", [4 / 3, 5 / 3, 1 / 1]],
+      [5, "minor", [4 / 3, 8 / 5, 1 / 1]],
+      [6, "major", [45 / 32, 225 / 128, 135 / 128]],
+      [6, "minor", [45 / 32, 27 / 16, 135 / 128]],
+      [7, "major", [3 / 2, 15 / 8, 9 / 8]],
+      [7, "minor", [3 / 2, 9 / 5, 9 / 8]],
+      [8, "major", [8 / 5, 1 / 1, 6 / 5]],
+      [8, "minor", [8 / 5, 48 / 25, 6 / 5]],
+      [9, "major", [5 / 3, 25 / 24, 5 / 4]],
+      [9, "minor", [5 / 3, 1 / 1, 5 / 4]],
+      [10, "major", [9 / 5, 9 / 8, 27 / 20]],
+      [10, "minor", [9 / 5, 27 / 25, 27 / 20]],
+      [11, "major", [15 / 8, 75 / 64, 45 / 32]],
+      [11, "minor", [15 / 8, 9 / 8, 45 / 32]],
+    ];
+    for (const [rootPc, mode, expected] of rustTable) {
+      const got = triadFiveLimitRatios({ rootPc, mode });
+      expect(got[0]).toBeCloseTo(expected[0], 12);
+      expect(got[1]).toBeCloseTo(expected[1], 12);
+      expect(got[2]).toBeCloseTo(expected[2], 12);
+      const thirdRatio = got[1] / got[0] < 1 ? (2 * got[1]) / got[0] : got[1] / got[0];
+      const fifthRatio = got[2] / got[0] < 1 ? (2 * got[2]) / got[0] : got[2] / got[0];
+      expect(thirdRatio).toBeCloseTo(mode === "major" ? 5 / 4 : 6 / 5, 12);
+      expect(fifthRatio).toBeCloseTo(3 / 2, 12);
+    }
+    // Regression guard: E major third must be pure 25/16 (386.31 c above 5/4), NOT wolf 8/5 (+41 c).
+    const eMaj = triadFiveLimitRatios({ rootPc: 4, mode: "major" });
+    expect(Math.abs(eMaj[1] - 8 / 5)).toBeGreaterThan(0.03);
   });
 });

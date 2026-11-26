@@ -62,7 +62,7 @@ export type NonClinicalClaimStage = "cultural" | "exploratory";
 /** Governance record for one tuning or functional carrier family. */
 export interface TuningGovernanceProfile {
   /** Stable profile identifier. */
-  readonly profile_id: TuningProfileId | "velvet_pink";
+  readonly profile_id: TuningProfileId | "velvet_pink" | "tonnetz_5limit_ji";
   /** Human-readable tuning or carrier title. */
   readonly title: string;
   /** Nominal reference pitch or fundamental frequency in hertz. */
@@ -150,6 +150,92 @@ export const VELVET_PINK_GOVERNANCE: TuningGovernanceProfile = {
   evidence_boundary:
     "Filtered stochastic velvet-pink texture with amplitude modulation; exploratory acoustic comfort carrier without clinical claims.",
 };
+
+/** Claim-firewall metadata for Neo-Riemannian 5-limit Just-Intonation Tonnetz harmony beds. */
+export const TONNETZ_HARMONY_GOVERNANCE: TuningGovernanceProfile = {
+  profile_id: "tonnetz_5limit_ji",
+  title: "Neo-Riemannian 5-Limit Just-Intonation Tonnetz Harmony",
+  reference_hz: 440,
+  default_root_hz: 220,
+  claim_origin: "experimental_lab",
+  claim_intended_use: "exploratory_hypothesis",
+  claim_stage: "exploratory",
+  evidence_boundary:
+    "Procedural Neo-Riemannian (P, L, R, N, S) 5-limit Just-Intonation harmony bed anchored to a bounded tonic lattice (zero 81/80 syntonic-comma drift); exploratory acoustic comfort layer without clinical claims.",
+};
+
+/** Primitive Neo-Riemannian Tonnetz involution identifiers. */
+export type TonnetzTransform = "P" | "L" | "R" | "N" | "S";
+
+/** Triad coordinate on the 12-tone Neo-Riemannian Tonnetz. */
+export interface TonnetzTriad {
+  /** Root pitch class in `0..11` (`0` = tonic). */
+  readonly rootPc: number;
+  /** Triad quality (`major` or `minor`). */
+  readonly mode: "major" | "minor";
+}
+
+/** Canonical 12-pitch-class 5-limit Just-Intonation lattice anchored to tonic `1/1` (zero comma drift). */
+export const CANONICAL_5LIMIT_RATIOS: readonly (readonly [number, number])[] = [
+  [1, 1],
+  [16, 15],
+  [9, 8],
+  [6, 5],
+  [5, 4],
+  [4, 3],
+  [45, 32],
+  [3, 2],
+  [8, 5],
+  [5, 3],
+  [9, 5],
+  [15, 8],
+];
+
+/** Apply one exact Neo-Riemannian involution (`P`, `L`, `R`, `N`, `S`) to a triad. */
+export function applyTonnetzTransform(triad: TonnetzTriad, transform: TonnetzTransform): TonnetzTriad {
+  const r = ((triad.rootPc % 12) + 12) % 12;
+  const isMajor = triad.mode === "major";
+  const nextMode: "major" | "minor" = isMajor ? "minor" : "major";
+  if (transform === "P") return { rootPc: r, mode: nextMode };
+  if (transform === "L") return { rootPc: (r + (isMajor ? 4 : 8)) % 12, mode: nextMode };
+  if (transform === "R") return { rootPc: (r + (isMajor ? 9 : 3)) % 12, mode: nextMode };
+  if (transform === "N") return { rootPc: (r + (isMajor ? 5 : 7)) % 12, mode: nextMode };
+  return { rootPc: (r + (isMajor ? 1 : 11)) % 12, mode: nextMode };
+}
+
+function gcdInt(a: number, b: number): number {
+  let x = Math.abs(Math.trunc(a));
+  let y = Math.abs(Math.trunc(b));
+  while (y !== 0) {
+    const r = x % y;
+    x = y;
+    y = r;
+  }
+  return x;
+}
+
+function foldReducedFraction(num: number, den: number): readonly [number, number] {
+  const n = num;
+  let d = den;
+  while (n >= 2 * d) d *= 2;
+  const g = gcdInt(n, d);
+  return [n / g, d / g];
+}
+
+/**
+ * Return the three root-anchored 5-limit Just-Intonation frequency ratios in `[1, 2)`
+ * matching Rust `TriadState::five_limit_ratios`: the chord root is anchored strictly on
+ * `CANONICAL_5LIMIT_RATIOS` (zero cumulative tonic drift) and the third (`5/4` major,
+ * `6/5` minor) and fifth (`3/2`) are tuned pure relative to that root.
+ */
+export function triadFiveLimitRatios(triad: TonnetzTriad): readonly [number, number, number] {
+  const r = ((triad.rootPc % 12) + 12) % 12;
+  const [rn, rd] = CANONICAL_5LIMIT_RATIOS[r];
+  const [tn, td] = triad.mode === "major" ? [5, 4] : [6, 5];
+  const [thirdN, thirdD] = foldReducedFraction(rn * tn, rd * td);
+  const [fifthN, fifthD] = foldReducedFraction(rn * 3, rd * 2);
+  return [rn / rd, thirdN / thirdD, fifthN / fifthD];
+}
 
 /** Descriptor of one three-voice chord ratio template. */
 export interface ChordVoicingSpec {
