@@ -12,6 +12,7 @@ import { PersistentAudioShell } from "./PersistentAudioShell";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { ensureAccountTimeZone } from "@/lib/account-time-zone";
 import {
   accessibilityPreferencesFromProfile,
   applyAccessibilityPreferences,
@@ -41,6 +42,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
         );
       })
       .catch(() => undefined);
+  }, [hydrated, user]);
+
+  useEffect(() => {
+    // At first use the account takes the browser's time zone; it can change it in settings.
+    if (!hydrated || !user) return;
+    void ensureAccountTimeZone(user);
   }, [hydrated, user]);
 
   useEffect(() => {

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { TimeZoneSetting } from "@/components/TimeZoneSetting";
 import { api, type Language } from "@/lib/api";
 import {
   applyAccessibilityPreferences,
@@ -233,6 +234,8 @@ function LanguageContent() {
             ))}
           </select>
         </label>
+
+        <TimeZoneSetting />
 
         <fieldset className="mt-6 min-w-0 space-y-3">
           <legend className="text-sm font-medium text-muted">

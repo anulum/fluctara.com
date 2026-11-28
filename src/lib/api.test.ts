@@ -16,7 +16,7 @@ import {
   streamSrc,
 } from "./api";
 import { API_BASE } from "./config";
-import { sessionEpoch, subscribeSessionChanges } from "./session-transition";
+import { SESSION_EPOCH_KEY, refreshObservedSession, sameSessionLineage, sessionEpoch, subscribeSessionChanges } from "./session-transition";
 
 function clearCookies() {
   for (const c of document.cookie.split(";")) {
@@ -1596,5 +1596,165 @@ describe("session transitions follow server answers", () => {
     expect(listener).toHaveBeenCalledOnce();
     expect(JSON.parse(sessionEpoch()).kind).toBe("session");
     stop();
+  });
+
+  it("coordinates updateAccountPreferences with navigator.locks and refuses stale session lineage before fetch", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ preferences: { time_zone: "Europe/Paris" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.setItem(
+      "fluctara.session-epoch.v1",
+      JSON.stringify({ id: "e1", session: "lineage-a", kind: "session" }),
+    );
+    let lockCalls = 0;
+    let chain = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, cb: () => Promise<unknown>) => {
+          lockCalls += 1;
+          const run = () => {
+            // Simulate a concurrent session transition landing right before this lock callback runs.
+            localStorage.setItem(
+              "fluctara.session-epoch.v1",
+              JSON.stringify({ id: "e2", session: "lineage-b", kind: "session" }),
+            );
+            return cb();
+          };
+          const next = chain.then(run, run);
+          chain = next.then(() => undefined, () => undefined);
+          return next;
+        },
+      },
+    });
+    try {
+      await expect(
+        api.updateAccountPreferences(
+          { time_zone: "America/New_York" },
+          { expectedSessionEpoch: JSON.stringify({ id: "e1", session: "lineage-a", kind: "session" }) },
+        ),
+      ).rejects.toThrow(/session changed/i);
+      expect(lockCalls).toBe(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Same lineage after a refresh rotation is allowed to dispatch.
+      localStorage.setItem(
+        "fluctara.session-epoch.v1",
+        JSON.stringify({ id: "e3", session: "lineage-b", kind: "refresh" }),
+      );
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: { request: (_name: string, cb: () => Promise<unknown>) => cb() },
+      });
+      const ok = await api.updateAccountPreferences(
+        { time_zone: "Europe/Paris" },
+        { expectedSessionEpoch: JSON.stringify({ id: "e2", session: "lineage-b", kind: "session" }) },
+      );
+      expect(ok.preferences).toEqual({ time_zone: "Europe/Paris" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+      localStorage.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("publishes a locked preference refresh on the same lineage so a waiting tab reuses it without rotating twice", async () => {
+    let tail: Promise<unknown> = Promise.resolve();
+    const requestLock = <T,>(_name: string, cb: () => Promise<T>): Promise<T> => {
+      const next = tail.then(cb, cb);
+      tail = next.then(
+        () => undefined,
+        () => undefined,
+      );
+      return next;
+    };
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: requestLock },
+    });
+    try {
+      const initial = JSON.stringify({ id: "s1", session: "s1", kind: "session" });
+      localStorage.setItem(SESSION_EPOCH_KEY, initial);
+      let refreshCount = 0;
+      let patchCount = 0;
+      let tabTwoMeCount = 0;
+      let releaseRefresh!: () => void;
+      const refreshStarted = new Promise<void>((resolve) => {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith("/api/v1/auth/preferences")) {
+              patchCount += 1;
+              if (patchCount === 1) {
+                return new Response(JSON.stringify({ detail: "expired" }), { status: 401 });
+              }
+              const headers = new Headers(init?.headers);
+              expect(headers.get("X-CSRF-Token")).toBe("csrf-rotated");
+              return new Response(
+                JSON.stringify({ preferences: { time_zone: "Europe/Berlin" } }),
+                { status: 200, headers: { "Content-Type": "application/json" } },
+              );
+            }
+            if (url.endsWith("/api/v1/auth/refresh")) {
+              refreshCount += 1;
+              resolve();
+              await new Promise<void>((done) => {
+                releaseRefresh = done;
+              });
+              return new Response(
+                JSON.stringify({ csrf: "csrf-rotated" }),
+                { status: 200, headers: { "Content-Type": "application/json" } },
+              );
+            }
+            if (url.endsWith("/api/v1/auth/me")) {
+              tabTwoMeCount += 1;
+              if (tabTwoMeCount === 1) {
+                return new Response(JSON.stringify({ detail: "expired" }), { status: 401 });
+              }
+              return new Response(
+                JSON.stringify({ id: "u1", email: "a@example.com", display_name: "A" }),
+                { status: 200, headers: { "Content-Type": "application/json" } },
+              );
+            }
+            return new Response("{}", { status: 404 });
+          }),
+        );
+      });
+
+      const settingsSave = api.updateAccountPreferences(
+        { time_zone: "Europe/Berlin" },
+        { expectedSessionEpoch: initial },
+      );
+      await refreshStarted;
+
+      // Second tab observes the same expired epoch and enters the refresh queue while Settings holds the lock.
+      const secondTabRotate = vi.fn(async () => true);
+      const secondTabRefresh = refreshObservedSession(initial, secondTabRotate);
+      const secondTabMe = api.me();
+
+      releaseRefresh();
+      const saved = await settingsSave;
+      expect(saved.preferences).toEqual({ time_zone: "Europe/Berlin" });
+      await expect(secondTabRefresh).resolves.toBe(true);
+      await expect(secondTabMe).resolves.toMatchObject({ id: "u1" });
+
+      expect(refreshCount).toBe(1);
+      expect(secondTabRotate).not.toHaveBeenCalled();
+      expect(patchCount).toBe(2);
+      const after = sessionEpoch();
+      expect(after).not.toBe(initial);
+      expect(JSON.parse(after)).toMatchObject({ session: "s1", kind: "refresh" });
+      expect(sameSessionLineage(initial, after)).toBe(true);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+      localStorage.clear();
+      vi.unstubAllGlobals();
+    }
   });
 });

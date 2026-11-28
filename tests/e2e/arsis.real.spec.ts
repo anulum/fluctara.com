@@ -6,10 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Exported actual catalogue, playback, reporting and private account journeys
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { arsisMessages } from "../../src/lib/arsis/messages";
 
-interface LocalSession { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
+interface LocalSession { token: string; csrf: string; password?: string; user: { id: string; email: string; display_name: string } }
 const sessions = () => JSON.parse(readFileSync("output/playwright/arsis-real-state.json", "utf8")) as LocalSession[];
 async function install(page: Page, account: number) {
   const session = sessions()[account];
@@ -94,4 +94,261 @@ test("actual read failure and duration refusal remain recoverable without fabric
   await expect(playback.getByText(m.playbackFailed, { exact: true })).toBeVisible();
   await expect(playback.getByRole("button", { name: m.pause, exact: true })).toHaveCount(0);
   await playback.getByRole("button", { name: m.stop, exact: true }).click(); await expect(playback.getByLabel(m.minutes, { exact: true })).toBeEnabled();
+});
+
+
+const SESSION_EPOCH_STORAGE = "fluctara.session-epoch.v1";
+const SESSION_LOCK_NAME = "fluctara:session-transition";
+
+async function loginContext(
+  browser: Browser,
+  baseURL: string,
+  account: LocalSession,
+): Promise<BrowserContext> {
+  const ctx = await browser.newContext({
+    baseURL,
+    timezoneId: "Asia/Tokyo",
+    locale: "en-US",
+    serviceWorkers: "block",
+  });
+  expect(account.password).toBeTruthy();
+  const res = await ctx.request.post("/api/v1/auth/login", {
+    data: { email: account.user.email, password: account.password },
+  });
+  expect(res.status()).toBe(200);
+  expect((await res.json()).user.id).toBe(account.user.id);
+  return ctx;
+}
+
+async function csrfCookie(ctx: BrowserContext, baseURL: string): Promise<string> {
+  const found = (await ctx.cookies(baseURL)).find((cookie) => cookie.name === "fl_csrf");
+  expect(found?.value).toBeTruthy();
+  return found!.value;
+}
+
+async function seedPreferences(
+  ctx: BrowserContext,
+  baseURL: string,
+  zone: string,
+  theme: string,
+): Promise<void> {
+  const res = await ctx.request.patch("/api/v1/auth/preferences", {
+    headers: { "X-CSRF-Token": await csrfCookie(ctx, baseURL), Origin: baseURL },
+    data: { preferences: { time_zone: zone, theme } },
+  });
+  expect(res.status()).toBe(200);
+}
+
+async function readAccountPreferences(
+  ctx: BrowserContext,
+): Promise<{ id: string; preferences: Record<string, unknown> }> {
+  const res = await ctx.request.get("/api/v1/auth/me");
+  expect(res.status()).toBe(200);
+  return (await res.json()) as { id: string; preferences: Record<string, unknown> };
+}
+
+async function pendingSessionLocks(page: Page): Promise<number> {
+  return page.evaluate(
+    async (key) =>
+      ((await navigator.locks.query()).pending ?? []).filter((l) => l.name === key).length,
+    SESSION_LOCK_NAME,
+  );
+}
+
+test("expiring access cookie shares one locked preference refresh across two real tabs on the same lineage", async ({
+  browser,
+}) => {
+  // Chromium treats http://localhost as a trustworthy origin for Secure+SameSite cookies and Web Locks.
+  const origin = "http://localhost:3117";
+  const account = sessions()[2];
+  const ctx = await loginContext(browser, origin, account);
+  try {
+    await seedPreferences(ctx, origin, "America/New_York", "expiry-owner");
+    const settings = await ctx.newPage();
+    await settings.goto("/language", { waitUntil: "domcontentloaded" });
+    const tzSelect = settings.getByLabel("Time zone", { exact: true });
+    const applyBtn = settings.getByRole("button", { name: "Apply time zone", exact: true });
+    await expect(tzSelect).toHaveValue("America/New_York");
+
+    const locker = await ctx.newPage();
+    await locker.goto("/robots.txt", { waitUntil: "domcontentloaded" });
+    expect(await locker.evaluate(() => Boolean(navigator.locks))).toBe(true);
+
+    const initialEpoch = await settings.evaluate(
+      (key) => localStorage.getItem(key),
+      SESSION_EPOCH_STORAGE,
+    );
+    const refreshRequests: string[] = [];
+    let releaseFirstRefresh!: () => void;
+    let markFirstRefreshStarted!: () => void;
+    const firstRefreshStarted = new Promise<void>((resolve) => {
+      markFirstRefreshStarted = resolve;
+    });
+    const allowFirstRefresh = new Promise<void>((resolve) => {
+      releaseFirstRefresh = resolve;
+    });
+
+    await ctx.route("**/api/v1/auth/refresh", async (route) => {
+      refreshRequests.push(route.request().method());
+      if (refreshRequests.length === 1) {
+        markFirstRefreshStarted();
+        await allowFirstRefresh;
+      }
+      await route.continue();
+    });
+
+    const patchStatuses: number[] = [];
+    settings.on("response", (response) => {
+      const req = response.request();
+      if (new URL(req.url()).pathname === "/api/v1/auth/preferences" && req.method() === "PATCH") {
+        const body = req.postDataJSON() as { preferences?: { time_zone?: string } } | null;
+        if (body?.preferences?.time_zone === "Europe/Berlin") {
+          patchStatuses.push(response.status());
+        }
+      }
+    });
+
+    await tzSelect.selectOption("Europe/Berlin");
+    await ctx.clearCookies({ name: "fl_access" });
+    await applyBtn.click();
+    await firstRefreshStarted;
+
+    // Second real tab observes access-cookie expiry and queues behind the native Web Lock.
+    const secondTab = await ctx.newPage();
+    const expiredMe = secondTab.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === "/api/v1/auth/me" &&
+        res.request().method() === "GET" &&
+        res.status() === 401,
+      { timeout: 15_000 },
+    );
+    await secondTab.goto("/language", { waitUntil: "domcontentloaded" });
+    await expiredMe;
+    await expect.poll(() => pendingSessionLocks(locker)).toBeGreaterThanOrEqual(1);
+
+    releaseFirstRefresh();
+    await expect.poll(() => pendingSessionLocks(locker)).toBe(0);
+    await expect(settings.getByText("Time zone saved", { exact: true })).toBeVisible();
+    await expect(secondTab.getByLabel("Time zone", { exact: true })).toHaveValue("Europe/Berlin");
+    await expect
+      .poll(async () => (await readAccountPreferences(ctx)).preferences.time_zone)
+      .toBe("Europe/Berlin");
+
+    expect(patchStatuses).toEqual([401, 200]);
+    expect(refreshRequests).toHaveLength(1);
+    const endEpochRaw = await settings.evaluate(
+      (key) => localStorage.getItem(key),
+      SESSION_EPOCH_STORAGE,
+    );
+    expect(endEpochRaw).not.toBe(initialEpoch);
+    const endEpoch = JSON.parse(endEpochRaw ?? "{}") as { kind?: string; session?: string };
+    const startSession =
+      initialEpoch === null
+        ? "initial"
+        : (JSON.parse(initialEpoch) as { session?: string }).session;
+    expect(endEpoch.kind).toBe("refresh");
+    expect(endEpoch.session).toBe(startSession);
+
+    const arsisResp = await ctx.request.post("/api/v1/arsis/recommendations", {
+      headers: { "X-CSRF-Token": await csrfCookie(ctx, origin), Origin: origin },
+      data: {},
+    });
+    expect(arsisResp.status()).toBe(200);
+    expect((await arsisResp.json()).time_zone).toBe("Europe/Berlin");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("queued stale time-zone save is discarded with zero PATCH calls when another tab signs into a new account", async ({
+  browser,
+}) => {
+  const origin = "http://localhost:3117";
+  const firstAccount = sessions()[2];
+  const secondAccount = sessions()[3];
+  const ctx = await loginContext(browser, origin, firstAccount);
+  const seedSecond = await loginContext(browser, origin, secondAccount);
+  try {
+    await seedPreferences(ctx, origin, "Asia/Tokyo", "first-owner");
+    await seedPreferences(seedSecond, origin, "America/New_York", "second-owner");
+
+    const settings = await ctx.newPage();
+    await settings.goto("/language", { waitUntil: "domcontentloaded" });
+    const tzSelect = settings.getByLabel("Time zone", { exact: true });
+    const applyBtn = settings.getByRole("button", { name: "Apply time zone", exact: true });
+    await expect(tzSelect).toHaveValue("Asia/Tokyo");
+
+    const dispatchedZones: string[] = [];
+    settings.on("request", (req) => {
+      if (new URL(req.url()).pathname === "/api/v1/auth/preferences" && req.method() === "PATCH") {
+        const body = req.postDataJSON() as { preferences?: { time_zone?: string } } | null;
+        if (body?.preferences?.time_zone) dispatchedZones.push(body.preferences.time_zone);
+      }
+    });
+
+    const locker = await ctx.newPage();
+    await locker.goto("/robots.txt", { waitUntil: "domcontentloaded" });
+    await locker.evaluate(
+      (key) =>
+        new Promise<void>((acquired) => {
+          void navigator.locks.request(
+            key,
+            () =>
+              new Promise<void>((release) => {
+                (window as unknown as { __releaseLock?: () => void }).__releaseLock = release;
+                acquired();
+              }),
+          );
+        }),
+      SESSION_LOCK_NAME,
+    );
+
+    const loginTab = await ctx.newPage();
+    await loginTab.goto("/login", { waitUntil: "domcontentloaded" });
+    await loginTab.getByPlaceholder("Email", { exact: true }).fill(secondAccount.user.email);
+    await loginTab
+      .getByPlaceholder("Password (min 8 characters)", { exact: true })
+      .fill(secondAccount.password ?? "");
+
+    const beforeLogin = await pendingSessionLocks(locker);
+    const loginDone = loginTab.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === "/api/v1/auth/login" && res.request().method() === "POST",
+      { timeout: 15_000 },
+    );
+    await loginTab.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(() => pendingSessionLocks(locker)).toBeGreaterThan(beforeLogin);
+
+    const beforeSave = await pendingSessionLocks(locker);
+    await tzSelect.selectOption("Europe/Paris");
+    await applyBtn.click();
+    await expect.poll(() => pendingSessionLocks(locker)).toBeGreaterThan(beforeSave);
+    expect(dispatchedZones).toEqual([]);
+
+    await locker.evaluate(() => {
+      (window as unknown as { __releaseLock?: () => void }).__releaseLock?.();
+    });
+    expect((await loginDone).status()).toBe(200);
+    await expect.poll(async () => (await readAccountPreferences(ctx)).id).toBe(secondAccount.user.id);
+    await expect(tzSelect).toHaveValue("America/New_York");
+    await expect(applyBtn).toBeEnabled();
+    expect(dispatchedZones).toEqual([]);
+
+    const verifyFirst = await loginContext(browser, origin, firstAccount);
+    try {
+      expect((await readAccountPreferences(verifyFirst)).preferences).toEqual({
+        time_zone: "Asia/Tokyo",
+        theme: "first-owner",
+      });
+    } finally {
+      await verifyFirst.close();
+    }
+    expect((await readAccountPreferences(ctx)).preferences).toEqual({
+      time_zone: "America/New_York",
+      theme: "second-owner",
+    });
+  } finally {
+    await seedSecond.close();
+    await ctx.close();
+  }
 });

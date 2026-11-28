@@ -51,6 +51,11 @@ type Messages = {
     saving: string;
     save: string;
     saved: string;
+    timeZone: string;
+    timeZoneHint: string;
+    timeZoneSave: string;
+    timeZoneSaved: string;
+    timeZoneError: string;
   };
 };
 
@@ -130,6 +135,11 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       saving: "Saving...",
       save: "Save preferences",
       saved: "Saved",
+      timeZone: "Time zone",
+      timeZoneHint: "Your local time for suggestions that depend on the time of day.",
+      timeZoneSave: "Apply time zone",
+      timeZoneSaved: "Time zone saved",
+      timeZoneError: "Could not save the time zone.",
     },
   },
   sk: {
@@ -207,6 +217,11 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       saving: "Ukladá sa...",
       save: "Uložiť nastavenia",
       saved: "Uložené",
+      timeZone: "Časové pásmo",
+      timeZoneHint: "Váš miestny čas pre odporúčania, ktoré závisia od dennej doby.",
+      timeZoneSave: "Použiť časové pásmo",
+      timeZoneSaved: "Časové pásmo uložené",
+      timeZoneError: "Časové pásmo sa nepodarilo uložiť.",
     },
   },
 };

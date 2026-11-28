@@ -165,6 +165,25 @@ function setUser(user: User | null): void {
   notify();
 }
 
+/** Return the currently cached account identifier without side effects. */
+export function currentCachedUserId(): string | null {
+  return cachedUser?.id ?? null;
+}
+
+/**
+ * Mirror preferences the server has just saved for `userId` into the cached account, so
+ * every view (and the next page) shows them without another /me. Nothing changes when
+ * no account, or another account, is cached.
+ */
+export function updateCachedPreferences(
+  userId: string,
+  preferences: Record<string, unknown>,
+): void {
+  if (!cachedUser || cachedUser.id !== userId) return;
+  cacheUser({ ...cachedUser, preferences });
+  notify();
+}
+
 export interface AuthApi {
   user: User | null;
   /**

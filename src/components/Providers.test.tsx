@@ -10,27 +10,33 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const authState = vi.hoisted(() => ({
   hydrated: true,
-  user: null as null | { id: string },
+  user: null as null | { id: string; preferences?: Record<string, unknown> },
 }));
 const apiMock = vi.hoisted(() => ({
   getPreferenceProfile: vi.fn(),
   membershipAccess: vi.fn().mockRejectedValue(new Error("membership offline")),
+  updateAccountPreferences: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => authState,
+  updateCachedPreferences: vi.fn(),
+  currentCachedUserId: () => authState.user?.id ?? null,
 }));
 vi.mock("@/lib/api", () => ({
   api: apiMock,
 }));
 
 import { claimAudioSession } from "@/lib/audio-session-bus";
+import { browserTimeZone, resetAccountTimeZoneAttempts } from "@/lib/account-time-zone";
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     apiMock.getPreferenceProfile.mockReset();
+    apiMock.updateAccountPreferences.mockReset();
+    resetAccountTimeZoneAttempts();
     authState.user = null;
     localStorage.clear();
     document.documentElement.removeAttribute("data-reduce-motion");
@@ -47,6 +53,28 @@ describe("Providers", () => {
       unknown
     >;
   }
+
+  it("gives an account without a time zone the browser's zone at first use", async () => {
+    authState.user = { id: "tz-1" };
+    apiMock.getPreferenceProfile.mockResolvedValue({ settings: {} });
+    apiMock.updateAccountPreferences.mockResolvedValue({ preferences: {} });
+    render(<Providers>zone</Providers>);
+    await vi.waitFor(() =>
+      expect(apiMock.updateAccountPreferences).toHaveBeenCalledWith(
+        { time_zone: browserTimeZone() },
+        expect.objectContaining({ setIfMissing: true, expectedSessionEpoch: expect.any(String) }),
+      ),
+    );
+  });
+
+  it("leaves an account's stored time zone alone", async () => {
+    authState.user = { id: "tz-2", preferences: { time_zone: "Asia/Tokyo" } };
+    apiMock.getPreferenceProfile.mockResolvedValue({ settings: {} });
+    render(<Providers>zone kept</Providers>);
+    expect(await screen.findByText("zone kept")).toBeInTheDocument();
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
+    expect(apiMock.updateAccountPreferences).not.toHaveBeenCalled();
+  });
 
   it("keeps this device's tactile and vibration choices when the profile refreshes", async () => {
     localStorage.setItem(

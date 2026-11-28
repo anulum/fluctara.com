@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
-import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
+import { changesSession, refreshObservedSession, retryObservedSession, sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
 import { parseCapabilityProjection } from "./capability-policy";
 import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
 import { parseEvidenceInspection, type EvidenceInspection } from "./inspection/evidence";
@@ -2031,10 +2031,22 @@ async function rotateSession(): Promise<boolean> {
   return true;
 }
 
-async function tryRefresh(forGlobalLogout: boolean, sessionLocked: boolean, epoch: string): Promise<boolean> {
+async function tryRefresh(
+  forGlobalLogout: boolean,
+  sessionLocked: boolean,
+  epoch: string,
+  publishLockedRefresh?: PublishSessionTransition,
+): Promise<boolean> {
   if (_signingOut > 0 && !forGlobalLogout) return false;
-  // A logout-all retry already owns the lock. Never wait on an external queued refresh here.
-  if (sessionLocked) return rotateSession().catch(() => false);
+  // A session-locked caller already owns the lock. Never wait on an external queued refresh here,
+  // and publish a same-lineage refresh transition when the caller is not itself a session route
+  // so other tabs waiting on the lock reuse the completed rotation without refreshing again.
+  if (sessionLocked) {
+    publishLockedRefresh?.("session");
+    const rotated = await rotateSession().catch(() => false);
+    if (rotated) publishLockedRefresh?.("refresh");
+    return rotated;
+  }
   return refreshObservedSession(epoch, rotateSession).catch(() => false);
 }
 
@@ -2047,6 +2059,7 @@ async function requestResponse(
   auth = false,
   sessionLocked = false,
   published?: PublishSessionTransition,
+  publishLockedRefresh?: PublishSessionTransition,
 ): Promise<Response> {
   if (changesSession(path) && !sessionLocked) {
     return withSessionLock((publish) => requestResponse(path, init, auth, true, publish));
@@ -2077,7 +2090,14 @@ async function requestResponse(
 
   // On an expired access token, rotate once via the refresh cookie and retry.
   if (res.status === 401 && auth) {
-    if (await tryRefresh(path === "/api/v1/auth/logout-all", sessionLocked, requestEpoch)) {
+    if (
+      await tryRefresh(
+        path === "/api/v1/auth/logout-all",
+        sessionLocked,
+        requestEpoch,
+        publishLockedRefresh,
+      )
+    ) {
       const retry = () => fetchWithTimeout(`${API_BASE}${path}`, {
         ...init,
         headers: build(),
@@ -2118,11 +2138,19 @@ async function request<T>(
   auth = false,
   sessionLocked = false,
   published?: PublishSessionTransition,
+  publishLockedRefresh?: PublishSessionTransition,
 ): Promise<T> {
   if (changesSession(path) && !sessionLocked) {
     return withSessionLock((publish) => request<T>(path, init, auth, true, publish));
   }
-  const res = await requestResponse(path, init, auth, sessionLocked, published);
+  const res = await requestResponse(
+    path,
+    init,
+    auth,
+    sessionLocked,
+    published,
+    publishLockedRefresh,
+  );
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -2160,6 +2188,14 @@ export async function authenticatedJson<T>(
   init: RequestInit = {},
 ): Promise<T> {
   return request<T>(path, init, true);
+}
+
+/** Raised when a queued authenticated write is discarded after a session transition. */
+export class StaleSessionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StaleSessionError";
+  }
 }
 
 /** Signed-in account observed from the cookies, with the browser session generation it was read in. */
@@ -2239,6 +2275,48 @@ export const api = {
       { method: "PATCH", body: JSON.stringify(patch) },
       true,
     ),
+
+  /** Merge account preferences (for example the IANA `time_zone`); a bad zone is a 422. */
+  updateAccountPreferences: (
+    preferences: Record<string, unknown>,
+    options?: {
+      setIfMissing?: boolean;
+      expectedSessionEpoch?: string;
+      isOwnerActive?: () => boolean;
+    },
+  ) => {
+    const payload = options?.setIfMissing
+      ? { preferences, set_if_missing: true }
+      : { preferences };
+    const send = (locked: boolean, publishLockedRefresh?: PublishSessionTransition) =>
+      request<{ preferences: Record<string, unknown> }>(
+        "/api/v1/auth/preferences",
+        { method: "PATCH", body: JSON.stringify(payload) },
+        true,
+        locked,
+        undefined,
+        publishLockedRefresh,
+      );
+    const expectedEpoch = options?.expectedSessionEpoch;
+    if (!expectedEpoch) return send(false);
+    const checkActive = (): void => {
+      if (
+        !sameSessionLineage(expectedEpoch, sessionEpoch()) ||
+        (options?.isOwnerActive && !options.isOwnerActive())
+      ) {
+        throw new StaleSessionError("Account session changed before preference save dispatched");
+      }
+    };
+    checkActive();
+    const guarded = (publishLockedRefresh?: PublishSessionTransition) => {
+      checkActive();
+      return send(true, publishLockedRefresh);
+    };
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return withSessionLock((publish) => guarded(publish));
+    }
+    return guarded();
+  },
 
   privacyRegistry: () => request<PrivacyRegistry>("/api/v1/privacy/registry"),
 

@@ -56,6 +56,16 @@ function readSession(value: string): { kind: string; session: string } | null {
   } catch { return null; }
 }
 
+/** Return whether two observed epochs belong to the same authenticated session lineage. */
+export function sameSessionLineage(
+  expectedEpoch: string,
+  currentEpoch: string = sessionEpoch(),
+): boolean {
+  const before = readSession(expectedEpoch);
+  const current = readSession(currentEpoch);
+  return before !== null && current !== null && before.session === current.session;
+}
+
 /** Reuse a completed rotation, but never retry an old request as a newly logged-in account. */
 export async function refreshObservedSession(epoch: string, rotate: () => Promise<boolean>): Promise<boolean> {
   return withSessionLock(async (publish) => {

@@ -392,3 +392,33 @@ describe("signing in with a passkey", () => {
     expect(result.current.user).toBeNull();
   });
 });
+
+describe("saved account preferences", () => {
+  it("reach every view of the same account and the cache", async () => {
+    apiMock.me.mockResolvedValue({ ...USER, preferences: { theme: "dark" } });
+    const mod = await import("./auth");
+    const { result } = renderHook(() => mod.useAuth());
+    await waitFor(() => expect(result.current.user?.id).toBe("1"));
+    act(() => mod.updateCachedPreferences("1", { theme: "dark", time_zone: "Asia/Tokyo" }));
+    expect(result.current.user?.preferences).toEqual({ theme: "dark", time_zone: "Asia/Tokyo" });
+    expect(JSON.parse(localStorage.getItem("fluctara_user") ?? "{}").preferences).toEqual({
+      theme: "dark",
+      time_zone: "Asia/Tokyo",
+    });
+  });
+
+  it("leave another account, or none, untouched", async () => {
+    const mod = await import("./auth");
+    const { result } = renderHook(() => mod.useAuth());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    act(() => mod.updateCachedPreferences("1", { time_zone: "Asia/Tokyo" }));
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("fluctara_user")).toBeNull();
+    apiMock.login.mockResolvedValue({ token: "t1", user: USER });
+    await act(async () => {
+      await result.current.login("a@b.c", "pw");
+    });
+    act(() => mod.updateCachedPreferences("2", { time_zone: "Asia/Tokyo" }));
+    expect(result.current.user?.preferences).toBeUndefined();
+  });
+});
