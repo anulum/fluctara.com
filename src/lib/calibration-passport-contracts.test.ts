@@ -7,7 +7,7 @@
 // Fluctara — Calibration passport contract validation tests
 import { describe, expect, it } from "vitest";
 import { audioLoopbackFixture, fullPassport } from "@/components/calibration/calibration-fixtures";
-import { emptyComponents, parsePassport, parsePassportView } from "./calibration-passport-contracts";
+import { emptyComponents, loopbackAlignmentUncertaintyMs, parsePassport, parsePassportView } from "./calibration-passport-contracts";
 
 function withComponent(name: string, value: unknown): Record<string, unknown> {
   const passport = fullPassport();
@@ -19,6 +19,12 @@ function component(name: string): Record<string, unknown> {
 }
 
 describe("parsePassport", () => {
+  it("uses a conservative timing uncertainty when the sample rate is invalid", () => {
+    expect(loopbackAlignmentUncertaintyMs(48_000)).toBeCloseTo(0.0416667);
+    expect(loopbackAlignmentUncertaintyMs(0)).toBe(2000);
+    expect(loopbackAlignmentUncertaintyMs(NaN)).toBe(2000);
+  });
+
   it("accepts a complete passport and keeps every value", () => {
     const parsed = parsePassport(fullPassport());
     expect(parsed.revision).toBe(3);
@@ -93,6 +99,9 @@ describe("parsePassport", () => {
     expect(ok.components.audio_loopback?.upper_bound_admitted).toBe(true);
     expect(ok.components.audio_loopback?.provenance).toBe("user_attested_loopback");
     expect(ok.components.audio_loopback?.output_sink_id).toBe("usb-dac-wired-1");
+    const legacy = { ...audioLoopbackFixture() };
+    delete legacy.output_sink_id;
+    expect(parsePassport(withComponent("audio_loopback", legacy)).components.audio_loopback?.output_sink_id).toBeNull();
 
     const withoutSink = parsePassport(
       withComponent("audio_loopback", audioLoopbackFixture({ output_sink_id: null })),

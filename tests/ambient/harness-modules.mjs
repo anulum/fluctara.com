@@ -26,6 +26,7 @@ export const HARNESS_MODULES = new Map([
   ["/tests/ambient/stem-sum", "tests/ambient/stem-sum.ts"],
   ...["session-player", "session-timeline", "studio-automation", "noise-stream", "crossfade", "signal-graph"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ...["tonal-stream", "tonal-phase", "scene-render", "generators", "session-plans"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
+  ...["audio-graph", "calibration-compensation", "module-integrity"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/session-output", "src/lib/session-output.ts"],
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
   ...["api", "packet", "contracts", "stream", "controller", "queue", "source", "plan-window",

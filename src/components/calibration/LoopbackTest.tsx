@@ -130,7 +130,7 @@ export function LoopbackTest({
         });
     };
     refresh();
-    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    const md = navigator.mediaDevices;
     md?.addEventListener?.("devicechange", refresh);
     return () => {
       active = false;

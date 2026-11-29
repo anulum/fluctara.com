@@ -40,6 +40,27 @@ function processor(kind, override) {
 // backend commit CI pins, and the backend's parity tests hold its compiled stream to the same samples.
 const noiseHashes = JSON.parse(readFileSync(resolve("tests/ambient/noise-digests.json"), "utf8")).digests;
 assert.deepEqual(Object.keys(noiseHashes), ["white", "pink", "brown", "blue", "violet"]);
+
+test("noise volume ramps over the same seeded PCM and refuses invalid targets", () => {
+  const options = { seed: 42, color: "white", amplitude: 0.25 };
+  const voice = processor("noise", options);
+  const reference = processor("noise", options);
+  const rampFrames = 576;
+  voice.send({ type: "update", amplitude: 0.5 });
+  const first = voice.render(0, rampFrames / 2).output[0];
+  voice.send({ type: "update", amplitude: 0.5 });
+  voice.send({ type: "update", amplitude: -1 });
+  const rest = voice.render(rampFrames / 2, rampFrames / 2 + 1).output[0];
+  const baseline = reference.render(0, rampFrames + 1).output[0];
+  for (let frame = 0; frame <= rampFrames; frame++) {
+    const sample = frame < rampFrames / 2 ? first[frame] : rest[frame - rampFrames / 2];
+    const gainRatio = 1 + Math.min(1, (frame + 1) / rampFrames);
+    assert.ok(Math.abs(sample - baseline[frame] * gainRatio) < 1e-7);
+  }
+  const unknown = processor("noise", { ...options, color: "unrecognised" });
+  assert.ok(unknown.render(0).output[0].every(sample => sample === 0));
+});
+
 for (const [color, expected] of Object.entries(noiseHashes)) {
   test(`noise ${color}: first quantum matches the independently qualified native PCM`, () => {
     const voice = processor("noise", { seed: 42, color, amplitude: 0.25, startFrame: 256 });

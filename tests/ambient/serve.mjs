@@ -8,12 +8,15 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { MODULE_INTEGRITY_FILE, moduleIntegrityManifest } from "../../scripts/write-module-integrity.mjs";
 import { nativeDelivery } from "./native-http.mjs";
 import { HARNESS_MODULES } from "./harness-modules.mjs";
 
 const fixtures = JSON.parse(readFileSync("tests/ambient/native-packets.json", "utf8"));
 const native = nativeDelivery(fixtures[0].source);
 const modules = HARNESS_MODULES;
+const integrity = moduleIntegrityManifest("public", { dev: true });
+const worklets = new Map(Object.entries(integrity.immutable).map(([source, path]) => [path, source]));
 const server = createServer(async (request, response) => {
   response.setHeader("Cache-Control", "no-store");
   if (request.url === "/") {
@@ -51,6 +54,12 @@ const server = createServer(async (request, response) => {
       response.setHeader("Content-Type", "application/octet-stream");
       response.end(Buffer.from(fixture.packet, "base64"));
     } catch { response.writeHead(422).end(); }
+  } else if (request.url === `/${MODULE_INTEGRITY_FILE}`) {
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify(integrity));
+  } else if (worklets.has(request.url)) {
+    response.setHeader("Content-Type", "text/javascript");
+    response.end(readFileSync(`public${worklets.get(request.url)}`));
   } else if (request.url === "/ambient-worklet.js" || request.url === "/tonal-worklet.js") {
     response.setHeader("Content-Type", "text/javascript");
     response.end(readFileSync(`public${request.url}`));

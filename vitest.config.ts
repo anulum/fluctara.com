@@ -7,10 +7,14 @@
 // Fluctara — Vitest configuration
 import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
+import { writeModuleIntegrity } from "./scripts/write-module-integrity.mjs";
 import { arsisBrowserCommands } from "./tests/arsis-browser-runtime";
 import { ssgfBrowserCommands, ssgfBrowserProvider } from "./tests/ssgf-browser-runtime";
 import { signalBrowserProject, signalPlayerProject } from "./tests/signal-visual-browser-project";
 import { signalRoutingProject } from "./tests/signal-routing-browser-project";
+
+// The browser projects serve public/ through Vite and never run Next's predev hook.
+writeModuleIntegrity(fileURLToPath(new URL("./public", import.meta.url)), { dev: true });
 
 // Shared Oxc React automatic JSX transform configuration for Vite 8 test projects.
 const reactOxc = {

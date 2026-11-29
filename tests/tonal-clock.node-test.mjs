@@ -37,6 +37,34 @@ const config = { kind: "stereo-sine", leftHz: 220, rightHz: 230, pulseHz: 10,
   amplitude: 0.25, dutyCycle: 0.5, edgeSamples: 220 };
 const phase = { leftRad: 0.4, rightRad: 1.1, pulseRad: 0.3 };
 
+test("realtime tonal changes ramp frequency and gain without resetting the authored phase", () => {
+  const rate = 48_000;
+  const rampFrames = 576;
+  const voice = processor(rate, { config, initialPhase: phase });
+  const target = { type: "update", leftHz: 440, rightHz: 460, pulseHz: 12, amplitude: 0.5 };
+  voice.send(target);
+  const first = voice.render(0, rampFrames / 2).output;
+  voice.send(target);
+  const rest = voice.render(rampFrames / 2, rampFrames / 2 + 1).output;
+  let leftPhase = phase.leftRad;
+  let rightPhase = phase.rightRad;
+  for (let frame = 0; frame <= rampFrames; frame++) {
+    const fraction = Math.min(1, (frame + 1) / rampFrames);
+    const gain = 0.25 + 0.25 * fraction;
+    const firstHalf = frame < rampFrames / 2;
+    const block = firstHalf ? first : rest;
+    const localFrame = firstHalf ? frame : frame - rampFrames / 2;
+    assert.ok(Math.abs(block[0][localFrame] - Math.sin(leftPhase) * gain) < 1e-7);
+    assert.ok(Math.abs(block[1][localFrame] - Math.sin(rightPhase) * gain) < 1e-7);
+    leftPhase += 2 * Math.PI * (220 + 220 * fraction) / rate;
+    rightPhase += 2 * Math.PI * (230 + 230 * fraction) / rate;
+  }
+  voice.send({ type: "update", leftHz: NaN, rightHz: rate, pulseHz: -1, amplitude: 2 });
+  const settled = voice.render(rampFrames + 1, 1).output;
+  assert.ok(Math.abs(settled[0][0] - Math.sin(leftPhase) * 0.5) < 1e-7);
+  assert.ok(Math.abs(settled[1][0] - Math.sin(rightPhase) * 0.5) < 1e-7);
+});
+
 for (const rate of [44100, 48000]) {
   test(`late and discontinuous tonal quanta retain authored phase at ${rate} Hz`, () => {
     const start = 192, voice = processor(rate, { config, initialPhase: phase, startFrame: start });

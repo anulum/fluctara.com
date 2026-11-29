@@ -6,10 +6,13 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Guided acoustic loopback calibration card tests
 
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calibrationMessages } from "@/lib/calibration-messages";
 import type { AudioLoopbackComponent } from "@/lib/calibration-passport-contracts";
+import { buildLoopbackProbeStimulus } from "@/lib/loopback-wasm";
 import { LoopbackTest } from "./LoopbackTest";
 
 const en = calibrationMessages("en");
@@ -83,7 +86,10 @@ function makeLoopback(overrides: Partial<AudioLoopbackComponent> = {}): AudioLoo
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("LoopbackTest", () => {
   it("runs the guided check with Golay/MLS choice, displays earcup guidance, and reports admitted and refused outcomes", async () => {
@@ -203,6 +209,7 @@ describe("LoopbackTest", () => {
     );
     expect(screen.getByText(sk.loopbackTitle)).toBeTruthy();
     expect(screen.getByText(sk.loopbackNoMic)).toBeTruthy();
+    expect(sk.loopbackStartForDuration(3)).toContain("3.0");
     expect(sk.loopbackAdmitted(14.5, 0.1, 30)).toContain("14.5 ms");
     expect(sk.loopbackRefusedLatency(185)).toContain("185.0 ms");
     expect(sk.loopbackRefusedSnr(10)).toContain("10.0 dB");
@@ -229,7 +236,7 @@ describe("LoopbackTest", () => {
         supported={true}
         sinkBindingSupported={false}
         enumerateSinks={async () => []}
-        resolvePlanDurationS={async () => 3.0}
+        resolvePlanDurationS={async (probe) => probe === "mls_2047" ? 2.75 : NaN}
         runLoopback={hangingRunner}
         onDone={vi.fn()}
       />,
@@ -239,7 +246,12 @@ describe("LoopbackTest", () => {
     fireEvent.change(screen.getByLabelText(en.loopbackDeviceLabel), {
       target: { value: "Wired Studio Headphones" },
     });
-    const startBtn = screen.getByRole("button", { name: en.loopbackStartForDuration(3.0) });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(en.loopbackProbeLabel), {
+        target: { value: "mls_2047" },
+      });
+    });
+    const startBtn = screen.getByRole("button", { name: en.loopbackStartForDuration(2.75) });
     await act(async () => {
       fireEvent.click(startBtn);
     });
@@ -263,9 +275,11 @@ describe("LoopbackTest", () => {
     const signals: AbortSignal[] = [];
     const deferredRunner = vi.fn(
       (opts: { signal?: AbortSignal }) =>
-        new Promise<AudioLoopbackComponent>((_resolve, reject) => {
+        new Promise<AudioLoopbackComponent>((resolve, reject) => {
           if (opts.signal) signals.push(opts.signal);
-          resolvers.push(() => reject(new Error("Acoustic loopback check was cancelled")));
+          resolvers.push(signals.length === 1
+            ? () => resolve(makeLoopback())
+            : () => reject(new Error("Acoustic loopback check was cancelled")));
         }),
     );
 
@@ -322,5 +336,55 @@ describe("LoopbackTest", () => {
     });
     expect(signals[1]?.aborted).toBe(true);
     expect(screen.queryByRole("button", { name: en.loopbackCancel })).toBeNull();
+  });
+
+  it("uses the shipped probe plan and updates physical sink selection only while mounted", async () => {
+    const mediaDevices = new EventTarget();
+    const navigatorWithDevices = Object.create(navigator) as Navigator;
+    Object.defineProperty(navigatorWithDevices, "mediaDevices", { value: mediaDevices });
+    vi.stubGlobal("navigator", navigatorWithDevices);
+    vi.stubGlobal("crypto", webcrypto);
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      const bytes = new Uint8Array(readFileSync(`public${path}`));
+      return new Response(bytes);
+    }));
+    const probe = await buildLoopbackProbeStimulus({ sampleRateHz: 48_000 });
+    const builtIn = { deviceId: "built-in", label: "Built-in output", concrete: true };
+    const preferred = { deviceId: "usb", label: "USB output", concrete: true };
+    let late: (devices: typeof preferred[]) => void = () => {};
+    let lateFailure: (reason: Error) => void = () => {};
+    const enumerate = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([builtIn, preferred])
+      .mockResolvedValueOnce([builtIn, preferred])
+      .mockRejectedValueOnce(new Error("device permission withdrawn"))
+      .mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { lateFailure = reject; }));
+    const view = render(<LoopbackTest
+      messages={en}
+      current={makeLoopback({ output_sink_id: preferred.deviceId })}
+      busy={false}
+      supported
+      sinkBindingSupported
+      enumerateSinks={enumerate}
+      onDone={vi.fn()}
+    />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("button", { name: en.loopbackStartForDuration(probe.durationS) })).toBeTruthy();
+    await act(async () => { mediaDevices.dispatchEvent(new Event("devicechange")); });
+    expect((screen.getByLabelText(en.loopbackSinkSelectLabel) as HTMLSelectElement).value).toBe("usb");
+    await act(async () => { mediaDevices.dispatchEvent(new Event("devicechange")); });
+    expect((screen.getByLabelText(en.loopbackSinkSelectLabel) as HTMLSelectElement).value).toBe("usb");
+    await act(async () => { mediaDevices.dispatchEvent(new Event("devicechange")); });
+    expect(screen.getByText(en.loopbackUnpinnedSinkWarning)).toBeTruthy();
+    mediaDevices.dispatchEvent(new Event("devicechange"));
+    mediaDevices.dispatchEvent(new Event("devicechange"));
+    view.unmount();
+    await act(async () => {
+      late([preferred]);
+      lateFailure(new Error("disposed enumeration"));
+    });
+    mediaDevices.dispatchEvent(new Event("devicechange"));
+    expect(enumerate).toHaveBeenCalledTimes(6);
   });
 });

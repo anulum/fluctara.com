@@ -100,6 +100,24 @@ test("actual read failure and duration refusal remain recoverable without fabric
 const SESSION_EPOCH_STORAGE = "fluctara.session-epoch.v1";
 const SESSION_LOCK_NAME = "fluctara:session-transition";
 
+async function fixtureContext(
+  browser: Browser,
+  baseURL: string,
+  account: LocalSession,
+): Promise<BrowserContext> {
+  const ctx = await browser.newContext({
+    baseURL,
+    timezoneId: "Asia/Tokyo",
+    locale: "en-US",
+    serviceWorkers: "block",
+  });
+  await ctx.addCookies([
+    { name: "fl_access", value: account.token, url: baseURL, httpOnly: true, sameSite: "Strict" },
+    { name: "fl_csrf", value: account.csrf, url: baseURL, sameSite: "Strict" },
+  ]);
+  return ctx;
+}
+
 async function loginContext(
   browser: Browser,
   baseURL: string,
@@ -266,8 +284,8 @@ test("queued stale time-zone save is discarded with zero PATCH calls when anothe
   const origin = "http://localhost:3117";
   const firstAccount = sessions()[2];
   const secondAccount = sessions()[3];
-  const ctx = await loginContext(browser, origin, firstAccount);
-  const seedSecond = await loginContext(browser, origin, secondAccount);
+  const ctx = await fixtureContext(browser, origin, firstAccount);
+  const seedSecond = await fixtureContext(browser, origin, secondAccount);
   try {
     await seedPreferences(ctx, origin, "Asia/Tokyo", "first-owner");
     await seedPreferences(seedSecond, origin, "America/New_York", "second-owner");
@@ -330,11 +348,12 @@ test("queued stale time-zone save is discarded with zero PATCH calls when anothe
     });
     expect((await loginDone).status()).toBe(200);
     await expect.poll(async () => (await readAccountPreferences(ctx)).id).toBe(secondAccount.user.id);
+    await settings.bringToFront();
     await expect(tzSelect).toHaveValue("America/New_York");
     await expect(applyBtn).toBeEnabled();
     expect(dispatchedZones).toEqual([]);
 
-    const verifyFirst = await loginContext(browser, origin, firstAccount);
+    const verifyFirst = await fixtureContext(browser, origin, firstAccount);
     try {
       expect((await readAccountPreferences(verifyFirst)).preferences).toEqual({
         time_zone: "Asia/Tokyo",

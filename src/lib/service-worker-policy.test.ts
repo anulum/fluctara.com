@@ -26,8 +26,14 @@ type WorkerEvent = {
 function loadWorker(source = finalizedServiceWorkerSource) {
   const listeners = new Map<string, EventListener>();
   const cache = { addAll: vi.fn(), match: vi.fn(), put: vi.fn() };
+  const origin = "https://app.fluctara.com";
   const context = {
     URL,
+    Request: class extends Request {
+      constructor(asset: string, options: RequestInit) {
+        super(new URL(asset, origin), options);
+      }
+    },
     caches: {
       keys: vi.fn(),
       open: vi.fn().mockResolvedValue(cache),
@@ -35,7 +41,7 @@ function loadWorker(source = finalizedServiceWorkerSource) {
     },
     fetch: vi.fn(),
     self: {
-      location: { origin: "https://app.fluctara.com" },
+      location: { origin },
       clients: { claim: vi.fn() },
       skipWaiting: vi.fn(),
       addEventListener: (type: string, listener: EventListener) => listeners.set(type, listener),
@@ -74,9 +80,11 @@ describe("service worker cache policy", () => {
       },
     } as unknown as Event);
     await completion;
-    expect(cache.addAll).toHaveBeenCalledWith(
-      expect.arrayContaining(["/", "/session", "/offline.html", "/_next/static/chunks/session.js"]),
-    );
+    const requests = cache.addAll.mock.calls[0]?.[0] as Request[];
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      "/", "/session", "/offline.html", "/_next/static/chunks/session.js",
+    ]);
+    expect(requests.map((request) => request.cache)).toEqual(["reload", "reload", "reload", "reload"]);
     expect(context.self.skipWaiting).toHaveBeenCalledOnce();
   });
 

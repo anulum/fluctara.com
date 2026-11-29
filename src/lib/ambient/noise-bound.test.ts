@@ -42,15 +42,17 @@ beforeAll(() => {
     "AudioWorkletProcessor",
     "registerProcessor",
     "currentFrame",
+    "sampleRate",
     source,
   ) as (
     base: unknown,
     register: (name: string, cls: unknown) => void,
     currentFrame: number,
+    sampleRate: number,
   ) => void;
   load(base, (_name, cls) => {
     Processor = cls as typeof Processor;
-  }, 0);
+  }, 0, 48_000);
 });
 
 describe("the noise worklet's shaping stage", () => {
