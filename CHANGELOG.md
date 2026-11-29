@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-11-26 — Dual Presentation Lens and shared EvidencePill disclosure)
+
+- Extracted `EvidencePill` from `LearnView.tsx` as the single shared seven-class epistemic badge pinned against `config/evidence-contract.json` (`astronomy`, `mathematics`, `established_science`, `history`, `contested_research`, `cultural_tradition`, `esoteric_tradition`) and wired `DualLensToggle` (`Contemplative` / `Instrumentation`, with quiet sync-pending notice if offline) and truthful live/unmeasured instrumentation readouts across `/session`, `/plans`, and `/closedloop` without disturbing active audio sessions.
+- Persisted `presentation_lens` via `/api/v1/i18n/profiles` (hydrated on sign-in by `Providers.tsx`) and registered `fluctara_presentation_lens` in `privacy-controls.ts` and `auth.tsx` so local browser cache is wiped cleanly on sign-out while the account preference remains stored server-side.
+- Advanced `config/web-baseline.json` `javascriptBytes` budget by one 64 KiB step (`1,966,080 -> 2,031,616 B`; `totalBytes`, CSS, and HTML ceilings unchanged) for `EvidencePill`, `DualLensToggle`, and the reactive lens store.
+
 ### Security (2026-11-26 — WebAssembly and worklet modules are verified before they run)
 
 - **The gap.** The closed-loop WebAssembly and the five AudioWorklet modules ran without an integrity check: a

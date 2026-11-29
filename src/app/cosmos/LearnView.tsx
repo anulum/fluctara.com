@@ -12,12 +12,14 @@ import {
   LEARN_TOPICS,
   learnApi,
   parseEntryId,
-  type Evidence,
   type LearnEntry,
   type LearnEntrySummary,
   type LearnIndex,
   type LearnTopic,
 } from "@/lib/learn-api";
+import { EVIDENCE_LABELS, EvidenceBadge } from "@/components/EvidencePill";
+
+export { EVIDENCE_LABELS, EvidenceBadge };
 
 /** Display names of the entry topics. */
 export const TOPIC_LABELS: Record<LearnTopic, string> = {
@@ -32,41 +34,9 @@ export const TOPIC_LABELS: Record<LearnTopic, string> = {
   statistics: "Statistics",
 };
 
-/** Display names of the evidence classes. */
-export const EVIDENCE_LABELS: Record<Evidence, string> = {
-  astronomy: "Astronomy",
-  mathematics: "Mathematics",
-  established_science: "Established science",
-  history: "History",
-  contested_research: "Contested research",
-  cultural_tradition: "Cultural tradition",
-  esoteric_tradition: "Esoteric tradition",
-};
-
-const EVIDENCE_CLASSES: Record<Evidence, string> = {
-  astronomy: "border-accent/50 bg-accent/10 text-foreground",
-  mathematics: "border-accent/50 bg-accent/10 text-foreground",
-  established_science: "border-accent/50 bg-accent/10 text-foreground",
-  history: "border-sky-500/50 bg-sky-500/10 text-foreground",
-  contested_research: "border-amber-500/60 bg-amber-500/10 text-amber-300",
-  cultural_tradition: "border-violet-500/60 bg-violet-500/10 text-violet-300",
-  esoteric_tradition: "border-violet-500/60 bg-violet-500/10 text-violet-300",
-};
-
 /** Whether an entry symbol is a glyph to set beside the name rather than a phrase. */
 export function isGlyph(symbol: string): boolean {
   return symbol.length > 0 && [...symbol].length <= 2;
-}
-
-/** A small label naming how a statement is supported. */
-export function EvidenceBadge({ evidence }: { evidence: Evidence }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${EVIDENCE_CLASSES[evidence]}`}
-    >
-      {EVIDENCE_LABELS[evidence]}
-    </span>
-  );
 }
 
 function EntryDetail({

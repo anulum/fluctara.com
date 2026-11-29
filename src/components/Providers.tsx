@@ -20,29 +20,51 @@ import {
   profileSettings,
   readAccessibilityPreferences,
 } from "@/lib/accessibility";
+import {
+  getPresentationLensGeneration,
+  hydratePresentationLensFromProfile,
+  syncPresentationLensAccount,
+} from "@/lib/presentation-lens";
 
+/** Application-wide provider coordinating account hydration, accessibility, and persistent audio. */
 export function Providers({ children }: { children: React.ReactNode }) {
   const { user, hydrated } = useAuth();
+  const accountId = user?.id ?? null;
 
   useEffect(() => {
     applyAccessibilityPreferences(readAccessibilityPreferences());
   }, []);
 
   useEffect(() => {
-    if (!hydrated || !user) return;
+    if (!hydrated) return;
+    syncPresentationLensAccount(accountId);
+    if (!accountId) return;
+
+    let cancelled = false;
+    const expectedGeneration = getPresentationLensGeneration();
     void api
       .getPreferenceProfile()
       .then((profile) => {
+        if (cancelled) return;
+        const settings = profileSettings(profile);
         // The profile carries no tactile or haptic field: keep this device's choices.
         persistAccessibilityPreferences(
           accessibilityPreferencesFromProfile(
-            profileSettings(profile),
+            settings,
             readAccessibilityPreferences(),
           ),
         );
+        hydratePresentationLensFromProfile(settings, {
+          accountId,
+          expectedGeneration,
+        });
       })
       .catch(() => undefined);
-  }, [hydrated, user]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, accountId]);
 
   useEffect(() => {
     // At first use the account takes the browser's time zone; it can change it in settings.

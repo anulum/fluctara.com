@@ -12,11 +12,13 @@ import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
 import { clearAllAmbientPreferences } from "./ambient/preferences";
 import { clearAllOnboardingDrafts } from "./onboarding";
 import { OFFLINE_LEASE_STORAGE_KEY } from "./offline-listening-lease";
+import { PRESENTATION_LENS_KEY } from "./presentation-lens";
 
 const FUNCTIONAL_KEYS = [
   "fluctara-theme",
   "fluctara_language",
   "fluctara_accessibility",
+  PRESENTATION_LENS_KEY,
   "fluctara_onboarding_draft_v1",
   "fluctara_user",
   "fluctara_token",

@@ -1340,6 +1340,7 @@ export interface PreferenceProfile {
   dyslexia_friendly?: boolean;
   screen_reader?: boolean;
   font_scale?: number;
+  presentation_lens?: "contemplative" | "instrumentation";
 }
 
 /** One kind of thing the tracker records, with what a caller needs to send one. */

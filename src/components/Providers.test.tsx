@@ -29,6 +29,11 @@ vi.mock("@/lib/api", () => ({
 
 import { claimAudioSession } from "@/lib/audio-session-bus";
 import { browserTimeZone, resetAccountTimeZoneAttempts } from "@/lib/account-time-zone";
+import {
+  clearLocalPresentationLens,
+  getPresentationLens,
+  setPresentationLens,
+} from "@/lib/presentation-lens";
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
@@ -39,6 +44,7 @@ describe("Providers", () => {
     resetAccountTimeZoneAttempts();
     authState.user = null;
     localStorage.clear();
+    clearLocalPresentationLens();
     document.documentElement.removeAttribute("data-reduce-motion");
     document.documentElement.removeAttribute("data-high-contrast");
     document.documentElement.removeAttribute("data-dyslexia-font");
@@ -249,5 +255,46 @@ describe("Providers", () => {
       configurable: true,
       value: originalIsSecureContext,
     });
+  });
+
+  it("hydrates the persisted presentation lens from the account profile", async () => {
+    authState.user = { id: "lens-user" };
+    apiMock.getPreferenceProfile.mockResolvedValue({
+      settings: { presentation_lens: "instrumentation" },
+    });
+    render(<Providers>lens</Providers>);
+    await vi.waitFor(() => expect(getPresentationLens()).toBe("instrumentation"));
+    expect(localStorage.getItem("fluctara_presentation_lens")).toBe("instrumentation");
+  });
+
+  it("ignores a late profile hydration after a newer local lens selection or account sign-out", async () => {
+    let resolveProfile!: (val: unknown) => void;
+    authState.user = { id: "user-a" };
+    apiMock.getPreferenceProfile.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveProfile = resolve; }),
+    );
+    const { rerender } = render(<Providers>lens</Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+    // User picks instrumentation before profile arrives
+    setPresentationLens("instrumentation");
+    // Stale hydration says contemplative -> MUST be ignored
+    resolveProfile({ settings: { presentation_lens: "contemplative" } });
+    await Promise.resolve();
+    expect(getPresentationLens()).toBe("instrumentation");
+
+    // Now start a second hydration and sign out before it resolves
+    let resolveSecond!: (val: unknown) => void;
+    authState.user = { id: "user-b" };
+    apiMock.getPreferenceProfile.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSecond = resolve; }),
+    );
+    rerender(<Providers>lens</Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
+    authState.user = null;
+    rerender(<Providers>lens</Providers>);
+    resolveSecond({ settings: { presentation_lens: "instrumentation" } });
+    await Promise.resolve();
+    expect(getPresentationLens()).toBe("contemplative");
+    expect(localStorage.getItem("fluctara_presentation_lens")).toBeNull();
   });
 });

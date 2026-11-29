@@ -422,3 +422,43 @@ describe("saved account preferences", () => {
     expect(result.current.user?.preferences).toBeUndefined();
   });
 });
+
+describe("presentation lens cleanup on sign-out and account switch", () => {
+  it("clears the local presentation lens on logout and when switching accounts", async () => {
+    const lensMod = await import("./presentation-lens");
+    apiMock.login.mockResolvedValue({ token: "t1", user: USER });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+
+    await act(async () => {
+      await result.current.login("a@b.c", "pw");
+    });
+    lensMod.setPresentationLens("instrumentation");
+    expect(localStorage.getItem(lensMod.PRESENTATION_LENS_KEY)).toBe("instrumentation");
+    expect(lensMod.getPresentationLens()).toBe("instrumentation");
+
+    // Sign-out wipes the local cached lens while leaving the server-held preference untouched.
+    await act(async () => {
+      await result.current.logout();
+    });
+    expect(localStorage.getItem(lensMod.PRESENTATION_LENS_KEY)).toBeNull();
+    expect(lensMod.getPresentationLens()).toBe("contemplative");
+
+    // Switching to another account also wipes the previous account's local cached lens.
+    await act(async () => {
+      await result.current.login("a@b.c", "pw");
+    });
+    lensMod.setPresentationLens("instrumentation");
+    expect(localStorage.getItem(lensMod.PRESENTATION_LENS_KEY)).toBe("instrumentation");
+
+    apiMock.login.mockResolvedValue({
+      token: "t2",
+      user: { ...USER, id: "2", email: "second@b.c" },
+    });
+    await act(async () => {
+      await result.current.login("second@b.c", "pw");
+    });
+    expect(localStorage.getItem(lensMod.PRESENTATION_LENS_KEY)).toBeNull();
+    expect(lensMod.getPresentationLens()).toBe("contemplative");
+  });
+});

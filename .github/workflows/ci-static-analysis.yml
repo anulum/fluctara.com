@@ -76,6 +76,12 @@ jobs:
       - name: Prove the API consumption extraction
         run: pnpm api:consumption:test
 
+      - name: Verify the shared seven-class evidence contract
+        run: pnpm evidence:contract
+
+      - name: Prove the evidence contract verifier fails closed
+        run: pnpm evidence:contract:test
+
       - name: Check the runtime SBOM against the lockfile
         run: pnpm runtime-sbom
 

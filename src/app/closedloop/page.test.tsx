@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -16,7 +17,7 @@ const authState = vi.hoisted(() => ({
     | null,
   hydrated: true,
 }));
-const apiMock = vi.hoisted(() => ({ token: "tok" as string | null }));
+const apiMock = vi.hoisted(() => ({ token: "tok" as string | null, setPreferenceProfile: vi.fn().mockResolvedValue({}) }));
 const toneMock = vi.hoisted(() => ({
   setBeat: vi.fn(),
   setCarrier: vi.fn(),
@@ -61,9 +62,16 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+const claimsMock = vi.hoisted(() => ({
+  disclosures: vi.fn().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] }),
+}));
+vi.mock("@/lib/claims-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/claims-api")>();
+  return { ...actual, claimsApi: { ...actual.claimsApi, disclosures: claimsMock.disclosures } };
+});
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, getToken: () => apiMock.token };
+  return { ...actual, getToken: () => apiMock.token, api: { ...actual.api, setPreferenceProfile: apiMock.setPreferenceProfile } };
 });
 vi.mock("@/lib/entrainment-tone", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/entrainment-tone")>();
@@ -152,6 +160,9 @@ beforeEach(() => {
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
   apiMock.token = "tok";
+  apiMock.setPreferenceProfile.mockReset().mockResolvedValue({});
+  clearLocalPresentationLens();
+  claimsMock.disclosures.mockReset().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] });
   toneMock.setBeat.mockReset();
   toneMock.start.mockClear();
   toneMock.dispose.mockReset();
@@ -760,5 +771,100 @@ describe("ClosedLoopPage", () => {
     vi.spyOn(calibrationPassportApi, "read").mockResolvedValueOnce(null);
     render(<ClosedLoopPage />);
     await waitFor(() => expect(calibrationPassportApi.read).toHaveBeenCalledTimes(2));
+  });
+
+  it("gates instrumentation panel, reports Not running before start, and preserves active session across lens toggle", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+
+    // Contemplative default: EvidencePill visible, instrumentation panel hidden
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(screen.queryByTestId("closedloop-instrumentation-panel")).not.toBeInTheDocument();
+
+    // Switch to Instrumentation BEFORE running: Trust gate must say "Not running" (never "Nominal")
+    await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
+    const panel = screen.getByTestId("closedloop-instrumentation-panel");
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveTextContent("Standby");
+    expect(panel).toHaveTextContent("Not running");
+    expect(panel).toHaveTextContent("Wired default (no override)");
+    expect(panel).toHaveTextContent("Sensor quality");
+    expect(panel).toHaveTextContent("SNR");
+    expect(panel).not.toHaveTextContent("Sensor quality / SNR");
+    expect(panel).not.toHaveTextContent("Nominal");
+
+    // Start live session and switch Contemplative <-> Instrumentation mid-session without stopping tone
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    act(() => lastWs().onopen?.());
+    expect(panel).toHaveTextContent("Server macro active");
+    expect(panel).toHaveTextContent("Macro rules only");
+    await user.click(screen.getByRole("radio", { name: "Contemplative" }));
+    expect(screen.queryByTestId("closedloop-instrumentation-panel")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(toneMock.stop).not.toHaveBeenCalled();
+    expect(toneMock.dispose).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
+    expect(screen.getByTestId("closedloop-instrumentation-panel")).toHaveTextContent("Server macro active");
+    expect(toneMock.stop).not.toHaveBeenCalled();
+  });
+
+  it("reports worklet route refusal and sensor trust state independently without conflating configured presets", async () => {
+    const { closedLoopRouteEligibilityLabel, closedLoopTrustGateLabel } = await import("@/lib/cockpit-readiness");
+    const btRefusedTelemetry = {
+      mode: "sws_plas" as const,
+      trustState: "admit" as const,
+      routingTier: "tier2_macro_control" as const,
+      routeRefusal: "bluetooth_a2dp_refused" as const,
+      refusalReason: "Bluetooth A2DP refused for SWS PLAS",
+      sensorPhaseRad: 0,
+      predictedEarPhaseRad: 0,
+      sensorQuality: 0.92,
+      phaseUncertaintyRad: 0.1,
+      kuramotoOrderR: 0.78,
+      totalLatencyMs: 140,
+      actuationLatencyMs: 2.67,
+      plasBurstCount: 0,
+      envelopeGain: 0,
+      effectiveRhythmHz: 0.85,
+      renderedFrames: 128,
+      ingestedPackets: 10,
+    };
+    expect(
+      closedLoopRouteEligibilityLabel({
+        running: true,
+        engineChoice: "sws_plas",
+        error: null,
+        workletTelemetry: btRefusedTelemetry,
+        routeAssessment: null,
+      }),
+    ).toBe("Refused (bluetooth a2dp refused)");
+    expect(
+      closedLoopTrustGateLabel({
+        running: true,
+        engineChoice: "sws_plas",
+        error: null,
+        trustFault: null,
+        workletTelemetry: btRefusedTelemetry,
+      }),
+    ).toBe("Admit");
+    expect(
+      closedLoopTrustGateLabel({
+        running: true,
+        engineChoice: "sws_plas",
+        error: null,
+        trustFault: null,
+        workletTelemetry: { ...btRefusedTelemetry, trustState: "hold" },
+      }),
+    ).toBe("Hold (safety gate)");
+    expect(
+      closedLoopTrustGateLabel({
+        running: true,
+        engineChoice: "sws_plas",
+        error: null,
+        trustFault: null,
+        workletTelemetry: { ...btRefusedTelemetry, trustState: "off" },
+      }),
+    ).toBe("Latched off");
   });
 });

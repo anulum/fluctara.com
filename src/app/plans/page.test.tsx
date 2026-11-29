@@ -13,6 +13,7 @@ import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { stopPlanSession } from "@/lib/plan-session";
 import { PLAN_CATALOGUE, type SessionPlan } from "@/lib/session-plans";
+import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -54,6 +55,18 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
+const setPrefMock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const claimsMock = vi.hoisted(() => ({
+  disclosures: vi.fn().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] }),
+}));
+vi.mock("@/lib/claims-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/claims-api")>();
+  return { ...actual, claimsApi: { ...actual.claimsApi, disclosures: claimsMock.disclosures } };
+});
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { ...actual.api, setPreferenceProfile: setPrefMock } };
+});
 vi.mock("@/components/calibration/CalibrationStatus", async () => {
   const { useEffect } = await import("react");
   return {
@@ -118,6 +131,9 @@ beforeEach(() => {
   playerMock.deps = null;
   playerMock.created = 0;
   playerMock.plan = null;
+  setPrefMock.mockReset().mockResolvedValue({});
+  clearLocalPresentationLens();
+  claimsMock.disclosures.mockReset().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] });
   passportMock.value = null;
 });
 afterEach(() => { cleanup(); stopPlanSession(); vi.unstubAllGlobals(); });
@@ -467,5 +483,38 @@ describe("PlansPage", () => {
     } finally {
       Reflect.deleteProperty(navigator, "mediaDevices");
     }
+  });
+
+  it("gates instrumentation panel on lens, preserves EvidencePill, and keeps plan playing across lens switches", async () => {
+    const user = userEvent.setup();
+    render(<PlansPage />);
+
+    // Contemplative default: EvidencePill visible, instrumentation panel hidden
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(screen.queryByTestId("plans-instrumentation-panel")).not.toBeInTheDocument();
+
+    // Start plan playback
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    act(() => {
+      playerMock.deps?.onPosition?.(position(0, 1000));
+    });
+
+    // Switch to Instrumentation mid-playback
+    await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
+    const panel = screen.getByTestId("plans-instrumentation-panel");
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveTextContent("Uncalibrated");
+    expect(panel).toHaveTextContent("Unmeasured");
+    expect(panel).toHaveTextContent("None attached");
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(playerMock.stop).not.toHaveBeenCalled();
+    expect(playerMock.dispose).not.toHaveBeenCalled();
+    expect(setPrefMock).toHaveBeenCalledWith({ presentation_lens: "instrumentation" });
+
+    // Switch back to Contemplative
+    await user.click(screen.getByRole("radio", { name: "Contemplative" }));
+    expect(screen.queryByTestId("plans-instrumentation-panel")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(playerMock.stop).not.toHaveBeenCalled();
   });
 });

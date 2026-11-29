@@ -25,6 +25,7 @@ import { QUALITY_PRESETS } from "@/lib/generators";
 import { resetSessionCatalogue } from "@/lib/session-catalogue";
 import { resetSessionDelivery } from "@/lib/session-delivery";
 import { clearSharedAudioSlot } from "@/lib/shared-audio-player";
+import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
 const navState = vi.hoisted(() => ({
   pathname: "/session" as string | null,
@@ -45,6 +46,7 @@ const apiMock = vi.hoisted(() => ({
   createSessionHistory: vi.fn(),
   evidenceGraphsForDelivery: vi.fn(),
   awardSession: vi.fn(),
+  setPreferenceProfile: vi.fn().mockResolvedValue({}),
 }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
@@ -79,6 +81,13 @@ vi.mock("@/lib/audio-graph", () => ({
   createAudioGraph: () => graphMock,
   isAudioGraphSupported: () => true,
 }));
+const claimsMock = vi.hoisted(() => ({
+  disclosures: vi.fn().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] }),
+}));
+vi.mock("@/lib/claims-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/claims-api")>();
+  return { ...actual, claimsApi: { ...actual.claimsApi, disclosures: claimsMock.disclosures } };
+});
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -412,6 +421,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   endEveryAudioSession();
+  clearLocalPresentationLens();
+  claimsMock.disclosures.mockReset().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] });
   resetSessionDelivery();
   resetSessionCatalogue();
   clearSharedAudioSlot("session-compiled");
@@ -1133,5 +1144,86 @@ describe("SessionPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Compiled; local playback is unavailable.")).toBeInTheDocument();
     expect(apiMock.getStreamToken).not.toHaveBeenCalled();
+  });
+
+  it("keeps EvidencePill visible, gates instrumentation panel, and preserves active playback across lens toggle", async () => {
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    expect(await screen.findByRole("button", { name: /Deep Focus & Flow/ })).toBeInTheDocument();
+    // Contemplative default: EvidencePill visible, instrumentation panel hidden
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(screen.queryByTestId("session-instrumentation-panel")).not.toBeInTheDocument();
+
+    // Start live playback
+    await user.click(screen.getByRole("button", { name: /Deep Focus & Flow/ }));
+    expect(apiMock.getStreamToken).toHaveBeenCalledTimes(1);
+
+    // Switch to Instrumentation mid-session: truthful readouts appear, EvidencePill stays, audio keeps playing
+    await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
+    const panel = screen.getByTestId("session-instrumentation-panel");
+    expect(panel).toBeInTheDocument();
+    expect(within(panel).getByText("Approved")).toBeInTheDocument();
+    expect(within(panel).getByText("Unmeasured")).toBeInTheDocument();
+    expect(within(panel).getAllByText("None attached").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("No reviewed claim attached")).toBeInTheDocument();
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(graphMock.dispose).not.toHaveBeenCalled();
+    expect(apiMock.getStreamToken).toHaveBeenCalledTimes(1);
+    expect(apiMock.setPreferenceProfile).toHaveBeenCalledWith({
+      presentation_lens: "instrumentation",
+    });
+
+    // Switch back to Contemplative: panel hides, EvidencePill stays, playback undisturbed
+    await user.click(screen.getByRole("radio", { name: "Contemplative" }));
+    expect(screen.queryByTestId("session-instrumentation-panel")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
+    expect(graphMock.dispose).not.toHaveBeenCalled();
+  });
+
+  it("renders authoritative blocked/unqualified readiness instead of stale stored qualification and binds reviewed claims", async () => {
+    const expiredQual = {
+      ...QUALIFICATION,
+      status: "qualified",
+      expires_at: "2020-01-01T00:00:00Z",
+    };
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.qualification.mockResolvedValue(expiredQual);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    claimsMock.disclosures.mockResolvedValue({
+      schema: "fluctara.claim-disclosures.v1",
+      items: [
+        {
+          claim_id: "clm-session",
+          revision: 3,
+          origin: "evidence_review",
+          stage: "replicated",
+          disposition: "active",
+          expired: false,
+          active_for_disclosure: true,
+          evidence_class: "established_science",
+          evidence_label: "Established science",
+          source: {
+            source_id: CANDIDATE.candidate_id,
+            source_version: "1",
+            source_sha256: "sha256:" + "a".repeat(64),
+          },
+          evidence: [],
+          expires_at: "2099-01-01T00:00:00Z",
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<SessionPage />);
+
+    expect(await screen.findByText("Established science · rev 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
+    const panel = screen.getByTestId("session-instrumentation-panel");
+    expect(within(panel).getByText("Not qualified")).toBeInTheDocument();
+    expect(within(panel).queryByText("qualified")).not.toBeInTheDocument();
   });
 });

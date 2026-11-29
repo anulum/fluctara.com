@@ -55,7 +55,7 @@
     "test:e2e:audio-real": "playwright test --config playwright.audio-real.config.ts",
     "test:e2e:learn-real": "playwright test --config playwright.learn-real.config.ts",
     "test:e2e:neuron-model-real": "playwright test --config playwright.neuron-model-real.config.ts",
-    "preflight": "pnpm audit && pnpm audit:python && pnpm lint && pnpm tools:calibration:test && pnpm test:licence && pnpm reuse:lint && pnpm ci:modularity && pnpm ci:modularity:test && pnpm ci:commands && pnpm ci:commands:test && pnpm api:consumption && pnpm api:consumption:test && pnpm runtime-sbom && pnpm runtime-sbom:test && pnpm ambient:fixtures:test && pnpm ambient:fixtures && pnpm suites:test && pnpm robots:test && pnpm web:headers:test && pnpm docs:check && pnpm docs:check --self-test && pnpm docs:audit && pnpm docs:audit:test && pnpm test:cov && pnpm build && pnpm web:gate && pnpm web:gate:self-test && pnpm test:e2e",
+    "preflight": "pnpm audit && pnpm audit:python && pnpm lint && pnpm tools:calibration:test && pnpm test:licence && pnpm reuse:lint && pnpm ci:modularity && pnpm ci:modularity:test && pnpm ci:commands && pnpm ci:commands:test && pnpm api:consumption && pnpm api:consumption:test && pnpm evidence:contract && pnpm evidence:contract:test && pnpm runtime-sbom && pnpm runtime-sbom:test && pnpm ambient:fixtures:test && pnpm ambient:fixtures && pnpm suites:test && pnpm robots:test && pnpm web:headers:test && pnpm docs:check && pnpm docs:check --self-test && pnpm docs:audit && pnpm docs:audit:test && pnpm test:cov && pnpm build && pnpm web:gate && pnpm web:gate:self-test && pnpm test:e2e",
     "test:cov:cymatics": "vitest run --config vitest.cymatics.config.ts --coverage",
     "test:e2e:cymatics-real": "playwright test --config playwright.cymatics-real.config.ts",
     "test:cov:arsis": "vitest run --config vitest.arsis.config.ts --coverage",
@@ -91,7 +91,9 @@
     "test:cov:signal-routing-shared": "vitest run --config vitest.signal-routing-shared.config.ts --coverage",
     "bench:signal-routing": "node benchmarks/signal-routing.mjs",
     "test:cov:experience-bundles": "vitest run --config vitest.experience-bundles.config.ts --coverage",
-    "test:e2e:experience-bundles-real": "playwright test --config playwright.experience-bundles-real.config.ts"
+    "test:e2e:experience-bundles-real": "playwright test --config playwright.experience-bundles-real.config.ts",
+    "evidence:contract": "node scripts/check-evidence-contract.mjs",
+    "evidence:contract:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/check-evidence-contract.mjs scripts/check-evidence-contract.node-test.mjs"
   },
   "dependencies": {
     "geist": "1.7.2",

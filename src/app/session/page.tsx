@@ -26,6 +26,17 @@ import { sessionDeliveryState, useSessionDelivery } from "@/lib/session-delivery
 import { useSessionEvidence } from "@/lib/session-evidence";
 import { adoptSharedAudioAccount, sessionListeningClient } from "@/lib/shared-audio-player";
 import { AppHeader } from "@/components/AppHeader";
+import { DualLensToggle } from "@/components/DualLensToggle";
+import { EvidencePill } from "@/components/EvidencePill";
+import { usePresentationLens } from "@/lib/presentation-lens";
+import {
+  countEvidenceCitations,
+  formatLookupCount,
+  resolveReviewedEvidence,
+  useReviewedClaimDisclosures,
+} from "@/lib/reviewed-evidence";
+
+import { sessionReadinessLabel } from "@/lib/cockpit-readiness";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
 import type { AmbientStatus } from "@/lib/ambient/controller";
@@ -46,6 +57,7 @@ export default function SessionPage() {
   const [quality, setQuality] = useState<Quality>(QUALITY_PRESETS[0]);
   const [outputProfile, setOutputProfile] = useState<ConsumerOutputProfile | null>(null);
   const [ambientStatus] = useState<AmbientStatus | null>(null);
+  const lens = usePresentationLens();
 
   useEffect(() => {
     if (accountId !== null) adoptSharedAudioAccount(accountId);
@@ -158,6 +170,14 @@ export default function SessionPage() {
     onNotice: setCockpitError,
   });
   const { graphs: evidenceGraphs, state: evidenceState } = useSessionEvidence(receipt);
+  const { items: claimDisclosures, state: claimsState } = useReviewedClaimDisclosures(
+    Boolean(user),
+    accountId,
+    {
+      sourceIds: [selected?.id ?? "", selectedCandidate?.candidate_id ?? ""],
+      evidenceGraphIds: evidenceGraphs.map((env) => env.graph.graph_id),
+    },
+  );
 
   if (!hydrated || !user) {
     return (
@@ -170,6 +190,14 @@ export default function SessionPage() {
     selected && src ? activePhaseIndex(selected, resolvedMinutes, elapsed) : -1;
   const activePhase =
     selected && activeIdx >= 0 ? selected.phases[activeIdx] : null;
+  const sessionDisclosure = resolveReviewedEvidence({
+    disclosures: claimDisclosures,
+    claimsState,
+    evidenceGraphs,
+    evidenceState,
+    sourceIds: [selected?.id ?? "", selectedCandidate?.candidate_id ?? ""],
+  });
+  const citationCount = countEvidenceCitations(evidenceGraphs);
 
   return (
     <div className="flex-1">
@@ -180,15 +208,20 @@ export default function SessionPage() {
         <section aria-labelledby="cockpit-title">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 id="cockpit-title" className="text-xl font-semibold">
-                Compiled session cockpit
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 id="cockpit-title" className="text-xl font-semibold">
+                  Compiled session cockpit
+                </h1>
+                <EvidencePill disclosure={sessionDisclosure} />
+              </div>
               <p className="mt-1 max-w-2xl text-sm text-muted">
                 Check the live setup, compile only approved routes, and keep local stop
                 available even if the network fails.
               </p>
             </div>
-            <button
+            <div className="flex flex-wrap items-center gap-3">
+              <DualLensToggle />
+              <button
               type="button"
               onClick={refreshCockpit}
               disabled={cockpitLoading}
@@ -196,7 +229,51 @@ export default function SessionPage() {
             >
               Refresh preflight
             </button>
+            </div>
           </div>
+          {lens === "instrumentation" && (
+            <dl
+              data-testid="session-instrumentation-panel"
+              className="mt-4 grid gap-3 rounded-xl border border-border bg-surface p-3 text-xs sm:grid-cols-3 lg:grid-cols-6"
+            >
+              <div>
+                <dt className="uppercase tracking-wide text-muted">Carrier / Beat</dt>
+                <dd className="mt-0.5 font-mono text-foreground">
+                  {activePhase
+                    ? `${activePhase.frequencies.carrier_hz} Hz / ${activePhase.frequencies.beat_hz} Hz`
+                    : "Idle"}
+                </dd>
+              </div>
+              <div>
+                <dt className="uppercase tracking-wide text-muted">Render format</dt>
+                <dd className="mt-0.5 font-mono text-foreground">
+                  {quality.sample_rate} Hz · {quality.bit_depth}-bit
+                </dd>
+              </div>
+              <div>
+                <dt className="uppercase tracking-wide text-muted">Route readiness</dt>
+                <dd className="mt-0.5 font-mono text-foreground">
+                  {sessionReadinessLabel(preflight, cockpitLoading)}
+                </dd>
+              </div>
+              <div>
+                <dt className="uppercase tracking-wide text-muted">Loudness (LAeq)</dt>
+                <dd className="mt-0.5 font-mono text-foreground">Unmeasured</dd>
+              </div>
+              <div>
+                <dt className="uppercase tracking-wide text-muted">Evidence graphs</dt>
+                <dd className="mt-0.5 font-mono text-foreground">
+                  {formatLookupCount(evidenceGraphs.length, evidenceState, "graph", "graphs")}
+                </dd>
+              </div>
+              <div>
+                <dt className="uppercase tracking-wide text-muted">Citations</dt>
+                <dd className="mt-0.5 font-mono text-foreground">
+                  {formatLookupCount(citationCount, evidenceState, "citation", "citations")}
+                </dd>
+              </div>
+            </dl>
+          )}
           <p className="mt-3 text-sm">
             <Link
               href="/history"

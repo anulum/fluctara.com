@@ -20,6 +20,17 @@ import {
   listAudioOutputSinks,
   type AudioOutputSinkInfo,
 } from "@/lib/loopback-calibration";
+import { DualLensToggle } from "@/components/DualLensToggle";
+import { EvidencePill } from "@/components/EvidencePill";
+import {
+  resolveReviewedEvidence,
+  useReviewedClaimDisclosures,
+} from "@/lib/reviewed-evidence";
+import {
+  closedLoopRouteEligibilityLabel,
+  closedLoopTrustGateLabel,
+} from "@/lib/cockpit-readiness";
+import { usePresentationLens } from "@/lib/presentation-lens";
 import { socketRefusedForChoice } from "@/lib/privacy-choice";
 import {
   closedLoopUrl,
@@ -94,9 +105,12 @@ function routePresetProfile(preset: RoutePreset): {
   };
 }
 
+
+
 /** Closed-loop biofeedback workspace supporting both server macro rules and sub-5 ms AudioWorklet modes. */
 export default function ClosedLoopPage() {
   const { user, hydrated } = useAuth();
+  const lens = usePresentationLens();
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [engineChoice, setEngineChoice] = useState<EngineChoice>("server_macro");
@@ -118,6 +132,11 @@ export default function ClosedLoopPage() {
   const [loopbackCalibration, setLoopbackCalibration] = useState<AudioLoopbackComponent | null>(null);
   const [outputSinks, setOutputSinks] = useState<AudioOutputSinkInfo[]>([]);
   const [selectedSinkId, setSelectedSinkId] = useState<string>("");
+  const { items: claimDisclosures, state: claimsState } = useReviewedClaimDisclosures(
+    Boolean(user),
+    user?.id ?? null,
+    { sourceIds: [engineChoice, `closedloop:${engineChoice}`] },
+  );
 
   const wsRef = useRef<WebSocket | null>(null);
   const bleSessionRef = useRef<BrowserSensorSession | null>(null);
@@ -527,13 +546,109 @@ export default function ClosedLoopPage() {
   const refusalNotice =
     workletTelemetry?.refusalReason ??
     (tier1Selected ? (routeAssessment?.refusalReason ?? null) : null);
+  const activePreset = routePresetProfile(routePreset);
+  const configuredRouteLabel =
+    activePreset.outputLatencyOverrideMs !== null
+      ? `${activePreset.outputLatencyOverrideMs.toFixed(1)} ms (configured preset)`
+      : "Wired default (no override)";
+  const measuredLatencyLabel =
+    running && isWorkletMode && workletTelemetry
+      ? `${workletTelemetry.actuationLatencyMs.toFixed(2)} ms (worklet)`
+      : running &&
+          activePreset.outputLatencyOverrideMs === null &&
+          routeAssessment?.outputLatencyMs !== undefined &&
+          routeAssessment?.outputLatencyMs !== null
+        ? `${routeAssessment.outputLatencyMs.toFixed(1)} ms (browser output)`
+        : "Unmeasured";
+  const routeEligibility = closedLoopRouteEligibilityLabel({
+    running,
+    engineChoice,
+    error,
+    workletTelemetry,
+    routeAssessment,
+  });
+  const trustGateStatus = closedLoopTrustGateLabel({
+    running,
+    engineChoice,
+    error,
+    trustFault,
+    workletTelemetry,
+  });
+  const closedLoopDisclosure = resolveReviewedEvidence({
+    disclosures: claimDisclosures,
+    claimsState,
+    sourceIds: [engineChoice, `closedloop:${engineChoice}`],
+  });
 
   return (
     <div className="flex-1">
       <AppHeader />
 
       <main className="mx-auto max-w-3xl px-6 py-8">
-        <h2 className="text-xl font-semibold">Closed-loop biofeedback</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-semibold">Closed-loop biofeedback</h2>
+            <EvidencePill disclosure={closedLoopDisclosure} />
+          </div>
+          <DualLensToggle />
+        </div>
+        {lens === "instrumentation" && (
+          <dl
+            data-testid="closedloop-instrumentation-panel"
+            className="mt-3 grid gap-3 rounded-xl border border-border bg-surface p-3 text-xs sm:grid-cols-4"
+          >
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Carrier / Target</dt>
+              <dd className="mt-0.5 font-mono text-foreground">
+                {CARRIER_HZ} Hz / {targetHz.toFixed(2)} Hz
+              </dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Engine</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{engineChoice}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Configured route</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{configuredRouteLabel}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Measured latency</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{measuredLatencyLabel}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Route eligibility</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{routeEligibility}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Sensor trust gate</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{trustGateStatus}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Coherence R</dt>
+              <dd className="mt-0.5 font-mono text-foreground">
+                {running && workletTelemetry
+                  ? workletTelemetry.kuramotoOrderR.toFixed(2)
+                  : "Unmeasured"}
+              </dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Sensor quality</dt>
+              <dd className="mt-0.5 font-mono text-foreground">
+                {running && workletTelemetry
+                  ? `${Math.round(workletTelemetry.sensorQuality * 100)}%`
+                  : "Unmeasured"}
+              </dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">SNR</dt>
+              <dd className="mt-0.5 font-mono text-foreground">Unmeasured</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Loudness (LAeq)</dt>
+              <dd className="mt-0.5 font-mono text-foreground">Unmeasured</dd>
+            </div>
+          </dl>
+        )}
         <p className="mt-1 text-sm text-muted">
           Choose server-adapted macro tone rules or the local WebAssembly AudioWorklet engine for
           sub-5 ms slow-wave up-state clicks (SWS PLAS), EEG theta-gamma coupling (PAC), and 0.1 Hz

@@ -12,6 +12,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { DualLensToggle } from "@/components/DualLensToggle";
+import { EvidencePill } from "@/components/EvidencePill";
+import { usePresentationLens } from "@/lib/presentation-lens";
+import {
+  resolveReviewedEvidence,
+  useReviewedClaimDisclosures,
+} from "@/lib/reviewed-evidence";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import { TactileStemPanel } from "@/components/TactileStemPanel";
@@ -59,6 +66,7 @@ function sceneTag(scene: Scene): string {
 
 export default function PlansPage() {
   const { user, hydrated } = useAuth();
+  const lens = usePresentationLens();
   const listening = useMemo(() => new ListeningClient(user?.id), [user?.id]);
   const router = useRouter();
   // The session lives outside the page, so it keeps playing while the listener browses.
@@ -80,6 +88,11 @@ export default function PlansPage() {
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
 
   const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
+  const { items: claimDisclosures, state: claimsState } = useReviewedClaimDisclosures(
+    Boolean(user),
+    user?.id ?? null,
+    plan ? { sourceIds: [plan.id, ...plan.scenes.map((scene) => scene.id)] } : undefined,
+  );
   const totalMs = plan ? totalPlanDurationMs(plan) : 0;
   const anchor = useMemo(() => iafAnchor(passport), [passport]);
   const alphaScenes = useMemo(() => (plan ? alphaSceneCount(plan) : 0), [plan]);
@@ -117,13 +130,61 @@ export default function PlansPage() {
   const upcoming = position ? nextScene(effectivePlan, position) : null;
   const progress = totalMs > 0 && position ? position.totalElapsedMs / totalMs : 0;
   const tactileRhythm = tactileRhythmFromScene(current);
+  const planDisclosure = resolveReviewedEvidence({
+    disclosures: claimDisclosures,
+    claimsState,
+    sourceIds: [plan.id, ...plan.scenes.map((scene) => scene.id)],
+  });
 
   return (
     <div className="flex-1">
       <AppHeader />
 
       <main className="mx-auto max-w-3xl px-6 py-8">
-        <h2 className="text-xl font-semibold">Session plans</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-semibold">Session plans</h2>
+            <EvidencePill disclosure={planDisclosure} />
+          </div>
+          <DualLensToggle />
+        </div>
+        {lens === "instrumentation" && (
+          <dl
+            data-testid="plans-instrumentation-panel"
+            className="mt-3 grid gap-3 rounded-xl border border-border bg-surface p-3 text-xs sm:grid-cols-3 lg:grid-cols-6"
+          >
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Active scene</dt>
+              <dd className="mt-0.5 font-mono text-foreground">
+                {current ? sceneTag(current) : "Standby"}
+              </dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">IAF anchor</dt>
+              <dd className="mt-0.5 font-mono text-foreground">
+                {anchor ? `${anchor.hz.toFixed(2)} Hz` : "Uncalibrated"}
+              </dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Duration</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{Math.round(totalMs / 1000)} s</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Gain / Balance</dt>
+              <dd className="mt-0.5 font-mono text-foreground">
+                {Math.round(volume * 100)}% · {balance.toFixed(2)}
+              </dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">LAeq / R / SNR</dt>
+              <dd className="mt-0.5 font-mono text-foreground">Unmeasured</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Citations</dt>
+              <dd className="mt-0.5 font-mono text-foreground">None attached</dd>
+            </div>
+          </dl>
+        )}
         <ListeningAllowance key={user.id} client={listening} localStarts />
         <CalibrationStatus key={`calibration-${user.id}`} onPassport={setPassport} />
         <p className="mt-1 text-sm text-muted">

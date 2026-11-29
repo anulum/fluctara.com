@@ -15,6 +15,7 @@ import { api, isMfaRequired, type User } from "./api";
 import { assertPasskey } from "./webauthn";
 import { endEveryAudioSession } from "./audio-session-bus";
 import { forgetOfflineLease } from "./offline-listening-lease";
+import { clearLocalPresentationLens, syncPresentationLensAccount } from "./presentation-lens";
 
 // A non-secret cache of the user object for instant first paint; the actual
 // session lives in the httpOnly cookie and is confirmed by /me on load.
@@ -48,7 +49,9 @@ function cacheUser(user: User | null): void {
   if (!user || user.id !== previous?.id) {
     forgetOfflineLease();
     endEveryAudioSession();
+    clearLocalPresentationLens();
   }
+  syncPresentationLensAccount(user?.id ?? null);
 }
 
 // An offline reload keeps the account this browser last confirmed, so a paid plan's

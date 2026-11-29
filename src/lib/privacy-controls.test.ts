@@ -62,6 +62,7 @@ describe("browser privacy controls", () => {
     localStorage.setItem("fluctara-theme", "dark");
     localStorage.setItem("fluctara_language", "sk");
     localStorage.setItem("fluctara_accessibility", "saved");
+    localStorage.setItem("fluctara_presentation_lens", "instrumentation");
     localStorage.setItem("fluctara_onboarding_draft_v1", "draft");
     localStorage.setItem("fluctara_onboarding_draft_v1:owner-a", "scoped-draft");
     localStorage.setItem("fluctara_user", "cached");
@@ -93,6 +94,7 @@ describe("browser privacy controls", () => {
       "fluctara-theme",
       "fluctara_language",
       "fluctara_accessibility",
+      "fluctara_presentation_lens",
       "fluctara_onboarding_draft_v1",
       "fluctara_user",
       "fluctara_token",
