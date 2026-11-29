@@ -56,6 +56,8 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Changed
 
+- **WebAssembly provenance manifest:** refreshed `config/wasm-provenance.json` input fingerprint (`fluctara-rs/Cargo.toml` member list) with byte-identical shipped `public/fluctara_wasm_bg.wasm`.
+
 - 2026-11-26: Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` from the reproducible `rustc 1.98.1` WebAssembly build exporting `WasmSleepCueGate` and the worklet sleep-gate configuration/IMU hooks (`closedloop_worklet_configure_sleep_gate_from_staging`, `closedloop_worklet_disable_sleep_gate`, `closedloop_worklet_observe_sleep_imu`).
 - 2026-11-26: Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` from the reproducible `rustc 1.98.1` WebAssembly build after extracting the `#![no_std]` allocation-free real-time DSP core (`fluctara-dsp-core`).
 
