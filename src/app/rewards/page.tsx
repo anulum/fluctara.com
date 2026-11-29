@@ -5,9 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Rewards: the player's level, XP progress to the next level, coins,
-// practice streak and the opt-in leaderboard. The server holds every counter and
-// no request from this screen changes XP or coins; they are earned from the
-// server-measured time of completed sessions, and the copy says how.
+// local-timezone practice streak with non-punitive rest days, and the opt-in leaderboard.
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -20,9 +18,56 @@ import {
   type LeaderboardPage,
   type LeaderboardParticipation,
   type LevelThreshold,
+  type StreakPreferences,
 } from "@/lib/api";
 
 const DISPLAY_NAME_MAX = 32;
+
+const COMMON_TIME_ZONES: readonly string[] = [
+  "UTC",
+  "America/Los_Angeles",
+  "America/New_York",
+  "Europe/London",
+  "Europe/Bratislava",
+  "Asia/Tokyo",
+  "Pacific/Auckland",
+];
+
+type RestDayOffset = -1 | 0 | 1;
+
+function parseIsoUtcDate(isoDate: string): Date {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y || 1970, (m || 1) - 1, d || 1));
+}
+
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const dt = parseIsoUtcDate(isoDate);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  const y = String(dt.getUTCFullYear()).padStart(4, "0");
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function isoWeekKey(isoDate: string): string {
+  const dt = parseIsoUtcDate(isoDate);
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((dt.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+}
+
+function describeTimeZoneSource(prefs: StreakPreferences): string {
+  if (prefs.time_zone_source === "account") return "Following account time zone";
+  if (prefs.time_zone_source === "rewards") {
+    return prefs.account_time_zone
+      ? `Rewards override (account: ${prefs.account_time_zone})`
+      : "Rewards override";
+  }
+  if (prefs.time_zone_source === "schedule") return "Following schedule time zone";
+  return "Default (UTC)";
+}
 
 interface LevelView {
   pct: number;
@@ -45,7 +90,7 @@ function levelProgress(
 
 /**
  * Render the authenticated rewards screen with server-recorded level progress,
- * coin and streak counters, and opt-in leaderboard participation controls.
+ * local-timezone streak boundaries, non-punitive rest-day controls, and opt-in leaderboard.
  */
 export default function RewardsPage() {
   const { user, hydrated } = useAuth();
@@ -55,12 +100,17 @@ export default function RewardsPage() {
   const [levels, setLevels] = useState<LevelThreshold[]>([]);
   const [board, setBoard] = useState<LeaderboardPage | null>(null);
   const [participation, setParticipation] = useState<LeaderboardParticipation | null>(null);
+  const [streakPrefs, setStreakPrefs] = useState<StreakPreferences | null>(null);
+  const [restDayOffset, setRestDayOffset] = useState<RestDayOffset>(0);
   const [displayName, setDisplayName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [streakBusy, setStreakBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [participationError, setParticipationError] = useState<string | null>(null);
+  const [streakError, setStreakError] = useState<string | null>(null);
   const loadEpochRef = useRef(0);
   const participationEpochRef = useRef(0);
+  const streakEpochRef = useRef(0);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -69,21 +119,27 @@ export default function RewardsPage() {
   const load = useCallback(() => {
     const epoch = ++loadEpochRef.current;
     participationEpochRef.current += 1;
+    streakEpochRef.current += 1;
     Promise.all([
       api.gamificationProgress(),
       api.gamificationLevels(),
       api.gamificationLeaderboard(10),
       api.leaderboardParticipation(),
+      api.streakSettings(),
     ])
-      .then(([p, l, lb, part]) => {
+      .then(([p, l, lb, part, streak]) => {
         if (loadEpochRef.current !== epoch) return;
         setError(null);
         setParticipationError(null);
+        setStreakError(null);
         setSaving(false);
+        setStreakBusy(false);
         setProgress(p);
         setLevels(l.levels);
         setBoard(lb);
         setParticipation(part);
+        setStreakPrefs(streak);
+        setRestDayOffset(0);
       })
       .catch((e) => {
         if (loadEpochRef.current !== epoch) return;
@@ -117,6 +173,50 @@ export default function RewardsPage() {
       });
   };
 
+  const updateTimeZone = (timeZone: string | null) => {
+    const epoch = ++streakEpochRef.current;
+    setStreakBusy(true);
+    setStreakError(null);
+    api
+      .setStreakTimeZone(timeZone)
+      .then((updated) => {
+        if (streakEpochRef.current !== epoch) return;
+        setStreakPrefs(updated);
+        setProgress((prev) =>
+          prev
+            ? { ...prev, streak_days: updated.streak_days, streak_best: updated.streak_best }
+            : prev,
+        );
+      })
+      .catch((e) => {
+        if (streakEpochRef.current !== epoch) return;
+        setStreakError(e instanceof Error ? e.message : "Could not update streak settings");
+      })
+      .finally(() => {
+        if (streakEpochRef.current === epoch) setStreakBusy(false);
+      });
+  };
+
+  const takeRestDay = (day: string) => {
+    const epoch = ++streakEpochRef.current;
+    setStreakBusy(true);
+    setStreakError(null);
+    api
+      .recordStreakRestDay(day)
+      .then((outcome) => {
+        if (streakEpochRef.current !== epoch) return;
+        setStreakPrefs(outcome.streak);
+        setProgress(outcome.progress);
+      })
+      .catch((e) => {
+        if (streakEpochRef.current !== epoch) return;
+        setStreakError(e instanceof Error ? e.message : "Could not record rest day");
+      })
+      .finally(() => {
+        if (streakEpochRef.current === epoch) setStreakBusy(false);
+      });
+  };
+
   const join = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     changeParticipation(() => api.joinLeaderboard(displayName));
@@ -128,6 +228,7 @@ export default function RewardsPage() {
     return () => {
       loadEpochRef.current += 1;
       participationEpochRef.current += 1;
+      streakEpochRef.current += 1;
     };
   }, [user, load]);
 
@@ -138,6 +239,39 @@ export default function RewardsPage() {
   }
 
   const view = progress ? levelProgress(progress, levels) : null;
+  const timeZoneOptions = (() => {
+    const zones = new Set<string>(COMMON_TIME_ZONES);
+    if (streakPrefs?.account_time_zone) zones.add(streakPrefs.account_time_zone);
+    if (streakPrefs?.time_zone) zones.add(streakPrefs.time_zone);
+    return Array.from(zones);
+  })();
+  const yesterdayIso = streakPrefs ? shiftIsoDate(streakPrefs.current_local_day, -1) : "";
+  const todayIso = streakPrefs?.current_local_day ?? "";
+  const tomorrowIso = streakPrefs ? shiftIsoDate(streakPrefs.current_local_day, 1) : "";
+  const selectedRestDay = streakPrefs
+    ? shiftIsoDate(streakPrefs.current_local_day, restDayOffset)
+    : "";
+  const selectedRestDayRecorded = Boolean(
+    streakPrefs && streakPrefs.rest_days.includes(selectedRestDay),
+  );
+  const selectedWeekRestCount = (() => {
+    if (!streakPrefs || !selectedRestDay) return 0;
+    const selectedWeek = isoWeekKey(selectedRestDay);
+    if (selectedWeek === isoWeekKey(streakPrefs.current_local_day)) {
+      return streakPrefs.rest_days_used_this_week;
+    }
+    return streakPrefs.rest_days.filter((day) => isoWeekKey(day) === selectedWeek).length;
+  })();
+  const restDayLimitReached = Boolean(
+    streakPrefs && selectedWeekRestCount >= streakPrefs.rest_days_per_week_limit,
+  );
+  const restDayButtonLabel = selectedRestDayRecorded
+    ? "Rest day recorded"
+    : restDayOffset === -1
+      ? "Apply grace rest day"
+      : restDayOffset === 1
+        ? "Plan rest day"
+        : "Take rest day";
 
   return (
     <div className="flex-1">
@@ -164,7 +298,7 @@ export default function RewardsPage() {
                   <p className="text-sm text-muted">Level</p>
                   <p className="font-mono text-3xl">{progress.level}</p>
                 </div>
-                <div className="text-right text-sm text-muted">
+                <div className="text-end text-sm text-muted">
                   <p>
                     <span className="font-mono text-foreground">{progress.coins}</span> coins
                   </p>
@@ -205,6 +339,81 @@ export default function RewardsPage() {
                 {progress.achievements.length} achievement
                 {progress.achievements.length === 1 ? "" : "s"} earned
               </p>
+
+              {streakPrefs && (
+                <div className="mt-5 border-t border-border pt-4 text-sm">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <label className="min-w-0 flex-1 text-xs text-muted">
+                      Streak time zone ({streakPrefs.current_local_day} ·{" "}
+                      {describeTimeZoneSource(streakPrefs)})
+                      <select
+                        aria-label="Streak time zone"
+                        value={streakPrefs.time_zone}
+                        disabled={streakBusy}
+                        onChange={(e) => updateTimeZone(e.target.value)}
+                        className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-foreground"
+                      >
+                        {timeZoneOptions.map((tz) => (
+                          <option key={tz} value={tz}>
+                            {tz}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {streakPrefs.time_zone_source === "rewards" && (
+                      <button
+                        type="button"
+                        disabled={streakBusy}
+                        onClick={() => updateTimeZone(null)}
+                        className="min-h-11 rounded-lg border border-border px-3 py-2 text-xs font-medium disabled:opacity-50"
+                      >
+                        {streakPrefs.account_time_zone
+                          ? "Use account time zone"
+                          : "Use inherited time zone"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+                    <label className="min-w-0 flex-1 text-xs text-muted">
+                      Rest or grace day
+                      <select
+                        aria-label="Rest day"
+                        value={String(restDayOffset)}
+                        disabled={streakBusy}
+                        onChange={(e) =>
+                          setRestDayOffset(Number(e.target.value) as RestDayOffset)
+                        }
+                        className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-foreground"
+                      >
+                        <option value="-1">Yesterday (grace — {yesterdayIso})</option>
+                        <option value="0">Today ({todayIso})</option>
+                        <option value="1">Tomorrow (planned — {tomorrowIso})</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={streakBusy || selectedRestDayRecorded || restDayLimitReached}
+                      onClick={() => takeRestDay(selectedRestDay)}
+                      className="min-h-11 rounded-lg border border-border px-4 py-2 text-xs font-medium disabled:opacity-50"
+                    >
+                      {restDayButtonLabel}
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    Rest days preserve streak continuity without adding XP or active days (
+                    {streakPrefs.rest_days_used_this_week} / {streakPrefs.rest_days_per_week_limit}{" "}
+                    used this week).
+                    {streakPrefs.rest_days.length > 0 && (
+                      <> Recorded: {streakPrefs.rest_days.slice(-5).join(", ")}.</>
+                    )}
+                  </p>
+                  {streakError && (
+                    <p role="alert" className="mt-2 text-xs text-red-400">
+                      {streakError}
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className="mt-8">

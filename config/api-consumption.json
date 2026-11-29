@@ -1043,6 +1043,27 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/gamification/streak/rest-day",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gamification/streak/settings",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/gamification/streak/settings",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/genus/protocol",
       "sources": [

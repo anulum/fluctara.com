@@ -1154,7 +1154,7 @@ export interface GamificationProgress {
   xp: number;
   level: number;
   coins: number;
-  /** Run of active UTC days ending today or yesterday. */
+  /** Run of active local calendar days ending today or yesterday (rest-day bridged). */
   streak_days: number;
   streak_best: number;
   /** Sessions whose server-measured time reached the completion minimum. */
@@ -1163,6 +1163,26 @@ export interface GamificationProgress {
   listening_minutes: number;
   achievements: string[];
   skill_nodes_unlocked: string[];
+}
+
+/** Local IANA time zone and non-punitive weekly rest-day standing for streaks. */
+export interface StreakPreferences {
+  time_zone: string;
+  time_zone_source: "rewards" | "account" | "schedule" | "default";
+  account_time_zone?: string | null;
+  current_local_day: string;
+  rest_days: string[];
+  rest_days_used_this_week: number;
+  rest_days_per_week_limit: number;
+  streak_days: number;
+  streak_best: number;
+}
+
+/** Result of recording a non-punitive rest/grace day without adding XP or active days. */
+export interface RestDayOutcome {
+  rest_day: string;
+  streak: StreakPreferences;
+  progress: GamificationProgress;
 }
 
 /** What one session award added, measured from the server receive times on its receipt. */
@@ -2983,6 +3003,26 @@ export const api = {
   /** The caller's XP, level, coins and streak. */
   gamificationProgress: () =>
     request<GamificationProgress>("/api/v1/gamification/progress", {}, true),
+
+  /** Read the caller's streak IANA time zone and non-punitive weekly rest-day allowance. */
+  streakSettings: () =>
+    request<StreakPreferences>("/api/v1/gamification/streak/settings", {}, true),
+
+  /** Persist a validated IANA time zone override, or pass `null` to follow the account zone. */
+  setStreakTimeZone: (timeZone: string | null) =>
+    request<StreakPreferences>(
+      "/api/v1/gamification/streak/settings",
+      { method: "PUT", body: JSON.stringify({ time_zone: timeZone }) },
+      true,
+    ),
+
+  /** Record a non-punitive rest/grace day that preserves streak continuity without adding XP. */
+  recordStreakRestDay: (day?: string) =>
+    request<RestDayOutcome>(
+      "/api/v1/gamification/streak/rest-day",
+      { method: "POST", body: JSON.stringify(day ? { day } : {}) },
+      true,
+    ),
 
   /** The level ladder with XP thresholds. */
   gamificationLevels: () =>
