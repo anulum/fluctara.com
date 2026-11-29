@@ -31,6 +31,7 @@
   },
   "manual": {
     "dev": "Development server.",
+    "predev": "Local development lifecycle hook that prepares the module-integrity manifest before the dev server starts.",
     "start": "Serves a production build for local use.",
     "test": "The unit suites without coverage, a development shortcut; test:cov runs them with coverage.",
     "serve:export": "Started by the Playwright web servers of the browser suites, never on its own.",
