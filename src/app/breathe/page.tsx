@@ -6,10 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Breathe: a visual paced-breathing guide. The expanding/contracting
 // circle follows the selected pattern's phase timings (from the breath-pacer
-// catalogue) to entrain slow, coherent breathing alongside a session.
+// catalogue) and optionally adapts macro cadence from the local acoustic breath SensorBus.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { phasesOf } from "@/lib/breath-phases";
@@ -26,9 +26,16 @@ import {
   setSensoryChannelDemand,
   subscribeLiveSensoryLoad,
 } from "@/lib/sensory-load-governor";
+import { AcousticBreathPanel } from "@/components/AcousticBreathPanel";
+import {
+  computeMacroBreathPacing,
+  localAcousticBreathBus,
+  type LocalAcousticBreathEvent,
+} from "@/lib/sensors/acoustic-breath";
 
 const noSubscription = () => () => {};
 
+/** Authenticated visual breath pacer with optional local acoustic SensorBus macro pacing. */
 export default function BreathePage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -46,10 +53,30 @@ export default function BreathePage() {
     serverSensoryLoadSnapshot,
   );
   const [vibrate, setVibrate] = useState(false);
+  const [busEvent, setBusEvent] = useState<LocalAcousticBreathEvent | null>(null);
+  const [busFramesReceived, setBusFramesReceived] = useState(0);
+  const [adaptPacerTempo, setAdaptPacerTempo] = useState(false);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
+
+  // Subscribe to the local in-browser acoustic breath SensorBus (zero network egress).
+  useEffect(() => {
+    const unsubscribe = localAcousticBreathBus.subscribe((event) => {
+      if (!event) {
+        setBusEvent(null);
+        setBusFramesReceived(0);
+        return;
+      }
+      setBusEvent(event);
+      setBusFramesReceived((n) => n + 1);
+    });
+    return () => {
+      unsubscribe();
+      localAcousticBreathBus.clear();
+    };
+  }, []);
 
   const load = useCallback(() => {
     api
@@ -81,12 +108,44 @@ export default function BreathePage() {
   const selected = listed.find((p) => p.id === selectedId) ?? null;
   const phases = useMemo(() => (selected ? phasesOf(selected) : []), [selected]);
 
+  const macroPacing = useMemo(() => {
+    if (!busEvent) return null;
+    return computeMacroBreathPacing(busEvent, selected?.breaths_per_min ?? 6.0);
+  }, [busEvent, selected?.breaths_per_min]);
+
+  const effectiveCycleScale =
+    adaptPacerTempo && macroPacing?.locked && macroPacing.trustClass === "tier2_macro_control"
+      ? macroPacing.suggestedCycleScale
+      : 1.0;
+
+  const phaseStartedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!running || phases.length === 0) {
+      phaseStartedAtRef.current = 0;
+      return;
+    }
+    phaseStartedAtRef.current = Date.now();
+  }, [running, phaseIdx, phases]);
+
   useEffect(() => {
     if (!running || phases.length === 0) return;
-    const ms = phases[phaseIdx % phases.length].secs * 1000;
-    const t = setTimeout(() => setPhaseIdx((i) => (i + 1) % phases.length), ms);
+    const now = Date.now();
+    if (phaseStartedAtRef.current === 0) {
+      phaseStartedAtRef.current = now;
+    }
+    const targetMs = Math.max(
+      250,
+      Math.round(phases[phaseIdx % phases.length].secs * effectiveCycleScale * 1000),
+    );
+    const elapsedMs = Math.max(0, now - phaseStartedAtRef.current);
+    const remainingMs = Math.max(0, targetMs - elapsedMs);
+    const t = setTimeout(() => {
+      phaseStartedAtRef.current = Date.now();
+      setPhaseIdx((i) => (i + 1) % phases.length);
+    }, remainingMs);
     return () => clearTimeout(t);
-  }, [running, phaseIdx, phases]);
+  }, [running, phaseIdx, phases, effectiveCycleScale]);
 
   // Publish active visual & haptic demands to the shared multimodal sensory-load coordinator.
   useEffect(() => {
@@ -132,6 +191,11 @@ export default function BreathePage() {
     [endVibration],
   );
 
+  const handleAcousticStopped = useCallback(() => {
+    setBusEvent(null);
+    setBusFramesReceived(0);
+  }, []);
+
   if (!hydrated || !user) {
     return (
       <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
@@ -144,7 +208,8 @@ export default function BreathePage() {
   const baseTarget = phase ? phase.target : 0.5;
   const excursion = 0.55 * (governedVisualScale > 0 ? governedVisualScale : 1);
   const scale = visualSuppressed ? 1 : 1 - excursion + excursion * baseTarget;
-  const transitionSecs = phase ? Math.max(phase.secs, governedSensory.rampSeconds) : 0.4;
+  const scaledPhaseSecs = phase ? +(phase.secs * effectiveCycleScale).toFixed(2) : 0;
+  const transitionSecs = phase ? Math.max(scaledPhaseSecs, governedSensory.rampSeconds) : 0.4;
   const transition = visualSuppressed
     ? "none"
     : phase
@@ -191,6 +256,7 @@ export default function BreathePage() {
                 data-testid="pacer-circle"
                 data-sensory-mode={governedSensory.mode}
                 data-sensory-visual-suppressed={visualSuppressed ? "true" : "false"}
+                data-pacer-scale={effectiveCycleScale.toFixed(3)}
                 className="flex h-56 w-56 items-center justify-center rounded-full bg-gradient-to-br from-accent/30 to-accent-2/30 ring-1 ring-accent/40"
                 style={{ transform: `scale(${scale})`, transition }}
               >
@@ -273,6 +339,46 @@ export default function BreathePage() {
               )}
             </section>
           </>
+        )}
+
+        <AcousticBreathPanel
+          sensorBus={localAcousticBreathBus}
+          onStopped={handleAcousticStopped}
+        />
+
+        {macroPacing && (
+          <section
+            aria-label="Local SensorBus breath pacing consumer"
+            data-testid="breathe-sensor-bus-consumer"
+            data-trust-tier={macroPacing.trustClass}
+            data-pacer-scale={effectiveCycleScale.toFixed(3)}
+            className="mt-4 rounded-xl border border-border bg-surface p-4 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-foreground">Local SensorBus Consumer</p>
+              <span className="font-mono text-muted">
+                {macroPacing.streamId} · {macroPacing.frameId} · {busFramesReceived} frames · ±
+                {(macroPacing.uncertaintyNs / 1_000_000).toFixed(0)} ms
+              </span>
+            </div>
+            <p className="mt-1.5 text-muted">
+              {macroPacing.locked
+                ? `Tier-2 macro lock: measured ${macroPacing.measuredBpm!.toFixed(1)} bpm vs target ${macroPacing.targetBpm.toFixed(1)} bpm (${macroPacing.cadenceDeltaBpm! >= 0 ? "+" : ""}${macroPacing.cadenceDeltaBpm!.toFixed(1)} bpm).`
+                : "Tier-3 observational only: holding nominal pacer tempo (1.00×) until steady periodicity lock holds."}
+            </p>
+            <label className="mt-3 flex items-center gap-3 text-foreground">
+              <input
+                type="checkbox"
+                checked={adaptPacerTempo}
+                onChange={(event) => setAdaptPacerTempo(event.target.checked)}
+                className="h-5 w-5 shrink-0 accent-accent"
+              />
+              <span>
+                Adapt pacer tempo to acoustic cadence (Tier-2 macro pacing, ±15% cap; current{" "}
+                <strong className="font-mono">{effectiveCycleScale.toFixed(2)}×</strong>)
+              </span>
+            </label>
+          </section>
         )}
       </main>
     </div>

@@ -14,6 +14,7 @@ import BreathePage from "./page";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { phasesOf } from "@/lib/breath-phases";
+import { buildAcousticBreathSignalFrame, localAcousticBreathBus } from "@/lib/sensors/acoustic-breath";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -311,7 +312,6 @@ describe("BreathePage", () => {
       expect(circle).toHaveAttribute("data-sensory-visual-suppressed", "false");
       expect(circle.style.transition).toContain("transform 5s linear");
 
-      // Switch live to Gentle with Calm Chrome OFF and Reduced Motion OFF.
       act(() => {
         applyAccessibilityPreferences({
           ...DEFAULT_ACCESSIBILITY_PREFERENCES,
@@ -326,6 +326,116 @@ describe("BreathePage", () => {
       expect(circle.style.transition).toBe("none");
     } finally {
       applyAccessibilityPreferences(DEFAULT_ACCESSIBILITY_PREFERENCES);
+    }
+  });
+
+  it("consumes local SensorBus breath frames with opt-in bounded Tier-2 macro tempo and Tier-3 fallback", async () => {
+    const { unmount } = render(<BreathePage />);
+    await screen.findByRole("button", { name: "Heart Coherence" });
+    expect(screen.queryByTestId("breathe-sensor-bus-consumer")).not.toBeInTheDocument();
+
+    const lockedTel = {
+      frame: 48000,
+      timestampSec: 2.0,
+      envelopeRms: 0.08,
+      breathRateBpm: 7.5,
+      phaseRad: 0.8,
+      snrDb: 12.4,
+      quality: 0.92,
+      valid: true,
+      reason: "locked" as const,
+      trustClass: "tier2_macro_control" as const,
+    };
+    const lockedFrame = buildAcousticBreathSignalFrame(lockedTel, { sequence: 1, epochId: "ep-test" });
+
+    act(() => {
+      localAcousticBreathBus.publish({ telemetry: lockedTel, frame: lockedFrame });
+    });
+
+    const consumer = screen.getByTestId("breathe-sensor-bus-consumer");
+    expect(consumer.dataset.trustTier).toBe("tier2_macro_control");
+    expect(consumer.dataset.pacerScale).toBe("1.000");
+    expect(consumer.textContent).toContain("browser:acoustic-breath:1");
+    expect(consumer.textContent).toContain("7.5 bpm");
+
+    const adaptCheckbox = screen.getByRole("checkbox", {
+      name: /Adapt pacer tempo to acoustic cadence/i,
+    });
+    fireEvent.click(adaptCheckbox);
+    expect(screen.getByTestId("pacer-circle").dataset.pacerScale).toBe("0.850");
+    expect(consumer.dataset.pacerScale).toBe("0.850");
+
+    const clippedTel = {
+      ...lockedTel,
+      breathRateBpm: 0,
+      phaseRad: 0,
+      valid: false,
+      reason: "input_clipped" as const,
+      trustClass: "tier3_observational" as const,
+    };
+    act(() => {
+      localAcousticBreathBus.publish({
+        telemetry: clippedTel,
+        frame: buildAcousticBreathSignalFrame(clippedTel, { sequence: 2, epochId: "ep-test" }),
+      });
+    });
+    expect(consumer.dataset.trustTier).toBe("tier3_observational");
+    expect(screen.getByTestId("pacer-circle").dataset.pacerScale).toBe("1.000");
+
+    act(() => {
+      localAcousticBreathBus.clear();
+    });
+    expect(screen.queryByTestId("breathe-sensor-bus-consumer")).not.toBeInTheDocument();
+    unmount();
+    expect(localAcousticBreathBus.latest()).toBeNull();
+  });
+
+  it("preserves elapsed phase time and advances Breathe in to Breathe out under continuous cadence updates", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<BreathePage />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("button", { name: "Heart Coherence" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      expect(screen.getByTestId("pacer-circle")).toHaveTextContent("Breathe in");
+
+      const emit = (seq: number, bpm: number) => {
+        const tel = {
+          frame: seq * 2400,
+          timestampSec: seq * 0.1,
+          envelopeRms: 0.08,
+          breathRateBpm: bpm,
+          phaseRad: (seq * 0.1) % (2 * Math.PI),
+          snrDb: 12.0,
+          quality: 0.9,
+          valid: true,
+          reason: "locked" as const,
+          trustClass: "tier2_macro_control" as const,
+        };
+        localAcousticBreathBus.publish({
+          telemetry: tel,
+          frame: buildAcousticBreathSignalFrame(tel, { sequence: seq, epochId: "ep-osc" }),
+        });
+      };
+
+      act(() => emit(1, 6.12));
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: /Adapt pacer tempo to acoustic cadence/i }),
+      );
+
+      for (let i = 2; i <= 56; i++) {
+        act(() => {
+          vi.advanceTimersByTime(100);
+          emit(i, i % 2 === 0 ? 5.88 : 6.12);
+        });
+      }
+
+      expect(screen.getByTestId("pacer-circle")).toHaveTextContent("Breathe out");
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

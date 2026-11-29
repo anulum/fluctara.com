@@ -13,6 +13,7 @@ import { transform } from "esbuild";
 
 const worklets = [
   "ambient-worklet.js",
+  "breath-mic-worklet.js",
   "closedloop-worklet.js",
   "loopback-worklet.js",
   "noise-worklet.js",

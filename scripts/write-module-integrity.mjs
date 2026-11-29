@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 export const VERIFIED_MODULES = [
   "fluctara_wasm_bg.wasm",
   "ambient-worklet.js",
+  "breath-mic-worklet.js",
   "closedloop-worklet.js",
   "loopback-worklet.js",
   "noise-worklet.js",
