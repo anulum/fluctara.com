@@ -127,6 +127,8 @@ export interface SharedAudioPlayerState {
   readonly duration: number;
   /** Output volume in `[0, 1]`. */
   readonly volume: number;
+  /** Effective output gain ceiling in `[0, 1]`, combining level targets and sensory-load governance. */
+  readonly levelCeiling: number;
   /** Stereo balance in `[-1, 1]`. */
   readonly balance: number;
   /** Latest polite status sentence for assistive technologies. */
@@ -176,6 +178,7 @@ const EMPTY_STATE: SharedAudioPlayerState = {
   currentTime: 0,
   duration: 0,
   volume: 0.8,
+  levelCeiling: 1,
   balance: 0,
   playbackStatus: DEFAULT_SHARED_AUDIO_STATUS_LABELS.ready,
 };
@@ -302,6 +305,11 @@ function ensureSensorySubscription(): void {
     for (const id of ["session-compiled", "session-protocol"] as const) {
       const s = slots[id];
       if (s.audio || s.graph) applyGovernedAudioGain(s);
+      const effective = governedAudioCeiling(s);
+      if (s.state.levelCeiling !== effective) {
+        s.state = { ...s.state, levelCeiling: effective };
+        for (const listener of [...s.listeners]) listener();
+      }
     }
   });
 }
@@ -320,6 +328,10 @@ function syncSlotSensoryDemand(slot: SlotRecord): void {
 function updateSlotState(slot: SlotRecord, patch: Partial<SharedAudioPlayerState>): void {
   slot.state = { ...slot.state, ...patch };
   syncSlotSensoryDemand(slot);
+  const effective = governedAudioCeiling(slot);
+  if (slot.state.levelCeiling !== effective) {
+    slot.state = { ...slot.state, levelCeiling: effective };
+  }
   syncSlotClaim(slot);
   for (const listener of [...slot.listeners]) listener();
 }
@@ -598,6 +610,11 @@ export function setSharedAudioLevelCeiling(slotId: SharedAudioSlotId, ceiling: n
   slot.levelCeiling = ceiling;
   syncSlotSensoryDemand(slot);
   applyGovernedAudioGain(slot);
+  const effective = governedAudioCeiling(slot);
+  if (slot.state.levelCeiling !== effective) {
+    slot.state = { ...slot.state, levelCeiling: effective };
+    for (const listener of [...slot.listeners]) listener();
+  }
 }
 
 /**

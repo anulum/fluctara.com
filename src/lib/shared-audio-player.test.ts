@@ -327,6 +327,7 @@ describe("shared-audio-player store", () => {
     createAudioGraph.mockReturnValue(null);
     bindSharedAudioSlot("session-protocol", { accountId: "acct-1", src: "/protocol.wav", href: null });
     setSharedAudioLevelCeiling("session-protocol", 0.25);
+    expect(sharedAudioSlotState("session-protocol").levelCeiling).toBe(0.25);
     expect(hostAudio().volume).toBe(1);
     await playSharedAudioSlot("session-protocol");
     expect(hostAudio().volume).toBe(0.25);

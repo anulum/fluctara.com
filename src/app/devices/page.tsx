@@ -9,12 +9,15 @@
 // physical device where an adapter exists, and watch samples arrive live.
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
 import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPanel";
+import { MidiInteropPanel } from "@/components/MidiInteropPanel";
+import { sessionDeliveryState, subscribeSessionDelivery } from "@/lib/session-delivery";
+import { useSharedAudioSlot, type SharedAudioSlotId } from "@/lib/shared-audio-player";
 import {
   api,
   type CapabilityDescriptor,
@@ -64,6 +67,30 @@ function connectable(descriptor: CapabilityDescriptor, deviceType: string): bool
  */
 export default function DevicesPage() {
   const { user, hydrated } = useAuth();
+  const delivery = useSyncExternalStore(
+    subscribeSessionDelivery,
+    sessionDeliveryState,
+    sessionDeliveryState,
+  );
+  const compiledAudioSlot = useSharedAudioSlot("session-compiled");
+  const protocolAudioSlot = useSharedAudioSlot("session-protocol");
+  const activeCompiledSession =
+    user && delivery.accountId === user.id ? delivery.compiled : null;
+  const activeMidiAudioSlot: SharedAudioSlotId | null = compiledAudioSlot.playing
+    ? "session-compiled"
+    : protocolAudioSlot.playing
+      ? "session-protocol"
+      : compiledAudioSlot.src
+        ? "session-compiled"
+        : protocolAudioSlot.src
+          ? "session-protocol"
+          : null;
+  const activeAudioLevelCeiling =
+    activeMidiAudioSlot === "session-compiled"
+      ? compiledAudioSlot.levelCeiling
+      : activeMidiAudioSlot === "session-protocol"
+        ? protocolAudioSlot.levelCeiling
+        : null;
   const router = useRouter();
 
   const [catalog, setCatalog] = useState<DeviceCatalogEntry[]>([]);
@@ -387,6 +414,11 @@ export default function DevicesPage() {
           )}
         </section>
         <BrowserSensorBusPanel />
+        <MidiInteropPanel
+          compiledSession={activeCompiledSession}
+          activeAudioSlot={activeMidiAudioSlot}
+          activeAudioLevelCeiling={activeAudioLevelCeiling}
+        />
         <ConsumerOutputPanel />
       </main>
     </div>

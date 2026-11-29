@@ -701,6 +701,22 @@ export interface RegisteredConstraintCompileInput {
 }
 
 /** Deterministic compiled route and IR digest returned by personalization. */
+/** Canonical adaptation envelope emitted by the Personal Constraint Compiler. */
+export interface PersonalConstraintScalarEnvelope {
+  /** Stable identifier of the admitted adaptation rule. */
+  adaptation_id: string;
+  /** Controlled physical or normalised quantity identifier (e.g. `master_gain`, `carrier_hz`). */
+  quantity_id: string;
+  /** UCUM unit identifier (e.g. `1`, `Hz`). */
+  unit_ucum: string;
+  /** Inclusive lower bound admitted by the compiler. */
+  minimum: number;
+  /** Applied nominal value chosen by the compiler. */
+  applied: number;
+  /** Inclusive upper bound admitted by the compiler. */
+  maximum: number;
+}
+
 export interface PersonalConstraintResult {
   schema: "fluctara.personal-constraint-result.v1";
   selected_candidate_id: string;
@@ -722,6 +738,8 @@ export interface PersonalConstraintResult {
     actuator_id: string | null;
     physical_channel_ids: string[];
   }>;
+  /** Per-adaptation scalar bounds admitted by the Personal Constraint Compiler. */
+  scalar_envelopes?: PersonalConstraintScalarEnvelope[];
   duration_ns: number;
   substitutions: string[];
   calibration_requirements: string[];
