@@ -369,21 +369,18 @@ export function createSessionPlayer(
     return [leftTap, rightTap];
   }
 
-  function ensureDiscreteHost(): ManagedDiscreteMultichannelHost | null {
-    if (outputNode || !context || context.state === "closed") return null;
+  function ensureDiscreteHost(ownedContext: AudioContext): ManagedDiscreteMultichannelHost {
     if (discreteHost) return discreteHost;
-    const ownedContext = context;
     discreteHost = createDiscreteMultichannelHost({
       context: ownedContext,
       getLeftNode: () => ensureDiscreteTaps()?.[0] ?? null,
       getRightNode: () => ensureDiscreteTaps()?.[1] ?? null,
       disconnectStereo: () => {
-        if (analyser) {
-          try {
-            analyser.disconnect(ownedContext.destination);
-          } catch {
-            // Ignore when analyser was not directly wired to destination.
-          }
+        try {
+          // Active discrete taps belong to the same graph as the analyser.
+          analyser!.disconnect(ownedContext.destination);
+        } catch {
+          // Ignore when analyser was not directly wired to destination.
         }
       },
       reconnectStereo: () => {
@@ -1399,7 +1396,7 @@ export function createSessionPlayer(
     },
     getDiscreteMultichannelHost: () => {
       if (!playing || outputNode || !context || context.state === "closed") return null;
-      return ensureDiscreteHost();
+      return ensureDiscreteHost(context);
     },
     getOutputLatency,
     get isMonoDestination() {

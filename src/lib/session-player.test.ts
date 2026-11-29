@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio-clock session-player tests.
+import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scene, type SessionPlan } from "./session-plans";
 import {
@@ -12,7 +13,7 @@ import {
   type ArmedScene,
   type SessionPlayerDeps,
 } from "./session-player";
-import { CHANNEL_ROUTE_VERSION } from "./channel-route";
+import { CHANNEL_ROUTE_VERSION, MULTICHANNEL_ROUTE_VERSION } from "./channel-route";
 import {
   PEAK_SUM_CEILING_LINEAR,
   maxAdmissibleBedGainDb,
@@ -248,6 +249,85 @@ afterEach(() => {
 });
 
 describe("createSessionPlayer", () => {
+  it("owns the discrete destination through route changes, seek and stereo restoration", async () => {
+    const h = harness();
+    const destination = Object.assign(h.ctx.destination, {
+      maxChannelCount: 6,
+      channelCount: 2,
+      channelCountMode: "explicit",
+      channelInterpretation: "speakers",
+    });
+    const player = createSessionPlayer(twoScenePlan(), h.deps);
+    const route = {
+      version: MULTICHANNEL_ROUTE_VERSION,
+      totalChannels: 6,
+      headphoneChannels: [0, 1] as const,
+      tactileChannels: [4, 5] as const,
+      pan: 0,
+    };
+    expect(player.getDiscreteMultichannelHost?.()).toBeNull();
+    await player.start();
+    const host = player.getDiscreteMultichannelHost?.();
+    assert(host);
+    expect(player.getDiscreteMultichannelHost?.()).toBe(host);
+    expect(host.maxChannelCount).toBe(6);
+    expect(host.setDiscreteMultichannelRoute(route)?.appliedAtFrame).toBe(0);
+    expect(destination.channelInterpretation).toBe("discrete");
+    expect(h.ctx.analysers[0].disconnect).toHaveBeenCalledWith(destination);
+    const prior = host.getDiscreteMultichannelOutput();
+    const tapCount = h.ctx.splitters.length;
+    host.setDiscreteMultichannelRoute({ ...route, headphoneChannels: [2, 3] });
+    expect(h.ctx.splitters).toHaveLength(tapCount);
+    const reattached = vi.fn();
+    host.onDiscreteOutputReattached?.(reattached);
+    await player.seek(250);
+    expect(reattached).toHaveBeenCalledOnce();
+    const rebuilt = host.getDiscreteMultichannelOutput();
+    expect(rebuilt?.route.headphoneChannels).toEqual([2, 3]);
+    host.setDiscreteMultichannelRoute(null, prior);
+    expect(host.getDiscreteMultichannelOutput()).toBe(rebuilt);
+    host.setDiscreteMultichannelRoute(null, rebuilt);
+    expect(destination.channelCount).toBe(2);
+    expect(destination.channelInterpretation).toBe("speakers");
+    expect(h.ctx.analysers.at(-1)?.connect).toHaveBeenCalledWith(destination);
+    player.stop();
+    expect(player.getDiscreteMultichannelHost?.()).toBeNull();
+    expect(() => host.setDiscreteMultichannelRoute(route)).toThrow(/Start audio playback/);
+    player.dispose();
+  });
+
+  it("withholds destination control from external sinks and closed contexts", async () => {
+    const h = harness();
+    const sink = new FakeGain();
+    const outputNode = Object.assign(sink, { context: h.ctx }) as unknown as AudioNode;
+    const indirect = createSessionPlayer(twoScenePlan(), { ...h.deps, outputNode });
+    await indirect.start();
+    expect(indirect.getDiscreteMultichannelHost?.()).toBeNull();
+    indirect.stop();
+
+    const direct = createSessionPlayer(twoScenePlan(), h.deps);
+    await direct.start();
+    Object.assign(h.ctx.destination, { maxChannelCount: 4 });
+    const host = direct.getDiscreteMultichannelHost?.();
+    assert(host);
+    const route = {
+      version: MULTICHANNEL_ROUTE_VERSION,
+      totalChannels: 4,
+      headphoneChannels: [0, 1] as const,
+      tactileChannels: [2, 3] as const,
+      pan: 0,
+    };
+    host.setDiscreteMultichannelRoute(route);
+    const analyser = h.ctx.analysers.at(-1)!;
+    analyser.connect.mockClear();
+    h.ctx.state = "closed";
+    expect(direct.getDiscreteMultichannelHost?.()).toBeNull();
+    host.setDiscreteMultichannelRoute(null);
+    expect(analyser.connect).not.toHaveBeenCalled();
+    direct.dispose();
+    expect(() => host.setDiscreteMultichannelRoute(route)).toThrow(/Start audio playback/);
+  });
+
   it("ignores a queued scheduler callback after stop and reports completion only once after a callback throws", async () => {
     let tick!: () => void;
     const interval = globalThis.setInterval;
