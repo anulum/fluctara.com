@@ -740,6 +740,20 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/cymatics/cards",
+      "sources": [
+        "src/lib/cymatics/resonance-card.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/cymatics/cards/keys",
+      "sources": [
+        "src/lib/cymatics/resonance-card.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/cymatics/catalogue",
       "sources": [

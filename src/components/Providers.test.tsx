@@ -8,6 +8,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const pathnameState = vi.hoisted(() => ({ current: "/session" as string | null }));
+const useAuthSpy = vi.hoisted(() => vi.fn());
 const authState = vi.hoisted(() => ({
   hydrated: true,
   user: null as null | { id: string; preferences?: Record<string, unknown> },
@@ -18,8 +20,14 @@ const apiMock = vi.hoisted(() => ({
   updateAccountPreferences: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathnameState.current,
+}));
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => authState,
+  useAuth: () => {
+    useAuthSpy();
+    return authState;
+  },
   updateCachedPreferences: vi.fn(),
   currentCachedUserId: () => authState.user?.id ?? null,
 }));
@@ -42,6 +50,8 @@ describe("Providers", () => {
     apiMock.getPreferenceProfile.mockReset();
     apiMock.updateAccountPreferences.mockReset();
     resetAccountTimeZoneAttempts();
+    pathnameState.current = "/session";
+    useAuthSpy.mockReset();
     authState.user = null;
     localStorage.clear();
     clearLocalPresentationLens();
@@ -296,5 +306,17 @@ describe("Providers", () => {
     await Promise.resolve();
     expect(getPresentationLens()).toBe("contemplative");
     expect(localStorage.getItem("fluctara_presentation_lens")).toBeNull();
+  });
+
+  it("skips account and cookie bootstrap completely on anonymous /verify/card route", () => {
+    pathnameState.current = "/verify/card";
+    render(
+      <Providers>
+        <span>anonymous verifier</span>
+      </Providers>,
+    );
+    expect(screen.getByText("anonymous verifier")).toBeInTheDocument();
+    expect(useAuthSpy).not.toHaveBeenCalled();
+    expect(apiMock.getPreferenceProfile).not.toHaveBeenCalled();
   });
 });

@@ -7,9 +7,10 @@
 // Fluctara — Shared account, accessibility, service-worker lifecycle and the persistent audio bar
 "use client";
 
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { MembershipAccessProvider } from "./MembershipAccessProvider";
 import { PersistentAudioShell } from "./PersistentAudioShell";
-import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ensureAccountTimeZone } from "@/lib/account-time-zone";
@@ -26,14 +27,12 @@ import {
   syncPresentationLensAccount,
 } from "@/lib/presentation-lens";
 
-/** Application-wide provider coordinating account hydration, accessibility, and persistent audio. */
-export function Providers({ children }: { children: React.ReactNode }) {
+const ANONYMOUS_VERIFIER_PREFIX = "/verify/card";
+
+/** Account-scoped providers: profile, presentation lens and time-zone hydration plus persistent audio. */
+function AccountProviders({ children }: { children: React.ReactNode }) {
   const { user, hydrated } = useAuth();
   const accountId = user?.id ?? null;
-
-  useEffect(() => {
-    applyAccessibilityPreferences(readAccessibilityPreferences());
-  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -88,4 +87,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <PersistentAudioShell />
     </MembershipAccessProvider>
   );
+}
+
+/** Root client provider boundary; skips account/cookie probes on anonymous verifier routes. */
+export function Providers({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  useEffect(() => {
+    applyAccessibilityPreferences(readAccessibilityPreferences());
+  }, []);
+
+  if (pathname?.startsWith(ANONYMOUS_VERIFIER_PREFIX)) {
+    return <>{children}</>;
+  }
+
+  return <AccountProviders>{children}</AccountProviders>;
 }

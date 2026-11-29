@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { imageExport } from "@/lib/cymatics/client";
 import { MODEL_VERSION, type ImageOutput } from "@/lib/cymatics/contracts";
 import type { Messages } from "@/lib/cymatics/messages";
+import { ShareResonanceCard } from "@/components/ShareResonanceCard";
 
 /** Display and download the same frozen lossless PNG and complete versioned replay controls. */
 export function Result({ output, m, edited, ready }: { output: ImageOutput | null; m: Messages; edited: boolean; ready: (output: ImageOutput) => void }) {
@@ -40,6 +41,7 @@ export function Result({ output, m, edited, ready }: { output: ImageOutput | nul
     {decoded === output && failed !== output && <div className="flex flex-wrap gap-3">
       <a className="inline-flex min-h-11 items-center rounded-lg border border-border px-4" href={urls.png} download={`fluctara-${output.controls.study.kind}.png`}>{m.png}</a>
       <a className="inline-flex min-h-11 items-center rounded-lg border border-border px-4" href={urls.json} download={`fluctara-${output.controls.study.kind}.json`}>{m.json}</a>
+      <ShareResonanceCard study={output.controls.study} colourScheme={output.controls.colour_scheme} defaultTitle={m.kinds[output.controls.study.kind]} />
     </div>}
   </section>;
 }
