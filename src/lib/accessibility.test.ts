@@ -25,6 +25,8 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-haptic-cues");
   document.documentElement.removeAttribute("data-high-contrast");
   document.documentElement.removeAttribute("data-dyslexia-font");
+  document.documentElement.removeAttribute("data-calm-chrome");
+  document.documentElement.removeAttribute("data-sensory-load");
   document.documentElement.style.fontSize = "";
 });
 
@@ -50,6 +52,8 @@ describe("accessibility preferences", () => {
       highContrast: true,
       dyslexiaFont: true,
       fontScale: 1.125,
+      calmChrome: false,
+      sensoryLoadMode: "standard",
     });
   });
 
@@ -71,6 +75,8 @@ describe("accessibility preferences", () => {
       highContrast: true,
       dyslexiaFont: true,
       fontScale: 1.25,
+      calmChrome: true,
+      sensoryLoadMode: "gentle" as const,
     };
     persistAccessibilityPreferences(preferences);
     expect(JSON.parse(localStorage.getItem(ACCESSIBILITY_KEY) ?? "null")).toEqual(
@@ -82,6 +88,8 @@ describe("accessibility preferences", () => {
     expect(document.documentElement.dataset.hapticCues).toBe("on");
     expect(document.documentElement.dataset.highContrast).toBe("true");
     expect(document.documentElement.dataset.dyslexiaFont).toBe("true");
+    expect(document.documentElement.dataset.calmChrome).toBe("true");
+    expect(document.documentElement.dataset.sensoryLoad).toBe("gentle");
     expect(document.documentElement.style.fontSize).toBe("125%");
   });
 
@@ -103,6 +111,8 @@ describe("accessibility preferences", () => {
       highContrast: false,
       dyslexiaFont: false,
       fontScale: Number.POSITIVE_INFINITY,
+      calmChrome: false,
+      sensoryLoadMode: "standard",
     });
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
     expect(document.documentElement.style.fontSize).toBe("");
@@ -117,6 +127,8 @@ describe("accessibility preferences", () => {
       highContrast: false,
       dyslexiaFont: false,
       fontScale: 1,
+      calmChrome: false,
+      sensoryLoadMode: "standard",
     });
     expect(document.documentElement.style.fontSize).toBe("");
   });
@@ -157,6 +169,8 @@ describe("accessibility preferences", () => {
       highContrast: false,
       dyslexiaFont: false,
       fontScale: 1,
+      calmChrome: false,
+      sensoryLoadMode: "standard",
     });
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
     expect(isTactileOutputAllowed(document)).toBe(true);
@@ -168,6 +182,8 @@ describe("accessibility preferences", () => {
       highContrast: false,
       dyslexiaFont: false,
       fontScale: 1,
+      calmChrome: false,
+      sensoryLoadMode: "standard",
     });
     expect(isTactileOutputAllowed(document)).toBe(false);
     expect(isHapticCuesAllowed(document)).toBe(true);
@@ -178,8 +194,19 @@ describe("accessibility preferences", () => {
       highContrast: false,
       dyslexiaFont: false,
       fontScale: 1,
+      calmChrome: false,
+      sensoryLoadMode: "standard",
     });
     expect(isTactileOutputAllowed(document)).toBe(true);
     expect(isHapticCuesAllowed(document)).toBe(false);
+  });
+
+  it("preserves device-held Calm Chrome and gentle sensory-load mode across profile refresh", () => {
+    const merged = accessibilityPreferencesFromProfile(
+      { reduced_motion: false, high_contrast: false },
+      { tactileOutput: true, hapticCues: true, calmChrome: true, sensoryLoadMode: "gentle" },
+    );
+    expect(merged.calmChrome).toBe(true);
+    expect(merged.sensoryLoadMode).toBe("gentle");
   });
 });

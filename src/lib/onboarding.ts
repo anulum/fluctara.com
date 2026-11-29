@@ -49,7 +49,7 @@ export interface OnboardingDraft {
   keyboard: AnswerState<"enabled" | "disabled">;
   captions: AnswerState<"always" | "when_available" | "off">;
   touchTargets: AnswerState<"standard" | "enlarged">;
-  alternative: AnswerState<"none" | "visual" | "tactile" | "text">;
+  alternative: AnswerState<"none" | "audio" | "bone_conduction" | "monaural" | "visual" | "tactile" | "text" | "gentle">;
   experience: AnswerState<"new" | "familiar" | "experienced">;
   goals: string[];
   consent: boolean;
@@ -90,7 +90,7 @@ const CHOICES = {
   keyboard: ["enabled", "disabled", "prefer_not_to_say"],
   captions: ["always", "when_available", "off", "prefer_not_to_say"],
   touchTargets: ["standard", "enlarged", "prefer_not_to_say"],
-  alternative: ["none", "visual", "tactile", "text", "prefer_not_to_say"],
+  alternative: ["none", "audio", "bone_conduction", "monaural", "visual", "tactile", "text", "gentle", "prefer_not_to_say"],
   experience: ["new", "familiar", "experienced", "prefer_not_to_say"],
 } as const;
 

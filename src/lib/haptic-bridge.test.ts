@@ -52,4 +52,25 @@ describe("breath vibration cues", () => {
     expect(vibrate).toHaveBeenCalledWith(0);
     expect(() => stopVibration({})).not.toThrow();
   });
+
+  it("narrows vibration pulse durations under Gentle mode and further under concurrent audio load", async () => {
+    const {
+      resetSensoryChannelDemands,
+      setSensoryChannelDemand,
+    } = await import("./sensory-load-governor");
+    const vibrate = vi.fn(() => true);
+    document.documentElement.dataset.sensoryLoad = "gentle";
+    try {
+      expect(sendBreathCue({ vibrate }, "inhale", true, true)).toBe(true);
+      expect(vibrate).toHaveBeenLastCalledWith([27]); // 60 * 0.45
+
+      // Add concurrent full audio demand (audio 0.65 + haptic 0.45 = 1.10 > combined 0.90 -> 0.3682)
+      setSensoryChannelDemand("audio", "test-player", 1);
+      expect(sendBreathCue({ vibrate }, "inhale", true, true)).toBe(true);
+      expect(vibrate).toHaveBeenLastCalledWith([22]); // Math.round(60 * 0.45 * (0.9 / 1.1))
+    } finally {
+      resetSensoryChannelDemands();
+      delete document.documentElement.dataset.sensoryLoad;
+    }
+  });
 });

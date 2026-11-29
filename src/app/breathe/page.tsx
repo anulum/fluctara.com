@@ -19,6 +19,13 @@ import { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import { resonancePattern } from "@/lib/calibration-values";
 import { canVibrate, sendBreathCue, stopVibration } from "@/lib/haptic-bridge";
 import { isHapticCuesAllowed } from "@/lib/sensory-axes";
+import {
+  clearSensoryChannelDemand,
+  readLiveGovernedSensoryLoad,
+  serverSensoryLoadSnapshot,
+  setSensoryChannelDemand,
+  subscribeLiveSensoryLoad,
+} from "@/lib/sensory-load-governor";
 
 const noSubscription = () => () => {};
 
@@ -33,6 +40,11 @@ export default function BreathePage() {
   const [error, setError] = useState<string | null>(null);
   const [resonance, setResonance] = useState<BreathPattern | null>(null);
   const vibrationAvailable = useSyncExternalStore(noSubscription, () => canVibrate(navigator), () => false);
+  const governedSensory = useSyncExternalStore(
+    subscribeLiveSensoryLoad,
+    readLiveGovernedSensoryLoad,
+    serverSensoryLoadSnapshot,
+  );
   const [vibrate, setVibrate] = useState(false);
 
   useEffect(() => {
@@ -76,6 +88,16 @@ export default function BreathePage() {
     return () => clearTimeout(t);
   }, [running, phaseIdx, phases]);
 
+  // Publish active visual & haptic demands to the shared multimodal sensory-load coordinator.
+  useEffect(() => {
+    setSensoryChannelDemand("visual", "breathe-pacer", running ? 1 : 0);
+    setSensoryChannelDemand("haptic", "breathe-pacer", running && vibrate ? 1 : 0);
+    return () => {
+      clearSensoryChannelDemand("visual", "breathe-pacer");
+      clearSensoryChannelDemand("haptic", "breathe-pacer");
+    };
+  }, [running, vibrate]);
+
   // Optional cue at the start of each phase; never while hidden or with haptic cues switched off.
   useEffect(() => {
     if (!running || !vibrate || phases.length === 0) return;
@@ -117,8 +139,17 @@ export default function BreathePage() {
   }
 
   const phase = running && phases.length > 0 ? phases[phaseIdx % phases.length] : null;
-  const scale = 0.45 + 0.55 * (phase ? phase.target : 0.5);
-  const transition = phase ? `transform ${phase.secs}s linear` : "transform 0.4s ease";
+  const visualSuppressed = !governedSensory.allowVisualPulse;
+  const governedVisualScale = governedSensory.visualLoad;
+  const baseTarget = phase ? phase.target : 0.5;
+  const excursion = 0.55 * (governedVisualScale > 0 ? governedVisualScale : 1);
+  const scale = visualSuppressed ? 1 : 1 - excursion + excursion * baseTarget;
+  const transitionSecs = phase ? Math.max(phase.secs, governedSensory.rampSeconds) : 0.4;
+  const transition = visualSuppressed
+    ? "none"
+    : phase
+      ? `transform ${transitionSecs}s linear`
+      : "transform 0.4s ease";
 
   return (
     <div className="flex-1">
@@ -158,6 +189,8 @@ export default function BreathePage() {
             <div className="mt-2 flex h-72 items-center justify-center">
               <div
                 data-testid="pacer-circle"
+                data-sensory-mode={governedSensory.mode}
+                data-sensory-visual-suppressed={visualSuppressed ? "true" : "false"}
                 className="flex h-56 w-56 items-center justify-center rounded-full bg-gradient-to-br from-accent/30 to-accent-2/30 ring-1 ring-accent/40"
                 style={{ transform: `scale(${scale})`, transition }}
               >

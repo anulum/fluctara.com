@@ -48,6 +48,10 @@ type Messages = {
     largeTextHint: string;
     dyslexiaFont: string;
     dyslexiaFontHint: string;
+    calmChrome: string;
+    calmChromeHint: string;
+    gentleSensoryLoad: string;
+    gentleSensoryLoadHint: string;
     saving: string;
     save: string;
     saved: string;
@@ -132,6 +136,10 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       largeTextHint: "Increase the base font size.",
       dyslexiaFont: "Dyslexia-friendly font",
       dyslexiaFontHint: "Use a more legible typeface.",
+      calmChrome: "Calm Chrome",
+      calmChromeHint: "Warm low-contrast palette, predictable transitions, and no surprise popups. Stored on this device.",
+      gentleSensoryLoad: "Gentle sensory-load governor",
+      gentleSensoryLoadHint: "Caps combined audio, visual, and haptic intensity, reduces harmonic brightness, slows ramps, and disables visual pulses live on this device. To also apply Gentle in server programme compilation, choose Gentle under Onboarding → Accessibility.",
       saving: "Saving...",
       save: "Save preferences",
       saved: "Saved",
@@ -214,6 +222,10 @@ const MESSAGES: Record<SupportedLanguage, Messages> = {
       largeTextHint: "Zväčší základnú veľkosť písma.",
       dyslexiaFont: "Písmo vhodné pri dyslexii",
       dyslexiaFontHint: "Použije čitateľnejší typ písma.",
+      calmChrome: "Pokojné rozhranie (Calm Chrome)",
+      calmChromeHint: "Teplá paleta s jemným kontrastom, predvídateľné prechody a žiadne prekvapivé vyskakovacie okná. Uložené v tomto zariadení.",
+      gentleSensoryLoad: "Jemný regulátor zmyslovej záťaže",
+      gentleSensoryLoadHint: "Obmedzuje súčet zvukovej, vizuálnej a hmatovej intenzity, znižuje harmonický jas, spomaľuje nábehy a vypína vizuálne pulzy v tomto zariadení. Pre uloženie do serverového profilu kompilácie vyberte Jemný režim v Onboarding → Prístupnosť.",
       saving: "Ukladá sa...",
       save: "Uložiť nastavenia",
       saved: "Uložené",

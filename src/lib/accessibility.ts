@@ -7,6 +7,11 @@
 // Fluctara — Persisted accessibility preferences and document application.
 
 import type { PreferenceProfile } from "./api";
+import {
+  normaliseSensoryLoadMode,
+  notifySensoryLoadPolicyChanged,
+  type SensoryLoadMode,
+} from "./sensory-load-governor";
 
 /** First-party storage key for the validated accessibility preference record. */
 export const ACCESSIBILITY_KEY = "fluctara_accessibility";
@@ -31,6 +36,10 @@ export interface AccessibilityPreferences {
   dyslexiaFont: boolean;
   /** Root font scale, bounded from 1 to 2 inclusive. */
   fontScale: number;
+  /** Warm low-contrast palette, predictable transitions, and zero surprise popups. */
+  calmChrome: boolean;
+  /** Neurodivergent sensory-load governance profile (`standard` or `gentle`). */
+  sensoryLoadMode: SensoryLoadMode;
 }
 
 /** Preferences used when no valid local or authenticated profile exists. */
@@ -41,6 +50,8 @@ export const DEFAULT_ACCESSIBILITY_PREFERENCES: AccessibilityPreferences = {
   highContrast: false,
   dyslexiaFont: false,
   fontScale: 1,
+  calmChrome: false,
+  sensoryLoadMode: "standard",
 };
 
 type PreferenceProfileResponse = PreferenceProfile & { settings?: PreferenceProfile };
@@ -73,6 +84,8 @@ function normalisePreferences(
     highContrast: preferences.highContrast === true,
     dyslexiaFont: preferences.dyslexiaFont === true,
     fontScale: boundedFontScale(preferences.fontScale),
+    calmChrome: preferences.calmChrome === true,
+    sensoryLoadMode: normaliseSensoryLoadMode(preferences.sensoryLoadMode),
   };
 }
 
@@ -91,7 +104,8 @@ export function profileSettings(profile: PreferenceProfileResponse): PreferenceP
  */
 export function accessibilityPreferencesFromProfile(
   profile: PreferenceProfile,
-  device: Pick<AccessibilityPreferences, "tactileOutput" | "hapticCues">,
+  device: Pick<AccessibilityPreferences, "tactileOutput" | "hapticCues"> &
+    Partial<Pick<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode">>,
 ): AccessibilityPreferences {
   return normalisePreferences({
     reducedMotion: profile.reduced_motion ?? false,
@@ -100,6 +114,8 @@ export function accessibilityPreferencesFromProfile(
     highContrast: profile.high_contrast ?? false,
     dyslexiaFont: profile.dyslexia_friendly ?? false,
     fontScale: profile.font_scale ?? 1,
+    calmChrome: device.calmChrome === true,
+    sensoryLoadMode: normaliseSensoryLoadMode(device.sensoryLoadMode),
   });
 }
 
@@ -129,8 +145,11 @@ export function applyAccessibilityPreferences(
   root.dataset.hapticCues = normalised.hapticCues ? "on" : "off";
   root.dataset.highContrast = normalised.highContrast ? "true" : "false";
   root.dataset.dyslexiaFont = normalised.dyslexiaFont ? "true" : "false";
+  root.dataset.calmChrome = normalised.calmChrome ? "true" : "false";
+  root.dataset.sensoryLoad = normalised.sensoryLoadMode;
   root.style.fontSize =
     normalised.fontScale === 1 ? "" : `${normalised.fontScale * 100}%`;
+  notifySensoryLoadPolicyChanged(root.ownerDocument);
 }
 
 /** Persist validated preferences when storage is available and always apply them. */

@@ -20,6 +20,8 @@
     root.dataset.reduceMotion = accessibility.reducedMotion === true ? "true" : "false";
     root.dataset.highContrast = accessibility.highContrast === true ? "true" : "false";
     root.dataset.dyslexiaFont = accessibility.dyslexiaFont === true ? "true" : "false";
+    root.dataset.calmChrome = accessibility.calmChrome === true ? "true" : "false";
+    root.dataset.sensoryLoad = accessibility.sensoryLoadMode === "gentle" ? "gentle" : "standard";
     if (typeof accessibility.fontScale === "number" && Number.isFinite(accessibility.fontScale) && accessibility.fontScale > 1) {
       root.style.fontSize = Math.min(2, accessibility.fontScale) * 100 + "%";
     }

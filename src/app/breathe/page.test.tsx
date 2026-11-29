@@ -296,4 +296,36 @@ describe("BreathePage", () => {
       Reflect.deleteProperty(document, "visibilityState");
     }
   });
+
+  it("suppresses pacer visual pulse immediately when Gentle mode is enabled even with Calm Chrome and Reduced Motion off", async () => {
+    const { applyAccessibilityPreferences, DEFAULT_ACCESSIBILITY_PREFERENCES } = await import(
+      "@/lib/accessibility"
+    );
+    const user = userEvent.setup();
+    applyAccessibilityPreferences(DEFAULT_ACCESSIBILITY_PREFERENCES);
+    try {
+      render(<BreathePage />);
+      await user.click(await screen.findByRole("button", { name: "Start" }));
+      const circle = screen.getByTestId("pacer-circle");
+      expect(circle).toHaveAttribute("data-sensory-mode", "standard");
+      expect(circle).toHaveAttribute("data-sensory-visual-suppressed", "false");
+      expect(circle.style.transition).toContain("transform 5s linear");
+
+      // Switch live to Gentle with Calm Chrome OFF and Reduced Motion OFF.
+      act(() => {
+        applyAccessibilityPreferences({
+          ...DEFAULT_ACCESSIBILITY_PREFERENCES,
+          calmChrome: false,
+          reducedMotion: false,
+          sensoryLoadMode: "gentle",
+        });
+      });
+      expect(circle).toHaveAttribute("data-sensory-mode", "gentle");
+      expect(circle).toHaveAttribute("data-sensory-visual-suppressed", "true");
+      expect(circle.style.transform).toBe("scale(1)");
+      expect(circle.style.transition).toBe("none");
+    } finally {
+      applyAccessibilityPreferences(DEFAULT_ACCESSIBILITY_PREFERENCES);
+    }
+  });
 });

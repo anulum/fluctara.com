@@ -18,6 +18,12 @@ import type { EarCompensation } from "./calibration-compensation";
 import { ListeningClient } from "./listening-client";
 import type { MediaSessionActions } from "./media-session";
 import { readAudioContextClock, type AudioClockReader } from "./visual-dose";
+import {
+  allocateGovernedChannelLoad,
+  clearSensoryChannelDemand,
+  setSensoryChannelDemand,
+  subscribeLiveSensoryLoad,
+} from "./sensory-load-governor";
 
 /** Route the persistent bar links back to while a `/session` player holds the shared controls. */
 export const SESSION_PAGE_HREF = "/session";
@@ -265,8 +271,55 @@ function syncSlotClaim(slot: SlotRecord): void {
   else slot.claim = claimAudioSession(view, actions, slot.href);
 }
 
+function governedAudioCeiling(slot: SlotRecord): number {
+  const producerId = `shared-audio:${slot.id}`;
+  const requested = slot.state.playing
+    ? Math.min(slot.state.volume, slot.levelCeiling)
+    : slot.levelCeiling;
+  const { producerLoad } = allocateGovernedChannelLoad("audio", producerId, requested);
+  // Preserve explicit levelCeiling when no narrowing occurred, never exceeding producerLoad when narrowed.
+  if (producerLoad >= requested - 1e-9) {
+    return slot.levelCeiling;
+  }
+  return Math.min(slot.levelCeiling, producerLoad);
+}
+
+function applyGovernedAudioGain(slot: SlotRecord, allowPrePlayElementVolume = false): void {
+  const ceiling = governedAudioCeiling(slot);
+  if (slot.graph) {
+    slot.graph.setVolume(slot.state.volume);
+    slot.graph.setLevelCeiling(ceiling);
+  } else if (slot.audio && (allowPrePlayElementVolume || slot.plainPlayback)) {
+    slot.audio.volume = Math.min(slot.state.volume, ceiling);
+  }
+}
+
+let sensoryUnsubscribe: (() => void) | null = null;
+
+function ensureSensorySubscription(): void {
+  if (sensoryUnsubscribe || typeof document === "undefined") return;
+  sensoryUnsubscribe = subscribeLiveSensoryLoad(() => {
+    for (const id of ["session-compiled", "session-protocol"] as const) {
+      const s = slots[id];
+      if (s.audio || s.graph) applyGovernedAudioGain(s);
+    }
+  });
+}
+
+function syncSlotSensoryDemand(slot: SlotRecord): void {
+  const producerId = `shared-audio:${slot.id}`;
+  if (slot.state.playing) {
+    ensureSensorySubscription();
+    setSensoryChannelDemand("audio", producerId, Math.min(slot.state.volume, slot.levelCeiling));
+    applyGovernedAudioGain(slot);
+  } else {
+    clearSensoryChannelDemand("audio", producerId);
+  }
+}
+
 function updateSlotState(slot: SlotRecord, patch: Partial<SharedAudioPlayerState>): void {
   slot.state = { ...slot.state, ...patch };
+  syncSlotSensoryDemand(slot);
   syncSlotClaim(slot);
   for (const listener of [...slot.listeners]) listener();
 }
@@ -306,7 +359,7 @@ function ensureSlotGraph(slot: SlotRecord): AudioGraph | null {
       graph.setVolume(slot.state.volume);
       graph.setBalance(slot.state.balance);
       graph.setEarCompensation(slot.earCompensation);
-      graph.setLevelCeiling(slot.levelCeiling);
+      graph.setLevelCeiling(governedAudioCeiling(slot));
       slot.graph = graph;
       updateSlotState(slot, {
         monoDestination: Boolean(graph.isMonoDestination),
@@ -543,8 +596,8 @@ export function setSharedAudioEarCompensation(
 export function setSharedAudioLevelCeiling(slotId: SharedAudioSlotId, ceiling: number): void {
   const slot = slots[slotId];
   slot.levelCeiling = ceiling;
-  if (slot.graph) slot.graph.setLevelCeiling(ceiling);
-  else if (slot.plainPlayback && slot.audio) slot.audio.volume = Math.min(slot.state.volume, ceiling);
+  syncSlotSensoryDemand(slot);
+  applyGovernedAudioGain(slot);
 }
 
 /**
@@ -559,12 +612,17 @@ export async function playSharedAudioSlot(slotId: SharedAudioSlotId): Promise<vo
   slot.pendingInternal = true;
   updateSlotState(slot, { pending: true, error: null });
   const startedGeneration = slot.generation;
+  const producerId = `shared-audio:${slot.id}`;
   try {
+    ensureSensorySubscription();
+    setSensoryChannelDemand("audio", producerId, Math.min(slot.state.volume, slot.levelCeiling));
     const graph = ensureSlotGraph(slot);
-    if (graph) await graph.resume();
-    else {
+    if (graph) {
+      applyGovernedAudioGain(slot);
+      await graph.resume();
+    } else {
       slot.plainPlayback = true;
-      audio.volume = Math.min(slot.state.volume, slot.levelCeiling);
+      applyGovernedAudioGain(slot, true);
     }
     if (startedGeneration !== slot.generation) return;
     if (slot.prepareSource && !slot.prepared) {
@@ -587,6 +645,9 @@ export async function playSharedAudioSlot(slotId: SharedAudioSlotId): Promise<vo
       void slot.prepared.started().catch(() => undefined);
     }
   } catch {
+    if (!slot.state.playing) {
+      clearSensoryChannelDemand("audio", producerId);
+    }
     if (startedGeneration === slot.generation) {
       if (slot.prepared && !slot.confirmed) releasePreparedSource(slot);
       updateSlotState(slot, {
@@ -595,6 +656,9 @@ export async function playSharedAudioSlot(slotId: SharedAudioSlotId): Promise<vo
       });
     }
   } finally {
+    if (!slot.state.playing) {
+      clearSensoryChannelDemand("audio", producerId);
+    }
     if (startedGeneration === slot.generation) {
       slot.pendingInternal = false;
       updateSlotState(slot, { pending: false });
@@ -660,8 +724,7 @@ export function seekSharedAudioSlot(slotId: SharedAudioSlotId, seconds: number):
 export function setSharedAudioVolume(slotId: SharedAudioSlotId, value: number): void {
   const slot = slots[slotId];
   updateSlotState(slot, { volume: value });
-  if (slot.graph) slot.graph.setVolume(value);
-  else if (slot.audio) slot.audio.volume = Math.min(value, slot.levelCeiling);
+  applyGovernedAudioGain(slot, true);
 }
 
 /**

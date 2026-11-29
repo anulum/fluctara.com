@@ -682,4 +682,33 @@ describe("OnboardingPage calibration journey", () => {
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("offers all v2 sensory alternatives including gentle, monaural, bone conduction, and audio", async () => {
+    const { buildProfileRevision, isOnboardingDraft, newOnboardingDraft } = await import(
+      "@/lib/onboarding"
+    );
+    for (const alt of [
+      "none",
+      "audio",
+      "bone_conduction",
+      "monaural",
+      "visual",
+      "tactile",
+      "text",
+      "gentle",
+    ] as const) {
+      const draft = { ...newOnboardingDraft("draft-v2"), alternative: alt, consent: true };
+      expect(isOnboardingDraft(draft)).toBe(true);
+      const rev = buildProfileRevision(draft, [], 0, "v1", "2026-11-28T00:00:00Z");
+      const field = rev.fields.find((f) => f.field_id === "FLD-ACCESS-ALTERNATIVE");
+      expect(field).toEqual(
+        expect.objectContaining({
+          field_id: "FLD-ACCESS-ALTERNATIVE",
+          state: "value",
+          value: alt,
+          provenance: "self_report",
+        }),
+      );
+    }
+  });
 });

@@ -281,6 +281,10 @@ function StepContent({
           value={draft.alternative}
           choices={[
             { value: "none", label: "No preference" },
+            { value: "gentle", label: "Gentle (reduced sensory load)" },
+            { value: "monaural", label: "Monaural audio (no binaural beats)" },
+            { value: "bone_conduction", label: "Bone conduction audio" },
+            { value: "audio", label: "Audio alternative" },
             { value: "visual", label: "Visual" },
             { value: "tactile", label: "Tactile" },
             { value: "text", label: "Text" },

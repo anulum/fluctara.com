@@ -55,6 +55,8 @@ beforeEach(() => {
   document.documentElement.lang = "";
   document.documentElement.dir = "";
   document.documentElement.style.fontSize = "";
+  document.documentElement.removeAttribute("data-calm-chrome");
+  document.documentElement.removeAttribute("data-sensory-load");
 });
 afterEach(() => cleanup());
 
@@ -327,5 +329,29 @@ describe("LanguagePage", () => {
     });
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("toggles Calm Chrome and gentle sensory-load governor independently and persists them on device", async () => {
+    const user = userEvent.setup();
+    render(<LanguagePage />);
+    await screen.findByLabelText("Interface language");
+    const calmToggle = screen.getByLabelText("Calm Chrome");
+    const gentleToggle = screen.getByLabelText("Gentle sensory-load governor");
+    expect(calmToggle).not.toBeChecked();
+    expect(gentleToggle).not.toBeChecked();
+
+    fireEvent.click(calmToggle);
+    expect(document.documentElement.dataset.calmChrome).toBe("true");
+    expect(document.documentElement.dataset.sensoryLoad).toBe("standard");
+
+    fireEvent.click(gentleToggle);
+    expect(document.documentElement.dataset.sensoryLoad).toBe("gentle");
+
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("fluctara_accessibility") ?? "{}")).toMatchObject({
+      calmChrome: true,
+      sensoryLoadMode: "gentle",
+    });
   });
 });

@@ -41,6 +41,10 @@ interface Prefs {
   high_contrast: boolean;
   large_text: boolean;
   dyslexia_font: boolean;
+  /** Warm low-contrast palette, predictable transitions, and zero surprise popups. */
+  calm_chrome: boolean;
+  /** Unified gentle audio+visual+haptic sensory-load governor on this device. */
+  gentle_sensory_load: boolean;
 }
 
 const DEFAULTS: Prefs = {
@@ -51,6 +55,8 @@ const DEFAULTS: Prefs = {
   high_contrast: false,
   large_text: false,
   dyslexia_font: false,
+  calm_chrome: false,
+  gentle_sensory_load: false,
 };
 
 const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor>["language"]; hintKey: keyof ReturnType<typeof messagesFor>["language"] }[] = [
@@ -60,6 +66,8 @@ const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor
   { key: "high_contrast", labelKey: "highContrast", hintKey: "highContrastHint" },
   { key: "large_text", labelKey: "largeText", hintKey: "largeTextHint" },
   { key: "dyslexia_font", labelKey: "dyslexiaFont", hintKey: "dyslexiaFontHint" },
+  { key: "calm_chrome", labelKey: "calmChrome", hintKey: "calmChromeHint" },
+  { key: "gentle_sensory_load", labelKey: "gentleSensoryLoad", hintKey: "gentleSensoryLoadHint" },
 ];
 
 /** Authenticated language and accessibility preferences screen. */
@@ -98,6 +106,8 @@ function LanguageContent() {
       language: activeLanguage,
       tactile_output: local.tactileOutput,
       haptic_cues: local.hapticCues,
+      calm_chrome: local.calmChrome,
+      gentle_sensory_load: local.sensoryLoadMode === "gentle",
     };
   });
   const [saved, setSaved] = useState(false);
@@ -160,6 +170,8 @@ function LanguageContent() {
       highContrast: prefs.high_contrast,
       dyslexiaFont: prefs.dyslexia_font,
       fontScale: prefs.large_text ? 1.125 : 1,
+      calmChrome: prefs.calm_chrome,
+      sensoryLoadMode: prefs.gentle_sensory_load ? "gentle" : "standard",
     });
     setInterfaceLanguage(prefs.language);
   }, [prefs, languages]);
@@ -185,6 +197,8 @@ function LanguageContent() {
         highContrast: prefs.high_contrast,
         dyslexiaFont: prefs.dyslexia_font,
         fontScale: prefs.large_text ? 1.125 : 1,
+        calmChrome: prefs.calm_chrome,
+        sensoryLoadMode: prefs.gentle_sensory_load ? "gentle" : "standard",
       });
       setSaved(true);
     } catch (e) {

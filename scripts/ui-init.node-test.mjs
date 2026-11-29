@@ -36,22 +36,22 @@ async function run(options = {}, values = {}) {
 }
 test("the real document retains default appearance when no preferences were saved", async () => {
   assert.deepEqual(await run({ url: "http://localhost" }), {
-    theme: null, dataset: { reduceMotion: "false", highContrast: "false", dyslexiaFont: "false" }, fontSize: "",
+    theme: null, dataset: { reduceMotion: "false", highContrast: "false", dyslexiaFont: "false", calmChrome: "false", sensoryLoad: "standard" }, fontSize: "",
   });
 });
 test("theme, all accessibility switches and bounded scaling are applied from actual saved preferences", async () => {
   for (const scale of [1.25, 2, 3]) {
     const result = await run({ url: "http://localhost" }, {
       "fluctara-theme": "light",
-      fluctara_accessibility: JSON.stringify({ reducedMotion: true, highContrast: true, dyslexiaFont: true, fontScale: scale }),
+      fluctara_accessibility: JSON.stringify({ reducedMotion: true, highContrast: true, dyslexiaFont: true, calmChrome: true, sensoryLoadMode: "gentle", fontScale: scale }),
     });
-    assert.deepEqual(result, { theme: "light", dataset: { theme: "light", reduceMotion: "true", highContrast: "true", dyslexiaFont: "true" }, fontSize: Math.min(2, scale) * 100 + "%" });
+    assert.deepEqual(result, { theme: "light", dataset: { theme: "light", reduceMotion: "true", highContrast: "true", dyslexiaFont: "true", calmChrome: "true", sensoryLoad: "gentle" }, fontSize: Math.min(2, scale) * 100 + "%" });
   }
 });
 test("invalid, nonfinite and non-enlarging font scales do not change font size", async () => {
   for (const raw of ['{}', '{"fontScale":"2"}', '{"fontScale":1e400}', '{"fontScale":0}', '{"fontScale":1}', '{"reducedMotion":"true","highContrast":1,"dyslexiaFont":null}']) {
     const result = await run({ url: "http://localhost" }, { "fluctara-theme": "", fluctara_accessibility: raw });
-    assert.deepEqual(result, { theme: null, dataset: { reduceMotion: "false", highContrast: "false", dyslexiaFont: "false" }, fontSize: "" });
+    assert.deepEqual(result, { theme: null, dataset: { reduceMotion: "false", highContrast: "false", dyslexiaFont: "false", calmChrome: "false", sensoryLoad: "standard" }, fontSize: "" });
   }
 });
 test("malformed saved JSON and null preserve the separately applied theme", async () => {
