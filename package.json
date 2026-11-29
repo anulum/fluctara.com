@@ -96,7 +96,7 @@
     "evidence:contract:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/check-evidence-contract.mjs scripts/check-evidence-contract.node-test.mjs"
   },
   "dependencies": {
-    "geist": "1.7.2",
+    "geist": "1.9.2",
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0"
