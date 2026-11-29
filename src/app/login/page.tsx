@@ -104,7 +104,17 @@ export default function LoginPage() {
 
   const enterSession = () => {
     dismissIncompleteCleanupNotice();
-    router.replace("/session");
+    let target = "/session";
+    try {
+      const next = window.sessionStorage.getItem("fluctara.post-login-return.v1");
+      if (next === "/security") {
+        window.sessionStorage.removeItem("fluctara.post-login-return.v1");
+        target = "/security";
+      }
+    } catch {
+      /* sessionStorage unavailable */
+    }
+    router.replace(target);
   };
 
   const submit = async (e: React.FormEvent) => {

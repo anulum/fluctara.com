@@ -27,10 +27,10 @@ function when(value: string | null): string {
 /**
  * List, add and remove the account's passkeys.
  *
- * Adding one asks for the account password again. That is the server's rule, not
- * a habit copied from the two-factor flow: a new account credential may only be
- * added by someone who can prove possession now, so a borrowed session cannot
- * quietly enrol an authenticator of its own.
+ * Adding or removing one asks for the account password again. That is the
+ * server's rule: account credentials may only be created or removed by someone
+ * who proves possession now, so a borrowed session cannot quietly enrol or
+ * strip an authenticator.
  *
  * @returns The passkey section of the security page.
  */
@@ -40,6 +40,9 @@ export function PasskeyControls(): React.JSX.Element {
   const [password, setPassword] = useState("");
   const [label, setLabel] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [removePassword, setRemovePassword] = useState("");
+  const fieldCls =
+    "w-full rounded-lg border border-border bg-surface-2 px-4 py-3 outline-none focus:border-accent";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -116,13 +119,19 @@ export function PasskeyControls(): React.JSX.Element {
     setNotice(null);
     setBusy(true);
     try {
-      await api.passkeyDelete(credentialId);
+      const res = await api.passkeyDelete(credentialId, removePassword);
       setConfirming(null);
-      setNotice("Passkey removed.");
+      setNotice(
+        res?.security_notice_status === "queued" || res?.notification_queued === false
+          ? "Passkey removed. Security notice email queued for retry."
+          : "Passkey removed.",
+      );
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not remove the passkey");
     } finally {
+      // Fresh password proof is single-use and cleared on every outcome.
+      setRemovePassword("");
       setBusy(false);
     }
   };
@@ -168,27 +177,46 @@ export function PasskeyControls(): React.JSX.Element {
                   </p>
                 </div>
                 {confirming === passkey.credential_id ? (
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void remove(passkey.credential_id)}
-                      disabled={busy}
-                      className="rounded-full border border-red-500/40 px-3 py-1 text-xs text-red-400 disabled:opacity-60"
-                    >
-                      {busy ? "…" : "Confirm removal"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirming(null)}
-                      className="rounded-full border border-border px-3 py-1 text-xs"
-                    >
-                      Keep
-                    </button>
+                  <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      placeholder="Confirm password"
+                      aria-label={`Confirm password to remove ${passkey.label}`}
+                      value={removePassword}
+                      onChange={(e) => setRemovePassword(e.target.value)}
+                      className="w-44 rounded-lg border border-border bg-surface px-3 py-1 text-xs outline-none focus:border-accent"
+                    />
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void remove(passkey.credential_id)}
+                        disabled={busy || removePassword.length < 8}
+                        className="rounded-full border border-red-500/40 px-3 py-1 text-xs text-red-400 disabled:opacity-60"
+                      >
+                        {busy ? "…" : "Confirm removal"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirming(null);
+                          setRemovePassword("");
+                        }}
+                        className="rounded-full border border-border px-3 py-1 text-xs"
+                      >
+                        Keep
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirming(passkey.credential_id)}
+                    onClick={() => {
+                      setConfirming(passkey.credential_id);
+                      setRemovePassword("");
+                      setError(null);
+                      setNotice(null);
+                    }}
                     className="shrink-0 rounded-full border border-border px-3 py-1 text-xs text-muted"
                     aria-label={`Remove ${passkey.label}`}
                   >
@@ -217,7 +245,7 @@ export function PasskeyControls(): React.JSX.Element {
           </label>
           <input
             id="passkey-label"
-            className="w-full rounded-lg border border-border bg-surface-2 px-4 py-3 outline-none focus:border-accent"
+            className={fieldCls}
             placeholder="Work laptop"
             maxLength={64}
             value={label}
@@ -230,7 +258,7 @@ export function PasskeyControls(): React.JSX.Element {
             id="passkey-password"
             type="password"
             autoComplete="current-password"
-            className="w-full rounded-lg border border-border bg-surface-2 px-4 py-3 outline-none focus:border-accent"
+            className={fieldCls}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

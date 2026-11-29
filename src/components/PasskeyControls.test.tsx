@@ -292,56 +292,84 @@ describe("adding one", () => {
 });
 
 describe("removing one", () => {
-  it("asks before removing, and removes nothing until asked twice", async () => {
+  it("asks for confirmation and fresh password before removing", async () => {
     const user = userEvent.setup();
     apiMock.passkeys.mockResolvedValue({ passkeys: [passkey()] });
     render(<PasskeyControls />);
     await user.click(await screen.findByRole("button", { name: "Remove Work laptop" }));
     expect(apiMock.passkeyDelete).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Confirm removal" })).toBeInTheDocument();
+    const confirmBtn = screen.getByRole("button", { name: "Confirm removal" });
+    expect(confirmBtn).toBeDisabled();
+    await user.type(
+      screen.getByLabelText("Confirm password to remove Work laptop"),
+      "short",
+    );
+    expect(confirmBtn).toBeDisabled();
   });
 
-  it("keeps the passkey when the confirmation is declined", async () => {
+  it("keeps the passkey and clears password when the confirmation is declined", async () => {
     const user = userEvent.setup();
     apiMock.passkeys.mockResolvedValue({ passkeys: [passkey()] });
     render(<PasskeyControls />);
     await user.click(await screen.findByRole("button", { name: "Remove Work laptop" }));
+    await user.type(
+      screen.getByLabelText("Confirm password to remove Work laptop"),
+      "correct horse",
+    );
     await user.click(screen.getByRole("button", { name: "Keep" }));
     expect(apiMock.passkeyDelete).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Remove Work laptop" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove Work laptop" }));
+    expect(screen.getByLabelText("Confirm password to remove Work laptop")).toHaveValue("");
   });
 
-  it("removes the credential the row names, and re-reads the list", async () => {
+  it("removes the credential with password proof, and re-reads the list", async () => {
     const user = userEvent.setup();
     apiMock.passkeys.mockResolvedValueOnce({ passkeys: [passkey()] })
       .mockResolvedValueOnce({ passkeys: [] });
     apiMock.passkeyDelete.mockResolvedValue({ deleted: true });
     render(<PasskeyControls />);
     await user.click(await screen.findByRole("button", { name: "Remove Work laptop" }));
+    await user.type(
+      screen.getByLabelText("Confirm password to remove Work laptop"),
+      "correct horse",
+    );
     await user.click(screen.getByRole("button", { name: "Confirm removal" }));
-    await waitFor(() => expect(apiMock.passkeyDelete).toHaveBeenCalledWith("Y3JlZA"));
+    await waitFor(() =>
+      expect(apiMock.passkeyDelete).toHaveBeenCalledWith("Y3JlZA", "correct horse"),
+    );
     expect(await screen.findByText("No passkeys yet.")).toBeInTheDocument();
   });
 
-  it("reports something thrown during removal that is not an error", async () => {
+  it("reports something thrown during removal that is not an error and clears password", async () => {
     const user = userEvent.setup();
     apiMock.passkeys.mockResolvedValue({ passkeys: [passkey()] });
     apiMock.passkeyDelete.mockRejectedValue({ status: 500 });
     render(<PasskeyControls />);
     await user.click(await screen.findByRole("button", { name: "Remove Work laptop" }));
+    await user.type(
+      screen.getByLabelText("Confirm password to remove Work laptop"),
+      "correct horse",
+    );
     await user.click(screen.getByRole("button", { name: "Confirm removal" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not remove the passkey");
+    expect(screen.getByLabelText("Confirm password to remove Work laptop")).toHaveValue("");
   });
 
   it("reports a refused removal and leaves the passkey listed", async () => {
     const user = userEvent.setup();
     apiMock.passkeys.mockResolvedValue({ passkeys: [passkey()] });
-    apiMock.passkeyDelete.mockRejectedValue(new Error("Passkey not found"));
+    apiMock.passkeyDelete.mockRejectedValue(new Error("Password reauthentication failed"));
     render(<PasskeyControls />);
     await user.click(await screen.findByRole("button", { name: "Remove Work laptop" }));
+    await user.type(
+      screen.getByLabelText("Confirm password to remove Work laptop"),
+      "wrong password",
+    );
     await user.click(screen.getByRole("button", { name: "Confirm removal" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not found");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Password reauthentication failed");
     expect(screen.getByText("Work laptop")).toBeInTheDocument();
+    expect(screen.getByLabelText("Confirm password to remove Work laptop")).toHaveValue("");
   });
 });
 
@@ -355,5 +383,25 @@ describe("rendering on the server", () => {
     const markup = renderToString(<PasskeyControls />);
     expect(markup).toContain("This browser cannot create passkeys");
     expect(markup).not.toContain("Add a passkey");
+  });
+
+  it("surfaces a queued security-notice message when removal email delivery defers", async () => {
+    const user = userEvent.setup();
+    apiMock.passkeys
+      .mockResolvedValueOnce({ passkeys: [passkey()] })
+      .mockResolvedValueOnce({ passkeys: [] });
+    apiMock.passkeyDelete.mockResolvedValue({
+      deleted: true,
+      notification_queued: false,
+      security_notice_status: "queued",
+    });
+    render(<PasskeyControls />);
+    await user.click(await screen.findByRole("button", { name: "Remove Work laptop" }));
+    await user.type(
+      screen.getByLabelText("Confirm password to remove Work laptop"),
+      "correct horse",
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm removal" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/queued for retry/i);
   });
 });

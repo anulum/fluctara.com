@@ -407,11 +407,15 @@ export function isMfaRequired(r: AuthResponse | MFARequired): r is MFARequired {
 export interface MFAEnroll {
   secret: string;
   provisioning_uri: string;
+  enrollment_id?: string;
 }
 /** Result of enabling TOTP — the one-time recovery codes, shown once. */
 export interface MFAEnableResult {
   enabled: boolean;
   recovery_codes: string[];
+  recovered?: boolean;
+  notification_queued?: boolean;
+  security_notice_status?: "sent" | "queued";
 }
 /** Per-phase synthesis parameters as defined by the backend protocol catalogue. */
 export interface PhaseFrequencies {
@@ -2061,7 +2065,7 @@ async function requestResponse(
   published?: PublishSessionTransition,
   publishLockedRefresh?: PublishSessionTransition,
 ): Promise<Response> {
-  if (changesSession(path) && !sessionLocked) {
+  if (changesSession(path, init.method) && !sessionLocked) {
     return withSessionLock((publish) => requestResponse(path, init, auth, true, publish));
   }
   const method = (init.method ?? "GET").toUpperCase();
@@ -2088,8 +2092,10 @@ async function requestResponse(
   });
   published?.("session");
 
-  // On an expired access token, rotate once via the refresh cookie and retry.
-  if (res.status === 401 && auth) {
+  // On an expired access token (not a failed step-up proof), rotate once via refresh and retry.
+  const isStepUpFailure =
+    res.headers?.get?.("X-Fluctara-Auth-Error") === "step_up_failed";
+  if (res.status === 401 && auth && !isStepUpFailure) {
     if (
       await tryRefresh(
         path === "/api/v1/auth/logout-all",
@@ -2390,15 +2396,27 @@ export const api = {
   /** Whether the caller has TOTP enabled. */
   mfaStatus: () => request<{ enabled: boolean }>("/api/v1/auth/mfa/status", {}, true),
 
-  /** Begin TOTP enrollment — returns the secret + otpauth provisioning URI. */
-  mfaEnroll: () =>
-    request<MFAEnroll>("/api/v1/auth/mfa/enroll", { method: "POST" }, true),
+  /**
+   * Begin TOTP enrollment. The password is a fresh proof of possession
+   * required by the server before a new second factor may be provisioned.
+   */
+  mfaEnroll: (password: string) =>
+    request<MFAEnroll>(
+      "/api/v1/auth/mfa/enroll",
+      { method: "POST", body: JSON.stringify({ password }) },
+      true,
+    ),
 
   /** Confirm enrollment with a TOTP code; returns one-time recovery codes. */
-  mfaEnable: (code: string) =>
+  mfaEnable: (code: string, enrollmentId?: string) =>
     request<MFAEnableResult>(
       "/api/v1/auth/mfa/enable",
-      { method: "POST", body: JSON.stringify({ code }) },
+      {
+        method: "POST",
+        body: JSON.stringify(
+          enrollmentId ? { code, enrollment_id: enrollmentId } : { code },
+        ),
+      },
       true,
     ),
 
@@ -2455,19 +2473,26 @@ export const api = {
       body: JSON.stringify({ ceremony_token, credential }),
     }),
 
-  /** Remove one of the caller's own passkeys. */
-  passkeyDelete: (credentialId: string) =>
-    request<{ deleted: boolean }>(
+  /** Remove one of the caller's own passkeys after fresh password proof. */
+  passkeyDelete: (credentialId: string, password: string) =>
+    request<{ deleted: boolean; notification_queued?: boolean; security_notice_status?: "sent" | "queued" }>(
       `/api/v1/auth/passkeys/${encodeURIComponent(credentialId)}`,
-      { method: "DELETE" },
+      { method: "DELETE", body: JSON.stringify({ password }) },
       true,
     ),
 
   /** Turn TOTP off (requires a current code). */
   mfaDisable: (code: string) =>
-    request<{ enabled: boolean }>(
+    request<{ enabled: boolean; notification_queued?: boolean; security_notice_status?: "sent" | "queued" }>(
       "/api/v1/auth/mfa/disable",
       { method: "POST", body: JSON.stringify({ code }) },
+      true,
+    ),
+  /** Replace one-time MFA recovery codes after password and live TOTP verification. */
+  mfaRegenerateRecoveryCodes: (password: string, code: string) =>
+    request<MFAEnableResult>(
+      "/api/v1/auth/mfa/recovery-codes/regenerate",
+      { method: "POST", body: JSON.stringify({ password, code }) },
       true,
     ),
 

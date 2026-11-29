@@ -61,8 +61,14 @@ it("refuses unsynchronized mutations when the browser cannot coordinate tabs", a
   expect(action).not.toHaveBeenCalled();
 });
 
-it.each(["register", "login", "mfa/verify", "passkeys/authentication/verify", "password-reset/confirm", "logout", "logout-all", "refresh"])("coordinates the %s cookie route", (path) => {
+it.each(["register", "login", "mfa/verify", "mfa/enable", "mfa/disable", "passkeys/authentication/verify", "password-reset/confirm", "logout", "logout-all", "refresh"])("coordinates the %s cookie route", (path) => {
   expect(changesSession("/api/v1/auth/" + path)).toBe(true);
+});
+it("coordinates passkey deletion as a session-rotating route only on DELETE", () => {
+  expect(changesSession("/api/v1/auth/passkeys/cred-1", "DELETE")).toBe(true);
+  expect(changesSession("/api/v1/auth/passkeys/cred-1", "delete")).toBe(true);
+  expect(changesSession("/api/v1/auth/passkeys/cred-1", "GET")).toBe(false);
+  expect(changesSession("/api/v1/auth/passkeys", "GET")).toBe(false);
 });
 it("does not serialize ordinary reads or passkey challenge generation as cookie issuance", () => {
   expect(changesSession("/api/v1/auth/me")).toBe(false);
@@ -139,4 +145,11 @@ it.each([["damaged", "initial"], ["initial", "damaged"]])("refuses retry with in
   const dispatch = vi.fn();
   expect(await retryObservedSession(before, dispatch)).toBeNull();
   expect(dispatch).not.toHaveBeenCalled();
+});
+
+it("treats recovery-code regeneration and single-segment passkey deletion as session transitions", () => {
+  expect(changesSession("/api/v1/auth/mfa/recovery-codes/regenerate", "POST")).toBe(true);
+  expect(changesSession("/api/v1/auth/passkeys/cred-123", "DELETE")).toBe(true);
+  expect(changesSession("/api/v1/auth/passkeys/cred-123", "GET")).toBe(false);
+  expect(changesSession("/api/v1/auth/passkeys/registration/options", "DELETE")).toBe(false);
 });

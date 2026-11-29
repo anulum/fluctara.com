@@ -1415,13 +1415,60 @@ describe("api passkeys", () => {
     expect(csrfToken()).toBe("csrf-from-passkey");
   });
 
-  it("escapes a credential identifier into the path", async () => {
+  it("escapes a credential identifier into the path and sends password proof", async () => {
     // Identifiers are base64url and contain no reserved characters, but the path
     // is built by interpolation and must not become injectable if that changes.
-    const fn = mockFetch({ status: 200, json: async () => ({ deleted: true }) });
-    await api.passkeyDelete("a/b?c");
-    expect((fn.mock.calls[0] as [string, RequestInit])[0])
-      .toContain("/api/v1/auth/passkeys/a%2Fb%3Fc");
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ deleted: true, csrf: "rotated-csrf-after-delete" }),
+    });
+    await api.passkeyDelete("a/b?c", "correct horse battery staple");
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/auth/passkeys/a%2Fb%3Fc");
+    expect(init.method).toBe("DELETE");
+    expect(init.body).toBe(JSON.stringify({ password: "correct horse battery staple" }));
+    expect(csrfToken()).toBe("rotated-csrf-after-delete");
+  });
+
+  it("sends fresh password proof when initiating TOTP enrollment", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ secret: "SEC", provisioning_uri: "otpauth://totp/x" }),
+    });
+    await api.mfaEnroll("correct horse battery staple");
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/auth/mfa/enroll");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ password: "correct horse battery staple" }));
+  });
+
+  it("includes enrollment_id when confirming TOTP enrollment", async () => {
+    const fn = mockFetch({
+      status: 200,
+      json: async () => ({ enabled: true, recovery_codes: ["aaaa-bbbb"] }),
+    });
+    await api.mfaEnable("123456", "enroll-42");
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/auth/mfa/enable");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ code: "123456", enrollment_id: "enroll-42" }));
+  });
+
+  it("does not trigger token refresh when server tags a 401 as step_up_failed", async () => {
+    const fn = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: "Password reauthentication failed" }), {
+        status: 401,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Fluctara-Auth-Error": "step_up_failed",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fn);
+    await expect(api.mfaEnroll("wrong-password-1")).rejects.toThrow(
+      /Password reauthentication failed/i,
+    );
+    expect(fn).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -20,6 +20,7 @@ const apiMock = vi.hoisted(() => ({
   mfaEnroll: vi.fn(),
   mfaEnable: vi.fn(),
   mfaDisable: vi.fn(),
+  mfaRegenerateRecoveryCodes: vi.fn(),
   // The page also renders the passkey section, which reads its own list.
   passkeys: vi.fn(),
   passkeyRegistrationOptions: vi.fn(),
@@ -41,7 +42,9 @@ vi.mock("@/lib/api", () => ({ api: apiMock }));
 import SecurityPage from "./page";
 
 beforeEach(() => {
+  sessionStorage.clear();
   router.replace.mockReset();
+  apiMock.mfaRegenerateRecoveryCodes.mockReset();
   authState.user = { id: "1" };
   authState.hydrated = true;
   authState.logoutAll.mockReset().mockResolvedValue(undefined);
@@ -53,6 +56,23 @@ beforeEach(() => {
   apiMock.passkeys.mockResolvedValue({ passkeys: [] });
 });
 afterEach(() => cleanup());
+
+async function beginTotpEnroll(
+  user: ReturnType<typeof userEvent.setup>,
+  password = "correct horse",
+) {
+  await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+  await user.type(screen.getByLabelText("Confirm your password"), password);
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+}
+
+async function beginTotpEnrollSync(password = "correct horse") {
+  fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+  fireEvent.change(screen.getByLabelText("Confirm your password"), {
+    target: { value: password },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+}
 
 describe("SecurityPage", () => {
   it("redirects to /login without a user", () => {
@@ -67,6 +87,7 @@ describe("SecurityPage", () => {
     apiMock.mfaEnroll.mockResolvedValue({
       secret: "JBSWY3DPEHPK3PXP",
       provisioning_uri: "otpauth://totp/Fluctara:a@b.c?secret=JBSWY3DPEHPK3PXP",
+      enrollment_id: "enroll-1",
     });
     apiMock.mfaEnable.mockResolvedValue({
       enabled: true,
@@ -75,12 +96,13 @@ describe("SecurityPage", () => {
     const user = userEvent.setup();
     render(<SecurityPage />);
 
-    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnroll(user, "correct horse");
+    expect(apiMock.mfaEnroll).toHaveBeenCalledWith("correct horse");
     // The setup key is shown for the authenticator app.
     expect(await screen.findByText("JBSWY3DPEHPK3PXP")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Authentication code"), "123456");
     await user.click(screen.getByRole("button", { name: "Verify & enable" }));
-    expect(apiMock.mfaEnable).toHaveBeenCalledWith("123456");
+    expect(apiMock.mfaEnable).toHaveBeenCalledWith("123456", "enroll-1");
     // The one-time recovery codes appear.
     expect(await screen.findByText("aaaa-bbbb")).toBeInTheDocument();
     expect(screen.getByText("cccc-dddd")).toBeInTheDocument();
@@ -106,15 +128,21 @@ describe("SecurityPage", () => {
     expect(router.replace).toHaveBeenCalledWith("/login");
   });
 
-  it("surfaces an enrollment error", async () => {
+  it("surfaces an enrollment error, clears password, and allows cancelling reauth", async () => {
     apiMock.mfaStatus.mockResolvedValue({ enabled: false });
-    apiMock.mfaEnroll.mockRejectedValue(new Error("Rust engine not available"));
+    apiMock.mfaEnroll.mockRejectedValue(new Error("Password reauthentication failed"));
     const user = userEvent.setup();
     render(<SecurityPage />);
     await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Confirm your password"), "wrong password");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() =>
-      expect(screen.getByText("Rust engine not available")).toBeInTheDocument(),
+      expect(screen.getByText("Password reauthentication failed")).toBeInTheDocument(),
     );
+    expect(screen.getByLabelText("Confirm your password")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Enable two-factor" })).toBeInTheDocument();
   });
 
   it("clears TOTP setup keys and one-time recovery codes immediately on account switch", async () => {
@@ -132,7 +160,7 @@ describe("SecurityPage", () => {
 
     // 1. Account switch while TOTP setup secret is on screen clears it on frame 0.
     const { rerender, unmount } = render(<SecurityPage />);
-    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnroll(user);
     expect(await screen.findByText("ALICE-SECRET-KEY")).toBeInTheDocument();
 
     let resolveBobStatus!: (v: { enabled: boolean }) => void;
@@ -156,7 +184,7 @@ describe("SecurityPage", () => {
     authState.user = { id: "alice" };
     apiMock.mfaStatus.mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true });
     const second = render(<SecurityPage />);
-    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnroll(user);
     await user.type(await screen.findByLabelText("Authentication code"), "123456");
     await user.click(screen.getByRole("button", { name: "Verify & enable" }));
     expect(await screen.findByText("rec-1111")).toBeInTheDocument();
@@ -171,7 +199,7 @@ describe("SecurityPage", () => {
     authState.user = { id: "alice" };
     apiMock.mfaStatus.mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true });
     render(<SecurityPage />);
-    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnroll(user);
     await user.type(await screen.findByLabelText("Authentication code"), "123456");
     await user.click(screen.getByRole("button", { name: "Verify & enable" }));
     expect(await screen.findByText("rec-1111")).toBeInTheDocument();
@@ -193,7 +221,7 @@ describe("SecurityPage", () => {
       recovery_codes: ["c1"],
     });
     const s1 = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
     expect(await screen.findByText("bad totp")).toBeInTheDocument();
@@ -230,14 +258,14 @@ describe("SecurityPage", () => {
     let resEnroll!: (v: { secret: string; provisioning_uri: string }) => void;
     apiMock.mfaEnroll.mockImplementationOnce(() => new Promise((r) => { resEnroll = r; }));
     const u3 = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     u3.unmount();
     await act(async () => { resEnroll({ secret: "LATE", provisioning_uri: "otpauth://late" }); await Promise.resolve(); });
 
     let rejEnroll!: (e: unknown) => void;
     apiMock.mfaEnroll.mockImplementationOnce(() => new Promise((_r, j) => { rejEnroll = j; }));
     const u4 = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     u4.unmount();
     await act(async () => { rejEnroll(new Error("late enroll")); await Promise.resolve(); });
 
@@ -246,7 +274,7 @@ describe("SecurityPage", () => {
     let resEnable!: (v: { enabled: boolean; recovery_codes: string[] }) => void;
     apiMock.mfaEnable.mockImplementationOnce(() => new Promise((r) => { resEnable = r; }));
     const u5 = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
     u5.unmount();
@@ -255,7 +283,7 @@ describe("SecurityPage", () => {
     let rejEnable!: (e: unknown) => void;
     apiMock.mfaEnable.mockImplementationOnce(() => new Promise((_r, j) => { rejEnable = j; }));
     const u6 = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
     u6.unmount();
@@ -267,7 +295,7 @@ describe("SecurityPage", () => {
       .mockImplementationOnce(() => new Promise((r) => { resRefresh = r; }));
     apiMock.mfaEnable.mockResolvedValueOnce({ enabled: true, recovery_codes: ["x"] });
     const u6b = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
     await waitFor(() => expect(resRefresh).toBeDefined());
@@ -280,7 +308,7 @@ describe("SecurityPage", () => {
       .mockImplementationOnce(() => new Promise((_r, j) => { rejRefresh = j; }));
     apiMock.mfaEnable.mockResolvedValueOnce({ enabled: true, recovery_codes: ["x"] });
     const u6c = render(<SecurityPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await beginTotpEnrollSync();
     fireEvent.change(await screen.findByLabelText("Authentication code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Verify & enable" }));
     await waitFor(() => expect(rejRefresh).toBeDefined());
@@ -330,5 +358,91 @@ describe("the passkey section", () => {
     render(<SecurityPage />);
     expect(await screen.findByRole("heading", { name: "Passkeys" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Two-factor/ })).toBeInTheDocument();
+  });
+
+  it("surfaces a visible queued-notice status when security email delivery defers", async () => {
+    apiMock.mfaStatus.mockResolvedValue({ enabled: true });
+    apiMock.mfaDisable.mockResolvedValue({
+      enabled: false,
+      notification_queued: false,
+      security_notice_status: "queued",
+    });
+    const user = userEvent.setup();
+    render(<SecurityPage />);
+    await user.type(await screen.findByLabelText("Authentication code"), "654321");
+    await user.click(screen.getByRole("button", { name: "Disable two-factor" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/queued for retry/i);
+  });
+
+  it("keeps only non-secret enrollment_id across an interrupted enable response and supports reauth recovery", async () => {
+    apiMock.mfaStatus.mockResolvedValue({ enabled: false });
+    apiMock.mfaEnroll.mockResolvedValue({
+      secret: "TOPSECRETBASE32VALUE",
+      provisioning_uri: "otpauth://totp/Fluctara:a@b.c?secret=TOPSECRETBASE32VALUE",
+      enrollment_id: "enroll-uuid-42",
+    });
+    apiMock.mfaEnable.mockRejectedValueOnce(new Error("Network connection dropped"));
+
+    const user = userEvent.setup();
+    const view = render(<SecurityPage />);
+    await user.click(await screen.findByRole("button", { name: "Enable two-factor" }));
+    await user.type(screen.getByLabelText("Confirm your password"), "correct-password");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(await screen.findByLabelText("Authentication code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify & enable" }));
+
+    expect(await screen.findByRole("button", { name: "Sign in again" })).toBeInTheDocument();
+    // Only the non-secret enrollment_id is stored; the TOTP secret MUST NEVER touch storage.
+    expect(sessionStorage.getItem("fluctara.mfa-pending-enrollment.v1:1")).toBe("enroll-uuid-42");
+    expect(JSON.stringify(sessionStorage)).not.toContain("TOPSECRETBASE32VALUE");
+
+    await user.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(sessionStorage.getItem("fluctara.post-login-return.v1")).toBe("/security");
+    expect(router.replace).toHaveBeenCalledWith("/login");
+    view.unmount();
+
+    // After standard login + MFA verify, returning to /security offers recovery of the 10 codes.
+    apiMock.mfaStatus.mockResolvedValue({ enabled: true });
+    apiMock.mfaEnable.mockResolvedValueOnce({
+      enabled: true,
+      recovered: true,
+      recovery_codes: ["AAAA-BBBB-CCCC-DDDD", "EEEE-FFFF-GGGG-HHHH"],
+    });
+    render(<SecurityPage />);
+    await user.type(
+      await screen.findByLabelText("Recovery handoff authentication code"),
+      "654321",
+    );
+    await user.click(screen.getByRole("button", { name: "Recover setup codes" }));
+    expect(apiMock.mfaEnable).toHaveBeenLastCalledWith("654321", "enroll-uuid-42");
+    expect(await screen.findByText("AAAA-BBBB-CCCC-DDDD")).toBeInTheDocument();
+    expect(sessionStorage.getItem("fluctara.mfa-pending-enrollment.v1:1")).toBeNull();
+  });
+
+  it("exposes recovery-code regeneration with password + TOTP and surfaces queued notices", async () => {
+    apiMock.mfaStatus.mockResolvedValue({ enabled: true });
+    apiMock.mfaRegenerateRecoveryCodes.mockResolvedValue({
+      enabled: true,
+      recovery_codes: ["1111-2222-3333-4444", "5555-6666-7777-8888"],
+      notification_queued: false,
+      security_notice_status: "queued",
+    });
+
+    const user = userEvent.setup();
+    render(<SecurityPage />);
+    await user.click(await screen.findByRole("button", { name: "Regenerate recovery codes" }));
+    await user.type(
+      screen.getByLabelText("Current password to regenerate recovery codes"),
+      "my-password",
+    );
+    await user.type(
+      screen.getByLabelText("Authenticator code to regenerate recovery codes"),
+      "246810",
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm regeneration" }));
+
+    expect(apiMock.mfaRegenerateRecoveryCodes).toHaveBeenCalledWith("my-password", "246810");
+    expect(await screen.findByText("1111-2222-3333-4444")).toBeInTheDocument();
+    expect((await screen.findByRole("status")).textContent).toMatch(/queued for retry/i);
   });
 });
