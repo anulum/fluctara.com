@@ -63,8 +63,11 @@ function activeOwnerMatches(expectedUserId: string | null): boolean {
 
 /** Result of a session-bound explicit time-zone save. */
 export interface ExplicitTimeZoneSaveResult {
+  /** Session token associated with the completed save. */
   token: number;
+  /** Merged preferences returned for the active account. */
   preferences: Record<string, unknown> | null;
+  /** Whether a session or ownership change invalidated the result. */
   discarded: boolean;
 }
 

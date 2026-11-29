@@ -22,27 +22,45 @@ export type ClaimDisclosureLookupState = "ready" | "loading" | "unavailable";
 
 /** Account-scoped reviewed claim disclosure snapshot. */
 export interface AccountClaimDisclosures {
+  /** Disclosures returned for the active account. */
   items: ClaimEvidenceDisclosure[];
+  /** Status of the account-scoped disclosure lookup. */
   state: ClaimDisclosureLookupState;
 }
 
 /** Explicit epistemic disclosure state derived strictly from reviewed backend claim metadata. */
 export type ResolvedEvidenceDisclosure =
-  | { kind: "loading" }
-  | { kind: "unavailable" }
-  | { kind: "absent" }
   | {
+    /** Resolution state of the applicable claim evidence. */
+    kind: "loading" }
+  | {
+    /** Resolution state of the applicable claim evidence. */
+    kind: "unavailable" }
+  | {
+    /** Resolution state of the applicable claim evidence. */
+    kind: "absent" }
+  | {
+      /** Resolution state of the applicable claim evidence. */
       kind: "verified";
+      /** Canonical class shared by the verified claims. */
       evidenceClass: Evidence;
+      /** Display label of the resolved evidence class. */
       label: string;
+      /** Identifiers of the claims included in the disposition. */
       claimIds: string[];
+      /** Reviewed claim revisions included in the disposition. */
       revisions: number[];
     }
   | {
+      /** Resolution state of the applicable claim evidence. */
       kind: "mixed";
+      /** Distinct evidence classes represented by the relevant claims. */
       classes: Evidence[];
+      /** Display labels for the represented evidence classes. */
       labels: string[];
+      /** Identifiers of the claims included in the disposition. */
       claimIds: string[];
+      /** Reviewed claim revisions included in the disposition. */
       revisions: number[];
     };
 
@@ -153,7 +171,9 @@ export function resolveReviewedEvidence(params: {
 
 /** Optional server-side filter scope for reviewed claim disclosure lookups. */
 export interface ClaimDisclosureLookupScope {
+  /** Optional source identifiers to include in the lookup. */
   readonly sourceIds?: readonly string[];
+  /** Optional evidence graph identifiers to include in the lookup. */
   readonly evidenceGraphIds?: readonly string[];
 }
 

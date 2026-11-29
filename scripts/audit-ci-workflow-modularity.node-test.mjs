@@ -180,7 +180,12 @@ test("reusable workflows expose only their call surface and own their jobs", () 
     const text = readFileSync(join(root, STATIC), "utf8");
     writeFileSync(join(root, STATIC), text.slice(0, text.indexOf("jobs:")));
   }, /job order or ownership differs/);
-  expectViolation((root) => edit(root, STATIC, "uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e", "uses: actions/setup-node@v4"), /unpinned action actions\/setup-node@v4/);
+  expectViolation((root) => {
+    const text = readFileSync(join(root, STATIC), "utf8");
+    const pin = text.match(/uses: actions\/setup-node@[0-9a-f]{40}\b/)?.[0];
+    assert.ok(pin, "The static workflow must use an immutable setup-node pin");
+    edit(root, STATIC, pin, "uses: actions/setup-node@v4");
+  }, /unpinned action actions\/setup-node@v4/);
 });
 
 test("a reusable job without steps is still audited for ownership", () => {

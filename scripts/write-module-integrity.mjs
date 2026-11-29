@@ -48,11 +48,18 @@ export function immutableWorkletPath(modulePath, sha256Hex, prefix = IMMUTABLE_W
 }
 
 /**
+ * @typedef {object} RuntimeIntegrityManifest Integrity record for the published runtime modules.
+ * @property {string} schema Manifest schema discriminator.
+ * @property {string} build First 16 hex digits of the digest binding both path maps.
+ * @property {Record<string, string>} modules Digest for each verified module path.
+ * @property {Record<string, string>} immutable Content-addressed URL for each packaged worklet.
+ */
+
+/**
  * Digest every verified module under `root` and return the manifest (without writing files).
  * @param {string} root Directory holding the modules (the static export `out`, or `public` for `next dev`).
  * @param {{ dev?: boolean }} [options] When `dev` is true, bind immutable URLs under `/worklets-dev/`.
- * @returns {{schema: string, build: string, modules: Record<string, string>, immutable: Record<string, string>}}
- * The manifest; `build` is the first 16 hex digits of the SHA-256 of the module + immutable maps.
+ * @returns {RuntimeIntegrityManifest} Digests and immutable URLs for the runtime build.
  * @throws {Error} When a module is missing, a directory or a symbolic link.
  */
 export function moduleIntegrityManifest(root, options = {}) {
@@ -92,7 +99,7 @@ export function cleanDevModuleIntegrity(root) {
  * `worklets-dev/` to avoid Next.js's reserved `public/_next` folder conflict.
  * @param {string} root Directory holding the modules.
  * @param {{ dev?: boolean }} [options] Set `dev: true` for `next dev` preparation against `public`.
- * @returns {{schema: string, build: string, modules: Record<string, string>, immutable: Record<string, string>}} The manifest written.
+ * @returns {RuntimeIntegrityManifest} The manifest written.
  */
 export function writeModuleIntegrity(root, options = {}) {
   if (options.dev) {

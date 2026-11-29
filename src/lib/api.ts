@@ -407,14 +407,18 @@ export function isMfaRequired(r: AuthResponse | MFARequired): r is MFARequired {
 export interface MFAEnroll {
   secret: string;
   provisioning_uri: string;
+  /** Identifier used to confirm this enrolment challenge. */
   enrollment_id?: string;
 }
 /** Result of enabling TOTP — the one-time recovery codes, shown once. */
 export interface MFAEnableResult {
   enabled: boolean;
   recovery_codes: string[];
+  /** Whether the server recovered a previously completed enrolment. */
   recovered?: boolean;
+  /** Whether the security notice was queued for delivery. */
   notification_queued?: boolean;
+  /** Delivery state reported for the security notice. */
   security_notice_status?: "sent" | "queued";
 }
 /** Per-phase synthesis parameters as defined by the backend protocol catalogue. */
@@ -717,6 +721,7 @@ export interface PersonalConstraintScalarEnvelope {
   maximum: number;
 }
 
+/** Versioned result of selecting a candidate against a personal constraint profile. */
 export interface PersonalConstraintResult {
   schema: "fluctara.personal-constraint-result.v1";
   selected_candidate_id: string;
@@ -1167,21 +1172,33 @@ export interface GamificationProgress {
 
 /** Local IANA time zone and non-punitive weekly rest-day standing for streaks. */
 export interface StreakPreferences {
+  /** Effective IANA time zone for streak and reward boundaries. */
   time_zone: string;
+  /** Preference source used to resolve the effective time zone. */
   time_zone_source: "rewards" | "account" | "schedule" | "default";
+  /** IANA time zone stored on the account when available. */
   account_time_zone?: string | null;
+  /** Current calendar day in the effective time zone. */
   current_local_day: string;
+  /** Recorded rest-day dates in the effective time zone. */
   rest_days: string[];
+  /** Weekly rest-day allowance already used. */
   rest_days_used_this_week: number;
+  /** Maximum rest days admitted per week. */
   rest_days_per_week_limit: number;
+  /** Length of the current protected streak. */
   streak_days: number;
+  /** Longest recorded streak. */
   streak_best: number;
 }
 
 /** Result of recording a non-punitive rest/grace day without adding XP or active days. */
 export interface RestDayOutcome {
+  /** Local calendar day recorded by the request. */
   rest_day: string;
+  /** Streak state after applying the rest day. */
   streak: StreakPreferences;
+  /** Current rewards progress returned with the update. */
   progress: GamificationProgress;
 }
 
@@ -1378,6 +1395,7 @@ export interface PreferenceProfile {
   dyslexia_friendly?: boolean;
   screen_reader?: boolean;
   font_scale?: number;
+  /** Account preference for the active presentation lens. */
   presentation_lens?: "contemplative" | "instrumentation";
 }
 
@@ -1805,6 +1823,7 @@ export interface PACResult {
   coupling_strength: number;
   theta_power: number;
   gamma_power: number;
+  /** Unnormalised mean vector length when the backend supplies it. */
   raw_mvl?: number;
 }
 
@@ -2394,7 +2413,10 @@ export const api = {
       ? { preferences, set_if_missing: true }
       : { preferences };
     const send = (locked: boolean, publishLockedRefresh?: PublishSessionTransition) =>
-      request<{ preferences: Record<string, unknown> }>(
+      request<{
+        /** Account preferences after merging the accepted update. */
+        preferences: Record<string, unknown>;
+      }>(
         "/api/v1/auth/preferences",
         { method: "PATCH", body: JSON.stringify(payload) },
         true,
@@ -2574,7 +2596,13 @@ export const api = {
 
   /** Remove one of the caller's own passkeys after fresh password proof. */
   passkeyDelete: (credentialId: string, password: string) =>
-    request<{ deleted: boolean; notification_queued?: boolean; security_notice_status?: "sent" | "queued" }>(
+    request<{
+      deleted: boolean;
+      /** Whether the passkey removal notice was queued for delivery. */
+      notification_queued?: boolean;
+      /** Delivery state reported for the passkey removal notice. */
+      security_notice_status?: "sent" | "queued";
+    }>(
       `/api/v1/auth/passkeys/${encodeURIComponent(credentialId)}`,
       { method: "DELETE", body: JSON.stringify({ password }) },
       true,
@@ -2582,7 +2610,13 @@ export const api = {
 
   /** Turn TOTP off (requires a current code). */
   mfaDisable: (code: string) =>
-    request<{ enabled: boolean; notification_queued?: boolean; security_notice_status?: "sent" | "queued" }>(
+    request<{
+      enabled: boolean;
+      /** Whether the MFA change notice was queued for delivery. */
+      notification_queued?: boolean;
+      /** Delivery state reported for the MFA change notice. */
+      security_notice_status?: "sent" | "queued";
+    }>(
       "/api/v1/auth/mfa/disable",
       { method: "POST", body: JSON.stringify({ code }) },
       true,

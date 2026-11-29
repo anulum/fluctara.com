@@ -25,12 +25,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
 
@@ -57,10 +57,10 @@ jobs:
 
       - name: Checkout pinned backend replay source
         if: github.event_name == 'push'
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: c671b622db0baa911d358eaec0db8a64f800fe39
+          ref: 32265bb809babaac37c560e1229ef853f9da1771
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -90,10 +90,10 @@ jobs:
 
       - name: Checkout current model integration backend
         if: github.event_name == 'push'
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: c671b622db0baa911d358eaec0db8a64f800fe39
+          ref: 32265bb809babaac37c560e1229ef853f9da1771
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -216,7 +216,7 @@ jobs:
 
       - name: Retain native routing measurements
         if: github.event_name == 'push' && always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signal-routing-cost
           path: ${{ runner.temp }}/signal-routing-cost/results.json
@@ -225,7 +225,7 @@ jobs:
 
       - name: Retain native signal visual measurements
         if: github.event_name == 'push' && always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signal-visual-cost
           path: ${{ runner.temp }}/signal-visual-cost/results.json

@@ -7,6 +7,7 @@
 // Fluctara — Bounded continuous environmental-noise worklet.
 /* global AudioWorkletProcessor, currentFrame, registerProcessor, sampleRate */
 
+/** Duration of an amplitude transition in seconds. */
 const RAMP_SECONDS = 0.012;
 
 /** Emit seeded environmental noise at the host audio clock, sharing each sample across output channels. */
@@ -19,9 +20,13 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.color = config.color ?? "pink";
     const initialAmp = Math.min(1, Math.max(0, Number(config.amplitude) || 0));
     this.amplitude = initialAmp;
+    /** Requested amplitude after the current ramp completes. */
     this.targetAmplitude = initialAmp;
+    /** Number of samples in a complete amplitude ramp. */
     this.rampFrames = Math.max(1, Math.round(RAMP_SECONDS * sampleRate));
+    /** Samples left in the current amplitude ramp. */
     this.rampRemaining = 0;
+    /** Amplitude increment applied at each ramp sample. */
     this.rampStep = 0;
     this.active = true;
     this.startFrame = Math.max(0, Math.trunc(Number(config.startFrame) || 0));

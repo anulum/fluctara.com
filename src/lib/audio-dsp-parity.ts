@@ -16,7 +16,12 @@ export function generateMonauralBeat(
   beatHz: number,
   amplitude: number,
   numFrames: number,
-): { left: Float32Array; right: Float32Array } {
+): {
+  /** Samples for the left speaker. */
+  left: Float32Array;
+  /** Samples for the right speaker. */
+  right: Float32Array;
+} {
   const nyquist = 0.5 * sampleRateHz;
   if (
     !Number.isFinite(sampleRateHz) ||
@@ -65,7 +70,12 @@ export function applySpatialAm(
   modHz: number,
   depth: number,
   interauralPhaseOffsetRad = 0,
-): { left: Float32Array; right: Float32Array } {
+): {
+  /** Left channel with spatial modulation applied. */
+  left: Float32Array;
+  /** Right channel with spatial modulation applied. */
+  right: Float32Array;
+} {
   if (
     left.length !== right.length ||
     !Number.isFinite(sampleRateHz) ||

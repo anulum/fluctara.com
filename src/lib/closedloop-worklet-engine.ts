@@ -293,7 +293,10 @@ export interface WorkletAudioContextLike {
   /** Optional hardware output latency in seconds. */
   outputLatency?: number;
   /** Currently bound sink ID when `AudioContext.sinkId` is exposed by the browser. */
-  readonly sinkId?: string | { type: "none" };
+  readonly sinkId?: string | {
+    /** Browser sink kind when no device identifier is selected. */
+    type: "none";
+  };
   /** Bind this context to an explicit output sink (`AudioContext.setSinkId`). */
   setSinkId?(sinkId: string | { type: "none" }): Promise<void>;
   /** Optional sinkchange event listener registration. */

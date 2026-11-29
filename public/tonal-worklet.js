@@ -10,7 +10,18 @@
 const TAU = Math.PI * 2;
 const RAMP_SECONDS = 0.012;
 
-/** Deterministic per-sample linear parameter smoother mirroring Rust LinearParameterRamp. */
+/**
+ * @typedef {object} TonalParameterRamp Mutable state of a per-sample linear transition.
+ * @property {number} current Current parameter value.
+ * @property {number} target Value to reach at the end of the transition.
+ * @property {number} step Increment to apply on the next sample.
+ * @property {number} remaining Sample count left before the transition completes.
+ */
+
+/**
+ * Deterministic per-sample linear parameter smoother mirroring Rust LinearParameterRamp.
+ * @returns {TonalParameterRamp} Ramp initialised at rest.
+ */
 function makeRamp(initial) {
   return { current: initial, target: initial, step: 0, remaining: 0 };
 }
@@ -43,10 +54,15 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
       0,
       Math.trunc(Number(options.processorOptions?.startFrame) || 0),
     );
+    /** Sample count for each parameter ramp. */
     this.rampFrames = Math.max(1, Math.round(RAMP_SECONDS * sampleRate));
+    /** Ramp for the left oscillator frequency. */
     this.leftHz = makeRamp(Number(this.config.leftHz) || 0);
+    /** Ramp for the right oscillator frequency. */
     this.rightHz = makeRamp(Number(this.config.rightHz) || 0);
+    /** Ramp for the pulse modulation frequency. */
     this.pulseHz = makeRamp(Math.max(0, Number(this.config.pulseHz) || 0));
+    /** Ramp for the oscillator output gain. */
     this.amplitude = makeRamp(Math.min(1, Math.max(0, Number(this.config.amplitude) || 0)));
     this.active = true;
     this.reset();

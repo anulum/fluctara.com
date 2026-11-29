@@ -46,8 +46,11 @@ export interface ClaimLifecycleRevision {
   stage: ClaimStage;
   disposition: "active" | "revoked";
   source: {
+    /** Stable identifier of the claim source. */
     source_id: string;
+    /** Version of the source evaluated during review. */
     source_version: string;
+    /** Digest binding the claim to the reviewed source bytes. */
     source_sha256: string;
   };
   evidence: ClaimEvidenceReference[];
@@ -96,29 +99,45 @@ export interface ClaimCorrectionRequest {
 
 /** Read-only disclosure binding one verified claim head to its reviewed shared evidence class. */
 export interface ClaimEvidenceDisclosure {
+  /** Stable identifier of the disclosed claim. */
   claim_id: string;
+  /** Verified claim revision represented by this entry. */
   revision: number;
+  /** Origin class recorded for the claim. */
   origin: ClaimOrigin;
+  /** Current lifecycle stage of the reviewed claim. */
   stage: ClaimStage;
+  /** Whether the claim revision is active or revoked. */
   disposition: "active" | "revoked";
+  /** Whether the review validity period has ended. */
   expired: boolean;
+  /** Whether the policy currently permits display of this disclosure. */
   active_for_disclosure: boolean;
+  /** Canonical evidence class determined by the review policy. */
   evidence_class: string;
+  /** Display label for the canonical evidence class. */
   evidence_label: string;
+  /** Versioned source bound to the reviewed claim. */
   source: ClaimLifecycleRevision["source"];
+  /** Evidence references supporting this revision. */
   evidence: ClaimEvidenceReference[];
+  /** Time after which the reviewed disclosure expires. */
   expires_at: string;
 }
 
 /** Versioned page of reviewed claim evidence disclosures from the backend claim policy. */
 export interface ClaimEvidenceDisclosurePage {
+  /** Versioned schema discriminator. */
   schema: "fluctara.claim-disclosures.v1";
+  /** Reviewed disclosures included in the page. */
   items: ClaimEvidenceDisclosure[];
+  /** Whether the request limit omitted additional matching entries. */
   truncated?: boolean;
 }
 
 /** Authenticated owner custody and operator-only review client. */
 export const claimsApi = {
+  /** Fetch reviewed claim disclosures with optional source and graph filters. */
   disclosures: (params?: {
     evidenceGraphId?: string;
     sourceId?: string;

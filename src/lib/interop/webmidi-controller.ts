@@ -90,10 +90,30 @@ export interface WebMidiSession {
 
 /** Result of attempting to open permission-prompted Web MIDI 1.0 access. */
 export type WebMidiConnectResult =
-  | { readonly status: "connected"; readonly session: WebMidiSession }
-  | { readonly status: "aborted"; readonly message: string }
-  | { readonly status: "unsupported"; readonly message: string }
-  | { readonly status: "permission_denied"; readonly message: string };
+  | {
+      /** Outcome of requesting access to Web MIDI. */
+      readonly status: "connected";
+      /** Connected session for the admitted MIDI device. */
+      readonly session: WebMidiSession;
+    }
+  | {
+      /** Outcome of requesting access to Web MIDI. */
+      readonly status: "aborted";
+      /** Explanation of the unavailable connection. */
+      readonly message: string;
+    }
+  | {
+      /** Outcome of requesting access to Web MIDI. */
+      readonly status: "unsupported";
+      /** Explanation of the unavailable connection. */
+      readonly message: string;
+    }
+  | {
+      /** Outcome of requesting access to Web MIDI. */
+      readonly status: "permission_denied";
+      /** Explanation of the unavailable connection. */
+      readonly message: string;
+    };
 
 /**
  * Request Web MIDI 1.0 access (`sysex: false`), wire per-port inbound 14-bit CC / NRPN / MPE

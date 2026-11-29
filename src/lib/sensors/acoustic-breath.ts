@@ -48,6 +48,7 @@ export interface MicStreamLike {
 export interface AcousticNavigatorLike {
   /** Browser mediaDevices API (audio-only capture; camera is never requested). */
   mediaDevices?: {
+    /** Request a microphone audio stream with the supplied constraints. */
     getUserMedia?: (constraints: {
       audio: {
         echoCancellation: boolean;
@@ -71,7 +72,9 @@ export interface AudioNodeLike {
 export interface BreathWorkletNodeLike extends AudioNodeLike {
   /** MessagePort exchanging scalar telemetry with the AudioWorklet thread. */
   port: {
+    /** Handler for scalar breath telemetry from the processor. */
     onmessage: ((event: { data: unknown }) => void) | null;
+    /** Send a lifecycle command to the processor. */
     postMessage(message: unknown): void;
   };
 }
@@ -79,7 +82,10 @@ export interface BreathWorkletNodeLike extends AudioNodeLike {
 /** Minimal GainNode surface keeping mic monitoring strictly muted. */
 export interface SilentGainNodeLike extends AudioNodeLike {
   /** Gain parameter fixed at 0 to avoid speaker feedback. */
-  gain: { value: number };
+  gain: {
+    /** Gain applied to the worklet output, set to zero for capture. */
+    value: number;
+  };
 }
 
 /** Minimal AudioContext surface used by the acoustic breath session. */
@@ -92,6 +98,7 @@ export interface AcousticAudioContextLike {
   destination: AudioNodeLike;
   /** AudioWorklet module loader. */
   audioWorklet: {
+    /** Load the local breath worklet module. */
     addModule(url: string): Promise<void>;
   };
   /** Resume a suspended AudioContext after a user gesture. */
@@ -150,10 +157,30 @@ export interface AcousticBreathSession {
 
 /** Explicit discriminated union for acoustic breath session start results. */
 export type AcousticBreathConnectResult =
-  | { status: "connected"; session: AcousticBreathSession }
-  | { status: "aborted"; message: string }
-  | { status: "unsupported"; message: string }
-  | { status: "permission_denied"; message: string };
+  | {
+      /** Outcome of requesting a local breath session. */
+      status: "connected";
+      /** Connected local breath capture session. */
+      session: AcousticBreathSession;
+    }
+  | {
+      /** Outcome of requesting a local breath session. */
+      status: "aborted";
+      /** Explanation of the unavailable capture session. */
+      message: string;
+    }
+  | {
+      /** Outcome of requesting a local breath session. */
+      status: "unsupported";
+      /** Explanation of the unavailable capture session. */
+      message: string;
+    }
+  | {
+      /** Outcome of requesting a local breath session. */
+      status: "permission_denied";
+      /** Explanation of the unavailable capture session. */
+      message: string;
+    };
 
 /**
  * Determine whether the current browser supports local microphone capture and AudioWorklet.

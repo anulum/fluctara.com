@@ -45,11 +45,20 @@ const MIN_AUTOCORR_PEAK = 0.45;
 const TWO_PI = 2 * Math.PI;
 
 /**
+ * @typedef {object} BiquadCoefficients Normalised coefficients for a Direct Form II Transposed biquad.
+ * @property {number} b0 Feedforward coefficient for the current input.
+ * @property {number} b1 Feedforward coefficient for the first input delay.
+ * @property {number} b2 Feedforward coefficient for the second input delay.
+ * @property {number} a1 Denominator coefficient for the first feedback delay.
+ * @property {number} a2 Denominator coefficient for the second feedback delay.
+ */
+
+/**
  * Compute Direct Form II Transposed biquad coefficients for a 2nd-order Butterworth filter.
  * @param {"highpass" | "lowpass"} kind Filter response kind.
  * @param {number} cutoffHz Corner frequency in hertz.
  * @param {number} fs Sampling rate in hertz.
- * @returns {{b0: number, b1: number, b2: number, a1: number, a2: number}} Normalised coefficients.
+ * @returns {BiquadCoefficients} Normalised coefficients.
  */
 function butterworthBiquad(kind, cutoffHz, fs) {
   const clamped = Math.min(0.45 * fs, Math.max(1, cutoffHz));
@@ -107,18 +116,21 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
     this._hpf = butterworthBiquad("highpass", AIRFLOW_HPF_HZ, sampleRate);
     /** 2400 Hz low-pass biquad coefficients. */
     this._lpf = butterworthBiquad("lowpass", AIRFLOW_LPF_HZ, sampleRate);
-    /** HPF Direct Form II Transposed state registers. */
+    /** First delay register for the high-pass filter. */
     this._hpfZ1 = 0;
+    /** Second delay register for the high-pass filter. */
     this._hpfZ2 = 0;
-    /** LPF Direct Form II Transposed state registers. */
+    /** First delay register for the low-pass filter. */
     this._lpfZ1 = 0;
+    /** Second delay register for the low-pass filter. */
     this._lpfZ2 = 0;
     /** Number of audio samples accumulated per 20 Hz envelope hop. */
     this._hopSamples = Math.max(128, Math.round(sampleRate / TARGET_ENV_RATE_HZ));
     /** Exact effective envelope sampling rate in hertz. */
     this._envRateHz = sampleRate / this._hopSamples;
-    /** Pre-allocated circular buffer holding smoothed airflow envelope samples. */
+    /** Capacity of the envelope ring in samples. */
     this._ringLen = Math.max(256, Math.round(RING_SPAN_SECONDS * this._envRateHz));
+    /** Circular buffer of smoothed airflow envelope samples. */
     this._envRing = new Float64Array(this._ringLen);
     /** Pre-allocated scratch buffer for mean-removed smoothed series (zero GC in process). */
     this._workBuf = new Float64Array(this._ringLen);
@@ -126,12 +138,15 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
     this._ringPos = 0;
     /** Total envelope samples written (saturated at `_ringLen` for window size). */
     this._ringCount = 0;
-    /** Current hop accumulators. */
+    /** Sum of squared band-limited samples in the current hop. */
     this._hopSumSq = 0;
+    /** Number of samples accumulated in the current hop. */
     this._hopCount = 0;
+    /** Number of samples at or beyond the clipping threshold in the current hop. */
     this._hopClipCount = 0;
     /** Single-pole low-pass filter state on the envelope (cutoff ~0.60 Hz). */
     this._envSmooth = 0;
+    /** Smoothing coefficient for the envelope low-pass filter. */
     this._envAlpha = 1 - Math.exp((-TWO_PI * 0.6) / this._envRateHz);
     /** Total audio frames processed since start. */
     this._totalFrames = 0;
@@ -139,9 +154,11 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
     this._stopped = false;
     /** Whether stop confirmation has been emitted. */
     this._stopReported = false;
-    /** Current lag bounds in envelope samples. */
+    /** Minimum respiratory lag in envelope samples. */
     this._minLag = Math.max(2, Math.round(MIN_PERIOD_SECONDS * this._envRateHz));
+    /** Maximum respiratory lag, bounded by the available ring capacity. */
     this._maxLag = Math.min(this._ringLen - 4, Math.round(MAX_PERIOD_SECONDS * this._envRateHz));
+    /** Minimum sample overlap required for an autocorrelation estimate. */
     this._minCorrSamples = Math.max(16, Math.round(MIN_CORR_WINDOW_SECONDS * this._envRateHz));
 
     this.port.onmessage = (event) => {

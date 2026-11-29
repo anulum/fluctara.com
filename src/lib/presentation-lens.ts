@@ -24,7 +24,9 @@ export type PresentationLensSyncState = "idle" | "saving" | "pending";
 
 /** Fence passed by profile hydration callers to prevent stale callbacks overwriting newer choices. */
 export interface PresentationLensHydrationFence {
+  /** Account that owned the profile request. */
   accountId: string;
+  /** Local preference generation captured before requesting the profile. */
   expectedGeneration: number;
 }
 

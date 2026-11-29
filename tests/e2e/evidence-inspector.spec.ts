@@ -50,16 +50,20 @@ async function json(route: Route, value: unknown, status = 200): Promise<void> {
 
 async function installOwner(page: Page, options: { stale?: boolean; staleComparison?: boolean } = {}): Promise<string[]> {
   const writes: string[] = [];
-  await page.addInitScript(() => {
-    localStorage.setItem("fluctara_user", JSON.stringify({
-      id: "map01-e2e", email: "map01@example.test", display_name: "MAP01",
-    }));
-  });
+  // An existing owner already has an account time zone. Keep all writes observable
+  // while isolating this read-only journey from the first-login preference bootstrap.
+  const owner = {
+    id: "map01-e2e", email: "map01@example.test", display_name: "MAP01",
+    preferences: { time_zone: "UTC" },
+  };
+  await page.addInitScript((user) => {
+    localStorage.setItem("fluctara_user", JSON.stringify(user));
+  }, owner);
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     if (route.request().method() !== "GET") writes.push(`${route.request().method()} ${path}`);
-    if (path === "/api/v1/auth/me") return json(route, { id: "map01-e2e", email: "map01@example.test", display_name: "MAP01" });
+    if (path === "/api/v1/auth/me") return json(route, owner);
     if (path === "/api/v1/evidence-graphs" && url.searchParams.get("limit") === "100") {
       return json(route, [{ graph: { graph_id: "owned-graph", revision: 2 }, revision_digest: digest }]);
     }

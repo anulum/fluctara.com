@@ -35,10 +35,30 @@ export const CORRELATED_CARRIER_TOLERANCE_HZ = 0.5;
 
 /** Minimal carrier shape needed to determine boundary phase correlation. */
 export type CorrelatableSceneBody =
-  | { readonly type: "binaural"; readonly carrierHz: number; readonly beatHz: number }
-  | { readonly type: "isochronic"; readonly carrierHz: number }
-  | { readonly type: "solfeggio"; readonly frequencyHz: number }
-  | { readonly type: "noise" };
+  | {
+      /** Scene kind used when comparing content for a correlated crossfade. */
+      readonly type: "binaural";
+      /** Carrier frequency in hertz. */
+      readonly carrierHz: number;
+      /** Binaural difference frequency in hertz. */
+      readonly beatHz: number;
+    }
+  | {
+      /** Scene kind used when comparing content for a correlated crossfade. */
+      readonly type: "isochronic";
+      /** Carrier frequency in hertz. */
+      readonly carrierHz: number;
+    }
+  | {
+      /** Scene kind used when comparing content for a correlated crossfade. */
+      readonly type: "solfeggio";
+      /** Carrier frequency of the plain tone in hertz. */
+      readonly frequencyHz: number;
+    }
+  | {
+      /** Scene kind used when comparing content for a correlated crossfade. */
+      readonly type: "noise";
+    };
 
 /** Clamp a fade ratio to [0, 1]; non-finite input is treated as fully faded in. */
 export function clamp01(x: number): number {

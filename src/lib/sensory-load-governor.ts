@@ -320,8 +320,11 @@ function sumChannelDemand(channel: SensoryChannel): number {
 
 /** Read current summed requested demand across active live audio, visual, and haptic sources. */
 export function readActiveSensoryDemands(): Readonly<{
+  /** Requested audio load from active producers. */
   audioLoad: number;
+  /** Requested visual load from active producers. */
   visualLoad: number;
+  /** Requested haptic load from active producers. */
   hapticLoad: number;
 }> {
   return {
@@ -447,7 +450,12 @@ export function allocateGovernedChannelLoad(
   producerId: string,
   requestedLoad: number,
   doc: Document | undefined = typeof document === "undefined" ? undefined : document,
-): { readonly governed: GovernedSensoryOutput; readonly producerLoad: number } {
+): {
+  /** Governed allowance for each sensory channel. */
+  readonly governed: GovernedSensoryOutput;
+  /** Portion of the channel allowance assigned to this producer. */
+  readonly producerLoad: number;
+} {
   const own = clampUnit(requestedLoad);
   const otherSame = rawSumChannelDemand(channel, producerId);
   const totalSameRequested = otherSame + own;

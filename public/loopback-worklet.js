@@ -22,15 +22,25 @@ class FluctaraLoopbackCaptureWorklet extends AudioWorkletProcessor {
     super();
     const opts = options?.processorOptions ?? {};
     const maxSamples = Math.max(128, Math.trunc(Number(opts.maxSamples) || 240000));
+    /** Sample offset of the first active reference sample. */
     this.firstActiveIdx = Math.max(0, Math.trunc(Number(opts.firstActiveIdx) || 0));
+    /** Absolute sample amplitude used to detect reference onset. */
     this.onsetThreshold = Number(opts.onsetThreshold) > 0 ? Number(opts.onsetThreshold) : 0.025;
+    /** Number of samples captured after reference onset. */
     this.totalCaptureSamples = Math.max(128, Math.trunc(Number(opts.totalCaptureSamples) || 144000));
+    /** Preallocated recording of the microphone input. */
     this.mic = new Float32Array(maxSamples);
+    /** Preallocated recording of the reference stream. */
     this.ref = new Float32Array(maxSamples);
+    /** Next offset in the capture arrays. */
     this.off = 0;
+    /** Absolute audio frame at the start of this capture. */
     this.startIdx = null;
+    /** Most recent frame boundary used to check continuity. */
     this.lastFrame = null;
+    /** Count of render discontinuities observed during capture. */
     this.frameGaps = 0;
+    /** Whether processing has stopped for this capture. */
     this.stopped = false;
     this.port.onmessage = (event) => {
       if (event?.data?.type === "stop") {

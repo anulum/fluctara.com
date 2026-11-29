@@ -62,7 +62,9 @@ export interface LoopbackMergerNodeLike {
 export interface LoopbackWorkletNodeLike {
   /** MessagePort exchanging control and completed capture transfers with the worklet. */
   readonly port: {
+    /** Handler for captured frames and worklet progress messages. */
     onmessage: ((event: { data: unknown }) => void) | null;
+    /** Send a capture control message to the worklet. */
     postMessage(message: unknown): void;
   };
   /** Connect worklet output to the silent sink keeping the pull graph active. */
@@ -101,9 +103,15 @@ export interface LoopbackAudioContextLike {
   /** Destination node. */
   readonly destination: unknown;
   /** Optional AudioWorklet module loader for zero-drop real-time capture. */
-  readonly audioWorklet?: { addModule(moduleUrl: string): Promise<void> };
+  readonly audioWorklet?: {
+    /** Load the capture processor module into the audio context. */
+    addModule(moduleUrl: string): Promise<void>;
+  };
   /** Currently bound sink ID when `AudioContext.sinkId` is exposed by the browser. */
-  readonly sinkId?: string | { type: "none" };
+  readonly sinkId?: string | {
+    /** Browser sink kind when represented without a device ID. */
+    type: "none";
+  };
   /** Bind this context to an explicit output sink (`AudioContext.setSinkId`). */
   setSinkId?(sinkId: string | { type: "none" }): Promise<void>;
   /** Optional `sinkchange` event listener registration on this AudioContext. */
@@ -120,7 +128,9 @@ export interface LoopbackAudioContextLike {
   createBufferSource(): LoopbackSourceNodeLike;
   /** Wrap the microphone `MediaStream`. */
   createMediaStreamSource(stream: MediaStream): {
+    /** Connect the microphone stream to a capture input. */
     connect(dest: unknown, outputIndex?: number, inputIndex?: number): void;
+    /** Disconnect the microphone stream after capture. */
     disconnect(): void;
   };
   /** Create a 2-channel merger binding captured audio (ch 0) and probe reference tap (ch 1). */
@@ -129,8 +139,14 @@ export interface LoopbackAudioContextLike {
   createScriptProcessor(bufferSize: number, inputChannels: number, outputChannels: number): LoopbackProcessorNodeLike;
   /** Create a zero-gain sink so captured mic audio is never echoed back to speakers. */
   createGain(): {
-    gain: { value: number };
+    /** Gain control for the output keeping the capture graph active. */
+    gain: {
+      /** Gain applied to the captured signal before the output. */
+      value: number;
+    };
+    /** Connect the silent gain node downstream. */
     connect(dest: unknown, outputIndex?: number, inputIndex?: number): void;
+    /** Disconnect the gain node when disposing the capture graph. */
     disconnect(): void;
   };
 }

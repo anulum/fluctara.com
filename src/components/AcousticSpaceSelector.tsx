@@ -15,19 +15,29 @@ export type AcousticEvidenceTier = "mathematics" | "cultural_tradition";
 
 /** Deterministic synthetic modal room preset metadata (never archival field recordings). */
 export interface AcousticSpacePreset {
+  /** Stable identifier for the room preset. */
   id: string;
+  /** Name shown in the space selector. */
   label: string;
+  /** Modelled time for the room response to decay by 60 dB. */
   rt60Seconds: number;
+  /** Whether the preset is based on a field recording. */
   fieldRecording: false;
+  /** Evidence tier carried with the room preset. */
   evidenceTier: AcousticEvidenceTier;
 }
 
 /** Microtonal or historical tuning lattice metadata. */
 export interface MicrotonalLatticeOption {
+  /** Stable identifier for the tuning lattice. */
   id: string;
+  /** Name shown in the lattice selector. */
   label: string;
+  /** Number of degrees in one lattice period. */
   degreeCount: number;
+  /** Frequency ratio between successive lattice periods. */
   periodRatio: 2 | 3;
+  /** Evidence tier carried with the lattice. */
   evidenceTier: AcousticEvidenceTier;
 }
 
@@ -54,11 +64,17 @@ export const MICROTONAL_LATTICE_OPTIONS: readonly MicrotonalLatticeOption[] = [
 
 /** Props for {@link AcousticSpaceSelector}. */
 export interface AcousticSpaceSelectorProps {
+  /** Current room preset identifier. */
   selectedSpaceId: string;
+  /** Current tuning lattice identifier. */
   selectedLatticeId: string;
+  /** Fraction of the output mixed from the reverberant signal. */
   wetMix: number;
+  /** Receives the newly selected room preset. */
   onSpaceChange: (spaceId: string) => void;
+  /** Receives the newly selected tuning lattice. */
   onLatticeChange: (latticeId: string) => void;
+  /** Receives the new wet-signal fraction. */
   onWetMixChange: (wetMix: number) => void;
 }
 

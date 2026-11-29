@@ -787,6 +787,7 @@ export function readSharedAudioGraph(slotId: SharedAudioSlotId): AudioGraph | nu
   return slots[slotId].graph;
 }
 
+/** Read the active shared transport clock for the requested audio slot. */
 export function readSharedAudioClock(slotId: SharedAudioSlotId): ReturnType<AudioClockReader> {
   const slot = slots[slotId];
   const { graph, audio } = slot;

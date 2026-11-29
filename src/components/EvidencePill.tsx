@@ -35,15 +35,23 @@ const MIXED_STYLE = "border-amber-500/60 bg-amber-500/10 text-amber-200";
 /** Props accepted by EvidencePill for either curated Learn entries or reviewed claim disclosures. */
 export type EvidencePillProps =
   | {
+      /** Evidence class for a directly classified disclosure. */
       evidence: Evidence;
+      /** Reviewed claim disclosure resolved for the current surface. */
       disclosure?: undefined;
+      /** Claim revision associated with the evidence when available. */
       claimRevision?: number;
+      /** Additional classes for the rendered pill. */
       className?: string;
     }
   | {
+      /** Reviewed claim disclosure resolved for the current surface. */
       disclosure: ResolvedEvidenceDisclosure;
+      /** Evidence class for a directly classified disclosure. */
       evidence?: undefined;
+      /** Claim revision associated with the evidence when available. */
       claimRevision?: undefined;
+      /** Additional classes for the rendered pill. */
       className?: string;
     };
 

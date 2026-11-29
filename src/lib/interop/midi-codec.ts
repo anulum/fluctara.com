@@ -78,7 +78,12 @@ export function decodeMidi14ToPhysical(
 export function representableMidi14CodeRange(
   parameter: MidiControlParameter,
   bounds: Readonly<MidiSafetyBounds> = DEFAULT_MIDI_SAFETY_BOUNDS,
-): { readonly minCode: number; readonly maxCode: number } | null {
+): {
+  /** Smallest code inside the active safety interval. */
+  readonly minCode: number;
+  /** Largest code inside the active safety interval. */
+  readonly maxCode: number;
+} | null {
   const bound = bounds[parameter];
   if (!Number.isFinite(bound.min) || !Number.isFinite(bound.max) || bound.min > bound.max) {
     return null;

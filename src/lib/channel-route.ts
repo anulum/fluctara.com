@@ -203,7 +203,9 @@ export interface DiscreteMultichannelRouteReceipt {
   readonly headphoneBalanceGains: readonly [number, number];
   /** Deterministic predicted probe mapping `[headphoneL, headphoneR, tactileL, tactileR]` onto all outputs. */
   readonly waveformProbe: {
+    /** Captured samples before applying the route. */
     readonly input: readonly [number, number, number, number];
+    /** Captured samples after applying the route. */
     readonly output: readonly number[];
   };
 }

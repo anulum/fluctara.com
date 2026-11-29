@@ -9,7 +9,10 @@
 /** Minimal `AudioContext` surface needed to bind and verify an explicit output sink. */
 export interface SinkBindableContextLike {
   /** Currently bound sink ID when `AudioContext.sinkId` is exposed by the browser. */
-  readonly sinkId?: string | { type: "none" };
+  readonly sinkId?: string | {
+    /** Browser sink kind when represented without a device ID. */
+    type: "none";
+  };
   /** Bind this context to an explicit output sink (`AudioContext.setSinkId`). */
   setSinkId?(sinkId: string | { type: "none" }): Promise<void>;
 }
