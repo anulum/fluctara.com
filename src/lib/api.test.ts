@@ -1761,9 +1761,7 @@ describe("session transitions follow server answers", () => {
             }
             if (url.endsWith("/api/v1/auth/me")) {
               tabTwoMeCount += 1;
-              if (tabTwoMeCount === 1) {
-                return new Response(JSON.stringify({ detail: "expired" }), { status: 401 });
-              }
+              expect(patchCount).toBe(2);
               return new Response(
                 JSON.stringify({ id: "u1", email: "a@example.com", display_name: "A" }),
                 { status: 200, headers: { "Content-Type": "application/json" } },
@@ -1785,6 +1783,7 @@ describe("session transitions follow server answers", () => {
       const secondTabRefresh = refreshObservedSession(initial, secondTabRotate);
       const secondTabMe = api.me();
 
+      expect(tabTwoMeCount).toBe(0);
       releaseRefresh();
       const saved = await settingsSave;
       expect(saved.preferences).toEqual({ time_zone: "Europe/Berlin" });
@@ -1794,6 +1793,7 @@ describe("session transitions follow server answers", () => {
       expect(refreshCount).toBe(1);
       expect(secondTabRotate).not.toHaveBeenCalled();
       expect(patchCount).toBe(2);
+      expect(tabTwoMeCount).toBe(1);
       const after = sessionEpoch();
       expect(after).not.toBe(initial);
       expect(JSON.parse(after)).toMatchObject({ session: "s1", kind: "refresh" });

@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: a013724f86ddfe5cfe9797acd6ee0237abf6291b
+          ref: 635f5075477433884eaffad36e6c782be43ab8c7
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -93,7 +93,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: a013724f86ddfe5cfe9797acd6ee0237abf6291b
+          ref: 635f5075477433884eaffad36e6c782be43ab8c7
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -207,15 +207,17 @@ jobs:
         run: xvfb-run --auto-servernum pnpm test:e2e:signal-routing-real
 
       - name: Measure the complete native signal visual cost matrix
+        id: signal-visual-cost
         if: github.event_name == 'push'
         run: xvfb-run --auto-servernum pnpm bench:signal-visuals "$RUNNER_TEMP/signal-visual-cost"
 
       - name: Measure real native routing setup, seek and bounded observation cost
+        id: signal-routing-cost
         if: github.event_name == 'push'
         run: xvfb-run --auto-servernum pnpm bench:signal-routing "$RUNNER_TEMP/signal-routing-cost"
 
       - name: Retain native routing measurements
-        if: github.event_name == 'push' && always()
+        if: ${{ !cancelled() && steps.signal-routing-cost.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signal-routing-cost
@@ -224,7 +226,7 @@ jobs:
           retention-days: 14
 
       - name: Retain native signal visual measurements
-        if: github.event_name == 'push' && always()
+        if: ${{ !cancelled() && steps.signal-visual-cost.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signal-visual-cost

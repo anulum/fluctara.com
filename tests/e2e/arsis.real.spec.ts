@@ -231,20 +231,21 @@ test("expiring access cookie shares one locked preference refresh across two rea
     await applyBtn.click();
     await firstRefreshStarted;
 
-    // Second real tab observes access-cookie expiry and queues behind the native Web Lock.
+    // The second tab queues its account read while the access cookie is still absent.
+    expect((await ctx.cookies(origin)).some((cookie) => cookie.name === "fl_access")).toBe(false);
     const secondTab = await ctx.newPage();
-    const expiredMe = secondTab.waitForResponse(
+    const observedMe = secondTab.waitForResponse(
       (res) =>
         new URL(res.url()).pathname === "/api/v1/auth/me" &&
         res.request().method() === "GET" &&
-        res.status() === 401,
+        res.status() === 200,
       { timeout: 15_000 },
     );
     await secondTab.goto("/language", { waitUntil: "domcontentloaded" });
-    await expiredMe;
     await expect.poll(() => pendingSessionLocks(locker)).toBeGreaterThanOrEqual(1);
 
     releaseFirstRefresh();
+    await observedMe;
     await expect.poll(() => pendingSessionLocks(locker)).toBe(0);
     await expect(settings.getByText("Time zone saved", { exact: true })).toBeVisible();
     await expect(secondTab.getByLabel("Time zone", { exact: true })).toHaveValue("Europe/Berlin");

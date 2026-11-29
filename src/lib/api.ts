@@ -2220,7 +2220,8 @@ async function requestResponse(
         sessionLocked,
         requestEpoch,
         publishLockedRefresh,
-      )
+      ) &&
+      (path !== "/api/v1/auth/me" || _signingOut === 0)
     ) {
       const retry = () => fetchWithTimeout(`${API_BASE}${path}`, {
         ...init,
@@ -2506,7 +2507,15 @@ export const api = {
     }),
 
   /** The current user from the session cookie (used to rehydrate on load). */
-  me: () => request<User>("/api/v1/auth/me", {}, true),
+  /** Observe the account after any cookie operation already queued by another tab. */
+  me: () => {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return withSessionLock((publish) =>
+        request<User>("/api/v1/auth/me", {}, true, true, undefined, publish),
+      );
+    }
+    return request<User>("/api/v1/auth/me", {}, true);
+  },
 
   /** Revoke this session's refresh token and clear the cookies. */
   logout: () => endSession(false),
