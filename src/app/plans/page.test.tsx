@@ -517,4 +517,51 @@ describe("PlansPage", () => {
     expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
     expect(playerMock.stop).not.toHaveBeenCalled();
   });
+
+  it("displays today's 90-minute BRAC and solar timetable below the plan controls", async () => {
+    const { api } = await import("@/lib/api");
+    const spy = vi.spyOn(api, "scheduleWeek").mockResolvedValueOnce({
+      week_start: "2026-06-15",
+      time_zone: "Europe/Bratislava",
+      reminder_delivery: "calendar_export",
+      disclaimer: "Optional.",
+      evaluation_route: "/experiments",
+      slots: [],
+      rules: [],
+      signals: { hrv_declining: null, rhr_rising: null, high_activity: null },
+      ultradian_days: [
+        {
+          day: "2026-06-15",
+          solar_day: null,
+          brac_blocks: [
+            {
+              cycle_index: 1,
+              phase: "focus",
+              start: "2026-06-15T07:00:00+02:00",
+              end: "2026-06-15T08:30:00+02:00",
+              duration_minutes: 90,
+              solar_window: "morning_daylight",
+            },
+            {
+              cycle_index: 0,
+              phase: "wind_down",
+              start: "2026-06-15T22:00:00+02:00",
+              end: "2026-06-15T23:00:00+02:00",
+              duration_minutes: 60,
+              solar_window: "after_sunset",
+            },
+          ],
+        },
+      ],
+    });
+    try {
+      render(<PlansPage />);
+      const timetable = await screen.findByTestId("ultradian-timetable");
+      expect(timetable).toHaveAttribute("data-mode", "today");
+      expect(timetable.textContent).toContain("07:00–08:30");
+      expect(timetable.textContent).toContain("22:00–23:00");
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

@@ -23,6 +23,7 @@ const apiMock = vi.hoisted(() => ({
   trackerToday: vi.fn(),
   observationTrend: vi.fn(),
   deleteObservation: vi.fn(),
+  scheduleWeek: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -415,5 +416,52 @@ describe("Tracker", () => {
     expect(await screen.findByText("delete denied")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete mood entry" }));
     expect(await screen.findByText("Could not delete that entry")).toBeInTheDocument();
+  });
+
+  it("displays today's 90-minute BRAC timetable alongside tracker observations", async () => {
+    apiMock.observationTypes.mockResolvedValue({ types: TYPES, limits: {} });
+    apiMock.trackerToday.mockResolvedValue(DAY);
+    apiMock.observationTrend.mockResolvedValue(TREND);
+    apiMock.scheduleWeek.mockResolvedValue({
+      week_start: "2026-06-15",
+      time_zone: "Europe/Bratislava",
+      reminder_delivery: "calendar_export",
+      disclaimer: "Optional.",
+      evaluation_route: "/experiments",
+      slots: [],
+      rules: [],
+      signals: { hrv_declining: null, rhr_rising: null, high_activity: null },
+      ultradian_days: [
+        {
+          day: "2026-06-15",
+          solar_day: null,
+          brac_blocks: [
+            {
+              cycle_index: 1,
+              phase: "focus",
+              start: "2026-06-15T07:00:00+02:00",
+              end: "2026-06-15T08:30:00+02:00",
+              duration_minutes: 90,
+              solar_window: "morning_daylight",
+            },
+            {
+              cycle_index: 0,
+              phase: "wind_down",
+              start: "2026-06-15T22:00:00+02:00",
+              end: "2026-06-15T23:00:00+02:00",
+              duration_minutes: 60,
+              solar_window: "after_sunset",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(<TrackerPage />);
+    const timetable = await screen.findByTestId("ultradian-timetable");
+    expect(timetable).toHaveAttribute("data-mode", "today");
+    expect(timetable.textContent).toContain("07:00–08:30");
+    expect(timetable.textContent).toContain("22:00–23:00");
+    expect(timetable.textContent).toContain("Wind-down");
   });
 });

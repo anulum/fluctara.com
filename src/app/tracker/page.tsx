@@ -13,9 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { UltradianTimetable } from "@/components/UltradianTimetable";
 import {
   api,
   type Observation,
+  type AudioScheduleWeek,
   type ObservationTrend,
   type ObservationType,
   type TrackerDay,
@@ -65,6 +67,8 @@ export default function TrackerPage() {
   const [trend, setTrend] = useState<ObservationTrend | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scheduleWeek, setScheduleWeek] = useState<AudioScheduleWeek | null>(null);
+  const scheduleEpochRef = useRef(0);
   const typesEpochRef = useRef(0);
   const refreshEpochRef = useRef(0);
   const selectedRef = useRef<string>("mood");
@@ -96,6 +100,21 @@ export default function TrackerPage() {
     },
     [timeZone],
   );
+
+  useEffect(() => {
+    if (!user || typeof api.scheduleWeek !== "function") return;
+    const epoch = ++scheduleEpochRef.current;
+    Promise.resolve(api.scheduleWeek(undefined, { includeBrac: true }))
+      .then((loaded) => {
+        if (scheduleEpochRef.current === epoch && loaded) setScheduleWeek(loaded);
+      })
+      .catch(() => {
+        if (scheduleEpochRef.current === epoch) setScheduleWeek(null);
+      });
+    return () => {
+      scheduleEpochRef.current += 1;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -306,6 +325,15 @@ export default function TrackerPage() {
             </ul>
           )}
         </section>
+
+        {scheduleWeek?.ultradian_days && scheduleWeek.ultradian_days.length > 0 && (
+          <UltradianTimetable
+            mode="today"
+            timeZone={scheduleWeek.time_zone}
+            ultradianDays={scheduleWeek.ultradian_days}
+            title="Today's 90-minute BRAC & solar timing"
+          />
+        )}
       </main>
     </div>
   );

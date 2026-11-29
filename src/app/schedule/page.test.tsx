@@ -405,4 +405,181 @@ describe("personal audio schedule", () => {
       await failingErase.catch(() => {});
     });
   });
+
+  it("renders 90-minute BRAC ultradian blocks, optional solar anchors, polar regime, and coordinate inputs", async () => {
+    apiMock.schedulePreferences.mockResolvedValueOnce({
+      preferences: { ...preferences, latitude: 47.3769, longitude: 8.5417 },
+    });
+    apiMock.scheduleWeek
+      .mockResolvedValueOnce({
+        ...week,
+        ultradian_days: [
+          {
+            day: "2026-06-15",
+            solar_day: {
+              day: "2026-06-15",
+              time_zone: "Europe/Zurich",
+              latitude_deg: 47.3769,
+              longitude_deg: 8.5417,
+              regime: "normal",
+              solar_noon: "2026-06-15T13:26:00+02:00",
+              sunrise: "2026-06-15T05:29:00+02:00",
+              sunset: "2026-06-15T21:24:00+02:00",
+              daylight_minutes: 955,
+              declination_deg: 23.3,
+              equation_of_time_minutes: -0.3,
+              model: "meeus_noaa_zenith_90_833",
+            },
+            brac_blocks: [
+              {
+                cycle_index: 1,
+                phase: "focus",
+                start: "2026-06-15T07:00:00+02:00",
+                end: "2026-06-15T08:10:00+02:00",
+                duration_minutes: 70,
+                solar_window: "morning_light",
+              },
+              {
+                cycle_index: 1,
+                phase: "recovery",
+                start: "2026-06-15T08:10:00+02:00",
+                end: "2026-06-15T08:30:00+02:00",
+                duration_minutes: 20,
+                solar_window: "morning_light",
+              },
+              {
+                cycle_index: 0,
+                phase: "wind_down",
+                start: "2026-06-15T22:00:00+02:00",
+                end: "2026-06-15T23:00:00+02:00",
+                duration_minutes: 60,
+                solar_window: "evening_after_sunset",
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ...week,
+        ultradian_days: [
+          {
+            day: "2026-06-22",
+            solar_day: {
+              day: "2026-06-22",
+              time_zone: "Europe/Oslo",
+              latitude_deg: 69.6492,
+              longitude_deg: 18.9553,
+              regime: "polar_day",
+              solar_noon: "2026-06-22T12:46:00+02:00",
+              sunrise: null,
+              sunset: null,
+              daylight_minutes: 1440,
+              declination_deg: 23.4,
+              equation_of_time_minutes: -1.8,
+              model: "meeus_noaa_zenith_90_833",
+            },
+            brac_blocks: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ...week,
+        ultradian_days: [{ day: "2026-06-29", solar_day: null, brac_blocks: [] }],
+      });
+
+    const user = userEvent.setup();
+    render(<SchedulePage />);
+    const summary = await screen.findByTestId("brac-day-summary");
+    expect(summary.textContent).toContain("Apparent sunrise");
+    expect(summary.textContent).toContain("07:00–08:10");
+    expect(summary.textContent).toContain("Cycle 1 Focus");
+    expect(summary.textContent).toContain("Cycle 1 Recovery");
+    expect(summary.textContent).toContain("22:00–23:00");
+    expect(summary.textContent).toContain("Wind-down");
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("brac-day-summary").textContent).toContain("Polar day");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("brac-day-summary").textContent).toContain("Solar coordinates not set");
+    });
+
+    // Toggling Show 90-minute BRAC rhythm off sends includeBrac: false and hides the timetable.
+    apiMock.scheduleWeek.mockResolvedValueOnce({ ...week, ultradian_days: [] });
+    await user.click(screen.getByLabelText("Show 90-minute BRAC rhythm"));
+    await waitFor(() => {
+      expect(apiMock.scheduleWeek).toHaveBeenCalledWith(week.week_start, { includeBrac: false });
+      expect(screen.queryByTestId("ultradian-timetable")).not.toBeInTheDocument();
+    });
+
+    // Unpaired latitude without longitude shows an inline error before calling save.
+    const latInput = screen.getByLabelText("Latitude");
+    const lonInput = screen.getByLabelText("Longitude");
+    fireEvent.change(latInput, { target: { value: "40.7128" } });
+    fireEvent.change(lonInput, { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Save and build week" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/both latitude and longitude/i);
+
+    fireEvent.change(lonInput, { target: { value: "-74.0060" } });
+    fireEvent.change(latInput, { target: { value: "" } });
+    fireEvent.change(lonInput, { target: { value: "" } });
+  });
+
+  it("preserves the requested next week when toggling BRAC while navigation is still in flight", async () => {
+    const weekNov23 = {
+      ...week,
+      week_start: "2026-11-23",
+      week_end: "2026-11-29",
+    };
+    const weekNov30WithBrac = {
+      ...week,
+      week_start: "2026-11-30",
+      week_end: "2026-12-06",
+    };
+    const weekNov30NoBrac = {
+      ...weekNov30WithBrac,
+      ultradian_days: [],
+    };
+
+    let resolveNext!: (value: typeof weekNov30WithBrac) => void;
+    let resolveToggle!: (value: typeof weekNov30NoBrac) => void;
+    const nextPromise = new Promise<typeof weekNov30WithBrac>((resolve) => {
+      resolveNext = resolve;
+    });
+    const togglePromise = new Promise<typeof weekNov30NoBrac>((resolve) => {
+      resolveToggle = resolve;
+    });
+
+    apiMock.schedulePreferences.mockResolvedValue({ preferences });
+    apiMock.scheduleWeek
+      .mockResolvedValueOnce(weekNov23)
+      .mockImplementationOnce(() => nextPromise)
+      .mockImplementationOnce(() => togglePromise);
+
+    const user = userEvent.setup();
+    render(<SchedulePage />);
+    expect(await screen.findByText(/2026-11-23/)).toBeInTheDocument();
+
+    // Start navigating to 2026-11-30, then toggle BRAC off before that request resolves.
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByLabelText("Show 90-minute BRAC rhythm"));
+
+    expect(apiMock.scheduleWeek).toHaveBeenNthCalledWith(2, "2026-11-30");
+    expect(apiMock.scheduleWeek).toHaveBeenNthCalledWith(3, "2026-11-30", { includeBrac: false });
+
+    // Resolve the newer toggle response first, then the slower superseded navigation response.
+    resolveToggle(weekNov30NoBrac);
+    await waitFor(() => {
+      expect(screen.getByText(/2026-11-30/)).toBeInTheDocument();
+      expect(screen.queryByTestId("ultradian-timetable")).not.toBeInTheDocument();
+    });
+
+    resolveNext(weekNov30WithBrac);
+    await Promise.resolve();
+    expect(screen.getByText(/2026-11-30/)).toBeInTheDocument();
+    expect(screen.queryByTestId("ultradian-timetable")).not.toBeInTheDocument();
+  });
 });

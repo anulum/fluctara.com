@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
+import { UltradianTimetable } from "@/components/UltradianTimetable";
 import { api, type AudioSchedulePreferences, type AudioScheduleWeek } from "@/lib/api";
 import { weeklyCalendar } from "@/lib/audio-schedule";
 import { useAuth } from "@/lib/auth";
@@ -66,6 +67,10 @@ export default function SchedulePage() {
   const [week, setWeek] = useState<AudioScheduleWeek | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [includeBrac, setIncludeBrac] = useState(true);
+  const includeBracRef = useRef(true);
+  const requestedWeekStartRef = useRef<string | null>(null);
+  const committedWeekStartRef = useRef<string | null>(null);
   const weekEpochRef = useRef(0);
 
   useEffect(() => {
@@ -83,6 +88,8 @@ export default function SchedulePage() {
           setSaved(true);
           const loaded = await api.scheduleWeek();
           if (weekEpochRef.current !== epoch) return;
+          requestedWeekStartRef.current = loaded.week_start;
+          committedWeekStartRef.current = loaded.week_start;
           setWeek(loaded);
         }
       })
@@ -97,7 +104,14 @@ export default function SchedulePage() {
   }, [user]);
 
   async function save() {
+    const hasLat = typeof preferences.latitude === "number" && Number.isFinite(preferences.latitude);
+    const hasLon = typeof preferences.longitude === "number" && Number.isFinite(preferences.longitude);
+    if (hasLat !== hasLon) {
+      setError("Enter both latitude and longitude together, or leave both blank.");
+      return;
+    }
     const epoch = ++weekEpochRef.current;
+    requestedWeekStartRef.current = null;
     setBusy(true);
     setError(null);
     try {
@@ -105,8 +119,12 @@ export default function SchedulePage() {
       if (weekEpochRef.current !== epoch) return;
       setPreferences(updated);
       setSaved(true);
-      const built = await api.scheduleWeek();
+      const built = includeBracRef.current
+        ? await api.scheduleWeek()
+        : await api.scheduleWeek(undefined, { includeBrac: false });
       if (weekEpochRef.current !== epoch) return;
+      requestedWeekStartRef.current = built.week_start;
+      committedWeekStartRef.current = built.week_start;
       setWeek(built);
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
@@ -119,11 +137,13 @@ export default function SchedulePage() {
 
   async function erase() {
     const epoch = ++weekEpochRef.current;
+    requestedWeekStartRef.current = null;
     setBusy(true);
     setError(null);
     try {
       await api.deleteSchedulePreferences();
       if (weekEpochRef.current !== epoch) return;
+      committedWeekStartRef.current = null;
       setSaved(false);
       setWeek(null);
       setPreferences(defaultPreferences());
@@ -137,16 +157,47 @@ export default function SchedulePage() {
   }
 
   async function changeWeek(offset: number) {
-    if (!week) return;
+    const baseWeekStart =
+      requestedWeekStartRef.current ?? committedWeekStartRef.current ?? week?.week_start;
+    if (!baseWeekStart) return;
     const epoch = ++weekEpochRef.current;
+    const monday = adjacentMonday(baseWeekStart, offset);
+    requestedWeekStartRef.current = monday;
     setError(null);
     try {
-      const next = await api.scheduleWeek(adjacentMonday(week.week_start, offset));
+      const next = includeBracRef.current
+        ? await api.scheduleWeek(monday)
+        : await api.scheduleWeek(monday, { includeBrac: false });
       if (weekEpochRef.current !== epoch) return;
+      requestedWeekStartRef.current = next.week_start;
+      committedWeekStartRef.current = next.week_start;
       setWeek(next);
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
+        requestedWeekStartRef.current = committedWeekStartRef.current;
         setError(cause instanceof Error ? cause.message : "Could not load week");
+      }
+    }
+  }
+
+  async function toggleBrac(nextEnabled: boolean) {
+    includeBracRef.current = nextEnabled;
+    setIncludeBrac(nextEnabled);
+    const targetWeekStart =
+      requestedWeekStartRef.current ?? committedWeekStartRef.current ?? week?.week_start;
+    if (!targetWeekStart) return;
+    const epoch = ++weekEpochRef.current;
+    setError(null);
+    try {
+      const reloaded = await api.scheduleWeek(targetWeekStart, { includeBrac: nextEnabled });
+      if (weekEpochRef.current !== epoch) return;
+      requestedWeekStartRef.current = reloaded.week_start;
+      committedWeekStartRef.current = reloaded.week_start;
+      setWeek(reloaded);
+    } catch (cause) {
+      if (weekEpochRef.current === epoch) {
+        requestedWeekStartRef.current = committedWeekStartRef.current;
+        setError(cause instanceof Error ? cause.message : "Could not update BRAC rhythm");
       }
     }
   }
@@ -170,6 +221,8 @@ export default function SchedulePage() {
 
   const editPreferences = (update: (current: AudioSchedulePreferences) => AudioSchedulePreferences) => {
     weekEpochRef.current += 1;
+    requestedWeekStartRef.current = null;
+    committedWeekStartRef.current = null;
     setPreferences(update);
     setWeek(null);
   };
@@ -222,6 +275,24 @@ export default function SchedulePage() {
                 value={preferences.reminder_minutes}
                 onChange={(event) => editPreferences((current) => ({
                   ...current, reminder_minutes: Number(event.target.value),
+                }))}
+                className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-muted">Latitude (optional, -90 to 90 for solar timing)</span>
+              <input aria-label="Latitude" type="number" step="0.0001" min={-90} max={90}
+                value={preferences.latitude ?? ""}
+                onChange={(event) => editPreferences((current) => ({
+                  ...current, latitude: event.target.value ? Number(event.target.value) : null,
+                }))}
+                className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-muted">Longitude (optional, -180 to 180 for solar timing)</span>
+              <input aria-label="Longitude" type="number" step="0.0001" min={-180} max={180}
+                value={preferences.longitude ?? ""}
+                onChange={(event) => editPreferences((current) => ({
+                  ...current, longitude: event.target.value ? Number(event.target.value) : null,
                 }))}
                 className="mt-1 block w-full rounded-lg border border-border bg-surface-2 p-2" />
             </label>
@@ -284,6 +355,24 @@ export default function SchedulePage() {
             ))}
           </ul>
           {week.slots.length === 0 && <p className="mt-4 text-sm text-muted">No slots fit your goals and quiet hours this week.</p>}
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/40 px-4 py-2.5 text-sm">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                aria-label="Show 90-minute BRAC rhythm"
+                checked={includeBrac}
+                onChange={(event) => void toggleBrac(event.target.checked)}
+              />
+              <span>Show 90-minute BRAC rhythm &amp; solar daylight timetable</span>
+            </label>
+          </div>
+          {includeBrac && week.ultradian_days && week.ultradian_days.length > 0 && (
+            <UltradianTimetable
+              mode="week"
+              timeZone={week.time_zone}
+              ultradianDays={week.ultradian_days}
+            />
+          )}
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer">Why these slots?</summary>
             <ul className="mt-2 space-y-1 text-muted">

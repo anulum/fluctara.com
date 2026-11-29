@@ -1492,6 +1492,64 @@ export interface AudioSchedulePreferences {
   reminder_minutes: number;
   /** Rule switches selected by the account holder. */
   rules: Record<"quiet_hours" | "focus" | "wind_down" | "hrv_caution" | "rhr_caution" | "activity_caution", boolean>;
+  /** Optional observer latitude in degrees north [-90, 90] for local solar timing. */
+  latitude?: number | null;
+  /** Optional observer longitude in degrees east [-180, 180] for local solar timing. */
+  longitude?: number | null;
+}
+
+/** Apparent local solar timing computed via Meeus/NOAA 90.833-degree zenith equations. */
+export interface AudioScheduleSolarDay {
+  /** Local ISO calendar date. */
+  day: string;
+  /** IANA time zone. */
+  time_zone: string;
+  /** Observer latitude in degrees north. */
+  latitude_deg: number;
+  /** Observer longitude in degrees east. */
+  longitude_deg: number;
+  /** Daylight regime ("normal", "polar_day", or "polar_night"). */
+  regime: "normal" | "polar_day" | "polar_night";
+  /** Apparent solar noon ISO timestamp. */
+  solar_noon: string;
+  /** Apparent sunrise ISO timestamp, or null during polar day/night. */
+  sunrise: string | null;
+  /** Apparent sunset ISO timestamp, or null during polar day/night. */
+  sunset: string | null;
+  /** Daylight duration in minutes. */
+  daylight_minutes: number;
+  /** Solar declination in degrees at solar noon. */
+  declination_deg: number;
+  /** Equation of time in minutes at solar noon. */
+  equation_of_time_minutes: number;
+  /** Ephemeris model identifier. */
+  model: string;
+}
+
+/** One Kleitman 90-minute BRAC focus, recovery, or wind-down block. */
+export interface AudioScheduleUltradianBlock {
+  /** One-based ultradian cycle index (0 for pre-sleep wind-down). */
+  cycle_index: number;
+  /** Block phase ("focus", "recovery", or "wind_down"). */
+  phase: "focus" | "recovery" | "wind_down";
+  /** Local block start ISO timestamp. */
+  start: string;
+  /** Local block end ISO timestamp. */
+  end: string;
+  /** Elapsed duration in minutes. */
+  duration_minutes: number;
+  /** Daylight window classification relative to solar day. */
+  solar_window: string;
+}
+
+/** One local calendar day combining optional solar timing with 90-minute BRAC blocks. */
+export interface AudioScheduleUltradianDay {
+  /** Local ISO calendar date. */
+  day: string;
+  /** Computed solar day when paired coordinates were saved, else null. */
+  solar_day: AudioScheduleSolarDay | null;
+  /** Ordered local-timezone 90-minute BRAC focus/recovery/wind-down blocks. */
+  brac_blocks: AudioScheduleUltradianBlock[];
 }
 
 /** One optional listening slot with the rule basis and calendar reminder instant. */
@@ -1520,6 +1578,8 @@ export interface AudioScheduleWeek {
   time_zone: string;
   /** Planned listening windows, possibly empty. */
   slots: AudioScheduleSlot[];
+  /** Optional 7-day solar daylight & 90-minute Kleitman BRAC ultradian rhythm blocks. */
+  ultradian_days?: AudioScheduleUltradianDay[];
   /** Rule decisions with the basis reported by the service. */
   rules: {
     /** Rule identifier. */
@@ -3135,11 +3195,29 @@ export const api = {
     ),
 
   /** Propose one account-scoped week without sending notifications. */
-  scheduleWeek: (weekStart?: string) =>
-    request<AudioScheduleWeek>(
-      `/api/v1/schedule/week${weekStart ? `?week_start=${encodeURIComponent(weekStart)}` : ""}`,
-      {}, true,
-    ),
+  scheduleWeek: (
+    weekStart?: string,
+    options?: {
+      /** Whether to include 90-minute BRAC ultradian days (server default: true). */
+      includeBrac?: boolean;
+      /** Optional observer latitude override in degrees north [-90, 90]. */
+      latitude?: number;
+      /** Optional observer longitude override in degrees east [-180, 180]. */
+      longitude?: number;
+    },
+  ) => {
+    const params = new URLSearchParams();
+    if (weekStart) params.set("week_start", weekStart);
+    if (options?.includeBrac !== undefined) {
+      params.set("include_brac", options.includeBrac ? "true" : "false");
+    }
+    if (typeof options?.latitude === "number" && typeof options?.longitude === "number") {
+      params.set("latitude", String(options.latitude));
+      params.set("longitude", String(options.longitude));
+    }
+    const qs = params.toString();
+    return request<AudioScheduleWeek>(`/api/v1/schedule/week${qs ? `?${qs}` : ""}`, {}, true);
+  },
 
   /** Every observation type the tracker records, with its unit, bounds and direction. */
   observationTypes: () =>

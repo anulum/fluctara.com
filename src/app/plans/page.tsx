@@ -8,7 +8,7 @@
 // scene-boundary crossfades, tracking the live scene/elapsed/next status.
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -19,6 +19,8 @@ import {
   resolveReviewedEvidence,
   useReviewedClaimDisclosures,
 } from "@/lib/reviewed-evidence";
+import { UltradianTimetable } from "@/components/UltradianTimetable";
+import { api, type AudioScheduleWeek } from "@/lib/api";
 import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import { TactileStemPanel } from "@/components/TactileStemPanel";
@@ -87,6 +89,23 @@ export default function PlansPage() {
     error,
   } = usePlanSession(user?.id ?? null);
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
+  const [scheduleWeek, setScheduleWeek] = useState<AudioScheduleWeek | null>(null);
+  const scheduleEpochRef = useRef(0);
+
+  useEffect(() => {
+    if (!user || typeof api.scheduleWeek !== "function") return;
+    const epoch = ++scheduleEpochRef.current;
+    Promise.resolve(api.scheduleWeek(undefined, { includeBrac: true }))
+      .then((loaded) => {
+        if (scheduleEpochRef.current === epoch && loaded) setScheduleWeek(loaded);
+      })
+      .catch(() => {
+        if (scheduleEpochRef.current === epoch) setScheduleWeek(null);
+      });
+    return () => {
+      scheduleEpochRef.current += 1;
+    };
+  }, [user]);
 
   const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
   const { items: claimDisclosures, state: claimsState } = useReviewedClaimDisclosures(
@@ -397,6 +416,15 @@ export default function PlansPage() {
         />
 
         <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id} />
+
+        {scheduleWeek?.ultradian_days && scheduleWeek.ultradian_days.length > 0 && (
+          <UltradianTimetable
+            mode="today"
+            timeZone={scheduleWeek.time_zone}
+            ultradianDays={scheduleWeek.ultradian_days}
+            title="Today's 90-minute BRAC & solar timing"
+          />
+        )}
       </main>
     </div>
   );
