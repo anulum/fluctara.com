@@ -6,6 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Shared-context ambient worklet loading
 
+import { verifyRuntimeModule } from "../module-integrity";
+
 const loads = new WeakMap<BaseAudioContext, Promise<void>>();
 
 /** Load once per existing context; failed loads remain retryable. */
@@ -14,7 +16,8 @@ export async function prepareAmbientStream(context: BaseAudioContext): Promise<v
   if (!context.audioWorklet) throw new Error("AudioWorklet is required for ambient playback");
   let load = loads.get(context);
   if (!load) {
-    load = context.audioWorklet.addModule("/ambient-worklet.js");
+    const worklet = context.audioWorklet;
+    load = verifyRuntimeModule("/ambient-worklet.js").then((verifiedUrl) => worklet.addModule(verifiedUrl));
     loads.set(context, load);
   }
   try { await load; }

@@ -19,6 +19,9 @@
 # next.js
 /.next/
 /out/
+# Written by `predev` from public/ (the build writes its own into out/ after compacting the worklets).
+/public/module-integrity.json
+/public/worklets-dev/
 
 # production
 /build

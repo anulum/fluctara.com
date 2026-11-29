@@ -11,6 +11,9 @@ import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNoiseStreamSource, prepareNoiseStream } from "./noise-stream";
 
+const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
+vi.mock("./module-integrity", () => integrity);
+
 class FakeWorkletNode {
   static instances: FakeWorkletNode[] = [];
   connect = vi.fn();
@@ -31,6 +34,15 @@ afterEach(() => {
 });
 
 describe("createNoiseStreamSource", () => {
+  it("verifies the worklet before registering it and registers nothing it refuses", async () => {
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    const context = { audioWorklet: { addModule }, sampleRate: 48_000 } as unknown as AudioContext;
+    integrity.verifyRuntimeModule.mockRejectedValueOnce(new Error("integrity refused"));
+    await expect(prepareNoiseStream(context)).rejects.toThrow("integrity refused");
+    expect(integrity.verifyRuntimeModule).toHaveBeenCalledWith("/noise-worklet.js");
+    expect(addModule).not.toHaveBeenCalled();
+  });
+
   it("loads one worklet and passes synchronous sample-frame custody on start", async () => {
     vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
     const addModule = vi.fn().mockResolvedValue(undefined);
@@ -148,5 +160,19 @@ describe("noise-worklet.js per-sample amplitude smoothing", () => {
         expect(combined[i] / ref[i]).toBeCloseTo(0.8, 5);
       }
     }
+  });
+
+  it("clears a failed integrity check so a later retry on the same AudioContext succeeds", async () => {
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    const ctx = {
+      audioWorklet: { addModule },
+    } as unknown as AudioContext;
+    integrity.verifyRuntimeModule
+      .mockRejectedValueOnce(new Error("transient 503"))
+      .mockResolvedValueOnce("/_next/static/worklets/verified.0123456789abcdef.js");
+    await expect(prepareNoiseStream(ctx)).rejects.toThrow("transient 503");
+    await expect(prepareNoiseStream(ctx)).resolves.toBeUndefined();
+    expect(addModule).toHaveBeenCalledTimes(1);
+    expect(addModule).toHaveBeenCalledWith("/_next/static/worklets/verified.0123456789abcdef.js");
   });
 });

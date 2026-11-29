@@ -10,6 +10,9 @@ import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTonalStreamSource, prepareTonalStream } from "./tonal-stream";
 
+const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
+vi.mock("./module-integrity", () => integrity);
+
 class FakeWorkletNode {
   static instances: FakeWorkletNode[] = [];
   connect = vi.fn();
@@ -30,6 +33,15 @@ afterEach(() => {
 });
 
 describe("continuous tonal source", () => {
+  it("verifies the worklet before registering it and registers nothing it refuses", async () => {
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    const context = { audioWorklet: { addModule }, sampleRate: 48_000 } as unknown as AudioContext;
+    integrity.verifyRuntimeModule.mockRejectedValueOnce(new Error("integrity refused"));
+    await expect(prepareTonalStream(context)).rejects.toThrow("integrity refused");
+    expect(integrity.verifyRuntimeModule).toHaveBeenCalledWith("/tonal-worklet.js");
+    expect(addModule).not.toHaveBeenCalled();
+  });
+
   it("preloads once and passes independent stereo phase custody", async () => {
     vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
     const addModule = vi.fn().mockResolvedValue(undefined);
@@ -187,5 +199,19 @@ describe("tonal-worklet.js per-sample parameter smoothing", () => {
       settledPeak = Math.max(settledPeak, Math.abs(joined[i]));
     }
     expect(settledPeak).toBeCloseTo(0.9, 2);
+  });
+
+  it("clears a failed integrity check so a later retry on the same AudioContext succeeds", async () => {
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    const ctx = {
+      audioWorklet: { addModule },
+    } as unknown as BaseAudioContext;
+    integrity.verifyRuntimeModule
+      .mockRejectedValueOnce(new Error("transient 503"))
+      .mockResolvedValueOnce("/_next/static/worklets/verified.0123456789abcdef.js");
+    await expect(prepareTonalStream(ctx)).rejects.toThrow("transient 503");
+    await expect(prepareTonalStream(ctx)).resolves.toBeUndefined();
+    expect(addModule).toHaveBeenCalledTimes(1);
+    expect(addModule).toHaveBeenCalledWith("/_next/static/worklets/verified.0123456789abcdef.js");
   });
 });

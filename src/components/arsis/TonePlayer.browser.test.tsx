@@ -6,12 +6,15 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Native worklet playback with actual account admission
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { commands, page } from "vitest/browser";
 import { ArsisClient } from "@/lib/arsis/client";
 import { arsisMessages } from "@/lib/arsis/messages";
 import { ListeningClient } from "@/lib/listening-client";
 import { TonePlayer } from "./TonePlayer";
+
+const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
+vi.mock("@/lib/module-integrity", () => integrity);
 
 const m = arsisMessages("en"); const signal = () => new AbortController().signal;
 const button = (name: string) => page.getByRole("button", { name, exact: true });

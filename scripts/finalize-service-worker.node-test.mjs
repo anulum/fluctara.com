@@ -72,3 +72,14 @@ test("an already-finalized worker fails closed", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("finalized worker precaches with cache: reload so upgrades never seal stale HTTP-cached modules", () => {
+  const root = fixture();
+  try {
+    finalizeServiceWorker(root);
+    const worker = readFileSync(join(root, "sw.js"), "utf8");
+    assert.ok(worker.includes("new Request(asset, { cache: \"reload\" })"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

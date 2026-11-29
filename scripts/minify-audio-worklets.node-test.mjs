@@ -67,7 +67,7 @@ test("service-worker content identity includes the final compacted bytes", async
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"/${name}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
-  assert.equal(commands.postbuild, "node scripts/minify-audio-worklets.mjs && node scripts/prune-legacy-polyfills.mjs && node scripts/prune-unused-pages-runtime.mjs && node scripts/finalize-service-worker.mjs");
+  assert.equal(commands.postbuild, "node scripts/minify-audio-worklets.mjs && node scripts/write-module-integrity.mjs && node scripts/prune-legacy-polyfills.mjs && node scripts/prune-unused-pages-runtime.mjs && node scripts/finalize-service-worker.mjs");
   assert.ok(commands["web:gate:self-test"].includes("scripts/minify-audio-worklets.node-test.mjs"));
 });
 

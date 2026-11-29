@@ -31,16 +31,36 @@ test.beforeAll(async () => {
   });
   const worklet = await readFile("public/ambient-worklet.js");
   const tonal = await readFile("public/tonal-worklet.js");
+  // The site serves a digest manifest + immutable content-hashed worklet URLs (src/lib/module-integrity.ts).
+  const ambientHash = createHash("sha256").update(worklet).digest("hex");
+  const tonalHash = createHash("sha256").update(tonal).digest("hex");
+  const modules = {
+    "/ambient-worklet.js": ambientHash,
+    "/tonal-worklet.js": tonalHash,
+  };
+  const immutable = {
+    "/ambient-worklet.js": `/_next/static/worklets/ambient-worklet.${ambientHash.slice(0, 16)}.js`,
+    "/tonal-worklet.js": `/_next/static/worklets/tonal-worklet.${tonalHash.slice(0, 16)}.js`,
+  };
+  const integrityManifest = JSON.stringify({
+    schema: "fluctara.module-integrity.v1",
+    build: createHash("sha256").update(JSON.stringify({ modules, immutable })).digest("hex").slice(0, 16),
+    modules,
+    immutable,
+  });
   server = createServer(async (request, response) => {
     if (request.url === "/bed.js") {
       response.setHeader("Content-Type", "text/javascript");
       response.end(bundle.outputFiles[0].text);
-    } else if (request.url === "/ambient-worklet.js") {
+    } else if (request.url === immutable["/ambient-worklet.js"]) {
       workletRequested();
       await workletRelease;
       response.setHeader("Content-Type", "text/javascript");
       response.end(worklet);
-    } else if (request.url === "/tonal-worklet.js") {
+    } else if (request.url === "/module-integrity.json") {
+      response.setHeader("Content-Type", "application/json");
+      response.end(integrityManifest);
+    } else if (request.url === immutable["/tonal-worklet.js"]) {
       response.setHeader("Content-Type", "text/javascript");
       response.end(tonal);
     } else if (request.url === "/grant-admission") {

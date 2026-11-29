@@ -31,6 +31,24 @@ import {
 } from "./closedloop-worklet-engine";
 import { buildSignalFrame } from "./sensor-bus";
 
+// The integrity check itself is tested against real digests in module-integrity.test.ts; here a
+// double that fetches like the real one (without the digest) checks that the engine routes every
+// module through it.
+const integrity = vi.hoisted(() => ({
+  verifiedModuleBytes: vi.fn(
+    async (
+      path: string,
+      fetcher?: (url: string) => Promise<{ ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer> }>,
+    ): Promise<ArrayBuffer> => {
+      const response = await (fetcher ?? ((url: string) => fetch(url)))(path);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.arrayBuffer();
+    },
+  ),
+  verifyRuntimeModule: vi.fn(async (path: string) => path),
+}));
+vi.mock("./module-integrity", () => integrity);
+
 const wasmBytes = readFileSync(resolve(process.cwd(), "public/fluctara_wasm_bg.wasm"));
 const realWasmModule = new WebAssembly.Module(wasmBytes);
 
@@ -184,6 +202,37 @@ describe("closedloop-worklet-engine", () => {
       arrayBuffer: async () => new ArrayBuffer(0),
     }));
     await expect(loadClosedLoopWasmModule()).rejects.toThrow(/HTTP 503/);
+  });
+
+  it("compiles WebAssembly only from bytes that passed the integrity check", async () => {
+    const fetcher = async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) });
+    integrity.verifiedModuleBytes.mockRejectedValueOnce(new Error("integrity refused"));
+    const compile = vi.spyOn(WebAssembly, "compile");
+    await expect(loadClosedLoopWasmModule(fetcher)).rejects.toThrow("integrity refused");
+    expect(integrity.verifiedModuleBytes).toHaveBeenLastCalledWith(CLOSEDLOOP_WASM_ASSET_PATH, fetcher);
+    expect(compile).not.toHaveBeenCalled();
+    compile.mockRestore();
+  });
+
+  it("verifies the closed-loop worklet before registering it, and registers nothing it refuses", async () => {
+    const ctx = makeFakeContext({ withRamps: true });
+    const harness = makeFakeWorkletCtor();
+    integrity.verifyRuntimeModule.mockRejectedValueOnce(new Error("integrity refused"));
+    await expect(
+      startClosedLoopWorkletSession({ wasmModule: realWasmModule, context: ctx, WorkletNodeCtor: harness.Ctor }),
+    ).rejects.toThrow("integrity refused");
+    expect(integrity.verifyRuntimeModule).toHaveBeenLastCalledWith(CLOSEDLOOP_WORKLET_MODULE_PATH, undefined);
+    expect(ctx.events.filter((e) => e.startsWith("addModule:"))).toHaveLength(0);
+    const fetcher = async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(0) });
+    const session = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: ctx,
+      WorkletNodeCtor: harness.Ctor,
+      fetcher,
+    });
+    expect(integrity.verifyRuntimeModule).toHaveBeenLastCalledWith(CLOSEDLOOP_WORKLET_MODULE_PATH, fetcher);
+    expect(ctx.events).toContain(`addModule:${CLOSEDLOOP_WORKLET_MODULE_PATH}`);
+    await session.dispose();
   });
 
   it("manages lock-free SPSC SharedArrayBuffer packets, chunking, overflow drops, and missing SAB", () => {

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Continuous browser environmental-noise source.
 
+import { verifyRuntimeModule } from "./module-integrity";
 import type { SceneBody } from "./session-plans";
 import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "./signal-graph";
 
@@ -24,8 +25,10 @@ async function loadModule(context: AudioContext): Promise<void> {
   if (!context.audioWorklet) throw new Error("AudioWorklet is required for continuous noise");
   let load = moduleLoads.get(context);
   if (!load) {
-    load = context.audioWorklet.addModule("/noise-worklet.js");
+    const worklet = context.audioWorklet;
+    load = verifyRuntimeModule("/noise-worklet.js").then((verifiedUrl) => worklet.addModule(verifiedUrl));
     moduleLoads.set(context, load);
+    load.catch(() => moduleLoads.delete(context));
   }
   await load;
 }

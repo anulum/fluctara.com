@@ -12,6 +12,9 @@ import { AmbientControls, AMBIENT_PREVIEW_DURATION_MS } from "./AmbientControls"
 import { FunctionalCarrierPanel } from "../FunctionalCarrierPanel";
 import { ambientPreferenceKey, AMBIENT_PREFERENCE_SCHEMA } from "@/lib/ambient/preferences";
 
+const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
+vi.mock("@/lib/module-integrity", () => integrity);
+
 beforeEach(() => {
   localStorage.clear();
 });

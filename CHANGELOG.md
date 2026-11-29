@@ -13,6 +13,30 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-11-26 — WebAssembly and worklet modules are verified before they run)
+
+- **The gap.** The closed-loop WebAssembly and the five AudioWorklet modules ran without an integrity check: a
+  tampered, stale or partly deployed module on the same origin would have been compiled or registered.
+- **The manifest.** Each build now writes `/module-integrity.json` (`scripts/write-module-integrity.mjs`).
+  - It runs after the worklets are compacted, so the digests are those of the bytes served.
+  - It names the SHA-256 of `fluctara_wasm_bg.wasm` and every worklet, under schema `fluctara.module-integrity.v1`.
+  - Its build identifier changes with any module.
+  - `pnpm dev` writes the same file from `public/`; that copy is not committed.
+- **The check.** Before `WebAssembly.compile` or `audioWorklet.addModule`, `src/lib/module-integrity.ts` fetches the
+  module and compares its WebCrypto digest with the manifest.
+  - A missing, unreadable, unlisted, stale or altered module is refused with a message a listener can act on. Nothing
+    falls back.
+  - The WebAssembly is compiled from exactly the verified bytes.
+  - A worklet is registered by URL, because the Content-Security-Policy (`script-src 'self'`) does not allow
+    registering verified bytes from a `blob:` URL.
+- **Not yet covered:** signing the manifest and publishing it to a transparency log await the key-custody decision.
+- **Tests:**
+  - unit tests on real WebCrypto digests and the real WebAssembly (an unmodified build compiles; a byte-flipped module
+    is refused before `WebAssembly.compile`; another build's manifest or schema is refused);
+  - a wiring test in every loader;
+  - a real-Chromium test against the static export: an altered worklet is refused, and it starts once the bytes
+    match.
+
 ### Fixed (2026-11-26 — Reduced motion stops motion, not touch)
 
 - `prefers-reduced-motion` and the app's reduce-motion flag silenced the tactile stem (`src/lib/tactile-stem.ts`) and the breathing pacer's vibration cues (`src/lib/haptic-bridge.ts`). People who turn animation off, often for photosensitivity or migraine, lost the non-visual channel.

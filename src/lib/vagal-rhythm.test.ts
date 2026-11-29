@@ -24,6 +24,9 @@ import {
   type VagalVoice,
 } from "./vagal-rhythm";
 
+const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
+vi.mock("./module-integrity", () => integrity);
+
 const voice = (overrides: Partial<VagalVoice> = {}): VagalVoice => ({ ...DEFAULT_VAGAL_VOICE, ...overrides });
 
 describe("vagal voice definitions", () => {
@@ -153,6 +156,15 @@ describe("startVagalPlayback", () => {
     node.port.emit({ type: "stopped", frame: 10 });
     await stopped;
     expect(node.disconnected).toBe(1);
+  });
+
+  it("verifies the worklet before registering it and registers nothing it refuses", async () => {
+    vi.stubGlobal("AudioWorkletNode", FakeNode);
+    const context = fakeContext();
+    integrity.verifyRuntimeModule.mockRejectedValueOnce(new Error("integrity refused"));
+    await expect(startVagalPlayback(context, voice())).rejects.toThrow("integrity refused");
+    expect(integrity.verifyRuntimeModule).toHaveBeenCalledWith("/vagal-worklet.js");
+    expect(context.audioWorklet.addModule).not.toHaveBeenCalled();
   });
 
   it("explains a browser without AudioWorklet and retries a failed module load", async () => {

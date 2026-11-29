@@ -21,6 +21,8 @@ async function installUser(page: Page) {
 }
 
 test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
+  // Requests go to the export, not to a service-worker precache, so a route can alter a module's bytes.
+  test.use({ serviceWorkers: "block" });
   test.beforeEach(async ({}, testInfo) => {
     test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
   });
@@ -279,5 +281,71 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
       () => (window as unknown as { __cspViolations: string[] }).__cspViolations,
     );
     expect(finalViolations).toEqual([]);
+  });
+
+  test("refuses a tampered or stale runtime module before it runs, and starts once the bytes match", async ({
+    page,
+  }) => {
+    await installUser(page);
+    await page.route("**/api/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v1/auth/me") return json(route, user);
+      return json(route, { detail: "Not found" }, 404);
+    });
+    await page.routeWebSocket("**/ws/closedloop", (ws) => {
+      ws.onMessage((message) => {
+        if (typeof message === "string" && (JSON.parse(message) as { action?: string }).action === "start") {
+          ws.send(JSON.stringify({ type: "started" }));
+        }
+      });
+    });
+    let tamper = true;
+    let unhashedWorkletHits = 0;
+    let immutableWorkletHits = 0;
+    let rolloutSwapped = false;
+
+    await page.route("**/closedloop-worklet.js", async (route) => {
+      unhashedWorkletHits += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: 'throw new Error("unhashed mutable worklet URL must never be registered");',
+      });
+    });
+    await page.route("**/_next/static/worklets/closedloop-worklet.*.js", async (route) => {
+      immutableWorkletHits += 1;
+      const response = await route.fetch();
+      const body = await response.text();
+      if (!tamper && immutableWorkletHits === 2) {
+        // Simulate a rollout publishing a new release right between digest verification
+        // and AudioWorklet.addModule(): the immutable content-hashed URL stays bound to
+        // Release 1's verified bytes and never touches mutable /closedloop-worklet.js.
+        rolloutSwapped = true;
+      }
+      await route.fulfill({ response, body: tamper ? `${body}\n// altered after the build` : body });
+    });
+
+    await page.goto("/closedloop", { waitUntil: "load" });
+    const manifest = await page.evaluate(async () => (await fetch("/module-integrity.json")).json());
+    expect(manifest.schema).toBe("fluctara.module-integrity.v1");
+    expect(Object.keys(manifest.modules)).toEqual(
+      expect.arrayContaining(["/fluctara_wasm_bg.wasm", "/closedloop-worklet.js", "/tonal-worklet.js"]),
+    );
+    expect(manifest.immutable["/closedloop-worklet.js"]).toMatch(
+      /^\/_next\/static\/worklets\/closedloop-worklet\.[0-9a-f]{16}\.js$/,
+    );
+
+    await page.getByRole("button", { name: "EEG θ–γ PAC (6→40 Hz)" }).click();
+    await page.getByRole("button", { name: "Start session" }).click();
+    await expect(page.getByRole("main").getByText("did not pass its integrity check")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start session" })).toBeVisible();
+
+    tamper = false;
+    await page.getByRole("button", { name: "Start session" }).click();
+    await expect(page.getByRole("button", { name: "Stop session" })).toBeVisible();
+    expect(unhashedWorkletHits).toBe(0);
+    expect(immutableWorkletHits).toBeGreaterThanOrEqual(2);
+    expect(rolloutSwapped).toBe(true);
+    await page.getByRole("button", { name: "Stop session" }).click();
   });
 });

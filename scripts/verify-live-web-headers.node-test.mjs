@@ -155,7 +155,7 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /handle \/ws\/\* \{\n\t\treverse_proxy 127\.0\.0\.1:8000\n\t\}/);
   // The last `header` that sets a field wins, so generic static assets must not reach
   // the hashed Next assets or the service worker, which carry their own Cache-Control.
-  assert.match(app, /@static \{\n\t\t\tpath_regexp static [^\n]+\n\t\t\tnot path \/_next\/\* \/sw\.js\n\t\t\}/);
+  assert.match(app, /@static \{\n\t\t\tpath_regexp static [^\n]+\n\t\t\tnot path \/_next\/\* \/sw\.js \/fluctara_wasm_bg\.wasm \/\*-worklet\.js\n\t\t\}/);
   // Error routes drop the primary route's headers, so the 404 page re-applies them.
   assert.match(app, /handle_errors 404 \{\n\t\timport fluctara_headers\n\t\theader Cache-Control "no-cache, must-revalidate"\n/);
   const api = site.slice(site.indexOf("api.fluctara.com {"));

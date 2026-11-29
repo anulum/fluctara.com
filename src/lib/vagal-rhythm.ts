@@ -13,6 +13,8 @@
 // ears. Live playback runs in `public/vagal-worklet.js` with the server renderer's
 // formulas; a WAV of the same voice is rendered by `/api/v1/protocols/vagus/generate`.
 
+import { verifyRuntimeModule } from "./module-integrity";
+
 /** Vagal rhythm patterns shared with the server renderer. */
 export const VAGAL_MODES = ["ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory"] as const;
 /** One vagal rhythm pattern. */
@@ -144,7 +146,8 @@ async function loadModule(context: BaseAudioContext): Promise<void> {
   if (!context.audioWorklet) throw new Error("This browser cannot play live vagal rhythms (AudioWorklet is missing).");
   let load = moduleLoads.get(context);
   if (!load) {
-    load = context.audioWorklet.addModule("/vagal-worklet.js");
+    const worklet = context.audioWorklet;
+    load = verifyRuntimeModule("/vagal-worklet.js").then((verifiedUrl) => worklet.addModule(verifiedUrl));
     moduleLoads.set(context, load);
     // A failed load must not be cached, so a later attempt can succeed.
     load.catch(() => moduleLoads.delete(context));

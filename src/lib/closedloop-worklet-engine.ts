@@ -7,6 +7,7 @@
 // Fluctara — Sub-5 ms WebAssembly AudioWorklet closed-loop controller and lock-free SPSC ring buffer
 
 import type { SensorRoutingTier, SignalFrameV1 } from "./sensor-bus";
+import { verifiedModuleBytes, verifyRuntimeModule } from "./module-integrity";
 
 /** Registered AudioWorkletProcessor identifier inside public/closedloop-worklet.js. */
 export const CLOSEDLOOP_WORKLET_PROCESSOR_NAME = "fluctara-closedloop-worklet-v1" as const;
@@ -472,7 +473,10 @@ export function clearCachedClosedLoopWasmModule(): void {
 /**
  * Compile `/fluctara_wasm_bg.wasm` once and cache the structured-cloneable `WebAssembly.Module`.
  *
- * @param fetcher Optional fetch override returning an ArrayBuffer response.
+ * The bytes are compiled only after their SHA-256 matches the build's `/module-integrity.json`
+ * (see `module-integrity.ts`); a missing, stale or altered module is refused before compilation.
+ *
+ * @param fetcher Optional fetch override returning an ArrayBuffer response (manifest and module).
  * @returns Compiled `WebAssembly.Module` ready for `AudioWorkletNode` transfer.
  */
 export async function loadClosedLoopWasmModule(
@@ -482,12 +486,7 @@ export async function loadClosedLoopWasmModule(
     return cachedWasmModulePromise;
   }
   const run = async (): Promise<WebAssembly.Module> => {
-    const fn = fetcher ?? ((url: string) => fetch(url));
-    const response = await fn(CLOSEDLOOP_WASM_ASSET_PATH);
-    if (!response.ok) {
-      throw new Error(`Could not load closed-loop WebAssembly module (HTTP ${response.status})`);
-    }
-    const bytes = await response.arrayBuffer();
+    const bytes = await verifiedModuleBytes(CLOSEDLOOP_WASM_ASSET_PATH, fetcher);
     return WebAssembly.compile(bytes);
   };
   if (fetcher) {
@@ -813,11 +812,13 @@ function resolveDefaultWorkletNodeCtor(): AudioWorkletNodeConstructorLike {
 async function ensureWorkletModuleRegistered(
   context: WorkletAudioContextLike,
   worklet: AudioWorkletLoaderLike,
+  fetcher?: ClosedLoopWorkletSessionOptions["fetcher"],
 ): Promise<void> {
   if (registeredContexts.has(context)) {
     return;
   }
-  await worklet.addModule(CLOSEDLOOP_WORKLET_MODULE_PATH);
+  const verifiedWorkletUrl = await verifyRuntimeModule(CLOSEDLOOP_WORKLET_MODULE_PATH, fetcher);
+  await worklet.addModule(verifiedWorkletUrl);
   registeredContexts.add(context);
 }
 
@@ -843,7 +844,7 @@ export async function startClosedLoopWorkletSession(
   let wasmModule: WebAssembly.Module;
   try {
     wasmModule = options.wasmModule ?? (await loadClosedLoopWasmModule(options.fetcher));
-    await ensureWorkletModuleRegistered(context, worklet);
+    await ensureWorkletModuleRegistered(context, worklet, options.fetcher);
   } catch (err) {
     if (ownsContext && context.state !== "closed") await context.close();
     throw err;

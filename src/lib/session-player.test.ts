@@ -20,6 +20,8 @@ import {
 } from "./ambient/headroom";
 import type { AmbientStatus } from "./ambient/controller";
 
+const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
+vi.mock("./module-integrity", () => integrity);
 const custodyFailure = vi.hoisted(() => ({ enabled: false }));
 
 // Only the controller is stubbed. The ambient worklet load stays real, so the
@@ -478,7 +480,9 @@ describe("createSessionPlayer", () => {
     expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalled();
 
     player.setAmbient(planWithBed().ambient ?? null);
-    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    // The bed's worklet is verified first and registered once the check resolves.
+    expect(integrity.verifyRuntimeModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    await vi.waitFor(() => expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js"));
     expect(player.isPlaying).toBe(true);
     player.dispose();
   });

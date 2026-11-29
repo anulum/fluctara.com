@@ -10,6 +10,7 @@ import type { StoppableAudioSource } from "./noise-stream";
 import type { OscillatorPhase, TonalSceneBody } from "./tonal-phase";
 import { ratesForBody } from "./tonal-phase";
 import { connectSignalNodes, describeSignalNode, disconnectSignalNode } from "./signal-graph";
+import { verifyRuntimeModule } from "./module-integrity";
 
 const ISOCHRONIC_EDGE_SAMPLES = 220;
 const moduleLoads = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -30,8 +31,10 @@ async function loadModule(context: BaseAudioContext): Promise<void> {
   }
   let load = moduleLoads.get(context);
   if (!load) {
-    load = context.audioWorklet.addModule("/tonal-worklet.js");
+    const worklet = context.audioWorklet;
+    load = verifyRuntimeModule("/tonal-worklet.js").then((verifiedUrl) => worklet.addModule(verifiedUrl));
     moduleLoads.set(context, load);
+    load.catch(() => moduleLoads.delete(context));
   }
   await load;
 }
