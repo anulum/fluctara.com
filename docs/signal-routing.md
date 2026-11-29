@@ -97,3 +97,31 @@ page; native tests separately exercise multi-page and capped-edge graphs.
 
 Rollback removes optional inspection and preview-route UI wiring while
 preserving the editor, saved revisions, player, listening admission and exports.
+## Discrete multichannel and somatic tactile output
+
+When a listener plays audio on `/plans`, `/session`, `/studio`, or `/closedloop`,
+the optional body-worn tactile stem (`25–80 Hz`, Linkwitz-Riley 4th-order `80 Hz`
+low-pass, `25 Hz` high-pass, hard `≤ −12 dBFS` ceiling, `12 ms` ramps) supports
+two non-mixing output configurations:
+
+| Output configuration | Browser / hardware requirement | Sample-clock relation | Channel isolation |
+| --- | --- | --- | --- |
+| **Discrete multichannel (same clock)** | Live playback `AudioDestinationNode` reporting `maxChannelCount >= 4` (e.g. 4–8 ch USB audio interface) | Shared single `AudioContext` sample clock | Explicit `channelCountMode = "explicit"` and `channelInterpretation = "discrete"`; headphones and tactile occupy strictly disjoint stereo pairs (default `Ch 1–2` and `Ch 3–4`), never summing tactile energy into headphones |
+| **Secondary audio device (`setSinkId`)** | Browser supporting `AudioContext.prototype.setSinkId` and a concrete non-default `audiooutput` sink | Independent secondary `AudioContext` bound to the dedicated transducer sink | Primary headphone `AudioContext` remains untouched |
+
+Every playback route requires explicit completion of all four per-session
+somatic contraindication checks before any oscillator is created, respects the
+independent `data-tactile-output` accessibility axis (never coupling tactile
+muting to visual reduced motion), resets the screen when parent playback stops,
+and aborts in-flight secondary-sink selection if playback stops, screening is
+withdrawn, or the route unmounts.
+
+### Predicted route receipts vs measured PCM evidence
+
+`discreteMultichannelRouteReceipt` records `evidenceBasis: "predicted_route_matrix"`
+and computes `waveformProbe` from the exact diagonal headphone balance gains
+(`diagonalBalanceGains(route.pan)`) applied inside `buildDiscreteMultichannelOutput`.
+That receipt certifies the configured graph topology and expected attenuation
+matrix; it does **not** claim physical acoustic measurement. Measured digital
+channel separation and rendered gain parity are established separately by real
+Chromium `OfflineAudioContext` PCM tests in `tests/e2e/multichannel-tactile.spec.ts`.

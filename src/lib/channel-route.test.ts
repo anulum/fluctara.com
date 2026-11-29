@@ -10,8 +10,15 @@ import {
   channelRouteMatrix,
   channelRouteReceipt,
   routeStereoFrame,
+  MULTICHANNEL_ROUTE_RECEIPT_VERSION,
+  MULTICHANNEL_ROUTE_VERSION,
+  availableStereoChannelPairs,
+  defaultDiscreteMultichannelRoute,
+  discreteMultichannelRouteReceipt,
   validateChannelRoute,
+  validateDiscreteMultichannelRoute,
   type ChannelRouteV1,
+  type DiscreteMultichannelRouteV1,
 } from "./channel-route";
 
 const binaural = {
@@ -84,5 +91,87 @@ describe("channel route contract", () => {
     expect(receipt.waveformProbe.input).toEqual([0.25, -0.5]);
     expect(receipt.waveformProbe.output[0]).toBe(0.25);
     expect(receipt.waveformProbe.output[1]).toBeGreaterThan(-0.5);
+  });
+});
+
+describe("discrete multichannel route contract", () => {
+  it("enumerates stereo pairs and builds default 4-8 channel routes only when >= 4 channels exist", () => {
+    expect(availableStereoChannelPairs(1)).toEqual([]);
+    expect(availableStereoChannelPairs(Number.NaN)).toEqual([]);
+    expect(availableStereoChannelPairs(2)).toEqual([[0, 1]]);
+    expect(availableStereoChannelPairs(6)).toEqual([[0, 1], [2, 3], [4, 5]]);
+    expect(defaultDiscreteMultichannelRoute(2)).toBeNull();
+    expect(defaultDiscreteMultichannelRoute(Number.NaN)).toBeNull();
+    expect(defaultDiscreteMultichannelRoute(6)).toEqual({
+      version: MULTICHANNEL_ROUTE_VERSION,
+      totalChannels: 6,
+      headphoneChannels: [0, 1],
+      tactileChannels: [2, 3],
+      pan: 0,
+    });
+    expect(defaultDiscreteMultichannelRoute(16)?.totalChannels).toBe(8);
+  });
+
+  it("refuses stereo sinks, bad versions, out-of-bounds indices, duplicate ears, overlapping pairs, and bad pan", () => {
+    const valid: DiscreteMultichannelRouteV1 = {
+      version: MULTICHANNEL_ROUTE_VERSION,
+      totalChannels: 6,
+      headphoneChannels: [0, 1],
+      tactileChannels: [4, 5],
+      pan: 0,
+    };
+    expect(() => validateDiscreteMultichannelRoute(valid, 6)).not.toThrow();
+    expect(() =>
+      validateDiscreteMultichannelRoute({ ...valid, version: "bad" as typeof MULTICHANNEL_ROUTE_VERSION }, 6),
+    ).toThrow(/version/);
+    expect(() => validateDiscreteMultichannelRoute(valid, 2)).toThrow(/at least 4/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, totalChannels: 8 }, 6)).toThrow(/totalChannels/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, totalChannels: 2 }, 6)).toThrow(/totalChannels/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, headphoneChannels: [-1, 1] }, 6)).toThrow(/indices/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, tactileChannels: [4, 6] }, 6)).toThrow(/indices/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, headphoneChannels: [0, 0] }, 6)).toThrow(/headphone/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, tactileChannels: [4, 4] }, 6)).toThrow(/tactile/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, tactileChannels: [1, 3] }, 6)).toThrow(/overlap/);
+    expect(() => validateDiscreteMultichannelRoute({ ...valid, pan: 1.0 }, 6)).toThrow(/pan/);
+  });
+
+  it("emits a discrete receipt proving exact channel placement and zero tactile bleed into headphones", () => {
+    const receipt = discreteMultichannelRouteReceipt(
+      {
+        version: MULTICHANNEL_ROUTE_VERSION,
+        totalChannels: 6,
+        headphoneChannels: [0, 1],
+        tactileChannels: [4, 5],
+        pan: 0,
+      },
+      6,
+      3,
+      96_000,
+    );
+    expect(receipt.version).toBe(MULTICHANNEL_ROUTE_RECEIPT_VERSION);
+    expect(receipt.channelCountMode).toBe("explicit");
+    expect(receipt.channelInterpretation).toBe("discrete");
+    expect(receipt.headphoneBleedFromTactile).toBe(0);
+    expect(receipt.waveformProbe.output).toEqual([0.25, -0.5, 0, 0, 0.125, -0.125]);
+  });
+
+  it("marks discreteMultichannelRouteReceipt as predicted_route_matrix with exact diagonal balance gains", () => {
+    const receipt = discreteMultichannelRouteReceipt(
+      {
+        version: MULTICHANNEL_ROUTE_VERSION,
+        totalChannels: 4,
+        headphoneChannels: [0, 1],
+        tactileChannels: [2, 3],
+        pan: 0.6,
+      },
+      6,
+      7,
+      512,
+    );
+    expect(receipt.evidenceBasis).toBe("predicted_route_matrix");
+    expect(receipt.headphoneBalanceGains[0]).toBeCloseTo(Math.cos((0.6 * Math.PI) / 2), 10);
+    expect(receipt.headphoneBalanceGains[1]).toBe(1);
+    expect(receipt.waveformProbe.output[0]).toBeCloseTo(0.25 * Math.cos((0.6 * Math.PI) / 2), 10);
+    expect(receipt.waveformProbe.output[1]).toBe(-0.5);
   });
 });

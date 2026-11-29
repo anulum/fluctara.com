@@ -31,6 +31,8 @@ import {
   closedLoopTrustGateLabel,
 } from "@/lib/cockpit-readiness";
 import { usePresentationLens } from "@/lib/presentation-lens";
+import type { DiscreteMultichannelHost } from "@/lib/audio-graph";
+import { TactileStemPanel } from "@/components/TactileStemPanel";
 import { socketRefusedForChoice } from "@/lib/privacy-choice";
 import {
   closedLoopUrl,
@@ -128,6 +130,7 @@ export default function ClosedLoopPage() {
   const [trustFault, setTrustFault] = useState<WorkletTrustFault | null>(null);
   const [routeAssessment, setRouteAssessment] = useState<AudioRouteAssessment | null>(null);
   const [workletSharedSab, setWorkletSharedSab] = useState(false);
+  const [multichannelHost, setMultichannelHost] = useState<DiscreteMultichannelHost | null>(null);
   const [bleSupported] = useState(() => detectBrowserSensorSupport().webBluetooth);
   const [loopbackCalibration, setLoopbackCalibration] = useState<AudioLoopbackComponent | null>(null);
   const [outputSinks, setOutputSinks] = useState<AudioOutputSinkInfo[]>([]);
@@ -241,6 +244,7 @@ export default function ClosedLoopPage() {
       }
       wsRef.current = null;
     }
+    setMultichannelHost(null);
     toneRef.current?.dispose();
     toneRef.current = null;
     if (workletRef.current) {
@@ -503,6 +507,7 @@ export default function ClosedLoopPage() {
           onRouteAssessmentChange: (updated) => setRouteAssessment(updated),
         });
         workletRef.current = session;
+        setMultichannelHost(session.multichannelHost ?? null);
         setWorkletSharedSab(session.usesSharedArrayBuffer);
         setRouteAssessment(session.routeAssessment());
         workletTimerRef.current = setInterval(() => pumpWorkletSensors(session), WORKLET_PUMP_MS);
@@ -519,6 +524,7 @@ export default function ClosedLoopPage() {
       setRouteAssessment(null);
       const tone = createEntrainmentTone(CARRIER_HZ, targetHz);
       toneRef.current = tone;
+      setMultichannelHost(tone?.multichannelHost ?? null);
       await tone?.start(0.4);
     }
     connect();
@@ -885,6 +891,22 @@ export default function ClosedLoopPage() {
             </p>
           )}
         </div>
+
+        <TactileStemPanel
+          sessionPlaying={running}
+          audioGraph={multichannelHost}
+          rhythm={{
+            kind: "steady",
+            rhythmHz:
+              engineChoice === "sws_plas"
+                ? 0.85
+                : engineChoice === "theta_gamma_pac"
+                  ? 6
+                  : engineChoice === "rsa_baroreflex"
+                    ? 0.1
+                    : targetHz,
+          }}
+        />
 
         <section className="mt-8">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">

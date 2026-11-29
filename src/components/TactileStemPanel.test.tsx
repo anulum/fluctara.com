@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TactileStemPanel } from "./TactileStemPanel";
+import type { AudioGraph } from "@/lib/audio-graph";
 import type { SinkCapableAudioContext, TactileStemEnvironment } from "@/lib/tactile-stem";
 
 function makePanelEnv(options: {
@@ -306,13 +307,15 @@ describe("TactileStemPanel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("User dismissed picker");
 
     await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh devices" }));
+    });
+    await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
     });
     // Clicking again when already listed keeps the list deduplicated.
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
     });
-    fireEvent.click(screen.getByRole("button", { name: "Refresh devices" }));
 
     checkAllFourScreeningBoxes();
     await act(async () => {
@@ -390,5 +393,477 @@ describe("TactileStemPanel", () => {
     await act(async () => {
       rejectLate(new Error("late failure"));
     });
+  });
+
+  it("supports clock-locked discrete multichannel routing on 6-channel interfaces and restores stereo on stop", async () => {
+    const fake = makePanelEnv({ devices: [{ kind: "audiooutput", deviceId: "shaker-1", label: "USB Bass Shaker" }] });
+    const ctx = fake.env.createContext!();
+    (ctx as unknown as { destination: { maxChannelCount: number } }).destination = {
+      maxChannelCount: 6,
+    };
+    const merger = { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode;
+    let activeRoute: unknown = null;
+    const audioGraph = {
+      maxChannelCount: 6,
+      setDiscreteMultichannelRoute: vi.fn((r: unknown) => {
+        activeRoute = r;
+        return null;
+      }),
+      getDiscreteMultichannelRoute: () => activeRoute,
+      getDiscreteMultichannelOutput: () =>
+        activeRoute ? { context: ctx, merger, route: activeRoute, disconnect: vi.fn() } : null,
+    } as unknown as AudioGraph;
+
+    const { unmount } = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        audioGraph={audioGraph}
+        environment={fake.env}
+      />,
+    );
+
+    // Switch to discrete multichannel mode (6 ch).
+    fireEvent.click(screen.getByRole("button", { name: /Discrete multichannel/i }));
+    fireEvent.change(screen.getByLabelText("Headphone stereo pair"), { target: { value: "0:1" } });
+    fireEvent.change(screen.getByLabelText("Tactile stereo pair"), { target: { value: "4:5" } });
+
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Stop tactile stem" })).toBeVisible();
+    });
+    expect(audioGraph.setDiscreteMultichannelRoute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalChannels: 6,
+        headphoneChannels: [0, 1],
+        tactileChannels: [4, 5],
+      }),
+      expect.anything(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop tactile stem" }));
+    await waitFor(() => {
+      expect(audioGraph.setDiscreteMultichannelRoute).toHaveBeenCalledWith(null, expect.anything());
+    });
+    unmount();
+  });
+
+  it("keeps a running discrete multichannel stem when the initial device list resolves after Start", async () => {
+    let resolveDevices!: (devices: { kind: string; deviceId: string; label: string }[]) => void;
+    const lateDevices = new Promise<{ kind: string; deviceId: string; label: string }[]>((resolve) => {
+      resolveDevices = resolve;
+    });
+    const fake = makePanelEnv();
+    const env = {
+      ...fake.env,
+      mediaDevices: { enumerateDevices: () => lateDevices },
+    } as unknown as TactileStemEnvironment;
+    const ctx = env.createContext!();
+    (ctx as unknown as { destination: { maxChannelCount: number } }).destination = {
+      maxChannelCount: 6,
+    };
+    const merger = { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode;
+    let activeRoute: unknown = null;
+    const audioGraph = {
+      maxChannelCount: 6,
+      setDiscreteMultichannelRoute: vi.fn((r: unknown) => {
+        activeRoute = r;
+        return null;
+      }),
+      getDiscreteMultichannelRoute: () => activeRoute,
+      getDiscreteMultichannelOutput: () =>
+        activeRoute ? { context: ctx, merger, route: activeRoute, disconnect: vi.fn() } : null,
+    } as unknown as AudioGraph;
+
+    const { unmount } = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        audioGraph={audioGraph}
+        environment={env}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Discrete multichannel/i }));
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Stop tactile stem" })).toBeVisible();
+    });
+
+    await act(async () => {
+      resolveDevices([{ kind: "audiooutput", deviceId: "shaker-1", label: "USB Bass Shaker" }]);
+      await lateDevices;
+    });
+
+    expect(screen.getByRole("button", { name: "Stop tactile stem" })).toBeVisible();
+    expect(audioGraph.setDiscreteMultichannelRoute).not.toHaveBeenCalledWith(null, expect.anything());
+    unmount();
+  });
+
+  it("aborts a pending secondary-sink start when parent playback stops and creates zero oscillators", async () => {
+    let resolveSink!: () => void;
+    const sinkDeferred = new Promise<void>((resolve) => {
+      resolveSink = resolve;
+    });
+    const createOscillator = vi.fn();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const env = {
+      mediaDevices: {
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: "audiooutput", deviceId: "transducer-delay", label: "Delayed Transducer" },
+        ]),
+      } as unknown as MediaDevices,
+      window: {
+        AudioContext: class {
+          setSinkId() {
+            return Promise.resolve();
+          }
+        },
+      } as unknown as Window,
+      createContext: () =>
+        ({
+          state: "suspended",
+          currentTime: 0,
+          setSinkId: vi.fn(() => sinkDeferred),
+          resume: vi.fn().mockResolvedValue(undefined),
+          close,
+          createOscillator,
+        }) as unknown as ReturnType<NonNullable<NonNullable<Parameters<typeof TactileStemPanel>[0]["environment"]>["createContext"]>>,
+    };
+
+    const { rerender } = render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={env}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Delayed Transducer" })).toBeInTheDocument(),
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+
+    // Parent stops before setSinkId resolves -> screen resets and pending start aborts
+    rerender(
+      <TactileStemPanel
+        sessionPlaying={false}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={env}
+      />,
+    );
+    await act(async () => {
+      resolveSink();
+      await sinkDeferred;
+    });
+
+    expect(createOscillator).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stop tactile stem" })).not.toBeInTheDocument();
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box).not.toBeChecked();
+    }
+  });
+
+  it("binds discrete route teardown to its owning output instance so an earlier stop cannot clear a newer start", async () => {
+    const installedOutputs: object[] = [];
+    let currentOutput: object | null = null;
+    let currentOwner: unknown = null;
+    const setRoute = vi.fn((route: unknown, expectedOwner?: unknown) => {
+      if (route === null) {
+        if (expectedOwner !== undefined && currentOwner !== expectedOwner && currentOutput !== expectedOwner) {
+          return null;
+        }
+        currentOutput = null;
+        currentOwner = null;
+        return null;
+      }
+      currentOwner = expectedOwner ?? Symbol("route");
+      const fakeGain = () => ({ gain: { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() });
+      const fakeOsc = () => ({ type: "sine", frequency: { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() }, connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn() });
+      const fakeFilter = () => ({ type: "lowpass", frequency: { value: 0 }, Q: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() });
+      const fakeShaper = () => ({ curve: null, oversample: "none", connect: vi.fn(), disconnect: vi.fn() });
+      const out = {
+        context: {
+          state: "running",
+          currentTime: 1,
+          destination: { maxChannelCount: 6 },
+          createOscillator: fakeOsc,
+          createGain: fakeGain,
+          createBiquadFilter: fakeFilter,
+          createWaveShaper: fakeShaper,
+        },
+        merger: { connect: vi.fn(), disconnect: vi.fn() },
+        route,
+        disconnect: vi.fn(),
+      };
+      installedOutputs.push(out);
+      currentOutput = out;
+      return null;
+    });
+    const host = {
+      maxChannelCount: 6,
+      setDiscreteMultichannelRoute: setRoute,
+      getDiscreteMultichannelOutput: () => currentOutput,
+      getDiscreteMultichannelRoute: () => (currentOutput ? (currentOutput as { route: unknown }).route : null),
+    };
+
+    render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        audioGraph={host as unknown as NonNullable<Parameters<typeof TactileStemPanel>[0]["audioGraph"]>}
+        environment={{ maxChannelCount: 6 }}
+      />,
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    expect(installedOutputs).toHaveLength(1);
+    const firstOutput = installedOutputs[0];
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Stop tactile stem" })).toBeInTheDocument(),
+    );
+    // Stop triggers 12 ms settling timer on first controller; immediately re-start before it settles
+    fireEvent.click(screen.getByRole("button", { name: "Stop tactile stem" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    await waitFor(() => expect(installedOutputs).toHaveLength(2));
+    const secondOutput = installedOutputs[1];
+
+    // Wait past the 12 ms settle of the first stop callback -> second route MUST remain installed!
+    await new Promise((r) => setTimeout(r, 40));
+    expect(currentOutput).toBe(secondOutput);
+    expect(currentOutput).not.toBe(firstOutput);
+  });
+
+  it("cancels a pending secondary-sink start when Choose output device switches from sink A to sink B", async () => {
+    let resolveSinkA!: () => void;
+    const sinkADeferred = new Promise<void>((resolve) => {
+      resolveSinkA = resolve;
+    });
+    const createOscillator = vi.fn();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const env = {
+      mediaDevices: {
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: "audiooutput", deviceId: "sink-a", label: "Transducer A" },
+        ]),
+        selectAudioOutput: vi.fn().mockResolvedValue({
+          kind: "audiooutput",
+          deviceId: "sink-b",
+          label: "Transducer B",
+        }),
+      } as unknown as MediaDevices,
+      window: {
+        AudioContext: class {
+          setSinkId() {
+            return Promise.resolve();
+          }
+        },
+      } as unknown as Window,
+      createContext: () =>
+        ({
+          state: "suspended",
+          currentTime: 0,
+          setSinkId: vi.fn(() => sinkADeferred),
+          resume: vi.fn().mockResolvedValue(undefined),
+          close,
+          createOscillator,
+        }) as unknown as ReturnType<NonNullable<NonNullable<Parameters<typeof TactileStemPanel>[0]["environment"]>["createContext"]>>,
+    };
+
+    render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={env}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tactile output device")).toHaveValue("sink-a"),
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+
+    // While sink-a setSinkId is pending, use Choose output device to pick sink-b
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Choose output device…" }));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tactile output device")).toHaveValue("sink-b"),
+    );
+
+    // Release pending sink-a setSinkId -> zero oscillators created and panel stays idle
+    await act(async () => {
+      resolveSinkA();
+      await Promise.resolve();
+    });
+    expect(createOscillator).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stop tactile stem" })).not.toBeInTheDocument();
+  });
+
+  it("restores stereo on Stop after a live seek rebuilds the discrete multichannel merger", async () => {
+    const listeners = new Set<(next: unknown) => void>();
+    const makeMerger = () => ({ connect: vi.fn(), disconnect: vi.fn() });
+    const fakeGain = () => ({ gain: { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() });
+    const fakeOsc = () => ({ type: "sine", frequency: { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() }, connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn() });
+    const fakeFilter = () => ({ type: "lowpass", frequency: { value: 0 }, Q: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() });
+    const fakeShaper = () => ({ curve: null, oversample: "none", connect: vi.fn(), disconnect: vi.fn() });
+    const sharedCtx = {
+      state: "running",
+      currentTime: 1,
+      destination: { maxChannelCount: 6, channelCount: 2, channelInterpretation: "speakers" },
+      createOscillator: fakeOsc,
+      createGain: fakeGain,
+      createBiquadFilter: fakeFilter,
+      createWaveShaper: fakeShaper,
+    };
+    let currentOutput: { context: unknown; merger: ReturnType<typeof makeMerger>; route: unknown; disconnect: ReturnType<typeof vi.fn> } | null = null;
+    let currentOwner: unknown = null;
+    const host = {
+      maxChannelCount: 6,
+      setDiscreteMultichannelRoute: vi.fn((route: unknown, expectedOwner?: unknown) => {
+        if (route === null) {
+          if (expectedOwner !== undefined && currentOwner !== expectedOwner && currentOutput !== expectedOwner) {
+            return null;
+          }
+          currentOutput = null;
+          currentOwner = null;
+          sharedCtx.destination.channelCount = 2;
+          sharedCtx.destination.channelInterpretation = "speakers";
+          return null;
+        }
+        currentOwner = expectedOwner ?? Symbol("route");
+        sharedCtx.destination.channelCount = 6;
+        sharedCtx.destination.channelInterpretation = "discrete";
+        currentOutput = { context: sharedCtx, merger: makeMerger(), route, disconnect: vi.fn() };
+        return null;
+      }),
+      getDiscreteMultichannelOutput: () => currentOutput,
+      getDiscreteMultichannelRoute: () => currentOutput?.route ?? null,
+      onDiscreteOutputReattached: (listener: (next: unknown) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+
+    render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        audioGraph={host as unknown as NonNullable<Parameters<typeof TactileStemPanel>[0]["audioGraph"]>}
+        environment={{ maxChannelCount: 6 }}
+      />,
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Stop tactile stem" })).toBeInTheDocument(),
+    );
+    expect(sharedCtx.destination.channelCount).toBe(6);
+
+    // Simulate seek rebuilding the merger while preserving logical route owner
+    const rebuiltMerger = makeMerger();
+    currentOutput = {
+      context: sharedCtx,
+      merger: rebuiltMerger,
+      route: currentOutput!.route,
+      disconnect: vi.fn(),
+    };
+    for (const listener of listeners) {
+      listener(currentOutput);
+    }
+
+    // Pressing Stop tactile stem must clear the rebuilt route and restore 2-ch stereo
+    fireEvent.click(screen.getByRole("button", { name: "Stop tactile stem" }));
+    await waitFor(() => {
+      expect(sharedCtx.destination.channelCount).toBe(2);
+      expect(sharedCtx.destination.channelInterpretation).toBe("speakers");
+      expect(currentOutput).toBeNull();
+    });
+  });
+
+  it("cancels a pending secondary-sink start when Refresh devices removes the selected sink", async () => {
+    let resolveSinkA!: () => void;
+    const sinkADeferred = new Promise<void>((resolve) => {
+      resolveSinkA = resolve;
+    });
+    let enumCalls = 0;
+    const createOscillator = vi.fn();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const env = {
+      mediaDevices: {
+        enumerateDevices: vi.fn(async () => {
+          enumCalls += 1;
+          return enumCalls === 1
+            ? [{ kind: "audiooutput", deviceId: "sink-a", label: "Transducer A" }]
+            : [{ kind: "audiooutput", deviceId: "sink-b", label: "Transducer B" }];
+        }),
+      } as unknown as MediaDevices,
+      window: {
+        AudioContext: class {
+          setSinkId() {
+            return Promise.resolve();
+          }
+        },
+      } as unknown as Window,
+      createContext: () =>
+        ({
+          state: "suspended",
+          currentTime: 0,
+          setSinkId: vi.fn(() => sinkADeferred),
+          resume: vi.fn().mockResolvedValue(undefined),
+          close,
+          createOscillator,
+        }) as unknown as ReturnType<NonNullable<NonNullable<Parameters<typeof TactileStemPanel>[0]["environment"]>["createContext"]>>,
+    };
+
+    render(
+      <TactileStemPanel
+        sessionPlaying={true}
+        rhythm={{ kind: "steady", rhythmHz: 40 }}
+        environment={env}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tactile output device")).toHaveValue("sink-a"),
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh devices" }));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tactile output device")).toHaveValue("sink-b"),
+    );
+
+    await act(async () => {
+      resolveSinkA();
+      await Promise.resolve();
+    });
+    expect(createOscillator).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stop tactile stem" })).not.toBeInTheDocument();
   });
 });

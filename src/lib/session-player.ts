@@ -57,6 +57,11 @@ import {
   type CyclePhaseMap,
 } from "./tonal-phase";
 import { createTonalStreamSource, prepareTonalStream } from "./tonal-stream";
+import {
+  createDiscreteMultichannelHost,
+  type DiscreteMultichannelHost,
+  type ManagedDiscreteMultichannelHost,
+} from "./audio-graph";
 import { requestPlaybackAudioSession, watchAudioInterruptions, type AudioSessionNavigator } from "./audio-interruption";
 import {
   applyRouteGraph,
@@ -204,6 +209,8 @@ export interface SessionPlayer {
   getObservationSource(): AudioObservationSource | null;
   /** Read one page of this transport's actual owned native connections; null when no audio is active. */
   getSignalGraph(page?: number): SignalGraphSnapshot | null;
+  /** Return the live discrete multichannel destination host while playing to hardware output, or `null`. */
+  getDiscreteMultichannelHost?(): DiscreteMultichannelHost | null;
   getOutputLatency(): OutputLatency;
   /** True when the active output destination exposes only one hardware channel. */
   readonly isMonoDestination: boolean;
@@ -304,6 +311,90 @@ export function createSessionPlayer(
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
   let routeGraph: RouteGraph | null = null;
+  let discreteHost: ManagedDiscreteMultichannelHost | null = null;
+  let discreteTapSource: AudioNode | null = null;
+  let discreteTapSplitter: ChannelSplitterNode | null = null;
+  let discreteTapLeft: GainNode | null = null;
+  let discreteTapRight: GainNode | null = null;
+
+  function releaseDiscreteTaps(): void {
+    if (discreteTapSource && discreteTapSplitter) {
+      try {
+        discreteTapSource.disconnect(discreteTapSplitter);
+      } catch {
+        // Ignore already-disconnected tap source.
+      }
+    }
+    try {
+      discreteTapSplitter?.disconnect();
+    } catch {
+      // Ignore already-disconnected tap splitter.
+    }
+    try {
+      discreteTapLeft?.disconnect();
+    } catch {
+      // Ignore already-disconnected left tap.
+    }
+    try {
+      discreteTapRight?.disconnect();
+    } catch {
+      // Ignore already-disconnected right tap.
+    }
+    discreteTapSource = null;
+    discreteTapSplitter = null;
+    discreteTapLeft = null;
+    discreteTapRight = null;
+  }
+
+  function ensureDiscreteTaps(): readonly [GainNode, GainNode] | null {
+    if (!context || !routeGraph) return null;
+    if (discreteTapSource === routeGraph.merger && discreteTapLeft && discreteTapRight) {
+      return [discreteTapLeft, discreteTapRight];
+    }
+    releaseDiscreteTaps();
+    const splitter = context.createChannelSplitter(2);
+    splitter.channelCountMode = "explicit";
+    splitter.channelInterpretation = "discrete";
+    const leftTap = context.createGain();
+    const rightTap = context.createGain();
+    leftTap.gain.value = 1;
+    rightTap.gain.value = 1;
+    routeGraph.merger.connect(splitter);
+    splitter.connect(leftTap, 0);
+    splitter.connect(rightTap, 1);
+    discreteTapSource = routeGraph.merger;
+    discreteTapSplitter = splitter;
+    discreteTapLeft = leftTap;
+    discreteTapRight = rightTap;
+    return [leftTap, rightTap];
+  }
+
+  function ensureDiscreteHost(): ManagedDiscreteMultichannelHost | null {
+    if (outputNode || !context || context.state === "closed") return null;
+    if (discreteHost) return discreteHost;
+    const ownedContext = context;
+    discreteHost = createDiscreteMultichannelHost({
+      context: ownedContext,
+      getLeftNode: () => ensureDiscreteTaps()?.[0] ?? null,
+      getRightNode: () => ensureDiscreteTaps()?.[1] ?? null,
+      disconnectStereo: () => {
+        if (analyser) {
+          try {
+            analyser.disconnect(ownedContext.destination);
+          } catch {
+            // Ignore when analyser was not directly wired to destination.
+          }
+        }
+      },
+      reconnectStereo: () => {
+        releaseDiscreteTaps();
+        if (analyser && ownedContext.state !== "closed") {
+          analyser.connect(ownedContext.destination);
+        }
+      },
+    });
+    return discreteHost;
+  }
   let route: ChannelRouteV1 = { ...(plan.outputRoute ?? DEFAULT_CHANNEL_ROUTE) };
   let phaseCycles: CyclePhaseMap[] = [];
   let scheduled: PreparedScene[] = [];
@@ -784,6 +875,12 @@ export function createSessionPlayer(
     connectSignalNodes(context!, nextMaster, nextRoute.splitter);
     connectSignalNodes(context!, nextRoute.merger, nextAnalyser);
     connectSignalNodes(context!, nextAnalyser, sink);
+    if (!outputNode && discreteHost?.getDiscreteMultichannelRoute()) {
+      routeGraph = nextRoute;
+      analyser = nextAnalyser;
+      releaseDiscreteTaps();
+      discreteHost.reattach();
+    }
   }
 
   function stop(): void {
@@ -800,6 +897,9 @@ export function createSessionPlayer(
       clearInterval(timer);
       timer = null;
     }
+    discreteHost?.dispose();
+    discreteHost = null;
+    releaseDiscreteTaps();
     teardownGraph(true);
   }
 
@@ -1296,6 +1396,10 @@ export function createSessionPlayer(
       return readSignalGraph(context, { transportEpoch, requestedRoute: route,
         configuredMatrix: [[ll.gain.value, rl.gain.value], [lr.gain.value, rr.gain.value]],
         requestedVolume: volume, playing: !paused }, master, page);
+    },
+    getDiscreteMultichannelHost: () => {
+      if (!playing || outputNode || !context || context.state === "closed") return null;
+      return ensureDiscreteHost();
     },
     getOutputLatency,
     get isMonoDestination() {

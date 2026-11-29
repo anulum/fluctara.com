@@ -6,6 +6,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Sub-5 ms WebAssembly AudioWorklet closed-loop controller and lock-free SPSC ring buffer
 
+import {
+  createDiscreteMultichannelHost,
+  type DiscreteMultichannelHost,
+  type ManagedDiscreteMultichannelHost,
+} from "./audio-graph";
 import type { AudioLoopbackComponent } from "./calibration-passport-contracts";
 import {
   bindContextOutputSink,
@@ -441,6 +446,8 @@ export interface SspeSlotConfig {
 export interface ClosedLoopWorkletSession {
   /** Whether lock-free SharedArrayBuffer SPSC transport is active. */
   readonly usesSharedArrayBuffer: boolean;
+  /** Live discrete multichannel destination host owned by this worklet context, or `null` when unavailable. */
+  readonly multichannelHost?: DiscreteMultichannelHost | null;
   /** Latest audio output route assessment. */
   routeAssessment(): AudioRouteAssessment;
   /** Switch between SWS PLAS, Theta-Gamma PAC, and 0.1 Hz RSA modes without audio clicks. */
@@ -1052,6 +1059,85 @@ export async function startClosedLoopWorkletSession(
   };
 
   let disposed = false;
+  let discreteTapSplitter: ChannelSplitterNode | null = null;
+  let discreteTapLeft: GainNode | null = null;
+  let discreteTapRight: GainNode | null = null;
+
+  const releaseDiscreteTaps = () => {
+    if (discreteTapSplitter) {
+      try {
+        (master as unknown as AudioNode).disconnect(discreteTapSplitter);
+      } catch {
+        // Ignore already-disconnected tap.
+      }
+      try {
+        discreteTapSplitter.disconnect();
+      } catch {
+        // Ignore already-disconnected splitter.
+      }
+    }
+    try {
+      discreteTapLeft?.disconnect();
+    } catch {
+      // Ignore already-disconnected left tap.
+    }
+    try {
+      discreteTapRight?.disconnect();
+    } catch {
+      // Ignore already-disconnected right tap.
+    }
+    discreteTapSplitter = null;
+    discreteTapLeft = null;
+    discreteTapRight = null;
+  };
+
+  const nativeContext = context as unknown as Partial<AudioContext>;
+  let multichannelHost: ManagedDiscreteMultichannelHost | null = null;
+  if (
+    typeof nativeContext.createChannelSplitter === "function" &&
+    typeof nativeContext.createChannelMerger === "function" &&
+    typeof nativeContext.createGain === "function" &&
+    nativeContext.destination
+  ) {
+    const baseCtx = nativeContext as BaseAudioContext;
+    const ensureTaps = (): readonly [GainNode, GainNode] => {
+      if (discreteTapLeft && discreteTapRight) {
+        return [discreteTapLeft, discreteTapRight];
+      }
+      const tapSplit = baseCtx.createChannelSplitter(2);
+      tapSplit.channelCountMode = "explicit";
+      tapSplit.channelInterpretation = "discrete";
+      const tapL = baseCtx.createGain();
+      const tapR = baseCtx.createGain();
+      tapL.gain.value = 1;
+      tapR.gain.value = 1;
+      (master as unknown as AudioNode).connect(tapSplit);
+      tapSplit.connect(tapL, 0);
+      tapSplit.connect(tapR, 1);
+      discreteTapSplitter = tapSplit;
+      discreteTapLeft = tapL;
+      discreteTapRight = tapR;
+      return [tapL, tapR];
+    };
+    multichannelHost = createDiscreteMultichannelHost({
+      context: baseCtx,
+      getLeftNode: () => (disposed ? null : ensureTaps()[0]),
+      getRightNode: () => (disposed ? null : ensureTaps()[1]),
+      disconnectStereo: () => {
+        try {
+          (master as unknown as AudioNode).disconnect(baseCtx.destination);
+        } catch {
+          // Ignore when master was already disconnected from destination.
+        }
+      },
+      reconnectStereo: () => {
+        releaseDiscreteTaps();
+        if (!disposed && context.state !== "closed") {
+          master.connect(context.destination);
+        }
+      },
+    });
+  }
 
   const pushRouteReassessment = (): AudioRouteAssessment => {
     currentAssessment = computeAssessment();
@@ -1131,6 +1217,7 @@ export async function startClosedLoopWorkletSession(
 
   return {
     usesSharedArrayBuffer: ring !== null && telemetryReader !== null,
+    multichannelHost,
     routeAssessment(): AudioRouteAssessment {
       return currentAssessment;
     },
@@ -1253,6 +1340,8 @@ export async function startClosedLoopWorkletSession(
       }
       node.port.postMessage({ type: "stop" });
       node.port.onmessage = null;
+      multichannelHost?.dispose();
+      releaseDiscreteTaps();
       node.disconnect();
       splitter.disconnect();
       leftTrim.disconnect();

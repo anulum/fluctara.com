@@ -12,6 +12,12 @@
 // panned hard and summed through a master gain that gates playback. setBeat
 // retunes the right oscillator in place, so adaptation is heard immediately.
 
+import {
+  createDiscreteMultichannelHost,
+  type DiscreteMultichannelHost,
+  type ManagedDiscreteMultichannelHost,
+} from "./audio-graph";
+
 type AudioContextCtor = typeof AudioContext;
 
 function audioContextCtor(): AudioContextCtor | undefined {
@@ -38,6 +44,8 @@ export interface EntrainmentTone {
   stop(): void;
   /** Tear the oscillators and context down. */
   dispose(): void;
+  /** Live discrete multichannel destination host owned by this tone context, or `null` when unavailable. */
+  readonly multichannelHost?: DiscreteMultichannelHost | null;
 }
 
 /** True when the Web Audio API is available in this environment. */
@@ -63,21 +71,63 @@ export function createEntrainmentTone(
   const context = new Ctx();
   const left = context.createOscillator();
   const right = context.createOscillator();
-  const leftPan = context.createStereoPanner();
-  const rightPan = context.createStereoPanner();
-  const master = context.createGain();
-
   left.frequency.value = carrier;
   right.frequency.value = carrier + beat;
-  leftPan.pan.value = -1;
-  rightPan.pan.value = 1;
-  master.gain.value = 0;
 
-  left.connect(leftPan);
-  right.connect(rightPan);
-  leftPan.connect(master);
-  rightPan.connect(master);
-  master.connect(context.destination);
+  let setLevel: (value: number) => void;
+  let multichannelHost: ManagedDiscreteMultichannelHost | null = null;
+
+  if (typeof context.createChannelMerger === "function") {
+    const leftGain = context.createGain();
+    const rightGain = context.createGain();
+    const stereoMerger = context.createChannelMerger(2);
+    stereoMerger.channelCountMode = "explicit";
+    stereoMerger.channelInterpretation = "discrete";
+    leftGain.gain.value = 0;
+    rightGain.gain.value = 0;
+    left.connect(leftGain);
+    right.connect(rightGain);
+    leftGain.connect(stereoMerger, 0, 0);
+    rightGain.connect(stereoMerger, 0, 1);
+    stereoMerger.connect(context.destination);
+    setLevel = (value: number) => {
+      leftGain.gain.value = value;
+      rightGain.gain.value = value;
+    };
+    multichannelHost = createDiscreteMultichannelHost({
+      context,
+      getLeftNode: () => leftGain,
+      getRightNode: () => rightGain,
+      disconnectStereo: () => {
+        try {
+          stereoMerger.disconnect(context.destination);
+        } catch {
+          // Ignore if stereo merger was already disconnected.
+        }
+      },
+      reconnectStereo: () => {
+        if (context.state !== "closed") {
+          stereoMerger.connect(context.destination);
+        }
+      },
+    });
+  } else {
+    const leftPan = context.createStereoPanner();
+    const rightPan = context.createStereoPanner();
+    const master = context.createGain();
+    leftPan.pan.value = -1;
+    rightPan.pan.value = 1;
+    master.gain.value = 0;
+    left.connect(leftPan);
+    right.connect(rightPan);
+    leftPan.connect(master);
+    rightPan.connect(master);
+    master.connect(context.destination);
+    setLevel = (value: number) => {
+      master.gain.value = value;
+    };
+  }
+
   left.start();
   right.start();
 
@@ -93,15 +143,17 @@ export function createEntrainmentTone(
     },
     start: async (volume = 0.4) => {
       if (context.state !== "closed") await context.resume();
-      master.gain.value = clamp(volume, 0, 1);
+      setLevel(clamp(volume, 0, 1));
     },
     stop: () => {
-      master.gain.value = 0;
+      setLevel(0);
     },
     dispose: () => {
+      multichannelHost?.dispose();
       left.stop();
       right.stop();
       if (context.state !== "closed") void context.close();
     },
+    multichannelHost,
   };
 }

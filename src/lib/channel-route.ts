@@ -152,3 +152,208 @@ export function channelRouteReceipt(
     },
   };
 }
+
+/** Schema identifier for discrete multichannel output routing (`>= 4` hardware channels). */
+export const MULTICHANNEL_ROUTE_VERSION = "fluctara.multichannel-route.v1" as const;
+
+/** Schema identifier for discrete multichannel routing receipts. */
+export const MULTICHANNEL_ROUTE_RECEIPT_VERSION =
+  "fluctara.multichannel-route-receipt.v1" as const;
+
+/** Zero-based `[left, right]` discrete hardware channel pair. */
+export type StereoChannelPair = readonly [number, number];
+
+/** Versioned discrete multichannel output route keeping headphones and tactile isolated. */
+export interface DiscreteMultichannelRouteV1 {
+  /** Schema identifier (`fluctara.multichannel-route.v1`). */
+  readonly version: typeof MULTICHANNEL_ROUTE_VERSION;
+  /** Total explicit discrete output channels configured on the destination (`>= 4`). */
+  readonly totalChannels: number;
+  /** Zero-based `[left, right]` output channels assigned exclusively to dichotic headphones. */
+  readonly headphoneChannels: StereoChannelPair;
+  /** Zero-based `[left, right]` output channels assigned exclusively to the 25–80 Hz tactile stem. */
+  readonly tactileChannels: StereoChannelPair;
+  /** Attenuation-only headphone balance in `[-0.95, 0.95]`. */
+  readonly pan: number;
+}
+
+/** Deterministic receipt proving discrete headphone/tactile isolation on a single sample clock. */
+export interface DiscreteMultichannelRouteReceipt {
+  /** Schema identifier (`fluctara.multichannel-route-receipt.v1`). */
+  readonly version: typeof MULTICHANNEL_ROUTE_RECEIPT_VERSION;
+  /** Applied discrete multichannel route snapshot. */
+  readonly route: DiscreteMultichannelRouteV1;
+  /** Hardware destination maximum channel count observed at validation time. */
+  readonly hardwareMaxChannelCount: number;
+  /** Explicit Web Audio destination channel count mode. */
+  readonly channelCountMode: "explicit";
+  /** Explicit Web Audio destination channel interpretation (never `"speakers"`). */
+  readonly channelInterpretation: "discrete";
+  /** Monotonic transport epoch counter. */
+  readonly transportEpoch: number;
+  /** Hardware sample frame index when applied, or `null` before start. */
+  readonly appliedAtFrame: number | null;
+  /** Always `true`: headphone channels preserve dichotic identity with zero tactile bleed. */
+  readonly preservesChannelIdentity: true;
+  /** Guaranteed linear bleed from tactile channels into headphone channels (`0`). */
+  readonly headphoneBleedFromTactile: 0;
+  /** Marks this receipt as a deterministic route-matrix prediction rather than measured PCM. */
+  readonly evidenceBasis: "predicted_route_matrix";
+  /** Attenuation-only headphone `[leftGain, rightGain]` multipliers applied in the discrete output graph. */
+  readonly headphoneBalanceGains: readonly [number, number];
+  /** Deterministic predicted probe mapping `[headphoneL, headphoneR, tactileL, tactileR]` onto all outputs. */
+  readonly waveformProbe: {
+    readonly input: readonly [number, number, number, number];
+    readonly output: readonly number[];
+  };
+}
+
+/**
+ * List consecutive stereo channel pairs `[0, 1], [2, 3], ...` exposed by a hardware destination.
+ *
+ * @param maxChannelCount Hardware `AudioDestinationNode.maxChannelCount`.
+ * @returns Non-overlapping zero-based stereo pairs (empty when fewer than 2 channels exist).
+ */
+export function availableStereoChannelPairs(
+  maxChannelCount: number,
+): readonly StereoChannelPair[] {
+  if (!Number.isFinite(maxChannelCount) || maxChannelCount < 2) return [];
+  const count = Math.floor(maxChannelCount);
+  const pairs: StereoChannelPair[] = [];
+  for (let ch = 0; ch + 1 < count; ch += 2) {
+    pairs.push([ch, ch + 1]);
+  }
+  return pairs;
+}
+
+/**
+ * Build the default discrete multichannel route (`Ch 1–2` headphones, `Ch 3–4` tactile)
+ * when the audio destination exposes at least 4 discrete channels, or `null` otherwise.
+ *
+ * @param maxChannelCount Hardware `AudioDestinationNode.maxChannelCount`.
+ * @returns Default `DiscreteMultichannelRouteV1` or `null` on stereo/mono devices.
+ */
+export function defaultDiscreteMultichannelRoute(
+  maxChannelCount: number,
+): DiscreteMultichannelRouteV1 | null {
+  if (!Number.isFinite(maxChannelCount) || maxChannelCount < 4) return null;
+  return {
+    version: MULTICHANNEL_ROUTE_VERSION,
+    totalChannels: Math.min(8, Math.floor(maxChannelCount)),
+    headphoneChannels: [0, 1],
+    tactileChannels: [2, 3],
+    pan: 0,
+  };
+}
+
+function isValidChannelIndex(index: number, totalChannels: number): boolean {
+  return Number.isInteger(index) && index >= 0 && index < totalChannels;
+}
+
+/**
+ * Fail-closed validation of a discrete multichannel output route against hardware capability.
+ * Refuses `< 4` hardware channels, out-of-bounds indices, duplicate ears, and any overlap
+ * between the headphone and tactile channel pairs.
+ *
+ * @param route Authored discrete multichannel route.
+ * @param maxChannelCount Observed `AudioDestinationNode.maxChannelCount`.
+ */
+export function validateDiscreteMultichannelRoute(
+  route: DiscreteMultichannelRouteV1,
+  maxChannelCount: number,
+): void {
+  if (route.version !== MULTICHANNEL_ROUTE_VERSION) {
+    throw new ChannelRouteError(`unsupported multichannel route version ${String(route.version)}`);
+  }
+  if (!Number.isInteger(maxChannelCount) || maxChannelCount < 4) {
+    throw new ChannelRouteError(
+      `discrete multichannel routing requires at least 4 hardware channels (found ${maxChannelCount})`,
+    );
+  }
+  if (
+    !Number.isInteger(route.totalChannels) ||
+    route.totalChannels < 4 ||
+    route.totalChannels > maxChannelCount
+  ) {
+    throw new ChannelRouteError(
+      `totalChannels ${route.totalChannels} outside [4, ${maxChannelCount}]`,
+    );
+  }
+  const [hL, hR] = route.headphoneChannels;
+  const [tL, tR] = route.tactileChannels;
+  if (
+    !isValidChannelIndex(hL, route.totalChannels) ||
+    !isValidChannelIndex(hR, route.totalChannels) ||
+    !isValidChannelIndex(tL, route.totalChannels) ||
+    !isValidChannelIndex(tR, route.totalChannels)
+  ) {
+    throw new ChannelRouteError(
+      `channel indices must be integers within [0, ${route.totalChannels - 1}]`,
+    );
+  }
+  if (hL === hR) {
+    throw new ChannelRouteError("headphone left and right channels must be distinct");
+  }
+  if (tL === tR) {
+    throw new ChannelRouteError("tactile left and right channels must be distinct");
+  }
+  if (hL === tL || hL === tR || hR === tL || hR === tR) {
+    throw new ChannelRouteError(
+      "tactile channels must not overlap headphone channels",
+    );
+  }
+  if (!Number.isFinite(route.pan) || Math.abs(route.pan) > MAX_SAFE_PAN) {
+    throw new ChannelRouteError(
+      `pan ${route.pan} outside [-${MAX_SAFE_PAN}, ${MAX_SAFE_PAN}]`,
+    );
+  }
+}
+
+/**
+ * Build deterministic routing evidence proving exact channel placement and zero tactile bleed
+ * into the dichotic headphone pair on a discrete multichannel hardware sink.
+ *
+ * @param route Validated discrete multichannel route.
+ * @param maxChannelCount Hardware `AudioDestinationNode.maxChannelCount`.
+ * @param transportEpoch Monotonic transport epoch counter.
+ * @param appliedAtFrame Sample frame index when applied, or `null`.
+ * @returns Immutable receipt with a 4-input discrete waveform probe.
+ */
+export function discreteMultichannelRouteReceipt(
+  route: DiscreteMultichannelRouteV1,
+  maxChannelCount: number,
+  transportEpoch: number,
+  appliedAtFrame: number | null,
+): DiscreteMultichannelRouteReceipt {
+  validateDiscreteMultichannelRoute(route, maxChannelCount);
+  const [leftGain, rightGain] = balanceGains(route.pan);
+  const probeInput = [0.25, -0.5, 0.125, -0.125] as const;
+  const output = new Array<number>(route.totalChannels).fill(0);
+  output[route.headphoneChannels[0]] = leftGain * probeInput[0];
+  output[route.headphoneChannels[1]] = rightGain * probeInput[1];
+  output[route.tactileChannels[0]] = probeInput[2];
+  output[route.tactileChannels[1]] = probeInput[3];
+  return {
+    version: MULTICHANNEL_ROUTE_RECEIPT_VERSION,
+    route: {
+      version: route.version,
+      totalChannels: route.totalChannels,
+      headphoneChannels: [route.headphoneChannels[0], route.headphoneChannels[1]],
+      tactileChannels: [route.tactileChannels[0], route.tactileChannels[1]],
+      pan: route.pan,
+    },
+    hardwareMaxChannelCount: maxChannelCount,
+    channelCountMode: "explicit",
+    channelInterpretation: "discrete",
+    transportEpoch,
+    appliedAtFrame,
+    preservesChannelIdentity: true,
+    headphoneBleedFromTactile: 0,
+    evidenceBasis: "predicted_route_matrix",
+    headphoneBalanceGains: [leftGain, rightGain],
+    waveformProbe: {
+      input: probeInput,
+      output,
+    },
+  };
+}

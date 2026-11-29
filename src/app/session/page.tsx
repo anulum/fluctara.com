@@ -24,7 +24,13 @@ import { useSessionCatalogue } from "@/lib/session-catalogue";
 import { useSessionCockpit } from "@/lib/session-cockpit";
 import { sessionDeliveryState, useSessionDelivery } from "@/lib/session-delivery";
 import { useSessionEvidence } from "@/lib/session-evidence";
-import { adoptSharedAudioAccount, sessionListeningClient } from "@/lib/shared-audio-player";
+import {
+  adoptSharedAudioAccount,
+  readSharedAudioGraph,
+  sessionListeningClient,
+  useSharedAudioSlot,
+} from "@/lib/shared-audio-player";
+import { TactileStemPanel } from "@/components/TactileStemPanel";
 import { AppHeader } from "@/components/AppHeader";
 import { DualLensToggle } from "@/components/DualLensToggle";
 import { EvidencePill } from "@/components/EvidencePill";
@@ -58,6 +64,8 @@ export default function SessionPage() {
   const [outputProfile, setOutputProfile] = useState<ConsumerOutputProfile | null>(null);
   const [ambientStatus] = useState<AmbientStatus | null>(null);
   const lens = usePresentationLens();
+  const protocolSlot = useSharedAudioSlot("session-protocol");
+  const compiledSlot = useSharedAudioSlot("session-compiled");
 
   useEffect(() => {
     if (accountId !== null) adoptSharedAudioAccount(accountId);
@@ -380,6 +388,18 @@ export default function SessionPage() {
           status={ambientStatus}
           admission={null}
           onChange={() => undefined}
+        />
+
+        <TactileStemPanel
+          sessionPlaying={protocolSlot.playing || compiledSlot.playing}
+          rhythm={{ kind: "steady", rhythmHz: activePhase?.frequencies.beat_hz ?? null }}
+          audioGraph={
+            protocolSlot.playing
+              ? readSharedAudioGraph("session-protocol")
+              : compiledSlot.playing
+                ? readSharedAudioGraph("session-compiled")
+                : null
+          }
         />
 
         <FunctionalCarrierPanel key={`session-functional:${user.id}`} accountId={user.id} />

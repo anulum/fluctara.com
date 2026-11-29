@@ -7,6 +7,7 @@
 // Fluctara — Unit tests for secondary-sink 25–80 Hz somatic tactile stem
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MULTICHANNEL_ROUTE_VERSION } from "./channel-route";
 import type { Scene } from "./session-plans";
 import {
   buildTactileCeilingCurve,
@@ -17,7 +18,11 @@ import {
   isTactileScreenComplete,
   listTactileOutputSinks,
   promptTactileOutputSink,
+  attachDiscreteMultichannelTactileStem,
+  canRouteDiscreteMultichannel,
+  probeHardwareMaxChannelCount,
   startTactileStem,
+  tactileRhythmFromStudioRequest,
   TACTILE_CEILING_CURVE_SAMPLES,
   TACTILE_CEILING_GAIN,
   TACTILE_MAX_HZ,
@@ -604,5 +609,162 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
       },
     });
     await c2.stop();
+  });
+});
+
+describe("discrete multichannel tactile stem, hardware probe and studio rhythm extraction", () => {
+  it("probes hardware maxChannelCount safely and extracts studio rhythm fields", () => {
+    expect(probeHardwareMaxChannelCount({ maxChannelCount: 6 })).toBe(6);
+    expect(canRouteDiscreteMultichannel({ maxChannelCount: 6 })).toBe(true);
+    expect(canRouteDiscreteMultichannel({ maxChannelCount: 2 })).toBe(false);
+    expect(probeHardwareMaxChannelCount({ window: {} as Window })).toBe(2);
+
+    const close = vi.fn().mockResolvedValue(undefined);
+    const fakeWin = {
+      AudioContext: function ProbeCtx() {
+        return { destination: { maxChannelCount: 4 }, close };
+      },
+    } as unknown as Window;
+    expect(probeHardwareMaxChannelCount({ window: fakeWin })).toBe(4);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const throwingWin = {
+      AudioContext: function BadCtx() {
+        throw new Error("no audio hardware");
+      },
+    } as unknown as Window;
+    expect(probeHardwareMaxChannelCount({ window: throwingWin })).toBe(2);
+
+    expect(tactileRhythmFromStudioRequest({ beat_frequency: 10 })).toEqual({ kind: "steady", rhythmHz: 10 });
+    expect(tactileRhythmFromStudioRequest({ pulse_hz: 40 })).toEqual({ kind: "steady", rhythmHz: 40 });
+    expect(tactileRhythmFromStudioRequest({ color: "pink" })).toEqual({ kind: "steady", rhythmHz: null });
+  });
+
+  it("attaches strictly to disjoint discrete merger channels, enforces screen + independent tactile axis, and never closes shared context", async () => {
+    const fake = makeFakeSinkContext();
+    (fake.context as unknown as { destination: { maxChannelCount: number } }).destination = {
+      maxChannelCount: 6,
+    };
+    const merger = { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode;
+    const route = {
+      version: MULTICHANNEL_ROUTE_VERSION,
+      totalChannels: 6,
+      headphoneChannels: [0, 1] as const,
+      tactileChannels: [4, 5] as const,
+      pan: 0,
+    };
+
+    // Unchecked screen refuses fail-closed.
+    expect(() =>
+      attachDiscreteMultichannelTactileStem({
+        context: fake.context,
+        merger,
+        route,
+        screen: EMPTY_TACTILE_SCREEN,
+        rhythm: { kind: "steady", rhythmHz: 40 },
+      }),
+    ).toThrow(/screening/);
+
+    // Overlapping channels refuse fail-closed.
+    expect(() =>
+      attachDiscreteMultichannelTactileStem({
+        context: fake.context,
+        merger,
+        route: { ...route, tactileChannels: [1, 3] },
+        screen: FULL_SCREEN,
+        rhythm: { kind: "steady", rhythmHz: 40 },
+      }),
+    ).toThrow(/overlap/);
+
+    const statuses: TactileStemStatus[] = [];
+    document.documentElement.dataset.reduceMotion = "true";
+    document.documentElement.dataset.tactileOutput = "on";
+
+    const ctrl = attachDiscreteMultichannelTactileStem({
+      context: fake.context,
+      merger,
+      route,
+      screen: FULL_SCREEN,
+      rhythm: { kind: "vagal", mode: "anti_inflammatory" },
+      level: 0.8,
+      onStatus: (s) => statuses.push(s),
+    });
+
+    expect(ctrl.status().active).toBe(true);
+    expect(ctrl.status().sinkId).toBe("channels:5-6");
+    expect(ctrl.status().routingMode).toBe("discrete-multichannel");
+    expect(ctrl.status().muteReason).toBeNull();
+    // WaveShaper ceiling node connected exclusively to channels 4 and 5 (never 0 or 1).
+    const shaper = fake.waveShapers[0];
+    expect(shaper.connect).toHaveBeenCalledWith(merger, 0, 4);
+    expect(shaper.connect).toHaveBeenCalledWith(merger, 0, 5);
+    expect(shaper.connect).not.toHaveBeenCalledWith(merger, 0, 0);
+    expect(shaper.connect).not.toHaveBeenCalledWith(merger, 0, 1);
+
+    // Live updates across level, direct rhythm, and silent null rhythm.
+    ctrl.setLevel(0.5);
+    expect(ctrl.status().level).toBe(0.5);
+    ctrl.setRhythm({ kind: "steady", rhythmHz: 40 });
+    expect(ctrl.status().summary).toContain("40 Hz");
+    ctrl.setRhythm({ kind: "steady", rhythmHz: null });
+    expect(ctrl.status().muteReason).toBe("no_rhythm");
+    ctrl.setRhythm({ kind: "steady", rhythmHz: 40 });
+
+    // Independent tactile axis: turning data-tactile-output off mutes immediately.
+    document.documentElement.dataset.tactileOutput = "off";
+    await new Promise((r) => setTimeout(r, 10));
+    expect(ctrl.status().muteReason).toBe("tactile_off");
+    document.documentElement.dataset.tactileOutput = "on";
+    await new Promise((r) => setTimeout(r, 10));
+    expect(ctrl.status().muteReason).toBeNull();
+
+    // Stop ramps down, stops oscillators, disconnects limiter, and NEVER closes shared context.
+    await ctrl.stop();
+    await ctrl.stop(); // idempotent
+    expect(ctrl.status().active).toBe(false);
+    expect(fake.context.close).not.toHaveBeenCalled();
+    expect(statuses.length).toBeGreaterThan(2);
+    document.documentElement.removeAttribute("data-reduce-motion");
+    document.documentElement.removeAttribute("data-tactile-output");
+  });
+
+  it("cancels a pending setSinkId startup via AbortSignal, closes the context, and creates zero oscillators", async () => {
+    let resolveSink!: () => void;
+    const sinkDeferred = new Promise<void>((resolve) => {
+      resolveSink = resolve;
+    });
+    const createOscillator = vi.fn();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const ac = new AbortController();
+
+    const startPromise = startTactileStem({
+      sinkId: "silent-transducer-1",
+      screen: {
+        noPacemakerOrImplant: true,
+        noAcuteThrombosis: true,
+        notPregnant: true,
+        intactContactSkin: true,
+      },
+      rhythm: { kind: "steady", rhythmHz: 40 },
+      signal: ac.signal,
+      env: {
+        createContext: () =>
+          ({
+            state: "suspended",
+            currentTime: 0,
+            setSinkId: vi.fn(() => sinkDeferred),
+            resume: vi.fn().mockResolvedValue(undefined),
+            close,
+            createOscillator,
+          }) as unknown as SinkCapableAudioContext,
+      },
+    });
+
+    ac.abort();
+    resolveSink();
+
+    await expect(startPromise).rejects.toMatchObject({ name: "AbortError" });
+    expect(createOscillator).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 });

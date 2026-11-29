@@ -782,6 +782,11 @@ export function readSharedAudioObservation(
  * @param slotId Persistent slot identifier.
  * @returns Output-clock timing snapshot, or `null` before playback has started on a graph.
  */
+/** Return the active Web Audio graph bound to a shared `/session` slot, or `null` before playback starts. */
+export function readSharedAudioGraph(slotId: SharedAudioSlotId): AudioGraph | null {
+  return slots[slotId].graph;
+}
+
 export function readSharedAudioClock(slotId: SharedAudioSlotId): ReturnType<AudioClockReader> {
   const slot = slots[slotId];
   const { graph, audio } = slot;

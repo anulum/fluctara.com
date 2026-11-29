@@ -7,6 +7,7 @@
 // Fluctara — The /plans listening session, which keeps playing while the listener moves between pages
 
 import { useEffect, useSyncExternalStore } from "react";
+import type { DiscreteMultichannelHost } from "./audio-graph";
 import { claimAudioSession, type AudioSessionClaim } from "./audio-session-bus";
 import type { AmbientPlanConfigV1 } from "./ambient/bed-adapter";
 import type { AmbientStatus } from "./ambient/controller";
@@ -44,6 +45,8 @@ export interface PlanSessionState {
   readonly position: PlanPosition | null;
   /** True when the output device has a single channel. */
   readonly monoDestination: boolean;
+  /** Active discrete multichannel destination host owned by the running plan player, or `null`. */
+  readonly multichannelHost: DiscreteMultichannelHost | null;
   /** Latest optional-background status reported by the player. */
   readonly ambientStatus: AmbientStatus | null;
   /** Latest optional-background headroom verdict reported by the player. */
@@ -65,6 +68,7 @@ function choicesFor(accountId: string | null): PlanSessionState {
     seeking: false,
     position: null,
     monoDestination: false,
+    multichannelHost: null,
     ambientStatus: null,
     ambientAdmission: null,
     error: null,
@@ -76,6 +80,7 @@ const STOPPED = {
   paused: false,
   seeking: false,
   monoDestination: false,
+  multichannelHost: null,
   ambientStatus: null,
   ambientAdmission: null,
   position: null,
@@ -219,7 +224,10 @@ export async function startPlanSession(listening: ListeningClient, plan: Session
     player = created;
     await created.start();
     if (started !== generation) return;
-    set({ monoDestination: Boolean(created.isMonoDestination) });
+    set({
+      monoDestination: Boolean(created.isMonoDestination),
+      multichannelHost: created.getDiscreteMultichannelHost?.() ?? null,
+    });
     void admitted.started().catch(() => undefined);
   } catch (error) {
     if (started !== generation) return;

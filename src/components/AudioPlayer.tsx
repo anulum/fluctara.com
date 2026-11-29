@@ -15,6 +15,7 @@ import {
   pauseSharedAudioSlot,
   playSharedAudioSlot,
   readSharedAudioClock,
+  readSharedAudioGraph,
   readSharedAudioObservation,
   seekSharedAudioSlot,
   setSharedAudioBalance,
@@ -59,6 +60,8 @@ interface AudioPlayerProps {
   showSignalVisuals?: boolean;
   /** Receive a read-only Web Audio output-clock reader for audiovisual phase locking. */
   onAudioClock?: (reader: AudioClockReader | null) => void;
+  /** Receive the active Web Audio graph once created (for discrete multichannel routing). */
+  onGraphReady?: (graph: AudioGraph | null) => void;
   /** Per-ear peaking cuts from the calibration passport, applied only while given (they never boost). */
   earCompensation?: EarCompensation | null;
   /** Ceiling on the output gain in `[0, 1]` for a level target (default `1`, none); the volume slider can only lower it. */
@@ -234,6 +237,7 @@ function SharedSlotAudioPlayer({
   showWaveform = true,
   showSignalVisuals = false,
   onAudioClock,
+  onGraphReady,
   earCompensation = null,
   levelCeiling = 1,
   renderAnalysis,
@@ -255,6 +259,13 @@ function SharedSlotAudioPlayer({
       onAudioClock?.(null);
     };
   }, [audioClock, onAudioClock]);
+
+  useEffect(() => {
+    onGraphReady?.(readSharedAudioGraph(sessionSlot));
+    return () => {
+      onGraphReady?.(null);
+    };
+  }, [sessionSlot, slotState.analyser, onGraphReady]);
 
   useEffect(() => {
     setSharedAudioEarCompensation(sessionSlot, earCompensation);
@@ -310,6 +321,7 @@ function AudioPlayerForSource({
   showWaveform = true,
   showSignalVisuals = false,
   onAudioClock,
+  onGraphReady,
   earCompensation = null,
   levelCeiling = 1,
   renderAnalysis,
@@ -380,6 +392,7 @@ function AudioPlayerForSource({
         graphRef.current = graph;
         setMonoDestination(Boolean(graph.isMonoDestination));
         setAnalyser(graph.analyser);
+        onGraphReady?.(graph);
       }
     }
     return graphRef.current;

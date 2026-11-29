@@ -15,8 +15,12 @@
 // click-free AudioParam ramps), gated per session by the four-item somatic contraindication
 // screen, and muted immediately when tactile output is switched off or the page is hidden.
 
+import type { DiscreteMultichannelHost } from "./audio-graph";
 import { isTactileOutputAllowed } from "./sensory-axes";
-import { AUDIO_GRAPH_RAMP_S } from "./audio-graph";
+import {
+  validateDiscreteMultichannelRoute,
+  type DiscreteMultichannelRouteV1,
+} from "./channel-route";
 import type { Scene } from "./session-plans";
 import type { VagalMode } from "./vagal-rhythm";
 
@@ -72,7 +76,7 @@ export function buildTactileCeilingCurve(
 const TACTILE_CEILING_CURVE = buildTactileCeilingCurve();
 
 /** Click-free AudioParam ramp duration in seconds (`12 ms`). */
-export const TACTILE_RAMP_S = AUDIO_GRAPH_RAMP_S;
+export const TACTILE_RAMP_S = 0.012;
 
 /** Butterworth second-order quality factor (`1 / sqrt(2)`), cascaded twice for LR4. */
 const BUTTERWORTH_Q = Math.SQRT1_2;
@@ -155,6 +159,8 @@ export interface TactileStemEnvironment {
   document?: Document;
   /** Window whose `AudioContext` constructor creates the secondary context. */
   window?: Window;
+  /** Optional explicit override for hardware `AudioDestinationNode.maxChannelCount`. */
+  maxChannelCount?: number;
 }
 
 function nativeAudioContextCtor(win?: Window): (new () => SinkCapableAudioContext) | undefined {
@@ -414,7 +420,12 @@ export interface TactileStemStatus {
   readonly muteReason: TactileMuteReason;
   /** Active stem derivation summary, or `null` when silent. */
   readonly summary: string | null;
+  /** Active tactile transport mode (`"secondary-sink"` or `"discrete-multichannel"`). */
+  readonly routingMode?: TactileRoutingMode;
 }
+
+/** Tactile output routing transport mode. */
+export type TactileRoutingMode = "secondary-sink" | "discrete-multichannel";
 
 /** Handle controlling a running secondary-context `25–80 Hz` tactile stem. */
 export interface TactileStemController {
@@ -440,6 +451,8 @@ export interface StartTactileStemOptions {
   readonly level?: number;
   /** Optional status listener invoked whenever gain, mute state or rhythm changes. */
   readonly onStatus?: (status: TactileStemStatus) => void;
+  /** Optional abort signal cancelling pending sink selection or resume before oscillators start. */
+  readonly signal?: AbortSignal;
   /** Optional injectable browser environment. */
   readonly env?: TactileStemEnvironment;
 }
@@ -500,6 +513,14 @@ export async function startTactileStem(
   if (!isConcreteSecondarySinkId(options.sinkId)) {
     throw new Error("Choose a dedicated secondary audio output device for the tactile stem.");
   }
+  const makeAbortError = (): Error => {
+    const err = new Error("Tactile stem startup cancelled.");
+    err.name = "AbortError";
+    return err;
+  };
+  if (options.signal?.aborted) {
+    throw makeAbortError();
+  }
   const env = options.env ?? {};
   const doc = env.document ?? globalThis.document;
   const win = env.window ?? globalThis.window;
@@ -519,16 +540,36 @@ export async function startTactileStem(
     throw new Error("This browser does not support secondary audio-device routing.");
   }
 
+  const onAbort = () => {
+    void safeCloseContext(context);
+  };
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+
   try {
+    if (options.signal?.aborted) {
+      throw makeAbortError();
+    }
     await context.setSinkId(options.sinkId);
+    if (options.signal?.aborted) {
+      throw makeAbortError();
+    }
     if (context.state === "suspended") await context.resume();
+    if (options.signal?.aborted) {
+      throw makeAbortError();
+    }
   } catch (cause) {
+    options.signal?.removeEventListener("abort", onAbort);
     await safeCloseContext(context);
+    if (options.signal?.aborted || (cause instanceof Error && cause.name === "AbortError")) {
+      throw makeAbortError();
+    }
     throw new Error(
       cause instanceof Error && cause.message
         ? `Could not route tactile output to the selected device: ${cause.message}`
         : "Could not route tactile output to the selected device.",
     );
+  } finally {
+    options.signal?.removeEventListener("abort", onAbort);
   }
 
   const carrierOsc = context.createOscillator();
@@ -698,6 +739,327 @@ export async function startTactileStem(
           modOsc.stop();
           burstOsc.stop();
           void safeCloseContext(context).finally(resolve);
+        }, settleMs);
+      });
+      return stopPromise;
+    },
+  };
+}
+
+
+/**
+ * Probe the hardware destination maximum channel count without leaving an open `AudioContext`.
+ * Returns `2` when Web Audio is unavailable.
+ *
+ * @param env Optional injectable browser environment.
+ * @returns Integer hardware `maxChannelCount` (`>= 1`).
+ */
+export function probeHardwareMaxChannelCount(env: TactileStemEnvironment = {}): number {
+  if (
+    typeof env.maxChannelCount === "number" &&
+    Number.isFinite(env.maxChannelCount) &&
+    env.maxChannelCount >= 1
+  ) {
+    return Math.floor(env.maxChannelCount);
+  }
+  const Ctx = nativeAudioContextCtor(env.window);
+  if (!Ctx) return 2;
+  let probe: SinkCapableAudioContext | null = null;
+  try {
+    probe = new Ctx();
+    const count = probe.destination?.maxChannelCount;
+    return typeof count === "number" && Number.isFinite(count) && count >= 1
+      ? Math.floor(count)
+      : 2;
+  } catch {
+    return 2;
+  } finally {
+    if (probe && typeof probe.close === "function") {
+      void safeCloseContext(probe);
+    }
+  }
+}
+
+/**
+ * Whether this device exposes `>= 4` discrete Web Audio output channels for clock-locked
+ * headphone + tactile multichannel routing.
+ *
+ * @param env Optional injectable browser environment.
+ * @returns `true` when `probeHardwareMaxChannelCount(env) >= 4`.
+ */
+export function canRouteDiscreteMultichannel(env: TactileStemEnvironment = {}): boolean {
+  return probeHardwareMaxChannelCount(env) >= 4;
+}
+
+/**
+ * Derive a `25–80 Hz` tactile rhythm descriptor from an audited Studio generator request body.
+ * Recognises beat, pulse, and modulation frequency keys; returns silent `{ rhythmHz: null }`
+ * for unmodulated noise or pure-carrier renders.
+ *
+ * @param body Frozen Studio generator request parameters.
+ * @returns Rhythm input descriptor for {@link deriveTactileStemSpec}.
+ */
+export function tactileRhythmFromStudioRequest(
+  body: Readonly<Record<string, unknown>>,
+): TactileRhythmInput {
+  const rhythmKeys = [
+    "beat_frequency",
+    "beat_hz",
+    "pulse_frequency",
+    "pulse_hz",
+    "modulation_frequency",
+    "modulation_hz",
+    "rhythm_hz",
+  ] as const;
+  for (const key of rhythmKeys) {
+    const raw = body[key];
+    if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+      return { kind: "steady", rhythmHz: raw };
+    }
+  }
+  return { kind: "steady", rhythmHz: null };
+}
+
+/** Parameters required to attach a clock-locked `25–80 Hz` tactile stem to a discrete multichannel merger. */
+export interface AttachDiscreteTactileOptions {
+  /** Shared `BaseAudioContext` (live `AudioContext` or `OfflineAudioContext`) owning the hardware clock. */
+  readonly context: BaseAudioContext;
+  /** Explicit discrete `ChannelMergerNode` feeding `context.destination`. */
+  readonly merger: ChannelMergerNode;
+  /** Validated discrete multichannel route declaring non-overlapping headphone and tactile channels. */
+  readonly route: DiscreteMultichannelRouteV1;
+  /** Completed per-session four-item somatic contraindication screen. */
+  readonly screen: TactileScreenConfirmation;
+  /** Initial rhythm descriptor from the active session. */
+  readonly rhythm: TactileRhythmInput;
+  /** Initial relative level in `[0, 1]` (defaults to `0.7`, capped at `-12 dBFS`). */
+  readonly level?: number;
+  /** Optional status listener invoked whenever gain, mute state or rhythm changes. */
+  readonly onStatus?: (status: TactileStemStatus) => void;
+  /** Optional live discrete multichannel host so merger rebuilds (e.g. seek) keep tactile output wired. */
+  readonly host?: DiscreteMultichannelHost;
+  /** Optional injectable browser environment (e.g. custom `document`). */
+  readonly env?: TactileStemEnvironment;
+}
+
+/**
+ * Attach the `25–80 Hz` somatic tactile stem (`25 Hz` Butterworth HPF -> cascaded LR4 `80 Hz`
+ * LPF -> `12 ms` ramped gain -> hard `-12 dBFS` `WaveShaperNode` ceiling) strictly onto
+ * `options.route.tactileChannels` of `options.merger`, locked to the exact same hardware sample
+ * clock as the dichotic headphone channels with zero cross-channel bleed.
+ *
+ * Enforces the identical four-item somatic contraindication screen, independent
+ * `data-tactile-output` accessibility axis, and `visibilityState` mute rule. Stopping tears down
+ * only the tactile oscillator/filter nodes without closing the shared `BaseAudioContext`.
+ *
+ * @param options Shared context, discrete merger, validated route, screening confirmation and rhythm.
+ * @returns Running {@link TactileStemController}.
+ */
+export function attachDiscreteMultichannelTactileStem(
+  options: AttachDiscreteTactileOptions,
+): TactileStemController {
+  if (!isTactileScreenComplete(options.screen)) {
+    throw new Error("Confirm all four somatic screening items before starting tactile output.");
+  }
+  const { context, merger, route } = options;
+  validateDiscreteMultichannelRoute(route, context.destination.maxChannelCount);
+
+  const doc = options.env?.document ?? globalThis.document;
+  const [tactileLeft, tactileRight] = route.tactileChannels;
+  const channelLabel = `channels:${tactileLeft + 1}-${tactileRight + 1}`;
+
+  const carrierOsc = context.createOscillator();
+  carrierOsc.type = "sine";
+  const glideOsc = context.createOscillator();
+  glideOsc.type = "sine";
+  const glideGain = context.createGain();
+  glideOsc.connect(glideGain);
+  glideGain.connect(carrierOsc.frequency);
+
+  const modGain = context.createGain();
+  const modOsc = context.createOscillator();
+  modOsc.type = "sine";
+  const modDepth = context.createGain();
+  modOsc.connect(modDepth);
+  modDepth.connect(modGain.gain);
+
+  const burstGain = context.createGain();
+  const burstOsc = context.createOscillator();
+  burstOsc.type = "sine";
+  const burstDepth = context.createGain();
+  burstOsc.connect(burstDepth);
+  burstDepth.connect(burstGain.gain);
+
+  const highpass = context.createBiquadFilter();
+  highpass.type = "highpass";
+  highpass.frequency.value = TACTILE_MIN_HZ;
+  highpass.Q.value = BUTTERWORTH_Q;
+
+  const lowpassA = context.createBiquadFilter();
+  lowpassA.type = "lowpass";
+  lowpassA.frequency.value = TACTILE_MAX_HZ;
+  lowpassA.Q.value = BUTTERWORTH_Q;
+
+  const lowpassB = context.createBiquadFilter();
+  lowpassB.type = "lowpass";
+  lowpassB.frequency.value = TACTILE_MAX_HZ;
+  lowpassB.Q.value = BUTTERWORTH_Q;
+
+  const outputGain = context.createGain();
+  outputGain.gain.value = 0;
+
+  const ceilingLimiter = context.createWaveShaper();
+  ceilingLimiter.curve = TACTILE_CEILING_CURVE;
+  ceilingLimiter.oversample = "none";
+
+  carrierOsc.connect(modGain);
+  modGain.connect(burstGain);
+  burstGain.connect(highpass);
+  highpass.connect(lowpassA);
+  lowpassA.connect(lowpassB);
+  lowpassB.connect(outputGain);
+  outputGain.connect(ceilingLimiter);
+  let activeMerger: ChannelMergerNode = merger;
+  ceilingLimiter.connect(activeMerger, 0, tactileLeft);
+  ceilingLimiter.connect(activeMerger, 0, tactileRight);
+
+  let currentLevel = clampUnit(options.level ?? 0.7);
+  let currentSpec = deriveTactileStemSpec(options.rhythm);
+  let stopped = false;
+
+  const applySpec = (spec: TactileStemSpec | null) => {
+    if (!spec) return;
+    rampAudioParam(carrierOsc.frequency, spec.carrierHz, context);
+    glideOsc.frequency.value = spec.glideRateHz > 0 ? spec.glideRateHz : 0.1;
+    rampAudioParam(glideGain.gain, spec.glideHz, context);
+    if (spec.modulationHz > 0) {
+      modOsc.frequency.value = spec.modulationHz;
+      rampAudioParam(modGain.gain, 0.5, context);
+      rampAudioParam(modDepth.gain, 0.5, context);
+    } else {
+      rampAudioParam(modGain.gain, 1, context);
+      rampAudioParam(modDepth.gain, 0, context);
+    }
+    if (spec.burstHz > 0) {
+      burstOsc.frequency.value = spec.burstHz;
+      rampAudioParam(burstGain.gain, 0.5, context);
+      rampAudioParam(burstDepth.gain, 0.5, context);
+    } else {
+      rampAudioParam(burstGain.gain, 1, context);
+      rampAudioParam(burstDepth.gain, 0, context);
+    }
+  };
+
+  const currentMuteReason = (): TactileMuteReason => {
+    if (doc?.documentElement && !isTactileOutputAllowed(doc)) {
+      return "tactile_off";
+    }
+    if (doc && doc.visibilityState !== "visible") return "page_hidden";
+    if (!currentSpec) return "no_rhythm";
+    return null;
+  };
+
+  let snapshot: TactileStemStatus = {
+    active: true,
+    sinkId: channelLabel,
+    level: currentLevel,
+    targetGainLinear: 0,
+    muteReason: currentMuteReason(),
+    summary: currentSpec?.summary ?? null,
+    routingMode: "discrete-multichannel",
+  };
+
+  const syncOutputGain = () => {
+    if (stopped) return;
+    const muteReason = currentMuteReason();
+    const targetGainLinear =
+      muteReason === null ? currentLevel * TACTILE_CEILING_GAIN : 0;
+    rampAudioParam(outputGain.gain, targetGainLinear, context);
+    snapshot = {
+      active: true,
+      sinkId: channelLabel,
+      level: currentLevel,
+      targetGainLinear,
+      muteReason,
+      summary: currentSpec?.summary ?? null,
+      routingMode: "discrete-multichannel",
+    };
+    options.onStatus?.(snapshot);
+  };
+
+  applySpec(currentSpec);
+  carrierOsc.start();
+  glideOsc.start();
+  modOsc.start();
+  burstOsc.start();
+  syncOutputGain();
+
+  const onEnvironmentChange = () => syncOutputGain();
+  doc?.addEventListener("visibilitychange", onEnvironmentChange);
+  const observer = doc?.documentElement ? new MutationObserver(onEnvironmentChange) : null;
+  observer?.observe(doc!.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-tactile-output"],
+  });
+  const unsubscribeReattach = options.host?.onDiscreteOutputReattached?.((nextOutput) => {
+    if (stopped || nextOutput.merger === activeMerger) return;
+    try {
+      ceilingLimiter.disconnect(activeMerger);
+    } catch {
+      // Ignore already-disconnected merger.
+    }
+    activeMerger = nextOutput.merger;
+    ceilingLimiter.connect(activeMerger, 0, nextOutput.route.tactileChannels[0]);
+    ceilingLimiter.connect(activeMerger, 0, nextOutput.route.tactileChannels[1]);
+  });
+
+  let stopPromise: Promise<void> | null = null;
+
+  return {
+    status: () => snapshot,
+    setLevel: (nextLevel: number) => {
+      currentLevel = clampUnit(nextLevel);
+      syncOutputGain();
+    },
+    setRhythm: (nextRhythm: TactileRhythmInput) => {
+      currentSpec = deriveTactileStemSpec(nextRhythm);
+      applySpec(currentSpec);
+      syncOutputGain();
+    },
+    stop: () => {
+      if (stopPromise) return stopPromise;
+      stopped = true;
+      unsubscribeReattach?.();
+      doc?.removeEventListener("visibilitychange", onEnvironmentChange);
+      observer?.disconnect();
+      rampAudioParam(outputGain.gain, 0, context);
+      snapshot = {
+        active: false,
+        sinkId: null,
+        level: currentLevel,
+        targetGainLinear: 0,
+        muteReason: null,
+        summary: null,
+        routingMode: "discrete-multichannel",
+      };
+      options.onStatus?.(snapshot);
+      const settleMs = context.state === "running" ? Math.ceil(TACTILE_RAMP_S * 1000) : 0;
+      stopPromise = new Promise<void>((resolve) => {
+        setTimeout(() => {
+          try {
+            carrierOsc.stop();
+            glideOsc.stop();
+            modOsc.stop();
+            burstOsc.stop();
+          } catch {
+            // Ignore oscillators already stopped on teardown.
+          }
+          try {
+            ceilingLimiter.disconnect();
+          } catch {
+            // Ignore already-disconnected limiter.
+          }
+          resolve();
         }, settleMs);
       });
       return stopPromise;

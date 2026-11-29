@@ -867,4 +867,32 @@ describe("ClosedLoopPage", () => {
       }),
     ).toBe("Latched off");
   });
+
+  it("mounts the globalised somatic tactile stem panel with per-session screening on /closedloop", () => {
+    const origMedia = navigator.mediaDevices;
+    const origAC = globalThis.AudioContext;
+    class FakeAudioContext {
+      destination = { maxChannelCount: 4 };
+      setSinkId() { return Promise.resolve(); }
+      close = vi.fn().mockResolvedValue(undefined);
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: "audiooutput", deviceId: "mat-1", label: "Vibroacoustic Mat" },
+        ]),
+      },
+    });
+    try {
+      render(<ClosedLoopPage />);
+      expect(screen.getByRole("heading", { name: /Body-worn tactile stem/i })).toBeVisible();
+      expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+      expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeDisabled();
+    } finally {
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
+      vi.stubGlobal("AudioContext", origAC);
+    }
+  });
 });

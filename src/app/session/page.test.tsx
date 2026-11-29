@@ -1226,4 +1226,37 @@ describe("SessionPage", () => {
     expect(within(panel).getByText("Not qualified")).toBeInTheDocument();
     expect(within(panel).queryByText("qualified")).not.toBeInTheDocument();
   });
+
+  it("mounts the globalised somatic tactile stem panel with per-session screening on /session", async () => {
+    const origMedia = navigator.mediaDevices;
+    const origAC = globalThis.AudioContext;
+    class FakeAudioContext {
+      destination = { maxChannelCount: 4 };
+      setSinkId() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: "audiooutput", deviceId: "shaker-session", label: "Session Bass Shaker" },
+        ]),
+      },
+    });
+    try {
+      render(<SessionPage />);
+      expect(
+        await screen.findByRole("heading", { name: /Body-worn tactile stem/i }),
+      ).toBeVisible();
+      expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeDisabled();
+    } finally {
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
+      vi.stubGlobal("AudioContext", origAC);
+    }
+  });
 });

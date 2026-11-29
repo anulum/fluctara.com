@@ -81,6 +81,7 @@ export default function PlansPage() {
     seeking,
     position,
     monoDestination,
+    multichannelHost,
     ambientStatus,
     ambientAdmission,
     error,
@@ -392,6 +393,7 @@ export default function PlansPage() {
           key={`tactile:${user.id}`}
           sessionPlaying={running && !paused}
           rhythm={tactileRhythm}
+          audioGraph={multichannelHost}
         />
 
         <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id} />

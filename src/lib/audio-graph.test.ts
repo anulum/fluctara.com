@@ -8,10 +8,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_GRAPH_RAMP_S,
+  buildDiscreteMultichannelOutput,
   createAudioGraph,
+  createDiscreteMultichannelHost,
   diagonalBalanceGains,
   isAudioGraphSupported,
 } from "./audio-graph";
+import { MULTICHANNEL_ROUTE_VERSION } from "./channel-route";
 
 interface FakeParam {
   value: number;
@@ -324,5 +327,245 @@ describe("createAudioGraph", () => {
     } finally {
       Reflect.deleteProperty(navigator, "audioSession");
     }
+  });
+});
+
+describe("discrete multichannel output routing", () => {
+  it("switches a 6-channel graph to explicit discrete routing and restores stereo cleanly", () => {
+    const connections: Array<{ from: string; to: unknown; outIdx?: number; inIdx?: number }> = [];
+    const makeNode = (name: string) => ({
+      gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() },
+      channelCount: 2,
+      channelCountMode: "max" as ChannelCountMode,
+      channelInterpretation: "speakers" as ChannelInterpretation,
+      connect: vi.fn((to: unknown, outIdx?: number, inIdx?: number) => {
+        connections.push({ from: name, to, outIdx, inIdx });
+      }),
+      disconnect: vi.fn(),
+    });
+    const gains = [makeNode("master"), makeNode("left"), makeNode("right")];
+    let gi = 0;
+    const mergers: Array<ReturnType<typeof makeNode>> = [];
+    const analyser = { fftSize: 0, connect: vi.fn(), disconnect: vi.fn() };
+    const destination = {
+      maxChannelCount: 6,
+      channelCount: 2,
+      channelCountMode: "max" as ChannelCountMode,
+      channelInterpretation: "speakers" as ChannelInterpretation,
+    };
+    const events = new EventTarget();
+    const ctx = {
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+      state: "running" as AudioContextState,
+      currentTime: 2.0,
+      sampleRate: 48_000,
+      destination,
+      createMediaElementSource: vi.fn(() => makeNode("source")),
+      createGain: vi.fn(() => {
+        if (gi < gains.length) return gains[gi++];
+        const extra = makeNode(`pan-gain-${gi++}`);
+        gains.push(extra);
+        return extra;
+      }),
+      createChannelSplitter: vi.fn(() => makeNode("splitter")),
+      createChannelMerger: vi.fn(() => {
+        const m = makeNode(`merger-${mergers.length}`);
+        mergers.push(m);
+        return m;
+      }),
+      createAnalyser: vi.fn(() => analyser),
+      createBiquadFilter: vi.fn(() => makeNode("filter")),
+      resume: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.stubGlobal("AudioContext", function FakeCtx() { return ctx; });
+
+    const graph = createAudioGraph({ paused: true, ended: false } as HTMLAudioElement)!;
+    expect(graph.maxChannelCount).toBe(6);
+    expect(graph.getDiscreteMultichannelRoute()).toBeNull();
+    expect(graph.getDiscreteMultichannelOutput()).toBeNull();
+
+    // Calling null when already in stereo is a clean no-op.
+    expect(graph.setDiscreteMultichannelRoute(null)).toBeNull();
+
+    const route = {
+      version: MULTICHANNEL_ROUTE_VERSION,
+      totalChannels: 6,
+      headphoneChannels: [0, 1] as const,
+      tactileChannels: [4, 5] as const,
+      pan: 0,
+    };
+    const receipt = graph.setDiscreteMultichannelRoute(route);
+    expect(receipt?.appliedAtFrame).toBe(96_000);
+    expect(destination.channelCount).toBe(6);
+    expect(destination.channelCountMode).toBe("explicit");
+    expect(destination.channelInterpretation).toBe("discrete");
+    expect(analyser.disconnect).toHaveBeenCalledWith(destination);
+    const discreteMerger = graph.getDiscreteMultichannelOutput()!.merger;
+    expect(discreteMerger).toBe(mergers[1]);
+    const leftPanGain1 = gains[3];
+    const rightPanGain1 = gains[4];
+    expect(gains[1].connect).toHaveBeenCalledWith(leftPanGain1);
+    expect(gains[2].connect).toHaveBeenCalledWith(rightPanGain1);
+    expect(leftPanGain1.connect).toHaveBeenCalledWith(discreteMerger, 0, 0);
+    expect(rightPanGain1.connect).toHaveBeenCalledWith(discreteMerger, 0, 1);
+    const firstOut = graph.getDiscreteMultichannelOutput()!;
+
+    // Re-routing with non-zero pan applies exact diagonal attenuation gains matching the receipt.
+    const route2 = { ...route, headphoneChannels: [2, 3] as const, tactileChannels: [4, 5] as const, pan: 0.6 };
+    const receipt2 = graph.setDiscreteMultichannelRoute(route2);
+    expect(receipt2?.transportEpoch).toBe(2);
+    expect(receipt2?.evidenceBasis).toBe("predicted_route_matrix");
+    expect(graph.getDiscreteMultichannelRoute()?.headphoneChannels).toEqual([2, 3]);
+    expect(gains[5].gain.value).toBeCloseTo(Math.cos((0.6 * Math.PI) / 2), 10);
+    expect(gains[6].gain.value).toBe(1);
+
+    // Passing a stale expectedOutput handle MUST NOT detach the newer route.
+    graph.setDiscreteMultichannelRoute(null, firstOut);
+    expect(graph.getDiscreteMultichannelRoute()?.headphoneChannels).toEqual([2, 3]);
+
+    // Restoring stereo disconnects discrete merger and reconnects analyser -> destination.
+    expect(graph.setDiscreteMultichannelRoute(null)).toBeNull();
+    expect(graph.getDiscreteMultichannelRoute()).toBeNull();
+    expect(destination.channelCount).toBe(2);
+    expect(analyser.connect).toHaveBeenCalledWith(destination);
+
+    // Direct buildDiscreteMultichannelOutput disconnects safely even when nodes throw on disconnect.
+    const throwingNode = {
+      connect: vi.fn(),
+      disconnect: vi.fn(() => { throw new Error("already disconnected"); }),
+    } as unknown as AudioNode;
+    const out = buildDiscreteMultichannelOutput(
+      ctx as unknown as BaseAudioContext,
+      throwingNode,
+      throwingNode,
+      route,
+    );
+    mergers[mergers.length - 1].disconnect.mockImplementationOnce(() => {
+      throw new Error("already disconnected");
+    });
+    expect(() => out.disconnect()).not.toThrow();
+
+    // Dispose cleans up an active discrete output too.
+    graph.setDiscreteMultichannelRoute(route);
+    graph.dispose();
+    expect(ctx.close).toHaveBeenCalled();
+  });
+
+  it("handles analyser disconnect errors gracefully and defaults non-finite maxChannelCount to 2", () => {
+    const makeNode = () => ({
+      gain: { value: 1 },
+      channelCount: 2,
+      channelCountMode: "max",
+      channelInterpretation: "speakers",
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    });
+    const destination = { maxChannelCount: Number.NaN };
+    const analyser = { fftSize: 0, connect: vi.fn(), disconnect: vi.fn(() => { throw new Error("not connected"); }) };
+    const events = new EventTarget();
+    const ctx = {
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+      state: "suspended" as AudioContextState,
+      destination,
+      createMediaElementSource: vi.fn(makeNode),
+      createGain: vi.fn(makeNode),
+      createChannelSplitter: vi.fn(makeNode),
+      createChannelMerger: vi.fn(makeNode),
+      createAnalyser: vi.fn(() => analyser),
+      createBiquadFilter: vi.fn(makeNode),
+      resume: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.stubGlobal("AudioContext", function FakeCtx() { return ctx; });
+    const graph = createAudioGraph({ paused: true, ended: false } as HTMLAudioElement)!;
+    expect(graph.maxChannelCount).toBe(2);
+    expect(() =>
+      graph.setDiscreteMultichannelRoute({
+        version: MULTICHANNEL_ROUTE_VERSION,
+        totalChannels: 4,
+        headphoneChannels: [0, 1],
+        tactileChannels: [2, 3],
+        pan: 0,
+      }),
+    ).toThrow(/at least 4/);
+  });
+
+  it("preserves logical discrete route owner and notifies tactile listeners across host reattach (seek)", () => {
+    const makeNode = () => ({
+      gain: { value: 1 },
+      channelCount: 2,
+      channelCountMode: "max",
+      channelInterpretation: "speakers",
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    });
+    const destination = {
+      maxChannelCount: 6,
+      channelCount: 2,
+      channelCountMode: "explicit",
+      channelInterpretation: "speakers",
+    };
+    const ctx = {
+      state: "running" as AudioContextState,
+      currentTime: 0,
+      sampleRate: 48000,
+      destination,
+      createGain: vi.fn(makeNode),
+      createChannelMerger: vi.fn(makeNode),
+    } as unknown as BaseAudioContext;
+
+    let leftNode = makeNode() as unknown as AudioNode;
+    let rightNode = makeNode() as unknown as AudioNode;
+    let reconnects = 0;
+
+    const host = createDiscreteMultichannelHost({
+      context: ctx,
+      getLeftNode: () => leftNode,
+      getRightNode: () => rightNode,
+      disconnectStereo: () => {},
+      reconnectStereo: () => {
+        reconnects += 1;
+      },
+    });
+
+    const ownerA = Symbol("run-a");
+    const ownerB = Symbol("run-b");
+    const rebuilt: unknown[] = [];
+    const unsubscribe = host.onDiscreteOutputReattached?.((next) => rebuilt.push(next));
+
+    host.setDiscreteMultichannelRoute(
+      {
+        version: MULTICHANNEL_ROUTE_VERSION,
+        totalChannels: 6,
+        headphoneChannels: [0, 1],
+        tactileChannels: [4, 5],
+        pan: 0,
+      },
+      ownerA,
+    );
+    const beforeSeek = host.getDiscreteMultichannelOutput();
+    expect(destination.channelCount).toBe(6);
+
+    leftNode = makeNode() as unknown as AudioNode;
+    rightNode = makeNode() as unknown as AudioNode;
+    host.reattach();
+    const afterSeek = host.getDiscreteMultichannelOutput();
+    expect(afterSeek).not.toBeNull();
+    expect(afterSeek).not.toBe(beforeSeek);
+    expect(rebuilt).toEqual([afterSeek]);
+
+    host.setDiscreteMultichannelRoute(null, ownerB);
+    expect(host.getDiscreteMultichannelOutput()).toBe(afterSeek);
+    expect(destination.channelCount).toBe(6);
+
+    host.setDiscreteMultichannelRoute(null, ownerA);
+    expect(host.getDiscreteMultichannelOutput()).toBeNull();
+    expect(destination.channelCount).toBe(2);
+    expect(destination.channelInterpretation).toBe("speakers");
+    expect(reconnects).toBe(1);
+    unsubscribe?.();
   });
 });
