@@ -139,7 +139,52 @@ const EN = {
     /** Headphone channel and phase check. */ headphones: "Headphone check",
     /** Tinnitus pitch and loudness match. */ tinnitus: "Tinnitus pitch",
     /** Visual calibration profile of the display. */ display: "Display profile",
+    /** User-attested acoustic round-trip loopback latency check. */ audio_loopback: "Audio latency loopback",
   },
+  /** Acoustic loopback section title. */
+  loopbackTitle: "Audio latency loopback check",
+  /** Acoustic loopback explanation and upper-bound semantics. */
+  loopbackHint: "A guided 3-second complementary Golay chirp (capped at −20 dBFS) measures round-trip (output + input) latency as a conservative upper bound on output delay. If the full round-trip is under 40 ms with low jitter and at least 18 dB SNR, one-way output latency is guaranteed under 40 ms for closed-loop phase locking.",
+  /** Acoustic loopback physical placement guidance for wired headphones. */
+  loopbackGuidance: "Wired headphones: hold one earcup gently against your device microphone during the 3-second chirp (testing bare speakers measures speakers, not headphones). Microphone audio stays strictly on your device and is never uploaded.",
+  /** Browser lacks Web Audio or microphone capture. */
+  loopbackNoMic: "This browser cannot run the acoustic loopback check because Web Audio or microphone access is unavailable.",
+  /** Device label field for the loopback check. */
+  loopbackDeviceLabel: "Output route or headphones tested",
+  /** Probe sequence selector label. */
+  loopbackProbeLabel: "Probe sequence",
+  /** Golay pair option label. */
+  loopbackProbeGolay: "Complementary Golay pair (2048)",
+  /** MLS option label. */
+  loopbackProbeMls: "Maximum Length Sequence (2047)",
+  /** Start button label for the loopback check. */
+  loopbackStart: "Start 3.0 s check",
+  /** Dynamic start button label derived from the actual Rust probe plan duration. */
+  loopbackStartForDuration: (seconds: number) => `Start ${seconds.toFixed(1)} s check`,
+  /** Cancel button label while a loopback capture is in progress. */
+  loopbackCancel: "Cancel check",
+  /** Output sink picker label when concrete browser audiooutput sinks are available. */
+  loopbackSinkSelectLabel: "Output sink (pinned via setSinkId)",
+  /** Honest disclosure when browser cannot bind a concrete output sink via setSinkId. */
+  loopbackUnpinnedSinkWarning: "This browser cannot pin a specific output device via setSinkId or only exposes the OS default alias. You can still inspect round-trip delay, but closed-loop phase locking fails closed until a concrete pinned output sink is bound.",
+  /** In-progress status message. */
+  loopbackMeasuring: "Playing −20 dBFS probe and measuring round-trip…",
+  /** Admitted conservative upper-bound summary. */
+  loopbackAdmitted: (ms: number, jitterMs: number, pslrDb: number) =>
+    `Conservative upper bound qualified: ${ms.toFixed(1)} ms round-trip (jitter ${jitterMs.toFixed(2)} ms · SNR ${pslrDb.toFixed(1)} dB).`,
+  /** Refused due to round-trip >= 40 ms (e.g., Bluetooth A2DP). */
+  loopbackRefusedLatency: (ms: number) =>
+    `Refused for sub-cycle phase locking: ${ms.toFixed(1)} ms round-trip reaches or exceeds the 40 ms upper-bound ceiling (typical of Bluetooth A2DP or buffered routes).`,
+  /** Refused due to peak-to-sidelobe SNR < 18 dB. */
+  loopbackRefusedSnr: (pslrDb: number) =>
+    `Measurement unclear (${pslrDb.toFixed(1)} dB SNR, below 18 dB minimum). Hold the earcup closer to the microphone in a quieter room and try again.`,
+  /** Refused due to multi-run jitter > 5 ms. */
+  loopbackRefusedJitter: (jitterMs: number) =>
+    `Refused: latency jitter (${jitterMs.toFixed(2)} ms) exceeded the 5 ms stability ceiling.`,
+  /** Trust model honesty disclosure. */
+  loopbackTrustNote: "Recorded as a user-attested client round-trip upper bound (not hardware cryptographic attestation).",
+  /** Error prefix when the loopback capture fails. */
+  loopbackFailed: "Acoustic loopback check stopped:",
   /** Provenance labels. */
   provenance: {
     /** Server measurement from an EEG recording. */ measured_eeg: "measured from EEG by the server",
@@ -150,6 +195,7 @@ const EN = {
     /** Headphone check answers. */ behavioral_check: "your listening answers",
     /** Tinnitus match. */ behavioral_match: "your match",
     /** Instrument measurement. */ instrument_measured: "instrument measurement",
+    /** User-attested client acoustic loopback. */ user_attested_loopback: "user-attested acoustic loopback (conservative upper bound)",
   },
   /** Delete the passport. */
   remove: "Delete passport",
@@ -229,7 +275,31 @@ const SK: CalibrationMessages = {
   displayExpired: "Platnosť vypršala: zmerajte znova",
   displayOption: (display: string, instrument: string, date: string) => `${display} · ${instrument} · ${date}`,
   displayMissing: (profile: string) => `Prepojený profil ${profile} už medzi vašimi profilmi nie je.`,
-  components: { iaf: "Alfa frekvencia", breath_resonance: "Rezonančné dýchanie", hearing: "Prahy počutia", headphones: "Kontrola slúchadiel", tinnitus: "Výška tinnitu", display: "Profil displeja" },
+  components: { iaf: "Alfa frekvencia", breath_resonance: "Rezonančné dýchanie", hearing: "Prahy počutia", headphones: "Kontrola slúchadiel", tinnitus: "Výška tinnitu", display: "Profil displeja", audio_loopback: "Oneskorenie zvuku (slučka)" },
+  loopbackTitle: "Kontrola oneskorenia zvuku (slučka)",
+  loopbackHint: "Vedený 3-sekundový komplementárny Golay signál (obmedzený na −20 dBFS) zmeria obojsmerné oneskorenie (výstup + vstup) ako konzervatívny horný odhad oneskorenia výstupu. Ak je celá slučka pod 40 ms s nízkym kolísaním a odstupom aspoň 18 dB, jednosmerné oneskorenie výstupu je zaručene pod 40 ms.",
+  loopbackGuidance: "Drôtové slúchadlá: počas 3-sekundového signálu jemne priložte jednu mušľu k mikrofónu zariadenia (test na reproduktoroch meria reproduktory, nie slúchadlá). Zvuk z mikrofónu nikdy neopúšťa vaše zariadenie.",
+  loopbackNoMic: "Tento prehliadač nemôže spustiť kontrolu akustickej slučky, pretože Web Audio alebo prístup k mikrofónu nie je dostupný.",
+  loopbackDeviceLabel: "Testovaný výstup alebo slúchadlá",
+  loopbackProbeLabel: "Testovací signál",
+  loopbackProbeGolay: "Komplementárny Golay pár (2048)",
+  loopbackProbeMls: "Sekvencia maximálnej dĺžky MLS (2047)",
+  loopbackStart: "Spustiť 3.0 s kontrolu",
+  loopbackStartForDuration: (seconds: number) => `Spustiť ${seconds.toFixed(1)} s kontrolu`,
+  loopbackCancel: "Zrušiť kontrolu",
+  loopbackSinkSelectLabel: "Výstupné zariadenie (pripnuté cez setSinkId)",
+  loopbackUnpinnedSinkWarning: "Tento prehliadač nevie pripnúť konkrétny zvukový výstup cez setSinkId alebo ponúka iba predvolený systémový výstup. Obojsmerné oneskorenie môžete skontrolovať, ale fázové uzamknutie v uzavretej slučke sa nepovolí bez konkrétneho pripnutého výstupu.",
+  loopbackMeasuring: "Prehráva sa −20 dBFS signál a meria sa slučka…",
+  loopbackAdmitted: (ms: number, jitterMs: number, pslrDb: number) =>
+    `Konzervatívny horný odhad splnený: ${ms.toFixed(1)} ms obojsmerne (kolísanie ${jitterMs.toFixed(2)} ms · odstup ${pslrDb.toFixed(1)} dB).`,
+  loopbackRefusedLatency: (ms: number) =>
+    `Zamietnuté pre fázové uzamknutie: ${ms.toFixed(1)} ms obojsmerne dosahuje alebo prekračuje limit 40 ms (typické pre Bluetooth A2DP alebo vyrovnávané trasy).`,
+  loopbackRefusedSnr: (pslrDb: number) =>
+    `Meranie je nejasné (${pslrDb.toFixed(1)} dB odstup, pod minimom 18 dB). Priložte mušľu bližšie k mikrofónu v tichšej miestnosti a skúste znova.`,
+  loopbackRefusedJitter: (jitterMs: number) =>
+    `Zamietnuté: kolísanie oneskorenia (${jitterMs.toFixed(2)} ms) prekročilo limit stability 5 ms.`,
+  loopbackTrustNote: "Zaznamenané ako používateľom potvrdený klientsky horný odhad (nie hardvérová kryptografická atestácia).",
+  loopbackFailed: "Kontrola akustickej slučky sa zastavila:",
   provenance: {
     measured_eeg: "namerané serverom z EEG",
     measured_hrv_sweep: "namerané úplným rezonančným testom",
@@ -239,6 +309,7 @@ const SK: CalibrationMessages = {
     behavioral_check: "vaše posluchové odpovede",
     behavioral_match: "vaša zhoda",
     instrument_measured: "meranie prístrojom",
+    user_attested_loopback: "používateľom potvrdená akustická slučka (konzervatívny horný odhad)",
   },
   remove: "Vymazať pas",
   saving: "Ukladá sa…",

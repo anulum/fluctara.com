@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Calibration passport contract validation tests
 import { describe, expect, it } from "vitest";
-import { fullPassport } from "@/components/calibration/calibration-fixtures";
+import { audioLoopbackFixture, fullPassport } from "@/components/calibration/calibration-fixtures";
 import { emptyComponents, parsePassport, parsePassportView } from "./calibration-passport-contracts";
 
 function withComponent(name: string, value: unknown): Record<string, unknown> {
@@ -86,6 +86,103 @@ describe("parsePassport", () => {
     ["display", { ...component("display"), measured_at: 5 }, "Invalid display link time"],
   ])("refuses a malformed %s component (%#)", (name, value, message) => {
     expect(() => parsePassport(withComponent(name, value))).toThrow(message);
+  });
+
+  it("parses valid admitted and refused audio_loopback components and rejects malformed ones", () => {
+    const ok = parsePassport(withComponent("audio_loopback", audioLoopbackFixture()));
+    expect(ok.components.audio_loopback?.upper_bound_admitted).toBe(true);
+    expect(ok.components.audio_loopback?.provenance).toBe("user_attested_loopback");
+    expect(ok.components.audio_loopback?.output_sink_id).toBe("usb-dac-wired-1");
+
+    const withoutSink = parsePassport(
+      withComponent("audio_loopback", audioLoopbackFixture({ output_sink_id: null })),
+    );
+    expect(withoutSink.components.audio_loopback?.output_sink_id).toBeNull();
+    expect(() =>
+      parsePassport(withComponent("audio_loopback", audioLoopbackFixture({ output_sink_id: "   " }))),
+    ).toThrow("output_sink_id");
+    expect(() =>
+      parsePassport(
+        withComponent("audio_loopback", audioLoopbackFixture({ output_sink_id: "x".repeat(129) })),
+      ),
+    ).toThrow("output_sink_id");
+
+    const refusedA2dp = parsePassport(
+      withComponent(
+        "audio_loopback",
+        audioLoopbackFixture({
+          round_trip_latency_ms: 185,
+          max_round_trip_latency_ms: 185.2,
+          upper_bound_admitted: false,
+          refusal_reason: "round_trip_exceeded_40ms",
+        }),
+      ),
+    );
+    expect(refusedA2dp.components.audio_loopback?.refusal_reason).toBe("round_trip_exceeded_40ms");
+
+    const refusedSnr = parsePassport(
+      withComponent(
+        "audio_loopback",
+        audioLoopbackFixture({
+          peak_to_sidelobe_db: 10,
+          upper_bound_admitted: false,
+          refusal_reason: "insufficient_snr",
+        }),
+      ),
+    );
+    expect(refusedSnr.components.audio_loopback?.refusal_reason).toBe("insufficient_snr");
+
+    const refusedJitter = parsePassport(
+      withComponent(
+        "audio_loopback",
+        audioLoopbackFixture({
+          jitter_ms: 9,
+          upper_bound_admitted: false,
+          refusal_reason: "excessive_jitter",
+        }),
+      ),
+    );
+    expect(refusedJitter.components.audio_loopback?.refusal_reason).toBe("excessive_jitter");
+
+    const baseReport = audioLoopbackFixture().timing_report as Record<string, unknown>;
+    const numericTotalsReport = {
+      ...baseReport,
+      stages: (baseReport.stages as Record<string, unknown>[]).map((s, idx) =>
+        idx === 0 ? { ...s, maximum_absolute_drift_ppb: 12, limitations: "not-an-array" } : s,
+      ),
+      total: {
+        state: "insufficient_evidence",
+        maximum_latency_ns: 14_600_000,
+        p95_latency_ns: 14_600_000,
+        maximum_uncertainty_ns: 80_000,
+        limitations: "not-an-array",
+      },
+    };
+    const parsedNumeric = parsePassport(
+      withComponent("audio_loopback", audioLoopbackFixture({ timing_report: numericTotalsReport })),
+    );
+    expect(parsedNumeric.components.audio_loopback?.timing_report.total.maximum_latency_ns).toBe(14_600_000);
+    expect(parsedNumeric.components.audio_loopback?.timing_report.stages[0].maximum_absolute_drift_ppb).toBe(12);
+    expect(parsedNumeric.components.audio_loopback?.timing_report.stages[0].limitations).toEqual([]);
+    const badCases: [Record<string, unknown>, string][] = [
+      [{ output_device_label: "   " }, "Invalid audio loopback device"],
+      [{ sample_rate_hz: 48_000.5 }, "Invalid audio loopback sample rate"],
+      [{ repeats: 1.5 }, "Invalid audio loopback repeats"],
+      [{ max_round_trip_latency_ms: 10 }, "Invalid audio loopback max latency"],
+      [{ round_trip_latency_ms: 185, max_round_trip_latency_ms: 185, upper_bound_admitted: true, refusal_reason: "none" }, "contradicts"],
+      [{ timing_report: { ...baseReport, schema: "bad" } }, "Invalid loopback timing schema"],
+      [{ timing_report: { ...baseReport, phase: "replay" } }, "Invalid loopback timing phase"],
+      [{ timing_report: { ...baseReport, measure_qualification_id: "other" } }, "Invalid loopback timing measure qualification"],
+      [{ timing_report: { ...baseReport, report_id: "" } }, "Invalid loopback report id"],
+      [{ timing_report: { ...baseReport, exact_setup_ref: "" } }, "Invalid loopback setup ref"],
+      [{ timing_report: { ...baseReport, report_sha256: "ZZZ" } }, "Invalid loopback timing digest"],
+      [{ timing_report: { ...baseReport, budget: { budget_id: "other" } } }, "Invalid loopback timing budget"],
+      [{ timing_report: { ...baseReport, stages: [] } }, "Invalid loopback timing stages"],
+      [{ timing_report: { ...baseReport, expires_at: "2026-11-19T08:00:00Z" } }, "Invalid loopback expiry window"],
+    ];
+    for (const [override, match] of badCases) {
+      expect(() => parsePassport(withComponent("audio_loopback", audioLoopbackFixture(override)))).toThrow(match);
+    }
   });
 });
 

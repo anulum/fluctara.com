@@ -19,7 +19,7 @@ import { minifyAudioWorklets } from "./minify-audio-worklets.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
-const names = ["ambient-worklet.js", "closedloop-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
+const names = ["ambient-worklet.js", "closedloop-worklet.js", "loopback-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
 const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
 const closedLoopWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_wasm_bg.wasm")));
 
@@ -35,7 +35,7 @@ function fixture(t) {
 test("compacts actual worklets deterministically, retaining notices and source files", async (t) => {
   const { root } = fixture(t);
   const metrics = await minifyAudioWorklets(root);
-  assert.equal(metrics.length, 5);
+  assert.equal(metrics.length, 6);
   let saved = 0;
   for (const { name, beforeBytes, afterBytes } of metrics) {
     const source = originals.get(name);
@@ -63,7 +63,7 @@ test("service-worker content identity includes the final compacted bytes", async
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 5);
+  assert.equal(after.assets, 6);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"/${name}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
@@ -92,7 +92,7 @@ test("real CLI handles explicit and default export paths; import performs no wri
     const { root, directory } = fixture(t);
     const args = explicit ? [script, root] : [script];
     const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
-    assert.equal(result.length, 5);
+    assert.equal(result.length, 6);
     assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
   }
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
@@ -205,4 +205,39 @@ test("shipped and original processors produce identical PCM, messages and stop b
     }
   }
   assert.equal(cases, 48);
+
+  // Verify original-vs-shipped dual-channel capture parity for loopback-worklet.js.
+  for (const rate of [44100, 48000]) {
+    const opts = { maxSamples: 2048, firstActiveIdx: 128, onsetThreshold: 0.025, totalCaptureSamples: 512 };
+    const runCapture = (source) => {
+      let Constructor;
+      let registration;
+      const reports = [];
+      const ctx = createContext({
+        Float32Array, currentFrame: 0, sampleRate: rate,
+        AudioWorkletProcessor: class { port = { postMessage: (m) => reports.push(structuredClone(m)) }; },
+        registerProcessor: (name, type) => { registration = name; Constructor = type; },
+      });
+      runInContext(source, ctx);
+      const inst = new Constructor({ processorOptions: opts });
+      const running = [];
+      for (let q = 0; q < 8; q++) {
+        const mic = new Float32Array(128);
+        const ref = new Float32Array(128);
+        if (q === 2) { ref[0] = 0.1; mic[16] = 0.08; }
+        running.push(inst.process([[mic, ref]], [[]]));
+        ctx.currentFrame += 128;
+      }
+      inst.port.onmessage({ data: { type: "stop" } });
+      running.push(inst.process([[new Float32Array(128), new Float32Array(128)]], [[]]));
+      return { registration, reports, running };
+    };
+    const orig = runCapture(originals.get("loopback-worklet.js"));
+    const shipped = runCapture(readFileSync(join(root, "loopback-worklet.js"), "utf8"));
+    assert.deepEqual(orig, shipped);
+    assert.equal(orig.registration, "fluctara-loopback-capture-v1");
+    assert.equal(orig.reports[0]?.type, "complete");
+    assert.equal(orig.reports[0]?.frameGaps, 0);
+    assert.equal(orig.reports[0]?.startIdx, 128);
+  }
 });

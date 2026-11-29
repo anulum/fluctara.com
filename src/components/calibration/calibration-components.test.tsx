@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { displayLink, parseDisplayProfiles } from "@/lib/calibration-displays";
 import { calibrationMessages } from "@/lib/calibration-messages";
-import { displayProfileJson, fakeProbe, fullPassport } from "./calibration-fixtures";
+import { audioLoopbackFixture, displayProfileJson, fakeProbe, fullPassport } from "./calibration-fixtures";
 import { DisplayLink } from "./DisplayLink";
 import { HeadphoneCheck, headphoneResult } from "./HeadphoneCheck";
 import { HEARING_RUNS, HearingTest } from "./HearingTest";
@@ -139,7 +139,7 @@ describe("PassportSummary", () => {
   it("shows an empty passport and values for absent components", () => {
     render(<PassportSummary passport={null} messages={messages} busy onRemove={vi.fn()} />);
     expect(screen.getByText(messages.empty)).toBeTruthy();
-    const empty = { iaf: null, breath_resonance: null, hearing: null, headphones: null, tinnitus: null, display: null };
+    const empty = { iaf: null, breath_resonance: null, hearing: null, headphones: null, tinnitus: null, display: null, audio_loopback: null };
     for (const key of ["iaf", "breath_resonance", "hearing", "headphones", "tinnitus", "display"] as const) {
       expect(componentValue(key, empty)).toBe("");
     }
@@ -189,5 +189,32 @@ describe("DisplayLink", () => {
     expect(screen.getByText(messages.displayMissing("visual.profile.display-1"))).toBeTruthy();
     expect((screen.getByRole("button", { name: messages.displayLink }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: messages.displayUnlink }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("PassportSummary audio_loopback rendering", () => {
+  it("formats admitted and refused audio_loopback components with user-attested provenance", () => {
+    const admitted = parsePassport({
+      ...fullPassport(),
+      components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
+    });
+    expect(componentValue("audio_loopback", admitted.components)).toBe("Wired Studio Headphones · 14.5 ms (< 40 ms)");
+    const refused = parsePassport({
+      ...fullPassport(),
+      components: {
+        ...(fullPassport().components as Record<string, unknown>),
+        audio_loopback: audioLoopbackFixture({
+          round_trip_latency_ms: 185,
+          max_round_trip_latency_ms: 185.2,
+          upper_bound_admitted: false,
+          refusal_reason: "round_trip_exceeded_40ms",
+        }),
+      },
+    });
+    expect(componentValue("audio_loopback", refused.components)).toBe("Wired Studio Headphones · 185.0 ms (refused)");
+    expect(componentValue("audio_loopback", parsePassport(fullPassport()).components)).toBe("");
+    render(<PassportSummary passport={admitted} messages={messages} busy={false} onRemove={vi.fn()} />);
+    expect(screen.getByText(messages.components.audio_loopback)).toBeTruthy();
+    expect(screen.getByText(/user-attested acoustic loopback/)).toBeTruthy();
   });
 });

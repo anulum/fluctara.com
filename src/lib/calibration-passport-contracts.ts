@@ -12,6 +12,26 @@ export const PASSPORT_SCHEMA = "fluctara.calibration-passport.v1";
 export const MIN_LEVEL_DBFS = -120;
 /** Loudest level the passport stores in dB re full scale. */
 export const MAX_LEVEL_DBFS = 0;
+/** Canonical qualification kind for conservative acoustic round-trip upper bounds. */
+export const LOOPBACK_ROUND_TRIP_UPPER_BOUND = "loopback_round_trip_upper_bound" as const;
+/** Prespecified timing budget identifier for acoustic loopback upper-bound checks. */
+export const LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID = "loopback-round-trip-upper-bound.v1" as const;
+/** Measure-qualification identifier for acoustic loopback upper-bound checks. */
+export const LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID = "audio.loopback.round-trip-upper-bound" as const;
+/** Conservative round-trip latency ceiling (ms) guaranteeing one-way output latency < 40 ms. */
+export const LOOPBACK_TIER1_MAX_ROUND_TRIP_MS = 40;
+/** Minimum acceptable peak-to-sidelobe ratio (dB) required to trust a correlation peak. */
+export const LOOPBACK_MIN_PSLR_DB = 18;
+/** Maximum acceptable multi-run standard deviation (ms) across probe repeats. */
+export const LOOPBACK_MAX_JITTER_MS = 5;
+/** Conservative render-alignment and parabolic interpolation uncertainty in samples. */
+export const LOOPBACK_ALIGNMENT_UNCERTAINTY_SAMPLES = 2;
+
+/** Return conservative alignment and sub-sample interpolation uncertainty in milliseconds. */
+export function loopbackAlignmentUncertaintyMs(sampleRateHz: number): number {
+  const safeRate = Number.isFinite(sampleRateHz) && sampleRateHz > 0 ? sampleRateHz : 1;
+  return (LOOPBACK_ALIGNMENT_UNCERTAINTY_SAMPLES * 1000) / safeRate;
+}
 
 /** How the individual alpha frequency was obtained; ``measured_eeg`` is written only by the server. */
 export type IafProvenance = "measured_eeg" | "population_estimate" | "user_entered";
@@ -21,6 +41,16 @@ export type BreathProvenance = "measured_hrv_sweep" | "user_entered";
 export type TinnitusProvenance = "behavioral_match" | "user_entered";
 /** One ear of a headphone pair. */
 export type Ear = "left" | "right";
+/** Stimulus family used for guided acoustic round-trip loopback qualification. */
+export type AudioLoopbackProbeKind = "golay_pair_2048" | "mls_2047";
+/** Conservative upper-bound admission verdict for an acoustic loopback measurement. */
+export type AudioLoopbackRefusalReason =
+  | "none"
+  | "insufficient_snr"
+  | "round_trip_exceeded_40ms"
+  | "excessive_jitter";
+/** Evidence verdict for one stage or the total timing path. */
+export type LoopbackTimingState = "within_budget" | "exceeds_budget" | "insufficient_evidence";
 
 /** Fields every passport component carries. */
 export interface ComponentBase {
@@ -77,6 +107,93 @@ export interface DisplayComponent extends ComponentBase {
   /** Always instrument measured. */ provenance: "instrument_measured";
 }
 
+/** One prespecified stage threshold inside a loopback timing report budget. */
+export interface LoopbackTimingThreshold {
+  /** Canonical timing path stage identifier. */ stage: string;
+  /** Stage latency limit in nanoseconds. */ maximum_latency_ns: number;
+  /** Stage uncertainty limit in nanoseconds. */ maximum_uncertainty_ns: number;
+  /** Stage absolute clock drift limit in parts per billion. */ maximum_absolute_drift_ppb: number;
+  /** Stage stall limit in nanoseconds. */ maximum_stall_ns: number;
+  /** Stage buffering limit in nanoseconds. */ maximum_buffering_ns: number;
+  /** Stage maximum loss fraction in `[0, 1]`. */ maximum_loss_fraction: number;
+  /** Minimum observations required for the stage. */ minimum_observations: number;
+}
+
+/** Prespecified budget carried by a loopback timing report. */
+export interface LoopbackTimingBudget {
+  /** Exact budget identifier (`loopback-round-trip-upper-bound.v1`). */ budget_id: string;
+  /** Ordered thresholds for the 8 canonical timing stages. */ thresholds: LoopbackTimingThreshold[];
+  /** Conservative total latency ceiling in nanoseconds. */ maximum_total_latency_ns: number;
+  /** Conservative total uncertainty ceiling in nanoseconds. */ maximum_total_uncertainty_ns: number;
+}
+
+/** Derived summary for one canonical stage inside a loopback timing report. */
+export interface LoopbackStageResult {
+  /** Canonical timing stage identifier. */ stage: string;
+  /** Stage verdict (`within_budget`, `exceeds_budget`, or `insufficient_evidence`). */ state: LoopbackTimingState;
+  /** Total trace count evaluated. */ observation_count: number;
+  /** Count of directly measured intervals. */ measured_count: number;
+  /** Count of inferred intervals. */ inferred_count: number;
+  /** Count of unavailable intervals. */ unavailable_count: number;
+  /** Maximum observed latency in nanoseconds, or `null`. */ maximum_latency_ns: number | null;
+  /** Nearest-rank p95 latency in nanoseconds, or `null`. */ p95_latency_ns: number | null;
+  /** Maximum observed uncertainty in nanoseconds, or `null`. */ maximum_uncertainty_ns: number | null;
+  /** Maximum absolute clock drift in ppb, or `null`. */ maximum_absolute_drift_ppb: number | null;
+  /** Maximum observed stall duration in nanoseconds. */ maximum_stall_ns: number;
+  /** Maximum observed buffering duration in nanoseconds. */ maximum_buffering_ns: number;
+  /** Fraction of traces missing an interval. */ loss_fraction: number;
+  /** Detected injected faults on this stage. */ detected_faults: number;
+  /** Undetected injected faults on this stage. */ undetected_faults: number;
+  /** Explicit limitations explaining any non-passing verdict. */ limitations: string[];
+}
+
+/** Conservative total timing verdict inside a loopback timing report. */
+export interface LoopbackTotalResult {
+  /** Total path verdict (never `within_budget` for `loopback` phase). */ state: LoopbackTimingState;
+  /** Conservative total maximum latency in nanoseconds, or `null`. */ maximum_latency_ns: number | null;
+  /** Conservative total p95 latency in nanoseconds, or `null`. */ p95_latency_ns: number | null;
+  /** Conservative total maximum uncertainty in nanoseconds, or `null`. */ maximum_uncertainty_ns: number | null;
+  /** Explicit limitations on the total path. */ limitations: string[];
+}
+
+/** Canonical digest-bound `fluctara.timing-qualification.v1` report (`phase = "loopback"`). */
+export interface LoopbackTimingReport {
+  /** Exact timing qualification schema identifier. */ schema: "fluctara.timing-qualification.v1";
+  /** Deterministic timing report identifier. */ report_id: string;
+  /** Measure qualification identifier (`audio.loopback.round-trip-upper-bound`). */ measure_qualification_id: string;
+  /** Base measure qualification revision. */ base_revision: number;
+  /** SHA-256 of the base revision. */ base_revision_sha256: string;
+  /** Canonical setup reference binding device, sample rate, and probe kind. */ exact_setup_ref: string;
+  /** Always `"loopback"` for guided acoustic loopback checks. */ phase: "loopback";
+  /** Prespecified timing error budget. */ budget: LoopbackTimingBudget;
+  /** Ordered results for the 8 canonical timing stages. */ stages: LoopbackStageResult[];
+  /** Conservative total timing verdict. */ total: LoopbackTotalResult;
+  /** Number of correlated probe repeats. */ trace_count: number;
+  /** SHA-256 identifying the analysis implementation. */ analysis_code_sha256: string;
+  /** SHA-256 identifying the runtime environment. */ environment_sha256: string;
+  /** UTC observation instant (ISO 8601). */ observed_at: string;
+  /** UTC expiry instant (ISO 8601). */ expires_at: string;
+  /** Canonical SHA-256 over the report content. */ report_sha256: string;
+}
+
+/** User-attested acoustic round-trip loopback check stored as a conservative upper bound. */
+export interface AudioLoopbackComponent extends ComponentBase {
+  /** Output device label the measurement is bound to. */ output_device_label: string;
+  /** Resolved browser audiooutput deviceId bound via setSinkId, or null when unavailable. */ output_sink_id?: string | null;
+  /** Sample rate in hertz (`16_000..=192_000`). */ sample_rate_hz: number;
+  /** Probe sequence family (`golay_pair_2048` or `mls_2047`). */ probe_kind: AudioLoopbackProbeKind;
+  /** Conservative qualification kind (`loopback_round_trip_upper_bound`). */ qualification_kind: typeof LOOPBACK_ROUND_TRIP_UPPER_BOUND;
+  /** Median measured round-trip (output + input) latency in milliseconds. */ round_trip_latency_ms: number;
+  /** Conservative maximum round-trip latency across repeats in milliseconds. */ max_round_trip_latency_ms: number;
+  /** Multi-run standard deviation in milliseconds. */ jitter_ms: number;
+  /** Conservative minimum peak-to-sidelobe ratio in decibels. */ peak_to_sidelobe_db: number;
+  /** Independent repeat bursts correlated (`1..=5`). */ repeats: number;
+  /** True iff SNR >= 18 dB, median and max round-trip < 40 ms, and jitter <= 5 ms. */ upper_bound_admitted: boolean;
+  /** Machine-readable refusal reason (`"none"` when admitted). */ refusal_reason: AudioLoopbackRefusalReason;
+  /** Canonical digest-verified `EvidencePhase.LOOPBACK` timing report. */ timing_report: LoopbackTimingReport;
+  /** Always user-attested client loopback (never hardware cryptographic attestation). */ provenance: "user_attested_loopback";
+}
+
 /** Every component of one passport revision; absent components are ``null``. */
 export interface PassportComponents {
   /** Individual alpha frequency. */ iaf: IafComponent | null;
@@ -85,6 +202,7 @@ export interface PassportComponents {
   /** Headphone channel check. */ headphones: HeadphoneComponent | null;
   /** Tinnitus match. */ tinnitus: TinnitusComponent | null;
   /** Display profile link. */ display: DisplayComponent | null;
+  /** User-attested acoustic round-trip loopback check. */ audio_loopback: AudioLoopbackComponent | null;
 }
 
 /** One stored passport revision as returned by the server. */
@@ -99,7 +217,15 @@ export interface CalibrationPassport {
 
 /** An empty component set for a first revision. */
 export function emptyComponents(): PassportComponents {
-  return { iaf: null, breath_resonance: null, hearing: null, headphones: null, tinnitus: null, display: null };
+  return {
+    iaf: null,
+    breath_resonance: null,
+    hearing: null,
+    headphones: null,
+    tinnitus: null,
+    display: null,
+    audio_loopback: null,
+  };
 }
 
 function record(value: unknown, what: string): Record<string, unknown> {
@@ -235,6 +361,191 @@ function display(value: unknown): DisplayComponent | null {
   };
 }
 
+function timingReport(value: unknown): LoopbackTimingReport {
+  const row = record(value, "loopback timing report");
+  exactKeys(
+    row,
+    [
+      "schema",
+      "report_id",
+      "measure_qualification_id",
+      "base_revision",
+      "base_revision_sha256",
+      "exact_setup_ref",
+      "phase",
+      "budget",
+      "stages",
+      "total",
+      "trace_count",
+      "analysis_code_sha256",
+      "environment_sha256",
+      "observed_at",
+      "expires_at",
+      "report_sha256",
+    ],
+    "loopback timing report",
+  );
+  if (row.schema !== "fluctara.timing-qualification.v1") throw new Error("Invalid loopback timing schema");
+  if (row.phase !== "loopback") throw new Error("Invalid loopback timing phase");
+  if (row.measure_qualification_id !== LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID) {
+    throw new Error("Invalid loopback timing measure qualification");
+  }
+  if (typeof row.report_id !== "string" || row.report_id.length < 1) throw new Error("Invalid loopback report id");
+  if (typeof row.exact_setup_ref !== "string" || row.exact_setup_ref.length < 1) throw new Error("Invalid loopback setup ref");
+  if (typeof row.report_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.report_sha256)) {
+    throw new Error("Invalid loopback timing digest");
+  }
+  const budget = record(row.budget, "loopback timing budget");
+  if (budget.budget_id !== LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID) {
+    throw new Error("Invalid loopback timing budget");
+  }
+  if (!Array.isArray(row.stages) || row.stages.length !== 8) throw new Error("Invalid loopback timing stages");
+  const stages = row.stages.map((item): LoopbackStageResult => {
+    const stageRow = record(item, "loopback timing stage");
+    return {
+      stage: String(stageRow.stage),
+      state: oneOf(stageRow.state, ["within_budget", "exceeds_budget", "insufficient_evidence"] as const, "loopback stage state"),
+      observation_count: finite(stageRow.observation_count, 0, 100_000, "loopback stage observations"),
+      measured_count: finite(stageRow.measured_count, 0, 100_000, "loopback stage measured"),
+      inferred_count: finite(stageRow.inferred_count, 0, 100_000, "loopback stage inferred"),
+      unavailable_count: finite(stageRow.unavailable_count, 0, 100_000, "loopback stage unavailable"),
+      maximum_latency_ns: stageRow.maximum_latency_ns === null ? null : finite(stageRow.maximum_latency_ns, 0, Number.MAX_SAFE_INTEGER, "loopback stage max latency"),
+      p95_latency_ns: stageRow.p95_latency_ns === null ? null : finite(stageRow.p95_latency_ns, 0, Number.MAX_SAFE_INTEGER, "loopback stage p95 latency"),
+      maximum_uncertainty_ns: stageRow.maximum_uncertainty_ns === null ? null : finite(stageRow.maximum_uncertainty_ns, 0, Number.MAX_SAFE_INTEGER, "loopback stage max uncertainty"),
+      maximum_absolute_drift_ppb: stageRow.maximum_absolute_drift_ppb === null ? null : finite(stageRow.maximum_absolute_drift_ppb, 0, Number.MAX_SAFE_INTEGER, "loopback stage drift"),
+      maximum_stall_ns: finite(stageRow.maximum_stall_ns, 0, Number.MAX_SAFE_INTEGER, "loopback stage stall"),
+      maximum_buffering_ns: finite(stageRow.maximum_buffering_ns, 0, Number.MAX_SAFE_INTEGER, "loopback stage buffering"),
+      loss_fraction: finite(stageRow.loss_fraction, 0, 1, "loopback stage loss"),
+      detected_faults: finite(stageRow.detected_faults, 0, 100_000, "loopback stage detected faults"),
+      undetected_faults: finite(stageRow.undetected_faults, 0, 100_000, "loopback stage undetected faults"),
+      limitations: Array.isArray(stageRow.limitations) ? stageRow.limitations.map(String) : [],
+    };
+  });
+  const total = record(row.total, "loopback timing total");
+  const observedAt = instant(row.observed_at, "loopback observed");
+  const expiresAt = instant(row.expires_at, "loopback expiry");
+  if (Date.parse(expiresAt) <= Date.parse(observedAt)) throw new Error("Invalid loopback expiry window");
+  return {
+    schema: "fluctara.timing-qualification.v1",
+    report_id: row.report_id,
+    measure_qualification_id: LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID,
+    base_revision: finite(row.base_revision, 1, 2_147_483_647, "loopback base revision"),
+    base_revision_sha256: String(row.base_revision_sha256),
+    exact_setup_ref: row.exact_setup_ref,
+    phase: "loopback",
+    budget: budget as unknown as LoopbackTimingBudget,
+    stages,
+    total: {
+      state: oneOf(total.state, ["within_budget", "exceeds_budget", "insufficient_evidence"] as const, "loopback total state"),
+      maximum_latency_ns: total.maximum_latency_ns === null ? null : finite(total.maximum_latency_ns, 0, Number.MAX_SAFE_INTEGER, "loopback total latency"),
+      p95_latency_ns: total.p95_latency_ns === null ? null : finite(total.p95_latency_ns, 0, Number.MAX_SAFE_INTEGER, "loopback total p95"),
+      maximum_uncertainty_ns: total.maximum_uncertainty_ns === null ? null : finite(total.maximum_uncertainty_ns, 0, Number.MAX_SAFE_INTEGER, "loopback total uncertainty"),
+      limitations: Array.isArray(total.limitations) ? total.limitations.map(String) : [],
+    },
+    trace_count: finite(row.trace_count, 1, 5, "loopback trace count"),
+    analysis_code_sha256: String(row.analysis_code_sha256),
+    environment_sha256: String(row.environment_sha256),
+    observed_at: observedAt,
+    expires_at: expiresAt,
+    report_sha256: row.report_sha256,
+  };
+}
+
+function audioLoopback(value: unknown): AudioLoopbackComponent | null {
+  if (value === null || value === undefined) return null;
+  const row = record(value, "audio loopback");
+  const requiredKeys = [
+    ...BASE_KEYS,
+    "output_device_label",
+    "sample_rate_hz",
+    "probe_kind",
+    "qualification_kind",
+    "round_trip_latency_ms",
+    "max_round_trip_latency_ms",
+    "jitter_ms",
+    "peak_to_sidelobe_db",
+    "repeats",
+    "upper_bound_admitted",
+    "refusal_reason",
+    "timing_report",
+    "provenance",
+  ];
+  const expectedKeys = Object.prototype.hasOwnProperty.call(row, "output_sink_id")
+    ? [...requiredKeys, "output_sink_id"]
+    : requiredKeys;
+  exactKeys(row, expectedKeys, "audio loopback");
+  const label = row.output_device_label;
+  if (typeof label !== "string" || label.trim().length < 1 || label.length > 64) {
+    throw new Error("Invalid audio loopback device");
+  }
+  let outputSinkId: string | null = null;
+  if (row.output_sink_id !== undefined && row.output_sink_id !== null) {
+    if (
+      typeof row.output_sink_id !== "string" ||
+      row.output_sink_id.trim().length < 1 ||
+      row.output_sink_id.trim().length > 128
+    ) {
+      throw new Error("Invalid audio loopback output_sink_id");
+    }
+    outputSinkId = row.output_sink_id.trim();
+  }
+  const sampleRate = finite(row.sample_rate_hz, 16_000, 192_000, "audio loopback sample rate");
+  if (!Number.isInteger(sampleRate)) throw new Error("Invalid audio loopback sample rate");
+  const repeats = finite(row.repeats, 1, 5, "audio loopback repeats");
+  if (!Number.isInteger(repeats)) throw new Error("Invalid audio loopback repeats");
+  const probeKind = oneOf(row.probe_kind, ["golay_pair_2048", "mls_2047"] as const, "audio loopback probe");
+  const qualificationKind = oneOf(
+    row.qualification_kind,
+    [LOOPBACK_ROUND_TRIP_UPPER_BOUND] as const,
+    "audio loopback qualification kind",
+  );
+  const roundTripMs = finite(row.round_trip_latency_ms, 0, 500, "audio loopback latency");
+  const maxRoundTripMs = finite(row.max_round_trip_latency_ms, 0, 500, "audio loopback max latency");
+  if (maxRoundTripMs + 1e-9 < roundTripMs) throw new Error("Invalid audio loopback max latency");
+  const jitterMs = finite(row.jitter_ms, 0, 200, "audio loopback jitter");
+  const pslrDb = finite(row.peak_to_sidelobe_db, 0, 140, "audio loopback SNR");
+  const admitted = bool(row.upper_bound_admitted, "audio loopback admission");
+  const refusal = oneOf(
+    row.refusal_reason,
+    ["none", "insufficient_snr", "round_trip_exceeded_40ms", "excessive_jitter"] as const,
+    "audio loopback refusal",
+  );
+  const report = timingReport(row.timing_report);
+  const uncertaintyMs = loopbackAlignmentUncertaintyMs(sampleRate);
+  const expectedReason: AudioLoopbackRefusalReason =
+    pslrDb < LOOPBACK_MIN_PSLR_DB
+      ? "insufficient_snr"
+      : roundTripMs + uncertaintyMs >= LOOPBACK_TIER1_MAX_ROUND_TRIP_MS ||
+          maxRoundTripMs + uncertaintyMs >= LOOPBACK_TIER1_MAX_ROUND_TRIP_MS
+        ? "round_trip_exceeded_40ms"
+        : jitterMs > LOOPBACK_MAX_JITTER_MS
+          ? "excessive_jitter"
+          : "none";
+  const expectedAdmitted = expectedReason === "none";
+  if (admitted !== expectedAdmitted || refusal !== expectedReason) {
+    throw new Error("Audio loopback verdict contradicts conservative upper-bound rules");
+  }
+  return {
+    ...base(row, "audio loopback"),
+    output_device_label: label,
+    output_sink_id: outputSinkId,
+    sample_rate_hz: sampleRate,
+    probe_kind: probeKind,
+    qualification_kind: qualificationKind,
+    round_trip_latency_ms: roundTripMs,
+    max_round_trip_latency_ms: maxRoundTripMs,
+    jitter_ms: jitterMs,
+    peak_to_sidelobe_db: pslrDb,
+    repeats,
+    upper_bound_admitted: admitted,
+    refusal_reason: refusal,
+    timing_report: report,
+    provenance: oneOf(row.provenance, ["user_attested_loopback"] as const, "audio loopback provenance"),
+  };
+}
+
+const CORE_COMPONENT_KEYS = ["iaf", "breath_resonance", "hearing", "headphones", "tinnitus", "display"] as const;
+
 /** Validate one passport revision exactly as the server's contract states it. */
 export function parsePassport(value: unknown): CalibrationPassport {
   const root = record(value, "passport");
@@ -244,7 +555,10 @@ export function parsePassport(value: unknown): CalibrationPassport {
   if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1) throw new Error("Invalid passport revision");
   if (typeof root.passport_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(root.passport_sha256)) throw new Error("Invalid passport digest");
   const parts = record(root.components, "passport components");
-  exactKeys(parts, ["iaf", "breath_resonance", "hearing", "headphones", "tinnitus", "display"], "passport components");
+  const expectedKeys = Object.prototype.hasOwnProperty.call(parts, "audio_loopback")
+    ? [...CORE_COMPONENT_KEYS, "audio_loopback"]
+    : [...CORE_COMPONENT_KEYS];
+  exactKeys(parts, expectedKeys, "passport components");
   const components: PassportComponents = {
     iaf: iaf(parts.iaf),
     breath_resonance: breath(parts.breath_resonance),
@@ -252,6 +566,7 @@ export function parsePassport(value: unknown): CalibrationPassport {
     headphones: headphones(parts.headphones),
     tinnitus: tinnitus(parts.tinnitus),
     display: display(parts.display),
+    audio_loopback: audioLoopback(parts.audio_loopback),
   };
   const anchors = bool(root.calibrated_anchors, "calibration flag");
   const measured = components.iaf?.provenance === "measured_eeg" && components.breath_resonance?.provenance === "measured_hrv_sweep";

@@ -19,6 +19,7 @@ import { DisplayLink } from "./DisplayLink";
 import { browserConnect, ResonanceTest, type ResonanceDependencies } from "./ResonanceTest";
 import { HeadphoneCheck } from "./HeadphoneCheck";
 import { HearingTest } from "./HearingTest";
+import { LoopbackTest, type LoopbackRunner } from "./LoopbackTest";
 import { PassportSummary } from "./PassportSummary";
 import { TinnitusMatch } from "./TinnitusMatch";
 
@@ -28,6 +29,8 @@ export interface WorkspaceDependencies {
   /** Display profile client. */ displays: typeof calibrationDisplaysApi;
   /** Resonance test server, sensor and timing. */ resonance: ResonanceDependencies;
   /** Creates the tone probe on first use, or returns ``null`` without Web Audio. */ createProbe: () => ToneProbe | null;
+  /** Optional guided acoustic loopback runner override for deterministic tests. */ runLoopback?: LoopbackRunner;
+  /** Optional loopback capability override for deterministic tests. */ loopbackSupported?: boolean;
 }
 
 /** Milliseconds of heart beats collected before each batch is sent during the resonance test. */
@@ -50,7 +53,7 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
   /** Interface messages. */ messages: CalibrationMessages;
   /** Server and audio dependencies. */ dependencies?: WorkspaceDependencies;
 }) {
-  const { api, displays, resonance, createProbe } = dependencies;
+  const { api, displays, resonance, createProbe, runLoopback, loopbackSupported } = dependencies;
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -142,6 +145,14 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
         }}
       />
       <HeadphoneCheck probe={probe} messages={messages} onDone={(headphones) => void save({ headphones })} />
+      <LoopbackTest
+        messages={messages}
+        current={passport?.components.audio_loopback ?? null}
+        busy={busy}
+        supported={loopbackSupported}
+        runLoopback={runLoopback}
+        onDone={(audio_loopback) => void save({ audio_loopback })}
+      />
       <HearingTest probe={probe} messages={messages} onDone={(hearing) => void save({ hearing })} />
       <TinnitusMatch probe={probe} messages={messages} onDone={(tinnitus) => void save({ tinnitus })} />
       <DisplayLink

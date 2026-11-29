@@ -13,6 +13,13 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { bandForBeat } from "@/lib/bands";
 import { AppHeader } from "@/components/AppHeader";
+import { calibrationPassportApi } from "@/lib/calibration-passport-api";
+import type { AudioLoopbackComponent } from "@/lib/calibration-passport-contracts";
+import {
+  isConcreteAudioSinkId,
+  listAudioOutputSinks,
+  type AudioOutputSinkInfo,
+} from "@/lib/loopback-calibration";
 import { socketRefusedForChoice } from "@/lib/privacy-choice";
 import {
   closedLoopUrl,
@@ -108,6 +115,9 @@ export default function ClosedLoopPage() {
   const [routeAssessment, setRouteAssessment] = useState<AudioRouteAssessment | null>(null);
   const [workletSharedSab, setWorkletSharedSab] = useState(false);
   const [bleSupported] = useState(() => detectBrowserSensorSupport().webBluetooth);
+  const [loopbackCalibration, setLoopbackCalibration] = useState<AudioLoopbackComponent | null>(null);
+  const [outputSinks, setOutputSinks] = useState<AudioOutputSinkInfo[]>([]);
+  const [selectedSinkId, setSelectedSinkId] = useState<string>("");
 
   const wsRef = useRef<WebSocket | null>(null);
   const bleSessionRef = useRef<BrowserSensorSession | null>(null);
@@ -134,6 +144,58 @@ export default function ClosedLoopPage() {
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
+
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    const controller = new AbortController();
+    calibrationPassportApi
+      .read(controller.signal)
+      .then((passport) => {
+        if (!controller.signal.aborted) {
+          const lb = passport?.components.audio_loopback ?? null;
+          setLoopbackCalibration(lb);
+          if (isConcreteAudioSinkId(lb?.output_sink_id)) {
+            setSelectedSinkId((prev) => prev || lb.output_sink_id || "");
+          }
+        }
+      })
+      .catch(() => {
+        // Passport lookup is optional on this screen; uncalibrated routes stay safely fail-closed.
+      });
+    return () => controller.abort();
+  }, [hydrated, user]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshSinks = () => {
+      void listAudioOutputSinks()
+        .then((list) => {
+          if (!active) return;
+          setOutputSinks(list);
+          const concrete = list.filter((s) => s.concrete);
+          setSelectedSinkId((prev) => {
+            if (prev && concrete.some((s) => s.deviceId === prev)) return prev;
+            if (
+              isConcreteAudioSinkId(loopbackCalibration?.output_sink_id) &&
+              concrete.some((s) => s.deviceId === loopbackCalibration.output_sink_id)
+            ) {
+              return loopbackCalibration.output_sink_id;
+            }
+            return concrete[0]?.deviceId ?? "";
+          });
+        })
+        .catch(() => {
+          if (active) setOutputSinks([]);
+        });
+    };
+    refreshSinks();
+    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    md?.addEventListener?.("devicechange", refreshSinks);
+    return () => {
+      active = false;
+      md?.removeEventListener?.("devicechange", refreshSinks);
+    };
+  }, [loopbackCalibration?.output_sink_id]);
 
   const teardown = useCallback(() => {
     // Clearing the intent first means the socket's own close handler resets to
@@ -347,13 +409,57 @@ export default function ClosedLoopPage() {
     }
   }, []);
 
-  const selectRoutePreset = useCallback((next: RoutePreset) => {
-    setRoutePreset(next);
-    if (workletRef.current) {
-      const updated = workletRef.current.updateRouteProfile(routePresetProfile(next));
-      setRouteAssessment(updated);
-    }
-  }, []);
+  const concreteOutputSinks = outputSinks.filter((s) => s.concrete);
+  const activeOutputSink =
+    concreteOutputSinks.find((s) => s.deviceId === selectedSinkId) ?? null;
+
+  const resolvedRouteProfile = useCallback(
+    (preset: RoutePreset, sink: AudioOutputSinkInfo | null) => {
+      const base = routePresetProfile(preset);
+      if (preset === "wired" && sink && sink.concrete) {
+        return {
+          sinkId: sink.deviceId,
+          sinkLabel: sink.label,
+          transportKind: base.transportKind,
+          outputLatencyOverrideMs: base.outputLatencyOverrideMs,
+        };
+      }
+      return {
+        sinkId: null,
+        sinkLabel: base.sinkLabel,
+        transportKind: base.transportKind,
+        outputLatencyOverrideMs: base.outputLatencyOverrideMs,
+      };
+    },
+    [],
+  );
+
+  const selectRoutePreset = useCallback(
+    (next: RoutePreset) => {
+      setRoutePreset(next);
+      if (workletRef.current) {
+        const updated = workletRef.current.updateRouteProfile(
+          resolvedRouteProfile(next, activeOutputSink),
+        );
+        setRouteAssessment(updated);
+      }
+    },
+    [activeOutputSink, resolvedRouteProfile],
+  );
+
+  const selectOutputSink = useCallback(
+    (nextSinkId: string) => {
+      setSelectedSinkId(nextSinkId);
+      const nextSink = concreteOutputSinks.find((s) => s.deviceId === nextSinkId) ?? null;
+      if (workletRef.current) {
+        const updated = workletRef.current.updateRouteProfile(
+          resolvedRouteProfile(routePreset, nextSink),
+        );
+        setRouteAssessment(updated);
+      }
+    },
+    [concreteOutputSinks, resolvedRouteProfile, routePreset],
+  );
 
   const start = useCallback(async () => {
     setError(null);
@@ -364,15 +470,18 @@ export default function ClosedLoopPage() {
     if (engineChoice !== "server_macro") {
       setTrustFault(null);
       try {
-        const profile = routePresetProfile(routePreset);
+        const profile = resolvedRouteProfile(routePreset, activeOutputSink);
         const session = await startClosedLoopWorkletSession({
           mode: engineChoice,
           volume: 0.45,
+          sinkId: profile.sinkId,
           sinkLabel: profile.sinkLabel,
           transportKind: profile.transportKind,
           outputLatencyOverrideMs: profile.outputLatencyOverrideMs,
+          loopbackCalibration,
           onTelemetry: (snap) => setWorkletTelemetry(snap),
           onTrustFault: (fault) => setTrustFault(fault),
+          onRouteAssessmentChange: (updated) => setRouteAssessment(updated),
         });
         workletRef.current = session;
         setWorkletSharedSab(session.usesSharedArrayBuffer);
@@ -394,7 +503,7 @@ export default function ClosedLoopPage() {
       await tone?.start(0.4);
     }
     connect();
-  }, [connect, engineChoice, pumpWorkletSensors, routePreset, targetHz]);
+  }, [activeOutputSink, connect, engineChoice, loopbackCalibration, pumpWorkletSensors, resolvedRouteProfile, routePreset, targetHz]);
 
   const stop = useCallback(() => {
     wantRunningRef.current = false;
@@ -547,6 +656,24 @@ export default function ClosedLoopPage() {
                 <option value="high_latency_wired">
                   Buffered sink (65 ms &gt; 40 ms bound)
                 </option>
+              </select>
+            </label>
+          )}
+
+          {isWorkletMode && concreteOutputSinks.length > 0 && (
+            <label className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
+              <span className="w-32 shrink-0">Output sink</span>
+              <select
+                aria-label="Pinned audio output sink"
+                value={selectedSinkId}
+                onChange={(e) => selectOutputSink(e.target.value)}
+                className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground"
+              >
+                {concreteOutputSinks.map((sink) => (
+                  <option key={sink.deviceId} value={sink.deviceId}>
+                    {sink.label}
+                  </option>
+                ))}
               </select>
             </label>
           )}

@@ -9,7 +9,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
-import { fullPassport } from "./calibration-fixtures";
+import { audioLoopbackFixture, fullPassport } from "./calibration-fixtures";
 import { calibrationSummary, CalibrationStatus } from "./CalibrationStatus";
 
 afterEach(cleanup);
@@ -41,6 +41,28 @@ describe("calibrationSummary", () => {
       "Measured anchors: not yet (alpha frequency and breathing rate).",
       "Hearing thresholds: not measured.",
     ]);
+    const withLoopback = parsePassport({
+      ...fullPassport(),
+      components: { ...components, audio_loopback: audioLoopbackFixture() },
+    });
+    expect(calibrationSummary(withLoopback)).toContain(
+      "Audio loopback: 14.5 ms round-trip upper bound on Wired Studio Headphones.",
+    );
+    const withRefusedLoopback = parsePassport({
+      ...fullPassport(),
+      components: {
+        ...components,
+        audio_loopback: audioLoopbackFixture({
+          round_trip_latency_ms: 185,
+          max_round_trip_latency_ms: 185.2,
+          upper_bound_admitted: false,
+          refusal_reason: "round_trip_exceeded_40ms",
+        }),
+      },
+    });
+    expect(calibrationSummary(withRefusedLoopback)).toContain(
+      "Audio loopback: Wired Studio Headphones did not qualify under 40 ms (round_trip_exceeded_40ms).",
+    );
   });
 });
 

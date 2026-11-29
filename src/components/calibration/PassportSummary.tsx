@@ -11,7 +11,7 @@ import type { CalibrationPassport, PassportComponents } from "@/lib/calibration-
 import type { CalibrationMessages } from "@/lib/calibration-messages";
 
 type ComponentKey = keyof PassportComponents;
-const ORDER: readonly ComponentKey[] = ["iaf", "breath_resonance", "hearing", "headphones", "tinnitus", "display"];
+const ORDER: readonly ComponentKey[] = ["iaf", "breath_resonance", "hearing", "headphones", "tinnitus", "display", "audio_loopback"];
 
 /** Short value text for one stored component. */
 export function componentValue(key: ComponentKey, components: PassportComponents): string {
@@ -23,7 +23,10 @@ export function componentValue(key: ComponentKey, components: PassportComponents
       ? [components.headphones.left_channel_heard, components.headphones.right_channel_heard, components.headphones.phase_check_passed].map((ok) => (ok ? "✓" : "✗")).join(" ")
       : "";
     case "tinnitus": return components.tinnitus ? `${components.tinnitus.matched_frequency_hz} Hz` : "";
-    default: return components.display ? components.display.visual_calibration_profile_id : "";
+    case "display": return components.display ? components.display.visual_calibration_profile_id : "";
+    default: return components.audio_loopback
+      ? `${components.audio_loopback.output_device_label} · ${components.audio_loopback.round_trip_latency_ms.toFixed(1)} ms (${components.audio_loopback.upper_bound_admitted ? "< 40 ms" : "refused"})`
+      : "";
   }
 }
 

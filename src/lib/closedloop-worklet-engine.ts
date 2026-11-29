@@ -6,6 +6,14 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Sub-5 ms WebAssembly AudioWorklet closed-loop controller and lock-free SPSC ring buffer
 
+import type { AudioLoopbackComponent } from "./calibration-passport-contracts";
+import {
+  bindContextOutputSink,
+  isConcreteAudioSinkId,
+  isLoopbackSlowRefusalApplicable,
+  isLoopbackUpperBoundQualified,
+  listAudioOutputSinks,
+} from "./loopback-calibration";
 import type { SensorRoutingTier, SignalFrameV1 } from "./sensor-bus";
 import { verifiedModuleBytes, verifyRuntimeModule } from "./module-integrity";
 
@@ -175,6 +183,8 @@ export interface AudioRouteProbeInput {
   sampleRateHz: number;
   /** Destination maxChannelCount (1 indicates OS mono downmix). */
   maxChannelCount?: number;
+  /** Optional concrete `audiooutput` sink ID bound to the active AudioContext. */
+  sinkId?: string | null;
   /** Optional sink/device label from MediaDevices or sinkId metadata. */
   sinkLabel?: string | null;
   /** Optional explicit transport kind ("wired", "bluetooth_a2dp", "usb", "builtin"). */
@@ -183,6 +193,10 @@ export interface AudioRouteProbeInput {
   sensorLatencyMs?: number;
   /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
   calibratedLoopbackUnder40Ms?: boolean;
+  /** Optional user-attested acoustic loopback component from the caller's CalibrationPassport. */
+  loopbackCalibration?: AudioLoopbackComponent | null;
+  /** Reference epoch milliseconds for loopback report expiry checks (defaults to `Date.now()`). */
+  nowMs?: number;
 }
 
 /** Result of assessing an audio output route against Tier-1 phase-locking invariants. */
@@ -273,6 +287,14 @@ export interface WorkletAudioContextLike {
   baseLatency?: number;
   /** Optional hardware output latency in seconds. */
   outputLatency?: number;
+  /** Currently bound sink ID when `AudioContext.sinkId` is exposed by the browser. */
+  readonly sinkId?: string | { type: "none" };
+  /** Bind this context to an explicit output sink (`AudioContext.setSinkId`). */
+  setSinkId?(sinkId: string | { type: "none" }): Promise<void>;
+  /** Optional sinkchange event listener registration. */
+  addEventListener?(type: string, listener: () => void): void;
+  /** Optional sinkchange event listener removal. */
+  removeEventListener?(type: string, listener: () => void): void;
   /** Destination node carrying channel count metadata. */
   destination: WorkletDestinationNodeLike;
   /** AudioWorklet module loader. */
@@ -328,14 +350,20 @@ export interface ClosedLoopWorkletSessionOptions {
   leftGain?: number;
   /** Right ear diagonal balance trim in [0, 1] (defaults to 1). */
   rightGain?: number;
+  /** Optional concrete `audiooutput` sink ID to bind via `setSinkId`. */
+  sinkId?: string | null;
   /** Optional sink label for Bluetooth A2DP detection. */
   sinkLabel?: string | null;
+  /** Optional callback invoked when route admissibility changes (e.g., sinkchange or devicechange). */
+  onRouteAssessmentChange?: (assessment: AudioRouteAssessment) => void;
   /** Optional explicit transport classification. */
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Optional override for output latency in milliseconds (used when simulating routes or calibrated). */
   outputLatencyOverrideMs?: number | null;
   /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
   calibratedLoopbackUnder40Ms?: boolean;
+  /** Optional user-attested acoustic loopback component from CalibrationPassport. */
+  loopbackCalibration?: AudioLoopbackComponent | null;
   /** Optional initial CompiledKuramotoProgramV1 JSON string. */
   compiledProgramJson?: string | null;
   /** Callback invoked whenever fresh telemetry arrives from the worklet. */
@@ -358,6 +386,8 @@ export interface ClosedLoopWorkletSessionOptions {
 
 /** Runtime route metadata update accepted by {@link ClosedLoopWorkletSession.updateRouteProfile}. */
 export interface RouteProfileUpdateInput {
+  /** Optional concrete `audiooutput` sink ID bound on this route. */
+  sinkId?: string | null;
   /** Sink label string. */
   sinkLabel?: string | null;
   /** Explicit transport kind. */
@@ -366,6 +396,8 @@ export interface RouteProfileUpdateInput {
   outputLatencyOverrideMs?: number | null;
   /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
   calibratedLoopbackUnder40Ms?: boolean;
+  /** Optional user-attested acoustic loopback component from CalibrationPassport. */
+  loopbackCalibration?: AudioLoopbackComponent | null;
 }
 
 /** Contiguous sensor sample chunk accepted by {@link ClosedLoopWorkletSession.ingestSamples}. */
@@ -709,13 +741,29 @@ export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRoute
     Number.isFinite(input.sampleRateHz) && input.sampleRateHz > 0 ? input.sampleRateHz : 48_000;
   const baseMeasured = isNonNegativeFinite(input.baseLatencyS);
   const outputMeasured = isPositiveFinite(input.outputLatencyS);
-  const calibratedLoopback = input.calibratedLoopbackUnder40Ms === true;
-  const latencyMeasured = (baseMeasured && outputMeasured) || calibratedLoopback;
+  const loopback = input.loopbackCalibration ?? null;
+  const loopbackCheckOpts = {
+    sampleRateHz: safeRate,
+    sinkId: input.sinkId ?? null,
+    sinkLabel: input.sinkLabel,
+    nowMs: input.nowMs,
+  };
+  const loopbackQualified = isLoopbackUpperBoundQualified(loopback, loopbackCheckOpts);
+  const loopbackOver40Ms = isLoopbackSlowRefusalApplicable(loopback, loopbackCheckOpts);
+  const calibratedLoopback = input.calibratedLoopbackUnder40Ms === true || loopbackQualified;
+  const latencyMeasured = (baseMeasured && outputMeasured) || calibratedLoopback || loopbackOver40Ms;
 
   const baseS = isNonNegativeFinite(input.baseLatencyS) ? input.baseLatencyS : 0;
   const outS = isPositiveFinite(input.outputLatencyS) ? input.outputLatencyS : 0;
   const quantumMs = (128 / safeRate) * 1000;
-  const outputLatencyMs = (baseS + outS) * 1000 + quantumMs;
+  const browserOutputLatencyMs = (baseS + outS) * 1000 + quantumMs;
+  const outputLatencyMs = loopbackQualified && loopback !== null
+    ? (baseMeasured && outputMeasured
+        ? Math.max(browserOutputLatencyMs, loopback.max_round_trip_latency_ms)
+        : loopback.max_round_trip_latency_ms)
+    : loopbackOver40Ms && loopback !== null
+      ? Math.max(browserOutputLatencyMs, loopback.round_trip_latency_ms)
+      : browserOutputLatencyMs;
   const sensorMs = nonNegativeFinite(input.sensorLatencyMs);
   const totalLatencyMs = outputLatencyMs + sensorMs;
 
@@ -850,21 +898,40 @@ export async function startClosedLoopWorkletSession(
     throw err;
   }
 
+  let activeSinkId: string | null = null;
+  if (isConcreteAudioSinkId(options.sinkId)) {
+    const binding = await bindContextOutputSink(context, options.sinkId);
+    if (binding.bound && binding.sinkId) {
+      activeSinkId = binding.sinkId;
+    }
+  } else if (isConcreteAudioSinkId(context.sinkId)) {
+    activeSinkId = context.sinkId.trim();
+  }
+
   let sinkLabel = options.sinkLabel ?? null;
   let transportKind = options.transportKind ?? null;
   let latencyOverrideMs = options.outputLatencyOverrideMs ?? null;
   let calibratedLoopback = options.calibratedLoopbackUnder40Ms === true;
+  let loopbackCalibration = options.loopbackCalibration ?? null;
 
   const computeAssessment = (): AudioRouteAssessment => {
+    const effectiveSinkId =
+      typeof context.sinkId === "string"
+        ? (isConcreteAudioSinkId(context.sinkId) && context.sinkId.trim() === activeSinkId
+            ? activeSinkId
+            : null)
+        : activeSinkId;
     const probed = assessAudioRouteLatency({
       baseLatencyS: context.baseLatency,
       outputLatencyS: context.outputLatency,
       sampleRateHz: context.sampleRate,
       maxChannelCount: context.destination.maxChannelCount,
+      sinkId: effectiveSinkId,
       sinkLabel,
       transportKind,
       sensorLatencyMs: 4,
       calibratedLoopbackUnder40Ms: calibratedLoopback,
+      loopbackCalibration,
     });
     if (latencyOverrideMs !== null && Number.isFinite(latencyOverrideMs) && latencyOverrideMs >= 0) {
       const total = latencyOverrideMs + 4;
@@ -986,6 +1053,51 @@ export async function startClosedLoopWorkletSession(
 
   let disposed = false;
 
+  const pushRouteReassessment = (): AudioRouteAssessment => {
+    currentAssessment = computeAssessment();
+    if (!disposed) {
+      node.port.postMessage({
+        type: "route",
+        outputLatencyMs: currentAssessment.outputLatencyMs,
+        isBluetoothA2dp: currentAssessment.isBluetoothA2dp,
+        latencyMeasured: currentAssessment.latencyMeasured,
+      });
+      options.onRouteAssessmentChange?.(currentAssessment);
+    }
+    return currentAssessment;
+  };
+
+  const handleSinkChange = () => {
+    if (disposed) return;
+    if (typeof context.sinkId === "string" && context.sinkId !== activeSinkId) {
+      activeSinkId = isConcreteAudioSinkId(context.sinkId) ? context.sinkId.trim() : null;
+    }
+    pushRouteReassessment();
+  };
+
+  const handleDeviceChange = () => {
+    if (disposed || !activeSinkId) return;
+    void listAudioOutputSinks()
+      .then((sinks) => {
+        if (disposed || !activeSinkId) return;
+        const stillPresent = sinks.some((s) => s.concrete && s.deviceId === activeSinkId);
+        if (!stillPresent) {
+          activeSinkId = null;
+          pushRouteReassessment();
+        }
+      })
+      .catch(() => {
+        if (disposed) return;
+        activeSinkId = null;
+        pushRouteReassessment();
+      });
+  };
+
+  context.addEventListener?.("sinkchange", handleSinkChange);
+  const mediaDevicesEvents =
+    typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+  mediaDevicesEvents?.addEventListener?.("devicechange", handleDeviceChange);
+
   const pushIngestSamples = (input: {
     slotIdx: number;
     samples: readonly number[] | Float64Array;
@@ -1027,6 +1139,19 @@ export async function startClosedLoopWorkletSession(
       node.port.postMessage({ type: "mode", mode });
     },
     updateRouteProfile(update): AudioRouteAssessment {
+      if (update.sinkId !== undefined) {
+        activeSinkId = isConcreteAudioSinkId(update.sinkId) ? update.sinkId.trim() : null;
+        if (activeSinkId && typeof context.setSinkId === "function") {
+          const requested = activeSinkId;
+          void bindContextOutputSink(context, requested).then((res) => {
+            if (disposed) return;
+            if (!res.bound || res.sinkId !== requested) {
+              activeSinkId = null;
+              pushRouteReassessment();
+            }
+          });
+        }
+      }
       if (update.sinkLabel !== undefined) sinkLabel = update.sinkLabel;
       if (update.transportKind !== undefined) transportKind = update.transportKind;
       if (update.outputLatencyOverrideMs !== undefined) {
@@ -1035,16 +1160,10 @@ export async function startClosedLoopWorkletSession(
       if (update.calibratedLoopbackUnder40Ms !== undefined) {
         calibratedLoopback = update.calibratedLoopbackUnder40Ms === true;
       }
-      currentAssessment = computeAssessment();
-      if (!disposed) {
-        node.port.postMessage({
-          type: "route",
-          outputLatencyMs: currentAssessment.outputLatencyMs,
-          isBluetoothA2dp: currentAssessment.isBluetoothA2dp,
-          latencyMeasured: currentAssessment.latencyMeasured,
-        });
+      if (update.loopbackCalibration !== undefined) {
+        loopbackCalibration = update.loopbackCalibration ?? null;
       }
-      return currentAssessment;
+      return pushRouteReassessment();
     },
     ingestSamples: pushIngestSamples,
     ingestSignalFrame(frame: SignalFrameV1): void {
@@ -1122,6 +1241,8 @@ export async function startClosedLoopWorkletSession(
     async dispose(): Promise<void> {
       if (disposed) return;
       disposed = true;
+      context.removeEventListener?.("sinkchange", handleSinkChange);
+      mediaDevicesEvents?.removeEventListener?.("devicechange", handleDeviceChange);
       const stopAt = context.currentTime;
       if (master.gain.setValueAtTime && master.gain.linearRampToValueAtTime) {
         master.gain.setValueAtTime(master.gain.value, stopAt);

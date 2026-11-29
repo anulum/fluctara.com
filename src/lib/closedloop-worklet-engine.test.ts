@@ -30,6 +30,8 @@ import {
   type WorkletNodeLike,
 } from "./closedloop-worklet-engine";
 import { buildSignalFrame } from "./sensor-bus";
+import { parsePassport } from "./calibration-passport-contracts";
+import { audioLoopbackFixture, fullPassport } from "@/components/calibration/calibration-fixtures";
 
 // The integrity check itself is tested against real digests in module-integrity.test.ts; here a
 // double that fetches like the real one (without the digest) checks that the engine routes every
@@ -438,6 +440,151 @@ describe("closedloop-worklet-engine", () => {
     expect(highLat.tier1Admissible).toBe(false);
     expect(highLat.routeRefusal).toBe("total_latency_exceeded_40ms");
     expect(highLat.refusalReason).toMatch(/40 ms/);
+
+    // Concrete sinkId matching + scoped slow-receipt refusal (Finding 2)
+    const loopback = parsePassport({
+      ...fullPassport(),
+      components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
+    }).components.audio_loopback!;
+    const pinnedOk = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      sinkId: "usb-dac-wired-1",
+      sinkLabel: "Wired Studio Headphones",
+      loopbackCalibration: loopback,
+      nowMs: Date.parse("2026-11-28T08:00:00Z"),
+    });
+    expect(pinnedOk.tier1Admissible).toBe(true);
+    const wrongSink = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      sinkId: "different-dac-2",
+      sinkLabel: "Wired Studio Headphones",
+      loopbackCalibration: loopback,
+      nowMs: Date.parse("2026-11-28T08:00:00Z"),
+    });
+    expect(wrongSink.tier1Admissible).toBe(false);
+    expect(wrongSink.routeRefusal).toBe("route_latency_unmeasured");
+
+    // Slow loopback receipt on sink A must NOT refuse an unrelated measured wired sink B!
+    const slowLoopback = {
+      ...loopback,
+      round_trip_latency_ms: 185,
+      max_round_trip_latency_ms: 185.2,
+      upper_bound_admitted: false,
+      refusal_reason: "round_trip_exceeded_40ms" as const,
+    };
+    const sameSinkSlow = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      baseLatencyS: 0.004,
+      outputLatencyS: 0.006,
+      sinkId: "usb-dac-wired-1",
+      sinkLabel: "Wired Studio Headphones",
+      loopbackCalibration: slowLoopback,
+      nowMs: Date.parse("2026-11-28T08:00:00Z"),
+    });
+    expect(sameSinkSlow.tier1Admissible).toBe(false);
+    expect(sameSinkSlow.routeRefusal).toBe("total_latency_exceeded_40ms");
+
+    const otherSinkMeasured = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      baseLatencyS: 0.004,
+      outputLatencyS: 0.006,
+      sinkId: "other-wired-dac",
+      sinkLabel: "Other Wired DAC",
+      loopbackCalibration: slowLoopback,
+      nowMs: Date.parse("2026-11-28T08:00:00Z"),
+    });
+    expect(otherSinkMeasured.tier1Admissible).toBe(true);
+  });
+
+  it("pins concrete sinkId via setSinkId and re-assesses route live on sinkchange and devicechange", async () => {
+    const baseCtx = makeFakeContext({ state: "running", baseLatency: 0, outputLatency: 0 });
+    const sinkListeners: Array<() => void> = [];
+    const deviceListeners: Array<() => void> = [];
+    let currentSinkId = "";
+    const ctx: WorkletAudioContextLike = {
+      ...baseCtx,
+      get sinkId() {
+        return currentSinkId;
+      },
+      setSinkId: async (id: string) => {
+        currentSinkId = id;
+      },
+      addEventListener: (type: string, fn: () => void) => {
+        if (type === "sinkchange") sinkListeners.push(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        if (type === "sinkchange") {
+          const i = sinkListeners.indexOf(fn);
+          if (i >= 0) sinkListeners.splice(i, 1);
+        }
+      },
+    };
+    let presentSinks = [
+      { kind: "audiooutput", deviceId: "usb-dac-wired-1", label: "Wired Studio Headphones", groupId: "g1" },
+    ];
+    const origMediaDevices = navigator.mediaDevices;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: async () => presentSinks,
+        addEventListener: (type: string, fn: () => void) => {
+          if (type === "devicechange") deviceListeners.push(fn);
+        },
+        removeEventListener: (type: string, fn: () => void) => {
+          if (type === "devicechange") {
+            const i = deviceListeners.indexOf(fn);
+            if (i >= 0) deviceListeners.splice(i, 1);
+          }
+        },
+      },
+    });
+
+    try {
+      const harness = makeFakeWorkletCtor();
+      const loopback = parsePassport({
+        ...fullPassport(),
+        components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
+      }).components.audio_loopback!;
+      const updates: Array<{ tier1: boolean; refusal: string }> = [];
+
+      const session = await startClosedLoopWorkletSession({
+        wasmModule: realWasmModule,
+        context: ctx,
+        WorkletNodeCtor: harness.Ctor,
+        sinkId: "usb-dac-wired-1",
+        sinkLabel: "Wired Studio Headphones",
+        loopbackCalibration: loopback,
+        onRouteAssessmentChange: (a) => updates.push({ tier1: a.tier1Admissible, refusal: a.routeRefusal }),
+      });
+
+      expect(currentSinkId).toBe("usb-dac-wired-1");
+      expect(session.routeAssessment().tier1Admissible).toBe(true);
+
+      // Output switches unexpectedly to another sink -> live sinkchange revokes Tier-1 immediately!
+      currentSinkId = "unqualified-bt-sink";
+      for (const fn of [...sinkListeners]) fn();
+      expect(session.routeAssessment().tier1Admissible).toBe(false);
+      expect(updates.at(-1)).toEqual({ tier1: false, refusal: "route_latency_unmeasured" });
+
+      // Switching back on sinkchange restores pinned admissibility
+      currentSinkId = "usb-dac-wired-1";
+      for (const fn of [...sinkListeners]) fn();
+      expect(session.routeAssessment().tier1Admissible).toBe(true);
+
+      // Unplugging the pinned USB DAC triggers devicechange and revokes Tier-1 immediately!
+      presentSinks = [];
+      for (const fn of [...deviceListeners]) fn();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(session.routeAssessment().tier1Admissible).toBe(false);
+      expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
+
+      await session.dispose();
+      expect(sinkListeners).toHaveLength(0);
+      expect(deviceListeners).toHaveLength(0);
+    } finally {
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMediaDevices });
+    }
   });
 
   it("drives a full closed-loop worklet session over both SAB ring and MessagePort fallback", async () => {
@@ -803,3 +950,50 @@ class SecurityErrorMock extends Error {
     super("SharedArrayBuffer disabled");
   }
 }
+
+describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
+  it("admits unmeasured context when passed a qualified loopbackCalibration and updates via updateRouteProfile", async () => {
+    const futureExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19) + "Z";
+    const baseFixture = audioLoopbackFixture();
+    const report = baseFixture.timing_report as Record<string, unknown>;
+    const loopback = parsePassport({
+      ...fullPassport(),
+      components: {
+        ...(fullPassport().components as Record<string, unknown>),
+        audio_loopback: audioLoopbackFixture({ timing_report: { ...report, expires_at: futureExpiry } }),
+      },
+    }).components.audio_loopback!;
+
+    const baseCtx = makeFakeContext({ baseLatency: 0, outputLatency: 0 });
+    let boundSink = "";
+    const ctx: WorkletAudioContextLike = {
+      ...baseCtx,
+      get sinkId() {
+        return boundSink;
+      },
+      setSinkId: async (id: string) => {
+        boundSink = id;
+      },
+    };
+    const posted: unknown[] = [];
+    class FakeWorkletNode {
+      port = { postMessage: (msg: unknown) => { posted.push(msg); }, onmessage: null };
+      connect() {}
+      disconnect() {}
+    }
+    const session = await startClosedLoopWorkletSession({
+      context: ctx,
+      WorkletNodeCtor: FakeWorkletNode as unknown as AudioWorkletNodeConstructorLike,
+      wasmModule: realWasmModule,
+      sinkId: "usb-dac-wired-1",
+      sinkLabel: "Wired Studio Headphones",
+      loopbackCalibration: loopback,
+      disableSharedRing: true,
+    });
+    expect(session.routeAssessment().tier1Admissible).toBe(true);
+    const afterClear = session.updateRouteProfile({ loopbackCalibration: null });
+    expect(afterClear.tier1Admissible).toBe(false);
+    expect(afterClear.routeRefusal).toBe("route_latency_unmeasured");
+    await session.dispose();
+  });
+});

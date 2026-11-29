@@ -348,4 +348,442 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     expect(rolloutSwapped).toBe(true);
     await page.getByRole("button", { name: "Stop session" }).click();
   });
+
+  test("executes real runGuidedAcousticLoopback in Chromium with DelayNode (41 ms refused, 14.5 ms admitted) across capture start phases", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await installUser(page);
+    await page.addInitScript(() => {
+      const violations: string[] = [];
+      const harness = {
+        delaySeconds: 0.041,
+        preWarmDelayMs: 0,
+        shiftSinkOnStart: null as null | { nextSinkId: string | { type: "none" }; emitEvent: boolean },
+        emitDeviceChangeOnStart: false,
+        deferEnumerate: false,
+        pendingEnumerateResolvers: [] as Array<
+          (list: Array<{ kind: string; deviceId: string; label: string; groupId: string; toJSON: () => Record<string, unknown> }>) => void
+        >,
+        deviceChangeListeners: new Set<() => void>(),
+        deferMic: false,
+        pendingMicResolvers: [] as Array<() => void>,
+        boundSinkIds: [] as string[],
+        stoppedTracks: 0,
+        closedContexts: 0,
+      };
+      Object.assign(window, { __cspViolations: violations, __loopbackHarness: harness });
+      document.addEventListener("securitypolicyviolation", (event) => {
+        violations.push(`${event.violatedDirective}:${event.blockedURI}`);
+      });
+
+      // Wrap the real Chromium AudioContext so runGuidedAcousticLoopback executes its unchanged
+      // production 2-channel ChannelMergerNode + ScriptProcessorNode graph against a real DelayNode.
+      const NativeAudioContext = window.AudioContext;
+      const NativeAudioWorkletNode = window.AudioWorkletNode;
+      class DelayLoopbackAudioContext {
+        public readonly real: AudioContext;
+        private readonly delay: DelayNode;
+        private readonly muteOut: GainNode;
+        private readonly sinkListeners = new Set<() => void>();
+        public sinkId: string | { type: "none" } = "";
+
+        constructor() {
+          this.real = new NativeAudioContext({ sampleRate: 48_000 });
+          this.delay = this.real.createDelay(1.0);
+          this.delay.delayTime.value = harness.delaySeconds;
+          this.muteOut = this.real.createGain();
+          this.muteOut.gain.value = 0;
+          this.muteOut.connect(this.real.destination);
+        }
+
+        get state() {
+          return this.real.state;
+        }
+        get sampleRate() {
+          return this.real.sampleRate;
+        }
+        get currentTime() {
+          return this.real.currentTime;
+        }
+        get destination() {
+          return this.muteOut;
+        }
+        get audioWorklet() {
+          return this.real.audioWorklet;
+        }
+        async setSinkId(sinkId: string | { type: "none" }) {
+          this.sinkId = sinkId;
+          if (typeof sinkId === "string") harness.boundSinkIds.push(sinkId);
+        }
+        addEventListener(type: string, listener: () => void) {
+          if (type === "sinkchange") this.sinkListeners.add(listener);
+        }
+        removeEventListener(type: string, listener: () => void) {
+          if (type === "sinkchange") this.sinkListeners.delete(listener);
+        }
+        emitSinkChange() {
+          for (const fn of [...this.sinkListeners]) fn();
+        }
+        async resume() {
+          await this.real.resume();
+          if (harness.preWarmDelayMs > 0) {
+            await new Promise((r) => setTimeout(r, harness.preWarmDelayMs));
+          }
+        }
+        async close() {
+          harness.closedContexts += 1;
+          await this.real.close();
+        }
+        createBuffer(channels: number, length: number, sampleRate: number) {
+          return this.real.createBuffer(channels, length, sampleRate);
+        }
+        createChannelMerger(inputs?: number) {
+          return this.real.createChannelMerger(inputs);
+        }
+        createScriptProcessor(bufferSize?: number, inCh?: number, outCh?: number) {
+          return this.real.createScriptProcessor(bufferSize, inCh, outCh);
+        }
+        createGain() {
+          return this.real.createGain();
+        }
+        createMediaStreamSource() {
+          // Return the real Chromium DelayNode as the acoustic microphone capture source.
+          return this.delay;
+        }
+        createBufferSource() {
+          const src = this.real.createBufferSource();
+          const origConnect = src.connect.bind(src);
+          const delayNode = this.delay;
+          const destNode = this.muteOut;
+          src.connect = ((dest: AudioNode, outputIndex?: number, inputIndex?: number) => {
+            if (dest === destNode) {
+              origConnect(delayNode);
+              return origConnect(dest);
+            }
+            return origConnect(dest, outputIndex, inputIndex);
+          }) as typeof src.connect;
+          const origStart = src.start.bind(src);
+          src.start = ((when?: number, offset?: number, duration?: number) => {
+            if (harness.shiftSinkOnStart) {
+              const shift = harness.shiftSinkOnStart;
+              this.sinkId = shift.nextSinkId;
+              if (shift.emitEvent) this.emitSinkChange();
+            }
+            if (harness.emitDeviceChangeOnStart) {
+              harness.emitDeviceChangeOnStart = false;
+              harness.deferEnumerate = true;
+              setTimeout(() => {
+                for (const fn of [...harness.deviceChangeListeners]) fn();
+              }, 80);
+            }
+            return origStart(when, offset, duration);
+          }) as typeof src.start;
+          return src;
+        }
+      }
+
+      class UnwrappingAudioWorkletNode extends NativeAudioWorkletNode {
+        constructor(
+          ctx: BaseAudioContext | DelayLoopbackAudioContext,
+          name: string,
+          options?: AudioWorkletNodeOptions,
+        ) {
+          super(ctx instanceof DelayLoopbackAudioContext ? ctx.real : ctx, name, options);
+        }
+      }
+      Object.defineProperty(window, "AudioContext", {
+        configurable: true,
+        writable: true,
+        value: DelayLoopbackAudioContext,
+      });
+      Object.defineProperty(window, "AudioWorkletNode", {
+        configurable: true,
+        writable: true,
+        value: UnwrappingAudioWorkletNode,
+      });
+
+      const fakeMediaDevices = {
+        enumerateDevices: () => {
+          if (harness.deferEnumerate) {
+            return new Promise((resolve) => {
+              harness.pendingEnumerateResolvers.push(resolve);
+            });
+          }
+          return Promise.resolve([
+            {
+              kind: "audiooutput",
+              deviceId: "usb-dac-chromium-1",
+              label: "Wired Studio Headphones",
+              groupId: "g-usb",
+              toJSON: () => ({}),
+            },
+          ]);
+        },
+        getUserMedia: async () => {
+          if (harness.deferMic) {
+            await new Promise<void>((resolve) => {
+              harness.pendingMicResolvers.push(resolve);
+            });
+          }
+          return {
+            getTracks: () => [
+              {
+                stop: () => {
+                  harness.stoppedTracks += 1;
+                },
+              },
+            ],
+          };
+        },
+        addEventListener: (ev: string, fn: () => void) => {
+          if (ev === "devicechange") harness.deviceChangeListeners.add(fn);
+        },
+        removeEventListener: (ev: string, fn: () => void) => {
+          if (ev === "devicechange") harness.deviceChangeListeners.delete(fn);
+        },
+      };
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: fakeMediaDevices,
+      });
+    });
+
+    const recordedLoopbacks: Array<Record<string, unknown>> = [];
+    let currentPassport: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/v1/auth/me") return json(route, user);
+      if (path === "/api/v1/calibration/passport") {
+        if (route.request().method() === "POST" || route.request().method() === "PUT") {
+          const payload = route.request().postDataJSON() as {
+            components?: { audio_loopback?: Record<string, unknown> };
+          };
+          const comp = payload.components?.audio_loopback;
+          if (comp) recordedLoopbacks.push(comp);
+          currentPassport = {
+            schema: "fluctara.calibration-passport.v1",
+            revision: recordedLoopbacks.length,
+            passport_sha256: "a".repeat(64),
+            recorded_at: "2026-11-28T08:00:00Z",
+            calibrated_anchors: false,
+            components: {
+              iaf: null,
+              breath_resonance: null,
+              hearing: null,
+              headphones: null,
+              tinnitus: null,
+              display: null,
+              audio_loopback: comp ?? null,
+            },
+          };
+          return json(route, { passport: currentPassport });
+        }
+        return json(route, { passport: currentPassport });
+      }
+      if (path === "/api/v1/visual-dose/calibration") return json(route, { profiles: [] });
+      return json(route, { detail: "Not found" }, 404);
+    });
+
+    await page.goto("/calibration", { waitUntil: "load" });
+    await expect(page.getByRole("heading", { name: "Audio latency loopback check" })).toBeVisible();
+    await expect(page.getByText(/hold one earcup gently against your device microphone/i)).toBeVisible();
+
+    const startBtn = page.getByRole("button", { name: /Start 3\.0 s check/i });
+    await expect(startBtn).toBeEnabled();
+
+    // Run 4 real-time Chromium Web Audio captures across TWO non-quantum-aligned capture start phases:
+    // 41.0 ms (phase 0 ms & phase +19 ms) MUST both be REFUSED;
+    // 14.5 ms (phase 0 ms & phase +29 ms) MUST both be ADMITTED with < 0.5 ms error!
+    const scenarios = [
+      { delaySeconds: 0.041, preWarmDelayMs: 0, expectAdmitted: false, expectedMs: 41.0 },
+      { delaySeconds: 0.041, preWarmDelayMs: 19, expectAdmitted: false, expectedMs: 41.0 },
+      { delaySeconds: 0.0145, preWarmDelayMs: 0, expectAdmitted: true, expectedMs: 14.5 },
+      { delaySeconds: 0.0145, preWarmDelayMs: 29, expectAdmitted: true, expectedMs: 14.5 },
+    ];
+
+    for (let idx = 0; idx < scenarios.length; idx += 1) {
+      const sc = scenarios[idx];
+      await page.evaluate(
+        ({ d, w }) => {
+          const h = (
+            window as unknown as {
+              __loopbackHarness: { delaySeconds: number; preWarmDelayMs: number };
+            }
+          ).__loopbackHarness;
+          h.delaySeconds = d;
+          h.preWarmDelayMs = w;
+        },
+        { d: sc.delaySeconds, w: sc.preWarmDelayMs },
+      );
+
+      const beforeCount = recordedLoopbacks.length;
+      await startBtn.click();
+      await expect.poll(() => recordedLoopbacks.length, { timeout: 15_000 }).toBe(beforeCount + 1);
+
+      const saved = recordedLoopbacks[beforeCount];
+      expect(saved.output_sink_id).toBe("usb-dac-chromium-1");
+      expect(saved.upper_bound_admitted).toBe(sc.expectAdmitted);
+      expect(saved.refusal_reason).toBe(sc.expectAdmitted ? "none" : "round_trip_exceeded_40ms");
+      expect(Math.abs(Number(saved.round_trip_latency_ms) - sc.expectedMs)).toBeLessThan(0.5);
+    }
+
+    const summary = await page.evaluate(() => ({
+      violations: (window as unknown as { __cspViolations: string[] }).__cspViolations,
+      harness: (
+        window as unknown as {
+          __loopbackHarness: { boundSinkIds: string[]; stoppedTracks: number; closedContexts: number };
+        }
+      ).__loopbackHarness,
+    }));
+    expect(summary.violations).toEqual([]);
+    expect(summary.harness.boundSinkIds).toEqual([
+      "usb-dac-chromium-1",
+      "usb-dac-chromium-1",
+      "usb-dac-chromium-1",
+      "usb-dac-chromium-1",
+    ]);
+    expect(summary.harness.stoppedTracks).toBe(4);
+    expect(summary.harness.closedContexts).toBe(4);
+
+    // 5) Independent route-change & invalid-readback refusal on live /calibration (Finding 1):
+    //    Even with 14.5 ms delay, switching sinkId mid-capture or returning { type: "none" }
+    //    MUST abort capture and submit ZERO receipt for the original sink!
+    for (const shift of [
+      { nextSinkId: "replacement-sink", emitEvent: true, errPattern: /changed during loopback/i },
+      { nextSinkId: { type: "none" as const }, emitEvent: false, errPattern: /missing, non-concrete, or unpinned/i },
+    ]) {
+      await page.evaluate((s) => {
+        const h = (window as unknown as {
+          __loopbackHarness: { delaySeconds: number; shiftSinkOnStart: unknown };
+        }).__loopbackHarness;
+        h.delaySeconds = 0.0145;
+        h.shiftSinkOnStart = { nextSinkId: s.nextSinkId, emitEvent: s.emitEvent };
+      }, shift);
+      await startBtn.click();
+      await expect(page.getByRole("alert").filter({ hasText: shift.errPattern })).toBeVisible({ timeout: 10_000 });
+      expect(recordedLoopbacks).toHaveLength(4);
+    }
+
+    // 6) Overlapping deferred microphone capture cancellation (Finding 2):
+    //    Cancel attempt #1, start attempt #2, settle attempt #1 -> track #1 stopped, Cancel stays visible!
+    await page.evaluate(() => {
+      const h = (window as unknown as {
+        __loopbackHarness: { shiftSinkOnStart: null; deferMic: boolean; pendingMicResolvers: Array<() => void> };
+      }).__loopbackHarness;
+      h.shiftSinkOnStart = null;
+      h.deferMic = true;
+      h.pendingMicResolvers.length = 0;
+    });
+    await startBtn.click();
+    await expect.poll(async () =>
+      page.evaluate(() => (window as unknown as { __loopbackHarness: { pendingMicResolvers: unknown[] } }).__loopbackHarness.pendingMicResolvers.length),
+    ).toBe(1);
+    const cancelBtn = page.getByRole("button", { name: "Cancel check" });
+    await expect(cancelBtn).toBeVisible();
+    await cancelBtn.click();
+    await expect(startBtn).toBeEnabled();
+
+    await startBtn.click();
+    await expect.poll(async () =>
+      page.evaluate(() => (window as unknown as { __loopbackHarness: { pendingMicResolvers: unknown[] } }).__loopbackHarness.pendingMicResolvers.length),
+    ).toBe(2);
+    await expect(cancelBtn).toBeVisible();
+
+    const tracksBeforeSettle = await page.evaluate(
+      () => (window as unknown as { __loopbackHarness: { stoppedTracks: number } }).__loopbackHarness.stoppedTracks,
+    );
+    await page.evaluate(() => {
+      const h = (window as unknown as { __loopbackHarness: { pendingMicResolvers: Array<() => void> } }).__loopbackHarness;
+      h.pendingMicResolvers[0]?.();
+    });
+    await expect.poll(async () =>
+      page.evaluate(() => (window as unknown as { __loopbackHarness: { stoppedTracks: number } }).__loopbackHarness.stoppedTracks),
+    ).toBe(tracksBeforeSettle + 1);
+    // Cancel MUST remain visible and Start button MUST stay in disabled measuring state for active replacement run #2!
+    await expect(cancelBtn).toBeVisible();
+    await expect(page.getByRole("button", { name: /Measuring/i })).toBeDisabled();
+    await expect(startBtn).toHaveCount(0);
+
+    // Cleanly cancel & settle run #2
+    await cancelBtn.click();
+    await page.evaluate(() => {
+      const h = (window as unknown as { __loopbackHarness: { pendingMicResolvers: Array<() => void> } }).__loopbackHarness;
+      h.pendingMicResolvers[1]?.();
+    });
+    await expect.poll(async () =>
+      page.evaluate(() => (window as unknown as { __loopbackHarness: { stoppedTracks: number } }).__loopbackHarness.stoppedTracks),
+    ).toBe(tracksBeforeSettle + 2);
+    expect(recordedLoopbacks).toHaveLength(4);
+
+    // Scenario 7: Real Chromium deferred devicechange enumeration —
+    // blocks receipt submission while unresolved past capture end, then discards
+    // the 14.5 ms measurement once enumeration resolves without the pinned sink!
+    await page.evaluate(() => {
+      const h = (window as unknown as {
+        __loopbackHarness: {
+          delaySeconds: number;
+          preWarmDelayMs: number;
+          shiftSinkOnStart: null;
+          deferMic: boolean;
+          emitDeviceChangeOnStart: boolean;
+          deferEnumerate: boolean;
+          pendingEnumerateResolvers: unknown[];
+        };
+      }).__loopbackHarness;
+      h.delaySeconds = 0.0145;
+      h.preWarmDelayMs = 0;
+      h.shiftSinkOnStart = null;
+      h.deferMic = false;
+      h.emitDeviceChangeOnStart = true;
+      h.deferEnumerate = false;
+      h.pendingEnumerateResolvers.length = 0;
+    });
+    await expect(startBtn).toBeEnabled({ timeout: 5_000 });
+    await startBtn.click();
+    // Wait past the 3.0 s capture window while enumerateDevices() remains unresolved
+    await page.waitForTimeout(3_700);
+    // MUST NOT have submitted an admitted receipt while output recheck is still pending!
+    expect(recordedLoopbacks).toHaveLength(4);
+    const pendingEnum = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __loopbackHarness: { pendingEnumerateResolvers: unknown[] };
+      }).__loopbackHarness;
+      return h.pendingEnumerateResolvers.length;
+    });
+    expect(pendingEnum).toBeGreaterThanOrEqual(1);
+
+    // Resolve all pending enumerations WITHOUT usb-dac-chromium-1
+    await page.evaluate(() => {
+      const h = (window as unknown as {
+        __loopbackHarness: {
+          deferEnumerate: boolean;
+          pendingEnumerateResolvers: Array<
+            (list: Array<{ kind: string; deviceId: string; label: string; groupId: string; toJSON: () => Record<string, unknown> }>) => void
+          >;
+        };
+      }).__loopbackHarness;
+      h.deferEnumerate = false;
+      const otherList = [
+        {
+          kind: "audiooutput",
+          deviceId: "other-sink-2",
+          label: "Other Output",
+          groupId: "g-other",
+          toJSON: () => ({}),
+        },
+      ];
+      while (h.pendingEnumerateResolvers.length > 0) {
+        h.pendingEnumerateResolvers.shift()?.(otherList);
+      }
+    });
+    await expect(page.getByText(/disconnected during loopback capture/i)).toBeVisible({
+      timeout: 5_000,
+    });
+    expect(recordedLoopbacks).toHaveLength(4);
+    const cspViolations = await page.evaluate(
+      () => (window as unknown as { __cspViolations: string[] }).__cspViolations,
+    );
+    expect(cspViolations).toEqual([]);
+  });
 });

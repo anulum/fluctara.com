@@ -24,7 +24,7 @@ type Loaded = { kind: "loading" } | { kind: "none" } | { kind: "failed" } | { ki
 
 /** One line per measured part of the passport, in plain English. */
 export function calibrationSummary(passport: CalibrationPassport): string[] {
-  const { hearing, headphones, breath_resonance: breath, display } = passport.components;
+  const { hearing, headphones, breath_resonance: breath, display, audio_loopback: loopback } = passport.components;
   const lines = [
     passport.calibrated_anchors ? "Measured alpha frequency and breathing rate on file." : "Measured anchors: not yet (alpha frequency and breathing rate).",
     hearing ? `Hearing thresholds: ${hearing.thresholds.length} tones on ${hearing.output_device_label}.` : "Hearing thresholds: not measured.",
@@ -32,6 +32,9 @@ export function calibrationSummary(passport: CalibrationPassport): string[] {
   if (headphones) lines.push(headphones.mono_downmix_detected ? "Headphone check: mono downmix found — binaural layers cannot work." : "Headphone check: both channels and phase heard.");
   if (breath) lines.push(`Resonance breathing: ${(breath.frequency_hz * 60).toFixed(1)} breaths per minute.`);
   if (display) lines.push("Display profile linked.");
+  if (loopback) lines.push(loopback.upper_bound_admitted
+    ? `Audio loopback: ${loopback.round_trip_latency_ms.toFixed(1)} ms round-trip upper bound on ${loopback.output_device_label}.`
+    : `Audio loopback: ${loopback.output_device_label} did not qualify under 40 ms (${loopback.refusal_reason}).`);
   return lines;
 }
 

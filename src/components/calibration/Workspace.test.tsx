@@ -11,7 +11,7 @@ import { calibrationDisplaysApi, displayLink, parseDisplayProfiles } from "@/lib
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
 import { emptyComponents, parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { calibrationMessages } from "@/lib/calibration-messages";
-import { displayProfileJson, fakeProbe, fullPassport } from "./calibration-fixtures";
+import { audioLoopbackFixture, displayProfileJson, fakeProbe, fullPassport } from "./calibration-fixtures";
 import { pitchAt } from "./TinnitusMatch";
 import { Workspace, type WorkspaceDependencies } from "./Workspace";
 
@@ -241,6 +241,49 @@ describe("Workspace", () => {
     await section.findByText(/Your resonance rate/);
     expect(screen.getByText(/Revision 9/)).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the guided acoustic loopback check and saves audio_loopback into the passport", async () => {
+    const { api, typed } = fakeApi(null);
+    const measured = parsePassport({
+      ...fullPassport({ revision: 1, calibrated_anchors: false }),
+      components: { ...emptyComponents(), audio_loopback: audioLoopbackFixture() },
+    });
+    api.save.mockResolvedValueOnce(measured);
+    const runLoopback = vi.fn().mockResolvedValueOnce(measured.components.audio_loopback!);
+    render(
+      <Workspace
+        messages={messages}
+        dependencies={{
+          api: typed,
+          displays: fakeDisplays().typed,
+          resonance: idleResonance(),
+          createProbe: () => fakeProbe().probe,
+          loopbackSupported: true,
+          runLoopback,
+        }}
+      />,
+    );
+    await screen.findByText(messages.empty);
+    const loopbackSection = region(messages.loopbackTitle);
+    fireEvent.change(loopbackSection.getByLabelText(messages.loopbackDeviceLabel), {
+      target: { value: "Wired Studio Headphones" },
+    });
+    await press(loopbackSection, messages.loopbackStart);
+    expect(runLoopback).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outputDeviceLabel: "Wired Studio Headphones",
+        outputSinkId: null,
+        probeKind: "golay_pair_2048",
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(api.save).toHaveBeenCalledWith(
+      null,
+      { ...emptyComponents(), audio_loopback: measured.components.audio_loopback },
+      expect.any(AbortSignal),
+    );
+    await screen.findByText(/Revision 1/);
   });
 
   it("uses the real passport client and reports missing browser audio by default", async () => {

@@ -43,6 +43,7 @@ const workletMockState = vi.hoisted(() => ({
   onTelemetryCb: null as
     | ((t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void)
     | null,
+  lastLoopbackCalibration: null as unknown,
   onTrustFaultCb: null as
     | ((f: import("@/lib/closedloop-worklet-engine").WorkletTrustFault) => void)
     | null,
@@ -88,6 +89,7 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
       if (workletMockState.failMessage) {
         throw new Error(workletMockState.failMessage);
       }
+      workletMockState.lastLoopbackCalibration = (opts as { loopbackCalibration?: unknown }).loopbackCalibration ?? null;
       workletMockState.onTelemetryCb = opts.onTelemetry ?? null;
       workletMockState.onTrustFaultCb = opts.onTrustFault ?? null;
       return {
@@ -136,6 +138,9 @@ class FakeWebSocket {
   }
 }
 
+import { calibrationPassportApi } from "@/lib/calibration-passport-api";
+import { parsePassport } from "@/lib/calibration-passport-contracts";
+import { audioLoopbackFixture, fullPassport } from "@/components/calibration/calibration-fixtures";
 import ClosedLoopPage from "./page";
 
 function lastWs() {
@@ -152,6 +157,7 @@ beforeEach(() => {
   toneMock.dispose.mockReset();
   toneMock.created = 0;
   workletMockState.failMessage = null;
+  workletMockState.lastLoopbackCalibration = null;
   workletMockState.failNonError = false;
   workletMockState.usesSharedArrayBuffer = true;
   workletMockState.assessment = {
@@ -720,5 +726,39 @@ describe("ClosedLoopPage", () => {
     expect(
       await screen.findByText("Could not start WebAssembly AudioWorklet engine"),
     ).toBeInTheDocument();
+  });
+
+  it("loads saved CalibrationPassport audio_loopback and forwards it into startClosedLoopWorkletSession", async () => {
+    const passport = parsePassport({
+      ...fullPassport(),
+      components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
+    });
+    vi.spyOn(calibrationPassportApi, "read").mockResolvedValueOnce(passport);
+    render(<ClosedLoopPage />);
+    await waitFor(() => expect(calibrationPassportApi.read).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: "SWS PLAS (0.85 Hz)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(workletMockState.lastLoopbackCalibration).toEqual(passport.components.audio_loopback),
+    );
+  });
+
+
+  it("ignores a calibration passport response arriving after unmount and handles null passports", async () => {
+    let resolveLate!: (v: ReturnType<typeof parsePassport> | null) => void;
+    vi.spyOn(calibrationPassportApi, "read").mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveLate = resolve;
+      }),
+    );
+    const view = render(<ClosedLoopPage />);
+    view.unmount();
+    await act(async () => {
+      resolveLate(null);
+    });
+
+    vi.spyOn(calibrationPassportApi, "read").mockResolvedValueOnce(null);
+    render(<ClosedLoopPage />);
+    await waitFor(() => expect(calibrationPassportApi.read).toHaveBeenCalledTimes(2));
   });
 });
