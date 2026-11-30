@@ -26,7 +26,8 @@ export default defineConfig({
     { command: `.venv/bin/python tests/e2e/serve_audio_runtime.py --state ${shellPath(state)}`,
       cwd: resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA"),
       env: { FLUCTARA_STUDIO_WRITES_ENABLED: "true", FLUCTARA_STUDIO_EXPORTS_ENABLED: "true",
-        FLUCTARA_STUDIO_EXPORT_ROOT: root },
+        // All formats sign in through one disposable loopback client.
+        FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS: "60", FLUCTARA_STUDIO_EXPORT_ROOT: root },
       url: "http://127.0.0.1:8767/health", reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 120000 },
     { command: "pnpm dev --webpack --hostname 127.0.0.1 --port 3101",
