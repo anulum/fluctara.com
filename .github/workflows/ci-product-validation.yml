@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: 635f5075477433884eaffad36e6c782be43ab8c7
+          ref: aec8b966dc3943e8aa5dcd4bc9e23b315fc238a7
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -93,7 +93,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: 635f5075477433884eaffad36e6c782be43ab8c7
+          ref: aec8b966dc3943e8aa5dcd4bc9e23b315fc238a7
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
