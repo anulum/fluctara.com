@@ -19,8 +19,16 @@ export default defineConfig({
   use: { ...devices["Desktop Chrome"], channel: "chromium", baseURL: "https://app.fluctara.com",
     serviceWorkers: "block", acceptDownloads: true, screenshot: "only-on-failure" },
   webServer: [
-    { command: `"${backendRoot}/.venv/bin/python" "${backendRoot}/tests/e2e/serve_audio_runtime.py" --state $PWD/output/audio-real-state.json`,
-      url: "http://127.0.0.1:8767/health", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }, timeout: 120_000 },
+    {
+      command: `"${backendRoot}/.venv/bin/python" "${backendRoot}/tests/e2e/serve_audio_runtime.py" --state $PWD/output/audio-real-state.json`,
+      // Disposable accounts share one loopback client. Keep the request cap and pace the
+      // authentication window to match this audio suite's one-minute traffic cadence.
+      env: { FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS: "60" },
+      url: "http://127.0.0.1:8767/health",
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
+      timeout: 120_000,
+    },
     { command: "pnpm build && pnpm serve:export --host 127.0.0.1 --port 3101",
       url: "http://127.0.0.1:3101/studio", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }, timeout: 180_000 },
   ],
