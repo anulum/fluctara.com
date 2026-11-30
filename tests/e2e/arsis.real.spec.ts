@@ -253,7 +253,7 @@ test("expiring access cookie shares one locked preference refresh across two rea
       .poll(async () => (await readAccountPreferences(ctx)).preferences.time_zone)
       .toBe("Europe/Berlin");
 
-    expect(patchStatuses).toEqual([401, 200]);
+    expect(patchStatuses).toEqual([200]);
     expect(refreshRequests).toHaveLength(1);
     const endEpochRaw = await settings.evaluate(
       (key) => localStorage.getItem(key),
@@ -350,6 +350,8 @@ test("queued stale time-zone save is discarded with zero PATCH calls when anothe
     expect((await loginDone).status()).toBe(200);
     await expect.poll(async () => (await readAccountPreferences(ctx)).id).toBe(secondAccount.user.id);
     await settings.bringToFront();
+    await expect.poll(() => pendingSessionLocks(locker)).toBe(0);
+    expect(dispatchedZones).toEqual([]);
     await expect(tzSelect).toHaveValue("America/New_York");
     await expect(applyBtn).toBeEnabled();
     expect(dispatchedZones).toEqual([]);

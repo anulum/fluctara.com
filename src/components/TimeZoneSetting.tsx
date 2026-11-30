@@ -8,7 +8,7 @@
 "use client";
 
 import { useState } from "react";
-import { currentCachedUserId, updateCachedPreferences, useAuth } from "@/lib/auth";
+import { currentCachedUserId, refreshCachedAccount, updateCachedPreferences, useAuth } from "@/lib/auth";
 import { useMessages } from "@/lib/i18n";
 import { sameSessionLineage, sessionEpoch } from "@/lib/session-transition";
 import {
@@ -59,7 +59,14 @@ export function TimeZoneSetting() {
     setStatus("idle");
     try {
       const result = await enqueueExplicitTimeZoneSave(zone, capturedUserId, token);
-      if (result.discarded || !result.preferences || !ownsAction()) return;
+      if (result.discarded) {
+        if (isCurrentTimeZoneWrite(token) && currentCachedUserId() === capturedUserId) {
+          setDraft(null);
+          refreshCachedAccount();
+        }
+        return;
+      }
+      if (!result.preferences || !ownsAction()) return;
       if (capturedUserId) updateCachedPreferences(capturedUserId, result.preferences);
       setDraft(null);
       setStatus("saved");

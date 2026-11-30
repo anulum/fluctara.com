@@ -97,6 +97,7 @@ export function enqueueExplicitTimeZoneSave(
         { [TIME_ZONE_PREFERENCE]: zone },
         {
           expectedSessionEpoch: capturedEpoch,
+          expectedUserId: capturedUserId,
           isOwnerActive: isOriginActive,
         },
       );
@@ -140,6 +141,7 @@ export async function ensureAccountTimeZone(user: User | null): Promise<string |
       {
         setIfMissing: true,
         expectedSessionEpoch: capturedEpoch,
+        expectedUserId: user.id,
         isOwnerActive: isOriginActive,
       },
     );

@@ -2407,6 +2407,7 @@ export const api = {
     options?: {
       setIfMissing?: boolean;
       expectedSessionEpoch?: string;
+      expectedUserId?: string | null;
       isOwnerActive?: () => boolean;
     },
   ) => {
@@ -2436,8 +2437,17 @@ export const api = {
       }
     };
     checkActive();
-    const guarded = (publishLockedRefresh?: PublishSessionTransition) => {
+    const guarded = async (publishLockedRefresh?: PublishSessionTransition) => {
       checkActive();
+      if (options?.expectedUserId) {
+        const account = await request<User>(
+          "/api/v1/auth/me", {}, true, true, undefined, publishLockedRefresh,
+        );
+        if (account.id !== options.expectedUserId) {
+          throw new StaleSessionError("Account session changed before preference save dispatched");
+        }
+        checkActive();
+      }
       return send(true, publishLockedRefresh);
     };
     if (typeof navigator !== "undefined" && navigator.locks) {

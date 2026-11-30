@@ -13,10 +13,11 @@ const authState = vi.hoisted(() => ({
   user: null as null | { id: string; preferences?: Record<string, unknown> },
 }));
 const apiMock = vi.hoisted(() => ({ updateAccountPreferences: vi.fn() }));
-const cacheMock = vi.hoisted(() => ({ updateCachedPreferences: vi.fn() }));
+const cacheMock = vi.hoisted(() => ({ updateCachedPreferences: vi.fn(), refreshCachedAccount: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user }),
   updateCachedPreferences: cacheMock.updateCachedPreferences,
+  refreshCachedAccount: cacheMock.refreshCachedAccount,
   currentCachedUserId: () => authState.user?.id ?? null,
 }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
@@ -28,6 +29,7 @@ afterEach(() => {
   cleanup();
   apiMock.updateAccountPreferences.mockReset();
   cacheMock.updateCachedPreferences.mockReset();
+  cacheMock.refreshCachedAccount.mockReset();
   authState.user = null;
 });
 
@@ -42,7 +44,7 @@ describe("TimeZoneSetting", () => {
     await userEvent.click(screen.getByRole("button", { name: "Apply time zone" }));
     expect(apiMock.updateAccountPreferences).toHaveBeenCalledWith(
       { time_zone: "Europe/Zurich" },
-      expect.objectContaining({ expectedSessionEpoch: expect.any(String) }),
+      expect.objectContaining({ expectedSessionEpoch: expect.any(String), expectedUserId: "u1" }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent("Time zone saved");
     expect(cacheMock.updateCachedPreferences).toHaveBeenCalledWith("u1", {
@@ -60,6 +62,22 @@ describe("TimeZoneSetting", () => {
     expect((screen.getByLabelText("Time zone") as HTMLSelectElement).value).toBe(
       "Pacific/Chatham",
     );
+  });
+
+  it("drops an old draft and observes the actual session when a queued save loses its account", async () => {
+    authState.user = { id: "u1", preferences: { time_zone: "Asia/Tokyo" } };
+    const stale = new Error("Account session changed");
+    stale.name = "StaleSessionError";
+    apiMock.updateAccountPreferences.mockRejectedValue(stale);
+
+    render(<TimeZoneSetting />);
+    const select = screen.getByLabelText("Time zone") as HTMLSelectElement;
+    await userEvent.selectOptions(select, "Europe/Zurich");
+    await userEvent.click(screen.getByRole("button", { name: "Apply time zone" }));
+
+    expect(select).toHaveValue("Asia/Tokyo");
+    expect(cacheMock.refreshCachedAccount).toHaveBeenCalledOnce();
+    expect(cacheMock.updateCachedPreferences).not.toHaveBeenCalled();
   });
 
   it("starts from the browser zone and reports a failed save", async () => {

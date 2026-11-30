@@ -1710,6 +1710,19 @@ describe("session transitions follow server answers", () => {
     }
   });
 
+  it("refuses a queued preference write when the cookies identify another account before the browser observes the change", async () => {
+    const fetch = mockFetch({
+      status: 200,
+      json: async () => ({ id: "new-account" }),
+    });
+    await expect(api.updateAccountPreferences(
+      { time_zone: "Europe/Paris" },
+      { expectedSessionEpoch: sessionEpoch(), expectedUserId: "old-account", isOwnerActive: () => true },
+    )).rejects.toMatchObject({ name: "StaleSessionError" });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(String(fetch.mock.calls[0][0])).toContain("/api/v1/auth/me");
+  });
+
   it("publishes a locked preference refresh on the same lineage so a waiting tab reuses it without rotating twice", async () => {
     let tail: Promise<unknown> = Promise.resolve();
     const requestLock = <T,>(_name: string, cb: () => Promise<T>): Promise<T> => {

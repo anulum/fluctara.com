@@ -173,6 +173,11 @@ export function currentCachedUserId(): string | null {
   return cachedUser?.id ?? null;
 }
 
+/** Discard the cached account and confirm the session cookies again. */
+export function refreshCachedAccount(): void {
+  reconcileSession(false);
+}
+
 /**
  * Mirror preferences the server has just saved for `userId` into the cached account, so
  * every view (and the next page) shows them without another /me. Nothing changes when
