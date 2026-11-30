@@ -29,7 +29,7 @@ export default defineConfig({
         FLUCTARA_STUDIO_EXPORT_ROOT: root },
       url: "http://127.0.0.1:8767/health", reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 120000 },
-    { command: "pnpm exec next dev --webpack --hostname 127.0.0.1 --port 3101",
+    { command: "pnpm dev --webpack --hostname 127.0.0.1 --port 3101",
       url: "http://127.0.0.1:3101/studio", reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 120000 },
   ],

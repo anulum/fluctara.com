@@ -34,7 +34,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: "pnpm exec next dev --webpack --hostname 127.0.0.1 --port 3101",
+      command: "pnpm dev --webpack --hostname 127.0.0.1 --port 3101",
       url: "http://127.0.0.1:3101/studio",
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },

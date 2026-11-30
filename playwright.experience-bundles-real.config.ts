@@ -35,7 +35,7 @@ export default defineConfig({
         FLUCTARA_EXPERIENCE_SIGNING_KEY_B64: Buffer.from(Array.from({ length: 32 }, (_, index) => index)).toString("base64") },
       url: "http://127.0.0.1:8767/health", reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 120000 },
-    { command: `${shellPath(process.execPath)} ${shellPath(resolve("node_modules/next/dist/bin/next"))} dev --webpack --hostname 127.0.0.1 --port 3101`,
+    { command: "pnpm dev --webpack --hostname 127.0.0.1 --port 3101",
       url: "http://127.0.0.1:3101/studio", reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 120000 },
   ],

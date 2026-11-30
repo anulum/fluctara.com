@@ -409,6 +409,29 @@ describe("verifyResonanceCardPng", () => {
   });
 });
 
+describe("verifyResonanceCardPng metadata selection", () => {
+  it.each([
+    ["tEXt", "Description", "missing_card_metadata"],
+    ["tEXt", "Description\0Ordinary PNG description", "missing_card_metadata"],
+    ["iTXt", "Description", "missing_card_metadata"],
+    ["iTXt", "Description\0\0\0\0\0Ordinary PNG description", "missing_card_metadata"],
+    ["iTXt", "Fluctara resonance-card-utf8\0\0", "missing_card_metadata"],
+    ["iTXt", "Fluctara resonance-card-utf8\0\0\0en", "malformed_metadata_chunk"],
+  ])("classifies %s metadata independently of image data (%s)", async (type, text, reason) => {
+    const png = buildPng([
+      pngChunk("IHDR", new Uint8Array(13)),
+      pngChunk(type, new TextEncoder().encode(text)),
+      pngChunk("IEND", new Uint8Array(0)),
+    ]);
+    const keySet: ResonanceCardKeySet = {
+      schema_version: RESONANCE_CARD_KEYS_SCHEMA_V1,
+      keys: [],
+      revoked_key_ids: [],
+    };
+    expect(await verifyResonanceCardPng(png, keySet)).toMatchObject({ valid: false, reason });
+  });
+});
+
 describe("fetchResonanceCardKeys & mintResonanceCard", () => {
   it("fetches public keys anonymously (credentials omit) and rejects non-OK or malformed payloads", async () => {
     const kp = await generateEd25519Keypair();

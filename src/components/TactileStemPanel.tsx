@@ -514,7 +514,7 @@ export function TactileStemPanel({
         <h3 id="tactile-stem-heading" className="font-semibold">
           Body-worn tactile stem (25–80 Hz)
         </h3>
-        <span className="font-mono text-xs text-muted">
+        <span className="min-w-0 max-w-full break-words font-mono text-xs text-muted">
           {activeMode === "discrete-multichannel"
             ? `Discrete ${Math.min(8, effectiveMaxChannels)} ch · clock-locked · LR4 80 Hz · ≤ −12 dBFS`
             : "Separate AudioContext · LR4 80 Hz · ≤ −12 dBFS · 12 ms ramps"}
@@ -600,7 +600,7 @@ export function TactileStemPanel({
         </div>
       ) : (
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-56 flex-1">
+          <label className="min-w-0 grow basis-56">
             <span className="mb-1 block text-xs text-muted">Tactile output device</span>
             <select
               aria-label="Tactile output device"
@@ -655,7 +655,7 @@ export function TactileStemPanel({
         />
       </label>
 
-      <fieldset className="mt-4 space-y-2 rounded-lg border border-border bg-surface-2 p-3">
+      <fieldset className="mt-4 min-w-0 space-y-2 rounded-lg border border-border bg-surface-2 p-3">
         <legend className="px-1 text-xs font-medium text-muted">
           Per-session somatic screening (required before each session)
         </legend>
