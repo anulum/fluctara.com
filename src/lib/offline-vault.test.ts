@@ -11,6 +11,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { sha256Hex, type VerifiedDownload } from "./commerce";
 import {
   BrowserOfflineVault,
+  clearOfflineVault,
+  isVaultCleanupPending,
+  retryOfflineVaultCleanup,
+  subscribeVaultCleanup,
+  VAULT_CLEANUP_PENDING_KEY,
   OFFLINE_NOTICE,
   openOfflineAsset,
   sealOfflineAsset,
@@ -233,6 +238,73 @@ describe("offline vault", () => {
 
     installIndexedDbFailure("abort", null);
     await expect(new BrowserOfflineVault().put(record)).rejects.toThrow("Offline vault aborted");
+  });
+  it("closes open connections on versionchange and clears pending state when a blocked delete finishes", async () => {
+    localStorage.clear();
+    const events: boolean[] = [];
+    const unsub = subscribeVaultCleanup(() => events.push(isVaultCleanupPending()));
+
+    const req: { onblocked?: () => void; onsuccess?: () => void } = {};
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: vi.fn(() => {
+        queueMicrotask(() => req.onblocked?.());
+        return req;
+      }),
+    });
+
+    await expect(clearOfflineVault()).rejects.toThrow(/blocked by another tab/i);
+    expect(isVaultCleanupPending()).toBe(true);
+    expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBe("1");
+
+    // Simulate the blocking tab releasing its handle so the queued delete succeeds.
+    req.onsuccess?.();
+    expect(isVaultCleanupPending()).toBe(false);
+    expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBeNull();
+    expect(events).toEqual([true, false]);
+
+    // Bounded retry joins the single active deleteDatabase request and succeeds once the blocker closes.
+    let calls = 0;
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: vi.fn(() => {
+        calls += 1;
+        const r: { onblocked?: () => void; onsuccess?: () => void } = {};
+        queueMicrotask(() => r.onblocked?.());
+        setTimeout(() => r.onsuccess?.(), 50);
+        return r;
+      }),
+    });
+    await expect(retryOfflineVaultCleanup(2)).resolves.toBe(true);
+    expect(calls).toBe(1);
+    expect(isVaultCleanupPending()).toBe(false);
+    unsub();
+    vi.unstubAllGlobals();
+  });
+  it("coordinates a single active deleteDatabase request and settles bounded retry promptly while native onsuccess still clears", async () => {
+    localStorage.clear();
+    const req: { onblocked?: () => void; onsuccess?: () => void } = {};
+    const deleteDatabase = vi.fn(() => {
+      queueMicrotask(() => req.onblocked?.());
+      return req;
+    });
+    vi.stubGlobal("indexedDB", { deleteDatabase });
+
+    await expect(clearOfflineVault()).rejects.toThrow(/blocked by another tab/i);
+    expect(isVaultCleanupPending()).toBe(true);
+    expect(deleteDatabase).toHaveBeenCalledTimes(1);
+
+    // Retrying while the first native request is still queued does NOT stack another deleteDatabase
+    // and settles promptly within bounded time so the UI button is never stuck disabled.
+    const startedAt = Date.now();
+    await expect(retryOfflineVaultCleanup(2)).resolves.toBe(false);
+    expect(Date.now() - startedAt).toBeLessThan(500);
+    expect(deleteDatabase).toHaveBeenCalledTimes(1);
+    expect(isVaultCleanupPending()).toBe(true);
+
+    // Once the other tab closes its handle, the single native request completes and clears pending state.
+    req.onsuccess?.();
+    expect(isVaultCleanupPending()).toBe(false);
+    expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
 

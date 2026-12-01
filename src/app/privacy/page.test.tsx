@@ -25,6 +25,7 @@ const apiMock = vi.hoisted(() => ({
   deletePrivacyFields: vi.fn(),
   downloadPrivacyExport: vi.fn(),
   deletePrivacyAccount: vi.fn(),
+  logout: vi.fn(),
 }));
 const browserMock = vi.hoisted(() => ({
   gpc: false,
@@ -201,6 +202,7 @@ beforeEach(() => {
     },
   });
   apiMock.downloadPrivacyExport.mockReset().mockResolvedValue(new Blob(["export"]));
+  apiMock.logout.mockReset().mockResolvedValue(undefined);
   apiMock.deletePrivacyAccount.mockReset().mockResolvedValue({
     job: { job_id: "job-1", operation: "erasure", status: "completed" },
     receipt: {
@@ -217,7 +219,7 @@ beforeEach(() => {
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
 });
 
-afterEach(() => cleanup());
+afterEach(() => { sessionStorage.clear(); cleanup(); });
 
 describe("PrivacyPage", () => {
   it("redirects signed-out visitors to login", () => {
@@ -415,6 +417,7 @@ describe("PrivacyPage", () => {
     await user.type(screen.getByLabelText(/Type DELETE MY ACCOUNT/), "DELETE MY ACCOUNT");
     await user.click(button);
     expect(apiMock.deletePrivacyAccount).toHaveBeenCalledOnce();
+    expect(apiMock.logout).toHaveBeenCalledOnce();
     expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
     expect(await screen.findByText(/CMP-BACKUP: delayed/)).toBeInTheDocument();
     expect(screen.queryByText(/does not claim to erase every backup/i)).not.toBeInTheDocument();
@@ -821,5 +824,111 @@ describe("PrivacyPage", () => {
     await user.type(screen.getByLabelText(/Type DELETE MY ACCOUNT/), "DELETE MY ACCOUNT");
     await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
     expect(await screen.findByText("erasure failed")).toBeInTheDocument();
+  });
+
+  it("retains the session and exact idempotency key on a partial receipt and cleans up once retry completes", async () => {
+    apiMock.deletePrivacyAccount
+      .mockResolvedValueOnce({
+        job: { job_id: "job-partial", operation: "erasure", status: "partial" },
+        receipt: {
+          status: "partial",
+          receipt_digest: "c".repeat(64),
+          components: [
+            { component_id: "CMP-AUTH", component_status: "completed", action_code: "auth.erased", record_count: 1 },
+            { component_id: "CMP-BILLING", component_status: "failed", action_code: "billing.unavailable", record_count: 0 },
+          ],
+        },
+        artifacts: {},
+      })
+      .mockResolvedValueOnce({
+        job: { job_id: "job-partial", operation: "erasure", status: "completed" },
+        receipt: {
+          status: "completed",
+          receipt_digest: "d".repeat(64),
+          components: [
+            { component_id: "CMP-AUTH", component_status: "completed", action_code: "auth.erased", record_count: 1 },
+            { component_id: "CMP-BILLING", component_status: "retained", action_code: "billing.grant_retained", record_count: 1 },
+          ],
+        },
+        artifacts: {},
+      });
+
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.type(await screen.findByLabelText(/Type.*DELETE MY ACCOUNT/i), "DELETE MY ACCOUNT");
+    await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+
+    expect(await screen.findByText("Receipt status: partial")).toBeInTheDocument();
+    // Session cookie and browser storage MUST stay intact for scoped recovery retry.
+    expect(apiMock.logout).not.toHaveBeenCalled();
+    expect(browserMock.clearAllBrowserData).not.toHaveBeenCalled();
+    const firstKey = apiMock.deletePrivacyAccount.mock.calls[0]?.[0];
+    expect(typeof firstKey).toBe("string");
+
+    // Retrying reuses the exact same idempotency_key; once completed, logout & cleanup run.
+    await user.click(screen.getByRole("button", { name: "Retry incomplete deletion" }));
+    expect(await screen.findByText("Receipt status: completed")).toBeInTheDocument();
+    expect(apiMock.deletePrivacyAccount).toHaveBeenNthCalledWith(2, firstKey);
+    expect(apiMock.logout).toHaveBeenCalledTimes(1);
+    expect(browserMock.clearAllBrowserData).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the erasure idempotency key across an interrupted attempt and reload", async () => {
+    apiMock.deletePrivacyAccount
+      .mockRejectedValueOnce(new Error("transient outage"))
+      .mockResolvedValueOnce({
+        job: { job_id: "job-resumed", operation: "erasure", status: "completed" },
+        receipt: {
+          status: "completed",
+          receipt_digest: "e".repeat(64),
+          components: [],
+        },
+        artifacts: {},
+      });
+
+    const user = userEvent.setup();
+    const view = render(<PrivacyPage />);
+    await user.type(await screen.findByLabelText(/Type.*DELETE MY ACCOUNT/i), "DELETE MY ACCOUNT");
+    await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    expect(await screen.findByText("transient outage")).toBeInTheDocument();
+    const firstKey = apiMock.deletePrivacyAccount.mock.calls[0]?.[0];
+    expect(apiMock.logout).not.toHaveBeenCalled();
+
+    // Simulate reload: remounting recovers the pending key and resumes the same job.
+    view.unmount();
+    render(<PrivacyPage />);
+    await user.click(await screen.findByRole("button", { name: "Retry incomplete deletion" }));
+    expect(await screen.findByText("Receipt status: completed")).toBeInTheDocument();
+    expect(apiMock.deletePrivacyAccount).toHaveBeenNthCalledWith(2, firstKey);
+    expect(apiMock.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes a partial account deletion across reload even when /auth/me is already closed (user is null)", async () => {
+    sessionStorage.setItem("fluctara.privacy-pending-erasure.v1", "erase-account-reloaded-key");
+    authState.user = null;
+    apiMock.deletePrivacyAccount.mockResolvedValueOnce({
+      job: { job_id: "job-reloaded", operation: "erasure", status: "completed" },
+      receipt: {
+        status: "completed",
+        receipt_digest: "f".repeat(64),
+        components: [
+          { component_id: "CMP-AUTH", component_status: "completed", action_code: "auth.erased", record_count: 1 },
+          { component_id: "CMP-BILLING", component_status: "retained", action_code: "billing.grant_retained", record_count: 1 },
+        ],
+      },
+      artifacts: {},
+    });
+
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(await screen.findByText("Resume incomplete account deletion")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry incomplete deletion" }));
+
+    expect(apiMock.deletePrivacyAccount).toHaveBeenCalledWith("erase-account-reloaded-key");
+    expect(await screen.findByText("Receipt status: completed")).toBeInTheDocument();
+    expect(apiMock.logout).toHaveBeenCalledTimes(1);
+    expect(browserMock.clearAllBrowserData).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("fluctara.privacy-pending-erasure.v1")).toBeNull();
   });
 });

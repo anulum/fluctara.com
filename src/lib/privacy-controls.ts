@@ -6,13 +6,20 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Browser privacy and storage controls
 
-import { clearHistoryQueues } from "./history-offline-queue";
+import {
+  clearHistoryQueues,
+  HISTORY_CLEAR_EPOCH_KEY,
+  HISTORY_DEVICE_PREFIX,
+  HISTORY_QUEUE_PREFIX,
+} from "./history-offline-queue";
 import { clearAudioIntents } from "./audio-intents";
 import { CONSUMER_OUTPUT_PROFILE_KEY } from "./outputCapability";
 import { clearAllAmbientPreferences } from "./ambient/preferences";
 import { clearAllOnboardingDrafts } from "./onboarding";
 import { OFFLINE_LEASE_STORAGE_KEY } from "./offline-listening-lease";
 import { PRESENTATION_LENS_KEY } from "./presentation-lens";
+import { clearOfflineVault, VAULT_CLEANUP_PENDING_KEY } from "./offline-vault";
+import { SESSION_EPOCH_KEY } from "./session-transition";
 
 const FUNCTIONAL_KEYS = [
   "fluctara-theme",
@@ -32,6 +39,7 @@ export const BROWSER_STORES = [
   "preferences",
   "render IDs",
   "offline cache",
+  "offline vault",
   "offline listening lease",
   "service workers",
   "sign-in security value",
@@ -79,6 +87,12 @@ async function unregisterServiceWorkers(): Promise<number> {
   return firstParty.length;
 }
 
+const PRESERVED_DOT_KEYS = new Set<string>([
+  SESSION_EPOCH_KEY,
+  HISTORY_CLEAR_EPOCH_KEY,
+  VAULT_CLEANUP_PENDING_KEY,
+]);
+
 function clearKeys(keys: readonly string[]): string[] {
   if (typeof window === "undefined") return [];
   const removed: string[] = [];
@@ -87,6 +101,27 @@ function clearKeys(keys: readonly string[]): string[] {
     window.localStorage.removeItem(key);
   }
   return removed;
+}
+
+function clearDotPrefixedKeys(): string[] {
+  if (typeof window === "undefined") return [];
+  const keys: string[] = [];
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const key = window.localStorage.key(i);
+    if (
+      key &&
+      key.startsWith("fluctara.") &&
+      !PRESERVED_DOT_KEYS.has(key) &&
+      !key.startsWith(HISTORY_QUEUE_PREFIX) &&
+      !key.startsWith(HISTORY_DEVICE_PREFIX) &&
+      key !== "fluctara.session-history.offline.v1" &&
+      key !== "fluctara.session-history.device.v1"
+    ) {
+      keys.push(key);
+    }
+  }
+  for (const key of keys) window.localStorage.removeItem(key);
+  return keys;
 }
 
 function clearReadableCsrfCookie(): void {
@@ -117,6 +152,7 @@ export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> 
   const { values, failed } = await clearStores([
     ["unsynced notes", clearHistoryQueues],
     ["offline cache", clearCaches],
+    ["offline vault", clearOfflineVault],
     ["offline listening lease", () => clearKeys([OFFLINE_LEASE_STORAGE_KEY])],
     ["service workers", unregisterServiceWorkers],
     [
@@ -125,6 +161,7 @@ export async function clearFunctionalBrowserData(): Promise<BrowserClearResult> 
         ...clearKeys(FUNCTIONAL_KEYS),
         ...clearAllOnboardingDrafts(),
         ...clearAllAmbientPreferences(),
+        ...clearDotPrefixedKeys(),
       ],
     ],
     ["render IDs", clearAudioIntents],

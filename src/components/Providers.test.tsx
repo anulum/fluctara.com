@@ -42,6 +42,8 @@ import {
   getPresentationLens,
   setPresentationLens,
 } from "@/lib/presentation-lens";
+import userEvent from "@testing-library/user-event";
+import { clearOfflineVault, VAULT_CLEANUP_PENDING_KEY } from "@/lib/offline-vault";
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
@@ -318,5 +320,34 @@ describe("Providers", () => {
     expect(screen.getByText("anonymous verifier")).toBeInTheDocument();
     expect(useAuthSpy).not.toHaveBeenCalled();
     expect(apiMock.getPreferenceProfile).not.toHaveBeenCalled();
+  });
+
+  it("surfaces blocked offline-vault cleanup and clears it on retry", async () => {
+    const req: { onblocked?: () => void; onsuccess?: () => void } = {};
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: vi.fn(() => {
+        queueMicrotask(() => req.onblocked?.());
+        return req;
+      }),
+    });
+    await clearOfflineVault().catch(() => undefined);
+
+    render(<Providers>signed-out view</Providers>);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/offline vault/i);
+    expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBe("1");
+
+    // Next attempt succeeds when the user clicks Retry cleanup.
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: vi.fn(() => {
+        const ok: { onsuccess?: () => void } = {};
+        queueMicrotask(() => ok.onsuccess?.());
+        return ok;
+      }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Retry cleanup" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

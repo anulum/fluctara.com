@@ -8,9 +8,78 @@
 
 import { sha256Hex, type AssetPassport, type VerifiedDownload } from "./commerce";
 
-const DB_NAME = "fluctara-offline-vault-v1";
+/** IndexedDB database name storing encrypted offline assets for this browser. */
+export const OFFLINE_VAULT_DB_NAME = "fluctara-offline-vault-v1";
+/** Local storage marker recording an unfinished offline-vault deletion waiting for retry. */
+export const VAULT_CLEANUP_PENDING_KEY = "fluctara.offline-vault.cleanup-pending.v1";
+const DB_NAME = OFFLINE_VAULT_DB_NAME;
 const STORE_NAME = "assets";
 const KDF_ITERATIONS = 250_000;
+const openDbs = new Set<IDBDatabase>();
+const cleanupListeners = new Set<() => void>();
+let cleanupPending = false;
+let channel: BroadcastChannel | null = null;
+let activeDelete: { idb: IDBFactory; promise: Promise<boolean>; blocked: boolean } | null = null;
+const BLOCKED_PROBE_MS = 120;
+
+function readPendingFlag(): boolean {
+  if (typeof window === "undefined") return cleanupPending;
+  try {
+    return window.localStorage.getItem(VAULT_CLEANUP_PENDING_KEY) === "1" || cleanupPending;
+  } catch {
+    return cleanupPending;
+  }
+}
+
+function setCleanupPending(next: boolean): void {
+  cleanupPending = next;
+  if (typeof window !== "undefined") {
+    try {
+      if (next) window.localStorage.setItem(VAULT_CLEANUP_PENDING_KEY, "1");
+      else window.localStorage.removeItem(VAULT_CLEANUP_PENDING_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  cleanupListeners.forEach((fn) => fn());
+}
+
+function closeOpenDbs(): void {
+  for (const db of openDbs) {
+    openDbs.delete(db);
+    db.close();
+  }
+}
+
+function ensureVaultChannel(): BroadcastChannel | null {
+  if (channel || typeof BroadcastChannel === "undefined") return channel;
+  channel = new BroadcastChannel("fluctara:offline-vault");
+  channel.onmessage = (e) => {
+    if (e.data === "close") closeOpenDbs();
+  };
+  return channel;
+}
+
+/** Return whether an offline-vault deletion is still waiting on another tab or retry. */
+export function isVaultCleanupPending(): boolean {
+  return readPendingFlag();
+}
+
+/** Subscribe to changes in the pending offline-vault cleanup state. */
+export function subscribeVaultCleanup(listener: () => void): () => void {
+  cleanupListeners.add(listener);
+  const onStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === VAULT_CLEANUP_PENDING_KEY) {
+      cleanupPending = e.newValue === "1";
+      listener();
+    }
+  };
+  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
+  return () => {
+    cleanupListeners.delete(listener);
+    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
+  };
+}
 
 /** Honest offline licence notice retained beside every encrypted asset. */
 export const OFFLINE_NOTICE =
@@ -108,30 +177,38 @@ export async function openOfflineAsset(
 }
 
 /** IndexedDB adapter for encrypted records; it never sees plaintext or passphrases. */
+async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await openDatabase();
+  try {
+    return await fn(db);
+  } finally {
+    openDbs.delete(db);
+    db.close();
+  }
+}
+
 export class BrowserOfflineVault {
   async put(record: OfflineVaultRecord): Promise<void> {
     validateRecord(record);
-    const db = await openDatabase();
-    await transactionDone(db, "readwrite", (store) => store.put(record));
-    db.close();
+    await withDb((db) => transactionDone(db, "readwrite", (store) => store.put(record)));
   }
 
   async get(assetSha256: string): Promise<OfflineVaultRecord | null> {
-    const db = await openDatabase();
-    const value = await requestResult<OfflineVaultRecord | undefined>(
-      db.transaction(STORE_NAME).objectStore(STORE_NAME).get(assetSha256),
+    const value = await withDb((db) =>
+      requestResult<OfflineVaultRecord | undefined>(
+        db.transaction(STORE_NAME).objectStore(STORE_NAME).get(assetSha256),
+      ),
     );
-    db.close();
     if (value) validateRecord(value);
     return value ?? null;
   }
 
   async list(): Promise<OfflineVaultRecord[]> {
-    const db = await openDatabase();
-    const values = await requestResult<OfflineVaultRecord[]>(
-      db.transaction(STORE_NAME).objectStore(STORE_NAME).getAll(),
+    const values = await withDb((db) =>
+      requestResult<OfflineVaultRecord[]>(
+        db.transaction(STORE_NAME).objectStore(STORE_NAME).getAll(),
+      ),
     );
-    db.close();
     values.forEach(validateRecord);
     return values.sort((left, right) =>
       left.asset.asset_id.localeCompare(right.asset.asset_id),
@@ -139,16 +216,129 @@ export class BrowserOfflineVault {
   }
 
   async remove(assetSha256: string): Promise<void> {
-    const db = await openDatabase();
-    await transactionDone(db, "readwrite", (store) => store.delete(assetSha256));
-    db.close();
+    await withDb((db) =>
+      transactionDone(db, "readwrite", (store) => store.delete(assetSha256)),
+    );
   }
 
   async clear(): Promise<void> {
-    const db = await openDatabase();
-    await transactionDone(db, "readwrite", (store) => store.clear());
-    db.close();
+    await withDb((db) => transactionDone(db, "readwrite", (store) => store.clear()));
   }
+}
+
+function broadcastCloseRequest(): void {
+  closeOpenDbs();
+  try {
+    ensureVaultChannel()?.postMessage("close");
+  } catch {
+    /* channel closed */
+  }
+}
+
+function awaitBoundedDelete(entry: { promise: Promise<boolean>; blocked: boolean }): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      entry.blocked = true;
+      setCleanupPending(true);
+      reject(new Error("Offline vault deletion is blocked by another tab"));
+    }, BLOCKED_PROBE_MS);
+    entry.promise.then(
+      (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(ok);
+      },
+      (err) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+/** Delete the encrypted offline vault database with single-flight coordination across tabs. */
+export async function clearOfflineVault(): Promise<boolean> {
+  if (typeof indexedDB === "undefined") {
+    setCleanupPending(false);
+    return false;
+  }
+  broadcastCloseRequest();
+  if (activeDelete && activeDelete.idb === indexedDB) {
+    return awaitBoundedDelete(activeDelete);
+  }
+  let resolveNative!: (ok: boolean) => void;
+  let rejectNative!: (err: unknown) => void;
+  const nativePromise = new Promise<boolean>((res, rej) => {
+    resolveNative = res;
+    rejectNative = rej;
+  });
+  // Keep unhandled rejections quiet when a caller already settled via onblocked/timeout.
+  void nativePromise.catch(() => undefined);
+  const entry = { idb: indexedDB, promise: nativePromise, blocked: false };
+  activeDelete = entry;
+
+  return new Promise<boolean>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      entry.blocked = true;
+      setCleanupPending(true);
+      reject(new Error("Offline vault deletion is blocked by another tab"));
+    }, BLOCKED_PROBE_MS);
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    request.onsuccess = () => {
+      clearTimeout(timer);
+      if (activeDelete === entry) activeDelete = null;
+      setCleanupPending(false);
+      resolveNative(true);
+      if (!settled) {
+        settled = true;
+        resolve(true);
+      }
+    };
+    request.onerror = () => {
+      clearTimeout(timer);
+      if (activeDelete === entry) activeDelete = null;
+      setCleanupPending(true);
+      const err = request.error ?? new Error("Offline vault could not be deleted");
+      rejectNative(err);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    };
+    request.onblocked = () => {
+      clearTimeout(timer);
+      entry.blocked = true;
+      setCleanupPending(true);
+      if (!settled) {
+        settled = true;
+        reject(new Error("Offline vault deletion is blocked by another tab"));
+      }
+    };
+  });
+}
+
+/** Retry a blocked offline-vault deletion with bounded settlement while native completion stays active. */
+export async function retryOfflineVaultCleanup(maxAttempts = 2): Promise<boolean> {
+  for (let i = 0; i < maxAttempts; i += 1) {
+    try {
+      await clearOfflineVault();
+      return true;
+    } catch {
+      if (i + 1 < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    }
+  }
+  return false;
 }
 
 function validatePassphrase(passphrase: string): void {
@@ -245,7 +435,16 @@ function openDatabase(): Promise<IDBDatabase> {
         });
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      ensureVaultChannel();
+      openDbs.add(db);
+      db.onversionchange = () => {
+        openDbs.delete(db);
+        db.close();
+      };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error ?? new Error("Offline vault could not open"));
   });
 }

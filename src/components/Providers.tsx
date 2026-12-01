@@ -7,10 +7,15 @@
 // Fluctara — Shared account, accessibility, service-worker lifecycle and the persistent audio bar
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { MembershipAccessProvider } from "./MembershipAccessProvider";
 import { PersistentAudioShell } from "./PersistentAudioShell";
+import {
+  isVaultCleanupPending,
+  retryOfflineVaultCleanup,
+  subscribeVaultCleanup,
+} from "@/lib/offline-vault";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ensureAccountTimeZone } from "@/lib/account-time-zone";
@@ -81,8 +86,36 @@ function AccountProviders({ children }: { children: React.ReactNode }) {
       .catch(() => undefined);
   }, []);
 
+  const vaultCleanupPending = useSyncExternalStore(
+    subscribeVaultCleanup,
+    isVaultCleanupPending,
+    () => false,
+  );
+  const [retryingVault, setRetryingVault] = useState(false);
+
   return (
     <MembershipAccessProvider>
+      {vaultCleanupPending && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-950/80 px-4 py-2 text-xs text-amber-100"
+        >
+          <span>
+            Local browser offline vault could not be cleared yet. Close other tabs and retry.
+          </span>
+          <button
+            type="button"
+            disabled={retryingVault}
+            onClick={() => {
+              setRetryingVault(true);
+              void retryOfflineVaultCleanup().finally(() => setRetryingVault(false));
+            }}
+            className="rounded-full border border-amber-300/50 px-3 py-1 font-medium text-amber-100 disabled:opacity-60"
+          >
+            {retryingVault ? "Retrying…" : "Retry cleanup"}
+          </button>
+        </div>
+      )}
       {children}
       <PersistentAudioShell />
     </MembershipAccessProvider>

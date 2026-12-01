@@ -197,6 +197,54 @@ describe("browser privacy controls", () => {
     expect(result.storageKeys).toEqual([]);
   });
 
+  it("wipes dot-prefixed fluctara.* keys and the encrypted offline vault while keeping coordination epochs", async () => {
+    stubWorkingStores();
+    localStorage.setItem("fluctara.experience-issuer-pins.v1", '{"k":"v"}');
+    localStorage.setItem("fluctara.custom-feature.v1", "personal");
+    localStorage.setItem("fluctara.session-epoch.v1", "keep-session-fence");
+    localStorage.setItem("fluctara.session-history.clear-epoch.v1", "keep-history-fence");
+    const deleteDatabase = vi.fn(() => {
+      const req: { onsuccess?: () => void } = {};
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    });
+    vi.stubGlobal("indexedDB", { deleteDatabase });
+
+    const result = await clearAllBrowserData();
+
+    expect(deleteDatabase).toHaveBeenCalledWith("fluctara-offline-vault-v1");
+    expect(result.failed).toEqual([]);
+    expect(result.storageKeys).toContain("fluctara.experience-issuer-pins.v1");
+    expect(result.storageKeys).toContain("fluctara.custom-feature.v1");
+    expect(localStorage.getItem("fluctara.experience-issuer-pins.v1")).toBeNull();
+    expect(localStorage.getItem("fluctara.custom-feature.v1")).toBeNull();
+    expect(localStorage.getItem("fluctara.session-epoch.v1")).toBe("keep-session-fence");
+    expect(localStorage.getItem("fluctara.session-history.clear-epoch.v1")).not.toBeNull();
+  });
+
+  it("reports offline vault failure when IndexedDB deletion errors or is blocked", async () => {
+    stubWorkingStores();
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: vi.fn(() => {
+        const req: { onblocked?: () => void } = {};
+        queueMicrotask(() => req.onblocked?.());
+        return req;
+      }),
+    });
+    const blocked = await clearFunctionalBrowserData();
+    expect(blocked.failed).toEqual(["offline vault"]);
+
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: vi.fn(() => {
+        const req: { onerror?: () => void; error?: Error } = { error: new Error("disk locked") };
+        queueMicrotask(() => req.onerror?.());
+        return req;
+      }),
+    });
+    const errored = await clearFunctionalBrowserData();
+    expect(errored.failed).toEqual(["offline vault"]);
+  });
+
   it("names uncleared stores with the manual remedy", () => {
     expect(unclearedStoresNotice(["offline cache", "render IDs"])).toBe(
       "This browser still holds Fluctara data that could not be cleared: offline cache, render IDs. Remove this site's data in your browser settings.",

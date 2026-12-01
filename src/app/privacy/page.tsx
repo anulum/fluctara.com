@@ -57,6 +57,54 @@ function requestKey(prefix: string): string {
   return `${prefix}-${Date.now()}`;
 }
 
+const PENDING_ERASURE_STORAGE_ITEM = "fluctara.privacy-pending-erasure.v1";
+
+interface PendingErasureRecord {
+  userId: string;
+  key: string;
+}
+
+function readPendingErasureRecord(): PendingErasureRecord | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_ERASURE_STORAGE_ITEM);
+    if (!raw) return null;
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw) as Partial<PendingErasureRecord>;
+      if (typeof parsed.key === "string" && parsed.key.length > 0) {
+        return { userId: typeof parsed.userId === "string" ? parsed.userId : "", key: parsed.key };
+      }
+      return null;
+    }
+    return { userId: "", key: raw };
+  } catch {
+    return null;
+  }
+}
+
+function readPendingErasureKey(userId?: string): string | null {
+  const rec = readPendingErasureRecord();
+  if (!rec) return null;
+  if (userId !== undefined && rec.userId && rec.userId !== userId) return null;
+  return rec.key;
+}
+
+function writePendingErasureKey(userId: string | null, key: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (key) {
+      window.sessionStorage.setItem(
+        PENDING_ERASURE_STORAGE_ITEM,
+        JSON.stringify({ userId: userId ?? "", key }),
+      );
+    } else {
+      window.sessionStorage.removeItem(PENDING_ERASURE_STORAGE_ITEM);
+    }
+  } catch {
+    /* sessionStorage unavailable */
+  }
+}
+
 function selectedCorrection(
   field: SovereigntyProfileField,
   corrections: Record<string, string>,
@@ -78,19 +126,172 @@ function errorMessage(caught: unknown, fallback: string): string {
 export default function PrivacyPage() {
   const { user, hydrated, logout } = useAuth();
   const router = useRouter();
+  const [resumeKey, setResumeKey] = useState<string | null>(() => readPendingErasureKey());
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+    if (hydrated && !user && !resumeKey) router.replace("/login");
+  }, [hydrated, user, resumeKey, router]);
 
-  if (!hydrated || !user) {
+  if (!hydrated) {
     return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
   }
 
-  return <PrivacyContent key={user.id} logout={logout} />;
+  if (!user) {
+    if (resumeKey) {
+      return (
+        <InterruptedErasureResume
+          pendingKey={resumeKey}
+          onKeyCleared={() => setResumeKey(null)}
+        />
+      );
+    }
+    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return (
+    <PrivacyContent
+      key={user.id}
+      userId={user.id}
+      onPendingErasureChange={setResumeKey}
+      logout={logout}
+    />
+  );
 }
 
-function PrivacyContent({ logout }: { logout: () => Promise<void> }) {
+function InterruptedErasureResume({
+  pendingKey,
+  onKeyCleared,
+}: {
+  pendingKey: string;
+  onKeyCleared: () => void;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(
+    "An earlier account deletion finished only partially. Ordinary account sign-in is already closed, and this tab retains your scoped retry credential to finish the remaining deletion.",
+  );
+  const [erasure, setErasure] = useState<RightsOperationResponse | null>(null);
+  const activeRef = useRef(true);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  const retryPending = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.deletePrivacyAccount(pendingKey);
+      if (!activeRef.current) return;
+      if (result.receipt.status !== "completed") {
+        setErasure(result);
+        setMessage(
+          "Deletion still finished only partially. Your scoped retry credential remains active so you can retry once the interrupted component recovers.",
+        );
+        return;
+      }
+      writePendingErasureKey(null, null);
+      await api.logout().catch(() => undefined);
+      const { failed } = await clearAllBrowserData();
+      if (!activeRef.current) return;
+      setErasure(result);
+      setMessage(
+        "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries." +
+          (failed.length ? ` ${unclearedStoresNotice(failed)}` : ""),
+      );
+    } catch (caught) {
+      if (!activeRef.current) return;
+      const msg = errorMessage(caught, "Could not resume the account deletion");
+      if (/401|unauthori[sz]ed|expired|authentication required/i.test(msg)) {
+        writePendingErasureKey(null, null);
+        onKeyCleared();
+        setError(
+          "The scoped deletion retry session has expired or was already completed. Return to sign in if you need to inspect account status.",
+        );
+      } else {
+        setError(msg);
+      }
+    } finally {
+      if (activeRef.current) setBusy(false);
+    }
+  };
+
+  const finishToLogin = () => {
+    writePendingErasureKey(null, null);
+    onKeyCleared();
+    router.replace("/login");
+  };
+
+  return (
+    <div className="flex-1">
+      <AppHeader />
+      <main className="mx-auto max-w-3xl px-6 py-8">
+        <h1 className="text-2xl font-semibold">Resume incomplete account deletion</h1>
+        {message && (
+          <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200"
+          >
+            {error}
+          </p>
+        )}
+        <section className="mt-6 rounded-xl border border-border bg-surface p-5">
+          {erasure ? (
+            <div>
+              <p className="text-sm">Receipt status: {erasure.receipt.status}</p>
+              <ul className="mt-3 space-y-2 text-sm text-muted">
+                {erasure.receipt.components.map((component) => (
+                  <li key={component.component_id}>
+                    {component.component_id}: {component.component_status.replaceAll("_", " ")} (
+                    {component.action_code})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="mt-4 flex flex-wrap gap-3">
+            {erasure?.receipt.status !== "completed" && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void retryPending()}
+                className="rounded-full border border-amber-300/60 px-4 py-2 text-sm text-amber-100 disabled:opacity-40"
+              >
+                {busy ? "Retrying…" : "Retry incomplete deletion"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={finishToLogin}
+              className="rounded-full border border-border px-4 py-2 text-sm"
+            >
+              Finish: return to sign in
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function PrivacyContent({
+  userId,
+  onPendingErasureChange,
+  logout,
+}: {
+  userId: string;
+  onPendingErasureChange: (key: string | null) => void;
+  logout: () => Promise<void>;
+}) {
   const router = useRouter();
   const [registry, setRegistry] = useState<PrivacyRegistry | null>(null);
   const [decisions, setDecisions] = useState<PrivacyDecision[]>([]);
@@ -101,6 +302,9 @@ function PrivacyContent({ logout }: { logout: () => Promise<void> }) {
   const [corrections, setCorrections] = useState<Record<string, string>>({});
   const [accountConfirmation, setAccountConfirmation] = useState("");
   const [erasure, setErasure] = useState<RightsOperationResponse | null>(null);
+  const [pendingErasureKey, setPendingErasureKey] = useState<string | null>(() =>
+    readPendingErasureKey(userId),
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const gpc = globalPrivacyControlEnabled();
@@ -359,18 +563,37 @@ function PrivacyContent({ logout }: { logout: () => Promise<void> }) {
   };
 
   const deleteAccount = async () => {
-    if (accountConfirmation !== "DELETE MY ACCOUNT") return;
+    if (accountConfirmation !== "DELETE MY ACCOUNT" && !pendingErasureKey) return;
     setBusyRight("delete-account");
     setError(null);
     setMessage(null);
+    const idempotencyKey = pendingErasureKey ?? requestKey("erase-account");
+    writePendingErasureKey(userId, idempotencyKey);
+    setPendingErasureKey(idempotencyKey);
+    onPendingErasureChange(idempotencyKey);
     try {
-      const result = await api.deletePrivacyAccount(requestKey("erase-account"));
-      if (activeRef.current) {
-        setErasure(result);
+      const result = await api.deletePrivacyAccount(idempotencyKey);
+      if (result.receipt.status !== "completed") {
+        // Keep the scoped session cookie and idempotency key intact so the listener can
+        // retry the exact same erasure job once any interrupted component recovers.
+        if (activeRef.current) {
+          setErasure(result);
+          setMessage(
+            "Deletion finished only partially. Your scoped session stays active so you can retry the same deletion request once the interrupted component recovers.",
+          );
+        }
+        return;
       }
-      // Once server-side erasure succeeds, finish clearing local browser data even if unmounted.
+      writePendingErasureKey(userId, null);
+      if (activeRef.current) {
+        setPendingErasureKey(null);
+        onPendingErasureChange(null);
+      }
+      // Only after a completed receipt, revoke residual auth cookies and clear browser data.
+      await api.logout().catch(() => undefined);
       const { failed } = await clearAllBrowserData();
       if (!activeRef.current) return;
+      setErasure(result);
       setMessage(
         "The active-store deletion request completed. Review each component below; backups and external copies have separate boundaries." +
           (failed.length ? ` ${unclearedStoresNotice(failed)}` : ""),
@@ -607,6 +830,19 @@ function PrivacyContent({ logout }: { logout: () => Promise<void> }) {
               <p className="mt-2 text-sm text-muted">
                 This starts a receipt-backed deletion across active Fluctara stores. It does not claim to erase every backup or copy already downloaded or held externally.
               </p>
+              {pendingErasureKey && (
+                <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-950/40 p-3 text-sm text-amber-100">
+                  <p>An earlier account deletion request did not finish. Retry with the same request key.</p>
+                  <button
+                    type="button"
+                    disabled={busyRight !== null}
+                    onClick={() => void deleteAccount()}
+                    className="mt-2 rounded-full border border-amber-300/60 px-4 py-1.5 text-sm text-amber-100 disabled:opacity-40"
+                  >
+                    Retry incomplete deletion
+                  </button>
+                </div>
+              )}
               <label className="mt-4 block text-sm" htmlFor="account-delete-confirmation">
                 Type <strong>DELETE MY ACCOUNT</strong> to continue
               </label>
@@ -623,9 +859,21 @@ function PrivacyContent({ logout }: { logout: () => Promise<void> }) {
                   <li key={component.component_id}>{component.component_id}: {component.component_status.replaceAll("_", " ")} ({component.action_code})</li>
                 ))}
               </ul>
-              <button type="button" onClick={() => void clearAndSignOut()} className="mt-4 rounded-full border border-border px-4 py-2 text-sm">
-                Finish: sign out and clear local preferences
-              </button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {erasure.receipt.status !== "completed" && (
+                  <button
+                    type="button"
+                    disabled={busyRight !== null}
+                    onClick={() => void deleteAccount()}
+                    className="rounded-full border border-amber-400/60 px-4 py-2 text-sm text-amber-200 disabled:opacity-40"
+                  >
+                    Retry incomplete deletion
+                  </button>
+                )}
+                <button type="button" onClick={() => void clearAndSignOut()} className="rounded-full border border-border px-4 py-2 text-sm">
+                  Finish: sign out and clear local preferences
+                </button>
+              </div>
             </div>
           )}
         </section>

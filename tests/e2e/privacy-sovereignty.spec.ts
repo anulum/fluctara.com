@@ -235,4 +235,105 @@ test.describe("privacy sovereignty", () => {
     await expect(page.getByText(/backups and external copies have separate boundaries/i)).toBeVisible();
     await expect(page.getByText(/deleted everywhere/i)).toHaveCount(0);
   });
+
+  test("resumes a partial account deletion across a full browser reload after /auth/me closes at 401", async ({
+    page,
+  }) => {
+    await page.addInitScript((cachedUser) => {
+      if (!window.sessionStorage.getItem("fluctara.privacy-pending-erasure.v1")) {
+        window.localStorage.setItem("fluctara_user", JSON.stringify(cachedUser));
+      }
+    }, user);
+
+    let authClosed = false;
+    let logoutCalls = 0;
+    const seenKeys: string[] = [];
+
+    await page.route("**/api/v1/auth/me", async (route) => {
+      if (authClosed) {
+        await json(route, { detail: "Not authenticated" }, 401);
+        return;
+      }
+      await json(route, user);
+    });
+    await page.route("**/api/v1/auth/refresh", async (route) => {
+      await json(route, { detail: "Not authenticated" }, 401);
+    });
+    await page.route("**/api/v1/auth/logout", async (route) => {
+      logoutCalls += 1;
+      await json(route, { status: "logged_out" });
+    });
+    await page.route("**/api/v1/privacy/choices", async (route) => {
+      await json(route, { choices: [] });
+    });
+    await page.route("**/api/v1/privacy/sovereignty", async (route) => {
+      await json(route, {
+        schema_version: "fluctara.user-sovereignty.v1",
+        body_and_sensory_profile: null,
+        context_profile: null,
+        field_deletion_tombstones: [],
+        consent_decisions: [],
+        derived_data_lineage: [],
+        deletion_boundaries: [],
+      });
+    });
+    await page.route("**/api/v1/privacy/data*", async (route) => {
+      if (route.request().method() !== "DELETE") {
+        await json(route, { detail: "Method not allowed" }, 405);
+        return;
+      }
+      const key = new URL(route.request().url()).searchParams.get("idempotency_key") ?? "";
+      seenKeys.push(key);
+      if (seenKeys.length === 1) {
+        authClosed = true;
+        await json(route, {
+          job: { job_id: "job-e2e-partial", operation: "erasure", status: "partial" },
+          receipt: {
+            status: "partial",
+            receipt_digest: "a".repeat(64),
+            components: [
+              { component_id: "CMP-AUTH", component_status: "completed", action_code: "auth.erased", record_count: 1 },
+              { component_id: "CMP-BILLING", component_status: "failed", action_code: "billing.unavailable", record_count: 0 },
+            ],
+          },
+          artifacts: {},
+        });
+        return;
+      }
+      await json(route, {
+        job: { job_id: "job-e2e-partial", operation: "erasure", status: "completed" },
+        receipt: {
+          status: "completed",
+          receipt_digest: "b".repeat(64),
+          components: [
+            { component_id: "CMP-AUTH", component_status: "completed", action_code: "auth.erased", record_count: 1 },
+            { component_id: "CMP-BILLING", component_status: "retained", action_code: "billing.grant_retained", record_count: 1 },
+          ],
+        },
+        artifacts: {},
+      });
+    });
+
+    await page.goto("/privacy");
+    await page.getByLabel(/Type.*DELETE MY ACCOUNT/i).fill("DELETE MY ACCOUNT");
+    await page.getByRole("button", { name: "Delete account from active stores" }).click();
+
+    await expect(page.getByText("Receipt status: partial")).toBeVisible();
+    expect(logoutCalls).toBe(0);
+    expect(seenKeys).toHaveLength(1);
+    expect(seenKeys[0]).toBeTruthy();
+
+    // Full browser reload after CMP-AUTH already closed /api/v1/auth/me (401).
+    await page.reload();
+    await expect(page).toHaveURL(/\/privacy\/?$/);
+    await expect(page.getByRole("heading", { name: "Resume incomplete account deletion" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Retry incomplete deletion" }).click();
+    await expect(page.getByText("Receipt status: completed")).toBeVisible();
+    expect(seenKeys).toEqual([seenKeys[0], seenKeys[0]]);
+    expect(logoutCalls).toBe(1);
+    expect(
+      await page.evaluate(() => window.sessionStorage.getItem("fluctara.privacy-pending-erasure.v1")),
+    ).toBeNull();
+  });
 });

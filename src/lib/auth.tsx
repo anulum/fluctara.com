@@ -16,6 +16,7 @@ import { assertPasskey } from "./webauthn";
 import { endEveryAudioSession } from "./audio-session-bus";
 import { forgetOfflineLease } from "./offline-listening-lease";
 import { clearLocalPresentationLens, syncPresentationLensAccount } from "./presentation-lens";
+import { clearOfflineVault, isVaultCleanupPending } from "./offline-vault";
 
 // A non-secret cache of the user object for instant first paint; the actual
 // session lives in the httpOnly cookie and is confirmed by /me on load.
@@ -50,6 +51,7 @@ function cacheUser(user: User | null): void {
     forgetOfflineLease();
     endEveryAudioSession();
     clearLocalPresentationLens();
+    void clearOfflineVault().catch(() => undefined);
   }
   syncPresentationLensAccount(user?.id ?? null);
 }
@@ -96,6 +98,9 @@ function bootstrap(): void {
     .finally(() => {
       if (observation !== started) return;
       hydrated = true;
+      if (!cachedUser && isVaultCleanupPending()) {
+        void clearOfflineVault().catch(() => undefined);
+      }
       notify();
     });
 }
@@ -254,10 +259,12 @@ export function useAuth(): AuthApi {
     },
     logout: async () => {
       await api.logout();
+      await clearOfflineVault().catch(() => undefined);
       if (getUserSnapshot()?.id === user?.id) setUser(null);
     },
     logoutAll: async () => {
       await api.logoutAll();
+      await clearOfflineVault().catch(() => undefined);
       if (getUserSnapshot()?.id === user?.id) setUser(null);
     },
   };
