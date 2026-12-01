@@ -13,6 +13,16 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — The closed-loop worklet keeps telemetry off the audio thread and never emits stale or unset samples)
+
+- **Telemetry.** With the shared telemetry seqlock in place, the worklet still posted a telemetry message every 18 quanta. That ran an `Array.from` and a structured clone inside `process()`.
+  - It now posts only when there is no `SharedArrayBuffer`.
+  - `onTelemetry` is fed from a 48 ms main-thread poll of the seqlock instead, once per new snapshot. The poll stops with the session.
+- **Rendering.** The engine renders at most 4,096 frames per call and returns 0 when it refuses, but `process()` ignored that result.
+  - A longer quantum copied unset values (NaN) after frame 4,096. A refused render copied the previous quantum's samples.
+  - Quanta are now rendered in chunks of at most 4,096 frames, each at its own clock time, and a refused chunk is written as silence.
+- **Staging.** Staging sensor samples wrote into a view that a growing WASM memory could have detached, which dropped the samples silently. Every view is now rebound after each ingest call, both on the MessagePort path and on the shared ring.
+
 ### Fixed (2026-12-01 — The clock suite covers the noise worklet's re-anchor)
 
 - The coverage gate `test:tonal-clock` measures `public/noise-worklet.js`, but the bounded catch-up left its re-anchor unexercised there. Line coverage was 94.61 % against a 99 % gate, and function coverage 89.47 % against 100 %.

@@ -52,6 +52,15 @@ export const CLOSEDLOOP_TELEMETRY_F64_LEN = 16;
 /** Byte size of the SharedArrayBuffer seqlock telemetry segment (8-byte Int32 header + 16 f64s). */
 export const CLOSEDLOOP_TELEMETRY_SAB_BYTES = 8 + CLOSEDLOOP_TELEMETRY_F64_LEN * 8;
 
+/**
+ * Main-thread interval, in milliseconds, at which `onTelemetry` reads the shared seqlock.
+ *
+ * With a `SharedArrayBuffer` the worklet posts no telemetry messages (no allocation or
+ * structured clone on the audio thread), so a callback is fed from this poll instead; it
+ * matches the port cadence of 18 quanta of 128 frames at 48 kHz.
+ */
+export const CLOSEDLOOP_TELEMETRY_POLL_MS = 48;
+
 const DECLICK_RAMP_SECONDS = 0.012;
 const BLUETOOTH_A2DP_LABEL_PATTERN =
   /\b(a2dp|bluetooth|airpods|wireless|wh-1000|wf-1000|buds|hands-free|hfp)\b/i;
@@ -989,7 +998,8 @@ export async function startClosedLoopWorkletSession(
       telemetrySab: telemetryReader?.buffer,
       programUtf8,
       reportEveryQuanta: 18,
-      postPortTelemetry: true,
+      // The audio thread posts telemetry only when no shared seqlock carries it.
+      postPortTelemetry: telemetryReader === null,
     },
   });
 
@@ -1026,6 +1036,19 @@ export async function startClosedLoopWorkletSession(
   }
 
   let latestTelemetry: ClosedLoopWorkletTelemetry | null = null;
+  // With the shared seqlock, `onTelemetry` is fed by a main-thread poll; a snapshot whose
+  // rendered-frame count has not moved is not delivered twice.
+  let lastPolledFrames = -1;
+  const telemetryPoll =
+    telemetryReader && options.onTelemetry
+      ? setInterval(() => {
+          const snapshot = telemetryReader.read();
+          if (!snapshot || snapshot.renderedFrames === lastPolledFrames) return;
+          lastPolledFrames = snapshot.renderedFrames;
+          latestTelemetry = snapshot;
+          options.onTelemetry?.(snapshot);
+        }, CLOSEDLOOP_TELEMETRY_POLL_MS)
+      : null;
   node.port.onmessage = (event) => {
     const payload = event.data as {
       type?: string;
@@ -1333,6 +1356,7 @@ export async function startClosedLoopWorkletSession(
       disposed = true;
       context.removeEventListener?.("sinkchange", handleSinkChange);
       mediaDevicesEvents?.removeEventListener?.("devicechange", handleDeviceChange);
+      if (telemetryPoll !== null) clearInterval(telemetryPoll);
       const stopAt = context.currentTime;
       if (master.gain.setValueAtTime && master.gain.linearRampToValueAtTime) {
         master.gain.setValueAtTime(master.gain.value, stopAt);

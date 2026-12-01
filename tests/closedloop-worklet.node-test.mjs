@@ -636,3 +636,99 @@ test("SSPE worklet slot holds pure Gaussian noise and admits clean slow waves wi
     host.send({ type: "stop" });
   }
 });
+
+/** Options of a measured, wired route, so the engine renders sound. */
+const MEASURED_ROUTE = {
+  wasmModule,
+  mode: "sws_plas",
+  outputLatencyMs: 6,
+  isBluetoothA2dp: false,
+  latencyMeasured: true,
+};
+
+/**
+ * Wrap the WASM exports so that every staged ingest grows linear memory after it runs, which
+ * detaches every typed-array view, and record what WASM actually found staged for each call.
+ */
+function growMemoryAfterEachIngest(instance) {
+  const real = instance.wasm;
+  const staged = [];
+  instance.wasm = {
+    ...real,
+    closedloop_worklet_ingest_staged_samples(handle, slotIdx, count, ...rest) {
+      const ptr = real.closedloop_worklet_ingest_staging_ptr(handle);
+      staged.push(Array.from(new Float64Array(real.memory.buffer, ptr, count)));
+      const result = real.closedloop_worklet_ingest_staged_samples(handle, slotIdx, count, ...rest);
+      real.memory.grow(1);
+      return result;
+    },
+  };
+  return staged;
+}
+
+test("a MessagePort ingest longer than one staging chunk survives linear-memory growth between chunks", () => {
+  const host = createWorkletHost(48000, MEASURED_ROUTE);
+  const staged = growMemoryAfterEachIngest(host.instance);
+  const samples = Array.from({ length: 1500 }, (_, i) => i + 0.5);
+  host.send({ type: "ingest", slotIdx: 0, samples, sampleRateHz: 250 });
+  assert.deepEqual(staged, [samples.slice(0, 1024), samples.slice(1024)]);
+});
+
+test("draining the shared ring rebinds the staging view after a slot grows linear memory", () => {
+  const sensorRingSab = new SharedArrayBuffer(RING_SAB_BYTES);
+  const ringHeader = new Int32Array(sensorRingSab, 0, 8);
+  const ringSlots = new Float64Array(sensorRingSab, 32, 64 * 72);
+  const packets = [
+    [1, 2, 3],
+    [10, 20, 30, 40],
+  ];
+  for (const samples of packets) {
+    const writeSeq = Atomics.load(ringHeader, 0);
+    const base = (writeSeq & 63) * 72;
+    ringSlots.set([0, 250, samples.length, 0, 0, 0], base);
+    ringSlots.set(samples, base + 8);
+    Atomics.store(ringHeader, 0, (writeSeq + 1) | 0);
+  }
+  const host = createWorkletHost(48000, { ...MEASURED_ROUTE, sensorRingSab });
+  const staged = growMemoryAfterEachIngest(host.instance);
+  host.render(0);
+  assert.deepEqual(staged, packets);
+});
+
+test("a quantum longer than 4096 frames renders in chunks and never emits unset samples", () => {
+  const host = createWorkletHost(48000, MEASURED_ROUTE);
+  const real = host.instance.wasm;
+  const calls = [];
+  host.instance.wasm = {
+    ...real,
+    closedloop_worklet_render_quantum(handle, frames, nowMs) {
+      calls.push([frames, nowMs]);
+      return real.closedloop_worklet_render_quantum(handle, frames, nowMs);
+    },
+  };
+  const { out, keepAlive } = host.render(0, 5000, 3);
+  assert.equal(keepAlive, true);
+  assert.deepEqual(calls, [
+    [4096, 0],
+    [904, (4096 / 48000) * 1000],
+  ]);
+  for (const channel of out) {
+    assert.ok(channel.every(Number.isFinite));
+  }
+});
+
+test("a chunk the engine refuses is written as silence, not as stale engine output", () => {
+  const host = createWorkletHost(48000, MEASURED_ROUTE);
+  host.render(0);
+  const real = host.instance.wasm;
+  const handle = host.instance.handle;
+  // Leave stale non-zero samples in the engine's output buffers, then invalidate the handle
+  // behind the processor so that every render call returns 0.
+  new Float32Array(real.memory.buffer, real.closedloop_worklet_left_out_ptr(handle), 4096).fill(0.5);
+  new Float32Array(real.memory.buffer, real.closedloop_worklet_right_out_ptr(handle), 4096).fill(-0.5);
+  real.closedloop_worklet_destroy(handle);
+  const { out } = host.render(128, 128, 3);
+  for (const channel of out) {
+    assert.ok(channel.every((value) => value === 0));
+  }
+});

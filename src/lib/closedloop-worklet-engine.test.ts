@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CLOSEDLOOP_TELEMETRY_POLL_MS,
   CLOSEDLOOP_TELEMETRY_SAB_BYTES,
   CLOSEDLOOP_WASM_ASSET_PATH,
   CLOSEDLOOP_WORKLET_MODULE_PATH,
@@ -995,5 +996,71 @@ describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
     expect(afterClear.tier1Admissible).toBe(false);
     expect(afterClear.routeRefusal).toBe("route_latency_unmeasured");
     await session.dispose();
+  });
+});
+
+describe("telemetry stays off the audio thread when the shared seqlock carries it", () => {
+  /** Publish one telemetry snapshot through the seqlock the way the worklet does. */
+  function publish(telemetrySab: SharedArrayBuffer, renderedFrames: number): void {
+    const seq = new Int32Array(telemetrySab, 0, 2);
+    const values = new Float64Array(telemetrySab, 8, 16);
+    const odd = (Atomics.load(seq, 0) + 1) | 1;
+    Atomics.store(seq, 0, odd);
+    values[14] = renderedFrames;
+    Atomics.store(seq, 0, odd + 1);
+  }
+
+  it("posts port telemetry only without a SharedArrayBuffer", async () => {
+    const harness = makeFakeWorkletCtor();
+    const shared = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: makeFakeContext({ withRamps: false }),
+      WorkletNodeCtor: harness.Ctor,
+    });
+    expect(harness.getLastOptions()?.postPortTelemetry).toBe(false);
+    await shared.dispose();
+    const fallback = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: makeFakeContext({ withRamps: false }),
+      WorkletNodeCtor: harness.Ctor,
+      disableSharedRing: true,
+    });
+    expect(harness.getLastOptions()?.postPortTelemetry).toBe(true);
+    await fallback.dispose();
+  });
+
+  it("feeds onTelemetry from a main-thread poll of the seqlock, once per new snapshot", async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeFakeWorkletCtor();
+      const seen: number[] = [];
+      const session = await startClosedLoopWorkletSession({
+        wasmModule: realWasmModule,
+        context: makeFakeContext({ withRamps: false }),
+        WorkletNodeCtor: harness.Ctor,
+        onTelemetry: (telemetry) => seen.push(telemetry.renderedFrames),
+      });
+      const telemetrySab = harness.getLastOptions()?.telemetrySab as SharedArrayBuffer;
+
+      vi.advanceTimersByTime(CLOSEDLOOP_TELEMETRY_POLL_MS);
+      expect(seen).toEqual([]); // nothing published yet
+      publish(telemetrySab, 2304);
+      vi.advanceTimersByTime(CLOSEDLOOP_TELEMETRY_POLL_MS);
+      vi.advanceTimersByTime(CLOSEDLOOP_TELEMETRY_POLL_MS);
+      expect(seen).toEqual([2304]); // the same snapshot is not delivered twice
+      publish(telemetrySab, 4608);
+      vi.advanceTimersByTime(CLOSEDLOOP_TELEMETRY_POLL_MS);
+      expect(seen).toEqual([2304, 4608]);
+      expect(session.readTelemetry()?.renderedFrames).toBe(4608);
+
+      const disposing = session.dispose();
+      await vi.runAllTimersAsync();
+      await disposing;
+      publish(telemetrySab, 6912);
+      vi.advanceTimersByTime(4 * CLOSEDLOOP_TELEMETRY_POLL_MS);
+      expect(seen).toEqual([2304, 4608]); // the poll stops with the session
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

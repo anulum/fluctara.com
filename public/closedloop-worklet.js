@@ -207,6 +207,8 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         qualityCode,
         enqueueMs,
       );
+      // An ingest may grow linear memory, which detaches every view; rebind before the next chunk.
+      this.refreshViews();
     }
   }
 
@@ -258,6 +260,8 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           qualityCode,
           enqueueMs,
         );
+        // An ingest may grow linear memory, which detaches every view; rebind before the next slot.
+        this.refreshViews();
       }
       readSeq = (readSeq + 1) | 0;
       Atomics.store(this.ringHeader, 1, readSeq);
@@ -431,6 +435,10 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
 
   /**
    * Render one stereo PCM quantum in-place through the WASM closed-loop engine.
+   *
+   * The engine renders at most `MAX_QUANTUM_FRAMES` per call, so a longer quantum is rendered
+   * in chunks, each at its own clock time. A chunk the engine refuses (it returns 0) is
+   * written as silence, never as the previous quantum's samples or as unset values.
    * @param {Float32Array[][]} _inputs Unused; the source node takes no audio inputs.
    * @param {Float32Array[][]} outputs Stereo output channel buffers to populate.
    * @returns {boolean} True while active; false once stopped and destroyed.
@@ -446,18 +454,22 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     this.refreshViews();
     this.drainSharedRing(nowMs);
 
-    this.wasm.closedloop_worklet_render_quantum(this.handle, frames, nowMs);
-    this.refreshViews();
-
     const leftOut = channels[0];
     const rightOut = channels[1];
-    for (let i = 0; i < frames; i++) {
-      const l = this.leftView[i];
-      const r = this.rightView[i];
-      leftOut[i] = l;
-      if (rightOut) rightOut[i] = r;
-      for (let ch = 2; ch < channels.length; ch++) {
-        channels[ch][i] = (l + r) * 0.5;
+    for (let offset = 0; offset < frames; offset += MAX_QUANTUM_FRAMES) {
+      const count = Math.min(MAX_QUANTUM_FRAMES, frames - offset);
+      const chunkMs = ((quantumFrame + offset) / sampleRate) * 1000;
+      const rendered = this.wasm.closedloop_worklet_render_quantum(this.handle, count, chunkMs) === 1;
+      this.refreshViews();
+      for (let i = 0; i < count; i++) {
+        const l = rendered ? this.leftView[i] : 0;
+        const r = rendered ? this.rightView[i] : 0;
+        const at = offset + i;
+        leftOut[at] = l;
+        if (rightOut) rightOut[at] = r;
+        for (let ch = 2; ch < channels.length; ch++) {
+          channels[ch][at] = (l + r) * 0.5;
+        }
       }
     }
     this.expectedFrame = quantumFrame + frames;
