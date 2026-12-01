@@ -151,7 +151,7 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /header @sw Cache-Control "no-cache, must-revalidate"/);
   assert.match(app, /header @sw Service-Worker-Allowed "\/"/);
   assert.match(app, /header @manifest Content-Type "application\/manifest\+json"/);
-  assert.match(app, /handle \/api\/\* \{\n\t\treverse_proxy 127\.0\.0\.1:8000\n\t\}/);
+  assert.match(app, /handle \/api\/\* \{\n\t\timport fluctara_api_proxy\n\t\}/);
   assert.match(app, /handle \/ws\/\* \{\n\t\treverse_proxy 127\.0\.0\.1:8000\n\t\}/);
   // The last `header` that sets a field wins, so generic static assets must not reach
   // the hashed Next assets or the service worker, which carry their own Cache-Control.
@@ -160,5 +160,13 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /handle_errors 404 \{\n\t\timport fluctara_headers\n\t\theader Cache-Control "no-cache, must-revalidate"\n/);
   const api = site.slice(site.indexOf("api.fluctara.com {"));
   assert.match(api, new RegExp(`Strict-Transport-Security ${escape(JSON.stringify(config.securityHeaders["Strict-Transport-Security"]))}`));
-  assert.match(api, /reverse_proxy 127\.0\.0\.1:8000/);
+  assert.match(api, /^\t\timport fluctara_api_proxy$/m);
+  assert.doesNotMatch(api, /^\tencode\b/m);
+  for (const host of [app, api]) assert.match(host, /^\timport fluctara_internal_metrics$/m);
+  assert.match(site, /handle @internal_metrics \{\n\t\theader Cache-Control "no-store"\n\t\trespond 404/);
+  const proxy = site.slice(site.indexOf("(fluctara_api_proxy)"), site.indexOf("app.fluctara.com {"));
+  assert.match(proxy, /header Set-Cookie \*/);
+  assert.match(proxy, /reverse_proxy 127\.0\.0\.1:8000 \{/);
+  assert.match(proxy, /header_up -Accept-Encoding/);
+  assert.match(proxy, /compression off/);
 });

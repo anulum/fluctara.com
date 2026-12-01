@@ -30,14 +30,48 @@
 	}
 }
 
+(fluctara_internal_metrics) {
+	@internal_metrics path /metrics /metrics/*
+	handle @internal_metrics {
+		header Cache-Control "no-store"
+		respond 404
+	}
+}
+
+(fluctara_api_proxy) {
+	@api_authorization header Authorization *
+	header @api_authorization {
+		Cache-Control "private, no-store"
+		defer
+	}
+	@api_session header_regexp Cookie "(^|;[[:space:]]*)fl_(access|refresh)="
+	header @api_session {
+		Cache-Control "private, no-store"
+		defer
+	}
+	header {
+		Cache-Control "private, no-store"
+		match {
+			header Set-Cookie *
+		}
+	}
+	reverse_proxy 127.0.0.1:8000 {
+		header_up -Accept-Encoding
+		transport http {
+			compression off
+		}
+	}
+}
+
 app.fluctara.com {
 	# API and WebSocket responses stay uncompressed, as under the former Nginx policy.
 	@compressible not path /api/* /ws/*
 	encode @compressible zstd gzip
 	import fluctara_headers
+	import fluctara_internal_metrics
 
 	handle /api/* {
-		reverse_proxy 127.0.0.1:8000
+		import fluctara_api_proxy
 	}
 	handle /ws/* {
 		reverse_proxy 127.0.0.1:8000
@@ -89,11 +123,13 @@ app.fluctara.com {
 }
 
 api.fluctara.com {
-	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
 		-Server
 	}
-	reverse_proxy 127.0.0.1:8000
+	import fluctara_internal_metrics
+	handle {
+		import fluctara_api_proxy
+	}
 }
