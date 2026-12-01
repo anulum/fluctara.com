@@ -35,6 +35,7 @@
     "start": "Serves a production build for local use.",
     "test": "The unit suites without coverage, a development shortcut; test:cov runs them with coverage.",
     "serve:export": "Started by the Playwright web servers of the browser suites, never on its own.",
+    "test:e2e:group-room-real": "Qualifies two browser clients against the disposable Uvicorn fixture in a caller-selected backend checkout.",
     "web:headers:verify": "Checks the live headers of app.fluctara.com after a deployment (docs/operations/WEB_RESILIENCE_RUNBOOK.md).",
     "bench:closedloop-worklet": "Benchmark run on demand with an explicit absolute output path.",
     "bench:quadrature-cymatics": "Benchmark run on demand with an explicit absolute output directory.",

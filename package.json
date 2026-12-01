@@ -92,6 +92,7 @@
     "bench:signal-routing": "node benchmarks/signal-routing.mjs",
     "test:cov:experience-bundles": "vitest run --config vitest.experience-bundles.config.ts --coverage",
     "test:e2e:experience-bundles-real": "playwright test --config playwright.experience-bundles-real.config.ts",
+    "test:e2e:group-room-real": "playwright test --config playwright.group-room-real.config.ts",
     "evidence:contract": "node scripts/check-evidence-contract.mjs",
     "evidence:contract:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/check-evidence-contract.mjs scripts/check-evidence-contract.node-test.mjs"
   },
