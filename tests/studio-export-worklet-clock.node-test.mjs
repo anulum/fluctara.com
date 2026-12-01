@@ -113,3 +113,41 @@ for (const kind of ["tonal", "noise"]) {
     assert.deepEqual(actual.render(320, 64, 2).output, pristine.render(352, 64, 2).output);
   });
 }
+
+/** Largest absolute sample across every channel of one rendered quantum. */
+function peak(output) {
+  return Math.max(...output.map((channel) => Math.max(...channel.map(Math.abs))));
+}
+
+test("noise: 4,096 missed frames catch up exactly; a longer gap re-anchors from silence", () => {
+  const caughtUp = processor("noise"), continuous = processor("noise");
+  caughtUp.render(0); continuous.render(0);
+  for (let frame = 128; frame < 128 + 4096; frame += 128) continuous.render(frame);
+  assert.deepEqual(caughtUp.render(128 + 4096).output, continuous.render(128 + 4096).output);
+
+  // One frame more re-anchors: deterministic for the same jump, finite, and near silence at first.
+  const jumped = processor("noise"), twin = processor("noise");
+  jumped.render(0); twin.render(0);
+  const first = jumped.render(128 + 4097).output;
+  assert.deepEqual(first, twin.render(128 + 4097).output);
+  assert.ok(first.every((channel) => channel.every(Number.isFinite)));
+  // The first sample carries one ramp step (0.25 / 576) of a pink sample, so it is all but silent.
+  assert.ok(Math.abs(first[0][0]) <= (0.25 / 576) * 2, `${first[0][0]}`);
+  // The 12 ms ramp (576 frames at 48 kHz) holds the first quantum well below full level.
+  let later = first;
+  for (let frame = 128 + 4097 + 128; frame <= 128 + 4097 + 640; frame += 128) {
+    later = jumped.render(frame).output;
+  }
+  assert.ok(peak(first) < peak(later) / 2, `${peak(first)} vs ${peak(later)}`);
+
+  // A jump past 2^32 frames mixes in the high word: a target with the same low word but the
+  // next high word gives other samples.
+  const far = processor("noise"), farTwin = processor("noise");
+  far.render(0); farTwin.render(0);
+  const farOut = far.render(2 ** 40).output;
+  assert.deepEqual(farOut, farTwin.render(2 ** 40).output);
+  assert.ok(farOut.every((channel) => channel.every(Number.isFinite)));
+  const other = processor("noise");
+  other.render(0);
+  assert.notDeepEqual(other.render(2 ** 40 + 2 ** 32).output, farOut);
+});

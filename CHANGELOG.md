@@ -13,6 +13,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — The clock suite covers the noise worklet's re-anchor)
+
+- The coverage gate `test:tonal-clock` measures `public/noise-worklet.js`, but the bounded catch-up left its re-anchor unexercised there. Line coverage was 94.61 % against a 99 % gate, and function coverage 89.47 % against 100 %.
+- A shipped-processor test in `tests/studio-export-worklet-clock.node-test.mjs` now covers:
+  - 4,096 missed frames, which are caught up exactly;
+  - a re-anchor at 4,097 frames and at 2^40 frames, which is deterministic, finite and near silence at first.
+- The suite is back at 100 % for lines and functions.
+
 ### Fixed (2026-12-01 — The noise worklet bounds its catch-up after missed frames)
 
 - **The gap.** `public/noise-worklet.js` caught up every missed sample frame inside one audio callback. After a late start or a long stall, that meant every sample of the gap: an hour at 48 kHz is 172.8 million iterations on the audio thread.
