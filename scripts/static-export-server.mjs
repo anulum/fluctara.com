@@ -6,17 +6,25 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Production-like static export server for deterministic web gates.
 
-import { createReadStream, readFileSync, statSync } from "node:fs";
+import { createReadStream, globSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pipeline } from "node:stream";
 import { createGzip } from "node:zlib";
+import {
+  IMMUTABLE_WORKLET_PREFIX, LEGACY_MODULE_INTEGRITY_FILE, MODULE_INTEGRITY_FILE,
+  VERIFIED_MODULES, WASM_ALIAS_DIR, WASM_MODULE,
+} from "./write-module-integrity.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const defaultRoot = join(projectRoot, "out");
 const defaultPolicy = JSON.parse(
   readFileSync(join(projectRoot, "config", "web-baseline.json"), "utf8"),
+);
+
+const mutableRuntimePaths = new Set(
+  [LEGACY_MODULE_INTEGRITY_FILE, MODULE_INTEGRITY_FILE, ...VERIFIED_MODULES].map((name) => `/${name}`),
 );
 
 const MIME = new Map([
@@ -52,7 +60,7 @@ function parseArgs(argv) {
 
 function safeCandidates(root, requestPath) {
   const decoded = decodeURIComponent(requestPath);
-  if (decoded.includes("\0") || decoded.split("/").includes("..")) return [];
+  if (decoded.includes("\0") || decoded.split("/").includes("..") || decoded.startsWith(`/${WASM_ALIAS_DIR}/`)) return [];
   const route = decoded.replace(/^\/+/, "").replace(/\/+$/, "");
   const names = route === ""
     ? ["index.html"]
@@ -75,9 +83,15 @@ function locate(root, requestPath) {
   return null;
 }
 
+/** Resolve the old WASM route from this export's current-alias marker. */
+function locateWasmAlias(root) {
+  const [marker] = globSync(`${WASM_ALIAS_DIR}/fluctara_wasm_bg.*.wasm`, { cwd: root });
+  return marker ? locate(root, IMMUTABLE_WORKLET_PREFIX + basename(marker)) : null;
+}
+
 function cacheControl(policy, file, requestPath) {
   if (requestPath === "/sw.js") return policy.cacheControl.serviceWorker;
-  if (extname(file) === ".html") return policy.cacheControl.html;
+  if (extname(file) === ".html" || mutableRuntimePaths.has(requestPath)) return policy.cacheControl.html;
   if (requestPath.startsWith("/_next/static/")) return policy.cacheControl.immutableAssets;
   return policy.cacheControl.otherAssets;
 }
@@ -98,6 +112,7 @@ export function createStaticServer({ root = defaultRoot, policy = defaultPolicy 
     let file;
     try {
       file = locate(absoluteRoot, pathname);
+      if (!file && pathname === `/${WASM_MODULE}`) file = locateWasmAlias(absoluteRoot);
     } catch {
       response.writeHead(400, { "Cache-Control": "no-store" });
       response.end("Bad request");

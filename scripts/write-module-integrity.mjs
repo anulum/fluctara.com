@@ -4,16 +4,22 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Runtime-module digest manifest and immutable content-hashed worklet assets
+// Fluctara — Runtime-module digest manifest and immutable content-hashed runtime assets
 
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+/** Logical file name of the WebAssembly runtime. */
+export const WASM_MODULE = "fluctara_wasm_bg.wasm";
+
+/** Export directory with the current hashed WASM filename for the legacy route. */
+export const WASM_ALIAS_DIR = "runtime-wasm-current";
 
 /** Runtime modules the app verifies before it compiles or registers them (src/lib/module-integrity.ts). */
 export const VERIFIED_MODULES = [
-  "fluctara_wasm_bg.wasm",
+  WASM_MODULE,
   "ambient-worklet.js",
   "breath-mic-worklet.js",
   "closedloop-worklet.js",
@@ -29,22 +35,27 @@ export const IMMUTABLE_WORKLET_PREFIX = "/_next/static/worklets/";
 /** Development-only public directory prefix avoiding Next.js's reserved `public/_next` folder conflict. */
 export const DEV_IMMUTABLE_WORKLET_PREFIX = "/worklets-dev/";
 
-/** File name of the manifest, served at `/module-integrity.json`. */
-export const MODULE_INTEGRITY_FILE = "module-integrity.json";
+/** File name of the runtime manifest used by the current application. */
+export const MODULE_INTEGRITY_FILE = "runtime-module-integrity.json";
+
+/** Manifest path and shape consumed by application bundles published before hashed WASM. */
+export const LEGACY_MODULE_INTEGRITY_FILE = "module-integrity.json";
 
 /** Manifest schema; the app refuses any other. */
-export const MODULE_INTEGRITY_SCHEMA = "fluctara.module-integrity.v1";
+export const MODULE_INTEGRITY_SCHEMA = "fluctara.module-integrity.v2";
+const LEGACY_MODULE_INTEGRITY_SCHEMA = "fluctara.module-integrity.v1";
 
 /**
- * Derive the immutable content-addressed URL for a JavaScript AudioWorklet module.
+ * Derive the immutable content-addressed URL for a runtime module.
  * @param {string} modulePath Logical root-relative path such as `/closedloop-worklet.js`.
  * @param {string} sha256Hex Full 64-character lower-case SHA-256 hex digest.
  * @param {string} [prefix] Public URL directory prefix (production or development).
  * @returns {string} Immutable content-hashed URL under `prefix`.
  */
-export function immutableWorkletPath(modulePath, sha256Hex, prefix = IMMUTABLE_WORKLET_PREFIX) {
-  const stem = modulePath.replace(/^\//, "").replace(/\.js$/, "");
-  return `${prefix}${stem}.${sha256Hex.slice(0, 16)}.js`;
+export function immutableModulePath(modulePath, sha256Hex, prefix = IMMUTABLE_WORKLET_PREFIX) {
+  const extension = modulePath.lastIndexOf(".");
+  const stem = modulePath.slice(1, extension);
+  return `${prefix}${stem}.${sha256Hex.slice(0, 16)}${modulePath.slice(extension)}`;
 }
 
 /**
@@ -52,7 +63,7 @@ export function immutableWorkletPath(modulePath, sha256Hex, prefix = IMMUTABLE_W
  * @property {string} schema Manifest schema discriminator.
  * @property {string} build First 16 hex digits of the digest binding both path maps.
  * @property {Record<string, string>} modules Digest for each verified module path.
- * @property {Record<string, string>} immutable Content-addressed URL for each packaged worklet.
+ * @property {Record<string, string>} immutable Content-addressed URL for each packaged runtime module.
  */
 
 /**
@@ -72,29 +83,38 @@ export function moduleIntegrityManifest(root, options = {}) {
     const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
     const modulePath = `/${name}`;
     modules[modulePath] = digest;
-    if (name.endsWith(".js")) {
-      immutable[modulePath] = immutableWorkletPath(modulePath, digest, prefix);
-    }
+    immutable[modulePath] = immutableModulePath(modulePath, digest, prefix);
   }
+  return bindManifest(modules, immutable);
+}
+
+/**
+ * @param {Record<string, string>} modules Per-module digests.
+ * @param {Record<string, string>} immutable Immutable URLs supported by the client manifest.
+ * @param {string} [schema] Manifest schema accepted by this client generation.
+ * @returns {RuntimeIntegrityManifest} Manifest with a build ID binding both maps.
+ */
+function bindManifest(modules, immutable, schema = MODULE_INTEGRITY_SCHEMA) {
   const build = createHash("sha256")
     .update(JSON.stringify({ modules, immutable }))
     .digest("hex")
     .slice(0, 16);
-  return { schema: MODULE_INTEGRITY_SCHEMA, build, modules, immutable };
+  return { schema, build, modules, immutable };
 }
 
 /**
- * Remove development-only generated integrity artifacts (`worklets-dev/` and `module-integrity.json`)
+ * Remove development-only generated integrity artifacts (the hashed copies and both manifests)
  * from `root` so a subsequent `next build` exports cleanly with zero development leftovers.
  * @param {string} root Development `public` directory.
  */
 export function cleanDevModuleIntegrity(root) {
   rmSync(join(root, DEV_IMMUTABLE_WORKLET_PREFIX.slice(1)), { recursive: true, force: true });
   rmSync(join(root, MODULE_INTEGRITY_FILE), { force: true });
+  rmSync(join(root, LEGACY_MODULE_INTEGRITY_FILE), { force: true });
 }
 
 /**
- * Write immutable content-hashed worklet copies and `module-integrity.json` into `root`.
+ * Write immutable runtime module copies and both manifest versions into `root`.
  * Production builds write under `_next/static/worklets/`; development (`--dev`) writes under
  * `worklets-dev/` to avoid Next.js's reserved `public/_next` folder conflict.
  * @param {string} root Directory holding the modules.
@@ -107,12 +127,29 @@ export function writeModuleIntegrity(root, options = {}) {
   }
   const manifest = moduleIntegrityManifest(root, options);
   for (const [modulePath, immutablePath] of Object.entries(manifest.immutable)) {
-    const srcBytes = readFileSync(join(root, modulePath.slice(1)));
+    const srcPath = join(root, modulePath.slice(1));
     const dstPath = join(root, immutablePath.slice(1));
     mkdirSync(dirname(dstPath), { recursive: true });
-    writeFileSync(dstPath, srcBytes);
+    if (!options.dev && modulePath === `/${WASM_MODULE}`) {
+      // The export carries one WASM binary. This directory is outside the
+      // inherited static assets and names only this release's legacy target.
+      const aliasDir = join(root, WASM_ALIAS_DIR);
+      mkdirSync(aliasDir);
+      renameSync(srcPath, dstPath);
+      writeFileSync(join(aliasDir, basename(dstPath)), "");
+    } else {
+      writeFileSync(dstPath, readFileSync(srcPath));
+    }
   }
   writeFileSync(join(root, MODULE_INTEGRITY_FILE), `${JSON.stringify(manifest, null, 2)}\n`);
+
+  // Existing bundles expect immutable URLs for worklets only, and older workers
+  // can still return their cached response from this legacy path.
+  const legacyUrls = Object.fromEntries(
+    Object.entries(manifest.immutable).filter(([path]) => path.endsWith(".js")),
+  );
+  const legacy = bindManifest(manifest.modules, legacyUrls, LEGACY_MODULE_INTEGRITY_SCHEMA);
+  writeFileSync(join(root, LEGACY_MODULE_INTEGRITY_FILE), `${JSON.stringify(legacy, null, 2)}\n`);
   return manifest;
 }
 

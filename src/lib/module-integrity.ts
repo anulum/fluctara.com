@@ -4,21 +4,21 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Runtime module integrity: SHA-256 digests and immutable worklet URL binding
+// Fluctara — Runtime module integrity: SHA-256 digests and immutable module URL binding
 //
-// The build writes `/module-integrity.json` and immutable content-hashed worklet copies under
-// `/_next/static/worklets/<stem>.<sha256_16>.js` (scripts/write-module-integrity.mjs) after the
-// worklets are compacted. Before WebAssembly compiles, its fetched bytes are hashed and compiled
+// The build writes `/runtime-module-integrity.json` and content-hashed runtime modules under
+// `/_next/static/worklets/` after the worklets are compacted. The manifest path stays outside
+// the service worker precache. Before WebAssembly compiles, its fetched bytes are hashed and compiled
 // directly in memory. Before an AudioWorklet registers, its immutable content-hashed URL is
 // fetched, SHA-256 verified against the manifest, and returned to `audioWorklet.addModule(...)`,
 // eliminating unhashed-URL rollout drift under strict `script-src 'self'` CSP without relaxing CSP
 // to allow `blob:` URLs.
 
 /** URL of the build's runtime-module digest manifest. */
-export const MODULE_INTEGRITY_PATH = "/module-integrity.json" as const;
+export const MODULE_INTEGRITY_PATH = "/runtime-module-integrity.json" as const;
 
 /** Manifest schema this app understands; any other schema is refused as stale or foreign. */
-export const MODULE_INTEGRITY_SCHEMA = "fluctara.module-integrity.v1" as const;
+export const MODULE_INTEGRITY_SCHEMA = "fluctara.module-integrity.v2" as const;
 
 /** Public directory prefix for immutable content-hashed worklet assets in production exports. */
 export const IMMUTABLE_WORKLET_PREFIX = "/_next/static/worklets/" as const;
@@ -60,7 +60,7 @@ export interface IntegrityFetchResponse {
 /** Fetch implementation used for the manifest and the modules (injectable for tests). */
 export type IntegrityFetcher = (url: string) => Promise<IntegrityFetchResponse>;
 
-/** The parsed manifest: build identifier, per-module SHA-256 digests, and immutable worklet URLs. */
+/** The parsed manifest: build identifier, per-module SHA-256 digests, and immutable module URLs. */
 export interface ModuleIntegrityManifest {
   /** Manifest schema identifier. */
   schema: typeof MODULE_INTEGRITY_SCHEMA;
@@ -68,7 +68,7 @@ export interface ModuleIntegrityManifest {
   build: string;
   /** Lower-case SHA-256 hex digest per logical module URL. */
   modules: Readonly<Record<string, string>>;
-  /** Content-hashed immutable URL under `/_next/static/worklets/` per JavaScript worklet path. */
+  /** Content-hashed immutable URL under `/_next/static/worklets/` per logical runtime module. */
   immutable: Readonly<Record<string, string>>;
 }
 
@@ -86,14 +86,15 @@ function defaultFetcher(url: string): Promise<IntegrityFetchResponse> {
   return fetch(url);
 }
 
-/** Derive the required immutable content-hashed URL for a JavaScript worklet path and digest. */
-export function expectedImmutableWorkletPath(
+/** Derive the required immutable content-hashed URL for a runtime module path and digest. */
+export function expectedImmutableModulePath(
   modulePath: string,
   digestHex: string,
   prefix: string = IMMUTABLE_WORKLET_PREFIX,
 ): string {
-  const stem = modulePath.slice(1, -3);
-  return `${prefix}${stem}.${digestHex.slice(0, 16)}.js`;
+  const extension = modulePath.lastIndexOf(".");
+  const stem = modulePath.slice(1, extension);
+  return `${prefix}${stem}.${digestHex.slice(0, 16)}${modulePath.slice(extension)}`;
 }
 
 /** Lower-case hex SHA-256 of `bytes`, computed with WebCrypto. */
@@ -122,15 +123,14 @@ export function parseModuleIntegrityManifest(value: unknown): ModuleIntegrityMan
 
   for (const [path, digest] of entries) {
     if (!path.startsWith("/") || typeof digest !== "string" || !HEX64.test(digest)) return null;
-    if (path.endsWith(".js")) {
-      const bound = immutableRecord[path];
-      const prodExpected = expectedImmutableWorkletPath(path, digest);
-      const devAllowed =
-        process.env.NODE_ENV !== "production" &&
-        bound === expectedImmutableWorkletPath(path, digest, DEV_IMMUTABLE_WORKLET_PREFIX);
-      if (bound !== prodExpected && !devAllowed) return null;
-      immutableOut[path] = bound;
-    }
+    if (!path.endsWith(".js") && !path.endsWith(".wasm")) return null;
+    const bound = immutableRecord[path];
+    const prodExpected = expectedImmutableModulePath(path, digest);
+    const devAllowed =
+      process.env.NODE_ENV !== "production" &&
+      bound === expectedImmutableModulePath(path, digest, DEV_IMMUTABLE_WORKLET_PREFIX);
+    if (bound !== prodExpected && !devAllowed) return null;
+    immutableOut[path] = bound;
   }
   if (Object.keys(immutableRecord).length !== Object.keys(immutableOut).length) return null;
 
@@ -198,7 +198,7 @@ async function fetchAndVerifyBytes(
 }
 
 /**
- * Fetch `modulePath` (via its immutable content-hashed URL when it is a worklet) and return its
+ * Fetch `modulePath` through its immutable content-hashed URL and return its
  * bytes only when their SHA-256 equals the manifest's entry.
  *
  * @throws ModuleIntegrityError when the manifest or the module cannot be read, the module is not
@@ -210,8 +210,8 @@ export async function verifiedModuleBytes(
 ): Promise<ArrayBuffer> {
   const manifest = await loadModuleIntegrityManifest(modulePath, fetcher);
   const expected = manifest.modules[modulePath];
-  if (!expected) throw new ModuleIntegrityError(modulePath, "unlisted");
-  const fetchUrl = manifest.immutable[modulePath] ?? modulePath;
+  const fetchUrl = manifest.immutable[modulePath];
+  if (!expected || !fetchUrl) throw new ModuleIntegrityError(modulePath, "unlisted");
   return fetchAndVerifyBytes(modulePath, fetchUrl, expected, fetcher);
 }
 

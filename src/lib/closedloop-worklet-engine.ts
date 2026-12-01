@@ -515,7 +515,7 @@ export function clearCachedClosedLoopWasmModule(): void {
 /**
  * Compile `/fluctara_wasm_bg.wasm` once and cache the structured-cloneable `WebAssembly.Module`.
  *
- * The bytes are compiled only after their SHA-256 matches the build's `/module-integrity.json`
+ * The bytes are compiled only after their SHA-256 matches the build's runtime module manifest
  * (see `module-integrity.ts`); a missing, stale or altered module is refused before compilation.
  *
  * @param fetcher Optional fetch override returning an ArrayBuffer response (manifest and module).

@@ -30,7 +30,16 @@ deployment, provider change, DNS change, payment operation, or publication.
   `_next/static` files immutable for one year. The build finalizer gives each
   complete export a content-derived `fluctara-shell-<build-id>` cache and an
   exact precache manifest that includes its routes, route data, and Next build
-  assets. API, cross-origin, and unlisted first-party requests are never cached.
+  assets. The mutable runtime manifest, WASM and worklet URLs revalidate
+  against the origin. The cache can contain their content-hashed copies,
+  including WASM. Use the current `/runtime-module-integrity.json` route so a
+  worker from before the migration cannot satisfy the request from its old
+  cache. The old `/module-integrity.json` remains available for existing
+  bundles. The export contains one WASM binary. Caddy resolves its legacy
+  URL through the release's alias marker without caching that URL as immutable.
+  API, cross-origin, and unlisted first-party requests bypass the worker's cache.
+  Apply the updated Caddy route before activating the first export that uses
+  the hashed WASM layout.
 - Apply the headers in `config/web-baseline.json` at the TLS origin. The static
   export needs Next's inline bootstrap scripts and styles, so the deployment
   CSP permits inline script/style but prohibits eval, inline script attributes,

@@ -149,7 +149,7 @@ test.describe("Zero-hardware local acoustic breath-phase AudioWorklet", () => {
     const preCaptureCount = requests.length;
 
     const results = await page.evaluate(async () => {
-      const manifestResp = await fetch("/module-integrity.json");
+      const manifestResp = await fetch("/runtime-module-integrity.json");
       if (!manifestResp.ok) throw new Error(`manifest HTTP ${manifestResp.status}`);
       const manifest = (await manifestResp.json()) as {
         immutable: Record<string, string>;
@@ -273,7 +273,7 @@ test.describe("Zero-hardware local acoustic breath-phase AudioWorklet", () => {
       postCapture.every(
         (r) =>
           r.method === "GET" &&
-          (r.url.endsWith("/module-integrity.json") ||
+          (r.url.endsWith("/runtime-module-integrity.json") ||
             /\/_next\/static\/worklets\/breath-mic-worklet\.[0-9a-f]{16}\.js$/.test(r.url)),
       ),
     ).toBe(true);

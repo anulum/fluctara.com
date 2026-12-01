@@ -36,6 +36,7 @@ import { claimAudioSession } from "./audio-session-bus";
 const wasmBytes = readFileSync(resolve(process.cwd(), "public/fluctara_wasm_bg.wasm"));
 const loopbackWorkletBytes = readFileSync(resolve(process.cwd(), "public/loopback-worklet.js"));
 const wasmSha256 = createHash("sha256").update(wasmBytes).digest("hex");
+const wasmImmutableUrl = `/_next/static/worklets/fluctara_wasm_bg.${wasmSha256.slice(0, 16)}.wasm`;
 const loopbackWorkletSha256 = createHash("sha256").update(loopbackWorkletBytes).digest("hex");
 const loopbackImmutableUrl = `/_next/static/worklets/loopback-worklet.${loopbackWorkletSha256.slice(0, 16)}.js`;
 const realWasmModule = new WebAssembly.Module(wasmBytes);
@@ -46,18 +47,19 @@ function makeVerifiedIntegrityFetcher(opts?: {
   failStatus?: number;
 }) {
   const manifest = {
-    schema: "fluctara.module-integrity.v1",
+    schema: "fluctara.module-integrity.v2",
     build: "0123456789abcdef",
     modules: {
-      "/fluctara_wasm_bg.wasm": wasmSha256,
+      [LOOPBACK_WASM_ASSET_PATH]: wasmSha256,
       "/loopback-worklet.js": loopbackWorkletSha256,
     },
     immutable: {
+      [LOOPBACK_WASM_ASSET_PATH]: wasmImmutableUrl,
       "/loopback-worklet.js": loopbackImmutableUrl,
     },
   };
   return vi.fn(async (url: string) => {
-    if (url === "/module-integrity.json") {
+    if (url === "/runtime-module-integrity.json") {
       return {
         ok: true,
         status: 200,
@@ -75,7 +77,7 @@ function makeVerifiedIntegrityFetcher(opts?: {
         arrayBuffer: async () => new ArrayBuffer(0),
       };
     }
-    if (url === LOOPBACK_WASM_ASSET_PATH) {
+    if (url === wasmImmutableUrl) {
       const out = new Uint8Array(wasmBytes);
       if (opts?.tamperWasm) out[out.length >> 1] ^= 0xff;
       return {
@@ -224,8 +226,8 @@ describe("loopback-calibration with real shipped WebAssembly binary", () => {
     const okFetcher = makeVerifiedIntegrityFetcher();
     const probe = await buildLoopbackProbeStimulus({ sampleRateHz: 48_000, fetcher: okFetcher });
     expect(probe.sampleRateHz).toBe(48_000);
-    expect(okFetcher).toHaveBeenCalledWith("/module-integrity.json");
-    expect(okFetcher).toHaveBeenCalledWith(LOOPBACK_WASM_ASSET_PATH);
+    expect(okFetcher).toHaveBeenCalledWith("/runtime-module-integrity.json");
+    expect(okFetcher).toHaveBeenCalledWith(wasmImmutableUrl);
 
     const tamperedFetcher = makeVerifiedIntegrityFetcher({ tamperWasm: true });
     await expect(

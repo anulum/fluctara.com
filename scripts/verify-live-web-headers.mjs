@@ -27,6 +27,13 @@ const ROUTES = [
     cache: "otherAssets",
     type: "application/manifest+json",
   },
+  {
+    label: "runtime module manifest",
+    path: "/runtime-module-integrity.json",
+    statuses: [200],
+    cache: "html",
+    type: "application/json",
+  },
   { label: "missing route", path: "/__fluctara_header_probe_missing__", statuses: [404], cache: "html" },
   { label: "API health boundary", path: "/api/v1/health", statuses: [200, 401], type: "application/json" },
 ];

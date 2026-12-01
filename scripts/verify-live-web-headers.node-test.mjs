@@ -26,6 +26,7 @@ function response(path, overrides = {}) {
     "/offline.html": [200, "text/html", config.cacheControl.html],
     "/sw.js": [200, "application/javascript", config.cacheControl.serviceWorker],
     "/manifest.webmanifest": [200, "application/manifest+json", config.cacheControl.otherAssets],
+    "/runtime-module-integrity.json": [200, "application/json", config.cacheControl.html],
     "/__fluctara_header_probe_missing__": [404, "text/html", config.cacheControl.html],
     "/api/v1/health": [401, "application/json", undefined],
     [assetPath]: [200, "application/javascript", config.cacheControl.immutableAssets],
@@ -80,13 +81,14 @@ test("accepts the complete live-origin contract", async () => {
     return response(path);
   }, config);
   assert.equal(result.origin, "https://app.fluctara.com");
-  assert.equal(result.checks.length, 8);
+  assert.equal(result.checks.length, 9);
   assert.deepEqual(calls, [
     "/",
     "/login",
     "/offline.html",
     "/sw.js",
     "/manifest.webmanifest",
+    "/runtime-module-integrity.json",
     "/__fluctara_header_probe_missing__",
     "/api/v1/health",
     assetPath,
@@ -140,11 +142,14 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const snippet = site.match(/^\(fluctara_headers\) \{\n\theader \{\n([\s\S]*?)\n\t\}\n\}/m);
   assert.ok(snippet, "the fluctara_headers snippet is present");
-  for (const [name, value] of Object.entries(config.securityHeaders)) {
+  const { "Cross-Origin-Resource-Policy": corp, ...sharedHeaders } = config.securityHeaders;
+  for (const [name, value] of Object.entries(sharedHeaders)) {
     assert.match(snippet[1], new RegExp(`^\\t\\t${name} ${escape(JSON.stringify(value))}$`, "m"));
   }
   const app = site.slice(site.indexOf("app.fluctara.com {"), site.indexOf("api.fluctara.com {"));
   assert.match(app, /^\timport fluctara_headers$/m);
+  assert.ok(app.includes("@ordinaryResources not path /media/preview/*"));
+  assert.ok(app.includes(`header @ordinaryResources Cross-Origin-Resource-Policy ${JSON.stringify(corp)}`));
   assert.match(app, /@compressible not path \/api\/\* \/ws\/\*\n\tencode @compressible zstd gzip/);
   for (const value of Object.values(config.cacheControl)) assert.ok(app.includes(`"${value}"`), value);
   assert.match(app, /header @next Cache-Control "public, max-age=31536000, immutable"/);
@@ -153,6 +158,11 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /header @manifest Content-Type "application\/manifest\+json"/);
   assert.match(app, /handle \/api\/\* \{\n\t\timport fluctara_api_proxy\n\t\}/);
   assert.match(app, /handle \/ws\/\* \{\n\t\treverse_proxy 127\.0\.0\.1:8000\n\t\}/);
+  const preview = app.slice(app.indexOf("handle /media/preview/* {"), app.indexOf("\n\thandle {"));
+  assert.match(preview, /Access-Control-Allow-Origin "https:\/\/fluctara\.com"/);
+  assert.match(preview, /Cross-Origin-Resource-Policy "cross-origin"/);
+  assert.match(app, /header @runtimeMutable Cache-Control "no-cache, must-revalidate"/);
+  assert.match(app, /handle \/fluctara_wasm_bg\.wasm \{[\s\S]*?try_files \{path\} \/runtime-wasm-current\/fluctara_wasm_bg\.\*\.wasm =404/);
   // The last `header` that sets a field wins, so generic static assets must not reach
   // the hashed Next assets or the service worker, which carry their own Cache-Control.
   assert.match(app, /@static \{\n\t\t\tpath_regexp static [^\n]+\n\t\t\tnot path \/_next\/\* \/sw\.js \/fluctara_wasm_bg\.wasm \/\*-worklet\.js\n\t\t\}/);

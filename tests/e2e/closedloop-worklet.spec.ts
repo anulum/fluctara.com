@@ -302,8 +302,18 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     let tamper = true;
     let unhashedWorkletHits = 0;
     let immutableWorkletHits = 0;
+    let unhashedWasmHits = 0;
+    let immutableWasmHits = 0;
     let rolloutSwapped = false;
 
+    await page.route("**/fluctara_wasm_bg.wasm", async (route) => {
+      unhashedWasmHits += 1;
+      await route.fulfill({ status: 410 });
+    });
+    await page.route("**/_next/static/worklets/fluctara_wasm_bg.*.wasm", async (route) => {
+      immutableWasmHits += 1;
+      await route.continue();
+    });
     await page.route("**/closedloop-worklet.js", async (route) => {
       unhashedWorkletHits += 1;
       await route.fulfill({
@@ -326,10 +336,13 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     });
 
     await page.goto("/closedloop", { waitUntil: "load" });
-    const manifest = await page.evaluate(async () => (await fetch("/module-integrity.json")).json());
-    expect(manifest.schema).toBe("fluctara.module-integrity.v1");
+    const manifest = await page.evaluate(async () => (await fetch("/runtime-module-integrity.json")).json());
+    expect(manifest.schema).toBe("fluctara.module-integrity.v2");
     expect(Object.keys(manifest.modules)).toEqual(
       expect.arrayContaining(["/fluctara_wasm_bg.wasm", "/closedloop-worklet.js", "/tonal-worklet.js"]),
+    );
+    expect(manifest.immutable["/fluctara_wasm_bg.wasm"]).toMatch(
+      /^\/_next\/static\/worklets\/fluctara_wasm_bg\.[0-9a-f]{16}\.wasm$/,
     );
     expect(manifest.immutable["/closedloop-worklet.js"]).toMatch(
       /^\/_next\/static\/worklets\/closedloop-worklet\.[0-9a-f]{16}\.js$/,
@@ -345,6 +358,8 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     await expect(page.getByRole("button", { name: "Stop session" })).toBeVisible();
     expect(unhashedWorkletHits).toBe(0);
     expect(immutableWorkletHits).toBeGreaterThanOrEqual(2);
+    expect(unhashedWasmHits).toBe(0);
+    expect(immutableWasmHits).toBeGreaterThan(0);
     expect(rolloutSwapped).toBe(true);
     await page.getByRole("button", { name: "Stop session" }).click();
   });

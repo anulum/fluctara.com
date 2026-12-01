@@ -10,10 +10,16 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  LEGACY_MODULE_INTEGRITY_FILE, MODULE_INTEGRITY_FILE, VERIFIED_MODULES, WASM_ALIAS_DIR,
+} from "./write-module-integrity.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE_PLACEHOLDER = "fluctara-shell-build-placeholder";
 const PRECACHE_PLACEHOLDER = 'const PRECACHE_ASSETS = ["/offline.html"];';
+const MUTABLE_FILES = new Set([
+  "sw.js", MODULE_INTEGRITY_FILE, LEGACY_MODULE_INTEGRITY_FILE, ...VERIFIED_MODULES,
+]);
 
 function walk(root, current = root) {
   return readdirSync(current, { withFileTypes: true }).flatMap((entry) => {
@@ -29,11 +35,14 @@ function publicUrls(name) {
   return [url.slice(0, -5)];
 }
 
-/** List, sorted and without duplicates, the public URLs of every exported file except the worker itself. */
+/**
+ * List the exported URLs eligible for precaching. Mutable runtime module names
+ * revalidate at the origin while their content-hashed copies can be cached.
+ */
 export function collectPrecacheAssets(root) {
   const urls = walk(root)
     .map((path) => relative(root, path))
-    .filter((name) => name !== "sw.js")
+    .filter((name) => !MUTABLE_FILES.has(name) && !name.startsWith(`${WASM_ALIAS_DIR}${sep}`))
     .flatMap(publicUrls);
   return [...new Set(urls)].sort();
 }

@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
+import { MODULE_INTEGRITY_FILE, WASM_ALIAS_DIR, WASM_MODULE } from "./write-module-integrity.mjs";
 import { createStaticServer } from "./static-export-server.mjs";
 
 const root = resolve("out");
@@ -75,6 +76,25 @@ test("serves actual export, gzip negotiation, HEAD, caching and byte identity", 
   assert.deepEqual(media.body, readFileSync(join(root, font)));
 });
 
+test("serves one exported WASM binary at its immutable and revalidating legacy routes", async (t) => {
+  const port = await serve(t);
+  const logical = `/${WASM_MODULE}`;
+  const manifest = await get(port, `/${MODULE_INTEGRITY_FILE}`);
+  assert.equal(manifest.headers["cache-control"], policy.cacheControl.html);
+  const hashedPath = JSON.parse(manifest.body.toString()).immutable[logical];
+  const [hashed, legacy, marker] = await Promise.all([
+    get(port, hashedPath),
+    get(port, logical),
+    get(port, `/${WASM_ALIAS_DIR}/${hashedPath.split("/").at(-1)}`),
+  ]);
+  assert.equal(legacy.status, 200);
+  assert.equal(legacy.headers["cache-control"], policy.cacheControl.html);
+  assert.equal(legacy.headers["content-type"], "application/wasm");
+  assert.deepEqual(legacy.body, hashed.body);
+  assert.equal(hashed.headers["cache-control"], policy.cacheControl.immutableAssets);
+  assert.equal(marker.status, 404);
+});
+
 test("resolves directory routes and rejects malformed or escaping requests over HTTP", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-static-http-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -83,6 +103,7 @@ test("resolves directory routes and rejects malformed or escaping requests over 
   writeFileSync(join(directory, "nested", "index.html"), "<h1>Nested public route</h1>");
   writeFileSync(join(directory, "opaque.bin"), Buffer.from([0, 1, 2]));
   const port = await serve(t, { root: directory, policy });
+  assert.equal((await get(port, `/${WASM_MODULE}`)).status, 404);
   assert.equal((await get(port, "/nested/")).body.toString(), "<h1>Nested public route</h1>");
   const opaque = await get(port, "/opaque.bin");
   assert.equal(opaque.headers["content-type"], "application/octet-stream");

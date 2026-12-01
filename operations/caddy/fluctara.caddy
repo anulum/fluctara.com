@@ -24,7 +24,6 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), geolocation=(), microphone=(self), payment=(self)"
 		Cross-Origin-Opener-Policy "same-origin"
-		Cross-Origin-Resource-Policy "same-origin"
 		X-Robots-Tag "noindex, nofollow, noarchive"
 		-Server
 	}
@@ -69,6 +68,9 @@ app.fluctara.com {
 	encode @compressible zstd gzip
 	import fluctara_headers
 	import fluctara_internal_metrics
+	@ordinaryResources not path /media/preview/*
+	header @ordinaryResources Cross-Origin-Resource-Policy "same-origin"
+
 
 	handle /api/* {
 		import fluctara_api_proxy
@@ -85,11 +87,25 @@ app.fluctara.com {
 		root * /opt/fluctara-media
 		header {
 			Access-Control-Allow-Origin "https://fluctara.com"
+			Cross-Origin-Resource-Policy "cross-origin"
 			Vary "Origin"
 			Cache-Control "public, max-age=86400"
 			defer
 		}
 		file_server
+	}
+
+	handle /fluctara_wasm_bg.wasm {
+		root * /srv/fluctara-app/current
+		header Cache-Control "no-cache, must-revalidate"
+		route {
+			try_files {path} /runtime-wasm-current/fluctara_wasm_bg.*.wasm =404
+			uri replace /runtime-wasm-current/ /_next/static/worklets/
+			file_server
+		}
+	}
+	handle /runtime-wasm-current/* {
+		respond 404
 	}
 
 	handle {
@@ -102,6 +118,8 @@ app.fluctara.com {
 		@manifest path /manifest.webmanifest
 		header @manifest Cache-Control "public, max-age=3600"
 		header @manifest Content-Type "application/manifest+json"
+		@runtimeMutable path /module-integrity.json /runtime-module-integrity.json /*-worklet.js
+		header @runtimeMutable Cache-Control "no-cache, must-revalidate"
 		@static {
 			path_regexp static \.(avif|css|gif|ico|jpe?g|js|mjs|png|svg|wasm|webp|woff2?)$
 			not path /_next/* /sw.js /fluctara_wasm_bg.wasm /*-worklet.js
@@ -116,6 +134,7 @@ app.fluctara.com {
 	handle_errors 404 {
 		import fluctara_headers
 		header Cache-Control "no-cache, must-revalidate"
+		header Cross-Origin-Resource-Policy "same-origin"
 		root * /srv/fluctara-app/current
 		rewrite * /404.html
 		file_server

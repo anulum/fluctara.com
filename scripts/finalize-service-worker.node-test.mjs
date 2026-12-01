@@ -22,6 +22,13 @@ function fixture() {
   writeFileSync(join(root, "index.html"), "home");
   writeFileSync(join(root, "session.html"), "session");
   writeFileSync(join(root, "session.txt"), "route-data");
+  writeFileSync(join(root, "module-integrity.json"), "legacy manifest");
+  writeFileSync(join(root, "runtime-module-integrity.json"), "current manifest");
+  writeFileSync(join(root, "fluctara_wasm_bg.wasm"), "legacy wasm");
+  writeFileSync(join(root, "tonal-worklet.js"), "legacy worklet");
+  mkdirSync(join(root, "runtime-wasm-current"));
+  writeFileSync(join(root, "runtime-wasm-current", "fluctara_wasm_bg.6816ab67f96f6924.wasm"), "");
+  writeFileSync(join(root, "_next", "static", "chunks", "fluctara_wasm_bg.6816ab67f96f6924.wasm"), "hashed wasm");
   writeFileSync(join(root, "offline.html"), "offline");
   writeFileSync(join(root, "_next", "static", "chunks", "app.js"), "bootstrap");
   cpSync(join(projectRoot, "public", "sw.js"), join(root, "sw.js"));
@@ -34,6 +41,7 @@ test("finalization covers the exported route, route data, and hashed bootstrap",
     assert.deepEqual(collectPrecacheAssets(root), [
       "/",
       "/_next/static/chunks/app.js",
+      "/_next/static/chunks/fluctara_wasm_bg.6816ab67f96f6924.wasm",
       "/offline.html",
       "/session",
       "/session.txt",
@@ -41,7 +49,7 @@ test("finalization covers the exported route, route data, and hashed bootstrap",
     const result = finalizeServiceWorker(root);
     const worker = readFileSync(join(root, "sw.js"), "utf8");
     assert.match(result.cacheName, /^fluctara-shell-[a-f0-9]{16}$/);
-    assert.equal(result.assets, 5);
+    assert.equal(result.assets, 6);
     assert.ok(worker.includes(`const CACHE_NAME = "${result.cacheName}"`));
     assert.ok(worker.includes('"/_next/static/chunks/app.js"'));
     assert.ok(!worker.includes("build-placeholder"));

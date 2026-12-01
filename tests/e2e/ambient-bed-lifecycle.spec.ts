@@ -44,7 +44,7 @@ test.beforeAll(async () => {
     "/tonal-worklet.js": `/_next/static/worklets/tonal-worklet.${tonalHash.slice(0, 16)}.js`,
   };
   const integrityManifest = JSON.stringify({
-    schema: "fluctara.module-integrity.v1",
+    schema: "fluctara.module-integrity.v2",
     build: createHash("sha256").update(JSON.stringify({ modules, immutable })).digest("hex").slice(0, 16),
     modules,
     immutable,
@@ -58,7 +58,7 @@ test.beforeAll(async () => {
       await workletRelease;
       response.setHeader("Content-Type", "text/javascript");
       response.end(worklet);
-    } else if (request.url === "/module-integrity.json") {
+    } else if (request.url === "/runtime-module-integrity.json") {
       response.setHeader("Content-Type", "application/json");
       response.end(integrityManifest);
     } else if (request.url === immutable["/tonal-worklet.js"]) {

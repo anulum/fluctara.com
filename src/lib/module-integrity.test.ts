@@ -15,11 +15,12 @@ import {
   loadClosedLoopWasmModule,
 } from "./closedloop-worklet-engine";
 import {
+  DEV_IMMUTABLE_WORKLET_PREFIX,
   MODULE_INTEGRITY_PATH,
   MODULE_INTEGRITY_SCHEMA,
   ModuleIntegrityError,
   clearModuleIntegrityCache,
-  expectedImmutableWorkletPath,
+  expectedImmutableModulePath,
   loadModuleIntegrityManifest,
   parseModuleIntegrityManifest,
   sha256Hex,
@@ -30,6 +31,7 @@ import {
 
 const wasm = readFileSync(resolve(process.cwd(), "public/fluctara_wasm_bg.wasm"));
 const worklet = readFileSync(resolve(process.cwd(), "public/tonal-worklet.js"));
+const wasmUrl = expectedImmutableModulePath(CLOSEDLOOP_WASM_ASSET_PATH, digest(wasm));
 
 function buffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -42,9 +44,7 @@ function digest(bytes: Uint8Array): string {
 function manifestFor(modules: Record<string, Uint8Array>, overrides: Record<string, unknown> = {}) {
   const digests = Object.fromEntries(Object.entries(modules).map(([path, bytes]) => [path, digest(bytes)]));
   const immutable = Object.fromEntries(
-    Object.entries(digests)
-      .filter(([path]) => path.endsWith(".js"))
-      .map(([path, hex]) => [path, expectedImmutableWorkletPath(path, hex)]),
+    Object.entries(digests).map(([path, hex]) => [path, expectedImmutableModulePath(path, hex)]),
   );
   return {
     schema: MODULE_INTEGRITY_SCHEMA,
@@ -81,10 +81,10 @@ afterEach(() => {
 describe("WebAssembly is compiled only from verified bytes", () => {
   it("compiles an unmodified build's module", async () => {
     const fetcher = serving(manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: wasm }), {
-      [CLOSEDLOOP_WASM_ASSET_PATH]: wasm,
+      [wasmUrl]: wasm,
     });
     await expect(loadClosedLoopWasmModule(fetcher)).resolves.toBeInstanceOf(WebAssembly.Module);
-    expect(fetcher.calls).toEqual([MODULE_INTEGRITY_PATH, CLOSEDLOOP_WASM_ASSET_PATH]);
+    expect(fetcher.calls).toEqual([MODULE_INTEGRITY_PATH, wasmUrl]);
   });
 
   it("refuses a byte-flipped module before compiling it", async () => {
@@ -92,7 +92,7 @@ describe("WebAssembly is compiled only from verified bytes", () => {
     flipped[flipped.length >> 1] ^= 0x01;
     const compile = vi.spyOn(WebAssembly, "compile");
     const fetcher = serving(manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: wasm }), {
-      [CLOSEDLOOP_WASM_ASSET_PATH]: flipped,
+      [wasmUrl]: flipped,
     });
     const refusal = loadClosedLoopWasmModule(fetcher);
     await expect(refusal).rejects.toBeInstanceOf(ModuleIntegrityError);
@@ -102,13 +102,12 @@ describe("WebAssembly is compiled only from verified bytes", () => {
 
   it("refuses a stale manifest: another build's digest, or an older schema", async () => {
     const previousBuild = Uint8Array.from(wasm.subarray(0, wasm.length - 1));
-    const stale = serving(manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: previousBuild }), {
-      [CLOSEDLOOP_WASM_ASSET_PATH]: wasm,
-    });
+    const priorManifest = manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: previousBuild });
+    const stale = serving(priorManifest, { [priorManifest.immutable[CLOSEDLOOP_WASM_ASSET_PATH]]: wasm });
     await expect(loadClosedLoopWasmModule(stale)).rejects.toMatchObject({ failure: "mismatch" });
     const oldSchema = serving(
-      manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: wasm }, { schema: "fluctara.module-integrity.v0" }),
-      { [CLOSEDLOOP_WASM_ASSET_PATH]: wasm },
+      manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: wasm }, { schema: "fluctara.module-integrity.v1" }),
+      { [wasmUrl]: wasm },
     );
     await expect(loadClosedLoopWasmModule(oldSchema)).rejects.toMatchObject({ failure: "manifest" });
   });
@@ -186,10 +185,24 @@ describe("module integrity checks", () => {
 describe("manifest parsing", () => {
   const valid = manifestFor({ "/tonal-worklet.js": worklet });
 
-  it("accepts a v1 manifest and freezes its module map", () => {
+  it("accepts a v2 manifest and freezes its module map", () => {
     const parsed = parseModuleIntegrityManifest(valid);
     expect(parsed).toEqual(valid);
     expect(Object.isFrozen(parsed?.modules)).toBe(true);
+  });
+
+  it("accepts the hashed development path only in development", () => {
+    const manifest = manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: wasm }, {
+      immutable: {
+        [CLOSEDLOOP_WASM_ASSET_PATH]: expectedImmutableModulePath(
+          CLOSEDLOOP_WASM_ASSET_PATH, digest(wasm), DEV_IMMUTABLE_WORKLET_PREFIX,
+        ),
+      },
+    });
+    vi.stubEnv("NODE_ENV", "development");
+    expect(parseModuleIntegrityManifest(manifest)).toEqual(manifest);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(parseModuleIntegrityManifest(manifest)).toBeNull();
   });
 
   it.each([
@@ -205,6 +218,8 @@ describe("manifest parsing", () => {
     ["a short digest", { ...valid, modules: { "/tonal-worklet.js": "abc" } }],
     ["an upper-case digest", { ...valid, modules: { "/tonal-worklet.js": digest(worklet).toUpperCase() } }],
     ["a non-string digest", { ...valid, modules: { "/tonal-worklet.js": 7 } }],
+    ["a non-runtime extension", manifestFor({ "/tonal-worklet.txt": worklet })],
+    ["WASM without an immutable URL", manifestFor({ [CLOSEDLOOP_WASM_ASSET_PATH]: wasm }, { immutable: {} })],
     ["missing immutable map", { ...valid, immutable: null }],
     ["array immutable map", { ...valid, immutable: [] }],
     ["mismatched immutable worklet hash", { ...valid, immutable: { "/tonal-worklet.js": "/_next/static/worklets/tonal-worklet.0000000000000000.js" } }],

@@ -16,9 +16,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { minifyAudioWorklets } from "./minify-audio-worklets.mjs";
 import {
+  LEGACY_MODULE_INTEGRITY_FILE,
   MODULE_INTEGRITY_FILE,
   MODULE_INTEGRITY_SCHEMA,
   VERIFIED_MODULES,
+  WASM_ALIAS_DIR,
+  WASM_MODULE,
   DEV_IMMUTABLE_WORKLET_PREFIX,
   cleanDevModuleIntegrity,
   moduleIntegrityManifest,
@@ -41,14 +44,19 @@ function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-test("digests every runtime module the app loads and writes a v1 manifest", (t) => {
+test("digests every runtime module the app loads and writes current and compatibility manifests", (t) => {
   const root = fixture(t);
   const manifest = writeModuleIntegrity(root);
   assert.equal(manifest.schema, MODULE_INTEGRITY_SCHEMA);
   assert.match(manifest.build, /^[0-9a-f]{16}$/);
   assert.deepEqual(Object.keys(manifest.modules), VERIFIED_MODULES.map((name) => `/${name}`));
-  for (const name of VERIFIED_MODULES) assert.equal(manifest.modules[`/${name}`], sha256(join(root, name)));
+  for (const name of VERIFIED_MODULES) assert.equal(manifest.modules[`/${name}`], sha256(join(project, "public", name)));
   assert.deepEqual(JSON.parse(readFileSync(join(root, MODULE_INTEGRITY_FILE), "utf8")), manifest);
+  const legacy = JSON.parse(readFileSync(join(root, LEGACY_MODULE_INTEGRITY_FILE), "utf8"));
+  assert.equal(legacy.schema, "fluctara.module-integrity.v1");
+  assert.equal(legacy.immutable["/fluctara_wasm_bg.wasm"], undefined);
+  assert.equal(legacy.modules["/fluctara_wasm_bg.wasm"], manifest.modules["/fluctara_wasm_bg.wasm"]);
+  assert.equal(legacy.immutable["/tonal-worklet.js"], manifest.immutable["/tonal-worklet.js"]);
 });
 
 test("the build identifier changes when any module byte changes", (t) => {
@@ -103,18 +111,21 @@ test("without a directory the command writes into ./out, as postbuild runs it", 
   assert.equal(JSON.parse(readFileSync(join(root, MODULE_INTEGRITY_FILE), "utf8")).build, printed.build);
 });
 
-test("writeModuleIntegrity emits byte-identical immutable content-hashed worklets under _next/static/worklets", (t) => {
+test("writeModuleIntegrity emits byte-identical immutable content-hashed modules under _next/static/worklets", (t) => {
   const root = fixture(t);
   const manifest = writeModuleIntegrity(root);
-  for (const name of VERIFIED_MODULES.filter((entry) => entry.endsWith(".js"))) {
+  for (const name of VERIFIED_MODULES) {
     const logical = `/${name}`;
     const immutable = manifest.immutable[logical];
     assert.ok(immutable.startsWith("/_next/static/worklets/"));
     assert.ok(immutable.includes(manifest.modules[logical].slice(0, 16)));
     const copied = readFileSync(join(root, immutable.slice(1)));
     assert.equal(sha256(join(root, immutable.slice(1))), manifest.modules[logical]);
-    assert.deepEqual(copied, readFileSync(join(root, name)));
+    assert.deepEqual(copied, readFileSync(join(project, "public", name)));
   }
+  assert.equal(existsSync(join(root, WASM_MODULE)), false);
+  const wasmPath = manifest.immutable[`/${WASM_MODULE}`];
+  assert.equal(readFileSync(join(root, WASM_ALIAS_DIR, wasmPath.split("/").at(-1))).length, 0);
 });
 
 test("dev mode writes hashed worklets under worklets-dev without creating _next and cleanDev removes them", (t) => {
