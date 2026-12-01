@@ -441,13 +441,16 @@ release if a check fails (`pnpm test:deploy-source` runs the whole flow against 
 behind the backend (which on 2026-06-29 broke real email verification):
 
 ```bash
-FLUCTARA_RELEASE_SHA=<full-green-CI-frontend-sha> ./deploy.sh
+TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" ./deploy.sh
 ```
 
 Use the full 40-character lowercase SHA of the exact frontend commit with a
-green hosted CI run. The script requires a clean `main` checkout at that SHA
-before it builds or contacts the server; it does not verify CI itself. Backend
-and frontend SHAs are separate release inputs.
+green hosted CI run as `release_sha`. The script checks the clean `main` checkout
+and release SHA before it builds or contacts the server. Verify CI separately.
+Backend and frontend SHAs are separate release inputs. Set `release_scratch`
+to an existing writable directory on the Linux release client's approved work
+volume (Samsung on the workstation or SAS on ML350). The script resolves the
+path and refuses root-backed or nonpersistent filesystems before it builds.
 
 Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
 `FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_FRONTEND_RELEASE_ROOT`,

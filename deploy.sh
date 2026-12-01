@@ -6,8 +6,41 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Verified atomic frontend release deployment to app.fluctara.com.
-# Requires FLUCTARA_RELEASE_SHA: full local green-CI commit ID.
+# Requires FLUCTARA_RELEASE_SHA (full green-CI commit ID) and TMPDIR (existing
+# scratch directory on a separate persistent local volume).
 set -euo pipefail
+
+release_scratch_root() {
+  local scratch source device filesystem root_source root_device
+  if [[ "${TMPDIR:-}" != /* ]] || ! scratch="$(realpath -e -- "${TMPDIR}")" \
+    || [[ ! -d "${scratch}" ]]; then
+    echo "ABORT: TMPDIR must name an existing absolute release scratch directory." >&2
+    return 1
+  fi
+
+  if ! read -r source device filesystem < <(findmnt -nro SOURCE,MAJ:MIN,FSTYPE -T "${scratch}") \
+    || ! read -r root_source root_device < <(findmnt -nro SOURCE,MAJ:MIN -T /); then
+    echo "ABORT: could not identify the TMPDIR and root filesystems with findmnt." >&2
+    return 1
+  fi
+  # Btrfs subvolumes can have different device IDs on the same root filesystem.
+  if [[ "${device}" == "${root_device}" || "${source%%\[*}" == "${root_source%%\[*}" ]]; then
+    echo "ABORT: TMPDIR must be on a separate work volume from the root filesystem." >&2
+    return 1
+  fi
+  case "${filesystem}" in
+    ext2|ext3|ext4|xfs|btrfs|f2fs|zfs) ;;
+    *)
+      echo "ABORT: TMPDIR must be on a persistent local filesystem." >&2
+      return 1
+      ;;
+  esac
+  if [[ ! -w "${scratch}" || ! -x "${scratch}" ]]; then
+    echo "ABORT: TMPDIR must be writable and searchable." >&2
+    return 1
+  fi
+  printf '%s\n' "${scratch}"
+}
 
 cd "$(dirname "$0")"
 release_sha="${FLUCTARA_RELEASE_SHA:-}"
@@ -24,6 +57,9 @@ if [[ "$(git rev-parse HEAD)" != "${release_sha}" ]]; then
     echo "ABORT: checkout HEAD differs from FLUCTARA_RELEASE_SHA." >&2
     exit 1
 fi
+
+scratch_root="$(release_scratch_root)"
+export TMPDIR="${scratch_root}" TMP="${scratch_root}" TEMP="${scratch_root}"
 
 # Empty means the app calls the API on its own origin, which is how production serves it.
 API_BASE="${NEXT_PUBLIC_API_BASE-}"
@@ -42,7 +78,7 @@ SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RELEASE="${RELEASE_ROOT}/${STAMP}"
 HELPER="scripts/activate-static-release.sh"
-MANIFEST="$(mktemp)"
+MANIFEST="$(mktemp -- "${scratch_root}/fluctara-frontend-manifest.XXXXXXXX")"
 trap 'rm -f -- "${MANIFEST}"' EXIT
 
 remote_command() {

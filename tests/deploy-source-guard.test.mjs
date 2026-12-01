@@ -33,10 +33,12 @@ function fixture(t) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho BUILD_REACHED >&2\nexit 42\n', { mode: 0o755 });
-  const run = (selected) => command(dir, 'bash', ['deploy.sh'], {
+  const run = (selected, env = {}) => command(dir, 'bash', ['deploy.sh'], {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
     FLUCTARA_RELEASE_SHA: selected,
+    TMPDIR: root,
+    ...env,
   });
   return { dir, sha, run };
 }
@@ -72,6 +74,28 @@ test('dirty and untracked source refuse before build', (t) => {
   assert.match(result.stderr, /checkout must be clean/);
 });
 
+test('invalid and root-backed scratch refuse before build', (t) => {
+  const { dir, sha, run } = fixture(t);
+  const rootLink = join(dirname(dir), 'root-link');
+  symlinkSync('/', rootLink);
+  for (const value of ['', 'relative', join(dirname(dir), 'missing')]) {
+    const result = run(sha, { TMPDIR: value });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /TMPDIR must name an existing absolute release scratch directory/);
+    assert.doesNotMatch(result.stderr, /BUILD_REACHED/);
+  }
+  for (const value of ['/', rootLink]) {
+    const result = run(sha, { TMPDIR: value });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /TMPDIR must be on a separate work volume/);
+    assert.doesNotMatch(result.stderr, /BUILD_REACHED/);
+  }
+  const transient = run(sha, { TMPDIR: '/proc' });
+  assert.equal(transient.status, 1);
+  assert.match(transient.stderr, /TMPDIR must be on a persistent local filesystem/);
+  assert.doesNotMatch(transient.stderr, /BUILD_REACHED/);
+});
+
 test('matching clean SHA reaches local build boundary', (t) => {
   const { sha, run } = fixture(t);
   const result = run(sha);
@@ -96,7 +120,7 @@ function remoteBoundary(t, env = {}) {
   ].join('\n'), { mode: 0o755 });
   writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(calls)}\nexit 7\n`, { mode: 0o755 });
   const result = command(dir, 'bash', ['deploy.sh'], {
-    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, ...env,
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root, ...env,
   });
   return { result, call: readFileSync(calls, 'utf8').trim().split('\n'), home };
 }
@@ -170,7 +194,7 @@ function liveDeploy(t, env = {}) {
     'exit 22',
   ]);
   const result = command(dir, 'bash', ['deploy.sh'], {
-    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha,
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root,
     FLUCTARA_APP_URL: 'http://deploy.invalid', FLUCTARA_FRONTEND_DIR: target, FLUCTARA_FRONTEND_RELEASE_ROOT: releases, ...env,
   });
   return { result, sha, previous, active: realpathSync(target) };
