@@ -12,6 +12,13 @@ import { parseStudioTimeline } from "@/lib/studio-timeline";
 import { createSessionPlayer, type SessionPlayer, type SessionPlayerDeps } from "@/lib/session-player";
 import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
 import { TimelinePreview } from "./TimelinePreview";
+
+// These tests drive the bed with procedural fixture sources; which sources a listener may
+// hear is tested on its own, without this override, in the listening-approval tests.
+vi.mock("@/lib/ambient/listening-approval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ambient/listening-approval")>()),
+  isApprovedForListening: () => true,
+}));
 vi.mock("@/lib/session-player", async original => ({ ...await original<typeof import("@/lib/session-player")>(), createSessionPlayer: vi.fn() }));
 const revision = { project_id: "studio-" + "a".repeat(32), revision: 2, sha256: "b".repeat(64), content: parseStudioTimeline(fixture) };
 let players: SessionPlayer[];

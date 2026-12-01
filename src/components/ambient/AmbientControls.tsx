@@ -394,6 +394,30 @@ export function AmbientControls({
   const appliedGainDb =
     admission && admission.outcome === "clamped" ? admission.gainDb : requestedGainDb;
 
+  // Nothing to choose: say so plainly instead of offering a list of disabled textures.
+  if (!entries.some((entry) => entry.lifecycle === "active")) {
+    return (
+      <section
+        aria-label="Optional ambient background"
+        className="mt-5 rounded-xl border border-border bg-surface-2/60 p-4"
+      >
+        <h3 className="text-sm font-semibold text-foreground">Optional ambient background</h3>
+        <p data-testid="ambient-unavailable" className="mt-1 text-xs text-muted">
+          No background texture is available for listening yet. Sessions play without one.
+        </p>
+        <p
+          role="status"
+          aria-live="polite"
+          data-ambient-state={uiState}
+          className="mt-2 text-xs text-muted"
+        >
+          {statusCopy}
+        </p>
+        {prefNotice && <p className="mt-1 text-xs text-amber-400">{prefNotice}</p>}
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="Optional ambient background"

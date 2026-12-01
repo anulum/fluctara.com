@@ -219,6 +219,12 @@ export async function startPlanSession(listening: ListeningClient, plan: Session
       onAmbientAdmission: (ambientAdmission) => set({ ambientAdmission }),
       onEnded: () => stopPlanSession(),
     });
+    // A callback made while the player was being built may already have stopped this
+    // start; the player is not ours then, and it must not play.
+    if (started !== generation) {
+      created.dispose();
+      return;
+    }
     created.setVolume(state.volume);
     created.setPan(state.balance);
     player = created;

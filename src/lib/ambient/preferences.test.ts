@@ -23,6 +23,13 @@ import {
 import { clearFunctionalBrowserData } from "../privacy-controls";
 import { LISTENING_ADMISSION_HEADER, fetchAmbientChunk } from "./api";
 
+// These tests drive the bed with procedural fixture sources; which sources a listener may
+// hear is tested on its own, without this override, in the listening-approval tests.
+vi.mock("./listening-approval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./listening-approval")>()),
+  isApprovedForListening: () => true,
+}));
+
 beforeEach(() => {
   localStorage.clear();
 });

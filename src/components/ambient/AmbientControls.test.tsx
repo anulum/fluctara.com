@@ -12,6 +12,13 @@ import { AmbientControls, AMBIENT_PREVIEW_DURATION_MS } from "./AmbientControls"
 import { FunctionalCarrierPanel } from "../FunctionalCarrierPanel";
 import { ambientPreferenceKey, AMBIENT_PREFERENCE_SCHEMA } from "@/lib/ambient/preferences";
 
+// These tests drive the bed with procedural fixture sources; which sources a listener may
+// hear is tested on its own, without this override, in the listening-approval tests.
+vi.mock("@/lib/ambient/listening-approval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ambient/listening-approval")>()),
+  isApprovedForListening: () => true,
+}));
+
 const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
 vi.mock("@/lib/module-integrity", () => integrity);
 

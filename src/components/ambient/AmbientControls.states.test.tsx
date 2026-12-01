@@ -10,6 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmbientStatus } from "@/lib/ambient/controller";
 import type { BedAdmission } from "@/lib/ambient/headroom";
 
+// These tests drive the bed with procedural fixture sources; which sources a listener may
+// hear is tested on its own, without this override, in the listening-approval tests.
+vi.mock("@/lib/ambient/listening-approval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ambient/listening-approval")>()),
+  isApprovedForListening: () => true,
+}));
+
 const adapter = vi.hoisted(() => ({ create: vi.fn() }));
 const catalogue = vi.hoisted(() => ({ fetch: vi.fn() }));
 

@@ -13,6 +13,19 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — No background is offered or played before it is approved for listening)
+
+- **The gap.** `/plans`, `/session` and `/studio` offered the seven procedural background textures (`1.0.0`, `1.1.0`) as selectable. These textures were judged unsuitable for listening and were never meant to reach a listener.
+- **The rule.** `src/lib/ambient/listening-approval.ts` lists the exact source versions approved for listening. The list is empty until a recorded source version is accepted.
+  - The pinned catalogue lists every unapproved version as withdrawn.
+  - A server lifecycle refresh can withdraw a version but never re-activate one the application withdraws.
+- **Every path is gated.** The session player refuses an unapproved background from the plan itself and from every later change, reports "This background is not available for listening.", and the carrier plays on. That covers saved plans, the studio preview and the controls.
+- **The controls.** With nothing approved they say so instead of listing disabled textures. A saved background that is no longer available is cleared, with the existing notice.
+- **Tests.**
+  - Unit tests check the empty approval list, the catalogue, the refresh that cannot re-activate a version, the player refusing at both entries, an approved bed taken down by an unapproved change, and the controls without a choice.
+  - A real-browser test checks that a session with an unapproved background plays without requesting the ambient worklet.
+  - The existing bed tests approve their fixture source explicitly.
+
 ### Added (2026-11-26 — Dual Presentation Lens and shared EvidencePill disclosure)
 
 - Extracted `EvidencePill` from `LearnView.tsx` as the single shared seven-class epistemic badge pinned against `config/evidence-contract.json` (`astronomy`, `mathematics`, `established_science`, `history`, `contested_research`, `cultural_tradition`, `esoteric_tradition`) and wired `DualLensToggle` (`Contemplative` / `Instrumentation`, with quiet sync-pending notice if offline) and truthful live/unmeasured instrumentation readouts across `/session`, `/plans`, and `/closedloop` without disturbing active audio sessions.

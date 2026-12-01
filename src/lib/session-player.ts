@@ -25,6 +25,8 @@ import {
 } from "./ambient/bed-adapter";
 import { admitBed, type BedAdmission } from "./ambient/headroom";
 import { carrierOf } from "./ambient/carrier";
+import { AMBIENT_NOT_APPROVED_MESSAGE, isApprovedForListening } from "./ambient/listening-approval";
+import type { AmbientSource } from "./ambient/contracts";
 import type { AmbientAnchor, AmbientConsumption, AmbientStatus } from "./ambient/controller";
 import {
   boundaryCurve,
@@ -138,6 +140,12 @@ export interface SessionPlayerDeps {
   onAmbientAdmission?: (admission: BedAdmission) => void;
   /** Owning listening admission identifier used to meter multi-hour ambient chunks. */
   listeningAdmissionId?: string;
+  /**
+   * Which ambient source versions may be heard; defaults to the approved set in
+   * `ambient/listening-approval`. A background that fails it is refused at every
+   * entry (the plan's own background and every later change), and the carrier plays on.
+   */
+  isApprovedForListening?: (source: AmbientSource) => boolean;
 }
 
 /** One armed scene: where to observe it, and the exact times it is scheduled for. */
@@ -305,9 +313,36 @@ export function createSessionPlayer(
   const offsetsMs = sceneOffsets(plan);
   const bodies = plan.scenes.map((item) => item.body);
 
+  const approvedForListening = deps.isApprovedForListening ?? isApprovedForListening;
+
+  function reportNotApproved(): void {
+    deps.onAmbientStatus?.({
+      state: "error",
+      message: AMBIENT_NOT_APPROVED_MESSAGE,
+      reservedBytes: 0,
+      pendingRequests: 0,
+    });
+  }
+
+  /**
+   * Keep a later background change only if its source may be heard; report a refusal.
+   *
+   * The plan's own background goes through the same check below, but its refusal is
+   * reported only when the session starts, so no caller hears from a player it
+   * does not own yet.
+   */
+  function listenable(config: AmbientPlanConfigV1 | null): AmbientPlanConfigV1 | null {
+    if (!config || approvedForListening(config.source)) return config;
+    reportNotApproved();
+    return null;
+  }
+
+  const planAmbient = plan.ambient ?? null;
+  let refusedPlanAmbient = planAmbient !== null && !approvedForListening(planAmbient.source);
+
   let context: AudioContext | null = null;
   let bed: BedAdapter | null = null;
-  let ambientConfig: AmbientPlanConfigV1 | null = plan.ambient ?? null;
+  let ambientConfig: AmbientPlanConfigV1 | null = refusedPlanAmbient ? null : planAmbient;
   let master: GainNode | null = null;
   let analyser: AnalyserNode | null = null;
   let routeGraph: RouteGraph | null = null;
@@ -918,6 +953,12 @@ export function createSessionPlayer(
     starting = true;
     ended = false;
     const token = ++generation;
+    if (refusedPlanAmbient) {
+      refusedPlanAmbient = false;
+      reportNotApproved();
+      // The report may have stopped or disposed this session: then open no audio.
+      if (token !== generation) return;
+    }
     context = context && context.state !== "closed" ? context : openContext();
     phaseCycles = [];
     try {
@@ -1295,7 +1336,10 @@ export function createSessionPlayer(
     }
   }
 
-  function setAmbient(config: AmbientPlanConfigV1 | null): void {
+  function setAmbient(requested: AmbientPlanConfigV1 | null): void {
+    // A later choice replaces the plan's own background, refused or not.
+    refusedPlanAmbient = false;
+    const config = listenable(requested);
     ambientConfig = config;
     if (!playing || !context || !master) return;
     if (!config) {

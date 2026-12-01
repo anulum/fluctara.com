@@ -8,6 +8,7 @@
 
 import { authenticatedFetch } from "../api";
 import type { AmbientKind, AmbientSource } from "./contracts";
+import { isApprovedForListening } from "./listening-approval";
 
 /** Generator identifier shared across all repository-owned procedural sources. */
 export const PROCEDURAL_GENERATOR_VERSION = "fluctara-procedural-environment-v1" as const;
@@ -97,14 +98,26 @@ const STANDARD_SPECS: readonly {
   },
 ];
 
-/** Pinned first-party procedural catalogue (active `1.0.0` + `1.1.0` + withdrawn `0.9.0`). */
+/**
+ * Lifecycle of a pinned procedural version in the application.
+ *
+ * Only a version approved for listening is `active`. The procedural `1.0.0` and `1.1.0`
+ * textures are not approved, so the application lists them as `withdrawn`.
+ */
+function listeningLifecycle(sourceId: string, sourceVersion: string): "active" | "withdrawn" {
+  return isApprovedForListening({ source_id: sourceId, source_version: sourceVersion })
+    ? "active"
+    : "withdrawn";
+}
+
+/** Pinned first-party procedural catalogue (`1.0.0`, `1.1.0` and withdrawn `0.9.0`). */
 export const PINNED_AMBIENT_CATALOGUE: readonly AmbientCatalogueEntry[] = [
   ...STANDARD_SPECS.map(
     (spec): AmbientCatalogueEntry => ({
       key: `procedural-gentle-${spec.kind}@1.0.0`,
       label: spec.label,
       title: spec.title,
-      lifecycle: "active",
+      lifecycle: listeningLifecycle(`procedural-gentle-${spec.kind}`, "1.0.0"),
       horizon: "standard_30m",
       source: {
         source_id: `procedural-gentle-${spec.kind}`,
@@ -122,7 +135,7 @@ export const PINNED_AMBIENT_CATALOGUE: readonly AmbientCatalogueEntry[] = [
       key: `procedural-gentle-${spec.kind}@1.1.0`,
       label: `${spec.label} (8 h)`,
       title: `${spec.title} · 8 h continuous`,
-      lifecycle: "active",
+      lifecycle: listeningLifecycle(`procedural-gentle-${spec.kind}`, "1.1.0"),
       horizon: "extended_8h",
       source: {
         source_id: `procedural-gentle-${spec.kind}`,
@@ -167,7 +180,8 @@ export function activeAmbientSources(
  *
  * Only pinned entries with known cryptographic `source_manifest_sha256` digests can remain
  * selectable; any entry reported as `withdrawn` or `superseded` by the server is marked
- * unavailable immediately.
+ * unavailable immediately. The server can withdraw an entry but never re-activate one the
+ * pinned catalogue withdraws, so a version not approved for listening stays unavailable.
  */
 export async function fetchAmbientCatalogue(
   signal?: AbortSignal,
@@ -199,7 +213,8 @@ export async function fetchAmbientCatalogue(
     }
   }
   return PINNED_AMBIENT_CATALOGUE.map((entry) => {
-    const lifecycle = serverLifecycles.get(entry.key) ?? "withdrawn";
+    const server = serverLifecycles.get(entry.key) ?? "withdrawn";
+    const lifecycle = entry.lifecycle === "active" ? server : entry.lifecycle;
     return { ...entry, lifecycle };
   });
 }

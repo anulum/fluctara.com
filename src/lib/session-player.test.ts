@@ -11,6 +11,7 @@ import { scene, type SessionPlan } from "./session-plans";
 import {
   createSessionPlayer,
   type ArmedScene,
+  type SessionPlayer,
   type SessionPlayerDeps,
 } from "./session-player";
 import { CHANNEL_ROUTE_VERSION, MULTICHANNEL_ROUTE_VERSION } from "./channel-route";
@@ -20,6 +21,14 @@ import {
   type BedAdmission,
 } from "./ambient/headroom";
 import type { AmbientStatus } from "./ambient/controller";
+import { AMBIENT_NOT_APPROVED_MESSAGE } from "./ambient/listening-approval";
+
+// These tests drive the bed with procedural fixture sources; which sources a listener may
+// hear is tested on its own, without this override, in the listening-approval tests.
+vi.mock("./ambient/listening-approval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./ambient/listening-approval")>()),
+  isApprovedForListening: () => true,
+}));
 
 const integrity = vi.hoisted(() => ({ verifyRuntimeModule: vi.fn(async (path: string) => path) }));
 vi.mock("./module-integrity", () => integrity);
@@ -803,6 +812,94 @@ describe("createSessionPlayer", () => {
 
     expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
     player.dispose();
+  });
+
+  it("refuses a background not approved for listening, from the plan and from a later change", async () => {
+    // A saved plan and a later caller go through the same check. The carrier
+    // plays on, no ambient module is loaded, and each refusal is reported.
+    const statuses: AmbientStatus[] = [];
+    const h = harness({
+      isApprovedForListening: () => false,
+      onAmbientStatus: (status) => statuses.push(status),
+    });
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    // Nothing is reported while the player is built: the caller does not own it yet.
+    expect(statuses).toEqual([]);
+    await player.start();
+    player.setAmbient(planWithBed().ambient ?? null);
+
+    expect(player.isPlaying).toBe(true);
+    expect(h.ctx.audioWorklet.addModule).not.toHaveBeenCalledWith("/ambient-worklet.js");
+    expect(player.ambientConsumption()).toBeNull();
+    expect(statuses.map((status) => [status.state, status.message])).toEqual([
+      ["error", AMBIENT_NOT_APPROVED_MESSAGE],
+      ["error", AMBIENT_NOT_APPROVED_MESSAGE],
+    ]);
+    player.dispose();
+  });
+
+  it("opens no audio when the refusal reported at start stops the session", async () => {
+    let player: SessionPlayer | null = null;
+    const h = harness({
+      isApprovedForListening: () => false,
+      onAmbientStatus: () => player?.stop(),
+    });
+    const contextFactory = vi.fn(h.deps.contextFactory);
+    player = createSessionPlayer(planWithBed(), { ...h.deps, contextFactory });
+    await player.start();
+
+    expect(contextFactory).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(false);
+    // A later start plays the carrier; the plan's refusal is reported only once.
+    await player.start();
+    expect(contextFactory).toHaveBeenCalledOnce();
+    expect(player.isPlaying).toBe(true);
+    player.dispose();
+  });
+
+  it("lets a later approved background replace a refused plan background without a report", async () => {
+    const statuses: AmbientStatus[] = [];
+    const approved = planWithBed().ambient;
+    assert(approved);
+    const h = harness({
+      isApprovedForListening: (source) => source.source_version === "1.1.0",
+      onAmbientStatus: (status) => statuses.push(status),
+    });
+    const player = createSessionPlayer(planWithBed(), h.deps);
+    player.setAmbient({ ...approved, source: { ...approved.source, source_version: "1.1.0" } });
+    await player.start();
+
+    expect(statuses.filter((status) => status.message === AMBIENT_NOT_APPROVED_MESSAGE)).toEqual([]);
+    expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js");
+    player.dispose();
+  });
+
+  it("takes an approved bed down when the next background is not approved", async () => {
+    const original = Reflect.get(globalThis, "AudioWorkletNode");
+    Reflect.set(globalThis, "AudioWorkletNode", class {
+      port = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+      connect = vi.fn();
+      disconnect = vi.fn();
+    });
+    try {
+      const approved = planWithBed().ambient;
+      assert(approved);
+      const h = harness({
+        isApprovedForListening: (source) => source.source_version === approved.source.source_version,
+      });
+      h.ctx.audioWorklet.addModule = vi.fn().mockResolvedValue(undefined);
+      const player = createSessionPlayer(planWithBed(), h.deps);
+      await player.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(player.ambientConsumption()?.sourceId).toBe("procedural-gentle-rain");
+
+      player.setAmbient({ ...approved, source: { ...approved.source, source_version: "1.1.0" } });
+      expect(player.ambientConsumption()).toBeNull();
+      expect(player.isPlaying).toBe(true);
+      player.dispose();
+    } finally {
+      Reflect.set(globalThis, "AudioWorkletNode", original);
+    }
   });
 
   it("prepares every asset before arming the complete first cycle", async () => {

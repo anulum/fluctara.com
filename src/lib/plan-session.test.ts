@@ -25,12 +25,12 @@ interface PlayerDeps {
 
 const players = vi.hoisted(() => ({
   made: [] as { plan: unknown; deps: unknown; player: Record<string, unknown> }[],
-  next: null as null | (() => Record<string, unknown>),
+  next: null as null | ((deps: unknown) => Record<string, unknown>),
 }));
 
 vi.mock("./session-player", () => ({
   createSessionPlayer: (plan: unknown, deps: unknown) => {
-    const player = players.next ? players.next() : {};
+    const player = players.next ? players.next(deps) : {};
     players.made.push({ plan, deps, player });
     return player;
   },
@@ -268,6 +268,29 @@ describe("a plan session", () => {
     refuse(new Error("too late"));
     await doomed;
     expect(planSessionState()).toMatchObject({ running: false, error: null });
+  });
+
+  it("disposes a player whose construction stopped the start, and never starts it", async () => {
+    // A report made while the player is built reaches listeners before the session
+    // owns the player; a listener that stops the session must stop this start too.
+    const lease = fakeLease();
+    const built = fakePlayer();
+    players.next = (deps) => {
+      (deps as PlayerDeps).onAmbientStatus({ state: "error", message: "refused while built" });
+      return built;
+    };
+    const stopOnReport = subscribePlanSession(() => {
+      const status = planSessionState().ambientStatus as { message?: string } | null;
+      if (status?.message === "refused while built") stopPlanSession();
+    });
+    await startPlanSession(client(async () => lease).listening, plan);
+    stopOnReport();
+    expect(built.dispose).toHaveBeenCalledOnce();
+    expect(built.start).not.toHaveBeenCalled();
+    expect(built.setVolume).not.toHaveBeenCalled();
+    expect(lease.cancel).toHaveBeenCalledOnce();
+    expect(lease.started).not.toHaveBeenCalled();
+    expect(planSessionState().running).toBe(false);
   });
 
   it("reports transport failures and leaves the pause state of a session stopped meanwhile", async () => {

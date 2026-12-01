@@ -18,12 +18,13 @@ let workletRequested: () => void;
 let workletRelease: Promise<void>;
 let admittedPayload: Buffer | undefined;
 let grantRelease = Promise.resolve();
+let tonalRequests = 0;
 let releaseGrant = () => {};
 
 test.beforeAll(async () => {
   const bundle = await build({
     stdin: {
-      contents: 'export * from "./src/lib/ambient/bed-adapter"; export {createSessionPlayer} from "./src/lib/session-player"; export {scene} from "./src/lib/session-plans";',
+      contents: 'export * from "./src/lib/ambient/bed-adapter"; export {createSessionPlayer} from "./src/lib/session-player"; export {scene} from "./src/lib/session-plans"; export {adoptPlanSession, planSessionState, setPlanAmbient, startPlanSession, stopPlanSession, subscribePlanSession} from "./src/lib/plan-session";',
       resolveDir: process.cwd(), loader: "ts",
     },
     bundle: true, write: false, format: "esm", platform: "browser",
@@ -61,6 +62,7 @@ test.beforeAll(async () => {
       response.setHeader("Content-Type", "application/json");
       response.end(integrityManifest);
     } else if (request.url === immutable["/tonal-worklet.js"]) {
+      tonalRequests += 1;
       response.setHeader("Content-Type", "text/javascript");
       response.end(tonal);
     } else if (request.url === "/grant-admission") {
@@ -237,7 +239,8 @@ test("session Stop wins over a pending resume with a real ambient adapter", asyn
           kind: "rain", seed: "42", generator_version: "1.0.0",
           approved_use_window_seconds: 1_800, source_manifest_sha256: "a".repeat(64) },
       },
-    }, { contextFactory: () => context });
+      // The fixture source stands in for an approved one; refusal has its own test below.
+    }, { contextFactory: () => context, isApprovedForListening: () => true });
     try {
       await player.start();
       await player.pause();
@@ -253,6 +256,104 @@ test("session Stop wins over a pending resume with a real ambient adapter", asyn
   expect(result.state).not.toBe("running");
 });
 
+
+test("a session plays without a background that is not approved for listening", async ({ page }) => {
+  let requested = false;
+  workletRequested = () => { requested = true; };
+  workletRelease = Promise.resolve();
+  await page.goto(origin);
+  const result = await page.evaluate(async () => {
+    const { createSessionPlayer, scene, PLAN_AMBIENT_VERSION } = await import(
+      /* webpackIgnore: true */ `${location.origin}/bed.js`
+    );
+    const context = new AudioContext({ sampleRate: 48_000 });
+    const messages: string[] = [];
+    const player = createSessionPlayer({
+      id: "bed-unapproved", name: "Unapproved bed", description: "Listening approval",
+      targetLayer: 1, loop: false, masterVolume: 0.5,
+      scenes: [scene("carrier", "Carrier", { type: "binaural", carrierHz: 200,
+        beatHz: 10, amplitude: 0.1 }, { durationMs: 60_000 })],
+      ambient: {
+        version: PLAN_AMBIENT_VERSION, gainDb: -30,
+        source: { source_id: "procedural-gentle-rain", source_version: "1.0.0",
+          kind: "rain", seed: "42", generator_version: "1.0.0",
+          approved_use_window_seconds: 1_800, source_manifest_sha256: "a".repeat(64) },
+      },
+    }, {
+      contextFactory: () => context,
+      onAmbientStatus: (status: { message?: string }) => messages.push(status.message ?? ""),
+    });
+    try {
+      await player.start();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { playing: player.isPlaying, consumption: player.ambientConsumption(), messages };
+    } finally {
+      // The player owns the context it was given and closes it on dispose.
+      player.dispose();
+    }
+  });
+  expect(result.playing).toBe(true);
+  expect(result.consumption).toBeNull();
+  expect(result.messages).toEqual(["This background is not available for listening."]);
+  expect(requested).toBe(false);
+});
+
+test("a plan session stopped on the refusal opens no audio and releases its admission", async ({ page }) => {
+  // The production /plans bridge with the real player: a listener that stops the
+  // session when it hears the refusal must leave no audio running.
+  workletRequested = () => {};
+  workletRelease = Promise.resolve();
+  tonalRequests = 0;
+  await page.goto(origin);
+  const result = await page.evaluate(async () => {
+    const bundle = await import(/* webpackIgnore: true */ `${location.origin}/bed.js`);
+    const contexts: AudioContext[] = [];
+    const Native = window.AudioContext;
+    Reflect.set(window, "AudioContext", class extends Native {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        contexts.push(this);
+      }
+    });
+    bundle.adoptPlanSession("refusal-account");
+    bundle.setPlanAmbient({
+      version: bundle.PLAN_AMBIENT_VERSION, gainDb: -30,
+      source: { source_id: "procedural-gentle-rain", source_version: "1.0.0",
+        kind: "rain", seed: "42", generator_version: "1.0.0",
+        approved_use_window_seconds: 1_800, source_manifest_sha256: "a".repeat(64) },
+    });
+    let stops = 0;
+    const unsubscribe = bundle.subscribePlanSession(() => {
+      const status = bundle.planSessionState().ambientStatus;
+      if (status?.message === "This background is not available for listening." && stops === 0) {
+        stops += 1;
+        bundle.stopPlanSession();
+      }
+    });
+    const counts = { cancels: 0, starts: 0 };
+    const lease = {
+      admissionId: "refusal-admission",
+      cancel: async () => { counts.cancels += 1; },
+      started: async () => { counts.starts += 1; },
+    };
+    await bundle.startPlanSession({ local: async () => lease }, {
+      id: "refusal-plan", name: "Refusal plan", description: "Listening approval",
+      targetLayer: 1, loop: false, masterVolume: 0.5,
+      scenes: [bundle.scene("carrier", "Carrier", { type: "binaural", carrierHz: 200,
+        beatHz: 10, amplitude: 0.1 }, { durationMs: 60_000 })],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    unsubscribe();
+    return {
+      stops,
+      running: bundle.planSessionState().running,
+      runningContexts: contexts.filter((context) => context.state === "running").length,
+      ...counts,
+    };
+  });
+  expect(result).toEqual({ stops: 1, running: false, runningContexts: 0, cancels: 1, starts: 0 });
+  expect(tonalRequests).toBe(0);
+});
 
 /** Exercise gain admission through HTTP, the real decoder/controller and AudioWorklet.
  * Repeated native fixture samples are transport test input, not source qualification.

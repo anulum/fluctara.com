@@ -15,6 +15,13 @@ import { stopPlanSession } from "@/lib/plan-session";
 import { PLAN_CATALOGUE, type SessionPlan } from "@/lib/session-plans";
 import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
+// These tests drive the bed with procedural fixture sources; which sources a listener may
+// hear is tested on its own, without this override, in the listening-approval tests.
+vi.mock("@/lib/ambient/listening-approval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ambient/listening-approval")>()),
+  isApprovedForListening: () => true,
+}));
+
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
