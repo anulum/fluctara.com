@@ -176,3 +176,101 @@ describe("noise-worklet.js per-sample amplitude smoothing", () => {
     expect(addModule).toHaveBeenCalledWith("/_next/static/worklets/verified.0123456789abcdef.js");
   });
 });
+
+describe("noise-worklet.js missed-frame catch-up", () => {
+  const COLOURS = ["white", "pink", "brown", "blue", "violet"] as const;
+  const BLOCK = 128;
+
+  /** Load the shipped processor in a VM whose host clock the test moves by hand. */
+  const spawn = (color: string, amplitude = 1) => {
+    const source = readFileSync(resolve(process.cwd(), "public/noise-worklet.js"), "utf8");
+    let Ctor: (new (options: unknown) => {
+      process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean;
+    }) | undefined;
+    let clockFrame = 0;
+    const ctx = createContext({
+      sampleRate: 48_000,
+      get currentFrame() {
+        return clockFrame;
+      },
+      AudioWorkletProcessor: class {
+        port = { postMessage: () => undefined, onmessage: null };
+      },
+      registerProcessor: (_name: string, type: typeof Ctor) => {
+        Ctor = type;
+      },
+    });
+    runInContext(source, ctx, { filename: resolve(process.cwd(), "public/noise-worklet.js") });
+    const proc = new Ctor!({ processorOptions: { seed: 4242, color, amplitude, startFrame: 0 } });
+    return {
+      /** Render one quantum at the current host frame and move the clock past it. */
+      render: () => {
+        const out = new Float32Array(BLOCK);
+        proc.process([], [[out]]);
+        clockFrame += BLOCK;
+        return out;
+      },
+      /** Let the host clock run on without calling the processor (missed callbacks). */
+      skip: (frames: number) => {
+        clockFrame += frames;
+      },
+    };
+  };
+
+  it("catches up ordinary missed quanta bit for bit, in every colour", () => {
+    for (const colour of COLOURS) {
+      const continuous = spawn(colour);
+      const missed = spawn(colour);
+      const reference: Float32Array[] = [];
+      for (let block = 0; block < 34; block++) reference.push(continuous.render());
+      missed.render();
+      missed.skip(32 * BLOCK);
+      expect(Array.from(missed.render()), colour).toEqual(Array.from(reference[33]));
+    }
+  });
+
+  it("catches up exactly 4,096 missed frames and re-anchors at one frame more", () => {
+    // The previous test covers exactly 4,096 frames (32 quanta). One frame more re-anchors:
+    // the stream restarts silent, where an exact catch-up would play at full amplitude.
+    const exact = spawn("white");
+    const longer = spawn("white");
+    exact.render();
+    longer.render();
+    exact.skip(4096);
+    longer.skip(4097);
+    const caughtUp = exact.render();
+    const reanchored = longer.render();
+    expect(Math.max(...Array.from(caughtUp.slice(0, 8), Math.abs))).toBeGreaterThan(0.05);
+    expect(Math.abs(reanchored[0])).toBeLessThanOrEqual(1 / 576 + 1e-7);
+  });
+
+  it("re-anchors a huge gap at once and the same way every time", () => {
+    // 2^40 frames is over seven months at 48 kHz: catching it up sample by sample would
+    // never finish, so returning at all shows that the work is bounded.
+    const first = spawn("brown");
+    const second = spawn("brown");
+    const elsewhere = spawn("brown");
+    for (const stream of [first, second, elsewhere]) stream.render();
+    first.skip(2 ** 40);
+    second.skip(2 ** 40);
+    elsewhere.skip(2 ** 40 + BLOCK);
+    const a = Array.from(first.render());
+    expect(Array.from(second.render())).toEqual(a);
+    expect(Array.from(elsewhere.render())).not.toEqual(a);
+    expect(a.every(Number.isFinite)).toBe(true);
+  });
+
+  it("restarts silent after a re-anchor and rises over the 12 ms ramp", () => {
+    const stream = spawn("white", 0.5);
+    stream.render();
+    stream.skip(48_000 * 3600);
+    const ramp: number[] = [];
+    for (let block = 0; block < 5; block++) ramp.push(...stream.render());
+    // 12 ms at 48 kHz is 576 frames; white noise lies in [-1, 1).
+    ramp.forEach((value, index) => {
+      const envelope = index < 576 ? (0.5 * (index + 1)) / 576 : 0.5;
+      expect(Math.abs(value)).toBeLessThanOrEqual(envelope + 1e-7);
+    });
+    expect(Math.max(...ramp.slice(576).map(Math.abs))).toBeGreaterThan(0.25);
+  });
+});

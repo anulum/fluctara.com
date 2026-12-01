@@ -10,6 +10,25 @@
 /** Duration of an amplitude transition in seconds. */
 const RAMP_SECONDS = 0.012;
 
+/**
+ * Longest gap, in sample frames, that is caught up sample by sample.
+ *
+ * Ordinary missed render quanta stay bit-exact. A longer gap (a late start, a long stall)
+ * would otherwise make one callback generate every missing sample, so past this bound
+ * the stream re-anchors instead.
+ */
+const MAX_EXACT_CATCH_UP_FRAMES = 4096;
+
+/** Mix a seed with an absolute sample frame into a non-zero 32-bit generator state. */
+function reanchorState(seed, frame) {
+  const high = Math.floor(frame / 4294967296) >>> 0;
+  let x = (seed ^ Math.imul(frame >>> 0, 0x9e3779b1) ^ Math.imul(high, 0x85ebca6b)) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+  x = (x ^ (x >>> 16)) >>> 0;
+  return x || 0x6d2b79f5;
+}
+
 /** Emit seeded environmental noise at the host audio clock, sharing each sample across output channels. */
 class FluctaraNoiseStream extends AudioWorkletProcessor {
   /** Bind the supplied seed, colour and amplitude and accept stop, reset, update and frame-arming messages. */
@@ -123,6 +142,27 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.nextFrame += frames;
   }
 
+  /**
+   * Restart the stream at `frame` after a gap too long to catch up exactly.
+   *
+   * The generator state is a pure function of the seed and the frame, so the same jump
+   * gives the same samples. The colour filters restart from rest, and the amplitude rises
+   * from silence over one ramp, so the re-anchor makes no click.
+   */
+  reanchor(frame) {
+    this.state = reanchorState(this.initialSeed, frame);
+    this.pinkB0 = 0;
+    this.pinkB1 = 0;
+    this.pinkB2 = 0;
+    this.brownAcc = 0;
+    this.previousWhite = 0;
+    this.previousBlue = 0;
+    this.amplitude = 0;
+    this.rampRemaining = this.rampFrames;
+    this.rampStep = this.targetAmplitude / this.rampFrames;
+    this.nextFrame = frame;
+  }
+
   /** Render seeded noise aligned to the host clock across stale worklet frames, and retire on stop. */
   process(_inputs, outputs) {
     if (!this.active) return false;
@@ -131,7 +171,9 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     const quantumFrame = Math.max(currentFrame, this.expectedFrame);
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
-    if (quantumFrame > this.nextFrame) this.advance(quantumFrame - this.nextFrame);
+    const gap = quantumFrame - this.nextFrame;
+    if (gap > MAX_EXACT_CATCH_UP_FRAMES) this.reanchor(quantumFrame);
+    else if (gap > 0) this.advance(gap);
     for (let frame = 0; frame < frames; frame++) {
       if (quantumFrame + frame < this.startFrame) {
         for (const channel of channels) channel[frame] = 0;

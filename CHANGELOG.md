@@ -13,6 +13,19 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — The noise worklet bounds its catch-up after missed frames)
+
+- **The gap.** `public/noise-worklet.js` caught up every missed sample frame inside one audio callback. After a late start or a long stall, that meant every sample of the gap: an hour at 48 kHz is 172.8 million iterations on the audio thread.
+- **The rule.** A gap of up to 4,096 frames (about 85 ms at 48 kHz, which covers ordinary missed render quanta) is still caught up sample by sample, so the output stays bit-exact. A longer gap re-anchors at once:
+  - the generator state becomes a pure function of the seed and the frame, so the same jump gives the same samples;
+  - the colour filters restart from rest;
+  - the amplitude rises from silence over the usual 12 ms ramp, so the restart makes no click.
+- **Tests.** The shipped processor runs in a VM and the tests check:
+  - bit-exact catch-up of 32 missed quanta in all five colours;
+  - the 4,096/4,097-frame boundary;
+  - a deterministic, bounded re-anchor after a 2^40-frame gap;
+  - the silent restart.
+
 ### Fixed (2026-12-01 — No background is offered or played before it is approved for listening)
 
 - **The gap.** `/plans`, `/session` and `/studio` offered the seven procedural background textures (`1.0.0`, `1.1.0`) as selectable. These textures were judged unsuitable for listening and were never meant to reach a listener.
