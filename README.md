@@ -16,6 +16,8 @@ This Next.js app is the current Fluctara product frontend source of truth.
 - The archived Svelte frontend is retired; do not use, develop or port it into this app.
 - The canonical upstream is `github.com/anulum/fluctara.com`; publication and deployment remain separately authorised release actions.
 - Production is `https://app.fluctara.com`; no separate preview host is configured.
+- The whole system, backend and native engine included, is mapped in the backend repository's
+  [ECOSYSTEM.md](https://github.com/anulum/fluctara/blob/main/ECOSYSTEM.md).
 
 ## Getting Started
 

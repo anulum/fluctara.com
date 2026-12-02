@@ -13,7 +13,9 @@ Fluctara — Frontend architecture
 
 The Fluctara web application served at app.fluctara.com: a Next.js application exported as static files, with all
 data and computation behind the backend API (the separate `fluctara` repository). The browser renders audio and
-visuals locally through Web Audio worklets and canvas/WebGL code; it holds no server credentials.
+visuals locally through Web Audio worklets and canvas/WebGL code; it holds no server credentials. How the app fits with
+the backend, the native engine and the deployment is mapped in the backend repository's
+[ECOSYSTEM.md](https://github.com/anulum/fluctara/blob/main/ECOSYSTEM.md).
 
 ## Boundaries
 
