@@ -8,6 +8,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { connectMuseBleSensor } from "@/lib/sensors/muse-ble";
+import { connectPolarPmdSensor } from "@/lib/sensors/polar-pmd";
 import {
   connectBleHeartRateSensor,
   connectSerialNdjsonSensor,
@@ -38,9 +40,10 @@ interface DevicesBusMessage {
   admitted?: boolean;
   projection?: FrameProjectionSummary | null;
   msg?: string;
+  code?: string;
 }
 
-/** Browser-native WebBluetooth (0x180D) and WebSerial live SignalFrame bus panel. */
+/** Browser-native WebBluetooth (0x180D, Polar H10 PMD, Muse 2/S) and WebSerial live SignalFrame bus panel. */
 export function BrowserSensorBusPanel() {
   const [support] = useState(() => detectBrowserSensorSupport());
   const [plugins] = useState(() => listSensorPlugins());
@@ -51,27 +54,9 @@ export function BrowserSensorBusPanel() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const sessionsRef = useRef<BrowserSensorSession[]>([]);
-
-  const ensureSocket = useCallback((): WebSocket => {
-    const existing = wsRef.current;
-    if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
-      return existing;
-    }
-    const ws = new WebSocket(devicesSocketUrl());
-    ws.onmessage = (ev: MessageEvent) => {
-      const parsed = JSON.parse(String(ev.data)) as DevicesBusMessage;
-      if (parsed.type === "frame_ingested" && parsed.stream_id && parsed.projection) {
-        const sid = parsed.stream_id;
-        const chans = parsed.projection.channels;
-        setProjections((prev) => ({ ...prev, [sid]: chans }));
-      } else if (parsed.type === "error" && parsed.msg) {
-        setBusError(parsed.msg);
-      }
-    };
-    ws.onerror = () => setBusError("Sensor bus WebSocket connection error");
-    wsRef.current = ws;
-    return ws;
-  }, []);
+  const sessionChildrenRef = useRef<Map<string, Set<string>>>(new Map());
+  const configuredStreamsRef = useRef<Set<string>>(new Set());
+  const nextObsIdxRef = useRef<number>(0);
 
   const sendWhenOpen = useCallback((ws: WebSocket, payload: Record<string, unknown>) => {
     const encoded = JSON.stringify(payload);
@@ -86,33 +71,111 @@ export function BrowserSensorBusPanel() {
     ws.addEventListener("open", handleOpen);
   }, []);
 
-  const forwardFrame = useCallback(
-    (frame: SignalFrameV1) => {
-      const ws = ensureSocket();
-      sendWhenOpen(ws, { action: "ingest_frame", frame });
-    },
-    [ensureSocket, sendWhenOpen],
-  );
+  const unplugStreamIds = useCallback((streamIds: Iterable<string>) => {
+    const ws = wsRef.current;
+    const ids = Array.from(new Set(streamIds));
+    for (const sid of ids) {
+      configuredStreamsRef.current.delete(sid);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "unplug_sensor_stream", stream_id: sid }));
+      }
+    }
+    setProjections((prev) => {
+      const copy = { ...prev };
+      for (const sid of ids) {
+        delete copy[sid];
+      }
+      return copy;
+    });
+  }, []);
 
-  const retireSessionState = useCallback(
-    (streamId: string) => {
-      const hadSession = sessionsRef.current.some((s) => s.streamId === streamId);
-      if (!hadSession) return;
-      const next = sessionsRef.current.filter((s) => s.streamId !== streamId);
+  const detachSessionState = useCallback(
+    (parentStreamId: string) => {
+      const tracked = sessionChildrenRef.current.get(parentStreamId);
+      const idsToUnplug = tracked && tracked.size > 0 ? Array.from(tracked) : [parentStreamId];
+      sessionChildrenRef.current.delete(parentStreamId);
+      const next = sessionsRef.current.filter((s) => s.streamId !== parentStreamId);
       sessionsRef.current = next;
       setSessions(next);
-      setProjections((prev) => {
-        if (!(streamId in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[streamId];
-        return copy;
-      });
-      const ws = wsRef.current;
-      if (ws && ws.readyState !== WebSocket.CLOSED && ws.readyState !== WebSocket.CLOSING) {
-        sendWhenOpen(ws, { action: "unplug_sensor_stream", stream_id: streamId });
+      unplugStreamIds(idsToUnplug);
+    },
+    [unplugStreamIds],
+  );
+
+  const unplugAllSessions = useCallback(async () => {
+    const active = [...sessionsRef.current];
+    for (const s of active) {
+      detachSessionState(s.streamId);
+    }
+    for (const s of active) {
+      try {
+        await s.disconnect();
+      } catch {
+        /* ignore disconnect fault on batch teardown */
       }
+    }
+  }, [detachSessionState]);
+
+  const ensureSocket = useCallback((): WebSocket => {
+    const existing = wsRef.current;
+    if (
+      existing &&
+      (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)
+    ) {
+      return existing;
+    }
+    const ws = new WebSocket(devicesSocketUrl());
+    ws.onmessage = (ev: MessageEvent) => {
+      const parsed = JSON.parse(String(ev.data)) as DevicesBusMessage;
+      if (parsed.type === "frame_ingested" && parsed.stream_id && parsed.projection) {
+        const sid = parsed.stream_id;
+        const chans = parsed.projection.channels;
+        setProjections((prev) => ({ ...prev, [sid]: chans }));
+      } else if (
+        parsed.type === "biometric_choice_required" ||
+        parsed.code === "biometric_choice_required"
+      ) {
+        setBusError(parsed.msg ?? "Biometric consent is required before streaming sensor frames");
+        void unplugAllSessions();
+      } else if (parsed.type === "error" && parsed.msg) {
+        setBusError(parsed.msg);
+      }
+    };
+    ws.onerror = () => setBusError("Sensor bus WebSocket connection error");
+    wsRef.current = ws;
+    return ws;
+  }, [unplugAllSessions]);
+
+  const configureStreamOnce = useCallback(
+    (ws: WebSocket, streamId: string) => {
+      if (configuredStreamsRef.current.has(streamId)) return;
+      configuredStreamsRef.current.add(streamId);
+      const obsIdx = nextObsIdxRef.current % 64;
+      nextObsIdxRef.current += 1;
+      sendWhenOpen(ws, {
+        action: "configure_sensor_bus",
+        stream_id: streamId,
+        channel_index: 0,
+        mode: "auto",
+        kuramoto_obs_idx: obsIdx,
+      });
     },
     [sendWhenOpen],
+  );
+
+  const forwardFrame = useCallback(
+    (parentStreamId: string, frame: SignalFrameV1) => {
+      let children = sessionChildrenRef.current.get(parentStreamId);
+      if (!children) {
+        children = new Set<string>();
+        sessionChildrenRef.current.set(parentStreamId, children);
+      }
+      children.add(frame.stream_id);
+      const ws = ensureSocket();
+      configureStreamOnce(ws, frame.stream_id);
+      sendWhenOpen(ws, { action: "ingest_frame", frame });
+    },
+    [configureStreamOnce, ensureSocket, sendWhenOpen],
   );
 
   const connectPlugin = useCallback(
@@ -137,7 +200,7 @@ export function BrowserSensorBusPanel() {
           session = await connectOpenBciGanglionSensor({
             bluetooth: nav.bluetooth,
             streamId,
-            onFrame: (frame) => forwardFrame(frame),
+            onFrame: (frame) => forwardFrame(streamId, frame),
             onError: (err) => setBusError(err.message),
           });
         } else if (
@@ -151,9 +214,9 @@ export function BrowserSensorBusPanel() {
             serial: nav.serial,
             daisyMode: pluginId === "serial.openbci_cyton_daisy",
             streamId,
-            onFrame: (frame) => forwardFrame(frame),
+            onFrame: (frame) => forwardFrame(streamId, frame),
             onError: (err) => setBusError(err.message),
-            onUnexpectedDisconnect: () => retireSessionState(streamId),
+            onUnexpectedDisconnect: () => detachSessionState(streamId),
           });
         } else if (
           pluginId === "usb.openbci_cyton_webusb" ||
@@ -167,19 +230,39 @@ export function BrowserSensorBusPanel() {
             usb: nav.usb,
             daisyMode: pluginId === "usb.openbci_cyton_daisy_webusb",
             streamId,
-            onFrame: (frame) => forwardFrame(frame),
+            onFrame: (frame) => forwardFrame(streamId, frame),
             onError: (err) => setBusError(err.message),
-            onUnexpectedDisconnect: () => retireSessionState(streamId),
+            onUnexpectedDisconnect: () => detachSessionState(streamId),
           });
         } else if (transport === "web_bluetooth") {
           if (!nav.bluetooth) {
             throw new Error("Web Bluetooth is not available in this browser");
           }
-          session = await connectBleHeartRateSensor({
-            bluetooth: nav.bluetooth,
-            streamId,
-            onFrame: (frame) => forwardFrame(frame),
-          });
+          if (pluginId === "ble.polar_pmd_ecg_acc") {
+            session = await connectPolarPmdSensor({
+              bluetooth: nav.bluetooth,
+              streamId,
+              onFrame: (frame) => forwardFrame(streamId, frame),
+              onError: (err) => setBusError(err.message),
+              onUnexpectedDisconnect: () => detachSessionState(streamId),
+            });
+          } else if (pluginId === "ble.muse_2_s_eeg_ppg") {
+            session = await connectMuseBleSensor({
+              bluetooth: nav.bluetooth,
+              streamId,
+              onFrame: (frame) => forwardFrame(streamId, frame),
+              onContactLoss: (ch, detail) =>
+                setBusError(`Muse ${ch.toUpperCase()} electrode contact lost (${detail})`),
+              onError: (err) => setBusError(err.message),
+              onUnexpectedDisconnect: () => detachSessionState(streamId),
+            });
+          } else {
+            session = await connectBleHeartRateSensor({
+              bluetooth: nav.bluetooth,
+              streamId,
+              onFrame: (frame) => forwardFrame(streamId, frame),
+            });
+          }
         } else {
           if (!nav.serial) {
             throw new Error("Web Serial is not available in this browser");
@@ -187,28 +270,35 @@ export function BrowserSensorBusPanel() {
           session = await connectSerialNdjsonSensor({
             serial: nav.serial,
             streamId,
-            onFrame: (frame) => forwardFrame(frame),
+            onFrame: (frame) => forwardFrame(streamId, frame),
             onError: (err) => setBusError(err.message),
           });
         }
+        const initialStreams =
+          session.childStreamIds && session.childStreamIds.length > 0
+            ? [...session.childStreamIds]
+            : [session.streamId];
+        const existingChildren = sessionChildrenRef.current.get(session.streamId) ?? new Set<string>();
+        for (const sid of initialStreams) {
+          existingChildren.add(sid);
+        }
+        sessionChildrenRef.current.set(session.streamId, existingChildren);
+
         const ws = ensureSocket();
-        sendWhenOpen(ws, {
-          action: "configure_sensor_bus",
-          stream_id: session.streamId,
-          channel_index: 0,
-          mode: "auto",
-          kuramoto_obs_idx: sessionsRef.current.length,
-        });
+        for (const sid of existingChildren) {
+          configureStreamOnce(ws, sid);
+        }
         const next = [...sessionsRef.current, session];
         sessionsRef.current = next;
         setSessions(next);
       } catch (err) {
+        detachSessionState(streamId);
         setBusError(err instanceof Error ? err.message : "Could not connect browser sensor");
       } finally {
         setConnectingPlugin(null);
       }
     },
-    [ensureSocket, forwardFrame, retireSessionState, sendWhenOpen],
+    [configureStreamOnce, detachSessionState, ensureSocket, forwardFrame],
   );
 
   const unplugSession = useCallback(
@@ -218,21 +308,39 @@ export function BrowserSensorBusPanel() {
       if (target) {
         await target.disconnect();
       }
-      retireSessionState(streamId);
+      detachSessionState(streamId);
     },
-    [retireSessionState],
+    [detachSessionState],
   );
 
   useEffect(() => {
+    const childrenMap = sessionChildrenRef.current;
+    const configuredSet = configuredStreamsRef.current;
     return () => {
+      const ws = wsRef.current;
+      // Every paired session registers its child streams before it is listed, so the tracked
+      // streams are exactly the ones configured on the bus.
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        for (const ids of childrenMap.values()) {
+          for (const sid of ids) {
+            try {
+              ws.send(JSON.stringify({ action: "unplug_sensor_stream", stream_id: sid }));
+            } catch {
+              /* ignore socket write fault on unmount */
+            }
+          }
+        }
+      }
       for (const s of sessionsRef.current) {
         void s.disconnect();
       }
       sessionsRef.current = [];
-      if (wsRef.current) {
-        wsRef.current.onmessage = null;
+      childrenMap.clear();
+      configuredSet.clear();
+      if (ws) {
+        ws.onmessage = null;
         try {
-          wsRef.current.close();
+          ws.close();
         } catch {
           /* ignore close fault on teardown */
         }
@@ -247,11 +355,23 @@ export function BrowserSensorBusPanel() {
         Browser sensor bus (fluctara.frame.v1)
       </h3>
       <p className="mt-1 text-sm text-muted">
-        Connect Bluetooth Low Energy Heart Rate (0x180D), OpenBCI Ganglion (WebBLE 0xFE84),
+        Connect Chromium Web Bluetooth peripherals (Polar H10 PMD 130 Hz ECG/ACC, Muse 2/S 256 Hz
+        EEG &amp; 64 Hz 24-bit PPG, standard 0x180D Heart Rate, OpenBCI Ganglion 0xFE84),
         OpenBCI Cyton/Daisy (WebSerial / WebUSB FTDI &amp; CP2102), or USB/Serial NDJSON
-        biosignal streams directly in Chromium browsers for causal phase projection. Safari,
-        iOS WebKit, and Firefox users require the native desktop or mobile host.
+        biosignal streams directly in Chromium browsers for causal phase projection and
+        hot-pluggable feedback. Safari, iOS WebKit, and Firefox users require the native desktop
+        or mobile host.
       </p>
+
+      {!support.webBluetooth && (
+        <p
+          role="note"
+          className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-300"
+        >
+          Web Bluetooth is supported in Chromium desktop and Android browsers only. Safari, iOS
+          WebKit, and Firefox users should connect Polar or Muse sensors through the native host.
+        </p>
+      )}
 
       {busError && (
         <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -302,7 +422,16 @@ export function BrowserSensorBusPanel() {
       {sessions.length > 0 && (
         <ul className="mt-4 space-y-2" aria-label="Active browser sensor streams">
           {sessions.map((session) => {
-            const chan = projections[session.streamId]?.[0] ?? null;
+            const candidateIds =
+              session.childStreamIds && session.childStreamIds.length > 0
+                ? [...session.childStreamIds]
+                : [session.streamId];
+            const activeProjections = candidateIds
+              .map((sid) => ({ sid, chan: projections[sid]?.[0] ?? null }))
+              .filter(
+                (entry): entry is { sid: string; chan: ProjectedChannelSummary } =>
+                  entry.chan !== null,
+              );
             return (
               <li
                 key={session.streamId}
@@ -312,11 +441,21 @@ export function BrowserSensorBusPanel() {
                   <p className="font-medium">
                     {session.label} ({session.streamId})
                   </p>
-                  <p className="mt-1 font-mono text-xs text-muted">
-                    {chan
-                      ? `${TIER_LABEL[chan.tier]} · φ ${chan.phase_rad.toFixed(2)} rad · q ${Math.round(chan.quality * 100)}%`
-                      : "Awaiting first admitted SignalFrame…"}
-                  </p>
+                  {activeProjections.length > 0 ? (
+                    <div className="mt-1 space-y-0.5 font-mono text-xs text-muted">
+                      {activeProjections.map(({ sid, chan }) => (
+                        <p key={sid}>
+                          {candidateIds.length > 1 ? `${sid} · ` : ""}
+                          {TIER_LABEL[chan.tier]} · φ {chan.phase_rad.toFixed(2)} rad · q{" "}
+                          {Math.round(chan.quality * 100)}%
+                        </p>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1 font-mono text-xs text-muted">
+                      Awaiting first admitted SignalFrame…
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

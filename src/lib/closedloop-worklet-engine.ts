@@ -841,9 +841,18 @@ export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRoute
   };
 }
 
-function inferWorkletSlotForMeasure(measureId: string, unitUcum: string): number {
+function inferWorkletSlotForMeasure(measureId: string, unitUcum: string): number | null {
   const lower = measureId.toLowerCase();
   const unit = unitUcum.toLowerCase();
+  if (
+    lower.startsWith("motion.") ||
+    lower.includes("acc") ||
+    lower.includes("gyro") ||
+    lower.includes("ecg") ||
+    lower.includes("ppg")
+  ) {
+    return null;
+  }
   if ((lower.includes("rr") || lower.includes("ibi") || lower.includes("interbeat")) && (unit === "ms" || unit === "s")) {
     return 2;
   }
@@ -1295,6 +1304,7 @@ export async function startClosedLoopWorkletSession(
       for (let chPos = 0; chPos < chCount; chPos += 1) {
         const desc = frame.channels[chPos];
         const slotIdx = inferWorkletSlotForMeasure(desc.measure_id, desc.unit_ucum);
+        if (slotIdx === null) continue;
         const chanSamples = new Float64Array(sCount);
         if (frame.layout === "channel_major") {
           const start = chPos * sCount;

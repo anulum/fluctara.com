@@ -105,6 +105,52 @@ describe("buildSignalFrame", () => {
     expect(sim.time.ticks).toBe(0);
   });
 
+  const frameInput = {
+    streamId: "ecg.polar",
+    sourceId: "polar-h10",
+    sourceKind: "acquisition_device",
+    epochId: "ep-t",
+    sequence: 0,
+    numeratorHz: 130,
+    channels: ch0,
+    channelValues: [[1]],
+  };
+
+  it.each([
+    ["source_device", "device_measured"],
+    ["host_receive", "host_observed"],
+    ["experiment_corrected", "corrected_estimate"],
+    ["utc_wall", "wall_clock_observed"],
+    ["utc_wall", "corrected_estimate"],
+  ] as const)("accepts the explicit time role %s with its origin %s", (timeRole, timeOrigin) => {
+    const frame = buildSignalFrame({ ...frameInput, timeRole, timeOrigin });
+    expect(frame.time.role).toBe(timeRole);
+    expect(frame.time.origin).toBe(timeOrigin);
+  });
+
+  it.each([
+    ["source_device", "host_observed"],
+    ["host_receive", "device_measured"],
+    ["experiment_corrected", "synthetic"],
+    ["utc_wall", "device_measured"],
+    ["synthetic_simulation", "host_observed"],
+  ] as const)("refuses the time role %s with the incompatible origin %s", (timeRole, timeOrigin) => {
+    expect(() => buildSignalFrame({ ...frameInput, timeRole, timeOrigin })).toThrow(
+      `Incompatible SignalFrame time role (${timeRole}) and origin (${timeOrigin})`,
+    );
+  });
+
+  it("keeps a simulated frame synthetic whatever time role is requested", () => {
+    const frame = buildSignalFrame({
+      ...frameInput,
+      simulated: true,
+      timeRole: "source_device",
+      timeOrigin: "device_measured",
+    });
+    expect(frame.time.role).toBe("synthetic_simulation");
+    expect(frame.time.origin).toBe("synthetic");
+  });
+
   it("rejects out-of-bound identifiers, rates, channel shapes, and non-finite values", () => {
     expect(() =>
       buildSignalFrame({
@@ -424,6 +470,8 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
   it("lists built-in plugins and registers custom descriptors", () => {
     expect(listSensorPlugins().map((p) => p.pluginId)).toEqual([
       "ble.heart_rate_0x180d",
+      "ble.polar_pmd_ecg_acc",
+      "ble.muse_2_s_eeg_ppg",
       "serial.ndjson_frame_v1",
       "serial.openbci_cyton",
       "serial.openbci_cyton_daisy",
@@ -447,7 +495,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       defaultStreamId: "anulum.opt",
       modality: "fnirs.hbo",
     });
-    expect(listSensorPlugins()).toHaveLength(8);
+    expect(listSensorPlugins()).toHaveLength(10);
   });
 
   it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {

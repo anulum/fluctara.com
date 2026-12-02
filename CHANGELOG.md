@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-02 — Polar H10 ECG and Muse 2/S EEG over Web Bluetooth)
+
+- Chromium browsers can pair a Polar H10 strap (130 Hz ECG with beat-to-beat R-R intervals, plus 3-axis acceleration) and a Muse 2 or Muse S headband (four EEG channels at 256 Hz, with optional 64 Hz PPG and motion) from the devices page. Their frames reach the sensor bus as `fluctara.frame.v1`, and the panel reports electrode contact loss and a dropped radio link.
+- R-R intervals come from an online Pan-Tompkins QRS detector in its own module (`src/lib/sensors/ecg-qrs.ts`). An interval is reported when it fits the running rhythm or when consistent neighbours confirm it, so a missed or an extra beat is held back instead of being reported as a wrong interval. The detector also finds the first beat when the stream starts after its warm-up, and recovers after a large artefact.
+
 ### Security (2026-12-02 — Inline scripts run only by hash, and script URLs pass a Trusted Types policy)
 
 - The Content-Security-Policy no longer allows `'unsafe-inline'` scripts. The export step writes a SHA-256 hash for every inline script of every page (`.csp-manifest.json`, `.csp-headers.caddy`), and Caddy sends each route its own hashes.

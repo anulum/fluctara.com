@@ -684,6 +684,23 @@ describe("closedloop-worklet-engine", () => {
       layout: "sample_major" as const,
     };
     session2.ingestSignalFrame(sampleMajorRespAndRr);
+    // Raw Polar ECG / ACC / Muse PPG frames must NEVER overwrite cortical EEG slot 1.
+    session.ingestSignalFrame(
+      buildSignalFrame({
+        streamId: "aux.raw",
+        sourceId: "polar",
+        sourceKind: "wearable.ble.polar_pmd_acc",
+        epochId: "ep1",
+        sequence: 3,
+        numeratorHz: 50,
+        channels: [
+          { index: 0, channel_id: "acc_x", measure_id: "motion.acc_x", unit_ucum: "m[g_0]" },
+          { index: 1, channel_id: "ecg0", measure_id: "cardiac.ecg", unit_ucum: "uV" },
+          { index: 2, channel_id: "ppg1", measure_id: "cardiac.ppg_ppg1", unit_ucum: "1" },
+        ],
+        channelValues: [[10], [500], [100000]],
+      }),
+    );
     session2.ingestSignalFrame({ ...swsFrame, channels: [], sample_count: 0 });
 
     // Update route overrides (uncalibrated low override refused, calibrated low/zero admitted, > 40 ms & A2DP refused)

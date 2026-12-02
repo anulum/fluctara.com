@@ -9,6 +9,8 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserSensorBusPanel } from "./BrowserSensorBusPanel";
+import { MUSE_EEG_CHAR_UUIDS } from "@/lib/sensors/muse-ble";
+import { POLAR_PMD_DATA_UUID } from "@/lib/sensors/polar-pmd";
 
 class MockWs {
   static CONNECTING = 0;
@@ -490,5 +492,335 @@ describe("BrowserSensorBusPanel", () => {
     });
     expect(screen.getByText(/ended the stream unexpectedly/i)).toBeInTheDocument();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows explicit Chromium-only Web Bluetooth guidance, pairs Polar H10 PMD and Muse 2/S with acks, renders child projections, and unplugs all child streams", async () => {
+    vi.stubGlobal("navigator", {});
+    const first = render(<BrowserSensorBusPanel />);
+    expect(screen.getByRole("note").textContent).toMatch(/Chromium desktop and Android/i);
+    first.unmount();
+
+    const listeners = new Map<string, (ev: Event) => void>();
+    const makeChar = (uuid: string) => ({
+      startNotifications: async function () { return this; },
+      stopNotifications: async function () { return this; },
+      writeValue: vi.fn(async (buf: BufferSource) => {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer);
+        const cpFn = listeners.get(uuid);
+        if (cpFn && bytes.length >= 2 && bytes[0] === 0x02) {
+          const ack = new Uint8Array([0xf0, bytes[0], bytes[1], 0x00, 0x00]);
+          cpFn({ target: { value: new DataView(ack.buffer) } } as unknown as Event);
+        }
+      }),
+      writeValueWithoutResponse: vi.fn().mockResolvedValue(undefined),
+      addEventListener: (_t: string, fn: (ev: Event) => void) => { listeners.set(uuid, fn); },
+      removeEventListener: vi.fn(),
+    });
+    const btMock = {
+      requestDevice: vi.fn(async (opts: { filters: Array<{ services: Array<number | string> }> }) => ({
+        id: String(opts.filters[0].services[0]),
+        name: opts.filters[0].services[0] === 0xfe8d ? "Muse 2" : "Polar H10",
+        gatt: {
+          connected: true,
+          connect: async () => ({
+            getPrimaryService: async () => ({
+              getCharacteristic: async (u: number | string) => makeChar(String(u)),
+            }),
+          }),
+          disconnect: vi.fn(),
+        },
+      })),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock });
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+    await user.click(screen.getByRole("button", { name: /Pair Polar H10 PMD/i }));
+    expect(await screen.findByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Pair Muse 2 \/ S/i }));
+    expect(await screen.findByText(/Muse 2 \(ble\.muse\)/)).toBeVisible();
+
+    const ws = MockWs.instances[0];
+    act(() => ws.triggerOpen());
+    const configuredIds = ws.sent
+      .map((raw) => JSON.parse(raw) as { action: string; stream_id?: string })
+      .filter((m) => m.action === "configure_sensor_bus")
+      .map((m) => m.stream_id);
+    expect(configuredIds).toEqual(
+      expect.arrayContaining([
+        "ble.polar_pmd.ecg",
+        "ble.polar_pmd.rr",
+        "ble.polar_pmd.acc",
+        "ble.muse.eeg.tp9",
+        "ble.muse.eeg.af7",
+      ]),
+    );
+
+    act(() => {
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: "frame_ingested",
+          stream_id: "ble.muse.eeg.tp9",
+          admitted: true,
+          projection: {
+            schema: "fluctara.sensor-projector.v1",
+            frame_id: "f1",
+            stream_id: "ble.muse.eeg.tp9",
+            sample_rate_hz: 256,
+            channels: [
+              {
+                stream_id: "ble.muse.eeg.tp9",
+                channel_index: 0,
+                channel_id: "tp9",
+                measure_id: "eeg.tp9",
+                unit_ucum: "uV",
+                resolved_mode: "oscillatory_pll",
+                phase_rad: 1.25,
+                amplitude: 25,
+                omega_rad_s: 62.8,
+                quality: 0.91,
+                sigma_tau_s: 0.004,
+                delta_phi_rad: 0.25,
+                latency_s: 0.01,
+                tier: "tier1_sub_cycle_phase_lock",
+              },
+            ],
+          },
+        }),
+      });
+    });
+    expect(await screen.findByText(/ble\.muse\.eeg\.tp9 · Tier 1/)).toBeVisible();
+
+    const unplugButtons = screen.getAllByRole("button", { name: "Unplug stream" });
+    await user.click(unplugButtons[1]);
+    const unpluggedIds = ws.sent
+      .map((raw) => JSON.parse(raw) as { action: string; stream_id?: string })
+      .filter((m) => m.action === "unplug_sensor_stream")
+      .map((m) => m.stream_id);
+    expect(unpluggedIds).toEqual(
+      expect.arrayContaining(["ble.muse.eeg.tp9", "ble.muse.eeg.af7", "ble.muse.eeg.af8", "ble.muse.eeg.tp10"]),
+    );
+  });
+
+  it("recovers Polar and Muse pairing controls at the 3000 ms deadline while a Polar GATT write remains pending", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveHeldWrite!: () => void;
+      const stopNotifications = vi.fn().mockResolvedValue(undefined);
+      const disconnect = vi.fn();
+      const charStub = {
+        value: null,
+        startNotifications: vi.fn().mockResolvedValue(undefined),
+        stopNotifications,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        writeValueWithResponse: vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              resolveHeldWrite = resolve;
+            }),
+        ),
+        writeValue: vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              resolveHeldWrite = resolve;
+            }),
+        ),
+      };
+      const btMock = {
+        requestDevice: vi.fn().mockResolvedValue({
+          id: "polar-ui-held",
+          name: "Polar H10 Held",
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          gatt: {
+            connected: true,
+            connect: vi.fn().mockResolvedValue({
+              getPrimaryService: vi.fn().mockResolvedValue({
+                getCharacteristic: vi.fn().mockResolvedValue(charStub),
+              }),
+            }),
+            disconnect,
+          },
+        }),
+      };
+      vi.stubGlobal("navigator", { bluetooth: btMock });
+
+      render(<BrowserSensorBusPanel />);
+      const polarBtn = screen.getByRole("button", { name: /Pair Polar H10 PMD/i });
+      const museBtn = screen.getByRole("button", { name: /Pair Muse 2 \/ S/i });
+
+      await act(async () => {
+        polarBtn.click();
+        await Promise.resolve();
+      });
+      expect(polarBtn).toBeDisabled();
+      expect(museBtn).toBeDisabled();
+
+      // Advance past the 3000 ms ACK deadline while the GATT write is STILL unresolved.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3100);
+      });
+
+      expect(screen.getByText(/timed out/i)).toBeVisible();
+      expect(polarBtn).not.toBeDisabled();
+      expect(museBtn).not.toBeDisabled();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Polar H10 Held/)).not.toBeInTheDocument();
+
+      // Late resolution of the held write must not expose a stale session.
+      await act(async () => {
+        resolveHeldWrite();
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(screen.queryByText(/Polar H10 Held/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forwards Polar and Muse frames, surfaces their errors and contact loss, and retires a stream whose radio drops", async () => {
+    const listeners = new Map<string, (ev: Event) => void>();
+    const radioDrops = new Map<string, () => void>();
+    const makeChar = (uuid: string) => ({
+      startNotifications: async function () { return this; },
+      stopNotifications: async function () { return this; },
+      writeValue: vi.fn(async (buf: BufferSource) => {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer);
+        const cpFn = listeners.get(uuid);
+        if (cpFn && bytes[0] === 0x02) {
+          cpFn({ target: { value: new DataView(new Uint8Array([0xf0, bytes[0], bytes[1], 0x00, 0x00]).buffer) } } as unknown as Event);
+        }
+      }),
+      writeValueWithoutResponse: vi.fn().mockResolvedValue(undefined),
+      addEventListener: (_t: string, fn: (ev: Event) => void) => { listeners.set(uuid, fn); },
+      removeEventListener: vi.fn(),
+    });
+    const btMock = {
+      requestDevice: vi.fn(async (opts: { filters: Array<{ services: Array<number | string> }> }) => {
+        const kind = opts.filters[0].services[0] === 0xfe8d ? "muse" : "polar";
+        return {
+          id: `${kind}-1`,
+          name: kind === "muse" ? "Muse 2" : "Polar H10",
+          gatt: {
+            connected: true,
+            connect: async () => ({
+              getPrimaryService: async () => ({ getCharacteristic: async (u: number | string) => makeChar(String(u)) }),
+            }),
+            disconnect: vi.fn(),
+          },
+          addEventListener: (_t: string, fn: () => void) => { radioDrops.set(kind, fn); },
+          removeEventListener: vi.fn(),
+        };
+      }),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock });
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+    await user.click(screen.getByRole("button", { name: /Pair Polar H10 PMD/i }));
+    expect(await screen.findByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
+    const ws = MockWs.instances[0];
+    act(() => ws.triggerOpen());
+    const sentActions = () =>
+      ws.sent.map((raw) => JSON.parse(raw) as { action: string; stream_id?: string; frame?: { stream_id: string } });
+
+    // A real 130 Hz ECG notification reaches the bus as a canonical frame.
+    const ecg = new Uint8Array([0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x10, 0x00, 0x00, 0x20, 0x00, 0x00]);
+    act(() => listeners.get(POLAR_PMD_DATA_UUID)?.({ target: { value: new DataView(ecg.buffer) } } as unknown as Event));
+    expect(sentActions().some((m) => m.action === "ingest_frame" && m.frame?.stream_id === "ble.polar_pmd.ecg")).toBe(true);
+    act(() => listeners.get(POLAR_PMD_DATA_UUID)?.({ target: { value: new DataView(new ArrayBuffer(3)) } } as unknown as Event));
+    expect(await screen.findByText(/Polar PMD/)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /Pair Muse 2 \/ S/i }));
+    expect(await screen.findByText(/Muse 2 \(ble\.muse\)/)).toBeVisible();
+    // Twelve mid-scale samples read as 0 µV: a flat electrode.
+    const flat = new Uint8Array(20);
+    for (let i = 0; i < 6; i += 1) flat.set([0x80, 0x08, 0x00], 2 + i * 3);
+    act(() => listeners.get(MUSE_EEG_CHAR_UUIDS.tp9)?.({ target: { value: new DataView(flat.buffer) } } as unknown as Event));
+    expect(await screen.findByText("Muse TP9 electrode contact lost (electrode flatline)")).toBeVisible();
+    act(() => listeners.get(MUSE_EEG_CHAR_UUIDS.tp9)?.({ target: { value: new DataView(new ArrayBuffer(5)) } } as unknown as Event));
+    expect(await screen.findByText(/Muse EEG/)).toBeVisible();
+
+    act(() => radioDrops.get("polar")?.());
+    await waitFor(() => expect(screen.queryByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeNull());
+    expect(
+      sentActions().filter((m) => m.action === "unplug_sensor_stream").map((m) => m.stream_id),
+    ).toEqual(expect.arrayContaining(["ble.polar_pmd.ecg", "ble.polar_pmd.rr", "ble.polar_pmd.acc"]));
+    act(() => radioDrops.get("muse")?.());
+    await waitFor(() => expect(screen.queryByText(/Muse 2 \(ble\.muse\)/)).toBeNull());
+  });
+
+  it("unplugs every paired stream when the bus asks for a biometric choice first", async () => {
+    const disconnects = vi.fn();
+    const makeChar = (uuid: string, listeners: Map<string, (ev: Event) => void>) => ({
+      startNotifications: async function () { return this; },
+      stopNotifications: async function () { return this; },
+      writeValue: vi.fn(async (buf: BufferSource) => {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer);
+        if (bytes[0] === 0x02) {
+          listeners.get(uuid)?.({ target: { value: new DataView(new Uint8Array([0xf0, bytes[0], bytes[1], 0x00, 0x00]).buffer) } } as unknown as Event);
+        }
+      }),
+      addEventListener: (_t: string, fn: (ev: Event) => void) => { listeners.set(uuid, fn); },
+      removeEventListener: vi.fn(),
+    });
+    const btMock = {
+      requestDevice: vi.fn(async () => {
+        const listeners = new Map<string, (ev: Event) => void>();
+        return {
+          id: "polar-1",
+          name: "Polar H10",
+          gatt: {
+            connected: true,
+            connect: async () => ({
+              getPrimaryService: async () => ({ getCharacteristic: async (u: number | string) => makeChar(String(u), listeners) }),
+            }),
+            disconnect: disconnects,
+          },
+        };
+      }),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock });
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+    await user.click(screen.getByRole("button", { name: /Pair Polar H10 PMD/i }));
+    expect(await screen.findByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
+    const ws = MockWs.instances[0];
+    act(() => ws.triggerOpen());
+
+    act(() => ws.onmessage?.({ data: JSON.stringify({ type: "biometric_choice_required" }) }));
+    expect(await screen.findByText("Biometric consent is required before streaming sensor frames")).toBeVisible();
+    await waitFor(() => expect(disconnects).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeNull();
+    const unplugged = ws.sent
+      .map((raw) => JSON.parse(raw) as { action: string; stream_id?: string })
+      .filter((m) => m.action === "unplug_sensor_stream")
+      .map((m) => m.stream_id);
+    expect(unplugged).toEqual(expect.arrayContaining(["ble.polar_pmd.ecg", "ble.polar_pmd.rr", "ble.polar_pmd.acc"]));
+
+    await user.click(screen.getByRole("button", { name: /Pair Polar H10 PMD/i }));
+    expect(await screen.findByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
+    act(() =>
+      ws.onmessage?.({
+        data: JSON.stringify({ type: "error", code: "biometric_choice_required", msg: "Choose how biometric data is processed first" }),
+      }),
+    );
+    expect(await screen.findByText("Choose how biometric data is processed first")).toBeVisible();
+    await waitFor(() => expect(disconnects).toHaveBeenCalledTimes(2));
+  });
+
+  it("explains a missing browser API when pairing Ganglion, Cyton over Web Serial or Cyton over WebUSB", async () => {
+    const navObj: Record<string, unknown> = { bluetooth: {}, serial: {}, usb: {} };
+    vi.stubGlobal("navigator", navObj);
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+    delete navObj.bluetooth;
+    delete navObj.serial;
+    delete navObj.usb;
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Ganglion 4-ch/ }));
+    expect(await screen.findByText("Web Bluetooth is not available in this browser")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton 8-ch \(WebSerial\)/ }));
+    expect(await screen.findByText("Web Serial is not available in this browser")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton 8-ch \(WebUSB/ }));
+    expect(await screen.findByText("WebUSB is not available in this browser")).toBeInTheDocument();
   });
 });

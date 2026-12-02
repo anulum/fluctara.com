@@ -221,6 +221,10 @@ export interface BuildSignalFrameInput {
   sourceId: string;
   /** Open source category string. */
   sourceKind: string;
+  /** Optional hardware manufacturer name. */
+  manufacturer?: string | null;
+  /** Optional hardware model name. */
+  model?: string | null;
   /** Monotonic clock epoch identifier. */
   epochId: string;
   /** Non-negative monotonic frame sequence integer. */
@@ -237,16 +241,16 @@ export interface BuildSignalFrameInput {
   channels: SignalChannelDescriptor[];
   /** Per-channel arrays of finite sample values. */
   channelValues: number[][];
-  /** Optional hardware manufacturer name. */
-  manufacturer?: string | null;
-  /** Optional hardware model name. */
-  model?: string | null;
   /** Optional signal quality annotations. */
   quality?: SignalQualityAnnotation[];
   /** Optional declared missing sample spans. */
   missing?: SignalMissingSpan[];
   /** Optional explicit timestamp ticks in nanoseconds. */
   ticksNs?: number;
+  /** Optional explicit canonical time role (defaults to ``host_receive`` for live or ``synthetic_simulation`` for simulated frames). */
+  timeRole?: SignalTimeRole;
+  /** Optional explicit canonical time origin (defaults to ``host_observed`` for live or ``synthetic`` for simulated frames). */
+  timeOrigin?: SignalTimeOrigin;
 }
 
 /** Parsed Bluetooth SIG 0x2A37 Heart Rate Measurement notification. */
@@ -273,10 +277,12 @@ export interface BleCharacteristicLike {
   addEventListener(type: "characteristicvaluechanged", listener: (ev: Event) => void): void;
   /** Unsubscribe from characteristic value notifications. */
   removeEventListener(type: "characteristicvaluechanged", listener: (ev: Event) => void): void;
+  /** Optional GATT write with response (used by Polar PMD control point). */
+  writeValue?: (value: BufferSource) => Promise<void>;
+  /** Optional GATT write without response (used by Muse 0xFE8D control commands). */
+  writeValueWithoutResponse?: (value: BufferSource) => Promise<void>;
   /** Latest characteristic DataView payload. */
   value?: DataView | null;
-  /** Optional GATT write helper for peripheral control commands. */
-  writeValue?(value: BufferSource): Promise<void>;
 }
 
 /** Minimal GATT primary service contract. */
@@ -309,18 +315,26 @@ export interface BleDeviceLike {
   name?: string | null;
   /** Optional GATT server handle. */
   gatt?: BleGattHandleLike | null;
+  /** Optional listener registration for unexpected radio disconnects. */
+  addEventListener?: (type: "gattserverdisconnected", listener: () => void) => void;
+  /** Optional listener removal for unexpected radio disconnects. */
+  removeEventListener?: (type: "gattserverdisconnected", listener: () => void) => void;
 }
 
 /** Service filter entry passed to navigator.bluetooth.requestDevice. */
 export interface BleServiceFilter {
   /** Required GATT service UUIDs. */
   services: Array<number | string>;
+  /** Optional advertised device name prefix filter. */
+  namePrefix?: string;
 }
 
 /** Options object passed to navigator.bluetooth.requestDevice. */
 export interface BleRequestDeviceOptions {
   /** Discovery service filters. */
   filters: BleServiceFilter[];
+  /** Optional additional GATT services accessed after connection. */
+  optionalServices?: Array<number | string>;
 }
 
 /** Minimal Web Bluetooth navigator API surface. */
@@ -385,6 +399,8 @@ export interface BrowserSensorSession {
   pluginId: string;
   /** Logical SignalFrame stream identifier. */
   streamId: string;
+  /** Concrete child SignalFrame stream identifiers published by multi-stream drivers. */
+  childStreamIds?: readonly string[];
   /** Human-readable device label shown in the UI. */
   label: string;
   /** Stop notifications/streams and release hardware handles cleanly. */
@@ -486,6 +502,21 @@ export function buildSignalFrame(input: BuildSignalFrameInput): SignalFrameV1 {
     }
   }
   const simulated = input.simulated ?? false;
+  const role: SignalTimeRole = simulated
+    ? "synthetic_simulation"
+    : (input.timeRole ?? "host_receive");
+  const origin: SignalTimeOrigin = simulated
+    ? "synthetic"
+    : (input.timeOrigin ?? "host_observed");
+  const validPair =
+    (role === "source_device" && origin === "device_measured") ||
+    (role === "host_receive" && origin === "host_observed") ||
+    (role === "experiment_corrected" && origin === "corrected_estimate") ||
+    (role === "utc_wall" && (origin === "wall_clock_observed" || origin === "corrected_estimate")) ||
+    (role === "synthetic_simulation" && origin === "synthetic");
+  if (!validPair) {
+    throw new Error(`Incompatible SignalFrame time role (${role}) and origin (${origin})`);
+  }
   const ticks =
     input.ticksNs ??
     Math.max(0, Math.round((typeof performance !== "undefined" ? performance.now() : 0) * 1e6));
@@ -504,8 +535,8 @@ export function buildSignalFrame(input: BuildSignalFrameInput): SignalFrameV1 {
     },
     time: {
       schema: SCIENTIFIC_TIME_SCHEMA_V1,
-      role: simulated ? "synthetic_simulation" : "host_receive",
-      origin: simulated ? "synthetic" : "host_observed",
+      role,
+      origin,
       domain_id: simulated ? `simulation:${input.sourceId}` : `browser:${input.sourceId}`,
       epoch_id: input.epochId,
       ticks,
@@ -635,6 +666,20 @@ const BUILTIN_PLUGINS: SensorPluginDescriptor[] = [
     transport: "web_bluetooth",
     defaultStreamId: "ble.hr",
     modality: "cardiac.rr",
+  },
+  {
+    pluginId: "ble.polar_pmd_ecg_acc",
+    displayName: "Polar H10 PMD (130 Hz ECG + ACC)",
+    transport: "web_bluetooth",
+    defaultStreamId: "ble.polar_pmd",
+    modality: "cardiac.ecg",
+  },
+  {
+    pluginId: "ble.muse_2_s_eeg_ppg",
+    displayName: "Muse 2 / S (256 Hz EEG + 64 Hz PPG + IMU)",
+    transport: "web_bluetooth",
+    defaultStreamId: "ble.muse",
+    modality: "neuro.eeg",
   },
   {
     pluginId: "serial.ndjson_frame_v1",

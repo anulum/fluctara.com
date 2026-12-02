@@ -115,7 +115,7 @@ describe("DevicesPage", () => {
   it("renders the catalogue and the empty connected state", async () => {
     render(<DevicesPage />);
     expect(await screen.findByRole("button", { name: /Synthetic EEG/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Muse 2/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Muse 2/ })).toBeInTheDocument();
     expect(screen.getByText("No devices connected.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Browser sensor bus" })).toBeInTheDocument();
     expect(screen.getByText("Consumer audio output")).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe("DevicesPage", () => {
   it("explains why a device without an adapter cannot connect", async () => {
     const user = userEvent.setup();
     render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /Polar H10/ }));
+    await user.click(await screen.findByRole("button", { name: /^Polar H10/ }));
     expect(screen.getByRole("list", { name: "Polar H10 connection paths" })).toHaveTextContent(
       "quantum_link · Not integrated. Nothing exists.",
     );
@@ -165,7 +165,7 @@ describe("DevicesPage", () => {
     apiMock.capabilities.mockResolvedValue([descriptor("muse_s", "present", "device_other")]);
     const user = userEvent.setup();
     render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
     expect(screen.getByText("Adapter available, not qualified")).toBeInTheDocument();
     expect(await screen.findByText(/No discovered Muse 2 is available/)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Muse 2 connection paths" })).toHaveTextContent("Local installation (BrainFlow)");
@@ -181,7 +181,7 @@ describe("DevicesPage", () => {
     ]);
     const user = userEvent.setup();
     render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
     const select = await screen.findByLabelText("Discovered device");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "Muse 2 A (present)",
@@ -206,7 +206,7 @@ describe("DevicesPage", () => {
       apiMock.capabilities.mockRejectedValue(failure);
       const user = userEvent.setup();
       render(<DevicesPage />);
-      await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+      await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
       expect(
         await screen.findByText(failure instanceof Error ? failure.message : "Could not load discovered devices"),
       ).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe("DevicesPage", () => {
     apiMock.capabilities.mockImplementation(() => new Promise((_done, fail) => { reject = fail; }));
     const user = userEvent.setup();
     render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
     await user.click(screen.getByRole("button", { name: /Synthetic EEG/ }));
     reject(new Error("late failure"));
     await waitFor(() => expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeInTheDocument());
@@ -230,7 +230,7 @@ describe("DevicesPage", () => {
     apiMock.capabilities.mockImplementation(() => new Promise((done) => { resolve = done; }));
     const user = userEvent.setup();
     render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
     await user.click(screen.getByRole("button", { name: /Synthetic EEG/ }));
     resolve([descriptor("muse_2", "present", "device_a")]);
     await waitFor(() => expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeInTheDocument());
@@ -394,12 +394,12 @@ describe("DevicesPage", () => {
     authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
     rerender(<DevicesPage />);
     expect(await screen.findByRole("button", { name: /Synthetic EEG/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Polar H10/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Polar H10/ })).not.toBeInTheDocument();
 
     resolveFirstCatalog(CATALOG);
     await Promise.resolve();
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Polar H10/ })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("button", { name: /^Polar H10/ })).not.toBeInTheDocument(),
     );
 
     // Stale catalogue rejection on account switch
@@ -414,7 +414,7 @@ describe("DevicesPage", () => {
     rerender(<DevicesPage />);
     authState.user = { id: "4", email: "fourth@b.c", display_name: "Fourth" };
     rerender(<DevicesPage />);
-    expect(await screen.findByRole("button", { name: /Polar H10/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Polar H10/ })).toBeInTheDocument();
     rejectOldCatalog(new Error("stale catalog failure"));
     await Promise.resolve();
     await waitFor(() =>
@@ -502,7 +502,7 @@ describe("DevicesPage", () => {
       .mockResolvedValueOnce([descriptor("muse_2", "present", "dev_b", "Account B Muse")]);
     const user = userEvent.setup();
     const { rerender } = render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /Muse 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
     expect(await screen.findByRole("option", { name: "Account A Muse (present)" })).toBeInTheDocument();
 
     authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
