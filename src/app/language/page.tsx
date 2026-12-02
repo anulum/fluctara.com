@@ -155,7 +155,9 @@ function LanguageContent() {
       .then((profile) => {
         if (profileEpochRef.current !== profileEpoch) return;
         const p = profileSettings(profile);
-        const language = normalizedLanguage(p.language ?? savedLang ?? DEFAULT_LANGUAGE);
+        const serverLanguage =
+          typeof p.language === "string" && p.language.trim() !== "" ? p.language : null;
+        const language = normalizedLanguage(serverLanguage ?? savedLang ?? DEFAULT_LANGUAGE);
         setInterfaceLanguage(language);
         setPrefs((cur) => ({
           ...cur,

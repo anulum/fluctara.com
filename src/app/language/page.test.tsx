@@ -359,6 +359,21 @@ describe("LanguagePage", () => {
     });
   });
 
+  it("preserves local browser language when server profile reports unset language: null", async () => {
+    localStorage.setItem("fluctara_language", "sk");
+    apiMock.getPreferenceProfile.mockResolvedValueOnce({
+      language: null,
+      reduced_motion: true,
+    });
+    render(<LanguagePage />);
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(document.documentElement.lang).toBe("sk");
+    expect(localStorage.getItem("fluctara_language")).toBe("sk");
+  });
+
   it("applies and persists the colour-vision isoluminant palette choice on this device", async () => {
     const user = userEvent.setup();
     render(<LanguagePage />);

@@ -454,6 +454,24 @@ describe("Providers", () => {
     expect(localStorage.getItem(LANGUAGE_KEY)).toBe("en");
   });
 
+  it("preserves explicit local language when server profile reports language: null", async () => {
+    setInterfaceLanguage("sk");
+    apiMock.getPreferenceProfile.mockResolvedValueOnce({
+      settings: { language: null, reduced_motion: true },
+    });
+
+    authState.user = { id: "unset-lang-acct" };
+    render(<Providers><span>route shell</span></Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(document.documentElement.lang).toBe("sk");
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(localStorage.getItem(LANGUAGE_KEY)).toBe("sk");
+  });
+
   it("renders cleanly when browser storage throws SecurityError", () => {
     const getSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new DOMException("The operation is insecure.", "SecurityError");
