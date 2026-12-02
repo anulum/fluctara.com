@@ -10,7 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { startRuntime, stopRuntime, selectAccount, runtimeFetch } from "../../../tests/neuron-model-runtime";
 import { neuronModelApi } from "@/lib/neuron-model-api";
-import { defaultPreferences } from "@/lib/neuron-model-contracts";
+import { defaultPreferences, type ModelPreferences } from "@/lib/neuron-model-contracts";
 import { modelMessages } from "@/lib/neuron-model-messages";
 import { Workspace } from "./Workspace";
 
@@ -87,21 +87,44 @@ it("cancels the initial deferred load before it can overwrite local edits", () =
   edit(messages.seed, "99"); expect(screen.getByLabelText(messages.seed, { exact: true })).toHaveValue("99");
 });
 
-it("ignores a late real response after cancellation and reloads explicitly on retry", async () => {
-  const stored = defaultPreferences(); stored.simulation.seed = "42"; await neuronModelApi.save(stored, signal());
-  render(<Workspace messages={messages} language="en" />); await ready();
-  let release: (() => void) | undefined;
-  vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (input, init) => {
-    const response = await runtimeFetch(input, { ...init, signal: undefined });
-    return new Promise<Response>((done) => { release = () => done(response); });
+it("keeps local edits when a completed real load is delivered after cancellation", async () => {
+  const stored = defaultPreferences();
+  stored.simulation.seed = "42";
+  await neuronModelApi.save(stored, signal());
+  render(<Workspace messages={messages} language="en" />);
+  await ready();
+
+  const loaded = Promise.withResolvers<ModelPreferences | null>();
+  const deliver = Promise.withResolvers<void>();
+  const loadPreferences = neuronModelApi.load;
+  const load = vi.spyOn(neuronModelApi, "load").mockImplementationOnce(async (requestSignal) => {
+    const result = await loadPreferences(requestSignal).catch((error: unknown) => {
+      loaded.reject(error);
+      throw error;
+    });
+    loaded.resolve(result);
+    await deliver.promise;
+    return result;
   });
-  fireEvent.click(button(messages.reload)); await waitFor(() => expect(release).toBeDefined());
-  fireEvent.click(button(messages.cancel)); edit(messages.seed, "99");
-  await act(async () => { release!(); await new Promise((done) => setTimeout(done, 0)); });
+
+  fireEvent.click(button(messages.reload));
+  try {
+    expect((await loaded.promise)?.simulation.seed).toBe("42");
+    fireEvent.click(button(messages.cancel));
+    expect(load.mock.calls[0][0].aborted).toBe(true);
+    edit(messages.seed, "99");
+  } finally {
+    await act(async () => {
+      deliver.resolve();
+      await load.mock.results[0]?.value;
+    });
+  }
   expect(screen.getByLabelText(messages.seed, { exact: true })).toHaveValue("99");
   expect(screen.getByText(messages.cancelled)).toBeVisible();
-  vi.restoreAllMocks(); globalThis.fetch = runtimeFetch;
-  fireEvent.click(button(messages.reload)); await screen.findByText(messages.loaded, { exact: true });
+
+  load.mockRestore();
+  fireEvent.click(button(messages.reload));
+  await screen.findByText(messages.loaded, { exact: true });
   expect(screen.getByLabelText(messages.seed, { exact: true })).toHaveValue("42");
 });
 

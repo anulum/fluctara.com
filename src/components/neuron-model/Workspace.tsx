@@ -35,10 +35,11 @@ export function Workspace({ messages, language }: { messages: ModelMessages; lan
     setBusy(operation);
     try {
       const result = await task(controller.signal);
-      if (active.current !== controller || controller.signal.aborted) return;
+      // Cancellation clears the reference before awaited work can resume.
+      if (active.current !== controller) return;
       completed(result);
     } catch {
-      if (active.current === controller && !controller.signal.aborted) setNotice("failed");
+      if (active.current === controller) setNotice("failed");
     } finally {
       if (active.current === controller) { active.current = null; setBusy(null); }
     }
