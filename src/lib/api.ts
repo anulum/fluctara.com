@@ -40,6 +40,7 @@ import {
   type ScpnTopologySummary,
 } from "./scpn-contracts";
 import { API_BASE } from "./config";
+import { withDeferredResponseDeadline, withRequestDeadline } from "./api-request-deadline";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
 } from "./webauthn";
@@ -49,8 +50,7 @@ import type {
 // CSRF token, echoed back in a header on state-changing requests.
 const CSRF_COOKIE = "fl_csrf";
 const CSRF_STORAGE_KEY = "fluctara_csrf";
-/** Maximum wall-clock time for one backend request, including stalled reads. */
-export const API_REQUEST_TIMEOUT_MS = 15_000;
+export { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
 
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -2118,38 +2118,25 @@ export function streamSrc(url: string): string {
 // Epoch checks under the shared browser lock coalesce rotations across tabs.
 let _signingOut = 0;
 
-async function fetchWithTimeout(
-  input: RequestInfo | URL,
-  init: RequestInit = {},
-): Promise<Response> {
-  const controller = new AbortController();
-  const upstream = init.signal;
-  let timedOut = false;
-  const forwardAbort = () => controller.abort(upstream?.reason);
-  if (upstream?.aborted) forwardAbort();
-  else upstream?.addEventListener("abort", forwardAbort, { once: true });
-  const timer = window.setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, API_REQUEST_TIMEOUT_MS);
-
-  try {
-    return await fetch(input, { ...init, signal: controller.signal });
-  } catch (error) {
-    if (timedOut) throw new Error("Request timed out. Please try again.");
-    throw error;
-  } finally {
-    window.clearTimeout(timer);
-    upstream?.removeEventListener("abort", forwardAbort);
-  }
+function discardBody(response: Response): void {
+  void response.body?.cancel().catch(() => undefined);
 }
 
-async function rotateSession(): Promise<boolean> {
-  const response = await fetchWithTimeout(`${API_BASE}/api/v1/auth/refresh`, {
-    method: "POST", credentials: "include",
+async function rotateSession(signal: AbortSignal): Promise<boolean> {
+  const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+    method: "POST", credentials: "include", signal,
   });
-  if (!response.ok) return false;
-  try { rememberCsrf(await response.json()); } catch { /* No JSON body after successful rotation. */ }
+  if (!response.ok) {
+    discardBody(response);
+    return false;
+  }
+  try {
+    const body: unknown = await response.json();
+    rememberCsrf(body);
+  } catch {
+    // A successful rotation may have no JSON.
+  }
+  signal.throwIfAborted();
   return true;
 }
 
@@ -2157,19 +2144,22 @@ async function tryRefresh(
   forGlobalLogout: boolean,
   sessionLocked: boolean,
   epoch: string,
+  signal: AbortSignal,
   publishLockedRefresh?: PublishSessionTransition,
 ): Promise<boolean> {
   if (_signingOut > 0 && !forGlobalLogout) return false;
+  const rotate = () => rotateSession(signal);
   // A session-locked caller already owns the lock. Never wait on an external queued refresh here,
   // and publish a same-lineage refresh transition when the caller is not itself a session route
   // so other tabs waiting on the lock reuse the completed rotation without refreshing again.
   if (sessionLocked) {
+    signal.throwIfAborted();
     publishLockedRefresh?.("session");
-    const rotated = await rotateSession().catch(() => false);
+    const rotated = await rotate().catch(() => false);
     if (rotated) publishLockedRefresh?.("refresh");
     return rotated;
   }
-  return refreshObservedSession(epoch, rotateSession).catch(() => false);
+  return refreshObservedSession(epoch, rotate, signal).catch(() => false);
 }
 
 // A session route publishes its transition only once the server has answered: only a
@@ -2177,12 +2167,13 @@ async function tryRefresh(
 // timed out) leaves the cookies as they were, so no tab re-observes the account.
 async function requestResponse(
   path: string,
-  init: RequestInit = {},
+  init: RequestInit & { signal: AbortSignal },
   auth = false,
   sessionLocked = false,
   published?: PublishSessionTransition,
   publishLockedRefresh?: PublishSessionTransition,
 ): Promise<Response> {
+  init.signal.throwIfAborted();
   if (changesSession(path, init.method) && !sessionLocked) {
     return withSessionLock((publish) => requestResponse(path, init, auth, true, publish));
   }
@@ -2203,11 +2194,11 @@ async function requestResponse(
 
   const requestEpoch = sessionEpoch();
   // `credentials: "include"` sends + receives the httpOnly session cookies.
-  let res = await fetchWithTimeout(`${API_BASE}${path}`, {
-    ...init,
-    headers: build(),
-    credentials: "include",
-  });
+  const send = () => {
+    init.signal.throwIfAborted();
+    return fetch(`${API_BASE}${path}`, { ...init, headers: build(), credentials: "include" });
+  };
+  let res = await send();
   published?.("session");
 
   // On an expired access token (not a failed step-up proof), rotate once via refresh and retry.
@@ -2219,15 +2210,16 @@ async function requestResponse(
         path === "/api/v1/auth/logout-all",
         sessionLocked,
         requestEpoch,
+        init.signal,
         publishLockedRefresh,
       ) &&
       (path !== "/api/v1/auth/me" || _signingOut === 0)
     ) {
-      const retry = () => fetchWithTimeout(`${API_BASE}${path}`, {
-        ...init,
-        headers: build(),
-        credentials: "include",
-      });
+      const retry = () => {
+        init.signal.throwIfAborted();
+        discardBody(res);
+        return send();
+      };
       res = sessionLocked ? await retry() : await retryObservedSession(requestEpoch, retry) ?? res;
     }
   }
@@ -2249,15 +2241,16 @@ async function endSession(everywhere: boolean): Promise<{ status: string }> {
   }
 }
 
-/** Fetch an authenticated non-JSON response with cookie rotation and CSRF guards. */
+/** Fetch a finite authenticated response with cookie rotation, CSRF and a body deadline. */
 export async function authenticatedFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  return requestResponse(path, init, true);
+  return withDeferredResponseDeadline(init.signal, (signal) =>
+    requestResponse(path, { ...init, signal }, true));
 }
 
-async function request<T>(
+function request<T>(
   path: string,
   init: RequestInit = {},
   auth = false,
@@ -2265,18 +2258,21 @@ async function request<T>(
   published?: PublishSessionTransition,
   publishLockedRefresh?: PublishSessionTransition,
 ): Promise<T> {
-  if (changesSession(path) && !sessionLocked) {
-    return withSessionLock((publish) => request<T>(path, init, auth, true, publish));
-  }
-  const res = await requestResponse(
-    path,
-    init,
-    auth,
-    sessionLocked,
-    published,
-    publishLockedRefresh,
-  );
+  return withRequestDeadline(init.signal, (signal) => {
+    const consume = async (locked: boolean, transition?: PublishSessionTransition): Promise<T> => {
+      const res = await requestResponse(
+        path, { ...init, signal }, auth, locked, transition, publishLockedRefresh,
+      );
+      return readJsonResponse<T>(path, res, signal);
+    };
+    if (changesSession(path, init.method) && !sessionLocked) {
+      return withSessionLock((publish) => consume(true, publish));
+    }
+    return consume(sessionLocked, published);
+  });
+}
 
+async function readJsonResponse<T>(path: string, res: Response, signal: AbortSignal): Promise<T> {
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -2296,15 +2292,29 @@ async function request<T>(
     throw new Error(detail);
   }
   const body = (await res.json()) as T;
+  signal.throwIfAborted();
   rememberCsrf(body);
   if (path === "/api/v1/auth/logout" || path === "/api/v1/auth/logout-all") forgetCsrf();
   return body;
 }
 
-async function requestBlob(path: string): Promise<Blob> {
-  const res = await requestResponse(path, {}, true);
-  if (!res.ok) throw new Error(`Export failed (${res.status})`);
-  return res.blob();
+function requestBlob(path: string): Promise<Blob> {
+  return withRequestDeadline(undefined, async (signal, restartDeadline) => {
+    const res = await requestResponse(path, { signal }, true);
+    if (!res.ok) {
+      discardBody(res);
+      throw new Error(`Export failed (${res.status})`);
+    }
+    restartDeadline();
+    if (!res.body) return res.blob();
+    const progress = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        if (chunk.byteLength > 0) restartDeadline();
+        controller.enqueue(chunk);
+      },
+    });
+    return new Response(res.body.pipeThrough(progress), { headers: res.headers }).blob();
+  });
 }
 
 /** Request authenticated JSON without adding domain methods to the shared API object. */
@@ -2333,12 +2343,16 @@ export interface SessionSnapshot {
 
 export const api = {
   /** Observe actual cookies after transitions without starting another rotation. */
-  sessionSnapshot: () => withSessionLock(async (): Promise<SessionSnapshot> => {
-    const response = await requestResponse("/api/v1/auth/me", {}, false, true);
-    if (response.status === 401) return { user: null, epoch: sessionEpoch() };
-    if (!response.ok) throw new Error("Session could not be verified. Retry when connected.");
-    return { user: await response.json() as User, epoch: sessionEpoch() };
-  }),
+  sessionSnapshot: () => withRequestDeadline(undefined, (signal) =>
+    withSessionLock(async (): Promise<SessionSnapshot> => {
+      const response = await requestResponse("/api/v1/auth/me", { signal }, false, true);
+      if (!response.ok) {
+        discardBody(response);
+        if (response.status === 401) return { user: null, epoch: sessionEpoch() };
+        throw new Error("Session could not be verified. Retry when connected.");
+      }
+      return { user: await response.json() as User, epoch: sessionEpoch() };
+    })),
 
   register: (email: string, password: string, display_name: string) =>
     request<RegistrationResponse>("/api/v1/auth/register", {

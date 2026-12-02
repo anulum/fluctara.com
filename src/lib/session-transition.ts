@@ -66,9 +66,14 @@ export function sameSessionLineage(
   return before !== null && current !== null && before.session === current.session;
 }
 
-/** Reuse a completed rotation, but never retry an old request as a newly logged-in account. */
-export async function refreshObservedSession(epoch: string, rotate: () => Promise<boolean>): Promise<boolean> {
+/** Reuse a same-lineage rotation and check the caller's lifetime when the lock opens. */
+export async function refreshObservedSession(
+  epoch: string,
+  rotate: () => Promise<boolean>,
+  signal?: AbortSignal,
+): Promise<boolean> {
   return withSessionLock(async (publish) => {
+    signal?.throwIfAborted();
     const current = sessionEpoch();
     if (current !== epoch) {
       const before = readSession(epoch);

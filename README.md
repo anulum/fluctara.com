@@ -320,11 +320,17 @@ Open tabs recheck the actual cookie session after transitions; stale observation
 cannot overwrite newer ones. A read overtaken by a later transition reads again, and a
 transition made while no view was listening is observed when the next view mounts. A nonpersonal session generation remains in local
 storage for this coordination. Session transitions require Web Locks over HTTPS.
+A finite API operation has a 15-second budget for request dispatch, session
+coordination, an authentication retry and the final response body, including
+finite raw responses. A privacy export has 15 seconds to reach successful
+headers, then times out after 15 seconds without receiving bytes. A caller's
+cancellation continues to abort reads after headers arrive. Media and live
+sockets use their dedicated transport lifetimes.
 A session transition is recorded only after the server answers a cookie route, since
 only a response can change cookies. Failed logout retains CSRF state for retry; a
-refused logout triggers cookie verification, while an unanswered one (offline or
-timed out) leaves the account and every tab as they were. The UI reports an
-unconfirmed sign-out instead of assuming revocation succeeded.
+refused logout triggers cookie verification. If the network fails before response
+headers arrive, the UI reports an unconfirmed sign-out. An observed cookie
+response can still trigger verification when its body times out.
 
 History synchronization queues and device identities are keyed by authenticated
 account. Switching accounts resets the mounted history panel; unowned legacy

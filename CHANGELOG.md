@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Finite API deadlines include the response body)
+
+- The 15-second limit covers finite JSON and error bodies, including a single existing authentication retry. Privacy exports use the same header budget and a 15-second inactivity limit during transfer. Caller cancellation closes a stalled read and works in supported browsers that lack `AbortSignal.any`.
+
 ### Fixed (2026-12-01 — The closed-loop worklet keeps telemetry off the audio thread and never emits stale or unset samples)
 
 - **Telemetry.** With the shared telemetry seqlock in place, the worklet still posted a telemetry message every 18 quanta. That ran an `Array.from` and a structured clone inside `process()`.
