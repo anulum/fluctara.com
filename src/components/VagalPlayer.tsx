@@ -97,19 +97,31 @@ function message(failure: unknown, fallback: string): string {
   return failure instanceof Error ? failure.message : fallback;
 }
 
+/** Live vagal rhythm playback envelope shared with companion somatic output controls. */
+export interface VagalPlaybackEnvelope {
+  /** True while the live vagal worklet is actively playing audio. */
+  playing: boolean;
+  /** Active rhythm modulation frequency in hertz. */
+  rhythmHz: number;
+  /** Normalised output intensity in [0, 1]. */
+  intensity: number;
+}
+
 /** Properties of {@link VagalPlayer}. */
 export interface VagalPlayerProps {
   /** Account that owns queued renders. */
   owner: string;
   /** Creates the audio context on the first Play; tests inject one. */
   contextFactory?: () => AudioContext;
+  /** Optional observer notified whenever live playback starts, changes rhythm/intensity, or stops. */
+  onPlaybackChange?: (envelope: VagalPlaybackEnvelope) => void;
 }
 
 /**
  * Play a vagal rhythm live while every setting stays adjustable, and render the
  * same voice as a WAV through the durable queue.
  */
-export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPlayerProps) {
+export function VagalPlayer({ owner, contextFactory = defaultContext, onPlaybackChange }: VagalPlayerProps) {
   const [voice, setVoice] = useState<VagalVoice>({ ...DEFAULT_VAGAL_VOICE });
   const [carrierDraft, setCarrierDraft] = useState(String(DEFAULT_VAGAL_VOICE.carrierHz));
   const [fadeSeconds, setFadeSeconds] = useState(VAGAL_FADES[1].seconds);
@@ -136,6 +148,14 @@ export function VagalPlayer({ owner, contextFactory = defaultContext }: VagalPla
     voiceRef.current = voice;
     playbackRef.current?.update(voice);
   }, [voice]);
+
+  useEffect(() => {
+    onPlaybackChange?.({
+      playing: live === "playing",
+      rhythmHz: VAGAL_MODE_INFO[voice.mode].rhythmHz,
+      intensity: voice.intensity,
+    });
+  }, [live, voice.mode, voice.intensity, onPlaybackChange]);
 
   useEffect(
     () => () => {

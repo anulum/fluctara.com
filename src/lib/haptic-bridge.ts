@@ -53,3 +53,30 @@ export function sendBreathCue(nav: VibratingNavigator, kind: BreathPhaseKind, vi
 export function stopVibration(nav: VibratingNavigator): void {
   nav.vibrate?.(0);
 }
+
+export {
+  buildDualSenseHapticReport,
+  buildDualSenseStopReport,
+  computeDualSenseBluetoothCrc32,
+  connectDualSenseHaptics,
+  isWebHidSupported,
+  verifyDualSenseBluetoothPayload,
+  type DualSenseConnectResult,
+  type DualSenseHapticCommand,
+  type DualSenseHapticSession,
+  type DualSenseSafetyStopReason,
+  type DualSenseTransport,
+} from "./haptics/dualsense-driver";
+
+export {
+  buildJoyConEnableVibrationReport,
+  buildJoyConRumbleReport,
+  buildJoyConStopReport,
+  connectJoyConHaptics,
+  decodeJoyConLraQuad,
+  encodeJoyConLraQuad,
+  type JoyConConnectResult,
+  type JoyConHapticSession,
+  type JoyConSafetyStopReason,
+  type JoyConLraCommand,
+} from "./haptics/joycon-lra-driver";

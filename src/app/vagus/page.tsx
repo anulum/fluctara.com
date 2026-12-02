@@ -7,21 +7,33 @@
 // Fluctara — Vagal rhythms: play a slow rhythm on an adjustable audible carrier, live or as a file.
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { AudioResources } from "@/components/AudioResources";
-import { VagalPlayer } from "@/components/VagalPlayer";
+import { VagalPlayer, type VagalPlaybackEnvelope } from "@/components/VagalPlayer";
+import { WebHidHapticsPanel } from "@/components/WebHidHapticsPanel";
+
+const IDLE_ENVELOPE: VagalPlaybackEnvelope = {
+  playing: false,
+  rhythmHz: 1,
+  intensity: 0.5,
+};
 
 /** Signed-in screen for live vagal rhythm playback and matching WAV renders. */
 export default function VagusPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  const [sessionEnvelope, setSessionEnvelope] = useState<VagalPlaybackEnvelope>(IDLE_ENVELOPE);
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
+
+  const handlePlaybackChange = useCallback((next: VagalPlaybackEnvelope) => {
+    setSessionEnvelope(next);
+  }, []);
 
   if (!hydrated || !user) {
     return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
@@ -42,7 +54,8 @@ export default function VagusPage() {
           unwell.
         </p>
         <AudioResources key={user.id} owner={user.id} />
-        <VagalPlayer key={user.id} owner={user.id} />
+        <VagalPlayer key={user.id} owner={user.id} onPlaybackChange={handlePlaybackChange} />
+        <WebHidHapticsPanel sessionEnvelope={sessionEnvelope} />
       </main>
     </div>
   );
