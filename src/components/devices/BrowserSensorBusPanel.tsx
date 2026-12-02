@@ -22,6 +22,9 @@ import {
   type SensorRoutingTier,
   type SignalFrameV1,
 } from "@/lib/sensor-bus";
+import { connectOpenBciCytonSensor } from "@/lib/sensors/openbci-cyton";
+import { connectOpenBciGanglionSensor } from "@/lib/sensors/openbci-ganglion";
+import type { NavigatorUsbLike } from "@/lib/sensors/webusb-serial";
 
 const TIER_LABEL: Record<SensorRoutingTier, string> = {
   tier1_sub_cycle_phase_lock: "Tier 1 · Sub-cycle phase lock",
@@ -91,17 +94,84 @@ export function BrowserSensorBusPanel() {
     [ensureSocket, sendWhenOpen],
   );
 
+  const retireSessionState = useCallback(
+    (streamId: string) => {
+      const hadSession = sessionsRef.current.some((s) => s.streamId === streamId);
+      if (!hadSession) return;
+      const next = sessionsRef.current.filter((s) => s.streamId !== streamId);
+      sessionsRef.current = next;
+      setSessions(next);
+      setProjections((prev) => {
+        if (!(streamId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[streamId];
+        return copy;
+      });
+      const ws = wsRef.current;
+      if (ws && ws.readyState !== WebSocket.CLOSED && ws.readyState !== WebSocket.CLOSING) {
+        sendWhenOpen(ws, { action: "unplug_sensor_stream", stream_id: streamId });
+      }
+    },
+    [sendWhenOpen],
+  );
+
   const connectPlugin = useCallback(
-    async (pluginId: string, transport: "web_bluetooth" | "web_serial", streamId: string) => {
+    async (
+      pluginId: string,
+      transport: "web_bluetooth" | "web_serial" | "web_usb",
+      streamId: string,
+    ) => {
       setBusError(null);
       setConnectingPlugin(pluginId);
       try {
         const nav = navigator as unknown as {
           bluetooth?: NavigatorBluetoothLike;
           serial?: NavigatorSerialLike;
+          usb?: NavigatorUsbLike;
         };
         let session: BrowserSensorSession;
-        if (transport === "web_bluetooth") {
+        if (pluginId === "ble.openbci_ganglion") {
+          if (!nav.bluetooth) {
+            throw new Error("Web Bluetooth is not available in this browser");
+          }
+          session = await connectOpenBciGanglionSensor({
+            bluetooth: nav.bluetooth,
+            streamId,
+            onFrame: (frame) => forwardFrame(frame),
+            onError: (err) => setBusError(err.message),
+          });
+        } else if (
+          pluginId === "serial.openbci_cyton" ||
+          pluginId === "serial.openbci_cyton_daisy"
+        ) {
+          if (!nav.serial) {
+            throw new Error("Web Serial is not available in this browser");
+          }
+          session = await connectOpenBciCytonSensor({
+            serial: nav.serial,
+            daisyMode: pluginId === "serial.openbci_cyton_daisy",
+            streamId,
+            onFrame: (frame) => forwardFrame(frame),
+            onError: (err) => setBusError(err.message),
+            onUnexpectedDisconnect: () => retireSessionState(streamId),
+          });
+        } else if (
+          pluginId === "usb.openbci_cyton_webusb" ||
+          pluginId === "usb.openbci_cyton_daisy_webusb" ||
+          transport === "web_usb"
+        ) {
+          if (!nav.usb) {
+            throw new Error("WebUSB is not available in this browser");
+          }
+          session = await connectOpenBciCytonSensor({
+            usb: nav.usb,
+            daisyMode: pluginId === "usb.openbci_cyton_daisy_webusb",
+            streamId,
+            onFrame: (frame) => forwardFrame(frame),
+            onError: (err) => setBusError(err.message),
+            onUnexpectedDisconnect: () => retireSessionState(streamId),
+          });
+        } else if (transport === "web_bluetooth") {
           if (!nav.bluetooth) {
             throw new Error("Web Bluetooth is not available in this browser");
           }
@@ -138,7 +208,7 @@ export function BrowserSensorBusPanel() {
         setConnectingPlugin(null);
       }
     },
-    [ensureSocket, forwardFrame, sendWhenOpen],
+    [ensureSocket, forwardFrame, retireSessionState, sendWhenOpen],
   );
 
   const unplugSession = useCallback(
@@ -148,19 +218,9 @@ export function BrowserSensorBusPanel() {
       if (target) {
         await target.disconnect();
       }
-      const next = sessionsRef.current.filter((s) => s.streamId !== streamId);
-      sessionsRef.current = next;
-      setSessions(next);
-      setProjections((prev) => {
-        const copy = { ...prev };
-        delete copy[streamId];
-        return copy;
-      });
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ action: "unplug_sensor_stream", stream_id: streamId }));
-      }
+      retireSessionState(streamId);
     },
-    [],
+    [retireSessionState],
   );
 
   useEffect(() => {
@@ -187,9 +247,10 @@ export function BrowserSensorBusPanel() {
         Browser sensor bus (fluctara.frame.v1)
       </h3>
       <p className="mt-1 text-sm text-muted">
-        Connect standard Bluetooth Low Energy Heart Rate peripherals (0x180D) or USB/Serial
-        NDJSON biosignal streams directly in the browser for causal phase projection and
-        hot-pluggable feedback.
+        Connect Bluetooth Low Energy Heart Rate (0x180D), OpenBCI Ganglion (WebBLE 0xFE84),
+        OpenBCI Cyton/Daisy (WebSerial / WebUSB FTDI &amp; CP2102), or USB/Serial NDJSON
+        biosignal streams directly in Chromium browsers for causal phase projection. Safari,
+        iOS WebKit, and Firefox users require the native desktop or mobile host.
       </p>
 
       {busError && (
@@ -201,7 +262,11 @@ export function BrowserSensorBusPanel() {
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {plugins.map((plugin) => {
           const supported =
-            plugin.transport === "web_bluetooth" ? support.webBluetooth : support.webSerial;
+            plugin.transport === "web_bluetooth"
+              ? support.webBluetooth
+              : plugin.transport === "web_usb"
+                ? support.webUsb
+                : support.webSerial;
           const alreadyConnected = sessions.some((s) => s.streamId === plugin.defaultStreamId);
           return (
             <div

@@ -51,8 +51,6 @@ export interface SignalChannelDescriptor {
   measure_id: string;
   /** UCUM unit code for channel sample values. */
   unit_ucum: string;
-  /** Optional electrode or sensor reference site. */
-  reference?: string | null;
 }
 
 /** Source provenance metadata inside a SignalFrameV1. */
@@ -69,22 +67,36 @@ export interface SignalSourceIdentity {
   simulated: boolean;
 }
 
+/** Canonical semantic role of a scientific time coordinate matching ``fluctara.contracts.frames.TimeRole``. */
+export type SignalTimeRole =
+  | "source_device"
+  | "host_receive"
+  | "experiment_corrected"
+  | "utc_wall"
+  | "synthetic_simulation";
+
+/** Canonical clock origin of a scientific time coordinate matching ``fluctara.contracts.frames.TimeOrigin``. */
+export type SignalTimeOrigin =
+  | "device_measured"
+  | "host_observed"
+  | "corrected_estimate"
+  | "wall_clock_observed"
+  | "synthetic";
+
 /** Scientific time coordinate inside a SignalFrameV1. */
 export interface SignalTimePoint {
   /** Schema tag for scientific time v1. */
   schema: typeof SCIENTIFIC_TIME_SCHEMA_V1;
   /** Observation role of this timestamp. */
-  role: "acquisition_device" | "gateway_arrival" | "synthetic_simulation";
+  role: SignalTimeRole;
   /** Clock origin backing the tick counter. */
-  origin: "device_clock" | "host_monotonic" | "synthetic";
+  origin: SignalTimeOrigin;
   /** Clock domain identifier. */
   domain_id: string;
   /** Monotonic epoch identifier within the domain. */
   epoch_id: string;
   /** Integer tick count since epoch start. */
   ticks: number;
-  /** Tick counter frequency in hertz. */
-  tick_rate_hz: number;
   /** Monotonic per-stream frame sequence number. */
   sequence: number;
   /** One-sigma timestamp uncertainty in nanoseconds. */
@@ -225,8 +237,14 @@ export interface BuildSignalFrameInput {
   channels: SignalChannelDescriptor[];
   /** Per-channel arrays of finite sample values. */
   channelValues: number[][];
+  /** Optional hardware manufacturer name. */
+  manufacturer?: string | null;
+  /** Optional hardware model name. */
+  model?: string | null;
   /** Optional signal quality annotations. */
   quality?: SignalQualityAnnotation[];
+  /** Optional declared missing sample spans. */
+  missing?: SignalMissingSpan[];
   /** Optional explicit timestamp ticks in nanoseconds. */
   ticksNs?: number;
 }
@@ -257,6 +275,8 @@ export interface BleCharacteristicLike {
   removeEventListener(type: "characteristicvaluechanged", listener: (ev: Event) => void): void;
   /** Latest characteristic DataView payload. */
   value?: DataView | null;
+  /** Optional GATT write helper for peripheral control commands. */
+  writeValue?(value: BufferSource): Promise<void>;
 }
 
 /** Minimal GATT primary service contract. */
@@ -341,6 +361,16 @@ export interface SerialPortLike {
   close(): Promise<void>;
   /** Readable byte stream while the port is open. */
   readable?: SerialReadableLike | null;
+  /** Optional writable byte stream for firmware start/stop commands. */
+  writable?: {
+    /** Acquire a stream writer for outgoing command bytes. */
+    getWriter(): {
+      /** Write a byte chunk to the serial port. */
+      write(chunk: Uint8Array): Promise<void>;
+      /** Release the writer lock. */
+      releaseLock(): void;
+    };
+  } | null;
 }
 
 /** Minimal Web Serial navigator API surface. */
@@ -368,7 +398,7 @@ export interface SensorPluginDescriptor {
   /** Human-readable plugin title. */
   displayName: string;
   /** Underlying browser hardware transport API. */
-  transport: "web_bluetooth" | "web_serial";
+  transport: "web_bluetooth" | "web_serial" | "web_usb";
   /** Default SignalFrame stream_id assigned on connection. */
   defaultStreamId: string;
   /** Primary modality string emitted by the plugin. */
@@ -389,18 +419,29 @@ export interface BrowserSensorSupport {
   webBluetooth: boolean;
   /** Whether navigator.serial is exposed. */
   webSerial: boolean;
+  /** Whether navigator.usb is exposed. */
+  webUsb: boolean;
 }
 
 /** Return which browser-native hardware sensor APIs are exposed by a navigator object. */
 export function detectBrowserSensorSupport(
-  nav: { /** Optional Web Bluetooth entry. */ bluetooth?: unknown; /** Optional Web Serial entry. */ serial?: unknown } | undefined =
-    typeof navigator !== "undefined"
-      ? (navigator as unknown as { bluetooth?: unknown; serial?: unknown })
-      : undefined,
+  nav:
+    | {
+        /** Optional Web Bluetooth entry. */
+        bluetooth?: unknown;
+        /** Optional Web Serial entry. */
+        serial?: unknown;
+        /** Optional WebUSB entry. */
+        usb?: unknown;
+      }
+    | undefined = typeof navigator !== "undefined"
+    ? (navigator as unknown as { bluetooth?: unknown; serial?: unknown; usb?: unknown })
+    : undefined,
 ): BrowserSensorSupport {
   return {
     webBluetooth: Boolean(nav && typeof nav === "object" && nav.bluetooth),
     webSerial: Boolean(nav && typeof nav === "object" && nav.serial),
+    webUsb: Boolean(nav && typeof nav === "object" && nav.usb),
   };
 }
 
@@ -457,16 +498,17 @@ export function buildSignalFrame(input: BuildSignalFrameInput): SignalFrameV1 {
     source: {
       source_id: input.sourceId,
       source_kind: input.sourceKind,
+      ...(input.manufacturer !== undefined ? { manufacturer: input.manufacturer } : {}),
+      ...(input.model !== undefined ? { model: input.model } : {}),
       simulated,
     },
     time: {
       schema: SCIENTIFIC_TIME_SCHEMA_V1,
-      role: simulated ? "synthetic_simulation" : "gateway_arrival",
-      origin: simulated ? "synthetic" : "host_monotonic",
+      role: simulated ? "synthetic_simulation" : "host_receive",
+      origin: simulated ? "synthetic" : "host_observed",
       domain_id: simulated ? `simulation:${input.sourceId}` : `browser:${input.sourceId}`,
       epoch_id: input.epochId,
       ticks,
-      tick_rate_hz: 1_000_000_000,
       sequence: input.sequence,
       uncertainty_ns: uncertaintyNs,
     },
@@ -486,7 +528,7 @@ export function buildSignalFrame(input: BuildSignalFrameInput): SignalFrameV1 {
       encoding: "float64",
       values,
     },
-    missing: [],
+    missing: input.missing ?? [],
   };
 }
 
@@ -600,6 +642,41 @@ const BUILTIN_PLUGINS: SensorPluginDescriptor[] = [
     transport: "web_serial",
     defaultStreamId: "serial.biosignal",
     modality: "sensor.generic",
+  },
+  {
+    pluginId: "serial.openbci_cyton",
+    displayName: "OpenBCI Cyton 8-ch (WebSerial)",
+    transport: "web_serial",
+    defaultStreamId: "openbci.cyton",
+    modality: "eeg.cortical",
+  },
+  {
+    pluginId: "serial.openbci_cyton_daisy",
+    displayName: "OpenBCI Cyton+Daisy 16-ch (WebSerial)",
+    transport: "web_serial",
+    defaultStreamId: "openbci.cyton_daisy",
+    modality: "eeg.cortical",
+  },
+  {
+    pluginId: "usb.openbci_cyton_webusb",
+    displayName: "OpenBCI Cyton 8-ch (WebUSB FTDI/CP2102)",
+    transport: "web_usb",
+    defaultStreamId: "openbci.cyton.usb",
+    modality: "eeg.cortical",
+  },
+  {
+    pluginId: "usb.openbci_cyton_daisy_webusb",
+    displayName: "OpenBCI Cyton+Daisy 16-ch (WebUSB FTDI/CP2102)",
+    transport: "web_usb",
+    defaultStreamId: "openbci.cyton_daisy.usb",
+    modality: "eeg.cortical",
+  },
+  {
+    pluginId: "ble.openbci_ganglion",
+    displayName: "OpenBCI Ganglion 4-ch (WebBLE)",
+    transport: "web_bluetooth",
+    defaultStreamId: "openbci.ganglion",
+    modality: "eeg.cortical",
   },
 ];
 

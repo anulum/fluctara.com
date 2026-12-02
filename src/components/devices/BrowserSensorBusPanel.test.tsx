@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the BrowserSensorBusPanel component
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserSensorBusPanel } from "./BrowserSensorBusPanel";
@@ -235,5 +235,260 @@ describe("BrowserSensorBusPanel", () => {
     };
     await user.click(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ }));
     expect(await screen.findByText("Could not connect browser sensor")).toBeInTheDocument();
+  });
+
+  it("pairs OpenBCI Cyton (WebSerial), OpenBCI Cyton (WebUSB), and OpenBCI Ganglion (WebBLE)", async () => {
+    const btMock = {
+      requestDevice: async () => ({
+        id: "ganglion-panel",
+        name: "Ganglion Panel",
+        gatt: {
+          connected: true,
+          connect: async () => ({
+            getPrimaryService: async () => ({
+              getCharacteristic: async () => ({
+                startNotifications: async function () { return this; },
+                stopNotifications: async function () { return this; },
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+                writeValue: async () => undefined,
+              }),
+            }),
+          }),
+          disconnect: () => undefined,
+        },
+      }),
+    };
+    const serialMock = {
+      requestPort: async () => ({
+        open: async () => undefined,
+        close: async () => undefined,
+        readable: {
+          getReader: () => {
+            let bannerSent = false;
+            let releaseRead: (() => void) | null = null;
+            return {
+              read: async () => {
+                if (!bannerSent) {
+                  bannerSent = true;
+                  return { done: false, value: new TextEncoder().encode("OpenBCI V3\r\n$$$") };
+                }
+                await new Promise<void>((resolve) => {
+                  releaseRead = resolve;
+                });
+                return { done: true };
+              },
+              releaseLock: () => undefined,
+              cancel: async () => {
+                releaseRead?.();
+              },
+            };
+          },
+        },
+        writable: {
+          getWriter: () => ({
+            write: async () => undefined,
+            releaseLock: () => undefined,
+          }),
+        },
+      }),
+    };
+    const usbConfig = {
+      configurationValue: 1,
+      interfaces: [
+        {
+          interfaceNumber: 0,
+          alternate: {
+            alternateSetting: 0,
+            interfaceClass: 0xff,
+            endpoints: [
+              { endpointNumber: 1, direction: "in", type: "bulk", packetSize: 64 },
+              { endpointNumber: 2, direction: "out", type: "bulk", packetSize: 64 },
+            ],
+          },
+        },
+      ],
+    };
+    const usbMock = {
+      requestDevice: async () => ({
+        vendorId: 0x0403,
+        productId: 0x6015,
+        productName: "OpenBCI FTDI Dongle",
+        configuration: usbConfig,
+        configurations: [usbConfig],
+        open: async () => undefined,
+        close: async () => undefined,
+        selectConfiguration: async () => undefined,
+        claimInterface: async () => undefined,
+        releaseInterface: async () => undefined,
+        controlTransferOut: async () => ({ status: "ok", bytesWritten: 0 }),
+        transferIn: (() => {
+          let bannerSent = false;
+          return async () => {
+            if (!bannerSent) {
+              bannerSent = true;
+              const bytes = new Uint8Array([0x01, 0x60, ...new TextEncoder().encode("OpenBCI V3\r\n$$$")]);
+              return { status: "ok", data: new DataView(bytes.buffer) };
+            }
+            await new Promise((r) => setTimeout(r, 5));
+            return { status: "ok", data: new DataView(new ArrayBuffer(0)) };
+          };
+        })(),
+        transferOut: async () => ({ status: "ok", bytesWritten: 1 }),
+      }),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock, serial: serialMock, usb: usbMock });
+
+    const user = userEvent.setup();
+    const { unmount } = render(<BrowserSensorBusPanel />);
+
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton 8-ch \(WebSerial\)/ }));
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton 8-ch \(WebUSB/ }));
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton\+Daisy 16-ch \(WebUSB/ }));
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Ganglion 4-ch \(WebBLE\)/ }));
+
+    expect(await screen.findByText(/OpenBCI Cyton \(WebSerial\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/OpenBCI FTDI Dongle \(openbci\.cyton\.usb\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/OpenBCI FTDI Dongle \(openbci\.cyton_daisy\.usb\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ganglion Panel/)).toBeInTheDocument();
+
+    unmount();
+  });
+
+  it("auto-retires an active OpenBCI WebUSB stream and sends unplug_sensor_stream on terminal stall", async () => {
+    const user = userEvent.setup();
+    const readyBytes = new TextEncoder().encode("OpenBCI V3\n$$$");
+    const rawPackets = new Uint8Array(18 * 33);
+    for (let i = 0; i < 18; i += 1) {
+      rawPackets[i * 33] = 0xa0;
+      rawPackets[i * 33 + 1] = i;
+      rawPackets[i * 33 + 32] = 0xc0;
+    }
+    let releaseStall!: (v: { status: "stall"; data: undefined }) => void;
+    let step = 0;
+    const close = vi.fn().mockResolvedValue(undefined);
+    const releaseInterface = vi.fn().mockResolvedValue(undefined);
+    const usbDevice = {
+      vendorId: 0x10c4,
+      productId: 0xea60,
+      productName: "CP2102 Daisy Stall Fixture",
+      configuration: {
+        configurationValue: 1,
+        interfaces: [
+          {
+            interfaceNumber: 0,
+            alternate: {
+              interfaceClass: 0xff,
+              endpoints: [
+                { endpointNumber: 1, direction: "in" as const, type: "bulk" as const, packetSize: 512 },
+                { endpointNumber: 2, direction: "out" as const, type: "bulk" as const, packetSize: 64 },
+              ],
+            },
+          },
+        ],
+      },
+      open: vi.fn().mockResolvedValue(undefined),
+      selectConfiguration: vi.fn().mockResolvedValue(undefined),
+      claimInterface: vi.fn().mockResolvedValue(undefined),
+      releaseInterface,
+      close,
+      controlTransferOut: vi.fn().mockResolvedValue({ status: "ok" as const, bytesWritten: 0 }),
+      transferOut: vi.fn().mockResolvedValue({ status: "ok" as const, bytesWritten: 1 }),
+      transferIn: vi.fn(() => {
+        step += 1;
+        if (step === 1) return Promise.resolve({ status: "ok" as const, data: new DataView(readyBytes.buffer) });
+        if (step === 2) return Promise.resolve({ status: "ok" as const, data: new DataView(rawPackets.buffer) });
+        return new Promise<{ status: "stall"; data: undefined }>((res) => {
+          releaseStall = res;
+        });
+      }),
+    };
+    vi.stubGlobal("navigator", { usb: { requestDevice: vi.fn().mockResolvedValue(usbDevice) } });
+
+    render(<BrowserSensorBusPanel />);
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton\+Daisy 16-ch \(WebUSB/i }));
+
+    expect(await screen.findByText(/CP2102 Daisy Stall Fixture/)).toBeInTheDocument();
+    const ws = MockWs.instances.at(-1);
+    expect(ws).toBeDefined();
+    act(() => ws?.triggerOpen());
+
+    await waitFor(() => {
+      const sent = ws?.sent.map((raw) => JSON.parse(raw) as { action?: string }) ?? [];
+      expect(sent.some((m) => m.action === "ingest_frame")).toBe(true);
+    });
+
+    // Trigger terminal bulk-IN stall -> stream retires automatically and sends unplug_sensor_stream.
+    releaseStall({ status: "stall", data: undefined });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/CP2102 Daisy Stall Fixture/)).not.toBeInTheDocument();
+      const sent = ws?.sent.map((raw) => JSON.parse(raw) as { action?: string; stream_id?: string }) ?? [];
+      expect(sent.some((m) => m.action === "unplug_sensor_stream" && m.stream_id === "openbci.cyton_daisy.usb")).toBe(true);
+    });
+    expect(screen.getByText(/stall/i)).toBeInTheDocument();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(releaseInterface).toHaveBeenCalledTimes(1);
+  });
+
+  it("auto-retires an active OpenBCI WebSerial stream and sends unplug_sensor_stream on unexpected EOF", async () => {
+    const user = userEvent.setup();
+    const readyBytes = new TextEncoder().encode("OpenBCI V3\n$$$");
+    const rawPackets = new Uint8Array(16 * 33);
+    for (let i = 0; i < 16; i += 1) {
+      rawPackets[i * 33] = 0xa0;
+      rawPackets[i * 33 + 1] = i;
+      rawPackets[i * 33 + 32] = 0xc0;
+    }
+    let releaseEof!: () => void;
+    let step = 0;
+    const close = vi.fn().mockResolvedValue(undefined);
+    const serialMock = {
+      requestPort: vi.fn().mockResolvedValue({
+        open: vi.fn().mockResolvedValue(undefined),
+        close,
+        readable: {
+          getReader: () => ({
+            read: () => {
+              step += 1;
+              if (step === 1) return Promise.resolve({ done: false, value: readyBytes });
+              if (step === 2) return Promise.resolve({ done: false, value: rawPackets });
+              return new Promise<{ done: true }>((resolve) => {
+                releaseEof = () => resolve({ done: true });
+              });
+            },
+            releaseLock: () => undefined,
+            cancel: async () => undefined,
+          }),
+        },
+        writable: {
+          getWriter: () => ({ write: async () => undefined, releaseLock: () => undefined }),
+        },
+      }),
+    };
+    vi.stubGlobal("navigator", { serial: serialMock });
+
+    render(<BrowserSensorBusPanel />);
+    await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton 8-ch \(WebSerial\)/i }));
+
+    expect(await screen.findByText(/OpenBCI Cyton \(WebSerial\)/)).toBeInTheDocument();
+    const ws = MockWs.instances.at(-1);
+    expect(ws).toBeDefined();
+    act(() => ws?.triggerOpen());
+
+    await waitFor(() => {
+      const sent = ws?.sent.map((raw) => JSON.parse(raw) as { action?: string }) ?? [];
+      expect(sent.some((m) => m.action === "ingest_frame")).toBe(true);
+    });
+
+    releaseEof();
+
+    await waitFor(() => {
+      expect(screen.queryByText(/OpenBCI Cyton \(WebSerial\)/)).not.toBeInTheDocument();
+      const sent = ws?.sent.map((raw) => JSON.parse(raw) as { action?: string; stream_id?: string }) ?? [];
+      expect(sent.some((m) => m.action === "unplug_sensor_stream" && m.stream_id === "openbci.cyton")).toBe(true);
+    });
+    expect(screen.getByText(/ended the stream unexpectedly/i)).toBeInTheDocument();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

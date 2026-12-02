@@ -13,6 +13,9 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added
+- Added Chromium browser OpenBCI Cyton (8-ch 250 Hz) and Cyton+Daisy (16-ch 125 Hz) 33-byte ADS1299 binary WebSerial driver (`src/lib/sensors/openbci-cyton.ts`), OpenBCI Ganglion (4-ch 200 Hz) 18/19-bit delta WebBLE driver (`src/lib/sensors/openbci-ganglion.ts`), and FTDI/CP2102/CDC-ACM WebUSB serial bridge (`src/lib/sensors/webusb-serial.ts`) wired into `BrowserSensorBus` and `BrowserSensorBusPanel`.
+
 ### Changed (2026-12-02 — One more 64 KiB step for the aggregate JavaScript budget)
 
 - The OpenBCI Cyton, Daisy and Ganglion browser adapters bring the static export's aggregate JavaScript to 2,302,266 B, over the 2,293,760 B budget. `config/web-baseline.json` raises `javascriptBytes` by one 64 KiB step, to 2,359,296 B. The total, CSS, largest-script, route-HTML and browser budgets are unchanged.

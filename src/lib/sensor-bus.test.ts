@@ -40,23 +40,27 @@ describe("devicesSocketUrl & detectBrowserSensorSupport", () => {
     expect(devicesSocketUrl()).toBe("/ws/devices");
   });
 
-  it("detects Web Bluetooth and Web Serial availability across navigator shapes", () => {
-    expect(detectBrowserSensorSupport({ bluetooth: {}, serial: {} })).toEqual({
+  it("detects Web Bluetooth, Web Serial, and WebUSB availability across navigator shapes", () => {
+    expect(detectBrowserSensorSupport({ bluetooth: {}, serial: {}, usb: {} })).toEqual({
       webBluetooth: true,
       webSerial: true,
+      webUsb: true,
     });
     expect(detectBrowserSensorSupport({})).toEqual({
       webBluetooth: false,
       webSerial: false,
+      webUsb: false,
     });
     expect(detectBrowserSensorSupport()).toEqual({
       webBluetooth: false,
       webSerial: false,
+      webUsb: false,
     });
     vi.stubGlobal("navigator", undefined);
     expect(detectBrowserSensorSupport()).toEqual({
       webBluetooth: false,
       webSerial: false,
+      webUsb: false,
     });
   });
 });
@@ -77,8 +81,9 @@ describe("buildSignalFrame", () => {
     });
     expect(live.schema).toBe(SIGNAL_FRAME_SCHEMA_V1);
     expect(live.time.schema).toBe(SCIENTIFIC_TIME_SCHEMA_V1);
-    expect(live.time.role).toBe("gateway_arrival");
-    expect(live.time.origin).toBe("host_monotonic");
+    expect(live.time.role).toBe("host_receive");
+    expect(live.time.origin).toBe("host_observed");
+    expect("tick_rate_hz" in live.time).toBe(false);
     expect(live.sample_count).toBe(2);
 
     vi.stubGlobal("performance", undefined);
@@ -420,6 +425,11 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
     expect(listSensorPlugins().map((p) => p.pluginId)).toEqual([
       "ble.heart_rate_0x180d",
       "serial.ndjson_frame_v1",
+      "serial.openbci_cyton",
+      "serial.openbci_cyton_daisy",
+      "usb.openbci_cyton_webusb",
+      "usb.openbci_cyton_daisy_webusb",
+      "ble.openbci_ganglion",
     ]);
     expect(() =>
       registerSensorPlugin({
@@ -437,7 +447,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       defaultStreamId: "anulum.opt",
       modality: "fnirs.hbo",
     });
-    expect(listSensorPlugins()).toHaveLength(3);
+    expect(listSensorPlugins()).toHaveLength(8);
   });
 
   it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {
