@@ -119,7 +119,7 @@ function AccountProviders({ children, pathname }: { children: React.ReactNode; p
       {vaultCleanupPending && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-950/80 px-4 py-2 text-xs text-amber-100"
+          className="vault-cleanup-alert flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950 px-4 py-2 text-xs text-amber-100"
         >
           <span>
             Local browser offline vault could not be cleared yet. Close other tabs and retry.
@@ -131,7 +131,7 @@ function AccountProviders({ children, pathname }: { children: React.ReactNode; p
               setRetryingVault(true);
               void retryOfflineVaultCleanup().finally(() => setRetryingVault(false));
             }}
-            className="rounded-full border border-amber-300/50 px-3 py-1 font-medium text-amber-100 disabled:opacity-60"
+            className="min-h-11 rounded-full border border-amber-300/50 px-3 py-1 font-medium text-amber-100 disabled:opacity-60"
           >
             {retryingVault ? "Retrying…" : "Retry cleanup"}
           </button>

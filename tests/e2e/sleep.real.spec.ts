@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import policy from "../../config/web-baseline.json";
 import { sleepMessages } from "../../src/lib/sleep/messages";
+import { OFFLINE_VAULT_DB_NAME } from "../../src/lib/offline-vault";
 import { SESSION_EPOCH_KEY } from "../../src/lib/session-transition";
 
 interface Session { token: string; csrf: string; user: { id: string } }
@@ -182,6 +183,39 @@ test(BUDGET_TEST, async ({ page }, info) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+test("keeps the journal in place while a real offline vault deletion is blocked", async ({ page }) => {
+  const holdingTab = await page.context().newPage();
+  try {
+    await holdingTab.goto("/robots.txt");
+    await holdingTab.evaluate(async (name) => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => {
+          const connection = request.result;
+          // Hold a real open connection until this tab closes.
+          window.addEventListener("pagehide", () => connection.close(), { once: true });
+          resolve();
+        };
+        request.onerror = () => reject(request.error);
+      });
+    }, OFFLINE_VAULT_DB_NAME);
+    await page.goto("/sleep");
+    await ready(page);
+    const alert = page.getByRole("alert").filter({ hasText: "Local browser offline vault" });
+    const retry = alert.getByRole("button", { name: "Retry cleanup" });
+    const header = page.locator("header").filter({ has: page.getByRole("navigation", { name: "Primary" }) });
+    await expect(alert).toBeVisible();
+    await expect(retry).toBeInViewport();
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+    await retry.click();
+    await expect(retry).toBeEnabled();
+    await holdingTab.close();
+    await expect(alert).toHaveCount(0);
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+  } finally {
+    await holdingTab.close();
+  }
+});
 
 test.describe("continuous multi-slice sleep audio playback in Chromium", () => {
   test("advances automatically from slice 1 to slice 2 and actively plays slice 2 without synthetic EEG controls", async ({ page }) => {

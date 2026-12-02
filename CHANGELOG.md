@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — The sleep journal stays in place on mobile)
+
+- The navigation applies dyslexia-friendly letter spacing from first paint. The offline vault cleanup notice stays visible and offers a retry without shifting the page.
+
 ### Added
 - Added Chromium browser OpenBCI Cyton (8-ch 250 Hz) and Cyton+Daisy (16-ch 125 Hz) 33-byte ADS1299 binary WebSerial driver (`src/lib/sensors/openbci-cyton.ts`), OpenBCI Ganglion (4-ch 200 Hz) 18/19-bit delta WebBLE driver (`src/lib/sensors/openbci-ganglion.ts`), and FTDI/CP2102/CDC-ACM WebUSB serial bridge (`src/lib/sensors/webusb-serial.ts`) wired into `BrowserSensorBus` and `BrowserSensorBusPanel`.
 

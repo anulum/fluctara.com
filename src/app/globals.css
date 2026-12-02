@@ -68,6 +68,18 @@ body {
   flex-direction: column;
 }
 
+.vault-cleanup-alert {
+  position: fixed;
+  inset-block-start: max(0.5rem, env(safe-area-inset-top));
+  inset-inline: 0.5rem;
+  z-index: 40;
+  inline-size: fit-content;
+  max-inline-size: min(28rem, calc(100% - 1rem));
+  max-block-size: calc(100dvh - 1rem - env(safe-area-inset-top));
+  margin-inline-start: auto;
+  overflow: auto;
+}
+
 .primary-nav {
   display: flex;
   flex-wrap: wrap;
@@ -254,6 +266,11 @@ input[type="range"] {
   font-family: Verdana, Arial, sans-serif;
   letter-spacing: 0.015em;
   line-height: 1.6;
+}
+
+/* Use the body-scaled spacing directly on the navigation so its rows stay stable at first paint. */
+[data-dyslexia-font="true"] .primary-nav {
+  letter-spacing: 0.015rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
