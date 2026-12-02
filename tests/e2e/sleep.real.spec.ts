@@ -90,7 +90,21 @@ test("discovers the complete recording workflow by keyboard, restores it and dow
     expect(journal.sleep).toEqual(expect.arrayContaining([expect.objectContaining({ session_id: id, total_deep_min: 12.5, total_rem_min: 0, sleep_score: null })]));
     expect(journal.dreams).toEqual(expect.arrayContaining([expect.objectContaining({ dream_report: "Actual private lake. 🌙", output_emitted: false })]));
   } finally { await download.delete(); }
-  expect(requests.size).toBe(13);
+  expect([...requests].sort()).toEqual([
+    "GET /api/v1/sleep/circadian",
+    "GET /api/v1/sleep/circadian/recommend",
+    "GET /api/v1/sleep/dreams",
+    "GET /api/v1/sleep/sessions",
+    "GET /api/v1/sleep/sessions/{session_id}",
+    "GET /api/v1/sleep/stages",
+    "POST /api/v1/sleep/circadian/profile",
+    "POST /api/v1/sleep/dreams/start",
+    "POST /api/v1/sleep/dreams/{session_id}/cue",
+    "POST /api/v1/sleep/dreams/{session_id}/stop",
+    "POST /api/v1/sleep/sessions/start",
+    "POST /api/v1/sleep/sessions/{session_id}/stage",
+    "POST /api/v1/sleep/sessions/{session_id}/stop",
+  ]);
   await expect(page.getByRole("link", { name: m.privacy, exact: true })).toHaveAttribute("href", "/privacy");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
@@ -158,4 +172,82 @@ test("keeps actual transfer, paint, load, layout and security within the existin
   const response = await page.request.get("/sleep");
   for (const [name, value] of Object.entries(policy.securityHeaders)) expect(response.headers()[name.toLowerCase()]).toBe(value);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+
+test.describe("continuous multi-slice sleep audio playback in Chromium", () => {
+  test("advances automatically from slice 1 to slice 2 and actively plays slice 2 without synthetic EEG controls", async ({ page }) => {
+    const renderedSlices: Array<{ offset: number; chunk: number; peakHeader: string | null }> = [];
+    await page.route("**/api/v1/sleep/audio/render", async (route) => {
+      const req = route.request();
+      const body = JSON.parse(req.postData() ?? "{}") as Record<string, unknown>;
+      if (body.session_type && body.session_type !== "tmr_cue") {
+        // Shorten total session to 2.0 s across two 1.0 s slices while rendering real WAV audio from backend.
+        const origOffset = Number(body.offset_seconds ?? 0);
+        const mappedOffset = origOffset === 0 ? 0 : 1;
+        const patched = { ...body, duration_seconds: 2, offset_seconds: mappedOffset, chunk_seconds: 1 };
+        const response = await route.fetch({ postData: JSON.stringify(patched) });
+        renderedSlices.push({
+          offset: mappedOffset,
+          chunk: 1,
+          peakHeader: response.headers()["x-fluctara-sleep-peak-dbfs"] ?? null,
+        });
+        await route.fulfill({ response });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/sleep");
+    await ready(page);
+
+    // Select core_sleep and start continuous slice playback.
+    await page.getByLabel(m.audioMode).selectOption("core_sleep");
+    await page.getByRole("button", { name: m.audioRender }).click();
+
+    const audio = page.locator("audio");
+    await expect(audio).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/#1 ·/)).toBeVisible({ timeout: 15_000 });
+    const firstSrc = await audio.getAttribute("src");
+    expect(firstSrc).toMatch(/^blob:/);
+
+    // Wait for slice 1 to finish naturally and advance automatically to slice 2.
+    await expect(page.getByText(/#2 ·/)).toBeVisible({ timeout: 15_000 });
+    const secondSrc = await audio.getAttribute("src");
+    expect(secondSrc).toMatch(/^blob:/);
+    expect(secondSrc).not.toBe(firstSrc);
+
+    // Prove real Chromium audio playback actually progresses inside slice 2 (!paused && currentTime > 0).
+    await page.waitForFunction(
+      (expectedSrc) => {
+        const el = document.querySelector("audio");
+        return el !== null && el.getAttribute("src") === expectedSrc && !el.paused && el.currentTime > 0.05;
+      },
+      secondSrc,
+      { timeout: 10_000 },
+    );
+
+    const playingState = await audio.evaluate((el: HTMLAudioElement) => ({
+      paused: el.paused,
+      currentTime: el.currentTime,
+      readyState: el.readyState,
+      src: el.getAttribute("src"),
+    }));
+    expect(playingState.paused).toBe(false);
+    expect(playingState.currentTime).toBeGreaterThan(0.05);
+    expect(playingState.src).toBe(secondSrc);
+    expect(renderedSlices.length).toBeGreaterThanOrEqual(2);
+    expect(renderedSlices[0].peakHeader).toBe("-11.06");
+
+    await page.getByRole("button", { name: m.audioStop }).click();
+    await expect(audio).toHaveCount(0);
+
+    // Create a gated_eeg TMR plan and confirm production UI shows honest live-EEG notice without synthetic buttons.
+    await page.getByRole("button", { name: m.tmrNewPlan }).click();
+    await page.getByLabel(m.tmrTopic).fill("Chromium live-EEG boundary check");
+    await page.getByRole("button", { name: m.tmrCreatePlan }).click();
+    await expect(page.getByText(m.tmrGatedRequiresLiveEeg)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: /Evaluate N2\/N3/i })).toHaveCount(0);
+    await page.getByRole("button", { name: m.tmrDeletePlan }).click();
+  });
 });

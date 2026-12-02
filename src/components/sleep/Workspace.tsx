@@ -13,6 +13,7 @@ import { useWorkspace } from "./useWorkspace";
 import { SleepRecords } from "./SleepRecords";
 import { DreamJournal } from "./DreamJournal";
 import { ClockPreferences } from "./ClockPreferences";
+import { SleepAudioAndTmr } from "./SleepAudioAndTmr";
 
 /** Compose the full recording workflow; mounted account changes discard every private view. */
 export function Workspace({ account, m }: {
@@ -37,6 +38,7 @@ export function Workspace({ account, m }: {
       <SleepRecords rows={w.data.sleep} value={w.sleep} catalogue={w.data.catalogue} m={m} busy={!!w.busy} disabled={w.writeDisabled} run={run} />
       <DreamJournal rows={w.data.dreams} value={w.dream} receipt={w.receipt} m={m} busy={!!w.busy} disabled={w.writeDisabled} run={run} choose={w.chooseDream} />
       <ClockPreferences value={w.profile} rule={w.rule} m={m} busy={!!w.busy} disabled={w.writeDisabled} run={run} />
+      <SleepAudioAndTmr account={account} m={m} />
       <section className="space-y-3 rounded-xl border border-border bg-surface p-5"><p>{m.exportNote}</p>
         <button type="button" className="block min-h-11 w-full rounded border border-border px-4 py-2" disabled={!!w.busy || !!w.error || w.uncertain} onClick={() => {
           let url: string | undefined;

@@ -6,8 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Admit actual reported journal responses
 
-import { CHRONOTYPES, INTENTS, STAGES } from "./contracts";
-import type { Catalogue, ClockInput, ClockProfile, ClockSuggestion, CueReceipt, DreamRecord, SleepRecord, Source, Stage, StageReport } from "./contracts";
+import { CHRONOTYPES, INTENTS, SLEEP_AUDIO_MODES, STAGES, TMR_CUES, TMR_MODES } from "./contracts";
+import type {
+  Catalogue, ClockInput, ClockProfile, ClockSuggestion, CueReceipt, DreamRecord,
+  SleepAudioMode, SleepRecord, Source, Stage, StageReport, TmrCueId, TmrCueSpec,
+  TmrGateDecision, TmrMode, TmrOverview, TmrPlanRecord, TmrRecallLog, TmrSafetyBounds,
+} from "./contracts";
 
 /** Reject malformed data without inventing a substitute record. */
 function refuse(): never { throw new Error("Invalid sleep journal response"); }
@@ -30,6 +34,11 @@ export function numeric(value: unknown, min: number, max: number, integer = fals
 function choice<T extends string>(value: unknown, choices: readonly T[]): T {
   if (!choices.includes(value as T)) refuse();
   return value as T;
+}
+/** Admit a strict boolean flag without truthy coercion. */
+function flag(value: unknown): boolean {
+  if (typeof value !== "boolean") refuse();
+  return value;
 }
 /** Preserve explicit caller and unknown historical provenance. */
 function source(value: unknown): Source { return choice(value, ["user_report", "legacy_unknown"]); }
@@ -127,9 +136,121 @@ export function cue(value: unknown, expectedId: string): CueReceipt {
     frequency: numeric(row.frequency, 0.001, 1000), frequency_source: choice(row.frequency_source, ["editorial_catalogue", "legacy_unknown"]),
     status: "intent_recorded", reason: text(row.reason) };
 }
+/** Admit TMR acoustic bounds strictly obeying <= -12 dB relative, <= -24 dBFS absolute, and >= 500 ms ramp. */
+function tmrSafetyBounds(value: unknown): TmrSafetyBounds {
+  const row = object(value);
+  const ramp_ms = numeric(row.ramp_ms, 500, 3000), duration_ms = numeric(row.duration_ms, 1000, 6000);
+  if (duration_ms < 2 * ramp_ms) refuse();
+  return {
+    bed_dbfs: numeric(row.bed_dbfs, -60, -6),
+    relative_db: numeric(row.relative_db, -48, -12),
+    absolute_dbfs: numeric(row.absolute_dbfs, -60, -24),
+    effective_peak_dbfs: numeric(row.effective_peak_dbfs, -108, -24),
+    ramp_ms,
+    duration_ms,
+  };
+}
+/** Admit one morning recall log entry. */
+function tmrRecallLog(value: unknown): TmrRecallLog {
+  const row = object(value);
+  return {
+    log_id: id(row.log_id),
+    logged_at: timestamp(row.logged_at),
+    recall_notes: text(row.recall_notes, 8000),
+    confidence_rating: numeric(row.confidence_rating, 1, 5, true),
+    sleep_disrupted: flag(row.sleep_disrupted),
+  };
+}
+/** Admit one TMR acoustic cue preset specification. */
+function tmrCueSpec(value: unknown): TmrCueSpec {
+  const row = object(value);
+  return {
+    cue_id: choice(row.cue_id, TMR_CUES),
+    label: text(row.label, 128),
+    fundamental_hz: numeric(row.fundamental_hz, 20, 4000),
+    overtone_hz: numeric(row.overtone_hz, 20, 8000),
+    description: text(row.description, 512),
+  };
+}
+/** Admit one sealed 24-hour TMR plan and verify open-loop opt-in invariants. */
+export function tmrPlanRecord(value: unknown): TmrPlanRecord {
+  const row = object(value);
+  const mode = choice(row.mode, TMR_MODES);
+  const optIn = flag(row.open_loop_opt_in);
+  const ack = flag(row.open_loop_warning_acknowledged);
+  if (row.evidence_class !== "contested_research") refuse();
+  if (mode === "open_loop" && (!optIn || !ack || typeof row.open_loop_warning !== "string")) refuse();
+  return {
+    plan_id: id(row.plan_id),
+    created_at: timestamp(row.created_at),
+    cue_id: choice(row.cue_id, TMR_CUES),
+    learning_label: text(row.learning_label, 160),
+    mode,
+    open_loop_opt_in: optIn,
+    open_loop_warning_acknowledged: ack,
+    safety_bounds: tmrSafetyBounds(row.safety_bounds),
+    recall_logs: list(row.recall_logs, 256).map(tmrRecallLog),
+    evidence_class: "contested_research",
+    open_loop_warning: row.open_loop_warning === null ? null : text(row.open_loop_warning, 512),
+    citations: list(row.citations, 16).map((item) => text(item, 256)),
+    non_clinical_boundary: text(row.non_clinical_boundary, 512),
+  };
+}
+/** Admit the server TMR overview payload including plans, cue catalogue, and safety ceilings. */
+export function tmrOverview(value: unknown): TmrOverview {
+  const row = object(value), bounds = object(row.safety_bounds);
+  if (row.evidence_class !== "contested_research") refuse();
+  const plans = list(row.plans, 100).map(tmrPlanRecord);
+  if (new Set(plans.map((p) => p.plan_id)).size !== plans.length) refuse();
+  return {
+    plans,
+    cues: list(row.cues, 16).map(tmrCueSpec),
+    evidence_class: "contested_research",
+    open_loop_warning: text(row.open_loop_warning, 512),
+    citations: list(row.citations, 16).map((item) => text(item, 256)),
+    non_clinical_boundary: text(row.non_clinical_boundary, 512),
+    safety_bounds: {
+      max_relative_db: numeric(bounds.max_relative_db, -48, -12),
+      max_absolute_dbfs: numeric(bounds.max_absolute_dbfs, -60, -24),
+      min_ramp_ms: numeric(bounds.min_ramp_ms, 500, 3000),
+    },
+  };
+}
+/** Admit one causal sleep-gate evaluation decision for the exact submitted plan. */
+export function tmrGateDecision(value: unknown, expectedPlanId: string): TmrGateDecision {
+  const row = object(value);
+  if (row.plan_id !== expectedPlanId || row.evidence_class !== "contested_research") refuse();
+  let gate_snapshot: TmrGateDecision["gate_snapshot"] = null;
+  if (row.gate_snapshot !== null) {
+    const snap = object(row.gate_snapshot);
+    gate_snapshot = {
+      stage: text(snap.stage, 64),
+      cooldown_remaining_s: numeric(snap.cooldown_remaining_s, 0, 600),
+      sustained_n2_n3_s: numeric(snap.sustained_n2_n3_s, 0, 86400),
+    };
+  }
+  const gateSeq = row.gate_seq === undefined ? undefined : numeric(row.gate_seq, 1, 10_000_000, true);
+  return {
+    plan_id: expectedPlanId,
+    ...(gateSeq === undefined ? {} : { gate_seq: gateSeq }),
+    admitted: flag(row.admitted),
+    mode: choice(row.mode, TMR_MODES),
+    veto_reason: text(row.veto_reason, 128),
+    evidence_class: "contested_research",
+    effective_peak_dbfs: numeric(row.effective_peak_dbfs, -108, -24),
+    ramp_ms: numeric(row.ramp_ms, 500, 3000),
+    gate_snapshot,
+  };
+}
 /** Validate a clicked existing record ID before issuing a write or read. */
 export function recordId(value: string): string { return id(value); }
 /** Validate a stage label before issuing the caller's report. */
 export function stageInput(value: Stage): Stage { return choice(value, STAGES); }
 /** Validate an existing journal intent before creating its document. */
 export function intentInput(value: string): typeof INTENTS[number] { return choice(value, INTENTS); }
+/** Validate a sleep audio mode before rendering a WAV slice. */
+export function sleepAudioModeInput(value: string): SleepAudioMode { return choice(value, SLEEP_AUDIO_MODES); }
+/** Validate a deterministic TMR cue identifier before creating or rendering. */
+export function tmrCueInput(value: string): TmrCueId { return choice(value, TMR_CUES); }
+/** Validate a TMR replay mode before creating a plan. */
+export function tmrModeInput(value: string): TmrMode { return choice(value, TMR_MODES); }

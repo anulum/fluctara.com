@@ -7,10 +7,18 @@
 // Fluctara — Actual authenticated sleep journal operations
 
 import { boundedAbortSignal, combineAbortSignals } from "../abort-signals";
-import { authenticatedJson } from "../api";
+import { authenticatedFetch, authenticatedJson } from "../api";
+import { LISTENING_ADMISSION_HEADER } from "../ambient/api";
 import { sessionEpoch } from "../session-transition";
-import { catalogue, clockInput, cue, dreamRecord, intentInput, numeric, profile, recordId, records, sleepRecord, stageInput, suggestion, text } from "./admission";
-import type { ClockInput, DreamRecord, Intent, Overview, SleepRecord, Stage } from "./contracts";
+import {
+  catalogue, clockInput, cue, dreamRecord, intentInput, numeric, object, profile,
+  recordId, records, sleepAudioModeInput, sleepRecord, stageInput, suggestion, text,
+  tmrCueInput, tmrGateDecision, tmrModeInput, tmrOverview, tmrPlanRecord,
+} from "./admission";
+import type {
+  ClockInput, DreamRecord, Intent, Overview, RenderedSleepAudio, SleepAudioRenderInput,
+  SleepRecord, Stage, TmrGateDecision, TmrGateEvaluateOptions, TmrOverview, TmrPlanCreateInput, TmrPlanRecord,
+} from "./contracts";
 
 /** Use the shared cookie/CSRF transport with the request lifetime and account generation. */
 async function request(path: string, signal: AbortSignal, method = "GET", value?: unknown): Promise<unknown> {
@@ -22,7 +30,7 @@ async function request(path: string, signal: AbortSignal, method = "GET", value?
     return result;
 }
 
-/** Consume all13 real recording operations; no synthetic success or automatic append retry. */
+/** Consume all 19 real sleep journal, audio synthesis, and TMR operations without fabricated success. */
 export class SleepClient {
   /** Actual cookie-session account supplied by the mounted authenticated page. */
   readonly account: string;
@@ -101,5 +109,136 @@ export class SleepClient {
     const result = dreamRecord(await request(`/api/v1/sleep/dreams/${recordId(id)}/stop`, signal, "POST", { dream_report: narrative }));
     if (result.session_id !== id || result.ended_at === null || result.dream_report !== narrative) throw new Error("Dream report unconfirmed");
     return result;
+  }
+  /** Read caller-owned sealed 24-hour TMR plans, cue presets, and immutable safety bounds. */
+  async loadTmr(signal: AbortSignal): Promise<TmrOverview> {
+    return tmrOverview(await request("/api/v1/sleep/tmr/plans?limit=100", signal));
+  }
+  /** Create a sealed 24-hour TMR plan with default-OFF open-loop opt-in validation. */
+  async createTmrPlan(input: TmrPlanCreateInput, signal: AbortSignal): Promise<TmrPlanRecord> {
+    const label = text(input.learning_label, 160).trim();
+    if (!label) throw new Error("Invalid sleep journal response");
+    const cueId = tmrCueInput(input.cue_id), mode = tmrModeInput(input.mode);
+    if (mode === "open_loop" && (!input.open_loop_opt_in || !input.open_loop_warning_acknowledged)) {
+      throw new Error("Open-loop TMR requires explicit opt-in and warning acknowledgement");
+    }
+    const created = tmrPlanRecord(await request("/api/v1/sleep/tmr/plans", signal, "POST", {
+      cue_id: cueId,
+      learning_label: label,
+      mode,
+      open_loop_opt_in: mode === "open_loop" ? input.open_loop_opt_in : false,
+      open_loop_warning_acknowledged: mode === "open_loop" ? input.open_loop_warning_acknowledged : false,
+    }));
+    if (created.cue_id !== cueId || created.mode !== mode) throw new Error("TMR plan creation unconfirmed");
+    return created;
+  }
+  /** Evaluate causal EEG/IMU telemetry against the stateful per-plan N2/N3 arousal-veto gate. */
+  async evaluateTmrGate(
+    planId: string,
+    eegUv: number[],
+    signal: AbortSignal,
+    options?: number[] | TmrGateEvaluateOptions,
+  ): Promise<TmrGateDecision> {
+    const normalized: TmrGateEvaluateOptions = Array.isArray(options) ? { imuDeltaG: options } : (options ?? {});
+    const body: Record<string, unknown> = { eeg_uv: eegUv };
+    if (normalized.imuDeltaG !== undefined) body.imu_delta_g = normalized.imuDeltaG;
+    if (normalized.sampleRateHz !== undefined) body.sample_rate_hz = numeric(normalized.sampleRateHz, 64, 1024);
+    if (normalized.resetGate !== undefined) body.reset_gate = Boolean(normalized.resetGate);
+    return tmrGateDecision(
+      await request(`/api/v1/sleep/tmr/plans/${recordId(planId)}/evaluate-gate`, signal, "POST", body),
+      planId,
+    );
+  }
+  /** Append a sealed-at-rest morning recall log to an owned TMR plan. */
+  async logTmrRecall(
+    planId: string,
+    recallNotes: string,
+    confidenceRating: number,
+    sleepDisrupted: boolean,
+    signal: AbortSignal,
+  ): Promise<TmrPlanRecord> {
+    text(recallNotes, 8000);
+    numeric(confidenceRating, 1, 5, true);
+    const updated = tmrPlanRecord(
+      await request(`/api/v1/sleep/tmr/plans/${recordId(planId)}/recall`, signal, "POST", {
+        recall_notes: recallNotes,
+        confidence_rating: confidenceRating,
+        sleep_disrupted: sleepDisrupted,
+      }),
+    );
+    if (updated.plan_id !== planId) throw new Error("TMR recall unconfirmed");
+    return updated;
+  }
+  /** Erase an owned TMR plan and all of its sealed morning recall logs. */
+  async deleteTmrPlan(planId: string, signal: AbortSignal): Promise<void> {
+    const result = object(await request(`/api/v1/sleep/tmr/plans/${recordId(planId)}`, signal, "DELETE"));
+    if (result.plan_id !== planId || result.deleted !== true) throw new Error("TMR deletion unconfirmed");
+  }
+  /** Render a bounded sleep-audio WAV slice or safety-capped TMR cue with strict media & metadata checks. */
+  async renderSleepAudio(
+    input: SleepAudioRenderInput,
+    signal: AbortSignal,
+    admissionId?: string,
+  ): Promise<RenderedSleepAudio> {
+    signal.throwIfAborted();
+    if (input.session_type === "tmr_cue") {
+      tmrCueInput(input.cue_id ?? "soft_chime_c4");
+      if (input.cue_context === "gated_sleep" || input.cue_context === "open_loop_sleep") {
+        if (!input.plan_id) throw new Error("Overnight TMR cue delivery requires a saved plan identifier");
+        recordId(input.plan_id);
+      }
+      if (input.cue_context === "open_loop_sleep" && (!input.open_loop_opt_in || !input.open_loop_warning_acknowledged)) {
+        throw new Error("Open-loop sleep cueing requires explicit opt-in and warning acknowledgement");
+      }
+    } else {
+      sleepAudioModeInput(input.session_type);
+    }
+    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, 15_000);
+    const headers: Record<string, string> = {};
+    if (admissionId) headers[LISTENING_ADMISSION_HEADER] = admissionId;
+    const response = await authenticatedFetch("/api/v1/sleep/audio/render", {
+      method: "POST",
+      signal: bounded,
+      headers,
+      body: JSON.stringify(input),
+    });
+    bounded.throwIfAborted();
+    if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
+    if (!response.ok) throw new Error(`Sleep audio render refused (${response.status})`);
+
+    const contentType = (response.headers.get("content-type") ?? "").trim().toLowerCase();
+    if (!contentType.startsWith("audio/wav")) {
+      throw new Error("Sleep audio response missing audio/wav content type");
+    }
+    const evidenceHeader = (response.headers.get("x-fluctara-sleep-evidence-class") ?? "").trim();
+    if (!evidenceHeader) {
+      throw new Error("Sleep audio response missing provenance evidence header");
+    }
+    const peakHeader = (response.headers.get("x-fluctara-sleep-peak-dbfs") ?? "").trim();
+    const parsedPeak = Number(peakHeader);
+    if (!peakHeader || !Number.isFinite(parsedPeak) || parsedPeak > 0) {
+      throw new Error("Sleep audio response missing valid peak dBFS header");
+    }
+    const sliceHeader = (response.headers.get("x-fluctara-sleep-slice-seconds") ?? "").trim();
+    const parsedSlice = Number(sliceHeader);
+    if (!sliceHeader || !Number.isFinite(parsedSlice) || parsedSlice <= 0 || parsedSlice > 60) {
+      throw new Error("Sleep audio response missing valid slice duration header");
+    }
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    bounded.throwIfAborted();
+    if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
+    const isRiffWave = bytes.byteLength >= 44
+      && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+      && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+    if (!isRiffWave) {
+      throw new Error("Sleep audio response did not contain a valid RIFF/WAVE header");
+    }
+    return {
+      blob: new Blob([bytes], { type: "audio/wav" }),
+      evidenceClass: evidenceHeader,
+      peakDbfs: peakHeader,
+      sliceSeconds: parsedSlice,
+    };
   }
 }
