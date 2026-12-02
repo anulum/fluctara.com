@@ -6,10 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real account workbench acknowledgements and cancellation
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { runtimeFetch, selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
 import { ssgfApi } from "@/lib/ssgf/client";
-import { defaultPreferences } from "@/lib/ssgf/contracts";
+import { defaultPreferences, type Preferences } from "@/lib/ssgf/contracts";
 import { ssgfMessages } from "@/lib/ssgf/messages";
 import { Workspace } from "./Workspace";
 
@@ -19,7 +19,7 @@ const restButton = (name: string) => within(screen.getByRole("region", { name: m
 const edit = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name, { exact: true }), { target: { value } });
 beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
 beforeEach(async () => { selectAccount(0); await ssgfApi.reset(signal()); await ssgfApi.remove(signal()); });
-afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 async function open() {
   const view = render(<Workspace messages={m} />);
@@ -30,21 +30,15 @@ async function init() {
   edit(m.micro, "1"); fireEvent.click(restButton(m.initialise));
   await waitFor(() => expect(within(screen.getByRole("region", { name: m.rest })).getByText(/Completed cycles: 0/)).toBeVisible());
 }
-function delay(path: string, method: string, refuseDelivery = false, parsedBody = false) {
+function delay(path: string, method: string, refuseDelivery = false) {
   let release!: () => void, started = false, status: number | null = null;
   let attemptedDelivery = false;
   const held = new Promise<void>((done) => { release = done; });
   globalThis.fetch = async (input, options) => {
     const response = await runtimeFetch(input, options);
     if (String(input).split("?")[0].endsWith(path) && (options?.method ?? "GET") === method) {
-      const deliver = async () => {
-        started = true; status = response.status; await held; attemptedDelivery = true;
-        if (refuseDelivery) throw new Error("Lost actual held response");
-      };
-      if (parsedBody) {
-        const read = response.json.bind(response);
-        response.json = async () => { const actual = await read(); await deliver(); return actual; };
-      } else await deliver();
+      started = true; status = response.status; await held; attemptedDelivery = true;
+      if (refuseDelivery) throw new Error("Lost actual held response");
     }
     return response;
   };
@@ -176,12 +170,35 @@ it("ignores a late transport refusal after cancelling an actual settings read", 
   expect(button(m.save)).toBeEnabled();
 });
 
-it("discards an actual parsed settings receipt delivered after cancellation", async () => {
+it("keeps edited settings when a completed real read is delivered after cancellation", async () => {
+  await ssgfApi.save({ ...defaultPreferences(), seed_decimal: "42" }, signal());
   await open();
-  const held = delay("/ssgf/workspace", "GET", false, true);
-  fireEvent.click(button(m.load)); await held.ready();
-  fireEvent.click(button(m.cancel));
-  await act(async () => { held.release(); await held.delivered(); });
+
+  const loaded = Promise.withResolvers<Preferences | null>();
+  const deliver = Promise.withResolvers<void>();
+  const loadPreferences = ssgfApi.load;
+  const load = vi.spyOn(ssgfApi, "load").mockImplementationOnce(async (requestSignal) => {
+    const result = await loadPreferences(requestSignal).catch((error: unknown) => {
+      loaded.reject(error);
+      throw error;
+    });
+    loaded.resolve(result);
+    await deliver.promise;
+    return result;
+  });
+  fireEvent.click(button(m.load));
+  try {
+    expect((await loaded.promise)?.seed_decimal).toBe("42");
+    fireEvent.click(button(m.cancel));
+    expect(load.mock.calls[0][0].aborted).toBe(true);
+    edit(m.seed, "99");
+  } finally {
+    await act(async () => {
+      deliver.resolve();
+      await load.mock.results[0]?.value;
+    });
+  }
+  expect(screen.getByLabelText(m.seed, { exact: true })).toHaveValue("99");
   expect(screen.getByRole("status")).toHaveTextContent(m.notices.cancelled);
   expect(button(m.save)).toBeEnabled();
 });
