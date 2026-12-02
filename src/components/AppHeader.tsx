@@ -73,7 +73,7 @@ export function AppHeader() {
           >
             {messages.app.brand}
           </Link>
-          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-sm text-muted">
+          <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-sm text-muted">
             {user && <span className="hidden min-w-0 truncate sm:inline">{user.display_name}</span>}
             {user ? <Link href="/membership" prefetch={false} className="inline-flex min-h-11 items-center px-2" aria-label="Your membership">
               {messages.app.nav.membership}

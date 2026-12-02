@@ -99,6 +99,25 @@ export function HearingTest({ probe, messages, onDone }: {
         <button type="button" disabled={label.length === 0} className="mt-4 min-h-11 rounded-lg bg-accent px-4 font-medium text-background disabled:opacity-50" onClick={() => void begin(probe)}>{messages.start}</button>
       ) : (
         <div className="mt-4 space-y-3">
+          <div
+            dir="ltr"
+            data-anatomical-lr="true"
+            data-testid="hearing-anatomical-lr"
+            className="anatomical-lr flex items-center justify-between rounded-lg border border-border bg-surface-2 px-4 py-2 font-mono text-xs"
+          >
+            <span
+              data-testid="hearing-anatomical-left"
+              className={HEARING_RUNS[run].ear === "left" ? "font-semibold text-accent" : "text-muted"}
+            >
+              L
+            </span>
+            <span
+              data-testid="hearing-anatomical-right"
+              className={HEARING_RUNS[run].ear === "right" ? "font-semibold text-accent" : "text-muted"}
+            >
+              R
+            </span>
+          </div>
           <p role="status">{messages.probe(HEARING_RUNS[run].ear, HEARING_RUNS[run].frequencyHz)}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={playing} className="min-h-11 rounded-lg border border-border px-4" onClick={() => void answer(probe, run, true)}>{messages.heard}</button>
@@ -107,7 +126,7 @@ export function HearingTest({ probe, messages, onDone }: {
           </div>
         </div>
       )}
-      {unsettled.length > 0 ? <ul className="mt-3 list-disc pl-5 text-sm text-muted">{unsettled.map((note) => <li key={note}>{note}</li>)}</ul> : null}
+      {unsettled.length > 0 ? <ul className="mt-3 list-disc ps-5 text-sm text-muted">{unsettled.map((note) => <li key={note}>{note}</li>)}</ul> : null}
     </section>
   );
 }

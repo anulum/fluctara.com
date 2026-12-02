@@ -209,21 +209,34 @@ function AudioPlayerSurface({
             aria-label={labels.volume}
             className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
           />
-          <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
+          <span className="w-10 text-end font-mono">{Math.round(volume * 100)}%</span>
         </label>
         <label className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted">
           <span className="w-16 shrink-0">{labels.balance}</span>
-          <input
-            type="range"
-            min={-1}
-            max={1}
-            step={0.01}
-            value={balance}
-            onChange={(e) => onBalance(Number(e.target.value))}
-            aria-label={labels.balance}
-            className="min-w-0 basis-full flex-1 accent-accent sm:basis-auto"
-          />
-          <span className="w-10 text-right font-mono">
+          <span
+            dir="ltr"
+            data-anatomical-lr="true"
+            data-testid="stereo-balance-control"
+            className="anatomical-lr flex min-w-0 basis-full flex-1 items-center gap-2 sm:basis-auto"
+          >
+            <span data-testid="anatomical-left" aria-hidden="true" className="shrink-0 font-mono font-semibold">
+              L
+            </span>
+            <input
+              type="range"
+              min={-1}
+              max={1}
+              step={0.01}
+              value={balance}
+              onChange={(e) => onBalance(Number(e.target.value))}
+              aria-label={labels.balance}
+              className="min-w-0 flex-1 accent-accent"
+            />
+            <span data-testid="anatomical-right" aria-hidden="true" className="shrink-0 font-mono font-semibold">
+              R
+            </span>
+          </span>
+          <span dir="ltr" className="anatomical-lr w-10 text-end font-mono">
             {balance === 0 ? "C" : `${balance < 0 ? "L" : "R"}${Math.round(Math.abs(balance) * 100)}`}
           </span>
         </label>

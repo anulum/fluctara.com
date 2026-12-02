@@ -136,6 +136,8 @@ export interface QuadratureFrameParams {
   readonly study: Study;
   /** Display colour palette projected onto `Y == 0.18`. */
   readonly palette: Palette;
+  /** Optional colour-vision deficiency isoluminant LUT override. */
+  readonly cvdDeficiency?: "protanopia" | "deuteranopia" | "tritanopia" | null;
   /** Quadrature mixing angle in radians. */
   readonly angleRad: number;
   /** Live native-analyser spectral peak in Hz, or `null` during silence. */

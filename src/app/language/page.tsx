@@ -5,8 +5,8 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Language & accessibility: choose the interface language (applied
-// live to the document's lang/dir, so right-to-left scripts render correctly)
-// and toggle accessibility preferences, persisted to the i18n profile.
+// live to the document's lang/dir), Calm Chrome, gentle sensory-load governor,
+// dichromatic colour-vision isoluminant LUTs, and accessibility preferences.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,13 +20,17 @@ import {
   persistAccessibilityPreferences,
   profileSettings,
   readAccessibilityPreferences,
+  type CvdPaletteMode,
 } from "@/lib/accessibility";
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_KEY,
+  formatMessage,
+  isSupportedInterfaceLanguage,
   messagesFor,
   normalizedLanguage,
   setInterfaceLanguage,
+  textDirectionForLanguage,
   useInterfaceLanguage,
   useMessages,
 } from "@/lib/i18n";
@@ -45,6 +49,8 @@ interface Prefs {
   calm_chrome: boolean;
   /** Unified gentle audio+visual+haptic sensory-load governor on this device. */
   gentle_sensory_load: boolean;
+  /** Dichromatic colour-vision isoluminant LUT override kept on this device. */
+  cvd_palette: CvdPaletteMode;
 }
 
 const DEFAULTS: Prefs = {
@@ -57,9 +63,14 @@ const DEFAULTS: Prefs = {
   dyslexia_font: false,
   calm_chrome: false,
   gentle_sensory_load: false,
+  cvd_palette: "none",
 };
 
-const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor>["language"]; hintKey: keyof ReturnType<typeof messagesFor>["language"] }[] = [
+const TOGGLES: {
+  key: Exclude<keyof Prefs, "language" | "cvd_palette">;
+  labelKey: keyof ReturnType<typeof messagesFor>["language"];
+  hintKey: keyof ReturnType<typeof messagesFor>["language"];
+}[] = [
   { key: "reduce_motion", labelKey: "reduceMotion", hintKey: "reduceMotionHint" },
   { key: "tactile_output", labelKey: "tactileOutput", hintKey: "tactileOutputHint" },
   { key: "haptic_cues", labelKey: "hapticCues", hintKey: "hapticCuesHint" },
@@ -68,6 +79,16 @@ const TOGGLES: { key: keyof Prefs; labelKey: keyof ReturnType<typeof messagesFor
   { key: "dyslexia_font", labelKey: "dyslexiaFont", hintKey: "dyslexiaFontHint" },
   { key: "calm_chrome", labelKey: "calmChrome", hintKey: "calmChromeHint" },
   { key: "gentle_sensory_load", labelKey: "gentleSensoryLoad", hintKey: "gentleSensoryLoadHint" },
+];
+
+const CVD_OPTIONS: readonly {
+  value: CvdPaletteMode;
+  labelKey: keyof ReturnType<typeof messagesFor>["language"];
+}[] = [
+  { value: "none", labelKey: "cvdPaletteNone" },
+  { value: "protanopia", labelKey: "cvdPaletteProtanopia" },
+  { value: "deuteranopia", labelKey: "cvdPaletteDeuteranopia" },
+  { value: "tritanopia", labelKey: "cvdPaletteTritanopia" },
 ];
 
 /** Authenticated language and accessibility preferences screen. */
@@ -98,8 +119,7 @@ function LanguageContent() {
 
   const [languages, setLanguages] = useState<Language[]>([]);
   const [prefs, setPrefs] = useState<Prefs>(() => {
-    // The tactile and haptic axes live on this device only; the account profile has no
-    // field for them. A record from before they existed is migrated by the reader.
+    // Tactile, haptic, Calm Chrome, sensory-load, and colour-vision LUT choices live on this device only.
     const local = readAccessibilityPreferences();
     return {
       ...DEFAULTS,
@@ -108,6 +128,7 @@ function LanguageContent() {
       haptic_cues: local.hapticCues,
       calm_chrome: local.calmChrome,
       gentle_sensory_load: local.sensoryLoadMode === "gentle",
+      cvd_palette: local.cvdPalette,
     };
   });
   const [saved, setSaved] = useState(false);
@@ -122,7 +143,7 @@ function LanguageContent() {
       .i18nLanguages()
       .then((d) => {
         if (!activeRef.current) return;
-        setLanguages(d.languages);
+        setLanguages(d.languages.filter((item) => isSupportedInterfaceLanguage(item.code)));
       })
       .catch((e) => {
         if (!activeRef.current) return;
@@ -159,10 +180,10 @@ function LanguageContent() {
 
   // Apply the preferences to the live document.
   useEffect(() => {
-    const lang = languages.find((l) => l.code === prefs.language);
+    const rendered = normalizedLanguage(prefs.language);
     const root = document.documentElement;
-    root.lang = prefs.language;
-    root.dir = lang?.dir ?? "ltr";
+    root.lang = rendered;
+    root.dir = textDirectionForLanguage(rendered);
     applyAccessibilityPreferences({
       reducedMotion: prefs.reduce_motion,
       tactileOutput: prefs.tactile_output,
@@ -172,6 +193,7 @@ function LanguageContent() {
       fontScale: prefs.large_text ? 1.125 : 1,
       calmChrome: prefs.calm_chrome,
       sensoryLoadMode: prefs.gentle_sensory_load ? "gentle" : "standard",
+      cvdPalette: prefs.cvd_palette,
     });
     setInterfaceLanguage(prefs.language);
   }, [prefs, languages]);
@@ -181,15 +203,16 @@ function LanguageContent() {
     setError(null);
     setBusy(true);
     try {
+      const savedLanguage = normalizedLanguage(prefs.language);
       await api.setPreferenceProfile({
-        language: prefs.language,
+        language: savedLanguage,
         high_contrast: prefs.high_contrast,
         reduced_motion: prefs.reduce_motion,
         dyslexia_friendly: prefs.dyslexia_font,
         font_scale: prefs.large_text ? 1.125 : 1.0,
       });
       if (!activeRef.current) return;
-      localStorage.setItem(LANGUAGE_KEY, prefs.language);
+      localStorage.setItem(LANGUAGE_KEY, savedLanguage);
       persistAccessibilityPreferences({
         reducedMotion: prefs.reduce_motion,
         tactileOutput: prefs.tactile_output,
@@ -199,6 +222,7 @@ function LanguageContent() {
         fontScale: prefs.large_text ? 1.125 : 1,
         calmChrome: prefs.calm_chrome,
         sensoryLoadMode: prefs.gentle_sensory_load ? "gentle" : "standard",
+        cvdPalette: prefs.cvd_palette,
       });
       setSaved(true);
     } catch (e) {
@@ -247,6 +271,9 @@ function LanguageContent() {
               </option>
             ))}
           </select>
+          <span className="mt-1 block text-xs text-muted">
+            {formatMessage(messages.language.languagesAvailable, { count: languages.length }, prefs.language)}
+          </span>
         </label>
 
         <TimeZoneSetting />
@@ -270,13 +297,32 @@ function LanguageContent() {
               </span>
               <input
                 type="checkbox"
-                checked={prefs[t.key] as boolean}
+                checked={prefs[t.key]}
                 onChange={(e) => update(t.key, e.target.checked)}
                 aria-label={messages.language[t.labelKey]}
                 className="mt-1 h-11 w-11 shrink-0 accent-accent"
               />
             </label>
           ))}
+
+          <label className="block rounded-xl border border-border bg-surface p-4 text-sm">
+            <span className="font-medium">{messages.language.cvdPalette}</span>
+            <span className="mt-0.5 block text-xs text-muted">
+              {messages.language.cvdPaletteHint}
+            </span>
+            <select
+              value={prefs.cvd_palette}
+              onChange={(e) => update("cvd_palette", e.target.value as CvdPaletteMode)}
+              aria-label={messages.language.cvdPalette}
+              className="mt-2 min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
+            >
+              {CVD_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {messages.language[opt.labelKey]}
+                </option>
+              ))}
+            </select>
+          </label>
         </fieldset>
 
         <div className="mt-6 flex items-center gap-3">

@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Shared account, accessibility, service-worker lifecycle and the persistent audio bar
+// Fluctara — Shared account, accessibility, text direction, service-worker lifecycle and the persistent audio bar
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -21,6 +21,7 @@ import { useAuth } from "@/lib/auth";
 import { ensureAccountTimeZone } from "@/lib/account-time-zone";
 import {
   accessibilityPreferencesFromProfile,
+  accessibilityPreferencesRevision,
   applyAccessibilityPreferences,
   persistAccessibilityPreferences,
   profileSettings,
@@ -31,10 +32,17 @@ import {
   hydratePresentationLensFromProfile,
   syncPresentationLensAccount,
 } from "@/lib/presentation-lens";
+import {
+  interfaceLanguageRevision,
+  normalizedLanguage,
+  setInterfaceLanguage,
+  textDirectionForLanguage,
+  useInterfaceLanguage,
+} from "@/lib/language-store";
 
 const ANONYMOUS_VERIFIER_PREFIX = "/verify/card";
 
-/** Account-scoped providers: profile, presentation lens and time-zone hydration plus persistent audio. */
+/** Account-scoped providers: profile, language, presentation lens, and time-zone hydration plus persistent audio. */
 function AccountProviders({ children }: { children: React.ReactNode }) {
   const { user, hydrated } = useAuth();
   const accountId = user?.id ?? null;
@@ -46,18 +54,30 @@ function AccountProviders({ children }: { children: React.ReactNode }) {
 
     let cancelled = false;
     const expectedGeneration = getPresentationLensGeneration();
+    const startAccessibilityRevision = accessibilityPreferencesRevision();
+    const startLanguageRevision = interfaceLanguageRevision();
     void api
       .getPreferenceProfile()
       .then((profile) => {
         if (cancelled) return;
         const settings = profileSettings(profile);
-        // The profile carries no tactile or haptic field: keep this device's choices.
-        persistAccessibilityPreferences(
-          accessibilityPreferencesFromProfile(
-            settings,
-            readAccessibilityPreferences(),
-          ),
-        );
+        // The profile carries no tactile or haptic field: keep this device's choices,
+        // and discard late responses if the user saved newer accessibility or language choices locally.
+        if (accessibilityPreferencesRevision() === startAccessibilityRevision) {
+          persistAccessibilityPreferences(
+            accessibilityPreferencesFromProfile(
+              settings,
+              readAccessibilityPreferences(),
+            ),
+          );
+        }
+        if (
+          interfaceLanguageRevision() === startLanguageRevision &&
+          typeof settings.language === "string" &&
+          settings.language.trim() !== ""
+        ) {
+          setInterfaceLanguage(normalizedLanguage(settings.language));
+        }
         hydratePresentationLensFromProfile(settings, {
           accountId,
           expectedGeneration,
@@ -125,10 +145,16 @@ function AccountProviders({ children }: { children: React.ReactNode }) {
 /** Root client provider boundary; skips account/cookie probes on anonymous verifier routes. */
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const language = useInterfaceLanguage();
 
   useEffect(() => {
     applyAccessibilityPreferences(readAccessibilityPreferences());
   }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = textDirectionForLanguage(language);
+  }, [language]);
 
   if (pathname?.startsWith(ANONYMOUS_VERIFIER_PREFIX)) {
     return <>{children}</>;

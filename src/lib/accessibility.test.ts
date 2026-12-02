@@ -11,9 +11,11 @@ import {
   ACCESSIBILITY_KEY,
   accessibilityPreferencesFromProfile,
   applyAccessibilityPreferences,
+  normaliseCvdPalette,
   persistAccessibilityPreferences,
   profileSettings,
   readAccessibilityPreferences,
+  readDocumentCvdPalette,
 } from "./accessibility";
 import { isHapticCuesAllowed, isTactileOutputAllowed } from "./sensory-axes";
 
@@ -27,6 +29,7 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-dyslexia-font");
   document.documentElement.removeAttribute("data-calm-chrome");
   document.documentElement.removeAttribute("data-sensory-load");
+  document.documentElement.removeAttribute("data-cvd-palette");
   document.documentElement.style.fontSize = "";
 });
 
@@ -54,6 +57,7 @@ describe("accessibility preferences", () => {
       fontScale: 1.125,
       calmChrome: false,
       sensoryLoadMode: "standard",
+      cvdPalette: "none",
     });
   });
 
@@ -77,6 +81,7 @@ describe("accessibility preferences", () => {
       fontScale: 1.25,
       calmChrome: true,
       sensoryLoadMode: "gentle" as const,
+      cvdPalette: "deuteranopia" as const,
     };
     persistAccessibilityPreferences(preferences);
     expect(JSON.parse(localStorage.getItem(ACCESSIBILITY_KEY) ?? "null")).toEqual(
@@ -90,6 +95,8 @@ describe("accessibility preferences", () => {
     expect(document.documentElement.dataset.dyslexiaFont).toBe("true");
     expect(document.documentElement.dataset.calmChrome).toBe("true");
     expect(document.documentElement.dataset.sensoryLoad).toBe("gentle");
+    expect(document.documentElement.dataset.cvdPalette).toBe("deuteranopia");
+    expect(readDocumentCvdPalette(document)).toBe("deuteranopia");
     expect(document.documentElement.style.fontSize).toBe("125%");
   });
 
@@ -208,5 +215,18 @@ describe("accessibility preferences", () => {
     );
     expect(merged.calmChrome).toBe(true);
     expect(merged.sensoryLoadMode).toBe("gentle");
+  });
+
+  it("validates CVD palette modes and preserves device CVD preference on profile refresh", () => {
+    expect(normaliseCvdPalette("protanopia")).toBe("protanopia");
+    expect(normaliseCvdPalette("tritanopia")).toBe("tritanopia");
+    expect(normaliseCvdPalette("unknown")).toBe("none");
+    expect(readDocumentCvdPalette(document)).toBeNull();
+    expect(
+      accessibilityPreferencesFromProfile(
+        { reduced_motion: false },
+        { tactileOutput: true, hapticCues: true, cvdPalette: "tritanopia" },
+      ).cvdPalette,
+    ).toBe("tritanopia");
   });
 });

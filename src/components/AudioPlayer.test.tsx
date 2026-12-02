@@ -505,4 +505,21 @@ describe("AudioPlayer lock-screen session", () => {
     });
     expect(session.metadata).toBeNull();
   });
+
+  it("isolates stereo balance L/R markers in LTR even inside an RTL document", () => {
+    document.documentElement.dir = "rtl";
+    try {
+      render(<AudioPlayer src="blob:x" />);
+      const control = screen.getByTestId("stereo-balance-control");
+      expect(control).toHaveAttribute("dir", "ltr");
+      expect(control).toHaveAttribute("data-anatomical-lr", "true");
+      const left = screen.getByTestId("anatomical-left");
+      const right = screen.getByTestId("anatomical-right");
+      expect(left.textContent).toBe("L");
+      expect(right.textContent).toBe("R");
+      expect(left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      document.documentElement.dir = "ltr";
+    }
+  });
 });

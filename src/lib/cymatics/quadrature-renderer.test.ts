@@ -210,6 +210,14 @@ describe("quadrature-renderer backends and uniform packing", () => {
     expect(rNullAdapter.render(sampleParams("chladni", "scpn"))).toBe(true);
     canvas.width = 24;
     expect(rNullAdapter.render(sampleParams("faraday", "chakra"))).toBe(true);
+    expect(rNullAdapter.render({ ...sampleParams("faraday", "chakra"), cvdDeficiency: "protanopia" })).toBe(true);
+    document.documentElement.dataset.cvdPalette = "tritanopia";
+    const cvdUniforms = new Float32Array(28);
+    packQuadratureUniforms(cvdUniforms, 16, 16, sampleParams("chladni", "scpn"));
+    expect(cvdUniforms[7]).toBe(3);
+    packQuadratureUniforms(cvdUniforms, 16, 16, { ...sampleParams("chladni", "scpn"), cvdDeficiency: "protanopia" });
+    expect(cvdUniforms[7]).toBe(3);
+    document.documentElement.removeAttribute("data-cvd-palette");
     rNullAdapter.dispose();
     expect(rNullAdapter.healthy).toBe(false);
     expect(rNullAdapter.render(sampleParams("chladni", "scpn"))).toBe(false);

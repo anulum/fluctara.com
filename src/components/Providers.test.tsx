@@ -44,6 +44,7 @@ import {
 } from "@/lib/presentation-lens";
 import userEvent from "@testing-library/user-event";
 import { clearOfflineVault, VAULT_CLEANUP_PENDING_KEY } from "@/lib/offline-vault";
+import { LANGUAGE_KEY, setInterfaceLanguage, useMessages } from "@/lib/i18n";
 import { Providers } from "./Providers";
 
 describe("Providers", () => {
@@ -62,7 +63,11 @@ describe("Providers", () => {
     document.documentElement.removeAttribute("data-dyslexia-font");
     document.documentElement.removeAttribute("data-tactile-output");
     document.documentElement.removeAttribute("data-haptic-cues");
+    document.documentElement.removeAttribute("data-calm-chrome");
+    document.documentElement.removeAttribute("data-sensory-load");
+    document.documentElement.removeAttribute("data-cvd-palette");
     document.documentElement.style.fontSize = "";
+    setInterfaceLanguage("en");
   });
 
   function storedPreferences(): Record<string, unknown> {
@@ -349,5 +354,127 @@ describe("Providers", () => {
     await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it("hydrates the saved reviewed server language on any authenticated route while preserving local device axes", async () => {
+    localStorage.setItem(
+      "fluctara_accessibility",
+      JSON.stringify({
+        reducedMotion: false,
+        tactileOutput: true,
+        hapticCues: false,
+        highContrast: false,
+        dyslexiaFont: false,
+        fontScale: 1,
+        calmChrome: true,
+        sensoryLoadMode: "gentle",
+        cvdPalette: "deuteranopia",
+      }),
+    );
+    authState.user = { id: "lang-1" };
+    apiMock.getPreferenceProfile.mockResolvedValue({
+      settings: { language: "sk", high_contrast: true },
+    });
+
+    function Probe() {
+      const messages = useMessages();
+      return <span data-testid="nav-probe">{messages.app.nav.cymatics}</span>;
+    }
+
+    render(
+      <Providers>
+        <Probe />
+      </Providers>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId("nav-probe")).toHaveTextContent("Kymatika");
+    });
+    expect(document.documentElement.lang).toBe("sk");
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(localStorage.getItem(LANGUAGE_KEY)).toBe("sk");
+    expect(document.documentElement.dataset.highContrast).toBe("true");
+    expect(document.documentElement.dataset.cvdPalette).toBe("deuteranopia");
+    expect(document.documentElement.dataset.calmChrome).toBe("true");
+    expect(document.documentElement.dataset.sensoryLoad).toBe("gentle");
+  });
+
+  it("discards stale server-language profile responses after switching accounts and clamps unsupported tags to en", async () => {
+    let resolveFirst!: (value: Record<string, unknown>) => void;
+    const firstProfile = new Promise<Record<string, unknown>>((resolve) => {
+      resolveFirst = resolve;
+    });
+    apiMock.getPreferenceProfile
+      .mockReturnValueOnce(firstProfile)
+      .mockResolvedValueOnce({ settings: { language: "ar" } });
+
+    authState.user = { id: "acct-a" };
+    const { rerender } = render(<Providers><span>a</span></Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+
+    authState.user = { id: "acct-b" };
+    rerender(<Providers><span>b</span></Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
+
+    await act(async () => {
+      resolveFirst({ settings: { language: "sk" } });
+      await firstProfile;
+    });
+
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem(LANGUAGE_KEY)).toBe("en");
+  });
+
+  it("does not let a delayed same-account profile GET overwrite an intervening language save", async () => {
+    let resolveDelayed!: (value: Record<string, unknown>) => void;
+    const delayedProfile = new Promise<Record<string, unknown>>((resolve) => {
+      resolveDelayed = resolve;
+    });
+    apiMock.getPreferenceProfile.mockReturnValueOnce(delayedProfile);
+
+    authState.user = { id: "same-acct" };
+    render(<Providers><span>route shell</span></Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+
+    // User navigates to /language on the same account and explicitly chooses/saves English.
+    act(() => {
+      setInterfaceLanguage("en");
+    });
+
+    // Earlier Slovak profile GET finally arrives late: must NOT revert document lang or storage!
+    await act(async () => {
+      resolveDelayed({ settings: { language: "sk", high_contrast: true } });
+      await delayedProfile;
+    });
+
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(localStorage.getItem(LANGUAGE_KEY)).toBe("en");
+  });
+
+  it("renders cleanly when browser storage throws SecurityError", () => {
+    const getSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    try {
+      expect(() =>
+        render(
+          <Providers>
+            <div data-testid="blocked-storage-child">ok</div>
+          </Providers>,
+        ),
+      ).not.toThrow();
+      expect(screen.getByTestId("blocked-storage-child")).toHaveTextContent("ok");
+      expect(() => setInterfaceLanguage("sk")).not.toThrow();
+      expect(document.documentElement.lang).toBe("sk");
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    }
   });
 });

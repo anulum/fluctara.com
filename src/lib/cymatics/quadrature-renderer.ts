@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — 60/120 FPS WebGPU / WebGL2 / Canvas2D isoluminant quadrature cymatic renderer
 
-import type { Palette } from "./contracts";
+import { buildCvdIsoluminantLutRgba, cvdIsoluminantPaletteLinear, readDocumentCvdPalette } from "./palettes";
 import {
   NODAL_LIMIT,
   SACRED_MANDALA_MODES,
@@ -354,7 +354,11 @@ export function packQuadratureUniforms(
 ): void {
   const aspect = width / height;
   const gain = 0.7 + 0.3 * Math.min(1, Math.max(0, params.liveRms));
-  const stops = isoluminantPaletteLinear(params.palette);
+  const effectiveCvd =
+    params.cvdDeficiency !== undefined ? params.cvdDeficiency : readDocumentCvdPalette();
+  const stops = effectiveCvd
+    ? cvdIsoluminantPaletteLinear(effectiveCvd)
+    : isoluminantPaletteLinear(params.palette);
 
   let kindIdx = 4;
   let p0 = 0;
@@ -588,7 +592,7 @@ function tryCreateCanvas2dRenderer(canvas: HTMLCanvasElement): QuadratureRendere
   let cachedW = 0;
   let cachedH = 0;
   let imageData: ImageData | null = null;
-  let cachedPalette: Palette | null = null;
+  let cachedPaletteKey: string | null = null;
   let lut = new Uint8Array(0);
   let healthy = true;
 
@@ -606,9 +610,14 @@ function tryCreateCanvas2dRenderer(canvas: HTMLCanvasElement): QuadratureRendere
         cachedW = w;
         cachedH = h;
       }
-      if (cachedPalette !== params.palette) {
-        lut = buildIsoluminantLutRgba(params.palette);
-        cachedPalette = params.palette;
+      const effectiveCvd =
+        params.cvdDeficiency !== undefined ? params.cvdDeficiency : readDocumentCvdPalette();
+      const paletteKey = `${params.palette}:${effectiveCvd ?? "none"}`;
+      if (cachedPaletteKey !== paletteKey) {
+        lut = effectiveCvd
+          ? buildCvdIsoluminantLutRgba(effectiveCvd)
+          : buildIsoluminantLutRgba(params.palette);
+        cachedPaletteKey = paletteKey;
       }
       renderQuadratureRgbaInto(imageData.data, w, h, params, lut);
       ctx.putImageData(imageData, 0, 0);

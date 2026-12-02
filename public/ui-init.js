@@ -6,12 +6,28 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Appearance before first paint
 
-/** Apply stored appearance synchronously; inaccessible or invalid preferences keep the default shell. */
+/** Apply stored appearance, rendered language direction, sensory-load mode, and CVD palette before paint. */
 (function initializeUi() {
   const root = document.documentElement;
+  const renderedLtr = new Set(["en", "sk"]);
+  const cvdModes = new Set(["none", "protanopia", "deuteranopia", "tritanopia"]);
   try {
     const theme = localStorage.getItem("fluctara-theme");
     if (theme) root.setAttribute("data-theme", theme);
+  } catch {
+    // Storage can be unavailable in a restricted browser context.
+  }
+  try {
+    const rawLang = (localStorage.getItem("fluctara_language") || "").trim().toLowerCase();
+    if (rawLang) {
+      if (rawLang === "qps-rtl") {
+        root.lang = "qps-rtl";
+        root.dir = "rtl";
+      } else {
+        root.lang = renderedLtr.has(rawLang) ? rawLang : "en";
+        root.dir = "ltr";
+      }
+    }
   } catch {
     // Storage can be unavailable in a restricted browser context.
   }
@@ -22,6 +38,7 @@
     root.dataset.dyslexiaFont = accessibility.dyslexiaFont === true ? "true" : "false";
     root.dataset.calmChrome = accessibility.calmChrome === true ? "true" : "false";
     root.dataset.sensoryLoad = accessibility.sensoryLoadMode === "gentle" ? "gentle" : "standard";
+    root.dataset.cvdPalette = cvdModes.has(accessibility.cvdPalette) ? accessibility.cvdPalette : "none";
     if (typeof accessibility.fontScale === "number" && Number.isFinite(accessibility.fontScale) && accessibility.fontScale > 1) {
       root.style.fontSize = Math.min(2, accessibility.fontScale) * 100 + "%";
     }

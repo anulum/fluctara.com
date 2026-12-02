@@ -318,3 +318,10 @@ body {
 .app-header-nav::-webkit-scrollbar {
   display: none;
 }
+
+/* Anatomical stereo and acoustic L/R indicators never mirror in RTL layouts:
+   left ear and left-channel panning remain physically on the left. */
+.anatomical-lr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

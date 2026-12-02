@@ -71,6 +71,28 @@ export function HeadphoneCheck({ probe, messages, onDone }: {
     <section aria-labelledby="headphone-check" className="rounded-xl border border-border bg-surface p-5">
       <h2 id="headphone-check" className="text-lg font-semibold">{messages.headphonesTitle}</h2>
       <p className="mt-2 text-sm text-muted">{messages.headphonesHint}</p>
+      <div
+        dir="ltr"
+        data-anatomical-lr="true"
+        data-testid="headphone-anatomical-lr"
+        className="anatomical-lr mt-3 flex items-center justify-between rounded-lg border border-border bg-surface-2 px-4 py-2 font-mono text-xs"
+      >
+        <span
+          data-testid="headphone-anatomical-left"
+          data-active={step !== null && (STEPS[step] === "left" || STEPS[step] === "antiphase") ? "true" : "false"}
+          className={step !== null && (STEPS[step] === "left" || STEPS[step] === "antiphase") ? "font-semibold text-accent" : "text-muted"}
+        >
+          L
+        </span>
+        <span aria-hidden="true" className="text-muted">↔</span>
+        <span
+          data-testid="headphone-anatomical-right"
+          data-active={step !== null && (STEPS[step] === "right" || STEPS[step] === "antiphase") ? "true" : "false"}
+          className={step !== null && (STEPS[step] === "right" || STEPS[step] === "antiphase") ? "font-semibold text-accent" : "text-muted"}
+        >
+          R
+        </span>
+      </div>
       {!probe ? <p role="alert" className="mt-3 text-sm">{messages.noAudio}</p> : step === null ? (
         <button type="button" className="mt-4 min-h-11 rounded-lg bg-accent px-4 font-medium text-background" onClick={() => void begin(probe)}>{messages.start}</button>
       ) : (

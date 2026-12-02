@@ -189,7 +189,7 @@ export function DeliveryExplanation(input: DeliveryExplanationProps) {
 
       <div className="mt-5 rounded-lg border border-border p-4">
         <h3 className="font-medium">Session evidence timeline</h3>
-        <ol className="mt-3 space-y-4 border-l border-border pl-5" aria-label="Session evidence timeline">
+        <ol className="mt-3 space-y-4 border-s border-border ps-5" aria-label="Session evidence timeline">
           <li>
             <p className="font-medium">Setup requested</p>
             <time className="text-xs text-muted" dateTime={request.requested_at}>

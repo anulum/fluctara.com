@@ -7,6 +7,8 @@
 // Fluctara — Persisted accessibility preferences and document application.
 
 import type { PreferenceProfile } from "./api";
+import { readDocumentCvdPalette, type CvdDeficiency } from "./cymatics/palettes";
+export { readDocumentCvdPalette };
 import {
   normaliseSensoryLoadMode,
   notifySensoryLoadPolicyChanged,
@@ -16,21 +18,46 @@ import {
 /** First-party storage key for the validated accessibility preference record. */
 export const ACCESSIBILITY_KEY = "fluctara_accessibility";
 
+let accessibilityRevision = 0;
+
+/** Monotonic counter incremented whenever client code writes accessibility preferences. */
+export function accessibilityPreferencesRevision(): number {
+  return accessibilityRevision;
+}
+
+/** Colour-vision deficiency isoluminant LUT override mode stored on this device. */
+export type CvdPaletteMode = "none" | CvdDeficiency;
+
+const VALID_CVD_MODES = new Set<CvdPaletteMode>([
+  "none",
+  "protanopia",
+  "deuteranopia",
+  "tritanopia",
+]);
+
+/** Coerce an arbitrary stored value into a supported CVD palette mode. */
+export function normaliseCvdPalette(value: unknown): CvdPaletteMode {
+  if (typeof value === "string" && VALID_CVD_MODES.has(value as CvdPaletteMode)) {
+    return value as CvdPaletteMode;
+  }
+  return "none";
+}
+
 /**
- * Persisted visual, motion and non-visual output preferences applied to the document root.
+ * Validated accessibility preferences applied to the document root.
  *
- * Visual motion, tactile output and haptic cues are three separate axes. Reduced motion
- * governs only the visual axis: people who turn animation off, often for photosensitivity
- * or migraine, keep the non-visual channels unless they switch those off too.
+ * `reducedMotion`, `tactileOutput`, and `hapticCues` are independent axes:
+ * lowering visual motion never silences tactile transducers or breath-cue
+ * vibration, and turning either off leaves visual motion unchanged.
  */
 export interface AccessibilityPreferences {
-  /** Disable non-essential motion and animated visualisation. */
+  /** Reduce visual animations and motion transitions only. */
   reducedMotion: boolean;
-  /** Allow tactile output (the tactile stem) once the listener starts it. */
+  /** Allow tactile/sub-bass transducer playback; device-held, independent of reduced motion. */
   tactileOutput: boolean;
-  /** Allow vibration cues (for example the breathing pacer's) once the listener asks for them. */
+  /** Allow device vibration breath cues; device-held, independent of reduced motion. */
   hapticCues: boolean;
-  /** Use the explicit higher-contrast colour palette. */
+  /** Increase text, border, and focus contrast. */
   highContrast: boolean;
   /** Use the wider-spaced system-font alternative. */
   dyslexiaFont: boolean;
@@ -40,6 +67,8 @@ export interface AccessibilityPreferences {
   calmChrome: boolean;
   /** Neurodivergent sensory-load governance profile (`standard` or `gentle`). */
   sensoryLoadMode: SensoryLoadMode;
+  /** Optional Brettel/Viénot dichromatic isoluminant LUT override for live cymatic visuals. */
+  cvdPalette: CvdPaletteMode;
 }
 
 /** Preferences used when no valid local or authenticated profile exists. */
@@ -52,27 +81,20 @@ export const DEFAULT_ACCESSIBILITY_PREFERENCES: AccessibilityPreferences = {
   fontScale: 1,
   calmChrome: false,
   sensoryLoadMode: "standard",
+  cvdPalette: "none",
 };
 
 type PreferenceProfileResponse = PreferenceProfile & { settings?: PreferenceProfile };
 
 function boundedFontScale(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(1, Math.min(2, value))
-    : 1;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 1) return 1;
+  return Math.min(2, value);
 }
 
-/**
- * Validate a stored or supplied record.
- *
- * A record written before the tactile and haptic axes existed has neither field. Reduced
- * motion used to silence both, so such a record keeps that effect: each missing axis is
- * off when reduced motion is on and on otherwise. Nobody's tactile or haptic behaviour
- * changes silently; the settings page shows all three axes for an explicit change.
- */
 function normalisePreferences(
-  preferences: Partial<AccessibilityPreferences>,
+  raw: Partial<AccessibilityPreferences> | null | undefined,
 ): AccessibilityPreferences {
+  const preferences = raw && typeof raw === "object" ? raw : {};
   const reducedMotion = preferences.reducedMotion === true;
   const legacyDefault = !reducedMotion;
   return {
@@ -86,6 +108,7 @@ function normalisePreferences(
     fontScale: boundedFontScale(preferences.fontScale),
     calmChrome: preferences.calmChrome === true,
     sensoryLoadMode: normaliseSensoryLoadMode(preferences.sensoryLoadMode),
+    cvdPalette: normaliseCvdPalette(preferences.cvdPalette),
   };
 }
 
@@ -97,15 +120,13 @@ export function profileSettings(profile: PreferenceProfileResponse): PreferenceP
 /**
  * Convert an authenticated preference profile into the local document model.
  *
- * The account profile has no tactile or haptic field, so those two axes come from this
- * device's own record (`device`, normally `readAccessibilityPreferences()`): a choice made
- * on this device, or a migrated legacy record, survives every profile refresh. Reduced
- * motion in the profile does not switch them off.
+ * Device-held axes (tactile, haptic, Calm Chrome, sensory-load mode, and colour-vision LUT)
+ * are preserved from this device's own record (`device`).
  */
 export function accessibilityPreferencesFromProfile(
   profile: PreferenceProfile,
   device: Pick<AccessibilityPreferences, "tactileOutput" | "hapticCues"> &
-    Partial<Pick<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode">>,
+    Partial<Pick<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode" | "cvdPalette">>,
 ): AccessibilityPreferences {
   return normalisePreferences({
     reducedMotion: profile.reduced_motion ?? false,
@@ -116,6 +137,7 @@ export function accessibilityPreferencesFromProfile(
     fontScale: profile.font_scale ?? 1,
     calmChrome: device.calmChrome === true,
     sensoryLoadMode: normaliseSensoryLoadMode(device.sensoryLoadMode),
+    cvdPalette: normaliseCvdPalette(device.cvdPalette),
   });
 }
 
@@ -135,7 +157,8 @@ export function readAccessibilityPreferences(): AccessibilityPreferences {
 
 /** Apply validated accessibility preferences to the current document root. */
 export function applyAccessibilityPreferences(
-  preferences: AccessibilityPreferences,
+  preferences: Omit<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode" | "cvdPalette"> &
+    Partial<Pick<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode" | "cvdPalette">>,
 ): void {
   if (typeof document === "undefined") return;
   const normalised = normalisePreferences(preferences);
@@ -147,6 +170,7 @@ export function applyAccessibilityPreferences(
   root.dataset.dyslexiaFont = normalised.dyslexiaFont ? "true" : "false";
   root.dataset.calmChrome = normalised.calmChrome ? "true" : "false";
   root.dataset.sensoryLoad = normalised.sensoryLoadMode;
+  root.dataset.cvdPalette = normalised.cvdPalette;
   root.style.fontSize =
     normalised.fontScale === 1 ? "" : `${normalised.fontScale * 100}%`;
   notifySensoryLoadPolicyChanged(root.ownerDocument);
@@ -154,8 +178,10 @@ export function applyAccessibilityPreferences(
 
 /** Persist validated preferences when storage is available and always apply them. */
 export function persistAccessibilityPreferences(
-  preferences: AccessibilityPreferences,
+  preferences: Omit<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode" | "cvdPalette"> &
+    Partial<Pick<AccessibilityPreferences, "calmChrome" | "sensoryLoadMode" | "cvdPalette">>,
 ): void {
+  accessibilityRevision += 1;
   const normalised = normalisePreferences(preferences);
   if (typeof window !== "undefined") {
     try {

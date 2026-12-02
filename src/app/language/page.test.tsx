@@ -54,6 +54,7 @@ beforeEach(() => {
   apiMock.setPreferenceProfile.mockReset().mockResolvedValue({});
   document.documentElement.lang = "";
   document.documentElement.dir = "";
+  document.documentElement.removeAttribute("data-cvd-palette");
   document.documentElement.style.fontSize = "";
   document.documentElement.removeAttribute("data-calm-chrome");
   document.documentElement.removeAttribute("data-sensory-load");
@@ -83,20 +84,23 @@ describe("LanguagePage", () => {
     expect(screen.getByLabelText("Larger text")).not.toBeChecked();
   });
 
-  it("hydrates the language from storage and the toggles from the profile", async () => {
+  it("hydrates reviewed language from profile and filters unrendered catalogues out of the picker", async () => {
     localStorage.setItem("fluctara_language", "ar");
     apiMock.getPreferenceProfile.mockResolvedValue({
+      language: "sk",
       high_contrast: true,
       reduced_motion: false,
       dyslexia_friendly: false,
       font_scale: 1.125,
     });
     render(<LanguagePage />);
-    const select = (await screen.findByLabelText("Interface language")) as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe("ar"));
-    expect(screen.getByLabelText("High contrast")).toBeChecked();
-    expect(screen.getByLabelText("Larger text")).toBeChecked();
-    expect(document.documentElement.dir).toBe("rtl");
+    const select = (await screen.findByLabelText(/Interface language|Jazyk rozhrania/)) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("sk"));
+    const optionValues = Array.from(select.options).map((o) => o.value);
+    expect(optionValues).toEqual(["en", "sk"]);
+    expect(optionValues).not.toContain("ar");
+    expect(document.documentElement.lang).toBe("sk");
+    expect(document.documentElement.dir).toBe("ltr");
   });
 
   it("keeps defaults when the profile omits fields", async () => {
@@ -108,13 +112,13 @@ describe("LanguagePage", () => {
     expect(screen.getByLabelText("Dyslexia-friendly font")).not.toBeChecked();
   });
 
-  it("applies the chosen language direction to the document", async () => {
+  it("keeps document lang and dir aligned to rendered reviewed languages", async () => {
     const user = userEvent.setup();
     render(<LanguagePage />);
     const select = await screen.findByLabelText("Interface language");
-    await user.selectOptions(select, "ar");
-    expect(document.documentElement.lang).toBe("ar");
-    expect(document.documentElement.dir).toBe("rtl");
+    await user.selectOptions(select, "sk");
+    expect(document.documentElement.lang).toBe("sk");
+    expect(document.documentElement.dir).toBe("ltr");
   });
 
   it("changes visible interface copy when Slovak is selected", async () => {
@@ -226,7 +230,7 @@ describe("LanguagePage", () => {
     const user = userEvent.setup();
     render(<LanguagePage />);
     const select = (await screen.findByLabelText("Interface language")) as HTMLSelectElement;
-    await waitFor(() => expect(select.options.length).toBe(3));
+    await waitFor(() => expect(select.options.length).toBe(2));
 
     fireEvent.click(screen.getByLabelText("Reduce motion"));
     await user.selectOptions(select, "sk");
@@ -270,7 +274,7 @@ describe("LanguagePage", () => {
     authState.user = { id: "3", email: "third@b.c", display_name: "Third" };
     rerender(<LanguagePage />);
     const select = (await screen.findByLabelText("Interface language")) as HTMLSelectElement;
-    await waitFor(() => expect(select.options.length).toBe(3));
+    await waitFor(() => expect(select.options.length).toBe(2));
 
     await act(async () => {
       resolveLangs({ languages: [{ code: "en", name: "English", native: "English", dir: "ltr" }] });
@@ -280,7 +284,7 @@ describe("LanguagePage", () => {
     });
 
     expect((screen.getByLabelText("Interface language") as HTMLSelectElement).options).toHaveLength(
-      3,
+      2,
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -295,9 +299,9 @@ describe("LanguagePage", () => {
     const user = userEvent.setup();
     const { rerender } = render(<LanguagePage />);
     const select = await screen.findByLabelText("Interface language");
-    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(3));
-    await user.selectOptions(select, "ar");
-    await user.click(screen.getByRole("button", { name: /save|حفظ/i }));
+    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(2));
+    await user.selectOptions(select, "sk");
+    await user.click(screen.getByRole("button", { name: /save|uložiť/i }));
 
     authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
     apiMock.getPreferenceProfile.mockResolvedValueOnce({ language: "en" });
@@ -340,11 +344,11 @@ describe("LanguagePage", () => {
     expect(calmToggle).not.toBeChecked();
     expect(gentleToggle).not.toBeChecked();
 
-    fireEvent.click(calmToggle);
+    await user.click(calmToggle);
     expect(document.documentElement.dataset.calmChrome).toBe("true");
     expect(document.documentElement.dataset.sensoryLoad).toBe("standard");
 
-    fireEvent.click(gentleToggle);
+    await user.click(gentleToggle);
     expect(document.documentElement.dataset.sensoryLoad).toBe("gentle");
 
     await user.click(screen.getByRole("button", { name: "Save preferences" }));
@@ -352,6 +356,19 @@ describe("LanguagePage", () => {
     expect(JSON.parse(localStorage.getItem("fluctara_accessibility") ?? "{}")).toMatchObject({
       calmChrome: true,
       sensoryLoadMode: "gentle",
+    });
+  });
+
+  it("applies and persists the colour-vision isoluminant palette choice on this device", async () => {
+    const user = userEvent.setup();
+    render(<LanguagePage />);
+    const cvdSelect = await screen.findByLabelText("Colour-vision isoluminant palette");
+    await user.selectOptions(cvdSelect, "protanopia");
+    expect(document.documentElement.dataset.cvdPalette).toBe("protanopia");
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("fluctara_accessibility") ?? "{}")).toMatchObject({
+      cvdPalette: "protanopia",
     });
   });
 });
