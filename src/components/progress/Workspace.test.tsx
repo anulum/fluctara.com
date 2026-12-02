@@ -5,9 +5,11 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Actual account projections and component refresh lifetime
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { actualJson, runtimeFetch, selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
+import * as progressClient from "@/lib/progress/client";
+import type { Overview } from "@/lib/progress/contracts";
 import { progressMessages } from "@/lib/progress/messages";
 import { Workspace } from "./Workspace";
 
@@ -19,7 +21,7 @@ beforeAll(async () => {
   selectAccount(0);
 }, 120_000);
 afterAll(stopRuntime, 120_000);
-afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 it("renders actual earned criteria and reported goals, then clears results while refreshing", async () => {
   render(<Workspace account={accounts[0]} messages={en} />);
@@ -53,34 +55,50 @@ it("network refusal clears personal results and an explicit refresh recovers act
   globalThis.fetch = runtimeFetch; fireEvent.click(screen.getByRole("button", { name: en.refresh }));
   await screen.findByRole("region", { name: en.rewards }); expect(screen.queryByRole("alert")).toBeNull();
 });
-it("aborts a real in-flight HTTP read on exit and does not publish a late error", async () => {
-  const pending: Promise<Response>[] = [];
-  globalThis.fetch = (input, init) => { const request = runtimeFetch(input, init); pending.push(request); return request; };
-  const view = render(<Workspace account={accounts[0]} messages={en} />);
-  view.unmount(); await Promise.allSettled(pending);
-  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-});
-
-it("withdraws after actual HTTP materialisation before the consumer settles", async () => {
-  const depth = 4;
-  let parsed = 0;
-  let leave: () => void = () => {};
-  let exited!: () => void;
-  const exit = new Promise<void>((resolve) => { exited = resolve; });
-  const schedule = (remaining: number) => queueMicrotask(() => {
-    if (remaining === 0) { leave(); exited(); } else schedule(remaining - 1);
-  });
-  globalThis.fetch = async (input, init) => {
-    const response = await runtimeFetch(input, init);
-    const json = response.json.bind(response);
-    response.json = async () => {
-      const body = await json();
-      if (++parsed === 3) schedule(depth);
-      return body;
-    };
-    return response;
+it("aborts each actual progress read when the account view exits", async () => {
+  const dispatched = Promise.withResolvers<void>();
+  const pending: { request: Promise<Response>; signal: RequestInit["signal"] }[] = [];
+  globalThis.fetch = (input, init) => {
+    const request = runtimeFetch(input, init);
+    pending.push({ request, signal: init?.signal });
+    if (pending.length === 3) dispatched.resolve();
+    return request;
   };
   const view = render(<Workspace account={accounts[0]} messages={en} />);
-  leave = view.unmount; await exit;
-  await waitFor(() => expect(screen.queryByRole("region", { name: en.rewards })).toBeNull());
+  await dispatched.promise;
+  expect(pending.map(({ signal }) => signal?.aborted)).toEqual([false, false, false]);
+
+  view.unmount();
+
+  expect(pending.map(({ signal }) => signal?.aborted)).toEqual([true, true, true]);
+  await Promise.allSettled(pending.map(({ request }) => request));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("withholds an actual completed overview when the account view exits before delivery", async () => {
+  const loaded = Promise.withResolvers<Overview>();
+  const deliver = Promise.withResolvers<void>();
+  const loadOverview = progressClient.loadOverview;
+  const load = vi.spyOn(progressClient, "loadOverview").mockImplementationOnce(async (account, signal) => {
+    const result = await loadOverview(account, signal).catch((error: unknown) => {
+      loaded.reject(error);
+      throw error;
+    });
+    loaded.resolve(result);
+    await deliver.promise;
+    return result;
+  });
+  const view = render(<Workspace account={accounts[0]} messages={en} />);
+  try {
+    expect((await loaded.promise).summary.user_id).toBe(accounts[0]);
+    expect(screen.queryByRole("region", { name: en.rewards })).toBeNull();
+    view.unmount();
+    expect(load.mock.calls[0][1].aborted).toBe(true);
+  } finally {
+    await act(async () => {
+      deliver.resolve();
+      await load.mock.results[0]?.value;
+    });
+  }
+  expect(screen.queryByRole("region", { name: en.rewards })).toBeNull();
 });
