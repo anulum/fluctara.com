@@ -174,31 +174,32 @@ describe("tonal-worklet.js per-sample parameter smoothing", () => {
     const pre = render(1);
     // Out-of-range or NaN update fields are ignored cleanly.
     proc.port.onmessage?.({ data: { type: "update", leftHz: -10, amplitude: 2.5 } });
+    // 0.8 stays below the -1 dBFS amplitude cap (0.891), which tonal-clock tests separately.
     proc.port.onmessage?.({
-      data: { type: "update", leftHz: 260, rightHz: 272, pulseHz: 12, amplitude: 0.9 },
+      data: { type: "update", leftHz: 260, rightHz: 272, pulseHz: 12, amplitude: 0.8 },
     });
     const a = render(128);
     // Identical re-update mid-ramp does not restart progression.
     proc.port.onmessage?.({
-      data: { type: "update", leftHz: 260, rightHz: 272, pulseHz: 12, amplitude: 0.9 },
+      data: { type: "update", leftHz: 260, rightHz: 272, pulseHz: 12, amplitude: 0.8 },
     });
     const b = render(576);
     const joined = new Float32Array(1 + 128 + 576);
     joined.set(pre.l, 0);
     joined.set(a.l, 1);
     joined.set(b.l, 129);
-    const rampBound = ((Math.PI * 2 * 260) / 48_000) * 0.9 + 0.8 / 576 + 1e-4;
+    const rampBound = ((Math.PI * 2 * 260) / 48_000) * 0.8 + 0.7 / 576 + 1e-4;
     let maxJump = 0;
     for (let i = 1; i < joined.length; i++) {
       maxJump = Math.max(maxJump, Math.abs(joined[i] - joined[i - 1]));
     }
     expect(maxJump).toBeLessThanOrEqual(rampBound);
-    // After 576 frames, amplitude settled to 0.9.
+    // After 576 frames, amplitude settled to 0.8.
     let settledPeak = 0;
     for (let i = 577; i < joined.length; i++) {
       settledPeak = Math.max(settledPeak, Math.abs(joined[i]));
     }
-    expect(settledPeak).toBeCloseTo(0.9, 2);
+    expect(settledPeak).toBeCloseTo(0.8, 2);
   });
 
   it("clears a failed integrity check so a later retry on the same AudioContext succeeds", async () => {

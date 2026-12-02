@@ -54,7 +54,8 @@ export const BED_SAMPLE_PEAK_BOUND = 1;
 export function scenePeak(body: SceneBody): number {
   switch (body.type) {
     // `sin(phase) * amplitude * envelope` in tonal-worklet.js, envelope ≤ 1
-    // (identically 1 outside isochronic). Exact, not a bound.
+    // (identically 1 outside isochronic). Exact up to the worklet's -1 dBFS
+    // amplitude cap (0.891); above it this is a bound.
     case "binaural":
     case "solfeggio":
     case "isochronic":

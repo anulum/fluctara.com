@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — The tonal worklet plays only audible tones, at most -1 dBFS)
+
+- **Tones.** A tone update was accepted anywhere up to Nyquist, so 20.5 kHz played at 48 kHz, and a tone below 20 Hz was accepted too. Tone updates outside [20 Hz, min(20 kHz, 0.45 × sample rate)] are now ignored, and the oscillator keeps its tone; clamping a stray value would play a loud tone at the band edge instead.
+- **Configuration.** A voice configured outside that band stays silent until updates give both oscillators an in-band tone. Each recovered oscillator starts directly on its first legal tone, never gliding up from 0 Hz, and the voice then ramps to its requested level.
+- **Level.** The amplitude, from the configuration or an update, is held at −1 dBFS (0.891).
+- **Scope.** The limit applies to the oscillator tones: an isochronic pulse still adds sidebands around its carrier.
+
 ### Fixed (2026-12-01 — Finite API deadlines include the response body)
 
 - The 15-second limit covers finite JSON and error bodies, including a single existing authentication retry. Privacy exports use the same header budget and a 15-second inactivity limit during transfer. Caller cancellation closes a stalled read and works in supported browsers that lack `AbortSignal.any`.

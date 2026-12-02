@@ -9,6 +9,24 @@
 
 const TAU = Math.PI * 2;
 const RAMP_SECONDS = 0.012;
+/** Lowest tone the stream plays, in hertz. */
+const MIN_TONE_HZ = 20;
+/** Highest tone the stream plays, in hertz: the upper edge of hearing. */
+const MAX_AUDIBLE_HZ = 20000;
+/** Highest tone as a fraction of the sample rate, below Nyquist with filter room. */
+const MAX_TONE_FRACTION_OF_RATE = 0.45;
+/** Peak output ceiling, -1 dBFS: the amplitude is never set above it. */
+const OUTPUT_CEILING = 10 ** (-1 / 20);
+
+/**
+ * Return a tone that lies in the audible band below 0.45 fs, or null for any other value.
+ * @param {number} hz Requested tone in hertz.
+ * @param {number} ceiling Highest playable tone at this sample rate.
+ * @returns {number | null} The tone, or null when it is outside [20 Hz, ceiling].
+ */
+function audibleTone(hz, ceiling) {
+  return Number.isFinite(hz) && hz >= MIN_TONE_HZ && hz <= ceiling ? hz : null;
+}
 
 /**
  * @typedef {object} TonalParameterRamp Mutable state of a per-sample linear transition.
@@ -56,14 +74,28 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     );
     /** Sample count for each parameter ramp. */
     this.rampFrames = Math.max(1, Math.round(RAMP_SECONDS * sampleRate));
+    /** Highest playable tone at this sample rate: min(20 kHz, 0.45 fs). */
+    this.toneCeiling = Math.min(MAX_AUDIBLE_HZ, MAX_TONE_FRACTION_OF_RATE * sampleRate);
+    const left = audibleTone(Number(this.config.leftHz), this.toneCeiling);
+    const right = audibleTone(Number(this.config.rightHz), this.toneCeiling);
+    /**
+     * True while either oscillator lacks an in-band tone: the voice is silent until updates
+     * have given both oscillators a tone inside the band.
+     */
+    this.outOfBand = left === null || right === null;
     /** Ramp for the left oscillator frequency. */
-    this.leftHz = makeRamp(Number(this.config.leftHz) || 0);
+    this.leftHz = makeRamp(left ?? 0);
     /** Ramp for the right oscillator frequency. */
-    this.rightHz = makeRamp(Number(this.config.rightHz) || 0);
+    this.rightHz = makeRamp(right ?? 0);
     /** Ramp for the pulse modulation frequency. */
     this.pulseHz = makeRamp(Math.max(0, Number(this.config.pulseHz) || 0));
-    /** Ramp for the oscillator output gain. */
-    this.amplitude = makeRamp(Math.min(1, Math.max(0, Number(this.config.amplitude) || 0)));
+    /** The level asked for, held at -1 dBFS; it applies once the voice is in band. */
+    this.requestedAmplitude = Math.min(
+      OUTPUT_CEILING,
+      Math.max(0, Number(this.config.amplitude) || 0),
+    );
+    /** Ramp for the oscillator output gain: the requested level in band, otherwise 0. */
+    this.amplitude = makeRamp(this.outOfBand ? 0 : this.requestedAmplitude);
     this.active = true;
     this.reset();
     this.port.onmessage = (event) => {
@@ -80,17 +112,47 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     };
   }
 
-  /** Smoothly retune finite in-range rates and amplitude across the 12 ms ramp. */
+  /**
+   * Smoothly retune across the 12 ms ramp.
+   *
+   * A tone outside [20 Hz, min(20 kHz, 0.45 fs)] is ignored and the oscillator keeps its
+   * tone: clamping a stray value would play a loud tone at the band edge instead. An
+   * amplitude outside 0-1 is ignored, and the level is held at -1 dBFS. A voice that
+   * started out of band becomes audible once updates have given both oscillators an
+   * in-band tone. This limits the oscillator tones; an isochronic pulse still adds
+   * sidebands around its carrier.
+   */
   applyUpdate(data) {
     const nyquist = sampleRate * 0.5;
-    const left = Number(data.leftHz);
-    const right = Number(data.rightHz);
+    const left = audibleTone(Number(data.leftHz), this.toneCeiling);
+    const right = audibleTone(Number(data.rightHz), this.toneCeiling);
     const pulse = Number(data.pulseHz);
     const amp = Number(data.amplitude);
-    if (Number.isFinite(left) && left > 0 && left <= nyquist) retargetRamp(this.leftHz, left, this.rampFrames);
-    if (Number.isFinite(right) && right > 0 && right <= nyquist) retargetRamp(this.rightHz, right, this.rampFrames);
+    // An oscillator that had no in-band tone starts directly on its first legal tone: it is
+    // muted then, so the jump is silent, and gliding up from 0 Hz would pass through
+    // excluded frequencies while the gain rises. In-band retuning keeps its glide.
+    if (left !== null) this.leftHz = this.retune(this.leftHz, left);
+    if (right !== null) this.rightHz = this.retune(this.rightHz, right);
     if (Number.isFinite(pulse) && pulse >= 0 && pulse <= nyquist) retargetRamp(this.pulseHz, pulse, this.rampFrames);
-    if (Number.isFinite(amp) && amp >= 0 && amp <= 1) retargetRamp(this.amplitude, amp, this.rampFrames);
+    if (Number.isFinite(amp) && amp >= 0 && amp <= 1) {
+      this.requestedAmplitude = Math.min(OUTPUT_CEILING, amp);
+    }
+    this.outOfBand =
+      audibleTone(this.leftHz.target, this.toneCeiling) === null ||
+      audibleTone(this.rightHz.target, this.toneCeiling) === null;
+    retargetRamp(this.amplitude, this.outOfBand ? 0 : this.requestedAmplitude, this.rampFrames);
+  }
+
+  /**
+   * Retune one oscillator: glide when it is already in band, otherwise start on the tone.
+   * @param {TonalParameterRamp} ramp The oscillator's frequency ramp.
+   * @param {number} tone A tone inside the band.
+   * @returns {TonalParameterRamp} The ramp to use from the next sample.
+   */
+  retune(ramp, tone) {
+    if (audibleTone(ramp.current, this.toneCeiling) === null) return makeRamp(tone);
+    retargetRamp(ramp, tone, this.rampFrames);
+    return ramp;
   }
 
   /** Restore the initial phase at the authored sample-clock anchor. */

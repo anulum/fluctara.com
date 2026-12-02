@@ -157,3 +157,87 @@ test("spatial_am worklet branch applies exact phase-offset raised-cosine envelop
   }
   assert.ok(maxLrDiff > 0.05, "non-zero interaural phase offset must separate L and R envelopes");
 });
+
+/** Largest absolute sample across the channels of one rendered block. */
+function peak(output) {
+  return Math.max(...output.map((channel) => Math.max(...channel.map(Math.abs))));
+}
+
+test("a voice configured outside the audible band stays silent until both tones are in band", () => {
+  for (const [rate, override] of [
+    [48_000, { leftHz: 25_000 }],
+    [44_100, { rightHz: 19_900 }],
+    [48_000, { leftHz: 12 }],
+    [48_000, { rightHz: Number.NaN }],
+  ]) {
+    const voice = processor(rate, { config: { ...config, ...override }, initialPhase: phase });
+    assert.equal(peak(voice.render(0).output), 0, JSON.stringify(override));
+    voice.send({ type: "update", amplitude: 0.5 });
+    assert.equal(peak(voice.render(128, 1024).output), 0, "an amplitude update alone cannot unmute it");
+    // Valid tones for both oscillators make the voice audible at the requested level.
+    voice.send({ type: "update", leftHz: 220, rightHz: 230 });
+    voice.render(1152, 1024);
+    const resumed = peak(voice.render(2176, 4800).output);
+    assert.ok(resumed > 0.49 && resumed <= 0.5 + 1e-7, `${JSON.stringify(override)} ${resumed}`);
+  }
+});
+
+test("tone updates outside [20 Hz, min(20 kHz, 0.45 fs)] are ignored", () => {
+  const rate = 48_000;
+  const voice = processor(rate, { config, initialPhase: phase });
+  const reference = processor(rate, { config, initialPhase: phase });
+  // 20.5 kHz is below Nyquist at 48 kHz, so it used to be accepted; 10 Hz is below hearing.
+  voice.send({ type: "update", leftHz: 20_500, rightHz: 10 });
+  assert.deepEqual(voice.render(0, 1024).output, reference.render(0, 1024).output);
+  // The ceiling itself is accepted: min(20 kHz, 0.45 x 44.1 kHz) = 19,845 Hz.
+  const low = processor(44_100, { config, initialPhase: phase });
+  const lowReference = processor(44_100, { config, initialPhase: phase });
+  low.send({ type: "update", leftHz: 19_845 });
+  assert.notDeepEqual(low.render(0, 1024).output, lowReference.render(0, 1024).output);
+});
+
+test("the amplitude is held at -1 dBFS in the configuration and in updates", () => {
+  const ceiling = 10 ** (-1 / 20);
+  const loud = processor(48_000, { config: { ...config, amplitude: 1 }, initialPhase: phase });
+  const loudPeak = peak(loud.render(0, 4800).output);
+  assert.ok(loudPeak <= ceiling + 1e-7 && loudPeak > ceiling - 1e-3, `${loudPeak}`);
+  const quiet = processor(48_000, { config, initialPhase: phase });
+  quiet.send({ type: "update", amplitude: 1 });
+  quiet.render(0, 1024);
+  const raisedPeak = peak(quiet.render(1024, 4800).output);
+  assert.ok(raisedPeak <= ceiling + 1e-7 && raisedPeak > ceiling - 1e-3, `${raisedPeak}`);
+});
+
+/** The expected PCM of one oscillator that starts on `hz` while its gain ramps 0 → 0.25 over 12 ms. */
+function recoveredChannel(startPhase, hz, frames, rate = 48_000) {
+  const ramp = Math.round(0.012 * rate);
+  return Array.from({ length: frames }, (_, k) =>
+    Math.sin(startPhase + (2 * Math.PI * hz * k) / rate) * (k + 1 >= ramp ? 0.25 : (0.25 * (k + 1)) / ramp));
+}
+
+test("a recovered voice starts both oscillators on their legal tone, never sweeping up from 0 Hz", () => {
+  const voice = processor(48_000, { config: { ...config, leftHz: 25_000, rightHz: Number.NaN }, initialPhase: phase });
+  voice.send({ type: "update", leftHz: 20, rightHz: 20 });
+  const { output } = voice.render(0, 640);
+  const left = recoveredChannel(phase.leftRad, 20, 640);
+  const right = recoveredChannel(phase.rightRad, 20, 640);
+  for (let k = 0; k < 640; k++) {
+    assert.ok(Math.abs(output[0][k] - left[k]) < 1e-6, `left frame ${k}`);
+    assert.ok(Math.abs(output[1][k] - right[k]) < 1e-6, `right frame ${k}`);
+  }
+});
+
+test("staggered recovery stays silent until the second oscillator is legal, then starts on its tone", () => {
+  const voice = processor(48_000, { config: { ...config, leftHz: 25_000, rightHz: Number.NaN }, initialPhase: phase });
+  voice.send({ type: "update", leftHz: 20 });
+  assert.equal(peak(voice.render(0, 1024).output), 0, "one legal oscillator is not enough");
+  voice.send({ type: "update", rightHz: 20 });
+  const { output } = voice.render(1024, 640);
+  // The left oscillator ran at 20 Hz through the silent block; the right one was still at rest.
+  const left = recoveredChannel(phase.leftRad + (2 * Math.PI * 20 * 1024) / 48_000, 20, 640);
+  const right = recoveredChannel(phase.rightRad, 20, 640);
+  for (let k = 0; k < 640; k++) {
+    assert.ok(Math.abs(output[0][k] - left[k]) < 1e-6, `left frame ${k}`);
+    assert.ok(Math.abs(output[1][k] - right[k]) < 1e-6, `right frame ${k}`);
+  }
+});
