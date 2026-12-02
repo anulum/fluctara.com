@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Actual authenticated sleep journal operations
 
+import { boundedAbortSignal, combineAbortSignals } from "../abort-signals";
 import { authenticatedJson } from "../api";
 import { sessionEpoch } from "../session-transition";
 import { catalogue, clockInput, cue, dreamRecord, intentInput, numeric, profile, recordId, records, sleepRecord, stageInput, suggestion, text } from "./admission";
@@ -14,7 +15,7 @@ import type { ClockInput, DreamRecord, Intent, Overview, SleepRecord, Stage } fr
 /** Use the shared cookie/CSRF transport with the request lifetime and account generation. */
 async function request(path: string, signal: AbortSignal, method = "GET", value?: unknown): Promise<unknown> {
     signal.throwIfAborted();
-    const epoch = sessionEpoch(), bounded = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, 15_000);
     const result = await authenticatedJson<unknown>(path, { method, signal: bounded, body: value === undefined ? undefined : JSON.stringify(value) });
     bounded.throwIfAborted();
     if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
@@ -32,7 +33,8 @@ export class SleepClient {
   constructor(account: string) { this.account = account; }
   /** Read four actual owner/catalogue operations; null profile stays unsaved. */
   async load(signal: AbortSignal): Promise<Overview> {
-    const controller = new AbortController(), bounded = AbortSignal.any([signal, controller.signal]);
+    const controller = new AbortController();
+    const { signal: bounded, disconnect } = combineAbortSignals(signal, controller.signal);
     const pending = [
       request("/api/v1/sleep/sessions?limit=100", bounded), request("/api/v1/sleep/dreams?limit=100", bounded),
       request("/api/v1/sleep/circadian", bounded), request("/api/v1/sleep/stages", bounded),
@@ -42,6 +44,8 @@ export class SleepClient {
       return { sleep: records(s, sleepRecord), dreams: records(d, dreamRecord), profile: profile(p, this.account), catalogue: catalogue(c) };
     } catch (error) {
       controller.abort(); await Promise.allSettled(pending); throw error;
+    } finally {
+      disconnect?.();
     }
   }
   /** Open a caller-reported stage document; this creates no audio player. */

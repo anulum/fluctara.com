@@ -6,39 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Finite backend request lifetime
 
+import { combineAbortSignals } from "./abort-signals";
+
 /** Maximum time for a finite API operation or one idle export interval. */
 export const API_REQUEST_TIMEOUT_MS = 15_000;
 
 const TIMEOUT_MESSAGE = "Request timed out. Please try again.";
-
-function combinedSignal(
-  upstream: AbortSignal | null | undefined,
-  deadline: AbortSignal,
-): { signal: AbortSignal; disconnect?: () => void } {
-  if (!upstream) return { signal: deadline };
-  if (typeof AbortSignal.any === "function") {
-    return { signal: AbortSignal.any([upstream, deadline]) };
-  }
-  if (upstream.aborted) return { signal: upstream };
-
-  const combined = new AbortController();
-  const source = upstream;
-  function disconnect(): void {
-    source.removeEventListener("abort", fromUpstream);
-    deadline.removeEventListener("abort", fromDeadline);
-  }
-  function fromUpstream(): void {
-    disconnect();
-    combined.abort(source.reason);
-  }
-  function fromDeadline(): void {
-    disconnect();
-    combined.abort(deadline.reason);
-  }
-  source.addEventListener("abort", fromUpstream, { once: true });
-  deadline.addEventListener("abort", fromDeadline, { once: true });
-  return { signal: combined.signal, disconnect };
-}
 
 async function runUntilAbort<T>(
   signal: AbortSignal,
@@ -73,7 +46,7 @@ export async function withRequestDeadline<T>(
   operation: (signal: AbortSignal, restartDeadline: () => void) => Promise<T>,
 ): Promise<T> {
   const deadline = new AbortController();
-  const { signal, disconnect } = combinedSignal(upstream, deadline.signal);
+  const { signal, disconnect } = combineAbortSignals(upstream, deadline.signal);
   let timer: number | undefined;
   function restartDeadline(): void {
     signal.throwIfAborted();
@@ -105,7 +78,7 @@ export async function withDeferredResponseDeadline(
   operation: (signal: AbortSignal) => Promise<Response>,
 ): Promise<Response> {
   const deadline = AbortSignal.timeout(API_REQUEST_TIMEOUT_MS);
-  const { signal, disconnect } = combinedSignal(upstream, deadline);
+  const { signal, disconnect } = combineAbortSignals(upstream, deadline);
   try {
     return await runUntilAbort(signal, operation);
   } catch (error) {

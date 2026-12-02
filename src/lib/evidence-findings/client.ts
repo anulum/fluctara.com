@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real authenticated finding operations
+import { boundedAbortSignal } from "../abort-signals";
 import { authenticatedFetch } from "../api";
 import { sessionEpoch } from "../session-transition";
 import type { Correction, Create, Finding, LifecycleChange } from "./contracts";
@@ -37,7 +38,7 @@ export class FindingsClient {
   private signal(): AbortSignal {
     this.lifetime.throwIfAborted();
     if (findingSessionGeneration() !== this.epoch) throw new Error("Evidence findings account changed");
-    return AbortSignal.any([this.lifetime, AbortSignal.timeout(15_000)]);
+    return boundedAbortSignal(this.lifetime, 15_000);
   }
 
   private async request(path: string, init: RequestInit): Promise<unknown> {

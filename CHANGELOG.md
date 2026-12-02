@@ -17,6 +17,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 - The 15-second limit covers finite JSON and error bodies, including a single existing authentication retry. Privacy exports use the same header budget and a 15-second inactivity limit during transfer. Caller cancellation closes a stalled read and works in supported browsers that lack `AbortSignal.any`.
 
+### Fixed (2026-12-02 — Cancellation works across the supported browsers)
+
+- Audio render and result requests, findings, progress, sleep and Together use the same abort-signal fallback as the core client. These operations preserve caller cancellation and their existing timeouts on browsers without the native combiner.
+
 ### Fixed (2026-12-01 — The closed-loop worklet keeps telemetry off the audio thread and never emits stale or unset samples)
 
 - **Telemetry.** With the shared telemetry seqlock in place, the worklet still posted a telemetry message every 18 quanta. That ran an `Array.from` and a structured clone inside `process()`.

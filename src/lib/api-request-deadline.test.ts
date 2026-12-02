@@ -7,12 +7,26 @@
 // Fluctara — Finite API deadline through real HTTP response bodies
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { combineAbortSignals } from "./abort-signals";
 import { api, API_REQUEST_TIMEOUT_MS, authenticatedFetch, authenticatedJson } from "./api";
+import { followAudioOperation } from "./audio-render-queue";
+import { readAudioResult, readAudioUsage } from "./audio-resources";
+import { FindingsClient, findingSessionGeneration } from "./evidence-findings/client";
+import { loadOverview } from "./progress/client";
 import { sessionEpoch } from "./session-transition";
+import { SleepClient } from "./sleep/client";
+import { fetchRoomSnapshot } from "./together/client";
 
 const TIMEOUT_MESSAGE = "Request timed out. Please try again.";
 const EXPORT = "/api/v1/privacy/sovereignty/export";
 const REFRESH = "/api/v1/auth/refresh";
+const ACCOUNT = "compat-owner";
+const DELIVERED = "a".repeat(32);
+const DENIED = "b".repeat(32);
+const RETAINED = "c".repeat(32);
+const DELIVERED_RESULT = `/api/v1/audio/operations/${DELIVERED}/result`;
+const DENIED_RESULT = `/api/v1/audio/operations/${DENIED}/result`;
+const WAV = Buffer.from("524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000", "hex");
 const signalAny = Object.getOwnPropertyDescriptor(AbortSignal, "any");
 
 let server: Server;
@@ -24,7 +38,7 @@ let afterRefreshBody: (() => void) | undefined;
 
 function disableNativeSignalAny(): void {
   Reflect.deleteProperty(AbortSignal, "any");
-  expect(AbortSignal.any).toBeUndefined();
+  expect(Reflect.get(AbortSignal, "any")).toBeUndefined();
 }
 
 function stall(response: ServerResponse, status: number, type = "application/json"): void {
@@ -32,9 +46,9 @@ function stall(response: ServerResponse, status: number, type = "application/jso
   response.write("{");
 }
 
-function sendJson(response: ServerResponse): void {
+function sendJson(response: ServerResponse, payload: object = { csrf: "rotated", ok: true }): void {
   response.writeHead(200, { "Content-Type": "application/json" });
-  response.end(JSON.stringify({ csrf: "rotated", ok: true }));
+  response.end(JSON.stringify(payload));
 }
 
 async function waitForHeader(path: string): Promise<void> {
@@ -59,6 +73,20 @@ beforeEach(async () => {
       if (!response.writableEnded) cancelledBodies.add(path);
     });
 
+    if (path === "/api/v1/auth/me") {
+      sendJson(response, { id: ACCOUNT });
+      return;
+    }
+    if (path === DELIVERED_RESULT) {
+      response.writeHead(200, { "Content-Type": "audio/wav" });
+      response.end(WAV);
+      return;
+    }
+    if (path === DENIED_RESULT) {
+      response.writeHead(403, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ detail: "Result is unavailable" }));
+      return;
+    }
     if (path === REFRESH && brokenRetry) {
       brokenRetry.destroy();
       setTimeout(() => sendJson(response), 60);
@@ -132,6 +160,85 @@ beforeEach(async () => {
         return pending;
       },
     },
+  });
+});
+
+const boundedClients: {
+  name: string;
+  paths: string[];
+  request: (signal: AbortSignal) => Promise<unknown>;
+}[] = [
+  {
+    name: "audio render status",
+    paths: ["/api/v1/audio/operations/pending"],
+    request: (signal) => followAudioOperation("pending", { owner: ACCOUNT, signal }),
+  },
+  {
+    name: "audio usage",
+    paths: ["/api/v1/audio/usage"],
+    request: (signal) => readAudioUsage(ACCOUNT, signal),
+  },
+  {
+    name: "retained audio result",
+    paths: [`/api/v1/audio/operations/${RETAINED}/result`],
+    request: (signal) => readAudioResult(ACCOUNT, RETAINED, signal),
+  },
+  {
+    name: "evidence findings",
+    paths: ["/api/v1/evidence-findings"],
+    request: (signal) => new FindingsClient(ACCOUNT, findingSessionGeneration(), signal).list("", "", 10),
+  },
+  {
+    name: "progress fan-out",
+    paths: ["summary", "achievements", "level"].map((resource) => `/api/v1/progress/${resource}`),
+    request: (signal) => loadOverview(ACCOUNT, signal),
+  },
+  {
+    name: "sleep fan-out",
+    paths: ["sessions", "dreams", "circadian", "stages"].map((resource) => `/api/v1/sleep/${resource}`),
+    request: (signal) => new SleepClient(ACCOUNT).load(signal),
+  },
+  {
+    name: "Together room",
+    paths: ["/api/v1/sessions/group/rooms/active"],
+    request: (signal) => fetchRoomSnapshot("active", signal),
+  },
+];
+
+describe("browser cancellation compatibility", () => {
+  it.each(boundedClients)("cancels the real $name HTTP body without the native combiner", async ({ paths, request }) => {
+    disableNativeSignalAny();
+    const lifetime = new AbortController();
+    const rejected = expect(request(lifetime.signal)).rejects.toBeDefined();
+    await Promise.all(paths.map(waitForHeader));
+    lifetime.abort(new Error("Leave workspace"));
+    await rejected;
+    await vi.waitFor(() => {
+      for (const path of paths) expect(cancelledBodies).toContain(path);
+    });
+  });
+
+  it("disconnects the retained audio caller after success and refusal", async () => {
+    disableNativeSignalAny();
+    const lifetime = new AbortController();
+    const remove = vi.spyOn(lifetime.signal, "removeEventListener");
+    const result = await readAudioResult(ACCOUNT, DELIVERED, lifetime.signal);
+    expect(result.type).toBe("audio/wav");
+    expect(new Uint8Array(await result.arrayBuffer())).toEqual(new Uint8Array(WAV));
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+    remove.mockClear();
+    await expect(readAudioResult(ACCOUNT, DENIED, lifetime.signal)).rejects.toThrow("Result is unavailable");
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  });
+
+  it("preserves an already-aborted operation lifetime without dispatching", async () => {
+    disableNativeSignalAny();
+    const caller = new AbortController();
+    const deadline = new AbortController();
+    deadline.abort(new Error("Previous deadline elapsed"));
+    const { signal } = combineAbortSignals(caller.signal, deadline.signal);
+    await expect(authenticatedFetch("/unused-deadline", { signal })).rejects.toBe(deadline.signal.reason);
+    expect(requested.size).toBe(0);
   });
 });
 

@@ -22,6 +22,9 @@ deployment, provider change, DNS change, payment operation, or publication.
   changed Next output or another consumer fails the build. It runs before
   service-worker finalization so the precache manifest describes the shipped
   files. Do not treat this as support for older browsers.
+- Combine cancellation and timeout signals through `src/lib/abort-signals.ts`.
+  Older browsers in the supported range use its event-based fallback. ESLint
+  restricts direct access to the native combiner to that module.
 - Require `pnpm audit --prod --audit-level moderate`, lint, tests, production
   build, `pnpm web:gate`, its negative self-test, and Chromium acceptance.
 - Deploy the complete `out/` directory as one immutable release. Never copy

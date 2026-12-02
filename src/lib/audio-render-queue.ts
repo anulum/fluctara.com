@@ -12,6 +12,7 @@
 // nothing changes, which stays inside the audio route's per-minute request limit —
 // and downloads the retained result when it completes. Stopping only stops this
 // browser waiting; it never cancels or refunds the server render.
+import { boundedAbortSignal } from "./abort-signals";
 import { API_BASE } from "./config";
 import { AudioResourceError, readAudioResult, type RenderedAudio } from "./audio-resources";
 
@@ -176,11 +177,10 @@ export async function followAudioOperation(
   let reported = "";
   while (true) {
     signal?.throwIfAborted();
-    const timeout = AbortSignal.timeout(STATUS_TIMEOUT_MS);
     const response = await fetch(`${API_BASE}/api/v1/audio/operations/${operation}?wait=${STATUS_WAIT_SECONDS}`, {
       credentials: "include",
       headers: owner ? { "X-Fluctara-Account-ID": owner } : {},
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: boundedAbortSignal(signal, STATUS_TIMEOUT_MS),
     });
     if (response.status === 429) {
       const seconds = Number(response.headers.get("Retry-After"));

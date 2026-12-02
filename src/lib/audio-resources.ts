@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio capacity and result client
+import { boundedAbortSignal, combineAbortSignals } from "./abort-signals";
 import { csrfToken } from "./api";
 import { API_BASE } from "./config";
 import { carrierLevelFromHeaders, type CarrierLevel } from "./level-targeting";
@@ -115,10 +116,6 @@ async function failureMessage(response: Response): Promise<string> {
   return message;
 }
 
-function resourceSignal(signal: AbortSignal | undefined, timeout: AbortSignal): AbortSignal {
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
 /** Check capacity data before displaying a remaining allowance. */
 function usage(value: unknown): AudioUsage {
   if (!object(value) || value.scope !== "technical-audio-operations.v1" || typeof value.tier !== "string"
@@ -144,22 +141,29 @@ async function read(owner: string, path: string, signal?: AbortSignal, method: "
   const csrf = method === "POST" ? csrfToken() : null;
   if (csrf) headers["X-CSRF-Token"] = csrf;
   const response = await fetch(`${API_BASE}/api/v1/audio/${path}`, {
-    credentials: "include", method, signal: resourceSignal(signal, AbortSignal.timeout(15_000)), headers,
+    credentials: "include", method, signal: boundedAbortSignal(signal, 15_000), headers,
   });
   if (!response.ok) throw await refusal(response);
   return response;
 }
 
-async function resultResponse(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<Response> {
+/** Admit the body under the header timeout, retaining caller cancellation until it settles. */
+async function resultResponse(
+  owner: string | undefined, operation: string, signal?: AbortSignal,
+): Promise<{ response: Response; disconnect?: () => void }> {
   signal?.throwIfAborted();
   const timeout = new AbortController();
+  const { signal: bounded, disconnect } = combineAbortSignals(signal, timeout.signal);
   const timer = globalThis.setTimeout(() => timeout.abort(new DOMException("Audio result request timed out.", "TimeoutError")), RESULT_INACTIVITY_TIMEOUT_MS);
   try {
     const response = await fetch(`${API_BASE}/api/v1/audio/operations/${operation}/result`, {
-      credentials: "include", signal: resourceSignal(signal, timeout.signal), headers: owner ? { "X-Fluctara-Account-ID": owner } : {},
+      credentials: "include", signal: bounded, headers: owner ? { "X-Fluctara-Account-ID": owner } : {},
     });
     if (!response.ok) throw await refusal(response);
-    return response;
+    return { response, disconnect };
+  } catch (error) {
+    disconnect?.();
+    throw error;
   } finally {
     globalThis.clearTimeout(timer);
   }
@@ -209,17 +213,21 @@ export async function readAudioOperations(owner: string, after = "", signal?: Ab
 /** Download one retained result, timing out only when headers or body activity stall. */
 export async function readAudioResult(owner: string | undefined, operation: string, signal?: AbortSignal): Promise<RenderedAudio> {
   if (!identifier(operation)) throw new Error("Invalid audio result.");
-  const response = await resultResponse(owner, operation, signal);
-  if (!response.body) return renderedAudio(await response.blob(), response.headers);
-  const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  while (true) {
-    const result = await resultChunk(reader, signal);
-    if (result.done) break;
-    chunks.push(result.value);
+  const { response, disconnect } = await resultResponse(owner, operation, signal);
+  try {
+    if (!response.body) return renderedAudio(await response.blob(), response.headers);
+    const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    while (true) {
+      const result = await resultChunk(reader, signal);
+      if (result.done) break;
+      chunks.push(result.value);
+    }
+    signal?.throwIfAborted();
+    return renderedAudio(new Blob(chunks, { type: response.headers.get("Content-Type") ?? "" }), response.headers);
+  } finally {
+    disconnect?.();
   }
-  signal?.throwIfAborted();
-  return renderedAudio(new Blob(chunks, { type: response.headers.get("Content-Type") ?? "" }), response.headers);
 }
 
 const STATES: Record<AudioOperation["status"], readonly AudioOperation["state"][]> = {

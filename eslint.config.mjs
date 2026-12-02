@@ -12,6 +12,23 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"],
+    ignores: ["src/lib/abort-signals.ts"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        { object: "AbortSignal", property: "any", message: "Use src/lib/abort-signals.ts for browser compatibility." },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: 'MemberExpression:matches([object.property.name="AbortSignal"], [object.property.value="AbortSignal"]):matches([property.name="any"], [property.value="any"])',
+          message: "Use src/lib/abort-signals.ts for browser compatibility.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
