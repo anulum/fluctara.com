@@ -43,7 +43,7 @@ import {
 const ANONYMOUS_VERIFIER_PREFIX = "/verify/card";
 
 /** Account-scoped providers: profile, language, presentation lens, and time-zone hydration plus persistent audio. */
-function AccountProviders({ children }: { children: React.ReactNode }) {
+function AccountProviders({ children, pathname }: { children: React.ReactNode; pathname: string | null }) {
   const { user, hydrated } = useAuth();
   const accountId = user?.id ?? null;
 
@@ -91,10 +91,11 @@ function AccountProviders({ children }: { children: React.ReactNode }) {
   }, [hydrated, accountId]);
 
   useEffect(() => {
-    // At first use the account takes the browser's time zone; it can change it in settings.
-    if (!hydrated || !user) return;
+    // The sleep journal uses its own clock preferences. Keep its first view read-only
+    // and initialize the account's zone when the user visits another route.
+    if (!hydrated || !user || !pathname || pathname === "/sleep" || pathname === "/sleep/") return;
     void ensureAccountTimeZone(user);
-  }, [hydrated, user]);
+  }, [hydrated, pathname, user]);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !window.isSecureContext) {
@@ -160,5 +161,5 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  return <AccountProviders>{children}</AccountProviders>;
+  return <AccountProviders pathname={pathname}>{children}</AccountProviders>;
 }

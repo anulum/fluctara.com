@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — The sleep journal stays within its first-load request budget)
+
+- Opening the sleep journal defers account time-zone initialization. The journal keeps its own clock preferences, and the account's browser default is initialized on a later application route.
+
 ### Fixed (2026-12-02 — Pages no longer load the colour-vision palette tables)
 
 - The shell's accessibility settings read the colour-vision mode through the full cymatics palette module, so every page loaded that module as an extra script (5.8 kB) and `/sleep` loaded 25 resources against its budget of 24. The mode reader now lives in a small module that both the shell and the cymatics palettes use; only cymatics pages load the palette tables.

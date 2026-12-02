@@ -51,6 +51,9 @@ deployment, provider change, DNS change, payment operation, or publication.
   read only the CSRF double-submit value and sends it only on mutating calls.
   A 401 may cause one cookie refresh and one retry; requests stop after the
   bounded 15-second client deadline.
+- The sleep journal reads its own clock preferences. Opening it defers
+  account time-zone initialization to a later application route. The sleep
+  budget test uses an account without a stored zone in each viewport.
 - Treat `operations/caddy/fluctara.caddy` as the reviewed production proxy
   policy; it is installed unchanged as `/etc/caddy/sites/fluctara.caddy`. When
   several Caddy `header` directives set one field, the last one wins, so the

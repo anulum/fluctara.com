@@ -16,6 +16,7 @@ interface Session { token: string; csrf: string; user: { id: string } }
 /** Read only the owned disposable fixture's credentials; never include them in attachments. */
 const sessions = () => JSON.parse(readFileSync("output/playwright/sleep-real-state.json", "utf8")) as Session[];
 const m = sleepMessages("en");
+const BUDGET_TEST = "keeps actual transfer, paint, load, layout and security within the existing fixed budgets";
 /** Install actual cookie authentication without a synthetic response. */
 async function install(page: Page, index: number) {
   const s = sessions()[index];
@@ -27,13 +28,15 @@ async function ready(page: Page) {
   await page.getByRole("region", { name: m.sleep, exact: true }).waitFor({ state: "visible", timeout: 15_000 });
   await expect(page.getByRole("button", { name: m.refresh, exact: true })).toBeEnabled();
 }
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
   await page.route("**/*", (route) => {
     if (new URL(route.request().url()).hostname !== "127.0.0.1") throw new Error("Journal qualification attempted an external request");
     return route.continue();
   });
-  await install(page, 0);
-  const profile = await page.request.post("/api/v1/i18n/profiles", { headers: { "X-CSRF-Token": sessions()[0].csrf },
+  // Reserve a separate unused account for each viewport's cold budget case.
+  const account = info.title === BUDGET_TEST ? (info.project.name === "desktop-real" ? 2 : 3) : 0;
+  await install(page, account);
+  const profile = await page.request.post("/api/v1/i18n/profiles", { headers: { "X-CSRF-Token": sessions()[account].csrf },
     data: { settings: { reduced_motion: true, high_contrast: true, dyslexia_friendly: true, font_scale: 1.25 } } });
   expect(profile.ok()).toBe(true);
   await page.addInitScript(() => localStorage.setItem("fluctara_accessibility", JSON.stringify({ reducedMotion: true, highContrast: true, dyslexiaFont: true, fontScale: 1.25 })));
@@ -136,10 +139,14 @@ test("reads back an actually materialised cancelled write and clears draft data 
   await expect(page.getByRole("link", { name: sk.signIn, exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: sk.dreams })).toHaveCount(0);
 });
-test("keeps actual transfer, paint, load, layout and security within the existing fixed budgets", async ({ page }, info) => {
-  const profile = await page.request.post("/api/v1/i18n/profiles", { headers: { "X-CSRF-Token": sessions()[0].csrf },
-    data: { settings: { reduced_motion: true, high_contrast: true, dyslexia_friendly: true, font_scale: 1.25 } } });
-  expect(profile.ok()).toBe(true);
+test(BUDGET_TEST, async ({ page }, info) => {
+  const account = await page.request.get("/api/v1/auth/me");
+  expect(account.ok()).toBe(true);
+  expect((await account.json()).preferences?.time_zone).toBeUndefined();
+  const preferenceWrites: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/auth/preferences") preferenceWrites.push(request.method());
+  });
   await page.addInitScript(() => {
     localStorage.setItem("fluctara-theme", "light");
     localStorage.setItem("fluctara_accessibility", JSON.stringify({ reducedMotion: true, highContrast: true, dyslexiaFont: true, fontScale: 1.25 }));
@@ -164,6 +171,7 @@ test("keeps actual transfer, paint, load, layout and security within the existin
   writeFileSync(info.outputPath("actual-sleep-resource-budget.json"), JSON.stringify(metrics, null, 2) + "\n");
   await info.attach("actual-sleep-resource-budget", { body: JSON.stringify(metrics), contentType: "application/json" });
   for (const [name, maximum] of Object.entries(policy.budgets.browser)) expect(metrics[name as keyof typeof policy.budgets.browser]).toBeLessThanOrEqual(maximum);
+  expect(preferenceWrites).toEqual([]);
   expect(metrics.violations).toEqual([]);
   expect(metrics.appearance).toEqual(expect.objectContaining({ theme: "light", reduceMotion: "true", highContrast: "true", dyslexiaFont: "true", fontSize: "125%" }));
   expect(metrics.bootstrap).toHaveLength(1);

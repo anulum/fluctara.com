@@ -99,6 +99,24 @@ describe("Providers", () => {
     expect(apiMock.updateAccountPreferences).not.toHaveBeenCalled();
   });
 
+  it.each([null, "/sleep", "/sleep/"])("defers account time-zone initialization on %s", async (pathname) => {
+    pathnameState.current = pathname;
+    authState.user = { id: "tz-sleep" };
+    apiMock.getPreferenceProfile.mockResolvedValue({ settings: {} });
+    apiMock.updateAccountPreferences.mockResolvedValue({ preferences: { time_zone: browserTimeZone() } });
+    const view = render(<Providers>journal</Providers>);
+    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
+    expect(apiMock.updateAccountPreferences).not.toHaveBeenCalled();
+
+    pathnameState.current = "/arsis";
+    view.rerender(<Providers>recommendations</Providers>);
+    await vi.waitFor(() => expect(apiMock.updateAccountPreferences).toHaveBeenCalledTimes(1));
+    expect(apiMock.updateAccountPreferences).toHaveBeenCalledWith(
+      { time_zone: browserTimeZone() },
+      expect.objectContaining({ setIfMissing: true, expectedUserId: "tz-sleep" }),
+    );
+  });
+
   it("keeps this device's tactile and vibration choices when the profile refreshes", async () => {
     localStorage.setItem(
       "fluctara_accessibility",
