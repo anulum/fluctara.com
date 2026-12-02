@@ -149,6 +149,13 @@ export default function ClosedLoopPage() {
   const workletTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wantRunningRef = useRef(false);
+  const activeGenerationRef = useRef<number | null>(null);
+  const stoppedGenerationRef = useRef<number>(0);
+  const pendingCommandsRef = useRef<
+    Array<{ commandId: number; generation: number; targetHz: number }>
+  >([]);
+  const nextCommandIdRef = useRef<number>(1);
+  const lastAppliedCommandIdRef = useRef<number>(0);
   const connectRef = useRef<(() => void) | null>(null);
   const coherenceRef = useRef(coherence);
   const engineChoiceRef = useRef<EngineChoice>(engineChoice);
@@ -223,6 +230,9 @@ export default function ClosedLoopPage() {
     // Clearing the intent first means the socket's own close handler resets to
     // idle instead of scheduling a reconnect.
     wantRunningRef.current = false;
+    activeGenerationRef.current = null;
+    pendingCommandsRef.current = [];
+    lastAppliedCommandIdRef.current = 0;
     if (reconnectRef.current) {
       clearTimeout(reconnectRef.current);
       reconnectRef.current = null;
@@ -260,14 +270,120 @@ export default function ClosedLoopPage() {
   useEffect(() => () => teardown(), [teardown]);
 
   const handleMessage = useCallback((msg: ClosedLoopMessage) => {
-    if (msg.type === "frequency_update") {
-      const hz = (msg as { target_hz: number }).target_hz;
+    const rawGen = (msg as { command_generation?: unknown }).command_generation;
+    const msgGen = typeof rawGen === "number" ? rawGen : undefined;
+    if (msg.type === "started") {
+      if (wantRunningRef.current && msgGen !== undefined && msgGen > stoppedGenerationRef.current) {
+        activeGenerationRef.current = msgGen;
+      }
+    } else if (msg.type === "stopped") {
+      const revoked = (msg as { revoked_generation?: unknown }).revoked_generation;
+      const suppressed = (msg as { suppressed_generation?: unknown }).suppressed_generation;
+      stoppedGenerationRef.current = Math.max(
+        stoppedGenerationRef.current,
+        msgGen ?? 0,
+        typeof revoked === "number" ? revoked : 0,
+        typeof suppressed === "number" ? suppressed : 0,
+      );
+      activeGenerationRef.current = null;
+      pendingCommandsRef.current = [];
+      lastAppliedCommandIdRef.current = 0;
+      wantRunningRef.current = false;
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      toneRef.current?.dispose();
+      toneRef.current = null;
+      setRunning(false);
+    } else if (msg.type === "command_ack") {
+      const ackMsg = msg as {
+        accepted?: boolean;
+        command_generation?: number;
+        command_id?: number;
+        target_hz?: number;
+      };
+      const ackGen = typeof ackMsg.command_generation === "number" ? ackMsg.command_generation : 0;
+      if (!ackMsg.accepted) {
+        pendingCommandsRef.current = pendingCommandsRef.current.filter(
+          (entry) => entry.generation > ackGen,
+        );
+        stoppedGenerationRef.current = Math.max(stoppedGenerationRef.current, ackGen);
+        return;
+      }
+      if (
+        !wantRunningRef.current ||
+        ackGen <= stoppedGenerationRef.current ||
+        (activeGenerationRef.current !== null && activeGenerationRef.current !== ackGen)
+      ) {
+        return;
+      }
+      const pending = pendingCommandsRef.current;
+      const matchIdx =
+        typeof ackMsg.command_id === "number"
+          ? pending.findIndex(
+              (entry) => entry.commandId === ackMsg.command_id && entry.generation === ackGen,
+            )
+          : pending.findIndex(
+              (entry) =>
+                entry.generation === ackGen &&
+                (typeof ackMsg.target_hz !== "number" ||
+                  Math.abs(entry.targetHz - ackMsg.target_hz) < 1e-9),
+            );
+      if (matchIdx < 0) {
+        return;
+      }
+      const [matched] = pending.splice(matchIdx, 1);
+      if (matched.commandId <= lastAppliedCommandIdRef.current) {
+        return;
+      }
+      lastAppliedCommandIdRef.current = matched.commandId;
+      const hz = typeof ackMsg.target_hz === "number" ? ackMsg.target_hz : matched.targetHz;
       toneRef.current?.setBeat(hz);
       setTargetHz(hz);
       tickRef.current += 1;
       setLog((entries) =>
         [{ targetHz: hz, at: tickRef.current }, ...entries].slice(0, MAX_LOG),
       );
+    } else if (msg.type === "frequency_update") {
+      const hz = (msg as { target_hz: number }).target_hz;
+      if (msgGen === undefined) {
+        // Legacy untagged server frame (single-process / backwards-compatible path).
+        toneRef.current?.setBeat(hz);
+        setTargetHz(hz);
+        tickRef.current += 1;
+        setLog((entries) =>
+          [{ targetHz: hz, at: tickRef.current }, ...entries].slice(0, MAX_LOG),
+        );
+        return;
+      }
+      if (
+        !wantRunningRef.current ||
+        msgGen <= stoppedGenerationRef.current ||
+        (activeGenerationRef.current !== null && msgGen !== activeGenerationRef.current)
+      ) {
+        return;
+      }
+      if (activeGenerationRef.current === null) {
+        activeGenerationRef.current = msgGen;
+      }
+      // Two-phase application boundary: enqueue each proposal with a monotonic
+      // command_id and hold tone retuning until the server confirms this generation
+      // is still live under its cross-process side_effect_guard.
+      const commandId = nextCommandIdRef.current;
+      nextCommandIdRef.current += 1;
+      pendingCommandsRef.current.push({ commandId, generation: msgGen, targetHz: hz });
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            action: "command_ack",
+            command_generation: msgGen,
+            command_id: commandId,
+            target_hz: hz,
+          }),
+        );
+      }
     } else if (msg.type === "ingested" || msg.type === "adaptation") {
       setChoiceNeeded(false);
       // A demonstration step names the R-R interval the server made for it.
@@ -361,7 +477,7 @@ export default function ClosedLoopPage() {
       });
       // A paired sensor feeds the account's own loop, so leave the demonstration loop.
       const socket = wsRef.current;
-      if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ action: "start" }));
+      if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ action: "start", command_generation: true }));
       bleSessionRef.current = session;
       setBleSession(session);
     } catch (err) {
@@ -381,7 +497,7 @@ export default function ClosedLoopPage() {
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
         // Without the sensor the connection returns to the demonstration loop before ticks resume.
-        ws.send(JSON.stringify({ action: "start", demo: true }));
+        ws.send(JSON.stringify({ action: "start", demo: true, command_generation: true }));
       }
       bleSessionRef.current = null;
     }
@@ -395,7 +511,7 @@ export default function ClosedLoopPage() {
     wsRef.current = ws;
     ws.onopen = () => {
       // Without a paired sensor the connection drives the demonstration loop.
-      ws.send(JSON.stringify(bleSessionRef.current ? { action: "start" } : { action: "start", demo: true }));
+      ws.send(JSON.stringify(bleSessionRef.current ? { action: "start", command_generation: true } : { action: "start", demo: true, command_generation: true }));
       setRunning(true);
       if (!timerRef.current) {
         timerRef.current = setInterval(tick, INGEST_INTERVAL_MS);
@@ -487,6 +603,9 @@ export default function ClosedLoopPage() {
   const start = useCallback(async () => {
     setError(null);
     setChoiceNeeded(false);
+    activeGenerationRef.current = null;
+    pendingCommandsRef.current = [];
+    lastAppliedCommandIdRef.current = 0;
     wantRunningRef.current = true;
     sampleCursorRef.current = 0;
 

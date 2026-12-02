@@ -23,6 +23,7 @@ export interface FrequencyUpdate {
   target_hz: number;
   timestamp?: number | null;
   evs_score?: number | null;
+  command_generation?: number;
 }
 
 /** A raw adaptation event (always sent alongside any frequency change). */
@@ -48,11 +49,34 @@ export interface AdaptationMessage {
 export interface StartedMessage {
   /** Discriminator tag for started confirmation. */
   type: "started";
+  /** Monotonic server lifecycle generation for this started session. */
+  command_generation?: number;
 }
-/** Confirmation emitted when the closed-loop session stops. */
+/** Confirmation emitted when the closed-loop session stops or revokes a stale dispatch. */
 export interface StoppedMessage {
   /** Discriminator tag for stopped confirmation. */
   type: "stopped";
+  /** Authoritative lifecycle generation after the stop. */
+  command_generation?: number;
+  /** Earlier generation suppressed before frequency_update dispatch, if any. */
+  suppressed_generation?: number;
+  /** Earlier generation revoked immediately after in-flight dispatch, if any. */
+  revoked_generation?: number;
+  /** Optional server reason for an unsolicited stop/revocation frame. */
+  reason?: string;
+}
+/** Server reply confirming whether a client command_ack matched the active generation. */
+export interface CommandAckMessage {
+  /** Discriminator tag for command acknowledgement replies. */
+  type: "command_ack";
+  /** True when the acknowledged generation is still active and running. */
+  accepted: boolean;
+  /** Authoritative server lifecycle generation. */
+  command_generation: number;
+  /** Monotonic per-command correlation identifier echoed from the client ack. */
+  command_id?: number;
+  /** Confirmed target frequency (Hz) when accepted is true. */
+  target_hz?: number;
 }
 /** Confirmation emitted when an ingested packet or SignalFrame triggers no rule change. */
 export interface IngestedMessage {
@@ -92,6 +116,7 @@ export type ClosedLoopMessage =
   | AdaptationMessage
   | StartedMessage
   | StoppedMessage
+  | CommandAckMessage
   | IngestedMessage
   | SensorUnpluggedMessage
   | ErrorMessage

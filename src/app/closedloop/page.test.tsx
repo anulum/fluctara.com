@@ -231,7 +231,7 @@ describe("ClosedLoopPage", () => {
     expect(lastWs().url).toMatch(/\/ws\/closedloop$/);
     expect(lastWs().url).not.toContain("token");
     // Without a paired sensor the connection drives the server's demonstration loop.
-    expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start", demo: true });
+    expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start", demo: true, command_generation: true });
     expect(await screen.findByRole("button", { name: "Stop session" })).toBeInTheDocument();
   });
 
@@ -426,7 +426,7 @@ describe("ClosedLoopPage", () => {
     await user.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
     expect(await screen.findByText(/Live HR bpm \(Polar H10\)/)).toBeInTheDocument();
     // The paired sensor feeds the account's own loop, so the connection leaves the demonstration.
-    expect(lastWs().sent.map((s) => JSON.parse(s))).toContainEqual({ action: "start" });
+    expect(lastWs().sent.map((s) => JSON.parse(s))).toContainEqual({ action: "start", command_generation: true });
 
     // Send 8-bit BPM without RR, then 16-bit RR packet
     act(() => {
@@ -481,7 +481,10 @@ describe("ClosedLoopPage", () => {
     act(() => lastWs().onclose?.());
     await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
     act(() => lastWs().onopen?.());
-    expect(JSON.parse(lastWs().sent[0])).toEqual({ action: "start" });
+    expect(JSON.parse(lastWs().sent[0])).toEqual({
+      action: "start",
+      command_generation: true,
+    });
 
     // Send 0 BPM packet without RR, and stop session first so offline unplug path is also exercised
     act(() => {
@@ -492,7 +495,7 @@ describe("ClosedLoopPage", () => {
     const afterUnplug = lastWs().sent.map((s) => JSON.parse(s));
     expect(afterUnplug.slice(-2)).toEqual([
       { action: "unplug_sensor", stream_id: "ble.hr" },
-      { action: "start", demo: true },
+      { action: "start", demo: true, command_generation: true },
     ]);
     // Ticks resume on the demonstration loop the connection has just returned to.
     await waitFor(
@@ -894,5 +897,347 @@ describe("ClosedLoopPage", () => {
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
       vi.stubGlobal("AudioContext", origAC);
     }
+  });
+
+  it("negotiates command_generation on start and applies frequency_update only after accepted command_ack", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    // Shipped page negotiates command_generation: true on its real start path.
+    expect(lastWs().sent.map((s) => JSON.parse(s))).toContainEqual({
+      action: "start",
+      demo: true,
+      command_generation: true,
+    });
+
+    act(() => lastWs().emit({ type: "started", command_generation: 3 }));
+    toneMock.setBeat.mockClear();
+
+    // Tagged frequency_update does NOT apply setBeat before server confirms command_ack.
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 11.25, command_generation: 3 }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+    expect(lastWs().sent.map((s) => JSON.parse(s))).toContainEqual({
+      action: "command_ack",
+      command_generation: 3,
+      command_id: 1,
+      target_hz: 11.25,
+    });
+
+    // Server confirms active generation -> NOW setBeat applies.
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 3,
+        target_hz: 11.25,
+      }),
+    );
+    expect(toneMock.setBeat).toHaveBeenCalledTimes(1);
+    expect(toneMock.setBeat).toHaveBeenCalledWith(11.25);
+  });
+
+  it("never applies setBeat when remote stop races in-flight frequency_update before ack commit", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 7 }));
+    toneMock.setBeat.mockClear();
+    toneMock.dispose.mockClear();
+
+    // Exact BE boundary order: frequency_update arrives first, then revoking stopped + rejected ack.
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 12.5, command_generation: 7 }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+    expect(lastWs().sent.map((s) => JSON.parse(s))).toContainEqual({
+      action: "command_ack",
+      command_generation: 7,
+      command_id: 1,
+      target_hz: 12.5,
+    });
+
+    act(() =>
+      lastWs().emit({
+        type: "stopped",
+        command_generation: 8,
+        revoked_generation: 7,
+        reason: "stopped_during_dispatch",
+      }),
+    );
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: false,
+        command_generation: 8,
+      }),
+    );
+
+    // Zero stale retunes ever reached WebAudio; tone was disposed and session halted.
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+    expect(toneMock.dispose).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
+
+    // Subsequent stale frame after stop is also ignored with no ack emitted.
+    const sentBefore = lastWs().sent.length;
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 14.0, command_generation: 7 }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+    expect(lastWs().sent.length).toBe(sentBefore);
+  });
+
+  it("ignores mismatched-generation frequency_update while another generation is active", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 5 }));
+    toneMock.setBeat.mockClear();
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 14.0, command_generation: 4 }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+  });
+
+  it("correlates overlapping proposals in the same generation so an older ack never erases a newer pending target", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 3 }));
+    toneMock.setBeat.mockClear();
+
+    // Deliver two overlapping frequency proposals in generation 3 before either ack returns.
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 8.0, command_generation: 3 }),
+    );
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 9.0, command_generation: 3 }),
+    );
+
+    // Zero early retunes before server confirmation; both proposals queued distinct command_ids.
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+    const ackRequests = lastWs()
+      .sent.map((raw) => JSON.parse(raw) as { action?: string; command_generation?: number; command_id?: number; target_hz?: number })
+      .filter((m) => m.action === "command_ack");
+    expect(ackRequests).toHaveLength(2);
+    expect(ackRequests[0].target_hz).toBe(8.0);
+    expect(ackRequests[1].target_hz).toBe(9.0);
+    expect(typeof ackRequests[0].command_id).toBe("number");
+    expect(typeof ackRequests[1].command_id).toBe("number");
+    expect(ackRequests[1].command_id!).toBeGreaterThan(ackRequests[0].command_id!);
+
+    // Deliver accepted replies in FIFO order (both with explicit command_id echo).
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 3,
+        command_id: ackRequests[0].command_id,
+        target_hz: 8.0,
+      }),
+    );
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 3,
+        command_id: ackRequests[1].command_id,
+        target_hz: 9.0,
+      }),
+    );
+    expect(toneMock.setBeat).toHaveBeenNthCalledWith(1, 8.0);
+    expect(toneMock.setBeat).toHaveBeenNthCalledWith(2, 9.0);
+    expect(toneMock.setBeat).toHaveBeenLastCalledWith(9.0);
+  });
+
+  it("correlates overlapping proposals even without command_id echo and ignores late out-of-order acks", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 4 }));
+    toneMock.setBeat.mockClear();
+
+    // Case A: server replies omit command_id (target_hz fallback correlation).
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 8.0, command_generation: 4 }),
+    );
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 9.0, command_generation: 4 }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+
+    act(() =>
+      lastWs().emit({ type: "command_ack", accepted: true, command_generation: 4, target_hz: 8.0 }),
+    );
+    act(() =>
+      lastWs().emit({ type: "command_ack", accepted: true, command_generation: 4, target_hz: 9.0 }),
+    );
+    expect(toneMock.setBeat).toHaveBeenLastCalledWith(9.0);
+
+    // Case B: newer command ack arrives first; late older ack must not regress the beat frequency.
+    toneMock.setBeat.mockClear();
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 7.5, command_generation: 4 }),
+    );
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 10.5, command_generation: 4 }),
+    );
+    const ackRequests = lastWs()
+      .sent.map((raw) => JSON.parse(raw) as { action?: string; command_id?: number; target_hz?: number })
+      .filter((m) => m.action === "command_ack")
+      .slice(-2);
+
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 4,
+        command_id: ackRequests[1].command_id,
+        target_hz: 10.5,
+      }),
+    );
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 4,
+        command_id: ackRequests[0].command_id,
+        target_hz: 7.5,
+      }),
+    );
+    expect(toneMock.setBeat).toHaveBeenCalledTimes(1);
+    expect(toneMock.setBeat).toHaveBeenCalledWith(10.5);
+  });
+
+  it("halts on an untagged or suppressing stop frame and ignores acknowledgements that arrive after it", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 2 }));
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 8.5, command_generation: 2 }),
+    );
+    toneMock.setBeat.mockClear();
+    toneMock.dispose.mockClear();
+
+    // A stop frame without its own generation still records the suppressed one and halts.
+    act(() => lastWs().emit({ type: "stopped", suppressed_generation: 5 }));
+    expect(toneMock.dispose).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
+
+    // A repeated stop finds no demonstration timer left and stays harmless.
+    act(() => lastWs().emit({ type: "stopped" }));
+
+    // The pending proposal's acknowledgement arrives after the stop: nothing is retuned.
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 2,
+        command_id: 1,
+        target_hz: 8.5,
+      }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+  });
+
+  it("applies only an acknowledgement that matches a pending proposal of the live generation", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 3 }));
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 9.0, command_generation: 3 }),
+    );
+    toneMock.setBeat.mockClear();
+
+    // An acknowledgement for a command this page never sent changes nothing.
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 3,
+        command_id: 99,
+        target_hz: 9.0,
+      }),
+    );
+    // Neither does one that names no generation at all.
+    act(() => lastWs().emit({ type: "command_ack", accepted: true, command_id: 1 }));
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+
+    // The matching acknowledgement applies the proposal's own target when the reply omits it.
+    act(() =>
+      lastWs().emit({ type: "command_ack", accepted: true, command_generation: 3, command_id: 1 }),
+    );
+    expect(toneMock.setBeat).toHaveBeenCalledTimes(1);
+    expect(toneMock.setBeat).toHaveBeenCalledWith(9.0);
+    expect(screen.queryByText("No adaptations yet.")).not.toBeInTheDocument();
+  });
+
+  it("adopts the generation of an update that precedes the started frame and holds acks while the socket is closing", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+    toneMock.setBeat.mockClear();
+
+    // No started frame yet: the first tagged update fixes the live generation.
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 10.0, command_generation: 6 }),
+    );
+    expect(lastWs().sent.map((raw) => JSON.parse(raw))).toContainEqual({
+      action: "command_ack",
+      command_generation: 6,
+      command_id: 1,
+      target_hz: 10.0,
+    });
+    // An update for any other generation is now ignored.
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 11.0, command_generation: 7 }),
+    );
+
+    // While the socket is closing, a proposal is queued but no acknowledgement is sent.
+    lastWs().readyState = 2;
+    const sentBefore = lastWs().sent.length;
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 12.0, command_generation: 6 }),
+    );
+    expect(lastWs().sent.length).toBe(sentBefore);
+
+    // A message of an unknown type is ignored without touching the tone.
+    act(() => lastWs().emit({ type: "heartbeat" }));
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
+  });
+
+  it("drops the pending proposals of a rejected generation so its later acknowledgements never apply", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await startSession(user);
+
+    act(() => lastWs().emit({ type: "started", command_generation: 4 }));
+    act(() =>
+      lastWs().emit({ type: "frequency_update", target_hz: 7.0, command_generation: 4 }),
+    );
+    toneMock.setBeat.mockClear();
+
+    // The server refuses generation 4 while its proposal is still pending.
+    act(() => lastWs().emit({ type: "command_ack", accepted: false, command_generation: 4 }));
+    act(() =>
+      lastWs().emit({
+        type: "command_ack",
+        accepted: true,
+        command_generation: 4,
+        command_id: 1,
+        target_hz: 7.0,
+      }),
+    );
+    expect(toneMock.setBeat).not.toHaveBeenCalled();
   });
 });
