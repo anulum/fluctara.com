@@ -16,14 +16,16 @@ const apiMock = vi.hoisted(() => ({
   mfaVerify: vi.fn(),
   logout: vi.fn(),
   logoutAll: vi.fn(),
+  passkeySignupOptions: vi.fn(),
+  passkeySignupVerify: vi.fn(),
   passkeyAuthenticationOptions: vi.fn(),
   passkeyAuthenticationVerify: vi.fn(),
 }));
-const webauthn = vi.hoisted(() => ({ assertPasskey: vi.fn() }));
+const webauthn = vi.hoisted(() => ({ assertPasskey: vi.fn(), createPasskey: vi.fn() }));
 
 vi.mock("./webauthn", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./webauthn")>();
-  return { ...actual, assertPasskey: webauthn.assertPasskey };
+  return { ...actual, assertPasskey: webauthn.assertPasskey, createPasskey: webauthn.createPasskey };
 });
 
 vi.mock("./api", async (importOriginal) => {
@@ -45,9 +47,12 @@ beforeEach(() => {
   apiMock.mfaVerify.mockReset();
   apiMock.logout.mockReset().mockResolvedValue({ status: "logged_out" });
   apiMock.logoutAll.mockReset().mockResolvedValue({ status: "logged_out_all" });
+  apiMock.passkeySignupOptions.mockReset();
+  apiMock.passkeySignupVerify.mockReset();
   apiMock.passkeyAuthenticationOptions.mockReset();
   apiMock.passkeyAuthenticationVerify.mockReset();
   webauthn.assertPasskey.mockReset();
+  webauthn.createPasskey.mockReset();
 });
 
 async function loadUseAuth() {
@@ -338,10 +343,17 @@ describe("signing in with a passkey", () => {
     await act(async () => {
       await result.current.signInWithPasskey("a@b.c");
     });
-    expect(apiMock.passkeyAuthenticationOptions).toHaveBeenCalledWith("a@b.c");
-    expect(webauthn.assertPasskey).toHaveBeenCalledWith({ challenge: "Y2g" });
+    expect(apiMock.passkeyAuthenticationOptions).toHaveBeenCalledWith("a@b.c", expect.any(AbortSignal));
+    expect(webauthn.assertPasskey).toHaveBeenCalledWith(
+      { challenge: "Y2g" },
+      { signal: expect.any(AbortSignal) },
+    );
     // The token that opened the ceremony is the token that closes it.
-    expect(apiMock.passkeyAuthenticationVerify).toHaveBeenCalledWith("token-1", { id: "cred" });
+    expect(apiMock.passkeyAuthenticationVerify).toHaveBeenCalledWith(
+      "token-1",
+      { id: "cred" },
+      expect.any(AbortSignal),
+    );
     await waitFor(() => expect(result.current.user).toEqual(USER));
   });
 
@@ -360,12 +372,50 @@ describe("signing in with a passkey", () => {
     await waitFor(() => expect(result.current.user).toEqual(USER));
   });
 
-  it("rejects an empty email before opening a ceremony", async () => {
+  it("supports discoverable sign-in without an email hint and forwards mediation options", async () => {
+    apiMock.passkeyAuthenticationOptions.mockResolvedValue({
+      ceremony_token: "token-disc", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockResolvedValue({ id: "cred" });
+    apiMock.passkeyAuthenticationVerify.mockResolvedValue({ user: USER });
+    const controller = new AbortController();
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    await expect(result.current.signInWithPasskey("  ")).rejects.toThrow("Enter your email");
-    expect(apiMock.passkeyAuthenticationOptions).not.toHaveBeenCalled();
-    expect(webauthn.assertPasskey).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.signInWithPasskey(undefined, {
+        mediation: "conditional",
+        signal: controller.signal,
+      });
+    });
+    expect(apiMock.passkeyAuthenticationOptions).toHaveBeenCalledWith(
+      undefined,
+      expect.any(AbortSignal),
+    );
+    expect(webauthn.assertPasskey).toHaveBeenCalledWith(
+      { challenge: "Y2g" },
+      { mediation: "conditional", signal: expect.any(AbortSignal) },
+    );
+    await waitFor(() => expect(result.current.user).toEqual(USER));
+  });
+
+  it("registers a passkey-only account without setting a local session", async () => {
+    apiMock.passkeySignupOptions.mockResolvedValue({
+      ceremony_token: "signup-1", options: { challenge: "Y2g" },
+    });
+    webauthn.createPasskey.mockResolvedValue({ id: "new-cred" });
+    apiMock.passkeySignupVerify.mockResolvedValue({
+      verification_required: true, registered: true, credential_id: "new-cred", user: USER,
+    });
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    await act(async () => {
+      const outcome = await result.current.registerWithPasskey("a@b.c", "Nova");
+      expect(outcome).toEqual({ verificationRequired: true });
+    });
+    expect(apiMock.passkeySignupOptions).toHaveBeenCalledWith("a@b.c", "Nova");
+    expect(apiMock.passkeySignupVerify).toHaveBeenCalledWith("signup-1", { id: "new-cred" }, "Passkey");
+    expect(result.current.user).toBeNull();
+    await expect(result.current.registerWithPasskey(" ", "Nova")).rejects.toThrow("display name and email");
   });
 
   it("leaves the caller signed out when the authenticator refuses", async () => {
@@ -390,6 +440,76 @@ describe("signing in with a passkey", () => {
     const { result } = renderHook(() => useAuth());
     await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("Invalid passkey");
     expect(result.current.user).toBeNull();
+  });
+
+  it("aborts in-flight conditional passkey verify when password login starts and prevents competing session publication", async () => {
+    const condUser = { id: "u-cond", email: "cond@example.test", display_name: "Conditional" };
+    const pwUser = { id: "u-pw", email: "pw@example.test", display_name: "Password" };
+
+    let resolveCondVerify!: (res: { user: typeof condUser; token: string }) => void;
+    let capturedCondSignal: AbortSignal | undefined;
+    apiMock.passkeyAuthenticationOptions.mockResolvedValueOnce({
+      ceremony_token: "cond-ceremony-tok",
+      options: { challenge: "abc", rpId: "app.fluctara.com" },
+    });
+    webauthn.assertPasskey.mockResolvedValueOnce({ id: "cred-1" });
+    apiMock.passkeyAuthenticationVerify.mockImplementationOnce(
+      (_tok: string, _cred: unknown, signal?: AbortSignal) => {
+        capturedCondSignal = signal;
+        return new Promise((resolve) => {
+          resolveCondVerify = resolve;
+        });
+      },
+    );
+    apiMock.login.mockResolvedValueOnce({ user: pwUser, token: "pw-tok" });
+
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    const condController = new AbortController();
+    const condPromise = result.current
+      .signInWithPasskey(undefined, { mediation: "conditional", signal: condController.signal })
+      .catch((err: unknown) => err);
+
+    await waitFor(() => expect(capturedCondSignal).toBeDefined());
+    expect(capturedCondSignal?.aborted).toBe(false);
+
+    await act(async () => {
+      await result.current.login("pw@example.test", "StrongPass!2026");
+    });
+    expect(capturedCondSignal?.aborted).toBe(true);
+    expect(result.current.user?.id).toBe("u-pw");
+
+    await act(async () => {
+      resolveCondVerify({ user: condUser, token: "cond-tok" });
+      await condPromise;
+    });
+    expect(result.current.user?.id).toBe("u-pw");
+  });
+
+  it("refuses to start conditional mediation while an explicit login is already in flight", async () => {
+    let resolveLogin!: (res: { user: typeof USER; token: string }) => void;
+    apiMock.login.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLogin = resolve;
+        }),
+    );
+
+    const { PasskeyAbortError } = await import("./webauthn");
+    const useAuth = await loadUseAuth();
+    const { result } = renderHook(() => useAuth());
+    const explicitPromise = result.current.login("a@b.c", "pw");
+
+    await expect(
+      result.current.signInWithPasskey(undefined, { mediation: "conditional" }),
+    ).rejects.toBeInstanceOf(PasskeyAbortError);
+    expect(apiMock.passkeyAuthenticationOptions).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveLogin({ user: USER, token: "tok-pw" });
+      await explicitPromise;
+    });
+    expect(result.current.user).toEqual(USER);
   });
 });
 

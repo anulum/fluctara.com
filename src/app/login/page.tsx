@@ -10,13 +10,17 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { cancelPendingConditionalSignIn, useAuth } from "@/lib/auth";
 import {
   dismissIncompleteCleanupNotice,
   incompleteCleanupNotice,
   subscribeIncompleteCleanupNotice,
 } from "@/lib/privacy-controls";
-import { passkeysSupported } from "@/lib/webauthn";
+import {
+  conditionalMediationSupported,
+  PasskeyAbortError,
+  passkeysSupported,
+} from "@/lib/webauthn";
 import styles from "./login.module.css";
 
 function LoginWaveformBackground() {
@@ -85,7 +89,7 @@ function LoginWaveformBackground() {
 }
 
 export default function LoginPage() {
-  const { login, register, verifyMfa, signInWithPasskey } = useAuth();
+  const { login, register, registerWithPasskey, verifyMfa, signInWithPasskey } = useAuth();
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register" | "mfa">("login");
   const [email, setEmail] = useState("");
@@ -117,17 +121,30 @@ export default function LoginPage() {
     router.replace(target);
   };
 
+  const conditionalAbortRef = useRef<AbortController | null>(null);
+  const attemptGenRef = useRef(0);
+
+  const abortBackgroundConditional = (): number => {
+    attemptGenRef.current += 1;
+    conditionalAbortRef.current?.abort();
+    conditionalAbortRef.current = null;
+    cancelPendingConditionalSignIn();
+    return attemptGenRef.current;
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const myGen = abortBackgroundConditional();
     setError(null);
     setNotice(null);
     setBusy(true);
     try {
       if (mode === "mfa") {
         await verifyMfa(code.trim());
-        enterSession();
+        if (myGen === attemptGenRef.current) enterSession();
       } else if (mode === "login") {
         const { mfaRequired } = await login(email, password);
+        if (myGen !== attemptGenRef.current) return;
         if (mfaRequired) {
           setMode("mfa");
           return;
@@ -135,6 +152,7 @@ export default function LoginPage() {
         enterSession();
       } else {
         const result = await register(email, password, displayName);
+        if (myGen !== attemptGenRef.current) return;
         if (result.verificationRequired) {
           setNotice("Check your email to verify this account, then sign in.");
           setMode("login");
@@ -143,30 +161,92 @@ export default function LoginPage() {
         }
       }
     } catch (err) {
+      if (myGen !== attemptGenRef.current || err instanceof PasskeyAbortError) return;
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
-      setBusy(false);
+      if (myGen === attemptGenRef.current) setBusy(false);
     }
   };
 
-  // A platform fact with a different answer on the server; read the way the auth
-  // context reads its own, so no cascading render and no hydration mismatch.
   const passkeysAvailable = useSyncExternalStore(
     () => () => {},
     passkeysSupported,
     () => false,
   );
+  const signInWithPasskeyRef = useRef(signInWithPasskey);
+  const enterSessionRef = useRef(enterSession);
+  useEffect(() => {
+    signInWithPasskeyRef.current = signInWithPasskey;
+    enterSessionRef.current = enterSession;
+  });
+
+  useEffect(() => {
+    if (mode !== "login" || !passkeysAvailable || notice !== null) return;
+    let active = true;
+    const myGen = attemptGenRef.current;
+    const controller = new AbortController();
+    conditionalAbortRef.current = controller;
+    void conditionalMediationSupported().then(async (supported) => {
+      if (!active || !supported || controller.signal.aborted || myGen !== attemptGenRef.current) {
+        return;
+      }
+      try {
+        await signInWithPasskeyRef.current(undefined, {
+          mediation: "conditional",
+          signal: controller.signal,
+        });
+        if (active && !controller.signal.aborted && myGen === attemptGenRef.current) {
+          enterSessionRef.current();
+        }
+      } catch (err) {
+        if (
+          !active ||
+          controller.signal.aborted ||
+          myGen !== attemptGenRef.current ||
+          err instanceof PasskeyAbortError
+        ) {
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Passkey sign-in failed");
+      }
+    });
+    return () => {
+      active = false;
+      controller.abort();
+      if (conditionalAbortRef.current === controller) conditionalAbortRef.current = null;
+    };
+  }, [mode, passkeysAvailable, notice]);
 
   const signInWithAPasskey = async () => {
+    const myGen = abortBackgroundConditional();
     setError(null);
     setNotice(null);
     setBusy(true);
     try {
-      // The server binds this ceremony to the account identified by email.
-      await signInWithPasskey(email.trim());
-      enterSession();
+      await signInWithPasskey(email.trim() || undefined);
+      if (myGen === attemptGenRef.current) enterSession();
     } catch (err) {
+      if (myGen !== attemptGenRef.current || err instanceof PasskeyAbortError) return;
       setError(err instanceof Error ? err.message : "Passkey sign-in failed");
+    } finally {
+      if (myGen === attemptGenRef.current) setBusy(false);
+    }
+  };
+
+  const createAccountWithPasskey = async () => {
+    abortBackgroundConditional();
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const result = await registerWithPasskey(email, displayName);
+      if (result.verificationRequired) {
+        setNotice("Check your email to verify this account, then sign in with your passkey.");
+        setMode("login");
+        setPassword("");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey signup failed");
     } finally {
       setBusy(false);
     }
@@ -299,7 +379,7 @@ export default function LoginPage() {
                     className={inputClass}
                     type="email"
                     placeholder="Email"
-                    autoComplete="email"
+                    autoComplete={mode === "login" ? "username webauthn" : "email"}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -315,7 +395,14 @@ export default function LoginPage() {
                     required
                   />
                   {mode === "login" && (
-                    <div className="flex justify-end">
+                    <div className="flex items-center justify-between gap-3">
+                      <Link
+                        href="/reset-password?mode=passkey"
+                        prefetch={false}
+                        className="text-sm text-accent hover:underline"
+                      >
+                        Recover passkey
+                      </Link>
                       <Link href="/reset-password" prefetch={false} className="text-sm text-accent hover:underline">
                         Forgot password?
                       </Link>
@@ -365,7 +452,23 @@ export default function LoginPage() {
                     {busy ? "Please wait…" : "Sign in with a passkey"}
                   </button>
                   <p className="text-center text-xs text-muted">
-                    Enter your email, then use your device&apos;s unlock. No password needed.
+                    Use your device&apos;s unlock — no email or password needed.
+                  </p>
+                </>
+              )}
+              {mode === "register" && passkeysAvailable && (
+                <>
+                  <p className="text-center text-xs uppercase tracking-wide text-muted">or</p>
+                  <button
+                    type="button"
+                    onClick={() => void createAccountWithPasskey()}
+                    disabled={busy}
+                    className="w-full rounded-lg border border-border px-4 py-3 font-medium transition-colors hover:border-accent disabled:opacity-50"
+                  >
+                    {busy ? "Please wait…" : "Create account with a passkey"}
+                  </button>
+                  <p className="text-center text-xs text-muted">
+                    Creates a passwordless account protected by your device passkey.
                   </p>
                 </>
               )}

@@ -9,12 +9,13 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, type PasskeySummary } from "@/lib/api";
-import { createPasskey, passkeysSupported, PasskeyError } from "@/lib/webauthn";
+import { assertPasskey, createPasskey, passkeysSupported } from "@/lib/webauthn";
 
 /** How a credential describes itself, in words rather than in the wire's terms. */
 function describe(passkey: PasskeySummary): string {
   const kind = passkey.device_type === "multiDevice" ? "Synced" : "This device only";
-  return passkey.backed_up ? `${kind} · backed up` : kind;
+  const backed = passkey.backed_up ? `${kind} · backed up` : kind;
+  return passkey.attestation_verified ? `${backed} · attested` : backed;
 }
 
 /** Render a timestamp as a date, or say plainly that it has not happened. */
@@ -24,17 +25,23 @@ function when(value: string | null): string {
   return Number.isNaN(parsed.getTime()) ? "unknown" : parsed.toLocaleDateString();
 }
 
+/** Props for {@link PasskeyControls}. */
+export interface PasskeyControlsProps {
+  /** Whether the signed-in account has a configured password (defaults to true). */
+  hasPassword?: boolean;
+}
+
 /**
  * List, add and remove the account's passkeys.
  *
- * Adding or removing one asks for the account password again. That is the
- * server's rule: account credentials may only be created or removed by someone
- * who proves possession now, so a borrowed session cannot quietly enrol or
- * strip an authenticator.
+ * Accounts with a password prove fresh possession using their password (or an
+ * existing passkey when enrolling); passwordless accounts prove fresh possession
+ * via passkey re-authentication and cannot delete their sole remaining passkey.
  *
+ * @param props - Component properties.
  * @returns The passkey section of the security page.
  */
-export function PasskeyControls(): React.JSX.Element {
+export function PasskeyControls({ hasPassword = true }: PasskeyControlsProps): React.JSX.Element {
   const [passkeys, setPasskeys] = useState<PasskeySummary[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [password, setPassword] = useState("");
@@ -47,12 +54,6 @@ export function PasskeyControls(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Whether this browser has WebAuthn is a platform fact with a different answer
-  // on the server, where the API does not exist. Reading it in an effect would
-  // cascade a second render on every mount; reading it during render would
-  // disagree with the server's markup and break hydration. This is the reader
-  // React provides for exactly that: a client snapshot, a server snapshot, and
-  // no subscription, because the answer does not change while the page is open.
   const supported = useSyncExternalStore(
     () => () => {},
     passkeysSupported,
@@ -67,10 +68,6 @@ export function PasskeyControls(): React.JSX.Element {
     }
   }, []);
 
-  // The first load is written out rather than calling `refresh`, so the response
-  // is bound to a mount: a list that arrives after this component has gone
-  // updates nothing. User actions call `refresh` separately; leaving this page
-  // during an action can also unmount the component.
   useEffect(() => {
     let active = true;
     api
@@ -86,30 +83,54 @@ export function PasskeyControls(): React.JSX.Element {
     };
   }, []);
 
-  const add = async () => {
+  const finishRegistration = async (
+    proof: Parameters<typeof api.passkeyRegistrationOptions>[0],
+  ) => {
+    const ceremony = await api.passkeyRegistrationOptions(proof);
+    const credential = await createPasskey(ceremony.options);
+    await api.passkeyRegistrationVerify(
+      ceremony.ceremony_token,
+      credential,
+      label.trim() === "" ? "Passkey" : label.trim(),
+    );
+    setAdding(false);
+    setLabel("");
+    setNotice("Passkey added.");
+    await refresh();
+  };
+
+  const addWithPassword = async () => {
     setError(null);
     setNotice(null);
     setBusy(true);
     try {
-      const ceremony = await api.passkeyRegistrationOptions(password);
-      const credential = await createPasskey(ceremony.options);
-      await api.passkeyRegistrationVerify(
-        ceremony.ceremony_token,
-        credential,
-        label.trim() === "" ? "Passkey" : label.trim(),
-      );
-      setAdding(false);
-      setLabel("");
-      setNotice("Passkey added.");
-      await refresh();
+      await finishRegistration(password);
     } catch (e) {
       setError(
-        e instanceof PasskeyError || e instanceof Error ? e.message : "Could not add a passkey",
+        e instanceof Error ? e.message : "Could not add a passkey",
       );
     } finally {
-      // The password proved possession for this one ceremony and has no further
-      // use; it is cleared whether the ceremony succeeded, failed or was refused.
       setPassword("");
+      setBusy(false);
+    }
+  };
+
+  const addWithExistingPasskey = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const reauth = await api.passkeyReauthenticationOptions();
+      const assertion = await assertPasskey(reauth.options);
+      await finishRegistration({
+        reauth_ceremony_token: reauth.ceremony_token,
+        reauth_credential: assertion,
+      });
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not add a passkey",
+      );
+    } finally {
       setBusy(false);
     }
   };
@@ -119,7 +140,18 @@ export function PasskeyControls(): React.JSX.Element {
     setNotice(null);
     setBusy(true);
     try {
-      const res = await api.passkeyDelete(credentialId, removePassword);
+      let proof: Parameters<typeof api.passkeyDelete>[1];
+      if (hasPassword) {
+        proof = removePassword;
+      } else {
+        const reauth = await api.passkeyReauthenticationOptions();
+        const assertion = await assertPasskey(reauth.options);
+        proof = {
+          reauth_ceremony_token: reauth.ceremony_token,
+          reauth_credential: assertion,
+        };
+      }
+      const res = await api.passkeyDelete(credentialId, proof);
       setConfirming(null);
       setNotice(
         res?.security_notice_status === "queued" || res?.notification_queued === false
@@ -135,6 +167,9 @@ export function PasskeyControls(): React.JSX.Element {
       setBusy(false);
     }
   };
+
+  const solePasswordlessKey = !hasPassword && passkeys !== null && passkeys.length <= 1;
+  const canUsePasskeyReauth = passkeys !== null && passkeys.length > 0;
 
   return (
     <section className="mt-4 rounded-xl border border-border bg-surface p-5">
@@ -176,22 +211,26 @@ export function PasskeyControls(): React.JSX.Element {
                     {when(passkey.last_used_at)}
                   </p>
                 </div>
-                {confirming === passkey.credential_id ? (
+                {solePasswordlessKey ? (
+                  <span className="shrink-0 text-xs text-muted">Required</span>
+                ) : confirming === passkey.credential_id ? (
                   <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
-                    <input
-                      type="password"
-                      autoComplete="current-password"
-                      placeholder="Confirm password"
-                      aria-label={`Confirm password to remove ${passkey.label}`}
-                      value={removePassword}
-                      onChange={(e) => setRemovePassword(e.target.value)}
-                      className="w-44 rounded-lg border border-border bg-surface px-3 py-1 text-xs outline-none focus:border-accent"
-                    />
+                    {hasPassword && (
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        placeholder="Confirm password"
+                        aria-label={`Confirm password to remove ${passkey.label}`}
+                        value={removePassword}
+                        onChange={(e) => setRemovePassword(e.target.value)}
+                        className="w-44 rounded-lg border border-border bg-surface px-3 py-1 text-xs outline-none focus:border-accent"
+                      />
+                    )}
                     <div className="flex shrink-0 gap-2">
                       <button
                         type="button"
                         onClick={() => void remove(passkey.credential_id)}
-                        disabled={busy || removePassword.length < 8}
+                        disabled={busy || (hasPassword && removePassword.length < 8)}
                         className="rounded-full border border-red-500/40 px-3 py-1 text-xs text-red-400 disabled:opacity-60"
                       >
                         {busy ? "…" : "Confirm removal"}
@@ -229,6 +268,12 @@ export function PasskeyControls(): React.JSX.Element {
         </ul>
       )}
 
+      {solePasswordlessKey && (
+        <p className="mt-2 text-xs text-muted">
+          Add a backup passkey before removing your only passkey.
+        </p>
+      )}
+
       {passkeys !== null && passkeys.length === 0 && (
         <p className="mt-4 text-sm text-muted">No passkeys yet.</p>
       )}
@@ -251,26 +296,46 @@ export function PasskeyControls(): React.JSX.Element {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
-          <label className="block text-xs uppercase tracking-wide text-muted" htmlFor="passkey-password">
-            Confirm your password
-          </label>
-          <input
-            id="passkey-password"
-            type="password"
-            autoComplete="current-password"
-            className={fieldCls}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => void add()}
-              disabled={busy || password.length < 8}
-              className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {busy ? "…" : "Create passkey"}
-            </button>
+          {hasPassword && (
+            <>
+              <label className="block text-xs uppercase tracking-wide text-muted" htmlFor="passkey-password">
+                Confirm your password
+              </label>
+              <input
+                id="passkey-password"
+                type="password"
+                autoComplete="current-password"
+                className="w-full rounded-lg border border-border bg-surface-2 px-4 py-3 outline-none focus:border-accent"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {hasPassword && (
+              <button
+                type="button"
+                onClick={() => void addWithPassword()}
+                disabled={busy || password.length < 8}
+                className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
+              >
+                {busy ? "…" : "Create passkey"}
+              </button>
+            )}
+            {canUsePasskeyReauth && (
+              <button
+                type="button"
+                onClick={() => void addWithExistingPasskey()}
+                disabled={busy}
+                className={
+                  hasPassword
+                    ? "rounded-full border border-border px-5 py-2 text-sm disabled:opacity-60"
+                    : "rounded-full bg-gradient-to-r from-accent to-accent-2 px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
+                }
+              >
+                {busy ? "…" : hasPassword ? "Confirm with existing passkey" : "Create backup passkey"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

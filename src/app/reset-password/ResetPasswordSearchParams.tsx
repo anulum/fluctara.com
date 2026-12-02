@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Password reset query bridge
+// Fluctara — Account recovery query bridge
 "use client";
 
 import { useSearchParams } from "next/navigation";
@@ -16,6 +16,7 @@ export default function ResetPasswordSearchParams() {
     <ResetPasswordClient
       initialEmail={searchParams.get("email") ?? ""}
       initialToken={searchParams.get("token") ?? ""}
+      initialMode={searchParams.get("mode") === "passkey" ? "passkey" : "password"}
     />
   );
 }

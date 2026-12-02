@@ -8,7 +8,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assertPasskey,
+  conditionalMediationSupported,
   createPasskey,
+  PasskeyAbortError,
   fromBase64Url,
   passkeysSupported,
   PasskeyError,
@@ -322,5 +324,58 @@ describe("authentication", () => {
     vi.stubGlobal("PublicKeyCredential", undefined);
     await expect(assertPasskey(authenticationOptions()))
       .rejects.toThrow("This browser does not support passkeys.");
+  });
+});
+
+
+describe("conditional mediation and abort handling", () => {
+  it("reports true when the browser supports conditional mediation", async () => {
+    const pkc = Object.assign(function Stub() {}, {
+      isConditionalMediationAvailable: vi.fn().mockResolvedValue(true),
+    });
+    vi.stubGlobal("PublicKeyCredential", pkc);
+    vi.stubGlobal("navigator", { credentials: { create: vi.fn(), get: vi.fn() } });
+    expect(await conditionalMediationSupported()).toBe(true);
+  });
+
+  it("reports false when WebAuthn, the check, or the platform check fails", async () => {
+    vi.stubGlobal("PublicKeyCredential", undefined);
+    expect(await conditionalMediationSupported()).toBe(false);
+
+    vi.stubGlobal("PublicKeyCredential", function Stub() {});
+    vi.stubGlobal("navigator", { credentials: { create: vi.fn(), get: vi.fn() } });
+    expect(await conditionalMediationSupported()).toBe(false);
+
+    const failing = Object.assign(function Stub() {}, {
+      isConditionalMediationAvailable: vi.fn().mockRejectedValue(new Error("blocked")),
+    });
+    vi.stubGlobal("PublicKeyCredential", failing);
+    expect(await conditionalMediationSupported()).toBe(false);
+  });
+
+  it("forwards mediation and abort signal and maps AbortError to PasskeyAbortError", async () => {
+    const controller = new AbortController();
+    const seen: CredentialRequestOptions[] = [];
+    const get = vi.fn((req: CredentialRequestOptions) => {
+      seen.push(req);
+      return Promise.reject(new DOMException("aborted", "AbortError"));
+    });
+    vi.stubGlobal("PublicKeyCredential", function Stub() {});
+    vi.stubGlobal("navigator", { credentials: { create: vi.fn(), get } });
+    await expect(
+      assertPasskey(authenticationOptions(), {
+        mediation: "conditional",
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(PasskeyAbortError);
+    expect(seen[0].mediation).toBe("conditional");
+    expect(seen[0].signal).toBe(controller.signal);
+
+    controller.abort();
+    const getAfterAbort = vi.fn(() => Promise.reject(new Error("cancelled")));
+    vi.stubGlobal("navigator", { credentials: { create: vi.fn(), get: getAfterAbort } });
+    await expect(
+      assertPasskey(authenticationOptions(), { signal: controller.signal }),
+    ).rejects.toThrow(PasskeyAbortError);
   });
 });

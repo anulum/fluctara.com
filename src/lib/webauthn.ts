@@ -12,21 +12,15 @@
 // makes no network call, and decides nothing about whether a ceremony should
 // happen. What is admissible is the server's to say, and it says it by refusing
 // to verify.
-//
-// `PublicKeyCredential.parseCreationOptionsFromJSON` and `toJSON` would do this
-// natively, but they are recent, unevenly shipped, and absent under the test
-// environment. Converting explicitly is portable and is what the tests can hold.
 
 /** A ceremony the browser refused, or one this browser cannot run at all. */
 export class PasskeyError extends Error {}
 
+/** Raised when a pending passkey ceremony was cancelled by an AbortSignal. */
+export class PasskeyAbortError extends PasskeyError {}
+
 /**
  * Decode a base64url string into bytes.
- *
- * Strict on purpose: a padded, whitespace-padded or otherwise malformed value is
- * rejected rather than silently decoded to the wrong bytes. A challenge decoded
- * wrongly does not fail here — it fails at the server as an invalid signature,
- * which is a far harder thing to diagnose.
  *
  * @param value - base64url text, unpadded, as the WebAuthn JSON dialect uses.
  * @returns The decoded bytes.
@@ -128,7 +122,7 @@ export interface AuthenticationOptionsJson {
   timeout?: number;
   /** Relying-party domain for the assertion. */
   rpId?: string;
-  /** Credentials allowed by this account-bound ceremony. */
+  /** Credentials allowed by this ceremony; empty for discoverable credentials. */
   allowCredentials?: CredentialDescriptorJson[];
   /** Authenticator-side user-verification requirement. */
   userVerification?: UserVerificationRequirement;
@@ -136,16 +130,17 @@ export interface AuthenticationOptionsJson {
   hints?: string[];
 }
 
+/** Optional browser mediation and cancellation controls for assertions. */
+export interface AssertPasskeyOptions {
+  /** Browser mediation mode (for example `"conditional"` for autofill UI). */
+  mediation?: CredentialMediationRequirement;
+  /** Signal that cancels a pending conditional or interactive ceremony. */
+  signal?: AbortSignal;
+}
+
 /** The credential JSON the server's verification endpoints read. */
 export type CredentialJson = Record<string, unknown>;
 
-/**
- * Re-key one descriptor list from the server's JSON into the browser's shape.
- *
- * `transports` is omitted rather than set to `undefined` when the server sent
- * none: the two are the same at run time and are not the same to a type checker,
- * and an absent hint is what "no transports recorded" means.
- */
 function descriptors(list: CredentialDescriptorJson[] | undefined): PublicKeyCredentialDescriptor[] {
   return (list ?? []).map((item) => {
     const descriptor: PublicKeyCredentialDescriptor = {
@@ -161,16 +156,28 @@ function descriptors(list: CredentialDescriptorJson[] | undefined): PublicKeyCre
 /**
  * Report whether this browser can run a passkey ceremony at all.
  *
- * Deliberately not a platform-authenticator check: a security key over USB is a
- * passkey the server accepts, and refusing it because no built-in authenticator
- * exists would lock out exactly the users who took the most care.
- *
  * @returns True when the WebAuthn API is present.
  */
 export function passkeysSupported(): boolean {
   return typeof window !== "undefined"
     && typeof window.PublicKeyCredential === "function"
     && typeof navigator?.credentials?.create === "function";
+}
+
+/**
+ * Report whether this browser supports WebAuthn conditional mediation (autofill).
+ *
+ * @returns Promise resolving to true when conditional passkey UI is supported.
+ */
+export async function conditionalMediationSupported(): Promise<boolean> {
+  if (!passkeysSupported()) return false;
+  const check = window.PublicKeyCredential.isConditionalMediationAvailable;
+  if (typeof check !== "function") return false;
+  try {
+    return Boolean(await check());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -194,9 +201,6 @@ export async function createPasskey(options: RegistrationOptionsJson): Promise<C
       },
     });
   } catch (error) {
-    // A dismissed prompt and a rejected authenticator are the same to us: no
-    // credential was created. The browser's own message is not surfaced, because
-    // it names authenticators and platforms the user did not ask us to discuss.
     throw new PasskeyError(
       error instanceof DOMException && error.name === "InvalidStateError"
         ? "This device already has a passkey for your account."
@@ -215,7 +219,6 @@ export async function createPasskey(options: RegistrationOptionsJson): Promise<C
     response: {
       clientDataJSON: toBase64Url(response.clientDataJSON),
       attestationObject: toBase64Url(response.attestationObject),
-      // The server records these so a later ceremony can hint the same route.
       transports: typeof response.getTransports === "function" ? response.getTransports() : [],
     },
   };
@@ -225,22 +228,36 @@ export async function createPasskey(options: RegistrationOptionsJson): Promise<C
  * Ask the authenticator to assert an existing credential.
  *
  * @param options - The authentication options the server issued, unmodified.
+ * @param requestOptions - Optional mediation mode and abort signal.
  * @returns The assertion, keyed as the server's verification endpoint reads it.
+ * @throws PasskeyAbortError when cancelled via `requestOptions.signal`.
  * @throws PasskeyError when the browser cannot run the ceremony, the user
  * dismisses it, or no credential is asserted.
  */
-export async function assertPasskey(options: AuthenticationOptionsJson): Promise<CredentialJson> {
+export async function assertPasskey(
+  options: AuthenticationOptionsJson,
+  requestOptions?: AssertPasskeyOptions,
+): Promise<CredentialJson> {
   if (!passkeysSupported()) throw new PasskeyError("This browser does not support passkeys.");
+  const request: CredentialRequestOptions = {
+    publicKey: {
+      ...options,
+      challenge: fromBase64Url(options.challenge),
+      allowCredentials: descriptors(options.allowCredentials),
+    },
+  };
+  if (requestOptions?.mediation !== undefined) request.mediation = requestOptions.mediation;
+  if (requestOptions?.signal !== undefined) request.signal = requestOptions.signal;
   let credential: Credential | null;
   try {
-    credential = await navigator.credentials.get({
-      publicKey: {
-        ...options,
-        challenge: fromBase64Url(options.challenge),
-        allowCredentials: descriptors(options.allowCredentials),
-      },
-    });
-  } catch {
+    credential = await navigator.credentials.get(request);
+  } catch (error) {
+    if (
+      requestOptions?.signal?.aborted
+      || (error instanceof DOMException && error.name === "AbortError")
+    ) {
+      throw new PasskeyAbortError("Passkey sign-in was cancelled.");
+    }
     throw new PasskeyError("Passkey sign-in was cancelled or refused.");
   }
   if (credential === null) throw new PasskeyError("Passkey sign-in was cancelled or refused.");

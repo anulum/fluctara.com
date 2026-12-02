@@ -11,11 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMock = vi.hoisted(() => ({
   passkeys: vi.fn(),
+  passkeyReauthenticationOptions: vi.fn(),
   passkeyRegistrationOptions: vi.fn(),
   passkeyRegistrationVerify: vi.fn(),
   passkeyDelete: vi.fn(),
 }));
 const webauthn = vi.hoisted(() => ({
+  assertPasskey: vi.fn(),
   createPasskey: vi.fn(),
   passkeysSupported: vi.fn(() => true),
 }));
@@ -25,6 +27,7 @@ vi.mock("@/lib/webauthn", async () => {
   const actual = await vi.importActual<typeof import("@/lib/webauthn")>("@/lib/webauthn");
   return {
     ...actual,
+    assertPasskey: webauthn.assertPasskey,
     createPasskey: webauthn.createPasskey,
     passkeysSupported: webauthn.passkeysSupported,
   };
@@ -48,6 +51,7 @@ function passkey(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   for (const fn of Object.values(apiMock)) fn.mockReset();
+  webauthn.assertPasskey.mockReset();
   webauthn.createPasskey.mockReset();
   webauthn.passkeysSupported.mockReturnValue(true);
   apiMock.passkeys.mockResolvedValue({ passkeys: [] });
@@ -405,3 +409,59 @@ describe("rendering on the server", () => {
     expect((await screen.findByRole("status")).textContent).toMatch(/queued for retry/i);
   });
 });
+
+
+describe("passwordless accounts and backup passkey enrolment", () => {
+  it("guards the sole passkey on a passwordless account and enrols a backup via passkey re-auth", async () => {
+    const user = userEvent.setup();
+    apiMock.passkeys.mockResolvedValue({
+      passkeys: [passkey({ attestation_verified: true })],
+    });
+    apiMock.passkeyReauthenticationOptions.mockResolvedValue({
+      ceremony_token: "reauth-1", options: { challenge: "Y2g" },
+    });
+    webauthn.assertPasskey.mockResolvedValue({ id: "existing" });
+    apiMock.passkeyRegistrationOptions.mockResolvedValue({
+      ceremony_token: "reg-2", options: { challenge: "Y2g" },
+    });
+    webauthn.createPasskey.mockResolvedValue({ id: "backup" });
+    apiMock.passkeyRegistrationVerify.mockResolvedValue({ registered: true, credential_id: "backup" });
+
+    render(<PasskeyControls hasPassword={false} />);
+    expect(await screen.findByText(/attested/)).toBeInTheDocument();
+    expect(screen.getByText("Add a backup passkey before removing your only passkey.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Work laptop" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Add a passkey" }));
+    expect(screen.queryByLabelText("Confirm your password")).toBeNull();
+    await user.type(screen.getByLabelText("Name this passkey"), "Backup key");
+    await user.click(screen.getByRole("button", { name: "Create backup passkey" }));
+
+    await waitFor(() => expect(apiMock.passkeyRegistrationVerify).toHaveBeenCalled());
+    expect(apiMock.passkeyRegistrationOptions).toHaveBeenCalledWith({
+      reauth_ceremony_token: "reauth-1",
+      reauth_credential: { id: "existing" },
+    });
+    expect(apiMock.passkeyRegistrationVerify).toHaveBeenCalledWith("reg-2", { id: "backup" }, "Backup key");
+  });
+
+  it("reports a non-Error failure during passkey re-auth enrolment", async () => {
+    const user = userEvent.setup();
+    apiMock.passkeys.mockResolvedValue({ passkeys: [passkey()] });
+    apiMock.passkeyReauthenticationOptions.mockRejectedValue("boom");
+    render(<PasskeyControls hasPassword={false} />);
+    await user.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    await user.click(screen.getByRole("button", { name: "Create backup passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not add a passkey");
+  });
+});
+
+  it("allows password accounts with a passkey to confirm via existing passkey and reports Error failures", async () => {
+    const user = userEvent.setup();
+    apiMock.passkeys.mockResolvedValue({ passkeys: [passkey()] });
+    apiMock.passkeyReauthenticationOptions.mockRejectedValue(new Error("Passkey reauthentication failed"));
+    render(<PasskeyControls hasPassword={true} />);
+    await user.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    await user.click(screen.getByRole("button", { name: "Confirm with existing passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey reauthentication failed");
+  });

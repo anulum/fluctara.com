@@ -97,6 +97,7 @@ export interface User {
   created_at?: string;
   email_verified_at?: string | null;
   preferences?: Record<string, unknown>;
+  has_password?: boolean;
 }
 export interface AuthResponse {
   token: string;
@@ -126,7 +127,17 @@ export interface PasskeySummary {
   transports: string[];
   created_at: string;
   last_used_at: string | null;
+  aaguid?: string;
+  attestation_verified?: boolean;
 }
+/** Fresh possession proof accepted before adding a new passkey. */
+export type PasskeyRegistrationProof =
+  | string
+  | {
+      password?: string;
+      reauth_ceremony_token?: string;
+      reauth_credential?: CredentialJson;
+    };
 
 /** A server-issued ceremony: its one-shot token and the browser's options. */
 export interface PasskeyCeremony<TOptions> {
@@ -2177,6 +2188,11 @@ async function requestResponse(
   if (changesSession(path, init.method) && !sessionLocked) {
     return withSessionLock((publish) => requestResponse(path, init, auth, true, publish));
   }
+  if (init.signal?.aborted) {
+    const abortErr = new Error("Request aborted");
+    abortErr.name = "AbortError";
+    throw abortErr;
+  }
   const method = (init.method ?? "GET").toUpperCase();
   const mutating = method !== "GET" && method !== "HEAD";
   const build = (): Record<string, string> => {
@@ -2360,10 +2376,11 @@ export const api = {
       body: JSON.stringify({ email, password, display_name }),
     }),
 
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, signal?: AbortSignal) =>
     request<AuthResponse | MFARequired>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+      ...(signal ? { signal } : {}),
     }),
 
   verifyEmail: (email: string, token: string) =>
@@ -2575,24 +2592,50 @@ export const api = {
     ),
 
   /** Complete a second-factor login challenge with a TOTP or recovery code. */
-  mfaVerify: (code: string) =>
+  mfaVerify: (code: string, signal?: AbortSignal) =>
     request<AuthResponse>("/api/v1/auth/mfa/verify", {
       method: "POST",
       body: JSON.stringify({ code }),
+      ...(signal ? { signal } : {}),
     }),
 
   /** List the caller's passkeys. No public-key material is returned. */
   passkeys: () => request<{ passkeys: PasskeySummary[] }>("/api/v1/auth/passkeys", {}, true),
 
-  /**
-   * Begin registering a passkey. The password is a fresh proof of possession,
-   * required by the server before a new account credential may be added; it is
-   * sent once, for this ceremony, and never stored by the client.
-   */
-  passkeyRegistrationOptions: (password: string) =>
+  /** Begin passwordless account signup with a resident passkey. */
+  passkeySignupOptions: (email: string, display_name: string) =>
+    request<PasskeyCeremony<RegistrationOptionsJson>>("/api/v1/auth/passkeys/signup/options", {
+      method: "POST",
+      body: JSON.stringify({ email, display_name }),
+    }),
+
+  /** Complete passwordless signup and queue email verification. */
+  passkeySignupVerify: (
+    ceremony_token: string,
+    credential: CredentialJson,
+    label: string,
+  ) =>
+    request<{ verification_required: boolean; registered: boolean; credential_id: string; user: User }>(
+      "/api/v1/auth/passkeys/signup/verify",
+      { method: "POST", body: JSON.stringify({ ceremony_token, credential, label }) },
+    ),
+
+  /** Begin fresh passkey re-authentication before enrolling a backup passkey. */
+  passkeyReauthenticationOptions: () =>
+    request<PasskeyCeremony<AuthenticationOptionsJson>>(
+      "/api/v1/auth/passkeys/reauthentication/options",
+      { method: "POST", body: JSON.stringify({}) },
+      true,
+    ),
+
+  /** Begin registering a passkey using a fresh password or passkey re-auth proof. */
+  passkeyRegistrationOptions: (proof: PasskeyRegistrationProof) =>
     request<PasskeyCeremony<RegistrationOptionsJson>>(
       "/api/v1/auth/passkeys/registration/options",
-      { method: "POST", body: JSON.stringify({ password }) },
+      {
+        method: "POST",
+        body: JSON.stringify(typeof proof === "string" ? { password: proof } : proof),
+      },
       true,
     ),
 
@@ -2608,27 +2651,61 @@ export const api = {
       true,
     ),
 
-  /**
-   * Begin a passwordless sign-in.
-   *
-   * The email is a hint only. The server answers identically whether or not an
-   * account exists, so a caller learns nothing about who is registered from it.
-   */
-  passkeyAuthenticationOptions: (email?: string) =>
+  /** Begin discoverable, conditional-mediation, or email-hinted passkey sign-in. */
+  passkeyAuthenticationOptions: (email?: string, signal?: AbortSignal) =>
     request<PasskeyCeremony<AuthenticationOptionsJson>>(
       "/api/v1/auth/passkeys/authentication/options",
-      { method: "POST", body: JSON.stringify(email ? { email } : {}) },
+      {
+        method: "POST",
+        body: JSON.stringify(email ? { email } : {}),
+        ...(signal ? { signal } : {}),
+      },
     ),
 
   /** Hand the assertion back; a valid one issues the ordinary session. */
-  passkeyAuthenticationVerify: (ceremony_token: string, credential: CredentialJson) =>
+  passkeyAuthenticationVerify: (
+    ceremony_token: string,
+    credential: CredentialJson,
+    signal?: AbortSignal,
+  ) =>
     request<AuthResponse>("/api/v1/auth/passkeys/authentication/verify", {
       method: "POST",
       body: JSON.stringify({ ceremony_token, credential }),
+      ...(signal ? { signal } : {}),
     }),
 
-  /** Remove one of the caller's own passkeys after fresh password proof. */
-  passkeyDelete: (credentialId: string, password: string) =>
+  /** Queue a verified-email passkey recovery link (non-enumerating). */
+  passkeyRecoveryRequest: (email: string) =>
+    request<{ status: string }>("/api/v1/auth/passkeys/recovery/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  /** Exchange a verified-email recovery proof for replacement passkey options. */
+  passkeyRecoveryOptions: (email: string, token: string) =>
+    request<PasskeyCeremony<RegistrationOptionsJson>>("/api/v1/auth/passkeys/recovery/options", {
+      method: "POST",
+      body: JSON.stringify({ email, token }),
+    }),
+
+  /** Enrol a replacement passkey via verified-email recovery and rotate sessions. */
+  passkeyRecoveryVerify: (
+    email: string,
+    token: string,
+    ceremony_token: string,
+    credential: CredentialJson,
+    label: string,
+  ) =>
+    request<{ recovered: boolean; credential_id: string }>("/api/v1/auth/passkeys/recovery/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, token, ceremony_token, credential, label }),
+    }),
+
+  /** Remove one of the caller's own passkeys after fresh password or passkey reauthentication proof. */
+  passkeyDelete: (
+    credentialId: string,
+    proof: string | { reauth_ceremony_token: string; reauth_credential: CredentialJson },
+  ) =>
     request<{
       deleted: boolean;
       /** Whether the passkey removal notice was queued for delivery. */
@@ -2637,7 +2714,10 @@ export const api = {
       security_notice_status?: "sent" | "queued";
     }>(
       `/api/v1/auth/passkeys/${encodeURIComponent(credentialId)}`,
-      { method: "DELETE", body: JSON.stringify({ password }) },
+      {
+        method: "DELETE",
+        body: JSON.stringify(typeof proof === "string" ? { password: proof } : proof),
+      },
       true,
     ),
 

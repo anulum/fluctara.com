@@ -1470,6 +1470,49 @@ describe("api passkeys", () => {
     );
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  it("calls passkey signup, reauthentication, and verified-email recovery endpoints", async () => {
+    const fn = mockFetch({ status: 200, json: async () => ({ status: "ok" }) });
+    await api.passkeySignupOptions("nova@fluctara.test", "Nova");
+    expect((fn.mock.calls[0] as [string, RequestInit])[0]).toContain("/api/v1/auth/passkeys/signup/options");
+    expect(JSON.parse(String((fn.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
+      email: "nova@fluctara.test",
+      display_name: "Nova",
+    });
+
+    await api.passkeySignupVerify("tok", { id: "c1" }, "Primary");
+    expect((fn.mock.calls[1] as [string, RequestInit])[0]).toContain("/api/v1/auth/passkeys/signup/verify");
+
+    await api.passkeyReauthenticationOptions();
+    expect((fn.mock.calls[2] as [string, RequestInit])[0]).toContain("/api/v1/auth/passkeys/reauthentication/options");
+
+    await api.passkeyRegistrationOptions({
+      reauth_ceremony_token: "rt",
+      reauth_credential: { id: "c1" },
+    });
+    expect(JSON.parse(String((fn.mock.calls[3] as [string, RequestInit])[1].body))).toEqual({
+      reauth_ceremony_token: "rt",
+      reauth_credential: { id: "c1" },
+    });
+
+    await api.passkeyRecoveryRequest("nova@fluctara.test");
+    expect((fn.mock.calls[4] as [string, RequestInit])[0]).toContain("/api/v1/auth/passkeys/recovery/request");
+
+    await api.passkeyRecoveryOptions("nova@fluctara.test", "rec-tok");
+    expect((fn.mock.calls[5] as [string, RequestInit])[0]).toContain("/api/v1/auth/passkeys/recovery/options");
+
+    await api.passkeyRecoveryVerify("nova@fluctara.test", "rec-tok", "cer-1", { id: "c2" }, "Backup");
+    expect((fn.mock.calls[6] as [string, RequestInit])[0]).toContain("/api/v1/auth/passkeys/recovery/verify");
+
+    const aborted = new AbortController();
+    aborted.abort();
+    const prevEpoch = sessionEpoch();
+    await expect(api.passkeyAuthenticationVerify("cer-aborted", { id: "c1" }, aborted.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(fn).toHaveBeenCalledTimes(7);
+    expect(sessionEpoch()).toBe(prevEpoch);
+  });
 });
 
 it.each(["logout", "logoutAll"] as const)("retains CSRF after rejected %s for retry and removes it after confirmation", async (operation) => {

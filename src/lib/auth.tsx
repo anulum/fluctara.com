@@ -12,7 +12,12 @@
 import { sessionEpoch, subscribeSessionChanges } from "./session-transition";
 import { useSyncExternalStore } from "react";
 import { api, isMfaRequired, type User } from "./api";
-import { assertPasskey } from "./webauthn";
+import {
+  assertPasskey,
+  createPasskey,
+  PasskeyAbortError,
+  type AssertPasskeyOptions,
+} from "./webauthn";
 import { endEveryAudioSession } from "./audio-session-bus";
 import { forgetOfflineLease } from "./offline-listening-lease";
 import { clearLocalPresentationLens, syncPresentationLensAccount } from "./presentation-lens";
@@ -214,21 +219,94 @@ export interface AuthApi {
   ) => Promise<{ verificationRequired: boolean }>;
   /** Complete a second-factor login with a TOTP or recovery code. */
   verifyMfa: (code: string) => Promise<void>;
-  /**
-   * Sign in with a passkey, with no password and no second-factor step.
-   *
-   * The authenticator's user verification is the second factor, and the server
-   * issues the session as fully authenticated, so there is no `mfaRequired` here
-   * to hand back. The email binds the ceremony to the account; the current
-   * server does not support signing in without an account identifier.
-   */
-  signInWithPasskey: (email: string) => Promise<void>;
+  /** Create a passwordless account using a resident passkey. */
+  registerWithPasskey: (
+    email: string,
+    displayName: string,
+    label?: string,
+  ) => Promise<{ verificationRequired: boolean }>;
+  /** Sign in with a discoverable, conditional-mediation, or email-hinted passkey. */
+  signInWithPasskey: (email?: string, options?: AssertPasskeyOptions) => Promise<void>;
   /** Clear the local account only after the server confirms session revocation. */
   logout: () => Promise<void>;
   /** Revoke all refresh sessions for this account, then clear the local UI. */
   logoutAll: () => Promise<void>;
 }
 
+let authAttemptSeq = 0;
+let activeConditionalController: AbortController | null = null;
+let activeExplicitController: AbortController | null = null;
+let activeExplicitCount = 0;
+
+function isAbortLike(err: unknown): boolean {
+  return (
+    err instanceof PasskeyAbortError ||
+    (err instanceof Error && err.name === "AbortError")
+  );
+}
+
+function beginAuthAttempt(
+  mode: "explicit" | "conditional",
+  externalSignal?: AbortSignal,
+): { id: number; controller: AbortController; cleanup: () => void } {
+  if (mode === "conditional" && (activeExplicitCount > 0 || externalSignal?.aborted)) {
+    throw new PasskeyAbortError();
+  }
+  if (mode === "explicit") {
+    activeConditionalController?.abort();
+    activeConditionalController = null;
+    activeExplicitController?.abort();
+    activeExplicitController = null;
+    activeExplicitCount += 1;
+  } else {
+    activeConditionalController?.abort();
+  }
+  const id = ++authAttemptSeq;
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  if (mode === "conditional") {
+    activeConditionalController = controller;
+  } else {
+    activeExplicitController = controller;
+  }
+  let cleaned = false;
+  return {
+    id,
+    controller,
+    cleanup: () => {
+      if (cleaned) return;
+      cleaned = true;
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+      if (activeConditionalController === controller) activeConditionalController = null;
+      if (activeExplicitController === controller) activeExplicitController = null;
+      if (mode === "explicit") activeExplicitCount = Math.max(0, activeExplicitCount - 1);
+    },
+  };
+}
+
+/** Cancel any background conditional sign-in attempt before starting an explicit transition. */
+export function cancelPendingConditionalSignIn(): void {
+  authAttemptSeq += 1;
+  activeConditionalController?.abort();
+  activeConditionalController = null;
+}
+
+function cancelAllPendingSignIns(): void {
+  authAttemptSeq += 1;
+  activeConditionalController?.abort();
+  activeConditionalController = null;
+  activeExplicitController?.abort();
+  activeExplicitController = null;
+}
+
+/** React hook exposing coordinated sign-in, passkey, MFA, and logout actions. */
 export function useAuth(): AuthApi {
   const user = useSyncExternalStore(subscribe, getUserSnapshot, getServerUser);
   const isHydrated = useSyncExternalStore(subscribe, getHydrated, getServerHydrated);
@@ -236,33 +314,93 @@ export function useAuth(): AuthApi {
     user,
     hydrated: isHydrated,
     login: async (email, password) => {
-      const res = await api.login(email, password);
-      if (isMfaRequired(res)) return { mfaRequired: true };
-      setUser(res.user);
-      return { mfaRequired: false };
+      const attempt = beginAuthAttempt("explicit");
+      try {
+        const res = await api.login(email, password, attempt.controller.signal);
+        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
+          throw new PasskeyAbortError();
+        }
+        if (isMfaRequired(res)) return { mfaRequired: true };
+        setUser(res.user);
+        return { mfaRequired: false };
+      } finally {
+        attempt.cleanup();
+      }
     },
     verifyMfa: async (code) => {
-      const res = await api.mfaVerify(code);
-      setUser(res.user);
+      const attempt = beginAuthAttempt("explicit");
+      try {
+        const res = await api.mfaVerify(code, attempt.controller.signal);
+        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
+          throw new PasskeyAbortError();
+        }
+        setUser(res.user);
+      } finally {
+        attempt.cleanup();
+      }
     },
-    signInWithPasskey: async (email) => {
+    registerWithPasskey: async (email, displayName, label = "Passkey") => {
+      cancelAllPendingSignIns();
       const accountEmail = email.trim();
-      if (!accountEmail) throw new Error("Enter your email to sign in with a passkey.");
-      const ceremony = await api.passkeyAuthenticationOptions(accountEmail);
-      const credential = await assertPasskey(ceremony.options);
-      const res = await api.passkeyAuthenticationVerify(ceremony.ceremony_token, credential);
-      setUser(res.user);
+      const accountName = displayName.trim();
+      if (!accountEmail || !accountName) {
+        throw new Error("Enter your display name and email to create a passkey account.");
+      }
+      const ceremony = await api.passkeySignupOptions(accountEmail, accountName);
+      const credential = await createPasskey(ceremony.options);
+      const res = await api.passkeySignupVerify(ceremony.ceremony_token, credential, label);
+      return { verificationRequired: res.verification_required };
+    },
+    signInWithPasskey: async (email, options) => {
+      const isConditional = options?.mediation === "conditional";
+      const attempt = beginAuthAttempt(isConditional ? "conditional" : "explicit", options?.signal);
+      try {
+        const accountEmail = email?.trim() ?? "";
+        const ceremony = await api.passkeyAuthenticationOptions(
+          accountEmail || undefined,
+          attempt.controller.signal,
+        );
+        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
+          throw new PasskeyAbortError();
+        }
+        const credential = await assertPasskey(ceremony.options, {
+          ...(options ?? {}),
+          signal: attempt.controller.signal,
+        });
+        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
+          throw new PasskeyAbortError();
+        }
+        const res = await api.passkeyAuthenticationVerify(
+          ceremony.ceremony_token,
+          credential,
+          attempt.controller.signal,
+        );
+        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
+          throw new PasskeyAbortError();
+        }
+        setUser(res.user);
+      } catch (err) {
+        if (isConditional && (attempt.controller.signal.aborted || isAbortLike(err))) {
+          throw new PasskeyAbortError();
+        }
+        throw err;
+      } finally {
+        attempt.cleanup();
+      }
     },
     register: async (email, password, displayName) => {
+      cancelAllPendingSignIns();
       const res = await api.register(email, password, displayName);
       return { verificationRequired: res.verification_required };
     },
     logout: async () => {
+      cancelAllPendingSignIns();
       await api.logout();
       await clearOfflineVault().catch(() => undefined);
       if (getUserSnapshot()?.id === user?.id) setUser(null);
     },
     logoutAll: async () => {
+      cancelAllPendingSignIns();
       await api.logoutAll();
       await clearOfflineVault().catch(() => undefined);
       if (getUserSnapshot()?.id === user?.id) setUser(null);

@@ -57,15 +57,24 @@ export default function SecurityPage() {
     );
   }
 
-  return <SecurityContent key={user.id} userId={user.id} logoutAll={logoutAll} />;
+  return (
+    <SecurityContent
+      key={user.id}
+      userId={user.id}
+      logoutAll={logoutAll}
+      hasPassword={user.has_password !== false}
+    />
+  );
 }
 
 function SecurityContent({
   userId,
   logoutAll,
+  hasPassword,
 }: {
   userId: string;
   logoutAll: () => Promise<void>;
+  hasPassword: boolean;
 }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -573,7 +582,7 @@ function SecurityContent({
           )}
         </section>
 
-        <PasskeyControls />
+        <PasskeyControls hasPassword={hasPassword} />
 
         <section className="mt-4 rounded-xl border border-border bg-surface p-5">
           <h3 className="text-sm font-semibold">Account email</h3>
