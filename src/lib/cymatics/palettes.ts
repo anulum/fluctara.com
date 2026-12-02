@@ -19,8 +19,10 @@ import {
   type SrgbU8,
 } from "./quadrature-field";
 
-/** Supported dichromatic colour-vision deficiency profiles. */
-export type CvdDeficiency = "protanopia" | "deuteranopia" | "tritanopia";
+import type { CvdDeficiency } from "../cvd-mode";
+
+export type { CvdDeficiency } from "../cvd-mode";
+export { readDocumentCvdPalette } from "../cvd-mode";
 
 /** Ordered list of supported dichromatic colour-vision deficiency profiles. */
 export const CVD_DEFICIENCIES: readonly CvdDeficiency[] = [
@@ -364,13 +366,4 @@ export function screenCvdPaletteIsoluminant(
     maxRedRatio: peakRed,
     concerns,
   };
-}
-
-/** Read the active colour-vision deficiency mode from a document root, or null when unset/`"none"`. */
-export function readDocumentCvdPalette(
-  doc: Pick<Document, "documentElement"> | undefined =
-    typeof document !== "undefined" ? document : undefined,
-): CvdDeficiency | null {
-  const mode = doc?.documentElement?.dataset.cvdPalette;
-  return mode === "protanopia" || mode === "deuteranopia" || mode === "tritanopia" ? mode : null;
 }

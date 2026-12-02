@@ -7,7 +7,7 @@
 // Fluctara — Persisted accessibility preferences and document application.
 
 import type { PreferenceProfile } from "./api";
-import { readDocumentCvdPalette, type CvdDeficiency } from "./cymatics/palettes";
+import { readDocumentCvdPalette, type CvdDeficiency } from "./cvd-mode";
 export { readDocumentCvdPalette };
 import {
   normaliseSensoryLoadMode,
