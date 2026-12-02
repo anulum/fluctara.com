@@ -104,7 +104,7 @@ it("limits outstanding requests across rapid switches and aborts obsolete delive
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
-  expect(signals.length).toBe(2);
+  await vi.waitFor(() => expect(signals).toHaveLength(2));
   h.controller.start(fixture.source, 2, 4, { contextFrame: 0, contentFrame: 100 });
   expect(signals.every((signal) => signal.aborted)).toBe(true);
   await vi.waitFor(() => expect(signals.length).toBe(4));
@@ -179,8 +179,8 @@ it("ends without arming when the source window expires during delivery", async (
     deliver = () => resolve(correlatedResponse(init));
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  await vi.waitFor(() => expect(deliver).toBeTypeOf("function"));
   h.context.currentTime = 1;
-  expect(deliver).toBeTypeOf("function");
   deliver!();
   await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("ended"));
   expect(h.messages.some((message) => message.type === "arm")).toBe(false);
@@ -241,6 +241,7 @@ it("accepts bounded pending PCM while paused without aborting its identity", asy
     deliver = () => resolve(correlatedResponse(init));
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  await vi.waitFor(() => expect(deliver).toBeTypeOf("function"));
   h.context.state = "suspended";
   h.context.dispatchEvent(new Event("statechange"));
   expect(signal?.aborted).toBe(false);
@@ -264,6 +265,7 @@ it.each([false, true])("does not revive interrupted data when subsequently suspe
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
+  await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
   h.context.state = "suspended";
   h.context.dispatchEvent(new Event("statechange"));
   h.context.state = "interrupted";

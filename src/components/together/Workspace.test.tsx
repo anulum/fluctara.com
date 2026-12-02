@@ -764,20 +764,15 @@ describe("TogetherWorkspace", () => {
   it("ignores late protocol, lobby and room-hydration settlements after unmount", async () => {
     let resolveProtocols!: (value: readonly Protocol[]) => void;
     let rejectProtocols!: (reason: Error) => void;
-    let resolveLobby!: (value: Response) => void;
-    let rejectLobby!: (reason: Error) => void;
-    let resolveRoom!: (value: Response) => void;
-
-    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
-      const url = String(input);
-      if (url.endsWith("/rooms/r-slow")) {
-        return new Promise<Response>((resolve) => {
-          resolveRoom = resolve;
-        });
-      }
-      return new Promise<Response>((resolve) => {
-        resolveLobby = resolve;
-      });
+    const requests: {
+      url: string;
+      signal: RequestInit["signal"];
+      response: PromiseWithResolvers<Response>;
+    }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const response = Promise.withResolvers<Response>();
+      requests.push({ url: String(input), signal: init?.signal, response });
+      return response.promise;
     });
 
     const sockets: FakeWebSocket[] = [];
@@ -812,32 +807,29 @@ describe("TogetherWorkspace", () => {
           paused_ms: 0,
         });
       });
+      await waitFor(() => expect(requests).toHaveLength(5));
+      const room = requests.find(({ url }) => url.endsWith("/rooms/r-slow"));
+      expect(room).toBeDefined();
       view1.unmount();
-      resolveProtocols(PROTOCOLS);
-      resolveLobby(jsonRes({ invitations: [], rooms: [], friends: [] }));
-      resolveRoom(
-        jsonRes({
-          room_id: "r-slow",
-          host_user_id: "u-unmount-1",
-          protocol_id: null,
-          max_participants: 4,
-          status: "waiting",
-          join_code: null,
-          participants: [],
-        }),
-      );
-      await Promise.resolve();
+      expect(requests.map(({ signal }) => signal?.aborted)).toEqual(Array(5).fill(true));
+      await act(async () => {
+        resolveProtocols(PROTOCOLS);
+        for (const request of requests.splice(0)) {
+          request.response.resolve(jsonRes(request === room ? {
+            room_id: "r-slow",
+            host_user_id: "u-unmount-1",
+            protocol_id: null,
+            max_participants: 4,
+            status: "waiting",
+            join_code: null,
+            participants: [],
+          } : { invitations: [], rooms: [], friends: [] }));
+        }
+      });
     } finally {
       restoreWs();
     }
 
-    // Second unmount while promises reject
-    vi.spyOn(globalThis, "fetch").mockImplementation(
-      () =>
-        new Promise<Response>((_, reject) => {
-          rejectLobby = reject;
-        }),
-    );
     const view2 = render(
       <TogetherWorkspace
         account="u-unmount-2"
@@ -850,10 +842,13 @@ describe("TogetherWorkspace", () => {
         }
       />,
     );
+    await waitFor(() => expect(requests).toHaveLength(4));
     view2.unmount();
-    rejectProtocols(new Error("late"));
-    rejectLobby(new Error("late"));
-    await Promise.resolve();
+    expect(requests.map(({ signal }) => signal?.aborted)).toEqual(Array(4).fill(true));
+    await act(async () => {
+      rejectProtocols(new Error("late"));
+      for (const request of requests) request.response.reject(new Error("late"));
+    });
   });
 
   it("pauses audio on unexpected close, auto-reconnects by room_id with bounded backoff, updates timeline, and offers manual reconnect", async () => {
