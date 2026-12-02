@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-02 — One more 64 KiB step for the aggregate JavaScript budget)
+
+- The OpenBCI Cyton, Daisy and Ganglion browser adapters bring the static export's aggregate JavaScript to 2,302,266 B, over the 2,293,760 B budget. `config/web-baseline.json` raises `javascriptBytes` by one 64 KiB step, to 2,359,296 B. The total, CSS, largest-script, route-HTML and browser budgets are unchanged.
+
 ### Fixed (2026-12-02 — The sleep journal stays within its first-load request budget)
 
 - Opening the sleep journal defers account time-zone initialization. The journal keeps its own clock preferences, and the account's browser default is initialized on a later application route.
