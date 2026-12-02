@@ -4,7 +4,30 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Appearance before first paint
+// Fluctara — Trusted Types policy and appearance before first paint
+
+// fluctara-trusted-types-default-policy: the parser-blocking script at the top of <body> registers the default
+// policy before the page content, hydration and the service-worker registration. Next.js chunks use nextjs#bundler.
+/** Register a fail-closed default Trusted Types policy permitting only shipped same-origin scripts. */
+(function registerTrustedTypes() {
+  const tt = typeof window !== "undefined" ? window.trustedTypes : undefined;
+  if (!tt || typeof tt.createPolicy !== "function" || tt.defaultPolicy) return;
+  const ALLOWED = new Set([
+    "/sw.js", "/ui-init.js", "/ambient-worklet.js",
+    "/closedloop-worklet.js", "/noise-worklet.js", "/tonal-worklet.js", "/vagal-worklet.js",
+  ]);
+  const CHUNK = /^\/_next\/static\/[A-Za-z0-9._\/-]+\.js$/;
+  tt.createPolicy("default", {
+    createScriptURL(input) {
+      const url = new URL(String(input), window.location.origin);
+      if (url.origin !== window.location.origin) throw new TypeError("Cross-origin script URL blocked");
+      if (!ALLOWED.has(url.pathname) && !CHUNK.test(url.pathname)) throw new TypeError("Unlisted script URL blocked");
+      return url.pathname + url.search;
+    },
+    createScript() { throw new TypeError("Dynamic script execution blocked"); },
+    createHTML() { throw new TypeError("Dynamic HTML injection blocked"); },
+  });
+})();
 
 /** Apply stored appearance, rendered language direction, sensory-load mode, and CVD palette before paint. */
 (function initializeUi() {

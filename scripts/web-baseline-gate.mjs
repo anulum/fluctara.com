@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { collectPrecacheAssets } from "./finalize-service-worker.mjs";
+import { INTERNAL_CSP_FILES, scriptSrcAllowsUnsafeInline, verifyCspArtifacts } from "./generate-csp-hashes.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -86,10 +87,13 @@ export function validateSecurityPolicy(config) {
     "form-action 'self'",
     "script-src-attr 'none'",
     "connect-src 'self' https://api.fluctara.com wss://api.fluctara.com",
+    "trusted-types default nextjs#bundler",
+    "require-trusted-types-for 'script'",
   ]) {
     if (!csp.includes(directive)) errors.push(`CSP missing directive: ${directive}`);
   }
   if (csp.includes("'unsafe-eval'")) errors.push("CSP must not permit unsafe-eval");
+  if (scriptSrcAllowsUnsafeInline(csp)) errors.push("CSP script-src must not permit unsafe-inline");
   return errors;
 }
 
@@ -106,7 +110,7 @@ export function parseServiceWorkerManifest(worker) {
  * worker shell reference, and the worker's cache name and precache list.
  */
 export function assessBuild(root = join(projectRoot, "out"), config = loadConfig()) {
-  const files = walk(root);
+  const files = walk(root).filter((file) => !INTERNAL_CSP_FILES.has(file.name));
   const sized = files.map((file) => ({ ...file, bytes: statSync(file.path).size }));
   const javascript = sized.filter((file) => extname(file.name) === ".js");
   const css = sized.filter((file) => extname(file.name) === ".css");
@@ -159,6 +163,7 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
   }
+  errors.push(...verifyCspArtifacts(root, config));
   if (errors.length) throw new Error(errors.join("\n"));
   return {
     schema: config.schema,

@@ -179,7 +179,17 @@ test(BUDGET_TEST, async ({ page }, info) => {
   expect(metrics.bootstrap[0].responseEnd).toBeLessThanOrEqual(metrics.firstContentfulPaintMs);
   expect(metrics.fonts.every((value) => value.trim().length > 0)).toBe(true);
   const response = await page.request.get("/sleep");
-  for (const [name, value] of Object.entries(policy.securityHeaders)) expect(response.headers()[name.toLowerCase()]).toBe(value);
+  for (const [name, value] of Object.entries(policy.securityHeaders)) {
+    if (name === "Content-Security-Policy") {
+      const csp = response.headers()["content-security-policy"] ?? "";
+      const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src ")) ?? "";
+      expect(scriptSrc).toContain("script-src 'self' 'wasm-unsafe-eval'");
+      expect(scriptSrc).not.toContain("'unsafe-inline'");
+      expect(csp).toContain("require-trusted-types-for 'script'");
+    } else {
+      expect(response.headers()[name.toLowerCase()]).toBe(value);
+    }
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 

@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { MODULE_INTEGRITY_FILE, WASM_ALIAS_DIR, WASM_MODULE } from "./write-module-integrity.mjs";
+import { validateLiveCspHeader } from "./generate-csp-hashes.mjs";
 import { createStaticServer } from "./static-export-server.mjs";
 
 const root = resolve("out");
@@ -44,7 +45,14 @@ test("serves actual export, gzip negotiation, HEAD, caching and byte identity", 
     const plain = await get(port, path);
     const zipped = await get(port, path, { "Accept-Encoding": "br, gzip;q=0.5" });
     assert.equal(plain.status, 200);
-    for (const [name, value] of Object.entries(policy.securityHeaders)) assert.equal(plain.headers[name.toLowerCase()], value);
+    for (const [name, value] of Object.entries(policy.securityHeaders)) {
+      if (name === "Content-Security-Policy") {
+        const htmlBody = plain.headers["content-type"]?.startsWith("text/html") ? plain.body.toString("utf8") : null;
+        assert.deepEqual(validateLiveCspHeader(plain.headers["content-security-policy"], value, htmlBody), []);
+      } else {
+        assert.equal(plain.headers[name.toLowerCase()], value);
+      }
+    }
     if (plain.body.length >= 1024) {
       assert.equal(zipped.headers["content-encoding"], "gzip");
       assert.deepEqual(gunzipSync(zipped.body), plain.body);
@@ -107,7 +115,7 @@ test("resolves directory routes and rejects malformed or escaping requests over 
   assert.equal((await get(port, "/nested/")).body.toString(), "<h1>Nested public route</h1>");
   const opaque = await get(port, "/opaque.bin");
   assert.equal(opaque.headers["content-type"], "application/octet-stream");
-  for (const path of ["/missing", "/nested.bin", "/directory.bin", "/%00", "/..%2Fopaque.bin"]) {
+  for (const path of ["/missing", "/nested.bin", "/directory.bin", "/%00", "/..%2Fopaque.bin", "/.csp-manifest.json", "/.csp-headers.caddy"]) {
     const result = await get(port, path);
     assert.equal(result.status, 404);
     assert.equal(result.headers["cache-control"], "no-store");

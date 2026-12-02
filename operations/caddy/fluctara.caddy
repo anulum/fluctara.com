@@ -15,9 +15,14 @@
 # that carry their own Cache-Control. Error routes do not keep headers set by the
 # primary route, so `handle_errors` applies the security headers again.
 
+# Immutable active static release snippets (`fluctara_active_root` and `fluctara_active_csp`),
+# written atomically by scripts/activate-static-release.sh before Caddy reload so served files
+# and per-route SHA-256 CSP headers always cut over together in one reload transaction.
+import /srv/fluctara-app/.active-release.caddy
+
 (fluctara_headers) {
 	header {
-		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: https://api.fluctara.com; connect-src 'self' https://api.fluctara.com wss://api.fluctara.com; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests"
+		?Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: https://api.fluctara.com; connect-src 'self' https://api.fluctara.com wss://api.fluctara.com; worker-src 'self'; manifest-src 'self'; trusted-types default nextjs#bundler; require-trusted-types-for 'script'; upgrade-insecure-requests"
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
@@ -25,8 +30,8 @@
 		Permissions-Policy "camera=(), geolocation=(), microphone=(self), payment=(self)"
 		Cross-Origin-Opener-Policy "same-origin"
 		X-Robots-Tag "noindex, nofollow, noarchive"
-		-Server
 	}
+	header -Server
 }
 
 (fluctara_internal_metrics) {
@@ -96,9 +101,9 @@ app.fluctara.com {
 	}
 
 	handle /fluctara_wasm_bg.wasm {
-		root * /srv/fluctara-app/current
-		header Cache-Control "no-cache, must-revalidate"
 		route {
+			import fluctara_active_root
+			header Cache-Control "no-cache, must-revalidate"
 			try_files {path} /runtime-wasm-current/fluctara_wasm_bg.*.wasm =404
 			uri replace /runtime-wasm-current/ /_next/static/worklets/
 			file_server
@@ -107,37 +112,47 @@ app.fluctara.com {
 	handle /runtime-wasm-current/* {
 		respond 404
 	}
+	@internal_csp path /.csp-*
+	handle @internal_csp {
+		respond 404
+	}
 
 	handle {
-		root * /srv/fluctara-app/current
-		@next path /_next/*
-		header @next Cache-Control "public, max-age=31536000, immutable"
-		@sw path /sw.js
-		header @sw Cache-Control "no-cache, must-revalidate"
-		header @sw Service-Worker-Allowed "/"
-		@manifest path /manifest.webmanifest
-		header @manifest Cache-Control "public, max-age=3600"
-		header @manifest Content-Type "application/manifest+json"
-		@runtimeMutable path /module-integrity.json /runtime-module-integrity.json /*-worklet.js
-		header @runtimeMutable Cache-Control "no-cache, must-revalidate"
-		@static {
-			path_regexp static \.(avif|css|gif|ico|jpe?g|js|mjs|png|svg|wasm|webp|woff2?)$
-			not path /_next/* /sw.js /fluctara_wasm_bg.wasm /*-worklet.js
+		route {
+			import fluctara_active_root
+			@next path /_next/*
+			header @next Cache-Control "public, max-age=31536000, immutable"
+			@sw path /sw.js
+			header @sw Cache-Control "no-cache, must-revalidate"
+			header @sw Service-Worker-Allowed "/"
+			@manifest path /manifest.webmanifest
+			header @manifest Cache-Control "public, max-age=3600"
+			header @manifest Content-Type "application/manifest+json"
+			@runtimeMutable path /module-integrity.json /runtime-module-integrity.json /*-worklet.js
+			header @runtimeMutable Cache-Control "no-cache, must-revalidate"
+			@static {
+				path_regexp static \.(avif|css|gif|ico|jpe?g|js|mjs|png|svg|wasm|webp|woff2?)$
+				not path /_next/* /sw.js /fluctara_wasm_bg.wasm /*-worklet.js
+			}
+			header @static Cache-Control "public, max-age=3600"
+			@pages not path /_next/* /sw.js /manifest.webmanifest
+			header @pages ?Cache-Control "no-cache, must-revalidate"
+			try_files {path}.html {path} {path}/index.html
+			import fluctara_active_csp
+			file_server
 		}
-		header @static Cache-Control "public, max-age=3600"
-		@pages not path /_next/* /sw.js /manifest.webmanifest
-		header @pages ?Cache-Control "no-cache, must-revalidate"
-		try_files {path}.html {path} {path}/index.html
-		file_server
 	}
 
 	handle_errors 404 {
-		import fluctara_headers
-		header Cache-Control "no-cache, must-revalidate"
-		header Cross-Origin-Resource-Policy "same-origin"
-		root * /srv/fluctara-app/current
-		rewrite * /404.html
-		file_server
+		route {
+			import fluctara_active_root
+			rewrite * /404.html
+			import fluctara_headers
+			import fluctara_active_csp
+			header Cache-Control "no-cache, must-revalidate"
+			header Cross-Origin-Resource-Policy "same-origin"
+			file_server
+		}
 	}
 }
 

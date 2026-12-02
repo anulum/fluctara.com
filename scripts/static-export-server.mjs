@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Production-like static export server for deterministic web gates.
 
-import { createReadStream, globSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,6 +16,7 @@ import {
   IMMUTABLE_WORKLET_PREFIX, LEGACY_MODULE_INTEGRITY_FILE, MODULE_INTEGRITY_FILE,
   VERIFIED_MODULES, WASM_ALIAS_DIR, WASM_MODULE,
 } from "./write-module-integrity.mjs";
+import { CSP_MANIFEST_FILE, INTERNAL_CSP_FILES } from "./generate-csp-hashes.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const defaultRoot = join(projectRoot, "out");
@@ -61,6 +62,8 @@ function parseArgs(argv) {
 function safeCandidates(root, requestPath) {
   const decoded = decodeURIComponent(requestPath);
   if (decoded.includes("\0") || decoded.split("/").includes("..") || decoded.startsWith(`/${WASM_ALIAS_DIR}/`)) return [];
+  const segments = decoded.split("/").filter(Boolean);
+  if (segments.some((part) => INTERNAL_CSP_FILES.has(part))) return [];
   const route = decoded.replace(/^\/+/, "").replace(/\/+$/, "");
   const names = route === ""
     ? ["index.html"]
@@ -97,8 +100,16 @@ function cacheControl(policy, file, requestPath) {
 }
 
 /** Serve public export files with cache/security headers and negotiated static text gzip. */
+function loadRouteCspMap(absoluteRoot) {
+  const manifestPath = join(absoluteRoot, CSP_MANIFEST_FILE);
+  if (!existsSync(manifestPath)) return new Map();
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  return new Map(Object.entries(manifest.routes).map(([rel, entry]) => [rel, entry.header]));
+}
+
 export function createStaticServer({ root = defaultRoot, policy = defaultPolicy } = {}) {
   const absoluteRoot = isAbsolute(root) ? root : resolve(root);
+  const routeCspMap = loadRouteCspMap(absoluteRoot);
   return createServer((request, response) => {
     let pathname;
     try {
@@ -129,8 +140,11 @@ export function createStaticServer({ root = defaultRoot, policy = defaultPolicy 
     }
 
     const size = statSync(file).size;
+    const relFile = relative(absoluteRoot, file).split(sep).join("/");
+    const routeCsp = routeCspMap.get(relFile);
     const headers = {
       ...policy.securityHeaders,
+      ...(routeCsp ? { "Content-Security-Policy": routeCsp } : {}),
       "Cache-Control": cacheControl(policy, file, pathname),
       "Content-Length": String(size),
       "Content-Type": MIME.get(extname(file).toLowerCase()) ?? "application/octet-stream",

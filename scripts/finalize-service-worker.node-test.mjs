@@ -31,6 +31,8 @@ function fixture() {
   writeFileSync(join(root, "_next", "static", "chunks", "fluctara_wasm_bg.6816ab67f96f6924.wasm"), "hashed wasm");
   writeFileSync(join(root, "offline.html"), "offline");
   writeFileSync(join(root, "_next", "static", "chunks", "app.js"), "bootstrap");
+  writeFileSync(join(root, ".csp-manifest.json"), "{}");
+  writeFileSync(join(root, ".csp-headers.caddy"), "# internal");
   cpSync(join(projectRoot, "public", "sw.js"), join(root, "sw.js"));
   return root;
 }

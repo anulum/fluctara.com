@@ -7,10 +7,12 @@
 // Fluctara — Public-origin security, cache, and content-type verifier.
 
 import { pathToFileURL } from "node:url";
+import { validateLiveCspHeader } from "./generate-csp-hashes.mjs";
 import { loadConfig } from "./web-baseline-gate.mjs";
 
 const ROUTES = [
   { label: "login", path: "/login", statuses: [200], cache: "html", type: "text/html" },
+  { label: "offline clean", path: "/offline", statuses: [200], cache: "html", type: "text/html" },
   { label: "offline", path: "/offline.html", statuses: [200], cache: "html", type: "text/html" },
   {
     label: "service worker",
@@ -55,14 +57,20 @@ export function findHashedJavascript(html) {
 }
 
 /** List every way one live response differs from its expected status and the governed headers. */
-export function inspectResponse(label, response, expectation, config) {
+export function inspectResponse(label, response, expectation, config, htmlBody = null) {
   const errors = [];
   if (!expectation.statuses.includes(response.status)) {
     errors.push(`${label}: status ${response.status}, expected ${expectation.statuses.join(" or ")}`);
   }
   for (const [name, expected] of Object.entries(config.securityHeaders)) {
     const actual = response.headers.get(name);
-    if (actual !== expected) errors.push(`${label}: ${name} differs from policy`);
+    if (name === "Content-Security-Policy") {
+      for (const issue of validateLiveCspHeader(actual, expected, htmlBody)) {
+        errors.push(`${label}: ${issue}`);
+      }
+    } else if (actual !== expected) {
+      errors.push(`${label}: ${name} differs from policy`);
+    }
   }
   if (expectation.cache) {
     const expected = config.cacheControl[expectation.cache];
@@ -104,6 +112,7 @@ export async function verifyOrigin(originValue, fetcher, config) {
       label: "root",
       response: rootResponse,
       expectation: { statuses: [200], cache: "html", type: "text/html" },
+      htmlBody: rootHtml,
     },
     ...await Promise.all(
       [...ROUTES, {
@@ -112,15 +121,16 @@ export async function verifyOrigin(originValue, fetcher, config) {
         statuses: [200],
         cache: "immutableAssets",
         type: "javascript",
-      }].map(async ({ label, path, ...expectation }) => ({
-        label,
-        expectation,
-        response: await getResponse(origin, path, fetcher),
-      })),
+      }].map(async ({ label, path, ...expectation }) => {
+        const response = await getResponse(origin, path, fetcher);
+        const ct = (response.headers.get("Content-Type") ?? "").toLowerCase();
+        const htmlBody = ct.includes("text/html") ? await response.text() : null;
+        return { label, expectation, response, htmlBody };
+      }),
     ),
   ];
-  const errors = checks.flatMap(({ label, response, expectation }) =>
-    inspectResponse(label, response, expectation, config),
+  const errors = checks.flatMap(({ label, response, expectation, htmlBody }) =>
+    inspectResponse(label, response, expectation, config, htmlBody ?? null),
   );
   if (errors.length) throw new Error(errors.join("\n"));
   return {

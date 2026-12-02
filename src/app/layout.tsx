@@ -58,7 +58,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body suppressHydrationWarning>
-        {/* This small same-origin script blocks paint so persisted accessibility and theme never flash. */}
+        {/* This small same-origin script blocks the parser: it registers the default Trusted Types policy before
+            the page content, hydration and the service worker, then applies persisted accessibility and theme
+            before paint so they never flash. */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/ui-init.js" />
         <Providers>{children}</Providers>

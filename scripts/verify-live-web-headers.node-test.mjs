@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { buildStrictCspHeader, hashInlineScript } from "./generate-csp-hashes.mjs";
 import { findHashedJavascript, inspectResponse, main, normalizeOrigin, verifyOrigin } from "./verify-live-web-headers.mjs";
 import { loadConfig } from "./web-baseline-gate.mjs";
 
@@ -23,6 +24,7 @@ function response(path, overrides = {}) {
   const definitions = {
     "/": [200, "text/html", config.cacheControl.html],
     "/login": [200, "text/html", config.cacheControl.html],
+    "/offline": [200, "text/html", config.cacheControl.html],
     "/offline.html": [200, "text/html", config.cacheControl.html],
     "/sw.js": [200, "application/javascript", config.cacheControl.serviceWorker],
     "/manifest.webmanifest": [200, "application/manifest+json", config.cacheControl.otherAssets],
@@ -32,10 +34,17 @@ function response(path, overrides = {}) {
     [assetPath]: [200, "application/javascript", config.cacheControl.immutableAssets],
   };
   const [status, type, cache] = definitions[path];
+  const inlineScript = "self.__next_f.push([0])";
+  if (path === "/") {
+    security["Content-Security-Policy"] = buildStrictCspHeader(
+      security["Content-Security-Policy"],
+      [hashInlineScript(inlineScript)],
+    );
+  }
   const headers = { ...security, "Content-Type": type };
   if (cache) headers["Cache-Control"] = cache;
   if (path === "/sw.js") headers["Service-Worker-Allowed"] = "/";
-  return new Response(path === "/" ? `<script src="${assetPath}"></script>` : "", {
+  return new Response(path === "/" ? `<script src="${assetPath}"></script><script>${inlineScript}</script>` : "", {
     status,
     headers: { ...headers, ...overrides },
   });
@@ -81,10 +90,11 @@ test("accepts the complete live-origin contract", async () => {
     return response(path);
   }, config);
   assert.equal(result.origin, "https://app.fluctara.com");
-  assert.equal(result.checks.length, 9);
+  assert.equal(result.checks.length, 10);
   assert.deepEqual(calls, [
     "/",
     "/login",
+    "/offline",
     "/offline.html",
     "/sw.js",
     "/manifest.webmanifest",
@@ -140,16 +150,27 @@ test("main validates arguments and prints its verified result", async () => {
 test("the checked-in Caddy site exactly embeds the governed values", () => {
   const site = readFileSync(join(projectRoot, "operations/caddy/fluctara.caddy"), "utf8");
   const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const snippet = site.match(/^\(fluctara_headers\) \{\n\theader \{\n([\s\S]*?)\n\t\}\n\}/m);
-  assert.ok(snippet, "the fluctara_headers snippet is present");
+  const snippet = site.match(
+    /^\(fluctara_headers\) \{\n\theader \{\n([\s\S]*?)\n\t\}\n\theader -Server\n\}/m,
+  );
+  assert.ok(snippet, "the fluctara_headers snippet separates header -Server from the non-deferred security block");
+  assert.ok(!snippet[1].includes("-Server"), "security header block must not contain -Server (would defer and overwrite route CSP)");
   const { "Cross-Origin-Resource-Policy": corp, ...sharedHeaders } = config.securityHeaders;
   for (const [name, value] of Object.entries(sharedHeaders)) {
-    assert.match(snippet[1], new RegExp(`^\\t\\t${name} ${escape(JSON.stringify(value))}$`, "m"));
+    const prefix = name === "Content-Security-Policy" ? "\\?" : "";
+    assert.match(
+      snippet[1],
+      new RegExp(`^\\t\\t${prefix}${name} ${escape(JSON.stringify(value))}$`, "m"),
+    );
   }
   const app = site.slice(site.indexOf("app.fluctara.com {"), site.indexOf("api.fluctara.com {"));
   assert.match(app, /^\timport fluctara_headers$/m);
   assert.ok(app.includes("@ordinaryResources not path /media/preview/*"));
   assert.ok(app.includes(`header @ordinaryResources Cross-Origin-Resource-Policy ${JSON.stringify(corp)}`));
+  assert.match(app, /@internal_csp path \/\.csp-\*\n\thandle @internal_csp \{\n\t\trespond 404\n\t\}/);
+  assert.match(site, /^import \/srv\/fluctara-app\/\.active-release\.caddy$/m);
+  assert.match(app, /import fluctara_active_root\n/);
+  assert.match(app, /try_files \{path\}\.html \{path\} \{path\}\/index\.html\n\t\t\timport fluctara_active_csp\n\t\t\tfile_server/);
   assert.match(app, /@compressible not path \/api\/\* \/ws\/\*\n\tencode @compressible zstd gzip/);
   for (const value of Object.values(config.cacheControl)) assert.ok(app.includes(`"${value}"`), value);
   assert.match(app, /header @next Cache-Control "public, max-age=31536000, immutable"/);
@@ -165,9 +186,9 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /handle \/fluctara_wasm_bg\.wasm \{[\s\S]*?try_files \{path\} \/runtime-wasm-current\/fluctara_wasm_bg\.\*\.wasm =404/);
   // The last `header` that sets a field wins, so generic static assets must not reach
   // the hashed Next assets or the service worker, which carry their own Cache-Control.
-  assert.match(app, /@static \{\n\t\t\tpath_regexp static [^\n]+\n\t\t\tnot path \/_next\/\* \/sw\.js \/fluctara_wasm_bg\.wasm \/\*-worklet\.js\n\t\t\}/);
+  assert.match(app, /@static \{\n\t\t\t\tpath_regexp static [^\n]+\n\t\t\t\tnot path \/_next\/\* \/sw\.js \/fluctara_wasm_bg\.wasm \/\*-worklet\.js\n\t\t\t\}/);
   // Error routes drop the primary route's headers, so the 404 page re-applies them.
-  assert.match(app, /handle_errors 404 \{\n\t\timport fluctara_headers\n\t\theader Cache-Control "no-cache, must-revalidate"\n/);
+  assert.match(app, /handle_errors 404 \{\n\t\troute \{\n\t\t\timport fluctara_active_root\n\t\t\trewrite \* \/404\.html\n\t\t\timport fluctara_headers\n\t\t\timport fluctara_active_csp\n\t\t\theader Cache-Control "no-cache, must-revalidate"\n/);
   const api = site.slice(site.indexOf("api.fluctara.com {"));
   assert.match(api, new RegExp(`Strict-Transport-Security ${escape(JSON.stringify(config.securityHeaders["Strict-Transport-Security"]))}`));
   assert.match(api, /^\t\timport fluctara_api_proxy$/m);
@@ -179,4 +200,25 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(proxy, /reverse_proxy 127\.0\.0\.1:8000 \{/);
   assert.match(proxy, /header_up -Accept-Encoding/);
   assert.match(proxy, /compression off/);
+});
+
+test("verifyOrigin checks HTML body inline script hashes on /login and 404 as well as root", async () => {
+  await assert.rejects(
+    verifyOrigin(
+      "https://app.fluctara.com",
+      async (url) => {
+        const path = new URL(url).pathname;
+        if (path === "/login") {
+          const res = response("/login");
+          return new Response("<script>console.log('unhashed-login')</script>", {
+            status: res.status,
+            headers: res.headers,
+          });
+        }
+        return response(path);
+      },
+      config,
+    ),
+    /login: Content-Security-Policy missing inline script hash/,
+  );
 });

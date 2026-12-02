@@ -105,7 +105,16 @@ test.describe("production web baseline", () => {
     expect(response.status()).toBe(200);
     const headers = response.headers();
     for (const [name, value] of Object.entries(policy.securityHeaders)) {
-      expect(headers[name.toLowerCase()]).toBe(value);
+      if (name === "Content-Security-Policy") {
+        const csp = headers["content-security-policy"];
+        const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src ")) ?? "";
+        expect(scriptSrc).toContain("script-src 'self' 'wasm-unsafe-eval'");
+        expect(scriptSrc).toContain("'sha256-");
+        expect(scriptSrc).not.toContain("'unsafe-inline'");
+        expect(csp).toContain("require-trusted-types-for 'script'");
+      } else {
+        expect(headers[name.toLowerCase()]).toBe(value);
+      }
     }
     expect(headers["content-security-policy"]).not.toContain("'unsafe-eval'");
     expect(headers["cache-control"]).toBe(policy.cacheControl.html);

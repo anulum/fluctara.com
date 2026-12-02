@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-12-02 — Inline scripts run only by hash, and script URLs pass a Trusted Types policy)
+
+- The Content-Security-Policy no longer allows `'unsafe-inline'` scripts. The export step writes a SHA-256 hash for every inline script of every page (`.csp-manifest.json`, `.csp-headers.caddy`), and Caddy sends each route its own hashes.
+- The browser enforces Trusted Types (`require-trusted-types-for 'script'`). `public/ui-init.js`, the parser-blocking script at the top of every page's body, registers the default policy before the page content, hydration and the service-worker registration: it admits only the shipped same-origin scripts and Next.js chunks, and refuses dynamic script text and HTML.
+- Release activation and rollback verify that each page's inline scripts match the hashes and that the policy equals the deployment's own base policy (`config/web-baseline.json`). A missing, stale, tampered or mismatched manifest stops the cutover, also when the helper runs over SSH.
+
 ### Fixed (2026-12-02 — The sleep journal stays in place on mobile)
 
 - The navigation applies dyslexia-friendly letter spacing from first paint. The offline vault cleanup notice stays visible and offers a retry without shifting the page.

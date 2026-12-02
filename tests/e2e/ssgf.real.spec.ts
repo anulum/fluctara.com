@@ -193,6 +193,16 @@ test("stays within existing real-browser resource and layout budgets with produc
   for (const [name, maximum] of Object.entries(policy.budgets.browser)) expect(metrics[name as keyof typeof policy.budgets.browser]).toBeLessThanOrEqual(maximum);
   expect(metrics.violations).toEqual([]);
   const response = await page.request.get("/ssgf");
-  for (const [name, value] of Object.entries(policy.securityHeaders)) expect(response.headers()[name.toLowerCase()]).toBe(value);
+  for (const [name, value] of Object.entries(policy.securityHeaders)) {
+    if (name === "Content-Security-Policy") {
+      const csp = response.headers()["content-security-policy"] ?? "";
+      const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src ")) ?? "";
+      expect(scriptSrc).toContain("script-src 'self' 'wasm-unsafe-eval'");
+      expect(scriptSrc).not.toContain("'unsafe-inline'");
+      expect(csp).toContain("require-trusted-types-for 'script'");
+    } else {
+      expect(response.headers()[name.toLowerCase()]).toBe(value);
+    }
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

@@ -7,7 +7,7 @@
 // Fluctara — Negative controls proving the web baseline fails closed.
 
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -36,4 +36,27 @@ test("a CSP regression that permits eval fails policy validation", () => {
   const config = structuredClone(loadConfig());
   config.securityHeaders["Content-Security-Policy"] += " 'unsafe-eval'";
   assert.deepEqual(validateSecurityPolicy(config), ["CSP must not permit unsafe-eval"]);
+});
+
+test("a CSP regression that permits script-src unsafe-inline fails policy validation", () => {
+  const config = structuredClone(loadConfig());
+  config.securityHeaders["Content-Security-Policy"] = config.securityHeaders[
+    "Content-Security-Policy"
+  ].replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+  assert.deepEqual(validateSecurityPolicy(config), ["CSP script-src must not permit unsafe-inline"]);
+});
+
+test("an unhashed inline script injected into exported HTML fails the build gate", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "fluctara-web-gate-csp-"));
+  const candidate = join(temporary, "out");
+  try {
+    cpSync(join(projectRoot, "out"), candidate, { recursive: true });
+    assessBuild(candidate);
+    const indexPath = join(candidate, "index.html");
+    const html = readFileSync(indexPath, "utf8");
+    writeFileSync(indexPath, `${html}<script>window.__unhashed_injection = 1;</script>`);
+    assert.throws(() => assessBuild(candidate), /inline script is missing a SHA-256 hash/);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
 });

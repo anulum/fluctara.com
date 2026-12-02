@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   LEGACY_MODULE_INTEGRITY_FILE, MODULE_INTEGRITY_FILE, VERIFIED_MODULES, WASM_ALIAS_DIR,
 } from "./write-module-integrity.mjs";
+import { INTERNAL_CSP_FILES } from "./generate-csp-hashes.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE_PLACEHOLDER = "fluctara-shell-build-placeholder";
@@ -42,7 +43,7 @@ function publicUrls(name) {
 export function collectPrecacheAssets(root) {
   const urls = walk(root)
     .map((path) => relative(root, path))
-    .filter((name) => !MUTABLE_FILES.has(name) && !name.startsWith(`${WASM_ALIAS_DIR}${sep}`))
+    .filter((name) => !MUTABLE_FILES.has(name) && !INTERNAL_CSP_FILES.has(name) && !name.startsWith(`${WASM_ALIAS_DIR}${sep}`))
     .flatMap(publicUrls);
   return [...new Set(urls)].sort();
 }

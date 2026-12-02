@@ -79,7 +79,8 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RELEASE="${RELEASE_ROOT}/${STAMP}"
 HELPER="scripts/activate-static-release.sh"
 MANIFEST="$(mktemp -- "${scratch_root}/fluctara-frontend-manifest.XXXXXXXX")"
-trap 'rm -f -- "${MANIFEST}"' EXIT
+LEGACY_QUALIFY_DIR=""
+trap 'rm -rf -- "${MANIFEST}" "${LEGACY_QUALIFY_DIR}"' EXIT
 
 remote_command() {
     local command="$1"
@@ -92,9 +93,14 @@ remote_command() {
     "${SSH[@]}" "${HOST}" "${command}"
 }
 
+expected_base_csp() {
+    node -e 'const fs = require("node:fs"); const cfg = JSON.parse(fs.readFileSync("config/web-baseline.json", "utf8")); const csp = cfg?.securityHeaders?.["Content-Security-Policy"]; if (!csp || typeof csp !== "string") process.exit(1); process.stdout.write(csp);'
+}
+
 remote_helper() {
-    local command
-    printf -v command 'RELEASE_ROOT=%q bash -s --' "${RELEASE_ROOT}"
+    local command base_csp
+    base_csp="${EXPECTED_BASE_CSP:-$(expected_base_csp)}"
+    printf -v command 'RELEASE_ROOT=%q EXPECTED_BASE_CSP=%q bash -s --' "${RELEASE_ROOT}" "${base_csp}"
     local argument quoted
     for argument in "$@"; do
         printf -v quoted '%q' "${argument}"
@@ -152,6 +158,28 @@ diff -u "${MANIFEST}" <(
 }
 remote_command "printf '%s\\n' ${release_sha} >" "${RELEASE}/DEPLOYED_SHA"
 
+echo "==> Verify or qualify retained live release CSP artefacts before cutover"
+printf -v target_quoted '%q' "${TARGET}"
+current_remote="$("${SSH[@]}" "${HOST}" "if [ -L ${target_quoted} ]; then readlink -f ${target_quoted}; elif [ -d ${target_quoted} ]; then printf %s ${target_quoted}; fi" || true)"
+if [[ -n "${current_remote}" ]]; then
+    LEGACY_QUALIFY_DIR="$(mktemp -d -- "${scratch_root}/fluctara-legacy-csp.XXXXXXXX")"
+    rsync -a --protect-args -e "${RSYNC_SSH}" \
+        --include="*/" --include="*.html" --include="ui-init.js" \
+        --include=".csp-manifest.json" --include=".csp-headers.caddy" --exclude="*" \
+        "${HOST}:${current_remote}/" "${LEGACY_QUALIFY_DIR}/"
+    if [[ ! -e "${LEGACY_QUALIFY_DIR}/.csp-manifest.json" && ! -e "${LEGACY_QUALIFY_DIR}/.csp-headers.caddy" ]]; then
+        echo "    qualifying pre-CSP retained release ${current_remote} for verified rollback"
+        node scripts/generate-csp-hashes.mjs --qualify-legacy "${LEGACY_QUALIFY_DIR}" >/dev/null
+        rsync -a --chmod=F644 --protect-args -e "${RSYNC_SSH}" \
+            "${LEGACY_QUALIFY_DIR}/.csp-manifest.json" \
+            "${LEGACY_QUALIFY_DIR}/.csp-headers.caddy" \
+            "${HOST}:${current_remote}/"
+    else
+        echo "    verifying existing CSP artefacts on retained release ${current_remote}"
+        node scripts/generate-csp-hashes.mjs --verify-release "${LEGACY_QUALIFY_DIR}" >/dev/null
+    fi
+fi
+
 echo "==> Atomically activate candidate and retain recent hashed assets"
 activation="$(remote_helper activate "${TARGET}" "${RELEASE}" "${ASSET_RETENTION_DAYS}")"
 printf '%s\n' "${activation}"
@@ -186,6 +214,15 @@ if [[ "${served}" = "${release_sha}" ]]; then
 else
     echo "    FAIL: /DEPLOYED_SHA reports ${served:-nothing}, not ${release_sha}" >&2
     fail=1
+fi
+
+if [[ "${fail}" -eq 0 ]]; then
+    if node scripts/verify-live-web-headers.mjs "${APP_URL}"; then
+        echo "    ok: live CSP & security headers verified (${APP_URL})"
+    else
+        echo "    FAIL: live CSP/header verification failed (${APP_URL})" >&2
+        fail=1
+    fi
 fi
 
 if [[ "${fail}" -ne 0 ]]; then

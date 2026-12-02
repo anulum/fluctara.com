@@ -18,7 +18,7 @@ in the Library, and the integrity of the audio the application renders.
 
 | Threat | Control |
 |---|---|
-| Script injection or framing | Content-Security-Policy from Caddy (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`); React escaping; no `dangerouslySetInnerHTML` on user data |
+| Script injection or framing | Strict Content-Security-Policy from Caddy (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `script-src 'self' 'wasm-unsafe-eval'` with per-route build-time SHA-256 inline-script hashes and no `'unsafe-inline'`, plus `trusted-types default nextjs#bundler; require-trusted-types-for 'script'` enforced by the default policy that `public/ui-init.js`, the parser-blocking script at the top of each page's body, registers before hydration; Next.js chunks load through `nextjs#bundler`); React escaping; no `dangerouslySetInnerHTML` on user data |
 | Session theft or confusion across tabs | HTTP-only session cookies set by the backend; CSRF tokens on state-changing calls; one origin-wide Web Lock serialises cookie transitions; a delayed 401 cannot retry under a different account |
 | Stale or poisoned offline shell | the service-worker manifest is generated from the built bytes and versioned per build; privacy controls delete the offline cache |
 | Data left in a shared browser | account-keyed stores; **Sign out & clear** and account deletion clear every store separately and name any store the browser refused |

@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { finalizeServiceWorker } from "./finalize-service-worker.mjs";
 import { minifyAudioWorklets } from "./minify-audio-worklets.mjs";
+import { writeModuleIntegrity } from "./write-module-integrity.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
@@ -57,17 +58,23 @@ test("compacts actual worklets deterministically, retaining notices and source f
 test("service-worker content identity includes the final compacted bytes", async (t) => {
   const { root } = fixture(t);
   const template = join(project, "public/sw.js");
+  cpSync(join(project, "public/fluctara_wasm_bg.wasm"), join(root, "fluctara_wasm_bg.wasm"));
+  writeModuleIntegrity(root);
   cpSync(template, join(root, "sw.js"));
   const before = finalizeServiceWorker(root);
   await minifyAudioWorklets(root);
+  rmSync(join(root, "_next"), { recursive: true, force: true });
+  rmSync(join(root, "runtime-wasm-current"), { recursive: true, force: true });
+  cpSync(join(project, "public/fluctara_wasm_bg.wasm"), join(root, "fluctara_wasm_bg.wasm"));
+  const integrity = writeModuleIntegrity(root);
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 7);
+  assert.equal(after.assets, 8);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
-  for (const name of names) assert.ok(manifest.includes(`"/${name}"`));
+  for (const name of names) assert.ok(manifest.includes(`"${integrity.immutable[`/${name}`]}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
-  assert.equal(commands.postbuild, "node scripts/minify-audio-worklets.mjs && node scripts/write-module-integrity.mjs && node scripts/prune-legacy-polyfills.mjs && node scripts/prune-unused-pages-runtime.mjs && node scripts/finalize-service-worker.mjs");
+  assert.equal(commands.postbuild, "node scripts/minify-audio-worklets.mjs && node scripts/write-module-integrity.mjs && node scripts/prune-legacy-polyfills.mjs && node scripts/prune-unused-pages-runtime.mjs && node scripts/generate-csp-hashes.mjs && node scripts/finalize-service-worker.mjs");
   assert.ok(commands["web:gate:self-test"].includes("scripts/minify-audio-worklets.node-test.mjs"));
 });
 
