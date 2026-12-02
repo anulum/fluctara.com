@@ -68,7 +68,6 @@ export const TRANSPORTS = {
   "lib#fetch": { kind: "init", index: 1 },
   "lib#WebSocket": { kind: "fixed", method: "WS" },
   "lib#EventSource": { kind: "fixed", method: "GET" },
-  "src/lib/api.ts#fetchWithTimeout": { kind: "init", index: 1 },
   "src/lib/api.ts#requestResponse": { kind: "init", index: 1 },
   "src/lib/api.ts#request": { kind: "init", index: 1 },
   "src/lib/api.ts#requestBlob": { kind: "fixed", method: "GET" },
