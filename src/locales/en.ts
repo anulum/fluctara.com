@@ -102,9 +102,9 @@ export const EN_CATALOGUE: LocaleCatalogue = {
     save: "Save preferences",
     saved: "Saved",
     timeZone: "Time zone",
-    timeZoneHint: "Your local time for recommendations that depend on time of day.",
-    timeZoneSave: "Use this time zone",
+    timeZoneHint: "Your local time for suggestions that depend on the time of day.",
+    timeZoneSave: "Apply time zone",
     timeZoneSaved: "Time zone saved",
-    timeZoneError: "Could not save time zone.",
+    timeZoneError: "Could not save the time zone.",
   },
 };

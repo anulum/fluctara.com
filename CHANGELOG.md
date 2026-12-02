@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — The time-zone setting keeps its wording)
+
+- Moving the English shell text into its own catalogue reworded three time-zone strings: the button read "Use this time zone" instead of "Apply time zone", and the hint and error text changed too. The original wording is restored, which the setting's tests and the end-to-end preference journeys rely on.
+
 ### Fixed (2026-12-01 — The tonal worklet plays only audible tones, at most -1 dBFS)
 
 - **Tones.** A tone update was accepted anywhere up to Nyquist, so 20.5 kHz played at 48 kHz, and a tone below 20 Hz was accepted too. Tone updates outside [20 Hz, min(20 kHz, 0.45 × sample rate)] are now ignored, and the oscillator keeps its tone; clamping a stray value would play a loud tone at the band edge instead.
