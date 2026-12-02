@@ -134,6 +134,8 @@ export default async function setupStudioExportBrowser(
     FLUCTARA_STUDIO_WRITES_ENABLED: "true",
     FLUCTARA_STUDIO_EXPORTS_ENABLED: "true",
     FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED: "true",
+    // The terminal-failure test kills one owned child before offering a deliberate retry.
+    FLUCTARA_STUDIO_EXPORT_MAX_RELEASES: "0",
     FLUCTARA_STUDIO_EXPORT_ROOT: join(root, "exports"),
     FLUCTARA_BILLING_DB_PATH: join(root, "billing.db"),
     POLAR_ACCESS_TOKEN: undefined,
