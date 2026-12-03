@@ -99,7 +99,7 @@ function cacheControl(policy, file, requestPath) {
   return policy.cacheControl.otherAssets;
 }
 
-/** Serve public export files with cache/security headers and negotiated static text gzip. */
+/** Map each exported HTML file to its route CSP header from the release's CSP manifest, if any. */
 function loadRouteCspMap(absoluteRoot) {
   const manifestPath = join(absoluteRoot, CSP_MANIFEST_FILE);
   if (!existsSync(manifestPath)) return new Map();
@@ -107,6 +107,7 @@ function loadRouteCspMap(absoluteRoot) {
   return new Map(Object.entries(manifest.routes).map(([rel, entry]) => [rel, entry.header]));
 }
 
+/** Serve public export files with cache/security headers and negotiated static text gzip. */
 export function createStaticServer({ root = defaultRoot, policy = defaultPolicy } = {}) {
   const absoluteRoot = isAbsolute(root) ? root : resolve(root);
   const routeCspMap = loadRouteCspMap(absoluteRoot);

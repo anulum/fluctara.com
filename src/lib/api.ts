@@ -97,6 +97,7 @@ export interface User {
   created_at?: string;
   email_verified_at?: string | null;
   preferences?: Record<string, unknown>;
+  /** Whether the account has a password besides its passkeys; when absent the app assumes it has one. */
   has_password?: boolean;
 }
 export interface AuthResponse {
@@ -127,15 +128,20 @@ export interface PasskeySummary {
   transports: string[];
   created_at: string;
   last_used_at: string | null;
+  /** Authenticator model identifier (AAGUID) the passkey reported at enrolment, when known. */
   aaguid?: string;
+  /** Whether the server verified the authenticator's attestation against its metadata. */
   attestation_verified?: boolean;
 }
 /** Fresh possession proof accepted before adding a new passkey. */
 export type PasskeyRegistrationProof =
   | string
   | {
+      /** The account password, for an account that has one. */
       password?: string;
+      /** One-shot token of the re-authentication ceremony the server issued. */
       reauth_ceremony_token?: string;
+      /** The existing passkey's assertion that answers that ceremony. */
       reauth_credential?: CredentialJson;
     };
 

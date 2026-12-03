@@ -13,6 +13,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-03 — The documentation, header and API-consumption gates pass again)
+
+- `pnpm docs:audit` passes again. Items that recent changes left undocumented above their files' ceilings are documented: the CSP artefact summary (now a typedef), the static export server, passkey fields, combined abort signals, closed-loop frequency updates, the DualSense and Joy-Con connect results, the offline vault, the QRS filter and interval limits, the Muse characteristics, and the OpenBCI parsers. No ceiling changed.
+- `pnpm web:headers:test` is back at 100 % branch coverage. A test sends a route without any `Content-Type` and expects the mismatch report.
+- `pnpm api:consumption:test` pins all nineteen operations of the sleep client, now including audio rendering and the TMR plans, each with its verb.
+- `scripts/generate-csp-hashes.mjs` no longer hides `qualifyLegacyRelease` and its command line from coverage. The release activation tests exercise both.
+- `tests/e2e/multichannel-tactile.spec.ts` passes again. Since the Trusted Types default policy (2026-12-02) refuses script text inserted into the page, the spec loads its production bundle as an init script instead of a script tag. The policy is unchanged.
+
 ### Added (2026-12-02 — Polar H10 ECG and Muse 2/S EEG over Web Bluetooth)
 
 - Chromium browsers can pair a Polar H10 strap (130 Hz ECG with beat-to-beat R-R intervals, plus 3-axis acceleration) and a Muse 2 or Muse S headband (four EEG channels at 256 Hz, with optional 64 Hz PPG and motion) from the devices page. Their frames reach the sensor bus as `fluctara.frame.v1`, and the panel reports electrode contact loss and a dropped radio link.

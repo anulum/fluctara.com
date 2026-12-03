@@ -87,21 +87,35 @@ export const OFFLINE_NOTICE =
 
 /** JSON-safe encrypted asset record stored in account-controlled browser custody. */
 export interface OfflineVaultRecord {
+  /** Record schema identifier. */
   schema: "fluctara.offline-vault.v1";
+  /** Entitlement that allowed the asset to be kept offline. */
   entitlement_id: string;
+  /** When the entitlement was last verified online (ISO 8601). */
   entitlement_last_verified_at: string;
+  /** Notice shown with every offline copy. */
   offline_notice: typeof OFFLINE_NOTICE;
+  /** Verified passport of the sealed asset. */
   asset: AssetPassport;
+  /** Key derivation that turns the passphrase into the encryption key. */
   kdf: {
+    /** Key derivation function. */
     name: "PBKDF2";
+    /** Hash the derivation uses. */
     hash: "SHA-256";
+    /** Derivation iteration count. */
     iterations: number;
+    /** Random salt, base64-encoded. */
     salt_base64: string;
   };
+  /** Authenticated cipher that sealed the asset. */
   cipher: {
+    /** Cipher name. */
     name: "AES-GCM";
+    /** Random initialisation vector, base64-encoded. */
     iv_base64: string;
   };
+  /** The sealed asset bytes, base64-encoded. */
   ciphertext_base64: string;
 }
 
@@ -187,12 +201,15 @@ async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
   }
 }
 
+/** IndexedDB store of sealed offline assets, keyed by asset SHA-256; every record is validated on the way in and out. */
 export class BrowserOfflineVault {
+  /** Store or replace one sealed record after validating it. */
   async put(record: OfflineVaultRecord): Promise<void> {
     validateRecord(record);
     await withDb((db) => transactionDone(db, "readwrite", (store) => store.put(record)));
   }
 
+  /** Read the record sealed for `assetSha256`, or `null` when none is stored. */
   async get(assetSha256: string): Promise<OfflineVaultRecord | null> {
     const value = await withDb((db) =>
       requestResult<OfflineVaultRecord | undefined>(
@@ -203,6 +220,7 @@ export class BrowserOfflineVault {
     return value ?? null;
   }
 
+  /** Every stored record, validated and ordered by asset id. */
   async list(): Promise<OfflineVaultRecord[]> {
     const values = await withDb((db) =>
       requestResult<OfflineVaultRecord[]>(
@@ -215,12 +233,14 @@ export class BrowserOfflineVault {
     );
   }
 
+  /** Delete the record sealed for `assetSha256`; deleting an absent one changes nothing. */
   async remove(assetSha256: string): Promise<void> {
     await withDb((db) =>
       transactionDone(db, "readwrite", (store) => store.delete(assetSha256)),
     );
   }
 
+  /** Delete every stored record. */
   async clear(): Promise<void> {
     await withDb((db) => transactionDone(db, "readwrite", (store) => store.clear()));
   }

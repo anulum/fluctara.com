@@ -257,7 +257,9 @@ export function parseOpenBciAux(stopByte: number, auxBytes: Uint8Array): OpenBci
  * drop tracking, and official Cyton+Daisy odd/even sample averaging.
  */
 export class OpenBciCytonParser {
+  /** Whether packets interleave the Daisy board's eight channels (16 channels at 125 Hz). */
   readonly daisyMode: boolean;
+  /** Microvolts per ADS1299 count for the configured gain and reference voltage. */
   readonly uvPerCount: number;
 
   private buffer: number[] = [];

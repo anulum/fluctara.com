@@ -67,6 +67,30 @@ test("finds a hashed asset and fails closed when the root has none", () => {
   assert.throws(() => findHashedJavascript("<main>no script</main>"), /does not reference/);
 });
 
+test("reports a route that answers without any Content-Type instead of failing on it", async () => {
+  await assert.rejects(
+    verifyOrigin(
+      "https://app.fluctara.com",
+      async (url) => {
+        const path = new URL(url).pathname;
+        if (path !== "/manifest.webmanifest") return response(path);
+        const headers = new Headers(response(path).headers);
+        headers.delete("Content-Type");
+        return new Response(null, { status: 200, headers });
+      },
+      config,
+    ),
+    (error) => {
+      assert.match(
+        error.message,
+        /^manifest: Content-Type is "", expected "application\/manifest\+json"$/m,
+      );
+      assert.equal(error.message.split("\n").length, 1);
+      return true;
+    },
+  );
+});
+
 test("reports every governed response mismatch", () => {
   const bad = new Response(null, { status: 503 });
   const errors = inspectResponse(

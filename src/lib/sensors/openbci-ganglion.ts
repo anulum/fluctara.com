@@ -114,7 +114,12 @@ export interface GanglionDecodedPacket {
   /** Decoded EEG samples in microvolts (0, 1, or 2 samples of 4 channels each). */
   eegSamplesUv: number[][];
   /** Optional single-axis accelerometer reading decoded from byte 19 in 18-bit mode. */
-  accelAxisG: { axis: "x" | "y" | "z"; valueG: number } | null;
+  accelAxisG: {
+    /** Axis this packet carries; the three axes arrive in turn. */
+    axis: "x" | "y" | "z";
+    /** Acceleration on that axis in standard gravities. */
+    valueG: number;
+  } | null;
   /** Optional ASCII impedance or status fragment for packet IDs 201..207. */
   messageText: string | null;
   /** Number of dropped Ganglion BLE packets inferred from modulo-100 sequence gap. */

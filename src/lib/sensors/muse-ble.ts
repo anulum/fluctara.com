@@ -24,23 +24,33 @@ export const MUSE_CONTROL_CHAR_UUID = "273e0001-4c4d-454d-96be-f03bac821358" as 
 
 /** Muse EEG GATT characteristic UUIDs (`256 Hz`, 12 packed 12-bit samples per 20-byte packet). */
 export const MUSE_EEG_CHAR_UUIDS = {
+  /** Left temporal electrode (behind the left ear). */
   tp9: "273e0003-4c4d-454d-96be-f03bac821358",
+  /** Left frontal electrode (forehead). */
   af7: "273e0004-4c4d-454d-96be-f03bac821358",
+  /** Right frontal electrode (forehead). */
   af8: "273e0005-4c4d-454d-96be-f03bac821358",
+  /** Right temporal electrode (behind the right ear). */
   tp10: "273e0006-4c4d-454d-96be-f03bac821358",
+  /** Auxiliary input (micro-USB electrode), when fitted. */
   aux: "273e0007-4c4d-454d-96be-f03bac821358",
 } as const;
 
 /** Muse 2/S PPG GATT characteristic UUIDs (`64 Hz`, 6 packed 24-bit unsigned samples per packet). */
 export const MUSE_PPG_CHAR_UUIDS = {
+  /** First optical channel (ambient). */
   ppg1: "273e000f-4c4d-454d-96be-f03bac821358",
+  /** Second optical channel (infrared). */
   ppg2: "273e0010-4c4d-454d-96be-f03bac821358",
+  /** Third optical channel (red). */
   ppg3: "273e0011-4c4d-454d-96be-f03bac821358",
 } as const;
 
 /** Muse 2/S IMU GATT characteristic UUIDs (`52 Hz`, 3 tri-axial signed 16-bit samples per packet). */
 export const MUSE_IMU_CHAR_UUIDS = {
+  /** Tri-axial gyroscope. */
   gyro: "273e0009-4c4d-454d-96be-f03bac821358",
+  /** Tri-axial accelerometer. */
   acc: "273e000a-4c4d-454d-96be-f03bac821358",
 } as const;
 
@@ -106,7 +116,10 @@ export interface MuseElectrodeContactAssessment {
   /** Peak absolute amplitude in microvolts. */
   readonly maxAbsUv: number;
   /** Canonical signal-quality annotation driving `ControlTrustGate`. */
-  readonly annotation: SignalQualityAnnotation & { readonly detail: string };
+  readonly annotation: SignalQualityAnnotation & {
+    /** Human-readable reason for the contact state, with the measured spread and peak. */
+    readonly detail: string;
+  };
 }
 
 /**

@@ -13,7 +13,12 @@
 export function combineAbortSignals(
   upstream: AbortSignal | null | undefined,
   deadline: AbortSignal,
-): { signal: AbortSignal; disconnect?: () => void } {
+): {
+  /** Signal that aborts when either the caller or the deadline aborts. */
+  signal: AbortSignal;
+  /** Release the fallback listeners once the operation settles; absent when none were added. */
+  disconnect?: () => void;
+} {
   if (!upstream) return { signal: deadline };
   if (typeof AbortSignal.any === "function") {
     return { signal: AbortSignal.any([upstream, deadline]) };

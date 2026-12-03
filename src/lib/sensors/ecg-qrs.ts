@@ -8,10 +8,15 @@
 
 /** Coefficients of one normalised second-order IIR section (`a0 = 1`). */
 export interface BiquadCoeffs {
+  /** Feed-forward coefficient of the current input. */
   readonly b0: number;
+  /** Feed-forward coefficient of the previous input. */
   readonly b1: number;
+  /** Feed-forward coefficient of the input two samples back. */
   readonly b2: number;
+  /** Feedback coefficient of the previous output. */
   readonly a1: number;
+  /** Feedback coefficient of the output two samples back. */
   readonly a2: number;
 }
 
@@ -84,7 +89,12 @@ export function parabolicPeakOffset(before: number, peak: number, after: number)
 }
 
 /** Shortest and longest beat-to-beat interval the detector reports, in milliseconds. */
-export const QRS_RR_LIMITS_MS = { min: 250, max: 2500 } as const;
+export const QRS_RR_LIMITS_MS = {
+  /** Shortest reported interval (240 bpm). */
+  min: 250,
+  /** Longest reported interval (24 bpm). */
+  max: 2500,
+} as const;
 
 /** Accepted intervals that form the running average used to judge the next one. */
 const RR_HISTORY = 8;

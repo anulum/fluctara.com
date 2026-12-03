@@ -115,10 +115,13 @@ export interface WebHidConnectionEventLike extends Event {
 export interface WebHidNavigatorLike {
   /** WebHID API entry point (absent in Safari, iOS WebKit, and Firefox). */
   hid?: {
+    /** Open the browser's device chooser for HID devices matching `filters`. */
     requestDevice(options: {
       filters: Array<{ vendorId: number; productId?: number }>;
     }): Promise<WebHidDeviceLike[]>;
+    /** Hear a granted device disconnect. */
     addEventListener?(type: "disconnect", listener: (ev: WebHidConnectionEventLike) => void): void;
+    /** Stop hearing device disconnects. */
     removeEventListener?(type: "disconnect", listener: (ev: WebHidConnectionEventLike) => void): void;
   };
 }
@@ -139,8 +142,18 @@ export interface DualSenseHapticSession {
 
 /** Explicit result of attempting to pair a DualSense controller over WebHID. */
 export type DualSenseConnectResult =
-  | { status: "connected"; session: DualSenseHapticSession }
-  | { status: "unsupported" | "screen_incomplete" | "cancelled"; message: string };
+  | {
+      /** The controller is paired and its haptic session is ready. */
+      status: "connected";
+      /** The live haptic session. */
+      session: DualSenseHapticSession;
+    }
+  | {
+      /** Why no session started: no WebHID, an unfinished safety screen, or a dismissed chooser. */
+      status: "unsupported" | "screen_incomplete" | "cancelled";
+      /** Caller-facing explanation of that outcome. */
+      message: string;
+    };
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);

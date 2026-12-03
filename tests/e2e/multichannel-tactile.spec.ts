@@ -7,7 +7,7 @@
 // Fluctara — Real-Chromium OfflineAudioContext (4-ch & 6-ch) discrete multichannel PCM isolation tests
 import { resolve } from "node:path";
 import { build } from "esbuild";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { GENERATORS } from "../../src/lib/generators";
 
 let productionBundle = "";
@@ -32,11 +32,25 @@ test.beforeAll(async () => {
     write: false,
     format: "iife",
     globalName: "FluctaraMultichannel",
+    // Playwright runs an init script inside a function, where the IIFE's `var` stays local.
+    footer: { js: "globalThis.FluctaraMultichannel = FluctaraMultichannel;" },
     platform: "browser",
     target: "es2022",
   });
   productionBundle = built.outputFiles[0].text;
 });
+
+/**
+ * Open an exported page with the production multichannel bundle on `window`.
+ *
+ * The bundle goes in as an init script, which the browser runs before the page's own
+ * scripts. The app's Trusted Types default policy refuses script text inserted into the DOM,
+ * and it must keep refusing it, so `addScriptTag({ content })` cannot be used.
+ */
+async function loadProductionBundle(page: Page): Promise<void> {
+  await page.addInitScript({ content: productionBundle });
+  await page.goto("/plans/");
+}
 
 interface ChannelMeasurement {
   readonly maxDiffL: number;
@@ -51,8 +65,7 @@ interface ChannelMeasurement {
 test("4-channel OfflineAudioContext preserves bit-exact dichotic headphone PCM with zero tactile bleed and bounded -12 dBFS tactile output", async ({
   page,
 }) => {
-  await page.goto("/plans/");
-  await page.addScriptTag({ content: productionBundle });
+  await loadProductionBundle(page);
 
   const metrics = await page.evaluate(async (): Promise<ChannelMeasurement> => {
     const api = (window as unknown as { FluctaraMultichannel: Record<string, unknown> })
@@ -178,8 +191,7 @@ test("4-channel OfflineAudioContext preserves bit-exact dichotic headphone PCM w
 test("6-channel OfflineAudioContext isolates headphones [0,1], leaves unused [2,3] silent, routes tactile to [4,5], and enforces tactile-off & screen gates", async ({
   page,
 }) => {
-  await page.goto("/plans/");
-  await page.addScriptTag({ content: productionBundle });
+  await loadProductionBundle(page);
 
   const result = await page.evaluate(async () => {
     const api = (window as unknown as { FluctaraMultichannel: Record<string, unknown> })
@@ -387,8 +399,7 @@ function studioGeneratorsSchema(): Record<string, unknown> {
 test("4-channel OfflineAudioContext renders non-zero route.pan matching discreteMultichannelRouteReceipt exactly", async ({
   page,
 }) => {
-  await page.goto("/plans/");
-  await page.addScriptTag({ content: productionBundle });
+  await loadProductionBundle(page);
 
   const checks = await page.evaluate(async () => {
     const api = (window as unknown as { FluctaraMultichannel: Record<string, unknown> })

@@ -153,7 +153,19 @@ export function loadBaselineConfig(configPath = join(projectRoot, "config", "web
   return JSON.parse(readFileSync(configPath, "utf8"));
 }
 
-/** Scan `root` for exported HTML files and emit `.csp-manifest.json` and `.csp-headers.caddy`. */
+/**
+ * @typedef {object} CspArtifactSummary What one CSP artefact generation found.
+ * @property {number} htmlFiles Exported HTML files scanned.
+ * @property {number} inlineScriptCount Inline scripts found across those files.
+ * @property {number} uniqueHashes Distinct SHA-256 hashes the inline scripts need.
+ * @property {boolean} legacyTrustedTypesFallback True when a retained release without the
+ *   Trusted Types policy was qualified with the Trusted Types directives left out.
+ */
+
+/**
+ * Scan `root` for exported HTML files and emit `.csp-manifest.json` and `.csp-headers.caddy`.
+ * @returns {CspArtifactSummary} What the scan found.
+ */
 export function generateCspArtifacts(
   root = join(projectRoot, "out"),
   config = loadBaselineConfig(),
@@ -368,8 +380,10 @@ export function validateLiveCspHeader(actualCsp, basePolicy, htmlBody = null) {
   return errors;
 }
 
-/* node:coverage disable */
-/** Qualify an exported or retained static release with verified per-route SHA-256 CSP artefacts. */
+/**
+ * Qualify an exported or retained static release with verified per-route SHA-256 CSP artefacts.
+ * @returns {CspArtifactSummary} What the qualifying scan found.
+ */
 export function qualifyLegacyRelease(
   root,
   config = loadBaselineConfig(),
@@ -433,4 +447,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   }
 }
-/* node:coverage enable */

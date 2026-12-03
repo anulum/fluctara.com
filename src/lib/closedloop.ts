@@ -19,10 +19,15 @@ import type { FrameProjectionSummary } from "./sensor-bus";
 
 /** A frequency_update pushed when the adapted entrainment target changes. */
 export interface FrequencyUpdate {
+  /** Discriminator tag for frequency updates. */
   type: "frequency_update";
+  /** Proposed binaural beat target in hertz. */
   target_hz: number;
+  /** Unix timestamp of the adaptation that moved the target, when the server sends one. */
   timestamp?: number | null;
+  /** Entrainment verification score at that adaptation, when measured. */
   evs_score?: number | null;
+  /** Lifecycle generation that proposed the target; absent on the untagged legacy path. */
   command_generation?: number;
 }
 

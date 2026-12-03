@@ -73,8 +73,18 @@ export interface JoyConHapticSession {
 
 /** Discriminated connection result for Joy-Con WebHID pairing. */
 export type JoyConConnectResult =
-  | { status: "connected"; session: JoyConHapticSession }
-  | { status: "unsupported" | "screen_incomplete" | "cancelled"; message: string };
+  | {
+      /** The controller is paired and its haptic session is ready. */
+      status: "connected";
+      /** The live haptic session. */
+      session: JoyConHapticSession;
+    }
+  | {
+      /** Why no session started: no WebHID, an unfinished safety screen, or a dismissed chooser. */
+      status: "unsupported" | "screen_incomplete" | "cancelled";
+      /** Caller-facing explanation of that outcome. */
+      message: string;
+    };
 
 /**
  * Encode a Joy-Con LRA frequency in hertz into its exact 1/32-octave logarithmic hardware bin.
@@ -160,8 +170,11 @@ export function encodeJoyConLraQuad(command: JoyConLraCommand): Uint8Array {
  * @returns Decoded `{ lowFreqHz, highFreqHz, silent }` metadata.
  */
 export function decodeJoyConLraQuad(quad: Uint8Array): {
+  /** Decoded low-band LRA frequency in hertz. */
   lowFreqHz: number;
+  /** Decoded high-band LRA frequency in hertz. */
   highFreqHz: number;
+  /** True for the neutral rumble pattern, which drives no motion. */
   silent: boolean;
 } {
   if (quad.length !== 4) {

@@ -387,12 +387,13 @@ test("the actual Cymatics client enumerates all six exact HTTP operations", () =
   ]);
 });
 
-test("the actual sleep recording client consumes all thirteen native operations with exact verbs", () => {
+test("the actual sleep recording client consumes all nineteen native operations with exact verbs", () => {
   const { operations, errors } = extractApiConsumption(createProgram());
   assert.deepEqual(errors, []);
   const sleep = operations.filter((entry) => entry.sources.includes("src/lib/sleep/client.ts"));
-  assert.equal(sleep.length, 13);
+  assert.equal(sleep.length, 19);
   assert.deepEqual(sleep.map((entry) => entry.method + " " + entry.path).sort(), [
+    "POST /api/v1/sleep/audio/render",
     "GET /api/v1/sleep/circadian", "GET /api/v1/sleep/circadian/recommend",
     "POST /api/v1/sleep/circadian/profile", "GET /api/v1/sleep/dreams",
     "POST /api/v1/sleep/dreams/start", "POST /api/v1/sleep/dreams/{}/cue",
@@ -400,6 +401,9 @@ test("the actual sleep recording client consumes all thirteen native operations 
     "GET /api/v1/sleep/sessions/{}", "POST /api/v1/sleep/sessions/start",
     "POST /api/v1/sleep/sessions/{}/stage", "POST /api/v1/sleep/sessions/{}/stop",
     "GET /api/v1/sleep/stages",
+    "GET /api/v1/sleep/tmr/plans", "POST /api/v1/sleep/tmr/plans",
+    "DELETE /api/v1/sleep/tmr/plans/{}", "POST /api/v1/sleep/tmr/plans/{}/evaluate-gate",
+    "POST /api/v1/sleep/tmr/plans/{}/recall",
   ].sort());
   assert.ok(sleep.every((entry) => entry.sources.length === 1));
 });
