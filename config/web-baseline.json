@@ -10,7 +10,7 @@
       "transferBytes": 750000,
       "firstContentfulPaintMs": 1500,
       "loadMs": 2000,
-      "resourceCount": 24,
+      "resourceCount": 25,
       "cumulativeLayoutShift": 0.05
     }
   },

@@ -17,6 +17,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 A consolidation release. The app is cross-origin isolated, and `/closedloop` runs on the local WebAssembly engine by default. Sign-in is passkey-first. Scripts run only by hash, under a Trusted Types policy. Web Bluetooth ECG and EEG, WebHID haptics, sleep cue reactivation and the English and Slovak catalogues are new. The development tooling is clear of the December advisories.
 
+### Changed (2026-12-03 — One more browser resource for the strict-CSP bootstrap)
+
+- The strict hashed CSP moved the UI bootstrap out of an inline script into `/ui-init.js`, one small same-origin, cacheable script on every page. `/sleep` now loads 25 resources, so `config/web-baseline.json` raises the browser `resourceCount` budget from 24 to 25. The transfer, first-paint, load and layout-shift budgets are unchanged; `/sleep` measures 384 kB, 190 ms, 269 ms and 0.002 against 750 kB, 1,500 ms, 2,000 ms and 0.05.
+
 ### Added (2026-12-02 — Changes that landed without an entry, recorded for the release)
 
 - **Passkey-first sign-in.**
