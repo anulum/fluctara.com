@@ -10,6 +10,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimAudioSession, type AudioSessionClaim } from "@/lib/audio-session-bus";
 import type { MediaSessionActions, MediaSessionView } from "@/lib/media-session";
+import { registerLiveSharedAudioSource } from "@/lib/shared-audio-player";
 import { PersistentAudioShell } from "./PersistentAudioShell";
 
 const route = vi.hoisted(() => ({ pathname: "/library" as string | null }));
@@ -154,5 +155,31 @@ describe("PersistentAudioShell", () => {
     expect(screen.getByRole("status")).toHaveTextContent("The browser did not keep the screen on");
     fireEvent.click(screen.getByRole("checkbox", { name: "Keep screen on" }));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+  it("links to the live cymatics view while a live analyser plays, except on that view itself", () => {
+    const bar = render(<PersistentAudioShell />);
+    claim(view({ title: "Closed-loop · 0.1 Hz RSA" }), controls(), "/closedloop");
+    expect(screen.queryByRole("link", { name: "Live cymatics" })).not.toBeInTheDocument();
+    let live!: ReturnType<typeof registerLiveSharedAudioSource>;
+    act(() => {
+      live = registerLiveSharedAudioSource({
+        slotId: "closedloop-live",
+        title: "Closed-loop · 0.1 Hz RSA",
+        analyser: {} as AnalyserNode,
+        readClock: () => null,
+      });
+    });
+    try {
+      expect(screen.getByRole("link", { name: "Live cymatics" })).toHaveAttribute("href", "/cymatics");
+      route.pathname = "/cymatics";
+      bar.rerender(<PersistentAudioShell />);
+      expect(screen.queryByRole("link", { name: "Live cymatics" })).not.toBeInTheDocument();
+      route.pathname = "/library";
+      bar.rerender(<PersistentAudioShell />);
+      expect(screen.getByRole("link", { name: "Live cymatics" })).toBeInTheDocument();
+    } finally {
+      act(() => live.unregister());
+    }
+    expect(screen.queryByRole("link", { name: "Live cymatics" })).not.toBeInTheDocument();
   });
 });

@@ -13,6 +13,24 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-03 — Cross-origin isolation in production and the local closed-loop engine by default)
+
+- The web app is cross-origin isolated wherever it is served. `Cross-Origin-Embedder-Policy: require-corp` joins `Cross-Origin-Opener-Policy: same-origin` in `config/web-baseline.json` and in `operations/caddy/fluctara.caddy`. `require-corp` is the owner's decision (2026-12-03). It is the only value that also gives Safari `SharedArrayBuffer`, and the app loads nothing from another site. `api.fluctara.com` sends `Cross-Origin-Resource-Policy: same-site` (`apiSecurityHeaders` in the baseline).
+- `scripts/web-baseline-gate.mjs` checks values, not only presence. It refuses a COOP other than `same-origin`, a COEP other than `require-corp`, and an API resource policy other than `same-site` or `same-origin`.
+- `pnpm test:e2e:isolation` (`playwright.isolation.config.ts`) loads every exported page in Chromium, Firefox and WebKit. It fails when a page is not `crossOriginIsolated`, lacks `SharedArrayBuffer`, or has a subresource refused by COEP or CORP. A control page on two origins of its own proves that each engine's refusal is detected. CI and `pnpm preflight` run it.
+- `/closedloop` starts on the local WebAssembly `AudioWorklet` engine when the page is cross-origin isolated:
+  - it defaults to `0.1 Hz RSA`, which needs no `/ws/closedloop` socket;
+  - SWS PLAS and θ–γ PAC are offered first only when a measured wired route is under 40 ms;
+  - without isolation it falls back to the server macro and says why.
+- The session lives in a module store (`src/lib/closedloop-session-store.ts`) instead of the page, so playback continues while you visit `/cymatics`; it ends on Stop, on the audio bar, or on sign-out. The store:
+  - lends its live `AnalyserNode` to the visualiser;
+  - tracks which worklet slots (`0..3`) each sensor transport owns, so unplugging one never clears the other's;
+  - disconnects a device chooser that resolves after Stop or after the page closed;
+  - pairs WebSerial sensors as well as BLE ones. ECG, motion and PPG channels claim no worklet slot.
+- The store keeps the command-generation protocol of the server macro (`ClosedLoopCommandFence`): a tagged `frequency_update` retunes the tone only after the server acknowledges its generation, an acknowledgement is matched to its proposal by `command_id`, only `accepted: true` accepts, and a refused generation drops its pending proposals. The fence now belongs to one socket, also across a reconnect, so a refusal in one run no longer fences the next run's lower generation. A server `stopped` frame ends the run without answering it and closes the socket; paired sensors stay paired while a `/closedloop` page shows them and are released when none does.
+- The page keeps the dual-lens instrumentation panel, the evidence pill, the pinned output sink for the wired route (listed again on `devicechange`), the saved loopback calibration passed to the worklet, and the body-worn tactile stem driven by the active engine's multichannel output.
+- `AudioFollow` can follow the active `/session` or `/closedloop` analyser, reached from the `Live cymatics` link on the audio bar, as well as a local file. Consent is bound to that playback and is withdrawn when the source stops or is replaced. Spectrum observations still go to `POST /api/v1/cymatics/peak`. Moving them onto `/ws/cymatics` is a separate change, which needs browser tests against the real backend.
+- `/progress` mounts `DiscoveryIntelligencePanel`. It reads `GET /api/v1/discovery/{insights,dose,dose/prior-timing,washout/remaining}` and posts to `/api/v1/discovery/reproducibility` and, behind `PUR-BIOMETRIC`, `/api/v1/discovery/polyvagal`. Blank or malformed EVS and HRV entries are refused before conversion, and too little data is shown as `Insufficient data`.
 ### Fixed (2026-12-03 — The documentation, header and API-consumption gates pass again)
 
 - `pnpm docs:audit` passes again. Items that recent changes left undocumented above their files' ceilings are documented: the CSP artefact summary (now a typedef), the static export server, passkey fields, combined abort signals, closed-loop frequency updates, the DualSense and Joy-Con connect results, the offline vault, the QRS filter and interval limits, the Muse characteristics, and the OpenBCI parsers. No ceiling changed.

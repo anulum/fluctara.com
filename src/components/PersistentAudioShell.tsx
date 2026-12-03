@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { commandAudioSession, useActiveAudioSession } from "@/lib/audio-session-bus";
 import { canKeepScreenOn, keepScreenOn } from "@/lib/screen-wake-lock";
+import { useActiveSharedAudioSource } from "@/lib/shared-audio-player";
 
 const noSubscription = () => () => {};
 
@@ -37,6 +38,7 @@ function clock(seconds: number): string {
  */
 export function PersistentAudioShell() {
   const session = useActiveAudioSession();
+  const activeAudioSource = useActiveSharedAudioSource();
   const pathname = usePathname();
   const wakeLockAvailable = useSyncExternalStore(noSubscription, () => canKeepScreenOn(navigator), () => false);
   const [keepOnFor, setKeepOnFor] = useState<number | null>(null);
@@ -75,6 +77,15 @@ export function PersistentAudioShell() {
           >
             {view.playing ? "Pause" : "Resume"}
           </button>
+        )}
+        {activeAudioSource !== null && pathname !== "/cymatics" && (
+          <Link
+            href="/cymatics"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-medium text-emerald-300"
+          >
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-400" />
+            Live cymatics
+          </Link>
         )}
         {href !== null && href !== pathname && (
           <Link

@@ -839,3 +839,161 @@ export function useSharedAudioSlot(slotId: SharedAudioSlotId): SharedAudioPlayer
   const snapshot = useCallback(() => sharedAudioSlotState(slotId), [slotId]);
   return useSyncExternalStore(subscribe, snapshot, emptyServerState);
 }
+
+
+/** Persistent slot identifier for shared audio sources, including live closed-loop audio. */
+export type SharedAudioSourceSlotId = SharedAudioSlotId | "closedloop-live";
+
+/** Live shared-player analyser and audio clock exposed read-only across route navigation. */
+export interface ActiveSharedAudioSource {
+  /** Monotonic playback identity unique to this active source lifetime. */
+  readonly sourceId: string;
+  /** Persistent slot holding the active audio element or live worklet graph. */
+  readonly slotId: SharedAudioSourceSlotId;
+  /** Session title shown on the persistent bar and AudioFollow source selector. */
+  readonly title: string;
+  /** Live Web Audio AnalyserNode tapped from the active persistent audio graph. */
+  readonly analyser: AnalyserNode;
+  /** True while the underlying persistent audio graph is actively playing. */
+  readonly playing: boolean;
+  /** Read the live output-clock snapshot for audiovisual phase alignment. */
+  readonly readClock: AudioClockReader;
+}
+
+/** Registration input for a module-owned live audio graph outside `/session` HTMLMedia slots. */
+export interface LiveSharedAudioSourceInput {
+  /** Persistent live slot identifier. */
+  readonly slotId: "closedloop-live";
+  /** Human-readable title displayed in AudioFollow. */
+  readonly title: string;
+  /** Live Web Audio AnalyserNode tapped read-only from the active graph. */
+  readonly analyser: AnalyserNode;
+  /** Output-clock reader for audiovisual phase alignment. */
+  readonly readClock: AudioClockReader;
+}
+
+/** Handle returned by `registerLiveSharedAudioSource` to update metadata or unregister on Stop. */
+export interface LiveSharedAudioRegistration {
+  /** Monotonic playback source identity assigned to this live registration. */
+  readonly sourceId: string;
+  /** Update the visible session title without changing playback identity. */
+  updateTitle(title: string): void;
+  /** Remove this live source immediately when playback stops. */
+  unregister(): void;
+}
+
+const SLOT_IDS: readonly SharedAudioSlotId[] = ["session-compiled", "session-protocol"];
+const liveSourceListeners = new Set<() => void>();
+let liveSourceSeq = 0;
+let activeLiveExternalSource: ActiveSharedAudioSource | null = null;
+let cachedActiveSource: ActiveSharedAudioSource | null = null;
+
+function notifyLiveSourceListeners(): void {
+  for (const listener of [...liveSourceListeners]) listener();
+}
+
+/**
+ * Register a module-owned live Web Audio analyser (such as persistent `/closedloop` actuation)
+ * so `PersistentAudioShell` exposes the `Live cymatics` link and `AudioFollow` can opt into it
+ * across route navigation without tearing down playback.
+ */
+export function registerLiveSharedAudioSource(
+  input: LiveSharedAudioSourceInput,
+): LiveSharedAudioRegistration {
+  liveSourceSeq += 1;
+  const sourceId = `${input.slotId}:${liveSourceSeq}`;
+  activeLiveExternalSource = {
+    sourceId,
+    slotId: input.slotId,
+    title: input.title,
+    analyser: input.analyser,
+    playing: true,
+    readClock: input.readClock,
+  };
+  notifyLiveSourceListeners();
+  let active = true;
+  return {
+    sourceId,
+    updateTitle(title: string): void {
+      if (!active || activeLiveExternalSource?.sourceId !== sourceId) return;
+      activeLiveExternalSource = { ...activeLiveExternalSource, title };
+      notifyLiveSourceListeners();
+    },
+    unregister(): void {
+      if (!active) return;
+      active = false;
+      if (activeLiveExternalSource?.sourceId === sourceId) {
+        activeLiveExternalSource = null;
+        notifyLiveSourceListeners();
+      }
+    },
+  };
+}
+
+function computeActiveSharedAudioSource(): ActiveSharedAudioSource | null {
+  for (const slotId of SLOT_IDS) {
+    const record = slots[slotId];
+    const state = record.state;
+    if (state.playing && state.analyser !== null) {
+      const title = state.mediaTitle ?? "Active session audio";
+      const sourceId = `${slotId}:${record.generation}:${record.observationEpoch}`;
+      if (
+        cachedActiveSource &&
+        cachedActiveSource.sourceId === sourceId &&
+        cachedActiveSource.slotId === slotId &&
+        cachedActiveSource.analyser === state.analyser &&
+        cachedActiveSource.title === title &&
+        cachedActiveSource.playing === state.playing
+      ) {
+        return cachedActiveSource;
+      }
+      cachedActiveSource = {
+        sourceId,
+        slotId,
+        title,
+        analyser: state.analyser,
+        playing: state.playing,
+        readClock: () => readSharedAudioClock(slotId),
+      };
+      return cachedActiveSource;
+    }
+  }
+  if (activeLiveExternalSource && activeLiveExternalSource.playing) {
+    if (
+      cachedActiveSource &&
+      cachedActiveSource.sourceId === activeLiveExternalSource.sourceId &&
+      cachedActiveSource.title === activeLiveExternalSource.title &&
+      cachedActiveSource.analyser === activeLiveExternalSource.analyser &&
+      cachedActiveSource.playing === activeLiveExternalSource.playing
+    ) {
+      return cachedActiveSource;
+    }
+    cachedActiveSource = activeLiveExternalSource;
+    return cachedActiveSource;
+  }
+  cachedActiveSource = null;
+  return null;
+}
+
+function subscribeAllSharedAudioSlots(listener: () => void): () => void {
+  const unsubs = SLOT_IDS.map((id) => subscribeSharedAudioSlot(id, listener));
+  liveSourceListeners.add(listener);
+  return () => {
+    for (const unsub of unsubs) unsub();
+    liveSourceListeners.delete(listener);
+  };
+}
+
+const noActiveSource = (): ActiveSharedAudioSource | null => null;
+
+/**
+ * Subscribe to whichever persistent /session audio slot is currently playing with an active
+ * Web Audio AnalyserNode, without interrupting playback, leases, or delivery receipts.
+ */
+export function useActiveSharedAudioSource(): ActiveSharedAudioSource | null {
+  return useSyncExternalStore(
+    subscribeAllSharedAudioSlots,
+    computeActiveSharedAudioSource,
+    noActiveSource,
+  );
+}

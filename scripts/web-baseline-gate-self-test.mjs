@@ -60,3 +60,41 @@ test("an unhashed inline script injected into exported HTML fails the build gate
     rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+test("weakening COOP or COEP below cross-origin isolation fails security policy validation", () => {
+  const credentialless = structuredClone(loadConfig());
+  credentialless.securityHeaders["Cross-Origin-Embedder-Policy"] = "credentialless";
+  assert.deepEqual(validateSecurityPolicy(credentialless), [
+    "Cross-Origin-Embedder-Policy must be require-corp, not credentialless",
+  ]);
+  const popups = structuredClone(loadConfig());
+  popups.securityHeaders["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups";
+  assert.deepEqual(validateSecurityPolicy(popups), [
+    "Cross-Origin-Opener-Policy must be same-origin, not same-origin-allow-popups",
+  ]);
+});
+
+test("the API host must name its site in Cross-Origin-Resource-Policy", () => {
+  assert.deepEqual(validateSecurityPolicy(loadConfig()), []);
+  const sameOrigin = structuredClone(loadConfig());
+  sameOrigin.apiSecurityHeaders["Cross-Origin-Resource-Policy"] = "same-origin";
+  assert.deepEqual(validateSecurityPolicy(sameOrigin), []);
+  const open = structuredClone(loadConfig());
+  open.apiSecurityHeaders["Cross-Origin-Resource-Policy"] = "cross-origin";
+  assert.deepEqual(validateSecurityPolicy(open), [
+    "API Cross-Origin-Resource-Policy must be same-site or same-origin, not cross-origin",
+  ]);
+  const missing = structuredClone(loadConfig());
+  delete missing.apiSecurityHeaders;
+  assert.deepEqual(validateSecurityPolicy(missing), [
+    "API Cross-Origin-Resource-Policy must be same-site or same-origin, not missing",
+  ]);
+});
+
+test("dropping COEP fails security policy validation", () => {
+  const config = structuredClone(loadConfig());
+  delete config.securityHeaders["Cross-Origin-Embedder-Policy"];
+  assert.deepEqual(validateSecurityPolicy(config), [
+    "missing security header policy: Cross-Origin-Embedder-Policy",
+  ]);
+});

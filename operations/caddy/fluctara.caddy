@@ -29,6 +29,7 @@ import /srv/fluctara-app/.active-release.caddy
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), geolocation=(), microphone=(self), payment=(self)"
 		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
 		X-Robots-Tag "noindex, nofollow, noarchive"
 	}
 	header -Server
@@ -157,9 +158,12 @@ app.fluctara.com {
 }
 
 api.fluctara.com {
+	# The app is cross-origin isolated (COEP require-corp); its own site may embed API
+	# resources, other sites may not (config/web-baseline.json apiSecurityHeaders).
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
+		Cross-Origin-Resource-Policy "same-site"
 		-Server
 	}
 	import fluctara_internal_metrics

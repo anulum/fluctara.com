@@ -92,6 +92,57 @@ describe("createEntrainmentTone", () => {
     expect(ctx.close).toHaveBeenCalled();
   });
 
+  it("taps a read-only analyser on the mixed output and lends its output clock until disposal", async () => {
+    const { ctx } = fakeContext();
+    const analyser = { fftSize: 0, smoothingTimeConstant: 0, connect: vi.fn(), disconnect: vi.fn() };
+    const tapped = Object.assign(ctx, { currentTime: 2.5, outputLatency: 0.01, createAnalyser: vi.fn(() => analyser) });
+    vi.stubGlobal("AudioContext", function Fake() {
+      return tapped;
+    });
+    const tone = createEntrainmentTone()!;
+    expect(tone.analyser).toBe(analyser);
+    expect(analyser.fftSize).toBe(2048);
+    expect(analyser.smoothingTimeConstant).toBe(0.6);
+    // The master gain feeds the tap; the tap itself connects to nothing that reaches the speakers.
+    expect(ctx.createGain.mock.results[0]?.value.connect).toHaveBeenCalledWith(analyser);
+    expect(analyser.connect).not.toHaveBeenCalled();
+    expect(tone.readAudioClock?.()).toMatchObject({ playing: false, contextTimeS: 2.5, outputLatencyS: 0.01 });
+    await tone.start(0.4);
+    expect(tone.readAudioClock?.()).toMatchObject({ playing: true });
+    tone.dispose();
+    expect(analyser.disconnect).toHaveBeenCalled();
+    expect(tone.readAudioClock?.()).toBeNull();
+  });
+
+  it("taps the stereo merger when the context merges the ears itself", () => {
+    const { ctx } = fakeContext();
+    const merger = { channelCountMode: "max", channelInterpretation: "speakers", connect: vi.fn(), disconnect: vi.fn() };
+    const analyser = { fftSize: 0, smoothingTimeConstant: 0, connect: vi.fn(), disconnect: vi.fn() };
+    const merging = Object.assign(ctx, {
+      createChannelMerger: vi.fn(() => merger),
+      createAnalyser: vi.fn(() => analyser),
+    });
+    vi.stubGlobal("AudioContext", function Fake() {
+      return merging;
+    });
+    const tone = createEntrainmentTone()!;
+    expect(merging.createChannelMerger).toHaveBeenCalledWith(2);
+    expect(tone.analyser).toBe(analyser);
+    expect(merger.connect).toHaveBeenCalledWith(ctx.destination);
+    expect(merger.connect).toHaveBeenCalledWith(analyser);
+    tone.dispose();
+  });
+
+  it("has no tap where the context cannot create an analyser", () => {
+    const { ctx } = fakeContext();
+    vi.stubGlobal("AudioContext", function Fake() {
+      return ctx;
+    });
+    const tone = createEntrainmentTone()!;
+    expect(tone.analyser).toBeNull();
+    tone.dispose();
+  });
+
   it("does not resume or close an already-closed context", async () => {
     const { ctx } = fakeContext();
     ctx.state = "closed";

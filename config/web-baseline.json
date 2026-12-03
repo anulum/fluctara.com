@@ -22,7 +22,11 @@
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), geolocation=(), microphone=(self), payment=(self)",
     "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": "same-origin"
+  },
+  "apiSecurityHeaders": {
+    "Cross-Origin-Resource-Policy": "same-site"
   },
   "cacheControl": {
     "html": "no-cache, must-revalidate",

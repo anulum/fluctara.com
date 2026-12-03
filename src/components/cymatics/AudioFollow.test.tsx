@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defaultControls, defaultStudy } from "@/lib/cymatics/contracts";
 import { cymaticsMessages } from "@/lib/cymatics/messages";
+import { registerLiveSharedAudioSource } from "@/lib/shared-audio-player";
 import { AudioFollow } from "./AudioFollow";
 
 const m = cymaticsMessages("en");
@@ -31,6 +32,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); blobs.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete document.documentElement.dataset.reduceMotion; });
 
 const checkbox = () => screen.getByRole("checkbox", { name: m.consent });
+const stubAnalyser = () =>
+  ({
+    fftSize: 256,
+    frequencyBinCount: 128,
+    context: { sampleRate: 48_000, currentTime: 1.0, outputLatency: 0.01 },
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    getFloatFrequencyData: vi.fn((buf: Float32Array) => buf.fill(-80)),
+    getFloatTimeDomainData: vi.fn((buf: Float32Array) => buf.fill(0)),
+  }) as unknown as AnalyserNode;
 const choose = (name: string) => fireEvent.change(screen.getByLabelText(m.audioFile), { target: { files: [file(name)] } });
 
 it("keeps the actual local WAV private and requires deliberate consent without starting transport", async () => {
@@ -222,4 +233,137 @@ it("forwards a callable AudioClockReader from AudioPlayer to QuadratureFieldCanv
   // Clearing the file unmounts AudioPlayer, resetting the audio-clock ref cleanly to null:
   fireEvent.change(screen.getByLabelText(m.audioFile), { target: { files: [] } });
   view.unmount();
+});
+
+it("binds shared-session follow and PCM consent strictly to playback identity and revokes across stop or replacement", async () => {
+  const regA = registerLiveSharedAudioSource({
+    slotId: "closedloop-live",
+    title: "Closed-loop · 0.1 Hz RSA",
+    analyser: stubAnalyser(),
+    readClock: () => null,
+  });
+
+  const view = render(
+    <AudioFollow
+      base={{ ...defaultControls(), study: defaultStudy("spectrum") }}
+      m={m}
+      receive={vi.fn()}
+      disabled={false}
+    />,
+  );
+  try {
+    const followBox = await screen.findByRole("checkbox", {
+      name: /Follow active session audio \(Closed-loop · 0.1 Hz RSA\)/,
+    });
+    await waitFor(() => expect(followBox).toBeEnabled());
+    fireEvent.click(followBox);
+    expect(followBox).toBeChecked();
+
+    const localBox = screen.getByRole("checkbox", { name: m.liveFieldConsent });
+    const pcmBox = checkbox();
+    fireEvent.click(localBox);
+    fireEvent.click(pcmBox);
+    expect(localBox).toBeChecked();
+    expect(pcmBox).toBeChecked();
+
+    // Stopping source A and starting a distinct source B MUST revoke all three opt-ins.
+    act(() => {
+      regA.unregister();
+    });
+    expect(screen.queryByRole("checkbox", { name: /Follow active session audio/ })).toBeNull();
+
+    const regB = registerLiveSharedAudioSource({
+      slotId: "closedloop-live",
+      title: "Closed-loop · SWS PLAS",
+      analyser: stubAnalyser(),
+      readClock: () => null,
+    });
+    try {
+      const followBoxB = await screen.findByRole("checkbox", {
+        name: /Follow active session audio \(Closed-loop · SWS PLAS\)/,
+      });
+      expect(followBoxB).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: m.liveFieldConsent })).not.toBeChecked();
+      expect(checkbox()).not.toBeChecked();
+
+      // Re-opt into source B, then replace directly with source C (no intervening null).
+      fireEvent.click(followBoxB);
+      fireEvent.click(screen.getByRole("checkbox", { name: m.liveFieldConsent }));
+      fireEvent.click(checkbox());
+      expect(followBoxB).toBeChecked();
+      expect(checkbox()).toBeChecked();
+
+      const regC = registerLiveSharedAudioSource({
+        slotId: "closedloop-live",
+        title: "Closed-loop · Theta-Gamma PAC",
+        analyser: stubAnalyser(),
+        readClock: () => null,
+      });
+      try {
+        const followBoxC = await screen.findByRole("checkbox", {
+          name: /Follow active session audio \(Closed-loop · Theta-Gamma PAC\)/,
+        });
+        expect(followBoxC).not.toBeChecked();
+        expect(screen.getByRole("checkbox", { name: m.liveFieldConsent })).not.toBeChecked();
+        expect(checkbox()).not.toBeChecked();
+      } finally {
+        act(() => {
+          regC.unregister();
+        });
+      }
+    } finally {
+      act(() => {
+        regB.unregister();
+      });
+    }
+  } finally {
+    act(() => {
+      regA.unregister();
+    });
+    view.unmount();
+  }
+});
+
+it("stops following the shared session when the follow box is cleared, withdrawing the live field and PCM consent", async () => {
+  const reg = registerLiveSharedAudioSource({
+    slotId: "closedloop-live",
+    title: "Closed-loop · 0.1 Hz RSA",
+    analyser: stubAnalyser(),
+    readClock: () => null,
+  });
+  const view = render(
+    <AudioFollow
+      base={{ ...defaultControls(), study: defaultStudy("spectrum") }}
+      m={m}
+      receive={vi.fn()}
+      disabled={false}
+    />,
+  );
+  try {
+    const followBox = await screen.findByRole("checkbox", {
+      name: /Follow active session audio \(Closed-loop · 0.1 Hz RSA\)/,
+    });
+    await waitFor(() => expect(followBox).toBeEnabled());
+    fireEvent.click(followBox);
+    const localBox = screen.getByRole("checkbox", { name: m.liveFieldConsent });
+    fireEvent.click(localBox);
+    fireEvent.click(checkbox());
+    expect(localBox).toBeChecked();
+    expect(checkbox()).toBeChecked();
+    expect(screen.getByText("Following active session: Closed-loop · 0.1 Hz RSA")).toBeVisible();
+
+    fireEvent.click(followBox);
+    expect(followBox).not.toBeChecked();
+    expect(screen.queryByText(/Following active session:/)).toBeNull();
+    // No local file is chosen, so with the session unfollowed there is no source to consent for.
+    expect(localBox).not.toBeChecked();
+    expect(localBox).toBeDisabled();
+    expect(checkbox()).not.toBeChecked();
+    expect(checkbox()).toBeDisabled();
+  } finally {
+    act(() => {
+      reg.unregister();
+    });
+    view.unmount();
+  }
 });

@@ -53,6 +53,7 @@ import {
   playSharedAudioSlot,
   readSharedAudioClock,
   readSharedAudioObservation,
+  registerLiveSharedAudioSource,
   seekSharedAudioSlot,
   SESSION_PAGE_HREF,
   sessionListeningClient,
@@ -64,6 +65,7 @@ import {
   sharedAudioSlotState,
   stopSharedAudioSlot,
   subscribeSharedAudioSlot,
+  useActiveSharedAudioSource,
   useSharedAudioSlot,
   type PreparedAudio,
   type SharedAudioSlotId,
@@ -512,5 +514,102 @@ describe("shared-audio-player store", () => {
       });
     });
     expect(result.current.src).toBe("/hook-src.wav");
+  });
+  it("names a playing session slot as the active source ahead of a live engine, and keeps its identity stable", async () => {
+    const liveAnalyser = {} as AnalyserNode;
+    const live = registerLiveSharedAudioSource({
+      slotId: "closedloop-live",
+      title: "Closed-loop · 0.1 Hz RSA",
+      analyser: liveAnalyser,
+      readClock: () => null,
+    });
+    const { result } = renderHook(() => useActiveSharedAudioSource());
+    try {
+      expect(result.current).toMatchObject({ slotId: "closedloop-live", title: "Closed-loop · 0.1 Hz RSA", playing: true });
+
+      act(() => {
+        bindSharedAudioSlot("session-compiled", { accountId: "acct-1", src: "/stream.wav" });
+      });
+      await act(async () => {
+        await playSharedAudioSlot("session-compiled");
+      });
+      const audio = hostAudio();
+      Object.defineProperty(audio, "paused", { configurable: true, get: () => false });
+      act(() => {
+        fireEvent.play(audio);
+      });
+      // A playing session outranks the live engine, and a slot without a media title is named plainly.
+      expect(result.current).toMatchObject({
+        slotId: "session-compiled",
+        title: "Active session audio",
+        analyser: graphMock.analyser,
+        playing: true,
+      });
+      expect(result.current?.readClock()).toMatchObject({ playing: true, contextTimeS: 2.5 });
+      const first = result.current;
+      act(() => live.updateTitle("Closed-loop · SWS PLAS"));
+      expect(result.current).toBe(first);
+
+      Object.defineProperty(audio, "paused", { configurable: true, get: () => true });
+      act(() => {
+        fireEvent.pause(audio);
+      });
+      // With the session paused, the live engine is the source again, under its newer title.
+      expect(result.current).toMatchObject({ slotId: "closedloop-live", title: "Closed-loop · SWS PLAS" });
+      const liveSource = result.current;
+      act(() => live.updateTitle("Closed-loop · SWS PLAS"));
+      expect(result.current).toBe(liveSource);
+    } finally {
+      act(() => live.unregister());
+    }
+    expect(result.current).toBeNull();
+  });
+
+  it("ignores title updates and unregistration from a live source that ended or was replaced", () => {
+    const { result } = renderHook(() => useActiveSharedAudioSource());
+    const register = (title: string) => {
+      let registration!: ReturnType<typeof registerLiveSharedAudioSource>;
+      act(() => {
+        registration = registerLiveSharedAudioSource({
+          slotId: "closedloop-live",
+          title,
+          analyser: {} as AnalyserNode,
+          readClock: () => null,
+        });
+      });
+      return registration;
+    };
+    const first = register("First run");
+    const second = register("Second run");
+    try {
+      act(() => first.updateTitle("Stale title"));
+      expect(result.current?.title).toBe("Second run");
+      act(() => first.unregister());
+      expect(result.current?.title).toBe("Second run");
+      act(() => first.unregister());
+      act(() => second.unregister());
+      expect(result.current).toBeNull();
+      act(() => second.updateTitle("After the end"));
+      expect(result.current).toBeNull();
+    } finally {
+      act(() => second.unregister());
+    }
+  });
+  it("names no active source during server rendering, even while a live engine plays", () => {
+    function Probe() {
+      const source = useActiveSharedAudioSource();
+      return createElement("span", null, source === null ? "no source" : source.slotId);
+    }
+    const live = registerLiveSharedAudioSource({
+      slotId: "closedloop-live",
+      title: "Closed-loop · 0.1 Hz RSA",
+      analyser: {} as AnalyserNode,
+      readClock: () => null,
+    });
+    try {
+      expect(renderToString(createElement(Probe))).toContain("no source");
+    } finally {
+      live.unregister();
+    }
   });
 });

@@ -33,9 +33,11 @@ The JSON export uses `fluctara.cymatics-export.v1` and records the image request
 
 The existing privacy export/delete controls include saved cymatic settings. A saved supplied-signal spectrum contains its explicitly retained numeric snapshot; it does not contain the original audio file. Playback permission and live-motion consent are never persisted. Switching accounts destroys the previous local workspace.
 
-## Follow a local audio file
+## Follow a live session or local audio file
 
-Select an audio file and press **Play** in the shared audio player. The file remains in your browser. Playback uses the app's existing audio graph and analyser; Cymatics does not create a second player, request microphone permission or upload the file.
+You can follow either an active persistent session (`/session` compiled/protocol slots or live `/closedloop` actuation via the **Live cymatics** link in the persistent audio bar) or a local audio file played in the shared audio player. Following an active session reuses its live Web Audio `AnalyserNode` across route navigation without stopping playback; opt-in follow, local field, and numeric PCM stream consent are bound strictly to the active playback identity and revoked immediately whenever that source stops, pauses, or is replaced. Numeric spectrum observations are sent to `POST /api/v1/cymatics/peak`, as for a local file.
+
+For local files, select an audio file and press **Play** in the shared audio player. The file remains in your browser. Playback uses the app's existing audio graph and analyser; Cymatics does not create a second player, request microphone permission or upload the file.
 
 If the browser cannot play the file, the player shows the app's translated playback-refusal message. Select a supported file and press Play again. Selecting a replacement does not start it automatically.
 

@@ -152,6 +152,8 @@ test("switches Contemplative <-> Instrumentation over live Web Audio with review
 
   await page.goto("/closedloop/");
   await expect(page.getByRole("heading", { name: "Closed-loop biofeedback" })).toBeVisible();
+  // A cross-origin isolated page defaults to the local engine; this journey is the server macro's.
+  await page.getByRole("button", { name: "Server macro" }).click();
 
   // EvidencePill is bound to reviewed claim metadata, never hidden in either lens
   const evidenceBadge = page.locator("[data-evidence]").first();

@@ -17,6 +17,7 @@ import {
   type DiscreteMultichannelHost,
   type ManagedDiscreteMultichannelHost,
 } from "./audio-graph";
+import { readAudioContextClock, type AudioClockSnapshot } from "./visual-dose";
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -33,7 +34,12 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Live binaural tone synthesiser controller with optional read-only analyser tap. */
 export interface EntrainmentTone {
+  /** Read-only post-master Web Audio analyser tapped for live cymatics, or null when unsupported. */
+  readonly analyser?: AnalyserNode | null;
+  /** Read the live Web Audio output clock snapshot for audiovisual phase alignment. */
+  readAudioClock?(): AudioClockSnapshot | null;
   /** Retune the binaural beat (the L/R offset) in Hz. */
   setBeat(hz: number): void;
   /** Set the carrier pitch (both ears) in Hz. */
@@ -76,6 +82,7 @@ export function createEntrainmentTone(
 
   let setLevel: (value: number) => void;
   let multichannelHost: ManagedDiscreteMultichannelHost | null = null;
+  let output: AudioNode;
 
   if (typeof context.createChannelMerger === "function") {
     const leftGain = context.createGain();
@@ -90,6 +97,7 @@ export function createEntrainmentTone(
     leftGain.connect(stereoMerger, 0, 0);
     rightGain.connect(stereoMerger, 0, 1);
     stereoMerger.connect(context.destination);
+    output = stereoMerger;
     setLevel = (value: number) => {
       leftGain.gain.value = value;
       rightGain.gain.value = value;
@@ -123,15 +131,28 @@ export function createEntrainmentTone(
     leftPan.connect(master);
     rightPan.connect(master);
     master.connect(context.destination);
+    output = master;
     setLevel = (value: number) => {
       master.gain.value = value;
     };
   }
+  // A read-only tap on the mixed output feeds the live cymatics view; it never reaches the speakers.
+  let analyser: AnalyserNode | null = null;
+  if (typeof context.createAnalyser === "function") {
+    analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.6;
+    output.connect(analyser);
+  }
+  let playing = false;
+  let disposed = false;
 
   left.start();
   right.start();
 
   return {
+    analyser,
+    readAudioClock: () => (disposed ? null : readAudioContextClock(context, playing)),
     setBeat: (hz: number) => {
       beat = clamp(hz, 0.5, 40);
       right.frequency.value = carrier + beat;
@@ -144,11 +165,20 @@ export function createEntrainmentTone(
     start: async (volume = 0.4) => {
       if (context.state !== "closed") await context.resume();
       setLevel(clamp(volume, 0, 1));
+      playing = true;
     },
     stop: () => {
+      playing = false;
       setLevel(0);
     },
     dispose: () => {
+      playing = false;
+      disposed = true;
+      try {
+        analyser?.disconnect();
+      } catch {
+        /* already disconnected */
+      }
       multichannelHost?.dispose();
       left.stop();
       right.stop();

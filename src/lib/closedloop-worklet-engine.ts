@@ -21,6 +21,7 @@ import {
 } from "./loopback-calibration";
 import type { SensorRoutingTier, SignalFrameV1 } from "./sensor-bus";
 import { verifiedModuleBytes, verifyRuntimeModule } from "./module-integrity";
+import { readAudioContextClock, type AudioClockSnapshot } from "./visual-dose";
 
 /** Registered AudioWorkletProcessor identifier inside public/closedloop-worklet.js. */
 export const CLOSEDLOOP_WORKLET_PROCESSOR_NAME = "fluctara-closedloop-worklet-v1" as const;
@@ -326,6 +327,8 @@ export interface WorkletAudioContextLike {
   createChannelSplitter(numberOfOutputs?: number): WorkletAudioNodeLike;
   /** Create a ChannelMergerNode. */
   createChannelMerger(numberOfInputs?: number): WorkletAudioNodeLike;
+  /** Optional read-only AnalyserNode tap for live cymatics observation. */
+  createAnalyser?(): AnalyserNode;
 }
 
 /** Construction options passed to an AudioWorkletNode constructor. */
@@ -460,6 +463,10 @@ export interface ClosedLoopWorkletSession {
   readonly usesSharedArrayBuffer: boolean;
   /** Live discrete multichannel destination host owned by this worklet context, or `null` when unavailable. */
   readonly multichannelHost?: DiscreteMultichannelHost | null;
+  /** Read-only post-master Web Audio analyser tapped for live cymatics, or null if unsupported. */
+  readonly analyser?: AnalyserNode | null;
+  /** Read the live Web Audio output clock snapshot for audiovisual phase alignment. */
+  readAudioClock?(): AudioClockSnapshot | null;
   /** Latest audio output route assessment. */
   routeAssessment(): AudioRouteAssessment;
   /** Switch between SWS PLAS, Theta-Gamma PAC, and 0.1 Hz RSA modes without audio clicks. */
@@ -468,8 +475,8 @@ export interface ClosedLoopWorkletSession {
   updateRouteProfile(update: RouteProfileUpdateInput): AudioRouteAssessment;
   /** Push raw contiguous sensor samples into slotIdx via lock-free SAB or MessagePort fallback. */
   ingestSamples(input: WorkletSampleIngestInput): void;
-  /** Route a canonical fluctara.frame.v1 SignalFrame directly into the real-time worklet slots. */
-  ingestSignalFrame(frame: SignalFrameV1): void;
+  /** Route a canonical fluctara.frame.v1 SignalFrame into real-time worklet slots and return occupied slots. */
+  ingestSignalFrame(frame: SignalFrameV1): number[];
   /** Attach a causal SSPE Kalman phase forecaster to `config.slotIdx`. */
   configureSspeSlot(config: SspeSlotConfig): void;
   /** Detach any SSPE Kalman phase forecaster attached to `slotIdx`. */
@@ -841,7 +848,8 @@ export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRoute
   };
 }
 
-function inferWorkletSlotForMeasure(measureId: string, unitUcum: string): number | null {
+/** Map one canonical SignalFrame channel descriptor onto its real-time worklet slot index (`0..3`), or `null` for a measure no slot carries. */
+export function inferWorkletSlotForMeasure(measureId: string, unitUcum: string): number | null {
   const lower = measureId.toLowerCase();
   const unit = unitUcum.toLowerCase();
   if (
@@ -863,6 +871,20 @@ function inferWorkletSlotForMeasure(measureId: string, unitUcum: string): number
     return 0;
   }
   return 1;
+}
+
+/**
+ * Return the unique real-time worklet slot indices (`0..3`) occupied by `frame`.
+ * Motion, ECG and PPG channels feed no slot, so a frame of only those occupies none.
+ */
+export function inferWorkletSlotsForFrame(frame: SignalFrameV1): number[] {
+  if (frame.channels.length === 0 || frame.sample_count <= 0) return [];
+  const seen = new Set<number>();
+  for (const desc of frame.channels) {
+    const slotIdx = inferWorkletSlotForMeasure(desc.measure_id, desc.unit_ucum);
+    if (slotIdx !== null) seen.add(slotIdx);
+  }
+  return [...seen].sort((a, b) => a - b);
 }
 
 function resolveDefaultContext(): WorkletAudioContextLike {
@@ -1032,6 +1054,13 @@ export async function startClosedLoopWorkletSession(
   rightTrim.connect(merger, 0, 1);
   merger.connect(master);
   master.connect(context.destination);
+  let analyser: AnalyserNode | null = null;
+  if (typeof context.createAnalyser === "function") {
+    analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.6;
+    master.connect(analyser as unknown as WorkletAudioNodeLike);
+  }
 
   if (context.state === "suspended") {
     await context.resume();
@@ -1253,6 +1282,11 @@ export async function startClosedLoopWorkletSession(
   return {
     usesSharedArrayBuffer: ring !== null && telemetryReader !== null,
     multichannelHost,
+    analyser,
+    readAudioClock(): AudioClockSnapshot | null {
+      if (disposed) return null;
+      return readAudioContextClock(context as unknown as BaseAudioContext, true);
+    },
     routeAssessment(): AudioRouteAssessment {
       return currentAssessment;
     },
@@ -1288,8 +1322,9 @@ export async function startClosedLoopWorkletSession(
       return pushRouteReassessment();
     },
     ingestSamples: pushIngestSamples,
-    ingestSignalFrame(frame: SignalFrameV1): void {
-      if (disposed || frame.channels.length === 0 || frame.sample_count <= 0) return;
+    ingestSignalFrame(frame: SignalFrameV1): number[] {
+      if (disposed || frame.channels.length === 0 || frame.sample_count <= 0) return [];
+      const occupiedSlots = new Set<number>();
       const rateHz = frame.sampling_rate.numerator_hz / Math.max(1, frame.sampling_rate.denominator);
       const hasInvalid = frame.quality.some((q) => q.severity === "invalid");
       const hasWarning = frame.quality.some((q) => q.severity === "warning");
@@ -1305,6 +1340,7 @@ export async function startClosedLoopWorkletSession(
         const desc = frame.channels[chPos];
         const slotIdx = inferWorkletSlotForMeasure(desc.measure_id, desc.unit_ucum);
         if (slotIdx === null) continue;
+        occupiedSlots.add(slotIdx);
         const chanSamples = new Float64Array(sCount);
         if (frame.layout === "channel_major") {
           const start = chPos * sCount;
@@ -1324,6 +1360,7 @@ export async function startClosedLoopWorkletSession(
           quality,
         });
       }
+      return [...occupiedSlots].sort((a, b) => a - b);
     },
     configureSspeSlot(config: SspeSlotConfig): void {
       if (disposed) return;
@@ -1385,6 +1422,7 @@ export async function startClosedLoopWorkletSession(
       rightTrim.disconnect();
       merger.disconnect();
       master.disconnect();
+      analyser?.disconnect();
       if (ownsContext && context.state !== "closed") {
         await context.close();
       }

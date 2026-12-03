@@ -74,9 +74,28 @@ export function validateSecurityPolicy(config) {
     "X-Frame-Options",
     "Referrer-Policy",
     "Permissions-Policy",
+    "Cross-Origin-Opener-Policy",
+    "Cross-Origin-Embedder-Policy",
+    "Cross-Origin-Resource-Policy",
   ];
   for (const header of requiredHeaders) {
     if (!headers[header]) errors.push(`missing security header policy: ${header}`);
+  }
+  // Cross-origin isolation (owner decision 2026-12-03): COOP same-origin with COEP require-corp,
+  // the only pair that also gives Safari SharedArrayBuffer. A weaker value is a regression.
+  for (const [header, value] of [
+    ["Cross-Origin-Opener-Policy", "same-origin"],
+    ["Cross-Origin-Embedder-Policy", "require-corp"],
+  ]) {
+    if (headers[header] && headers[header] !== value) {
+      errors.push(`${header} must be ${value}, not ${headers[header]}`);
+    }
+  }
+  // Under require-corp the app may load a no-cors API resource only when the API names its
+  // site; a missing or cross-origin policy on the API host is refused.
+  const apiCorp = config.apiSecurityHeaders?.["Cross-Origin-Resource-Policy"];
+  if (apiCorp !== "same-site" && apiCorp !== "same-origin") {
+    errors.push(`API Cross-Origin-Resource-Policy must be same-site or same-origin, not ${apiCorp ?? "missing"}`);
   }
   const csp = headers["Content-Security-Policy"] ?? "";
   for (const directive of [

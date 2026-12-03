@@ -55,6 +55,14 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium chrome
 
+      # COEP require-corp in production (owner decision 2026-12-03): every exported page must be
+      # cross-origin isolated, and load nothing COEP refuses, in all three browser engines.
+      - name: Install Firefox and WebKit
+        run: pnpm exec playwright install --with-deps firefox webkit
+
+      - name: Cross-origin isolation of every page
+        run: pnpm test:e2e:isolation
+
       - name: Checkout pinned backend replay source
         if: github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

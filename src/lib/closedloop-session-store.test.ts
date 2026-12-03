@@ -1,0 +1,736 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Persistent closed-loop session store, slot ownership, and chooser race tests
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activeAudioSession, endEveryAudioSession } from "./audio-session-bus";
+import type { BrowserSensorSession, SignalFrameV1 } from "./sensor-bus";
+import { useActiveSharedAudioSource } from "./shared-audio-player";
+import { act, renderHook } from "@testing-library/react";
+
+const mockAnalyser = {
+  fftSize: 2048,
+  frequencyBinCount: 1024,
+  context: { sampleRate: 48_000, currentTime: 1.5, outputLatency: 0.01 },
+  connect: vi.fn(),
+  disconnect: vi.fn(),
+  getFloatFrequencyData: vi.fn(),
+  getFloatTimeDomainData: vi.fn(),
+} as unknown as AnalyserNode;
+
+const workletSpies = vi.hoisted(() => ({
+  lastOptions: null as Record<string, unknown> | null,
+  multichannelHost: null as unknown,
+  startGate: null as Promise<void> | null,
+  failure: null as unknown,
+  setMode: vi.fn(),
+  updateRouteProfile: vi.fn(),
+  ingestSamples: vi.fn(),
+  ingestSignalFrame: vi.fn(() => []),
+  unplugSlot: vi.fn(),
+  resetTrust: vi.fn(),
+  dispose: vi.fn().mockResolvedValue(undefined),
+  startedCount: 0,
+  clockless: false,
+}));
+
+const sensorMocks = vi.hoisted(() => ({
+  bleImpl: null as ((opts: unknown) => Promise<BrowserSensorSession>) | null,
+  serialImpl: null as ((opts: unknown) => Promise<BrowserSensorSession>) | null,
+}));
+
+const toneSpies = vi.hoisted(() => ({
+  created: 0,
+  disposed: 0,
+  setBeat: vi.fn(),
+  multichannelHost: null as unknown,
+  startImpl: null as (() => Promise<void>) | null,
+  clockless: false,
+}));
+
+vi.mock("./entrainment-tone", () => ({
+  createEntrainmentTone: () => {
+    toneSpies.created += 1;
+    let alive = true;
+    return {
+      analyser: mockAnalyser,
+      multichannelHost: toneSpies.multichannelHost,
+      start: vi.fn(() => (toneSpies.startImpl ? toneSpies.startImpl() : Promise.resolve())),
+      setBeat: toneSpies.setBeat,
+      readAudioClock: toneSpies.clockless ? undefined : () => ({
+        contextTimeS: 0.5,
+        outputContextTimeS: 0.5,
+        outputPerformanceTimeMs: 500,
+        outputLatencyS: 0.01,
+        sampleRateHz: 48_000,
+        playing: alive,
+      }),
+      dispose: () => {
+        if (alive) {
+          alive = false;
+          toneSpies.disposed += 1;
+        }
+      },
+    };
+  },
+}));
+
+vi.mock("./closedloop-worklet-engine", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./closedloop-worklet-engine")>();
+  return {
+    ...actual,
+    startClosedLoopWorkletSession: async (opts: Record<string, unknown>) => {
+      workletSpies.startedCount += 1;
+      workletSpies.lastOptions = opts;
+      if (workletSpies.startGate) await workletSpies.startGate;
+      if (workletSpies.failure !== null) throw workletSpies.failure;
+      return {
+        usesSharedArrayBuffer: true,
+        multichannelHost: workletSpies.multichannelHost,
+        analyser: mockAnalyser,
+        readAudioClock: workletSpies.clockless ? undefined : () => ({
+          contextTimeS: 1.5,
+          outputContextTimeS: 1.5,
+          outputPerformanceTimeMs: 1_500,
+          outputLatencyS: 0.01,
+          sampleRateHz: 48_000,
+          playing: true,
+        }),
+        routeAssessment: () => ({
+          outputLatencyMs: 10,
+          totalLatencyMs: 14,
+          latencyMeasured: true,
+          isBluetoothA2dp: false,
+          isMonoDestination: false,
+          tier1Admissible: true,
+          routeRefusal: "none" as const,
+          refusalReason: null,
+        }),
+        setMode: workletSpies.setMode,
+        updateRouteProfile: workletSpies.updateRouteProfile,
+        ingestSamples: workletSpies.ingestSamples,
+        ingestSignalFrame: workletSpies.ingestSignalFrame,
+        configureSspeSlot: vi.fn(),
+        disableSspeSlot: vi.fn(),
+        setMaxPhaseVarianceRad2: vi.fn(),
+        unplugSlot: workletSpies.unplugSlot,
+        loadCompiledProgram: vi.fn(),
+        resetTrust: workletSpies.resetTrust,
+        readTelemetry: () => null,
+        dispose: workletSpies.dispose,
+      };
+    },
+  };
+});
+
+vi.mock("./sensor-bus", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./sensor-bus")>();
+  return {
+    ...actual,
+    connectBleHeartRateSensor: (opts: unknown) => {
+      if (!sensorMocks.bleImpl) throw new Error("bleImpl not configured");
+      return sensorMocks.bleImpl(opts);
+    },
+    connectSerialNdjsonSensor: (opts: unknown) => {
+      if (!sensorMocks.serialImpl) throw new Error("serialImpl not configured");
+      return sensorMocks.serialImpl(opts);
+    },
+  };
+});
+
+import {
+  pairClosedLoopBleSensor,
+  pairClosedLoopSerialSensor,
+  registerClosedLoopPageMount,
+  resetClosedLoopStore,
+  selectClosedLoopParadigm,
+  startClosedLoopSession,
+  stopClosedLoopSession,
+  unplugClosedLoopBleSensor,
+  unplugClosedLoopSerialSensor,
+  unregisterClosedLoopPageMount,
+  useClosedLoopStore,
+} from "./closedloop-session-store";
+
+function makeFrame(channels: ReadonlyArray<{ id: string; measure: string; unit: string }>): SignalFrameV1 {
+  return {
+    schema: "fluctara.frame.v1",
+    frame_type: "signal",
+    frame_id: "frame-1",
+    stream_id: "serial.biosignal",
+    source: {
+      source_id: "usb-serial-1",
+      source_kind: "webserial",
+      simulated: false,
+    },
+    time: {
+      schema: "fluctara.scientific-time.v1",
+      role: "host_receive",
+      origin: "host_observed",
+      domain_id: "browser",
+      epoch_id: "e1",
+      ticks: 1_000_000,
+      sequence: 1,
+      uncertainty_ns: 500_000,
+    },
+    privacy_class: "health",
+    authorization_refs: [],
+    quality: [],
+    calibration_refs: [],
+    transformation_refs: [],
+    sampling_rate: { numerator_hz: 250, denominator: 1 },
+    sample_count: 1,
+    layout: "sample_major",
+    channels: channels.map((c, index) => ({
+      index,
+      channel_id: c.id,
+      measure_id: c.measure,
+      unit_ucum: c.unit,
+    })),
+    samples: { encoding: "float64", values: channels.map(() => 1.0) },
+    missing: [],
+  };
+}
+
+describe("closedloop-session-store", () => {
+  const createdSockets: string[] = [];
+
+  beforeEach(() => {
+    createdSockets.length = 0;
+    workletSpies.setMode.mockReset();
+    workletSpies.updateRouteProfile.mockReset();
+    workletSpies.ingestSamples.mockReset();
+    workletSpies.ingestSignalFrame.mockReset();
+    workletSpies.unplugSlot.mockReset();
+    workletSpies.resetTrust.mockReset();
+    workletSpies.dispose.mockClear();
+    workletSpies.startedCount = 0;
+    workletSpies.lastOptions = null;
+    workletSpies.multichannelHost = null;
+    workletSpies.startGate = null;
+    workletSpies.failure = null;
+    workletSpies.clockless = false;
+    toneSpies.clockless = false;
+    toneSpies.created = 0;
+    toneSpies.disposed = 0;
+    toneSpies.setBeat.mockClear();
+    toneSpies.multichannelHost = null;
+    toneSpies.startImpl = null;
+    sensorMocks.bleImpl = null;
+    sensorMocks.serialImpl = null;
+
+    vi.stubGlobal(
+      "WebSocket",
+      class TrackingWebSocket {
+        static OPEN = 1;
+        readyState = 0;
+        constructor(url: string) {
+          createdSockets.push(url);
+        }
+        send() {}
+        close() {}
+      },
+    );
+    vi.stubGlobal("navigator", {
+      bluetooth: {},
+      serial: {},
+    });
+    resetClosedLoopStore();
+  });
+
+  afterEach(() => {
+    resetClosedLoopStore();
+    vi.unstubAllGlobals();
+  });
+
+  it("runs local WASM with zero /ws/closedloop sockets, exposes live analyser across route unmount, and closes on Stop or logout", async () => {
+    const mount = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+
+    const { result: sharedAudio } = renderHook(() => useActiveSharedAudioSource());
+    const { result: storeView } = renderHook(() => useClosedLoopStore());
+
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+
+    expect(createdSockets).toHaveLength(0);
+    expect(storeView.current.running).toBe(true);
+    expect(activeAudioSession()?.href).toBe("/closedloop");
+    expect(activeAudioSession()?.view.title).toBe("Closed-loop · 0.1 Hz RSA");
+    expect(sharedAudio.current).not.toBeNull();
+    expect(sharedAudio.current?.slotId).toBe("closedloop-live");
+    expect(sharedAudio.current?.analyser).toBe(mockAnalyser);
+
+    // Navigating away from /closedloop (route unmount) MUST keep playback and analyser alive!
+    act(() => {
+      unregisterClosedLoopPageMount(mount);
+    });
+    expect(storeView.current.running).toBe(true);
+    expect(workletSpies.dispose).not.toHaveBeenCalled();
+    expect(sharedAudio.current?.analyser).toBe(mockAnalyser);
+    expect(activeAudioSession()?.view.playing).toBe(true);
+
+    // Sign-out (`endEveryAudioSession`) tears down everything cleanly
+    act(() => {
+      endEveryAudioSession();
+    });
+    expect(storeView.current.running).toBe(false);
+    expect(workletSpies.dispose).toHaveBeenCalledTimes(1);
+    expect(sharedAudio.current).toBeNull();
+    expect(activeAudioSession()).toBeNull();
+  });
+
+  it("clears all four slots (0..3) on WebSerial unplug and protects shared slot 2 while BLE remains connected", async () => {
+    const mount = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await startClosedLoopSession();
+
+    let serialOnFrame: ((frame: SignalFrameV1) => void) | null = null;
+    let bleOnFrame: ((frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void) | null = null;
+    const serialDisconnect = vi.fn().mockResolvedValue(undefined);
+    const bleDisconnect = vi.fn().mockResolvedValue(undefined);
+
+    sensorMocks.serialImpl = async (opts) => {
+      const o = opts as { onFrame: (frame: SignalFrameV1) => void };
+      serialOnFrame = o.onFrame;
+      return { pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB Serial", disconnect: serialDisconnect };
+    };
+    sensorMocks.bleImpl = async (opts) => {
+      const o = opts as {
+        onFrame: (frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void;
+      };
+      bleOnFrame = o.onFrame;
+      return { pluginId: "ble-hr", streamId: "ble.hr", label: "Polar H10", disconnect: bleDisconnect };
+    };
+
+    // Case 1: WebSerial alone occupies slots 0 (delta), 1 (theta), 2 (rr/ibi), 3 (respiration)
+    await pairClosedLoopSerialSensor(mount);
+    serialOnFrame!(
+      makeFrame([
+        { id: "ch0", measure: "eeg.delta", unit: "uV" },
+        { id: "ch1", measure: "eeg.theta", unit: "uV" },
+        { id: "ch2", measure: "cardiac.rr_interval", unit: "ms" },
+        { id: "ch3", measure: "respiration.belt", unit: "au" },
+      ]),
+    );
+    await unplugClosedLoopSerialSensor();
+    expect(serialDisconnect).toHaveBeenCalledTimes(1);
+    const unpluggedSolo = workletSpies.unplugSlot.mock.calls.map((c) => c[0]).sort((a, b) => a - b);
+    expect(unpluggedSolo).toEqual([0, 1, 2, 3]);
+
+    // Case 2: Concurrent BLE (slot 2) + WebSerial (slots 0, 1, 2, 3)
+    workletSpies.unplugSlot.mockClear();
+    await pairClosedLoopBleSensor(mount);
+    await pairClosedLoopSerialSensor(mount);
+    bleOnFrame!(makeFrame([{ id: "hr", measure: "cardiac.ibi", unit: "ms" }]), {
+      heartRateBpm: 62,
+      rrIntervalsMs: [960],
+    });
+    serialOnFrame!(
+      makeFrame([
+        { id: "ch0", measure: "eeg.sws", unit: "uV" },
+        { id: "ch1", measure: "eeg.gamma", unit: "uV" },
+        { id: "ch2", measure: "cardiac.rr", unit: "ms" },
+        { id: "ch3", measure: "breath.rate", unit: "au" },
+      ]),
+    );
+
+    // Unplugging Serial clears 0, 1, 3 ONLY — preserving slot 2 still owned by BLE!
+    await unplugClosedLoopSerialSensor();
+    const unpluggedWithBle = workletSpies.unplugSlot.mock.calls
+      .map((c) => c[0])
+      .sort((a, b) => a - b);
+    expect(unpluggedWithBle).toEqual([0, 1, 3]);
+
+    // Unplugging BLE then clears slot 2
+    workletSpies.unplugSlot.mockClear();
+    await unplugClosedLoopBleSensor();
+    expect(workletSpies.unplugSlot.mock.calls.map((c) => c[0])).toEqual([2]);
+    expect(bleDisconnect).toHaveBeenCalledTimes(1);
+
+    // Case 3: Concurrent BLE + Serial both disconnect cleanly on explicit Stop
+    await pairClosedLoopBleSensor(mount);
+    await pairClosedLoopSerialSensor(mount);
+    stopClosedLoopSession();
+    expect(bleDisconnect).toHaveBeenCalledTimes(2);
+    expect(serialDisconnect).toHaveBeenCalledTimes(3);
+  });
+
+  it("immediately disconnects late-resolving BLE and WebSerial choosers after Stop or route unmount", async () => {
+    const mount1 = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await startClosedLoopSession();
+
+    let resolveBle!: (s: BrowserSensorSession) => void;
+    let resolveSerial!: (s: BrowserSensorSession) => void;
+    const lateBleDisconnect = vi.fn().mockResolvedValue(undefined);
+    const lateSerialDisconnect = vi.fn().mockResolvedValue(undefined);
+
+    sensorMocks.bleImpl = () =>
+      new Promise<BrowserSensorSession>((res) => {
+        resolveBle = res;
+      });
+    sensorMocks.serialImpl = () =>
+      new Promise<BrowserSensorSession>((res) => {
+        resolveSerial = res;
+      });
+
+    // Pending choosers cancelled by Stop
+    const blePromise1 = pairClosedLoopBleSensor(mount1);
+    const serialPromise1 = pairClosedLoopSerialSensor(mount1);
+    stopClosedLoopSession();
+
+    resolveBle({ pluginId: "ble-hr", streamId: "ble.hr", label: "Late BLE", disconnect: lateBleDisconnect });
+    resolveSerial({ pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "Late Serial", disconnect: lateSerialDisconnect });
+    await Promise.all([blePromise1, serialPromise1]);
+    expect(lateBleDisconnect).toHaveBeenCalledTimes(1);
+    expect(lateSerialDisconnect).toHaveBeenCalledTimes(1);
+
+    // Pending choosers cancelled by route unmount even while session runs
+    const mount2 = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await startClosedLoopSession();
+    const lateBleDisconnect2 = vi.fn().mockResolvedValue(undefined);
+    const lateSerialDisconnect2 = vi.fn().mockResolvedValue(undefined);
+    const blePromise2 = pairClosedLoopBleSensor(mount2);
+    const serialPromise2 = pairClosedLoopSerialSensor(mount2);
+    unregisterClosedLoopPageMount(mount2);
+
+    resolveBle({ pluginId: "ble-hr", streamId: "ble.hr", label: "Unmounted BLE", disconnect: lateBleDisconnect2 });
+    resolveSerial({
+      pluginId: "serial-ndjson",
+      streamId: "serial.biosignal",
+      label: "Unmounted Serial",
+      disconnect: lateSerialDisconnect2,
+    });
+    await Promise.all([blePromise2, serialPromise2]);
+    expect(lateBleDisconnect2).toHaveBeenCalledTimes(1);
+    expect(lateSerialDisconnect2).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps server_macro start idempotent before socket.onopen, exposes starting, ignores malformed frames, and disposes cleanly", async () => {
+    const sockets: Array<{
+      onopen: (() => void) | null;
+      onmessage: ((e: MessageEvent) => void) | null;
+      onerror: (() => void) | null;
+      onclose: (() => void) | null;
+      readyState: number;
+      send: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }> = [];
+    class PendingSocket {
+      static readonly OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      send = vi.fn();
+      close = vi.fn();
+      constructor() {
+        sockets.push(this);
+      }
+    }
+    const origWs = globalThis.WebSocket;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = PendingSocket;
+    try {
+      const { result } = renderHook(() => useClosedLoopStore());
+      act(() => selectClosedLoopParadigm("server_macro"));
+
+      // Trigger Start twice while WebSocket is still CONNECTING (never opened).
+      await act(async () => {
+        await startClosedLoopSession();
+        await startClosedLoopSession();
+      });
+
+      expect(result.current.starting).toBe(true);
+      expect(result.current.running).toBe(false);
+      expect(toneSpies.created).toBe(1);
+      expect(toneSpies.disposed).toBe(0);
+      expect(sockets).toHaveLength(1);
+
+      // Malformed JSON frame must not throw inside socket.onmessage.
+      expect(() => {
+        sockets[0].onmessage?.({ data: "{not-valid-json" } as MessageEvent);
+      }).not.toThrow();
+
+      // Socket opening transitions starting -> false, running -> true.
+      act(() => {
+        sockets[0].readyState = PendingSocket.OPEN;
+        sockets[0].onopen?.();
+      });
+      expect(result.current.starting).toBe(false);
+      expect(result.current.running).toBe(true);
+
+      // Stop disposes the single created tone and clears both flags.
+      act(() => {
+        stopClosedLoopSession();
+      });
+      expect(toneSpies.created).toBe(1);
+      expect(toneSpies.disposed).toBe(1);
+      expect(result.current.starting).toBe(false);
+      expect(result.current.running).toBe(false);
+    } finally {
+      (globalThis as unknown as { WebSocket: unknown }).WebSocket = origWs;
+    }
+  });
+
+  it("clears measured lastRr, adaptation log, routeAssessment, targetHz, and sensors on sign-out while keeping mounted tab usable", async () => {
+    const mount = registerClosedLoopPageMount();
+    const bleDisconnect = vi.fn().mockResolvedValue(undefined);
+    let emitBle:
+      | ((frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void)
+      | null = null;
+    sensorMocks.bleImpl = async (opts: unknown) => {
+      const { onFrame } = opts as {
+        onFrame: (
+          frame: SignalFrameV1,
+          parsed: { heartRateBpm: number; rrIntervalsMs: number[] },
+        ) => void;
+      };
+      emitBle = onFrame;
+      return {
+        pluginId: "ble-hr",
+        streamId: "ble.hr",
+        label: "Polar H10",
+        disconnect: bleDisconnect,
+      };
+    };
+
+    const { result } = renderHook(() => useClosedLoopStore());
+    await act(async () => {
+      selectClosedLoopParadigm("rsa_baroreflex");
+      await startClosedLoopSession();
+      await pairClosedLoopBleSensor(mount);
+    });
+    expect(result.current.routeAssessment).not.toBeNull();
+
+    act(() => {
+      emitBle?.(makeFrame([{ id: "rr", measure: "rr_interval", unit: "ms" }]), {
+        heartRateBpm: 74,
+        rrIntervalsMs: [812],
+      });
+    });
+    expect(result.current.lastRr).toBe(812);
+
+    // Sign-out clears every previous account reading and sensor handle.
+    act(() => {
+      endEveryAudioSession();
+    });
+    expect(result.current.lastRr).toBeNull();
+    expect(result.current.log).toEqual([]);
+    expect(result.current.workletTelemetry).toBeNull();
+    expect(result.current.routeAssessment).toBeNull();
+    expect(result.current.targetHz).toBe(10);
+    expect(result.current.running).toBe(false);
+    expect(result.current.starting).toBe(false);
+    expect(result.current.bleSession).toBeNull();
+    expect(bleDisconnect).toHaveBeenCalledTimes(1);
+
+    // Replacing an active WebSerial sensor unplugs its previous worklet slots not held by BLE.
+    let emitSerial1: ((frame: SignalFrameV1) => void) | null = null;
+    const serialDisconnect1 = vi.fn().mockResolvedValue(undefined);
+    const serialDisconnect2 = vi.fn().mockResolvedValue(undefined);
+    let serialCall = 0;
+    sensorMocks.serialImpl = async (opts: unknown) => {
+      serialCall += 1;
+      const { onFrame } = opts as { onFrame: (frame: SignalFrameV1) => void };
+      if (serialCall === 1) {
+        emitSerial1 = onFrame;
+        return {
+          pluginId: "serial-ndjson",
+          streamId: "serial.biosignal",
+          label: "Serial #1",
+          disconnect: serialDisconnect1,
+        };
+      }
+      return {
+        pluginId: "serial-ndjson",
+        streamId: "serial.biosignal",
+        label: "Serial #2",
+        disconnect: serialDisconnect2,
+      };
+    };
+
+    await act(async () => {
+      selectClosedLoopParadigm("rsa_baroreflex");
+      await startClosedLoopSession();
+      await pairClosedLoopSerialSensor(mount);
+    });
+    act(() => {
+      emitSerial1?.(makeFrame([{ id: "eeg1", measure: "eeg", unit: "uV" }]));
+    });
+    workletSpies.unplugSlot.mockClear();
+    await act(async () => {
+      await pairClosedLoopSerialSensor(mount);
+    });
+    expect(workletSpies.unplugSlot).toHaveBeenCalledWith(1);
+    expect(serialDisconnect1).toHaveBeenCalledTimes(1);
+    unregisterClosedLoopPageMount(mount);
+  });
+  it("keeps the engine of a run, or of paired sensors, when a page mounts meanwhile", async () => {
+    const strap = { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
+    sensorMocks.bleImpl = async () => strap;
+    const { result } = renderHook(() => useClosedLoopStore());
+    const first = registerClosedLoopPageMount();
+    // jsdom is not cross-origin isolated, so a fresh resolution picks the server macro.
+    expect(result.current.engineChoice).toBe("server_macro");
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    act(() => {
+      registerClosedLoopPageMount();
+    });
+    expect(result.current.engineChoice).toBe("rsa_baroreflex");
+
+    act(() => stopClosedLoopSession());
+    await act(async () => {
+      await pairClosedLoopBleSensor(first);
+    });
+    act(() => {
+      registerClosedLoopPageMount();
+    });
+    expect(result.current.engineChoice).toBe("rsa_baroreflex");
+
+    // With nothing running and nothing paired, a page that mounts resolves the engine afresh.
+    await act(async () => {
+      await unplugClosedLoopBleSensor();
+    });
+    act(() => {
+      registerClosedLoopPageMount();
+    });
+    expect(result.current.engineChoice).toBe("server_macro");
+  });
+
+  it("lends the visualiser no clock when an engine has none", async () => {
+    toneSpies.clockless = true;
+    workletSpies.clockless = true;
+    const { result: shared } = renderHook(() => useActiveSharedAudioSource());
+    selectClosedLoopParadigm("server_macro");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    expect(shared.current?.readClock()).toBeNull();
+    act(() => stopClosedLoopSession());
+
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    expect(shared.current?.slotId).toBe("closedloop-live");
+    expect(shared.current?.readClock()).toBeNull();
+  });
+
+  it("ignores frames a BLE strap delivers after it is unplugged", async () => {
+    type BleFrame = (frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void;
+    let onFrame!: BleFrame;
+    sensorMocks.bleImpl = async (opts) => {
+      onFrame = (opts as { onFrame: BleFrame }).onFrame;
+      return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
+    };
+    const { result } = renderHook(() => useClosedLoopStore());
+    const mount = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+      await pairClosedLoopBleSensor(mount);
+    });
+    const ibi = makeFrame([{ id: "hr", measure: "cardiac.ibi", unit: "ms" }]);
+    act(() => onFrame(ibi, { heartRateBpm: 60, rrIntervalsMs: [1000] }));
+    expect(result.current.lastRr).toBe(1000);
+
+    await act(async () => {
+      await unplugClosedLoopBleSensor();
+    });
+    workletSpies.ingestSignalFrame.mockClear();
+    act(() => onFrame(ibi, { heartRateBpm: 50, rrIntervalsMs: [1200] }));
+    expect(result.current.lastRr).toBe(1000);
+    expect(workletSpies.ingestSignalFrame).not.toHaveBeenCalled();
+  });
+
+  it("explains a BLE pairing that fails, unless the page that asked is gone", async () => {
+    const { result } = renderHook(() => useClosedLoopStore());
+    sensorMocks.bleImpl = async () => {
+      throw new Error("chooser cancelled");
+    };
+    const shown = registerClosedLoopPageMount();
+    await act(async () => {
+      await pairClosedLoopBleSensor(shown);
+    });
+    expect(result.current.error).toBe("chooser cancelled");
+
+    let refuse!: (err: Error) => void;
+    sensorMocks.bleImpl = () =>
+      new Promise<BrowserSensorSession>((_resolve, reject) => {
+        refuse = reject;
+      });
+    const gone = registerClosedLoopPageMount();
+    let pairing!: Promise<void>;
+    act(() => {
+      pairing = pairClosedLoopBleSensor(gone);
+    });
+    expect(result.current.error).toBeNull();
+    act(() => unregisterClosedLoopPageMount(gone));
+    await act(async () => {
+      refuse(new Error("chooser cancelled"));
+      await pairing;
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.bleSession).toBeNull();
+  });
+
+  it("keeps a worklet slot the other transport holds when a strap is unplugged or WebSerial is re-paired", async () => {
+    type BleFrame = (frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void;
+    let bleFrame!: BleFrame;
+    sensorMocks.bleImpl = async (opts) => {
+      bleFrame = (opts as { onFrame: BleFrame }).onFrame;
+      return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
+    };
+    let serialFrame!: (frame: SignalFrameV1) => void;
+    const serialDisconnect = vi.fn().mockResolvedValue(undefined);
+    sensorMocks.serialImpl = async (opts) => {
+      serialFrame = (opts as { onFrame: (frame: SignalFrameV1) => void }).onFrame;
+      return { pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB Serial", disconnect: serialDisconnect };
+    };
+    const mount = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+      await pairClosedLoopBleSensor(mount);
+      await pairClosedLoopSerialSensor(mount);
+    });
+    // The strap feeds slots 2 (its interval) and 1; WebSerial feeds slots 0 and 2.
+    act(() => bleFrame(makeFrame([{ id: "t", measure: "eeg.theta", unit: "uV" }]), { heartRateBpm: 60, rrIntervalsMs: [1000] }));
+    act(() =>
+      serialFrame(
+        makeFrame([
+          { id: "d", measure: "eeg.delta", unit: "uV" },
+          { id: "rr", measure: "cardiac.rr_interval", unit: "ms" },
+        ]),
+      ),
+    );
+
+    workletSpies.unplugSlot.mockClear();
+    await act(async () => {
+      await unplugClosedLoopBleSensor();
+    });
+    expect(workletSpies.unplugSlot.mock.calls.map((c) => c[0])).toEqual([1]);
+
+    // A new strap holds slot 2 again; re-pairing WebSerial releases only its slot 0.
+    await act(async () => {
+      await pairClosedLoopBleSensor(mount);
+    });
+    workletSpies.unplugSlot.mockClear();
+    await act(async () => {
+      await pairClosedLoopSerialSensor(mount);
+    });
+    expect(serialDisconnect).toHaveBeenCalledTimes(1);
+    expect(workletSpies.unplugSlot.mock.calls.map((c) => c[0])).toEqual([0]);
+  });
+});

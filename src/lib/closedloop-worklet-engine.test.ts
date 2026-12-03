@@ -23,6 +23,8 @@ import {
   createSensorSampleRingBuffer,
   decodeClosedLoopTelemetry,
   loadClosedLoopWasmModule,
+  inferWorkletSlotForMeasure,
+  inferWorkletSlotsForFrame,
   startClosedLoopWorkletSession,
   type AudioWorkletNodeConstructorLike,
   type WorkletAudioContextLike,
@@ -960,6 +962,123 @@ describe("closedloop-worklet-engine", () => {
       }),
     ).rejects.toThrow(/HTTP 502/);
     expect(ownedFailWasm.closed()).toBe(true);
+  });
+
+  it("maps delta/theta/rr/respiration channels onto slots 0..3 and taps a read-only analyser when supported", async () => {
+    expect(inferWorkletSlotForMeasure("eeg.slow_wave", "uV")).toBe(0);
+    expect(inferWorkletSlotForMeasure("eeg.theta", "uV")).toBe(1);
+    expect(inferWorkletSlotForMeasure("cardiac.rr_interval", "ms")).toBe(2);
+    expect(inferWorkletSlotForMeasure("respiration.belt", "au")).toBe(3);
+    expect(
+      inferWorkletSlotsForFrame({
+        schema: "fluctara.frame.v1",
+        frame_type: "signal",
+        frame_id: "f-slots",
+        stream_id: "serial.biosignal",
+        source: { source_id: "s1", source_kind: "webserial", simulated: false },
+        time: {
+          schema: "fluctara.scientific-time.v1",
+          role: "host_receive",
+          origin: "host_observed",
+          domain_id: "browser",
+          epoch_id: "e1",
+          ticks: 0,
+          sequence: 1,
+          uncertainty_ns: 0,
+        },
+        privacy_class: "health",
+        authorization_refs: [],
+        quality: [],
+        calibration_refs: [],
+        transformation_refs: [],
+        sampling_rate: { numerator_hz: 250, denominator: 1 },
+        sample_count: 1,
+        layout: "sample_major",
+        channels: [
+          { index: 0, channel_id: "a", measure_id: "respiration.phase", unit_ucum: "rad" },
+          { index: 1, channel_id: "b", measure_id: "cardiac.ibi", unit_ucum: "ms" },
+          { index: 2, channel_id: "c", measure_id: "eeg.delta", unit_ucum: "uV" },
+          { index: 3, channel_id: "d", measure_id: "eeg.gamma", unit_ucum: "uV" },
+        ],
+        samples: { encoding: "float64", values: [1, 800, 10, 5] },
+        missing: [],
+      }),
+    ).toEqual([0, 1, 2, 3]);
+  });
+
+  it("gives motion, ECG and PPG channels no worklet slot, so a chest-strap ECG frame claims none", () => {
+    expect(inferWorkletSlotForMeasure("cardiac.ecg", "uV")).toBeNull();
+    expect(inferWorkletSlotForMeasure("motion.acc_x", "m/s2")).toBeNull();
+    expect(inferWorkletSlotForMeasure("optical.ppg", "au")).toBeNull();
+    const frame = (channels: Array<{ measure_id: string; unit_ucum: string }>) => ({
+      schema: "fluctara.frame.v1" as const,
+      frame_type: "signal" as const,
+      frame_id: "f-h10",
+      stream_id: "ble.polar_h10",
+      source: { source_id: "h10", source_kind: "webbluetooth", simulated: false },
+      time: {
+        schema: "fluctara.scientific-time.v1" as const,
+        role: "host_receive" as const,
+        origin: "host_observed" as const,
+        domain_id: "browser",
+        epoch_id: "e1",
+        ticks: 0,
+        sequence: 1,
+        uncertainty_ns: 0,
+      },
+      privacy_class: "health" as const,
+      authorization_refs: [],
+      quality: [],
+      calibration_refs: [],
+      transformation_refs: [],
+      sampling_rate: { numerator_hz: 130, denominator: 1 },
+      sample_count: 1,
+      layout: "sample_major" as const,
+      channels: channels.map((c, index) => ({ index, channel_id: `c${index}`, ...c })),
+      samples: { encoding: "float64" as const, values: channels.map(() => 1) },
+      missing: [],
+    });
+    expect(inferWorkletSlotsForFrame(frame([{ measure_id: "cardiac.ecg", unit_ucum: "uV" }]))).toEqual([]);
+    expect(
+      inferWorkletSlotsForFrame(
+        frame([
+          { measure_id: "motion.acc_z", unit_ucum: "m/s2" },
+          { measure_id: "cardiac.rr_interval", unit_ucum: "ms" },
+        ]),
+      ),
+    ).toEqual([2]);
+    // A frame with no channels, or with no samples, occupies no slot.
+    expect(inferWorkletSlotsForFrame(frame([]))).toEqual([]);
+    expect(
+      inferWorkletSlotsForFrame({ ...frame([{ measure_id: "cardiac.rr_interval", unit_ucum: "ms" }]), sample_count: 0 }),
+    ).toEqual([]);
+  });
+
+  it("taps a read-only analyser where the context offers one and lends the live output clock until disposal", async () => {
+    const harness = makeFakeWorkletCtor();
+    const plain = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: makeFakeContext(),
+      WorkletNodeCtor: harness.Ctor,
+    });
+    expect(plain.analyser).toBeNull();
+    await plain.dispose();
+
+    const analyser = { fftSize: 0, smoothingTimeConstant: 0, connect: vi.fn(), disconnect: vi.fn() };
+    const ctx = Object.assign(makeFakeContext(), {
+      createAnalyser: () => analyser as unknown as AnalyserNode,
+    });
+    const session = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: ctx,
+      WorkletNodeCtor: harness.Ctor,
+    });
+    expect(session.analyser).toBe(analyser);
+    expect(analyser.fftSize).toBe(2048);
+    expect(analyser.smoothingTimeConstant).toBe(0.6);
+    expect(session.readAudioClock?.()).toMatchObject({ playing: true, contextTimeS: 1.5, outputLatencyS: 0.004 });
+    await session.dispose();
+    expect(session.readAudioClock?.()).toBeNull();
   });
 });
 

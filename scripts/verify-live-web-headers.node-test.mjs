@@ -215,6 +215,10 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /handle_errors 404 \{\n\t\troute \{\n\t\t\timport fluctara_active_root\n\t\t\trewrite \* \/404\.html\n\t\t\timport fluctara_headers\n\t\t\timport fluctara_active_csp\n\t\t\theader Cache-Control "no-cache, must-revalidate"\n/);
   const api = site.slice(site.indexOf("api.fluctara.com {"));
   assert.match(api, new RegExp(`Strict-Transport-Security ${escape(JSON.stringify(config.securityHeaders["Strict-Transport-Security"]))}`));
+  assert.match(
+    api,
+    new RegExp(`^\\t\\tCross-Origin-Resource-Policy ${escape(JSON.stringify(config.apiSecurityHeaders["Cross-Origin-Resource-Policy"]))}$`, "m"),
+  );
   assert.match(api, /^\t\timport fluctara_api_proxy$/m);
   assert.doesNotMatch(api, /^\tencode\b/m);
   for (const host of [app, api]) assert.match(host, /^\timport fluctara_internal_metrics$/m);

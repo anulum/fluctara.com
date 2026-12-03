@@ -5,9 +5,11 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the closed-loop biofeedback screen
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endEveryAudioSession } from "@/lib/audio-session-bus";
+import { resetClosedLoopStore, setClosedLoopOutputSinks, useClosedLoopStore } from "@/lib/closedloop-session-store";
 import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -45,6 +47,7 @@ const workletMockState = vi.hoisted(() => ({
     | ((t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void)
     | null,
   lastLoopbackCalibration: null as unknown,
+  lastSinkId: undefined as unknown,
   onTrustFaultCb: null as
     | ((f: import("@/lib/closedloop-worklet-engine").WorkletTrustFault) => void)
     | null,
@@ -98,6 +101,7 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
         throw new Error(workletMockState.failMessage);
       }
       workletMockState.lastLoopbackCalibration = (opts as { loopbackCalibration?: unknown }).loopbackCalibration ?? null;
+      workletMockState.lastSinkId = (opts as { sinkId?: unknown }).sinkId;
       workletMockState.onTelemetryCb = opts.onTelemetry ?? null;
       workletMockState.onTrustFaultCb = opts.onTrustFault ?? null;
       return {
@@ -169,6 +173,7 @@ beforeEach(() => {
   toneMock.created = 0;
   workletMockState.failMessage = null;
   workletMockState.lastLoopbackCalibration = null;
+  workletMockState.lastSinkId = undefined;
   workletMockState.failNonError = false;
   workletMockState.usesSharedArrayBuffer = true;
   workletMockState.assessment = {
@@ -196,6 +201,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetClosedLoopStore();
   vi.unstubAllGlobals();
 });
 
@@ -377,12 +383,16 @@ describe("ClosedLoopPage", () => {
     expect(screen.getByText("90%")).toBeInTheDocument();
   });
 
-  it("disposes the engine on unmount", async () => {
+  it("keeps running playback alive across route navigation and disposes on explicit stop or sign-out", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<ClosedLoopPage />);
     await startSession(user);
     unmount();
-    expect(toneMock.dispose).toHaveBeenCalled();
+    expect(toneMock.dispose).not.toHaveBeenCalled();
+    act(() => {
+      endEveryAudioSession();
+    });
+    expect(toneMock.dispose).toHaveBeenCalledTimes(1);
   });
 
   it("pairs a live BLE 0x180D sensor, streams canonical SignalFrames, shows tier, and hot-unplugs", async () => {
@@ -512,8 +522,9 @@ describe("ClosedLoopPage", () => {
     await user.click(screen.getByRole("button", { name: "Unplug BLE sensor" }));
     expect(disconnectCount).toBe(2);
 
-    // Pair again and verify unmount cleans up bleSessionRef
+    // Pair again while idle (stopped): route unmount disconnects idle sensor cleanly
     await user.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
+    await screen.findByRole("button", { name: "Unplug BLE sensor" });
     unmount();
     expect(disconnectCount).toBe(3);
   });
@@ -616,10 +627,8 @@ describe("ClosedLoopPage", () => {
       await act(async () => {
         await Promise.resolve();
       });
-      act(() => {
-        lastWs().onopen?.();
-        lastWs().onopen?.(); // duplicate open does not double-schedule timer
-      });
+      // Local WebAssembly AudioWorklet runs with zero /ws/closedloop socket dependency
+      expect(FakeWebSocket.instances).toHaveLength(0);
       // First pump with null telemetry (routeAssessment refusal fallback), then populated telemetry
       const initialTel = workletMockState.telemetry;
       workletMockState.telemetry = null;
@@ -694,8 +703,7 @@ describe("ClosedLoopPage", () => {
         expect.objectContaining({ slotIdx: 2, sampleRateHz: 1 }),
       );
 
-      // Simulate transient WS drop followed by Stop during reconnect backoff (clears reconnectRef)
-      act(() => lastWs().onclose?.());
+      // Explicit Stop disposes local worklet cleanly
       fireEvent.click(screen.getByRole("button", { name: "Stop session" }));
       expect(workletMockState.dispose).toHaveBeenCalledTimes(1);
 
@@ -705,19 +713,21 @@ describe("ClosedLoopPage", () => {
       await act(async () => {
         await Promise.resolve();
       });
-      act(() => lastWs().onopen?.());
+      expect(FakeWebSocket.instances).toHaveLength(0);
       fireEvent.click(screen.getByRole("button", { name: "Connect BLE heart rate" }));
       await act(async () => {
         for (let k = 0; k < 8; k += 1) await Promise.resolve();
       });
       expect(screen.getByRole("button", { name: "Unplug BLE sensor" })).toBeInTheDocument();
       workletMockState.ingestSamples.mockClear();
-      act(() => lastWs().emit({ type: "frequency_update", target_hz: 6.0 }));
       act(() => vi.advanceTimersByTime(40));
       expect(workletMockState.ingestSamples).not.toHaveBeenCalled();
       expect(screen.getByText("Worklet (Port)")).toBeInTheDocument();
 
+      // Navigating away keeps worklet active; sign-out disposes cleanly
       unmount();
+      expect(workletMockState.dispose).toHaveBeenCalledTimes(1);
+      act(() => endEveryAudioSession());
       expect(workletMockState.dispose).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -1239,5 +1249,193 @@ describe("ClosedLoopPage", () => {
       }),
     );
     expect(toneMock.setBeat).not.toHaveBeenCalled();
+  });
+
+  it("locks the switch between the server macro and the local engine while a session is starting", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await user.click(screen.getByRole("button", { name: "Server macro" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    // The socket has not opened, so the session is starting, not yet running.
+    expect(await screen.findByRole("button", { name: "Stop session" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SWS PLAS (0.85 Hz)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Server macro" })).toBeEnabled();
+  });
+
+  it("shows Stop session immediately while server_macro is connecting before socket open", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await user.click(screen.getByRole("button", { name: "Server macro" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+
+    // Even before FakeWebSocket opens, the page offers Stop session instead of Start session.
+    const stopButton = await screen.findByRole("button", { name: "Stop session" });
+    expect(stopButton).toBeInTheDocument();
+    await user.click(stopButton);
+    expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
+  });
+
+  it("defaults to the local worklet engine when cross-origin isolated and states the Tier-1 boundary", () => {
+    class IsolatedAudioContext {}
+    class IsolatedAudioWorkletNode {}
+    vi.stubGlobal("crossOriginIsolated", true);
+    vi.stubGlobal("AudioContext", IsolatedAudioContext);
+    vi.stubGlobal("AudioWorkletNode", IsolatedAudioWorkletNode);
+    render(<ClosedLoopPage />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Local WebAssembly AudioWorklet default (cross-origin isolated)",
+    );
+    expect(screen.getByRole("button", { name: "0.1 Hz RSA" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/40 ms/, { selector: "p.mt-1\\.5" })).toBeInTheDocument();
+  });
+
+  it("names why it falls back to the server macro when the page is not cross-origin isolated", () => {
+    vi.stubGlobal("crossOriginIsolated", false);
+    render(<ClosedLoopPage />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Server macro fallback: cross-origin isolation (COOP/COEP) is not active in this browser context.",
+    );
+    expect(screen.getByRole("button", { name: "Server macro" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("lists concrete output sinks, pins the chosen one for the worklet, and re-lists on devicechange", async () => {
+    let devices: Array<{ kind: string; deviceId: string; label: string }> = [
+      { kind: "audiooutput", deviceId: "default", label: "System default" },
+      { kind: "audiooutput", deviceId: "usb-1", label: "USB DAC" },
+      { kind: "audiooutput", deviceId: "hdmi-2", label: "HDMI Monitor" },
+      { kind: "audioinput", deviceId: "mic-1", label: "Microphone" },
+    ];
+    let failListing = false;
+    const listeners = new Set<() => void>();
+    const mediaDevices = {
+      enumerateDevices: vi.fn(async () => {
+        if (failListing) throw new Error("permission revoked");
+        return devices;
+      }),
+      addEventListener: vi.fn((_type: string, fn: () => void) => listeners.add(fn)),
+      removeEventListener: vi.fn((_type: string, fn: () => void) => listeners.delete(fn)),
+    };
+    vi.stubGlobal("navigator", { mediaDevices });
+    const user = userEvent.setup();
+    const view = render(<ClosedLoopPage />);
+
+    // The server macro needs no pinned sink, so the selector shows only for worklet engines.
+    expect(screen.queryByLabelText("Pinned audio output sink")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "SWS PLAS (0.85 Hz)" }));
+    const select = await screen.findByLabelText("Pinned audio output sink");
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "USB DAC",
+      "HDMI Monitor",
+    ]);
+    expect(select).toHaveValue("usb-1");
+
+    await user.selectOptions(select, "hdmi-2");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(workletMockState.lastSinkId).toBe("hdmi-2"));
+    // A running worklet re-assesses its route when the sink changes.
+    await user.selectOptions(screen.getByLabelText("Pinned audio output sink"), "usb-1");
+    expect(workletMockState.updateRouteProfile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sinkId: "usb-1", sinkLabel: "USB DAC" }),
+    );
+
+    // Unplugging the chosen sink moves the choice to a listed one.
+    devices = devices.filter((d) => d.deviceId !== "usb-1");
+    await act(async () => {
+      for (const fn of listeners) fn();
+    });
+    expect(screen.getByLabelText("Pinned audio output sink")).toHaveValue("hdmi-2");
+
+    // A listing the browser refuses leaves no sink to pin.
+    failListing = true;
+    await act(async () => {
+      for (const fn of listeners) fn();
+    });
+    expect(screen.queryByLabelText("Pinned audio output sink")).not.toBeInTheDocument();
+
+    view.unmount();
+    expect(mediaDevices.removeEventListener).toHaveBeenCalledWith("devicechange", expect.any(Function));
+    expect(listeners.size).toBe(0);
+  });
+
+  it("shows live worklet coherence and sensor quality in the instrumentation lens", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<ClosedLoopPage />);
+      fireEvent.click(screen.getByRole("radio", { name: "Instrumentation" }));
+      fireEvent.click(screen.getByRole("button", { name: "0.1 Hz RSA" }));
+      workletMockState.telemetry = {
+        mode: "rsa_baroreflex",
+        trustState: "admit",
+        routingTier: "tier2_macro_control",
+        routeRefusal: "none",
+        refusalReason: null,
+        sensorPhaseRad: 0.4,
+        predictedEarPhaseRad: 0.5,
+        sensorQuality: 0.87,
+        phaseUncertaintyRad: 0.05,
+        kuramotoOrderR: 0.64,
+        totalLatencyMs: 12,
+        actuationLatencyMs: 1.25,
+        plasBurstCount: 0,
+        envelopeGain: 0.5,
+        effectiveRhythmHz: 0.1,
+        renderedFrames: 512,
+        ingestedPackets: 4,
+      };
+      fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => vi.advanceTimersByTime(40));
+      const panel = screen.getByTestId("closedloop-instrumentation-panel");
+      expect(panel).toHaveTextContent("0.64");
+      expect(panel).toHaveTextContent("87%");
+      expect(panel).toHaveTextContent("1.25 ms (worklet)");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pairs and unplugs a WebSerial sensor from the page", async () => {
+    const close = vi.fn().mockResolvedValue(undefined);
+    const port = {
+      open: vi.fn().mockResolvedValue(undefined),
+      close,
+      readable: new ReadableStream<Uint8Array>(),
+    };
+    vi.stubGlobal("navigator", { serial: { requestPort: vi.fn().mockResolvedValue(port) } });
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await user.click(screen.getByRole("button", { name: "Connect WebSerial sensor" }));
+    const unplug = await screen.findByRole("button", { name: "Unplug WebSerial sensor" });
+    await user.click(unplug);
+    expect(await screen.findByRole("button", { name: "Connect WebSerial sensor" })).toBeEnabled();
+    await waitFor(() => expect(close).toHaveBeenCalled());
+  });
+  it("drops an output-sink listing the browser refuses after the page is gone", async () => {
+    let refuse!: (err: Error) => void;
+    const mediaDevices = {
+      enumerateDevices: vi.fn(
+        () =>
+          new Promise<never>((_resolve, reject) => {
+            refuse = reject;
+          }),
+      ),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal("navigator", { mediaDevices });
+    const listed = [{ deviceId: "usb-1", label: "USB DAC", concrete: true }];
+    act(() => setClosedLoopOutputSinks(listed));
+    const { result } = renderHook(() => useClosedLoopStore());
+    const view = render(<ClosedLoopPage />);
+    await waitFor(() => expect(mediaDevices.enumerateDevices).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => {
+      refuse(new Error("permission revoked"));
+      await Promise.resolve();
+    });
+    // A mounted page would clear the list on a refusal; a page that is gone leaves it as it was.
+    expect(result.current.outputSinks).toEqual(listed);
   });
 });

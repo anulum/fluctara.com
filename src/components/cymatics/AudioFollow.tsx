@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "../AudioPlayer";
 import { QuadratureFieldCanvas } from "./QuadratureFieldCanvas";
 import { cymaticsApi } from "@/lib/cymatics/client";
+import { useActiveSharedAudioSource } from "@/lib/shared-audio-player";
 import type { ImageControls, ImageOutput } from "@/lib/cymatics/contracts";
 import type { Messages } from "@/lib/cymatics/messages";
 import { followedControls, observePlaybackPolicy, playbackAllowed, playingFrame } from "@/lib/cymatics/playback";
@@ -83,16 +84,24 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
   </div>;
 }
 
-/** Keep files local, reuse the shared player, and revoke motion/PCM consent on every lifecycle stop. */
+interface ScopedConsent {
+  readonly controls: ImageControls;
+  readonly sourceKey: string;
+}
+
+/** Keep files local, reuse the shared player, and bind motion/PCM consent strictly to source identity. */
 export function AudioFollow({ base, receive, m, disabled }: { base: ImageControls; receive: (output: ImageOutput, base: ImageControls) => void; m: Messages; disabled: boolean }) {
   const [source, setSource] = useState<{ url: string; name: string } | null>(null);
-  const [consent, setConsent] = useState<ImageControls | null>(null);
-  const [localField, setLocalField] = useState<ImageControls | null>(null);
+  const [followSharedSourceId, setFollowSharedSourceId] = useState<string | null>(null);
+  const activeSharedAudio = useActiveSharedAudioSource();
+  const activeSharedId = activeSharedAudio?.playing ? activeSharedAudio.sourceId : null;
+  const [consent, setConsent] = useState<ScopedConsent | null>(null);
+  const [localField, setLocalField] = useState<ScopedConsent | null>(null);
   const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
   const [allowed, setAllowed] = useState(false);
   const audioClockRef = useRef<AudioClockReader | null>(null);
   const sourceRef = useRef<string | null>(null);
-  const consentRef = useRef<ImageControls | null>(null);
+  const consentRef = useRef<ScopedConsent | null>(null);
   const handleAudioClock = useCallback((reader: AudioClockReader | null) => {
     audioClockRef.current = reader;
   }, []);
@@ -104,8 +113,39 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
     consentRef.current = null;
     setConsent(null);
     setLocalField(null);
+    setFollowSharedSourceId(null);
   }, []);
-  const current = useCallback(() => !disabled && sourceRef.current === source?.url && consentRef.current === base && playbackAllowed(), [disabled, source?.url, base]);
+  const usingShared = activeSharedId !== null && followSharedSourceId === activeSharedId;
+  const currentSourceKey = usingShared
+    ? `shared:${activeSharedId}`
+    : source
+      ? `file:${source.url}`
+      : null;
+  const consentActive =
+    currentSourceKey !== null &&
+    consent !== null &&
+    consent.controls === base &&
+    consent.sourceKey === currentSourceKey;
+  const localFieldActive =
+    currentSourceKey !== null &&
+    localField !== null &&
+    localField.controls === base &&
+    localField.sourceKey === currentSourceKey;
+  const current = useCallback(
+    () =>
+      !disabled &&
+      currentSourceKey !== null &&
+      (usingShared || sourceRef.current === source?.url) &&
+      consentRef.current?.controls === base &&
+      consentRef.current?.sourceKey === currentSourceKey &&
+      playbackAllowed(),
+    [disabled, currentSourceKey, usingShared, source?.url, base],
+  );
+  useEffect(() => {
+    if (followSharedSourceId !== null && activeSharedId !== followSharedSourceId) {
+      queueMicrotask(() => revoke());
+    }
+  }, [activeSharedId, followSharedSourceId, revoke]);
   useEffect(() => {
     let active = true;
     const update = () => { if (active) { setAllowed(playbackAllowed()); revoke(); } };
@@ -124,20 +164,45 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
       sourceRef.current = next?.url ?? null; setSource(next);
     }} /></label>
     <p className="text-sm leading-6 text-muted">{m.mappings}</p>
-    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={localField === base} disabled={!source || !allowed || disabled} onChange={(event) => { setLocalField(event.target.checked && playbackAllowed() ? base : null); }} /><span>{m.liveFieldConsent}</span></label>
-    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={consent === base} disabled={!source || !allowed || disabled || !supportsFollow} onChange={(event) => { const next = event.target.checked && playbackAllowed() ? base : null; consentRef.current = next; setConsent(next); }} /><span>{m.consent}</span></label>
+    {activeSharedAudio && (
+      <label className="flex min-h-11 items-start gap-3 text-sm">
+        <input
+          className="mt-1 h-5 w-5 shrink-0"
+          type="checkbox"
+          checked={usingShared}
+          disabled={!allowed || disabled}
+          onChange={(event) => {
+            const on = event.target.checked && playbackAllowed() && activeSharedId !== null;
+            consentRef.current = null;
+            setConsent(null);
+            setLocalField(null);
+            setFollowSharedSourceId(on ? activeSharedId : null);
+          }}
+        />
+        <span>Follow active session audio ({activeSharedAudio.title})</span>
+      </label>
+    )}
+    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={localFieldActive} disabled={currentSourceKey === null || !allowed || disabled} onChange={(event) => { setLocalField(event.target.checked && playbackAllowed() && currentSourceKey !== null ? { controls: base, sourceKey: currentSourceKey } : null); }} /><span>{m.liveFieldConsent}</span></label>
+    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={consentActive} disabled={currentSourceKey === null || !allowed || disabled || !supportsFollow} onChange={(event) => { const next = event.target.checked && playbackAllowed() && currentSourceKey !== null ? { controls: base, sourceKey: currentSourceKey } : null; consentRef.current = next; setConsent(next); }} /><span>{m.consent}</span></label>
     <label className="flex flex-wrap items-center gap-3 text-xs text-muted">
       <span className="shrink-0">{m.phaseOffset}</span>
-      <input type="range" min={-180} max={180} step={5} value={phaseOffsetDeg} disabled={!source || !allowed || disabled} aria-label={m.phaseOffset}
+      <input type="range" min={-180} max={180} step={5} value={phaseOffsetDeg} disabled={currentSourceKey === null || !allowed || disabled} aria-label={m.phaseOffset}
         onChange={(event) => setPhaseOffsetDeg(clampCorticalPhaseOffsetDeg(Number(event.target.value)))} className="min-w-0 flex-1 accent-accent" />
       <span className="w-12 text-right font-mono">{phaseOffsetDeg}°</span>
     </label>
     {!allowed && <p role="status" className="text-sm text-muted">{m.blocked}</p>}
-    {source && <><p className="break-all text-sm text-muted">{source.name}</p><AudioPlayer src={source.url} playbackAllowed={allowed && !disabled} showWaveform={false} labels={m}
+    {usingShared && activeSharedAudio && (
+      <div className="space-y-3">
+        <p className="text-sm text-muted">Following active session: {activeSharedAudio.title}</p>
+        <QuadratureFieldCanvas active={(localFieldActive || consentActive) && activeSharedAudio.playing && allowed && !disabled} analyser={activeSharedAudio.analyser} audioClock={activeSharedAudio.readClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
+        <Observation analyser={activeSharedAudio.analyser} playing={activeSharedAudio.playing} consent={consentActive && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />
+      </div>
+    )}
+    {!usingShared && source && <><p className="break-all text-sm text-muted">{source.name}</p><AudioPlayer src={source.url} playbackAllowed={allowed && !disabled} showWaveform={false} labels={m}
       onAudioClock={handleAudioClock} onStop={revoke} onPause={revoke} onEnded={revoke}
       renderAnalysis={(analyser, playing) => <div className="space-y-3">
-        <QuadratureFieldCanvas active={(localField === base || consent === base) && playing && allowed && !disabled} analyser={analyser} audioClock={readAudioClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
-        <Observation analyser={analyser} playing={playing} consent={consent === base && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />
+        <QuadratureFieldCanvas active={(localFieldActive || consentActive) && playing && allowed && !disabled} analyser={analyser} audioClock={readAudioClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
+        <Observation analyser={analyser} playing={playing} consent={consentActive && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />
       </div>} /></>}
   </section>;
 }
