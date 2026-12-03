@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-12-03 — Development tooling clear of the December advisories)
+
+- The override for `@typescript-eslint/typescript-estree`'s `minimatch` moves from 11.0.3 to 11.0.8. That closes GHSA-cf2h-pxjq-68xw (quadratic compile time for long wildcard patterns, fixed in 11.0.7) and GHSA-hqmv-qgp3-jx75 (the global pattern cache retaining large expansions, fixed in 11.0.8). Both affect development tooling only; `minimatch` is absent from the production dependency tree.
+- `cross-spawn` 7.0.x moves to 7.1.2, for GHSA-ghv9-86vm-4v8m (command injection when spawning batch files on Windows; reached through eslint). `ws` 8.x below 8.23.0 moves to 8.23.1, for GHSA-37g9-w4hg-h9qr (memory exhaustion through unbounded pong replies; reached through the Vitest browser provider). Both affect development tooling only.
+- The GHSA-g3hv-75wg-m249 exception for typedoc's `minimatch` 10.x path was reviewed again on 2026-12-03. typedoc 0.28.20, the latest, still requires `^10.2.5`, and the advisory is still active. GHSA-c859-jr93-m5j4 (the `minimatch.escape()` contract, fixed only in 11.0.8) gets the same reviewed exception for that path, because typedoc never calls `minimatch.escape()`: it escapes with its own `escapeGlob`. The next review of both is due by 2026-12-17. `pnpm audit` now reports nothing beyond these two reviewed exceptions.
+
 ### Fixed (2026-12-03 — The Trusted Types and deployment tests run in `pnpm test:cov` again)
 
 - `pnpm ui:init:test` counts the tests of the Trusted Types default policy in `public/ui-init.js` (`scripts/trusted-types.node-test.mjs`) as well as its appearance tests. The file is covered in full again; the threshold is unchanged at 100 %.

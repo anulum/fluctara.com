@@ -26,16 +26,29 @@ overrides:
   'vite@>=8.0.0 <8.3.8': 8.3.8
   'zod@<4.6.7': 4.6.7
   'markdown-it@<14.3.3': 14.3.3
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.3
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.8
+  'cross-spawn@>=7.0.0 <7.1.0': 7.1.2
+  'ws@>=8.0.0 <8.23.0': 8.23.1
 audit:
   level: low
   ignore:
     # minimatch >=7.0.0 <11.0.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11,
     # which typedoc cannot use (0.28.20, the latest, needs ^10.2.5; with 11 it fails
     # "mini.matchOne is not a function"). Only the typedoc path stays at 10.x; the
-    # @typescript-eslint path is overridden to 11.0.3. Documentation tooling over our
+    # @typescript-eslint path is overridden to 11.0.8, which also closes GHSA-cf2h-pxjq-68xw
+    # (fixed in 11.0.7) and GHSA-hqmv-qgp3-jx75 (fixed in 11.0.8). Documentation tooling over our
     # own reviewed globs; absent from the production dependency tree.
     # Re-reviewed 2026-11-20: typedoc latest still 0.28.20 with ^10.2.5; the advisory is
     # not withdrawn and 11.0.1 remains its first patched version.
-    # Review by 2026-12-04; remove immediately when a typedoc release accepts minimatch 11.
+    # Re-reviewed 2026-12-03: typedoc latest still 0.28.20 with ^10.2.5; the advisory is
+    # still active (updated 2026-11-04, not withdrawn).
+    # Review by 2026-12-17; remove immediately when a typedoc release accepts minimatch 11.
     - GHSA-g3hv-75wg-m249
+    # minimatch >=7.4.0 <=11.0.7, GHSA-c859-jr93-m5j4 (published 2026-12-01): the
+    # contract of minimatch.escape(). Fixed only in 11.0.8, which typedoc cannot use (see
+    # above). typedoc 0.28.20 never calls minimatch.escape(): dist/node-utils.js escapes
+    # with its own escapeGlob and only constructs Minimatch over our own reviewed globs.
+    # The @typescript-eslint path is already on 11.0.8. Development tooling, absent from
+    # the production dependency tree. Reviewed 2026-12-03; review by 2026-12-17; remove
+    # immediately when a typedoc release accepts minimatch 11.
+    - GHSA-c859-jr93-m5j4
