@@ -23,7 +23,7 @@ export default defineConfig({
       command: `"${backendRoot}/.venv/bin/python" "${backendRoot}/tests/e2e/serve_audio_runtime.py" --state $PWD/output/audio-real-state.json`,
       // Disposable accounts share one loopback client. Keep the request cap and pace the
       // authentication window to match this audio suite's one-minute traffic cadence.
-      env: { FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS: "60" },
+      env: { FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS: "60", FLUCTARA_AUTH_RATE_LIMIT_REQUESTS: "100" },
       url: "http://127.0.0.1:8767/health",
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },

@@ -27,7 +27,7 @@ export default defineConfig({
     {
       command: `.venv/bin/python tests/e2e/serve_audio_runtime.py --state ${shellPath(state)}`,
       cwd: resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA"),
-      env: { FLUCTARA_STUDIO_WRITES_ENABLED: "true" },
+      env: { FLUCTARA_STUDIO_WRITES_ENABLED: "true", FLUCTARA_AUTH_RATE_LIMIT_REQUESTS: "100" },
       url: "http://127.0.0.1:8767/health",
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
