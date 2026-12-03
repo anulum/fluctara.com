@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-03 — The Trusted Types and deployment tests run in `pnpm test:cov` again)
+
+- `pnpm ui:init:test` counts the tests of the Trusted Types default policy in `public/ui-init.js` (`scripts/trusted-types.node-test.mjs`) as well as its appearance tests. The file is covered in full again; the threshold is unchanged at 100 %.
+- `tests/deploy-source-guard.test.mjs` runs `deploy.sh` against a disposable host again. Since the strict CSP change, a deployment also pulls the retained live release to qualify or verify its CSP artefacts, writes them back, and checks the live headers. The fixture now carries the CSP tool and the web baseline. Its build emits the CSP artefacts as `postbuild` does, `rsync` is the real one with the host prefix removed, and a stand-in records the live header check. New tests cover a retained release whose artefacts verify, a retained release whose pages no longer match them (the deployment stops before cutover), and live headers that fail (the previous release is restored).
+
 ### Added (2026-12-03 — Cross-origin isolation in production and the local closed-loop engine by default)
 
 - The web app is cross-origin isolated wherever it is served. `Cross-Origin-Embedder-Policy: require-corp` joins `Cross-Origin-Opener-Policy: same-origin` in `config/web-baseline.json` and in `operations/caddy/fluctara.caddy`. `require-corp` is the owner's decision (2026-12-03). It is the only value that also gives Safari `SharedArrayBuffer`, and the app loads nothing from another site. `api.fluctara.com` sends `Cross-Origin-Resource-Policy: same-site` (`apiSecurityHeaders` in the baseline).

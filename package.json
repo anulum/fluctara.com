@@ -70,7 +70,7 @@
     "test:cov:static-export": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/static-export-server.mjs scripts/static-export-server.node-test.mjs",
     "test:cov:sleep": "vitest run --config vitest.sleep.config.ts --coverage",
     "test:e2e:sleep-real": "playwright test --config playwright.sleep-real.config.ts",
-    "ui:init:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=public/ui-init.js scripts/ui-init.node-test.mjs",
+    "ui:init:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=public/ui-init.js scripts/ui-init.node-test.mjs scripts/trusted-types.node-test.mjs",
     "build:config:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=next.config.ts scripts/next-config.node-test.mjs",
     "test:cov:studio-project-library": "vitest run --config vitest.studio-project-library.config.ts --coverage",
     "test:cov:studio-timeline": "vitest run --config vitest.studio-timeline.config.ts --coverage",

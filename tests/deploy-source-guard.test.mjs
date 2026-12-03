@@ -7,7 +7,7 @@
 // Fluctara — Hermetic deployment source-identity gate tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,10 @@ import test from 'node:test';
 
 const source = join(dirname(dirname(fileURLToPath(import.meta.url))), 'deploy.sh');
 const helper = join(dirname(source), 'scripts', 'activate-static-release.sh');
+const cspTool = join(dirname(source), 'scripts', 'generate-csp-hashes.mjs');
+const baseline = join(dirname(source), 'config', 'web-baseline.json');
+/** The real rsync, which the disposable host's rsync stub runs with every `host:` prefix removed. */
+const realRsync = spawnSync('sh', ['-c', 'command -v rsync'], { encoding: 'utf8' }).stdout.trim();
 
 function command(cwd, executable, args, env = process.env) {
   return spawnSync(executable, args, { cwd, env, encoding: 'utf8' });
@@ -149,17 +153,35 @@ test('host, key and release root follow their overrides', (t) => {
 const PAGE = '<title>Fluctara</title>';
 
 /**
- * Run the whole deployment against a disposable host: ssh runs each remote command locally, rsync copies, and curl
- * answers from the active release the way the Caddy site does (`try_files {path}.html {path} {path}/index.html`).
+ * Run the whole deployment against a disposable host: ssh runs each remote command locally, rsync copies in both
+ * directions with the host prefix removed, and curl answers from the active release the way the Caddy site does
+ * (`try_files {path}.html {path} {path}/index.html`).
+ *
+ * `retained` sets up the live release the deployment finds: `legacy` has no CSP artefacts and must be qualified,
+ * `qualified` carries artefacts that verify, and `tampered` carries artefacts its pages no longer match.
+ *
+ * The disposable host has no Caddy to answer with live headers, so `scripts/verify-live-web-headers.mjs` is a stand-in
+ * that records the origin it was given and passes unless `FLUCTARA_TEST_HEADERS_FAIL` is set. The real verifier has
+ * its own tests in `scripts/verify-live-web-headers.node-test.mjs`.
  */
-function liveDeploy(t, env = {}) {
+function liveDeploy(t, env = {}, retained = 'legacy') {
+  assert.ok(realRsync, 'rsync is required to stand in for the deployment host');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluctara-deploy-live-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, 'repo'), bin = join(root, 'bin'), home = join(root, 'home');
   const releases = join(root, 'host', 'releases'), target = join(root, 'host', 'current');
-  for (const path of [join(dir, 'scripts'), bin, home, releases]) mkdirSync(path, { recursive: true });
+  for (const path of [join(dir, 'scripts'), join(dir, 'config'), bin, home, releases]) mkdirSync(path, { recursive: true });
   copyFileSync(source, join(dir, 'deploy.sh'));
   copyFileSync(helper, join(dir, 'scripts', 'activate-static-release.sh'));
+  copyFileSync(cspTool, join(dir, 'scripts', 'generate-csp-hashes.mjs'));
+  copyFileSync(baseline, join(dir, 'config', 'web-baseline.json'));
+  const verified = join(root, 'verified-origins');
+  writeFileSync(join(dir, 'scripts', 'verify-live-web-headers.mjs'), [
+    "import { appendFileSync } from 'node:fs';",
+    `appendFileSync(${JSON.stringify(verified)}, \`\${process.argv.slice(2).join(' ')}\\n\`);`,
+    "process.exitCode = process.env.FLUCTARA_TEST_HEADERS_FAIL ? 1 : 0;",
+    '',
+  ].join('\n'));
   assert.equal(command(dir, 'git', ['init', '--quiet', '--initial-branch=main']).status, 0);
   assert.equal(command(dir, 'git', ['add', '.']).status, 0);
   assert.equal(command(dir, 'git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '-m', 'base']).status, 0);
@@ -169,6 +191,12 @@ function liveDeploy(t, env = {}) {
   writeFileSync(join(previous, 'index.html'), `${PAGE}\n`);
   writeFileSync(join(previous, '_next', 'static', 'earlier.js'), 'earlier\n');
   writeFileSync(join(previous, 'DEPLOYED_SHA'), `${'e'.repeat(40)}\n`);
+  if (retained !== 'legacy') {
+    const qualified = command(dir, process.execPath, ['scripts/generate-csp-hashes.mjs', '--qualify-legacy', previous]);
+    assert.equal(qualified.status, 0, qualified.stderr);
+  }
+  const retainedManifest = retained === 'legacy' ? null : readFileSync(join(previous, '.csp-manifest.json'), 'utf8');
+  if (retained === 'tampered') writeFileSync(join(previous, 'index.html'), `${PAGE}<script>unlisted()</script>\n`);
   symlinkSync(previous, target);
   const stub = (name, lines) => writeFileSync(join(bin, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
   stub('pnpm', [
@@ -178,10 +206,25 @@ function liveDeploy(t, env = {}) {
     '  done',
     `  echo '${PAGE}' > out/index.html && echo worker > out/sw.js`,
     '  mkdir -p out/_next/static && echo "/api/v1/auth/" > out/_next/static/app.js',
+    // As the real postbuild does, the build emits the per-route CSP artefacts for its pages.
+    '  node scripts/generate-csp-hashes.mjs > /dev/null || exit 1',
     'fi',
   ]);
   stub('ssh', ['for last; do :; done', 'exec bash -c "$last"']);
-  stub('rsync', ['for arg; do src=$dst; dst=$arg; done', 'dst=${dst#*:}', 'mkdir -p "$dst" && cp -a "$src". "$dst"']);
+  writeFileSync(join(bin, 'rsync'), [
+    '#!/usr/bin/env bash',
+    'args=()',
+    'while (($#)); do',
+    '  case "$1" in',
+    '    -e) shift ;;',
+    '    [!-]*:*) args+=("${1#*:}") ;;',
+    '    *) args+=("$1") ;;',
+    '  esac',
+    '  shift',
+    'done',
+    `exec ${JSON.stringify(realRsync)} "\${args[@]}"`,
+    '',
+  ].join('\n'), { mode: 0o755 });
   stub('curl', [
     'url=""; code=0',
     'for arg; do case "$arg" in http://*) url=$arg ;; -w) code=1 ;; esac; done',
@@ -197,16 +240,50 @@ function liveDeploy(t, env = {}) {
     ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root,
     FLUCTARA_APP_URL: 'http://deploy.invalid', FLUCTARA_FRONTEND_DIR: target, FLUCTARA_FRONTEND_RELEASE_ROOT: releases, ...env,
   });
-  return { result, sha, previous, active: realpathSync(target) };
+  const origins = existsSync(verified) ? readFileSync(verified, 'utf8').trim().split('\n') : [];
+  return { result, sha, previous, active: realpathSync(target), origins, retainedManifest };
 }
 
 test('a live origin that names the released commit keeps the new release active', (t) => {
-  const { result, sha, previous, active } = liveDeploy(t);
+  const { result, sha, previous, active, origins } = liveDeploy(t);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp(`ok: /DEPLOYED_SHA \\(${sha}\\)`));
+  assert.deepEqual(origins, ['http://deploy.invalid']);
+  assert.match(result.stdout, /ok: live CSP & security headers verified \(http:\/\/deploy\.invalid\)/);
   assert.notEqual(active, previous);
   assert.equal(readFileSync(join(active, 'DEPLOYED_SHA'), 'utf8').trim(), sha);
   assert.match(result.stdout, /is active and verified/);
+  // The pre-CSP release kept for rollback was pulled, qualified, and given its artefacts back on the host.
+  assert.match(result.stdout, /qualifying pre-CSP retained release/);
+  for (const artefact of ['.csp-manifest.json', '.csp-headers.caddy']) assert.ok(existsSync(join(previous, artefact)), artefact);
+});
+
+test('a retained release whose CSP artefacts verify is kept as they are', (t) => {
+  const { result, previous, active, retainedManifest } = liveDeploy(t, {}, 'qualified');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /verifying existing CSP artefacts on retained release/);
+  assert.doesNotMatch(result.stdout, /qualifying pre-CSP retained release/);
+  assert.notEqual(active, previous);
+  assert.equal(readFileSync(join(previous, '.csp-manifest.json'), 'utf8'), retainedManifest);
+});
+
+test('a retained release whose pages no longer match its CSP artefacts stops the deployment before cutover', (t) => {
+  const { result, previous, active, origins } = liveDeploy(t, {}, 'tampered');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /verifying existing CSP artefacts on retained release/);
+  assert.doesNotMatch(result.stdout, /Atomically activate candidate/);
+  assert.equal(active, previous);
+  assert.deepEqual(origins, []);
+});
+
+test('live headers that fail verification restore the previous release', (t) => {
+  const { result, sha, previous, active, origins } = liveDeploy(t, { FLUCTARA_TEST_HEADERS_FAIL: '1' });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, new RegExp(`ok: /DEPLOYED_SHA \\(${sha}\\)`));
+  assert.deepEqual(origins, ['http://deploy.invalid']);
+  assert.match(result.stderr, /FAIL: live CSP\/header verification failed \(http:\/\/deploy\.invalid\)/);
+  assert.match(result.stderr, /DEPLOY VERIFICATION FAILED: atomically restoring/);
+  assert.equal(active, previous);
 });
 
 test('a live origin that names another commit fails verification and restores the previous release', (t) => {
