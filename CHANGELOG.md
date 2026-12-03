@@ -13,6 +13,36 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-03
+
+A consolidation release. The app is cross-origin isolated, and `/closedloop` runs on the local WebAssembly engine by default. Sign-in is passkey-first. Scripts run only by hash, under a Trusted Types policy. Web Bluetooth ECG and EEG, WebHID haptics, sleep cue reactivation and the English and Slovak catalogues are new. The development tooling is clear of the December advisories.
+
+### Added (2026-12-02 — Changes that landed without an entry, recorded for the release)
+
+- **Passkey-first sign-in.**
+  - `/login` offers discoverable passkey sign-in, conditional mediation and passwordless registration.
+  - `/reset-password` recovers access with a passkey after the email is verified.
+  - `/security` enrols passwordless backups and re-authenticates with a passkey, and it refuses to remove the only passkey.
+  - The aggregate static-export budget rose by one 64 KiB step for these pages; the JavaScript and per-route budgets did not change.
+- **DualSense and Joy-Con haptics over WebHID** in Chromium desktop browsers.
+  - Output stays under a −12 dBFS ceiling and follows the live vagal rhythm.
+  - It goes neutral at once on screening withdrawal, tactile output off, window blur, page hide, pause, stop or disconnect.
+- **Sliced sleep audio playback and the 24-hour cue-reactivation interface,** with fail-closed acoustic safety controls.
+- **English and Slovak shell catalogues,** right-to-left layout safety, and colour-vision palettes for cymatics.
+
+### Fixed (2026-12-02 — Changes that landed without an entry, recorded for the release)
+
+- **Overlapping closed-loop frequency commands are matched to their own acknowledgement.**
+  - Every start path asks for command generations.
+  - A reply to an older proposal never erases a newer pending target, and late replies are ignored.
+  - A stop or suppression frame disposes the tone at once.
+- **A local language choice is kept** when the account has no saved language.
+- **Verified runtime assets stay coherent across releases.** WebAssembly is bound to a content-hashed URL, and the previous manifest and binary are kept for one release.
+- **The proxy protects metrics and authenticated API responses.** Metrics are refused at both public front doors, and credentialed or session-setting responses are `no-store`.
+- **Partial account erasure resumes after a reload,** and the offline vault lifecycle is hardened.
+- **The release script requires scratch space on a separate work volume.**
+- **A cancelled neuron-model request no longer overwrites later edits.**
+
 ### Security (2026-12-03 — Development tooling clear of the December advisories)
 
 - The override for `@typescript-eslint/typescript-estree`'s `minimatch` moves from 11.0.3 to 11.0.8. That closes GHSA-cf2h-pxjq-68xw (quadratic compile time for long wildcard patterns, fixed in 11.0.7) and GHSA-hqmv-qgp3-jx75 (the global pattern cache retaining large expansions, fixed in 11.0.8). Both affect development tooling only; `minimatch` is absent from the production dependency tree.
