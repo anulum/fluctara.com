@@ -18,6 +18,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 - React and React DOM move from 19.3.0 to 19.3.1 together, with `@types/react` 19.3.3; `eslint-config-next` 16.4.6 matches Next 16.4.6; `@testing-library/jest-dom` 8.0.0 and `@testing-library/user-event` 14.6.13; `actions/setup-python` 7.1.0 in the four workflows. The runtime SBOM is regenerated.
 - `@types/node` stays on 24.x: the types must describe the oldest supported runtime (engines `node >=24`, CI on Node 24), so the Dependabot configuration ignores its major updates.
 
+### Fixed (2026-12-03 — Emergency guidance when crisis contacts fail to load)
+
+- When the crisis contacts cannot be loaded, or the response lacks a field the page shows or lists no contact at all, `/therapy` shows a "Need help now?" box with static guidance: call 112 (EU) or the local emergency number in immediate danger, and contact a crisis line or someone you trust when thinking about self-harm. Before, the page showed only the error, nothing at all for an empty error message, and a malformed response could hide the box or break the page. The wording is the owner's.
+- The crisis box has one state, so a failed reload replaces earlier contacts instead of stacking a second box, and the failure detail uses the muted text colour, which is readable on every theme (the amber text was 1.03:1 on the light theme).
+- The total web build budget (`config/web-baseline.json` `totalBytes`) rises by one 64 KiB step, from 5,177,344 to 5,242,880 bytes, by the owner's decision of 2026-12-04: main already used all but 231 bytes of it, and the runtime check of the crisis response adds 1,198.
+
 ## [0.3.0] — 2026-12-03
 
 A consolidation release. The app is cross-origin isolated, and `/closedloop` runs on the local WebAssembly engine by default. Sign-in is passkey-first. Scripts run only by hash, under a Trusted Types policy. Web Bluetooth ECG and EEG, WebHID haptics, sleep cue reactivation and the English and Slovak catalogues are new. The development tooling is clear of the December advisories.

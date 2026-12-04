@@ -242,6 +242,76 @@ describe("TherapyPage", () => {
     expect(await screen.findByText("Could not load crisis contacts")).toBeInTheDocument();
   });
 
+  it("gives static emergency guidance when the crisis contacts cannot be loaded", async () => {
+    apiMock.therapyCrisisResources.mockRejectedValueOnce(new Error("crisis offline"));
+    render(<TherapyPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Need help now?");
+    expect(alert).toHaveTextContent(
+      "Crisis contacts could not be loaded right now. If you are in immediate danger, call 112 (EU) " +
+        "or your local emergency number. If you are thinking about harming yourself, contact a crisis " +
+        "line in your country or someone you trust now.",
+    );
+    expect(alert).toHaveTextContent("crisis offline");
+    expect(screen.getByRole("heading", { name: "Need help now?" })).toHaveAttribute("id", "crisis-fallback-heading");
+  });
+
+  it("does not show the static guidance while the crisis contacts load normally", async () => {
+    render(<TherapyPage />);
+    expect(await screen.findByRole("heading", { name: "Need help now?" })).toHaveAttribute("id", "crisis-heading");
+    expect(screen.queryByText(/call 112 \(EU\)/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["null", null],
+    ["a string", "ok"],
+    ["an empty object", {}],
+    ["no contacts at all", { ...CRISIS, emergency: [], helplines: [] }],
+    ["helplines that are not a list", { ...CRISIS, helplines: null }],
+    ["a contact that is not an object", { ...CRISIS, emergency: [null] }],
+    ["a contact without a number", { ...CRISIS, helplines: [{ ...CRISIS.helplines[0], contact: "" }] }],
+    ["a region DisplayNames cannot read", { ...CRISIS, emergency: [{ ...CRISIS.emergency[0], region: "Europe" }] }],
+    ["no directory", { ...CRISIS, directory: null }],
+    ["a directory link that is not https", { ...CRISIS, directory: { ...CRISIS.directory, url: "javascript:alert(1)" } }],
+    ["no note", { ...CRISIS, note: "" }],
+    ["no check date", { ...CRISIS, verified_on: undefined }],
+  ])("falls back to the static guidance when the crisis response has %s", async (_case, payload) => {
+    apiMock.therapyCrisisResources.mockResolvedValueOnce(payload);
+    render(<TherapyPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("call 112 (EU)");
+    expect(alert).toHaveTextContent("The crisis contacts response was incomplete.");
+    expect(screen.getAllByRole("heading", { name: "Need help now?" })).toHaveLength(1);
+  });
+
+  it("still gives the static guidance when the failure carries an empty message", async () => {
+    apiMock.therapyCrisisResources.mockRejectedValueOnce(new Error(""));
+    render(<TherapyPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("call 112 (EU)");
+    expect(alert).toHaveTextContent("Could not load crisis contacts");
+  });
+
+  it("shows the failure detail in the muted text colour, readable on every theme", async () => {
+    apiMock.therapyCrisisResources.mockRejectedValueOnce(new Error("crisis offline"));
+    render(<TherapyPage />);
+    expect(await screen.findByText("crisis offline")).toHaveClass("text-muted");
+  });
+
+  it("replaces loaded contacts with one fallback box when a later load fails", async () => {
+    apiMock.therapyCrisisResources
+      .mockResolvedValueOnce(CRISIS)
+      .mockRejectedValueOnce(new Error("crisis offline"));
+    const { rerender } = render(<TherapyPage />);
+    expect(await screen.findByText(CRISIS.note)).toBeInTheDocument();
+
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    rerender(<TherapyPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("crisis offline");
+    expect(screen.getAllByRole("heading", { name: "Need help now?" })).toHaveLength(1);
+    expect(screen.queryByText(CRISIS.note)).not.toBeInTheDocument();
+  });
+
   it("keeps the crisis contacts error visible when the exercise library also rejects afterwards", async () => {
     let rejectCrisis!: (reason?: unknown) => void;
     let rejectExercises!: (reason?: unknown) => void;

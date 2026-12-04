@@ -21,6 +21,64 @@ import {
   type TherapyExercise,
 } from "@/lib/api";
 
+// Shown when the crisis contacts cannot be loaded, so the page never leaves someone
+// without emergency guidance. The wording is the owner's approved text (2026-12-03).
+const CRISIS_FALLBACK =
+  "Crisis contacts could not be loaded right now. If you are in immediate danger, call 112 (EU) " +
+  "or your local emergency number. If you are thinking about harming yourself, contact a crisis " +
+  "line in your country or someone you trust now.";
+const CRISIS_LOAD_FAILED = "Could not load crisis contacts";
+const CRISIS_INCOMPLETE = "The crisis contacts response was incomplete.";
+
+// One state for the crisis box, so a page can never show the contacts and the fallback at once.
+type CrisisState =
+  | { kind: "loading" }
+  | { kind: "ready"; support: CrisisSupport }
+  | { kind: "failed"; detail: string };
+
+// ISO 3166-1 alpha-2 (EU included) or UN M49 digits: the forms Intl.DisplayNames accepts.
+const REGION_CODE = /^(?:[A-Z]{2}|[0-9]{3})$/;
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isCrisisContact(value: unknown): value is CrisisContact {
+  if (typeof value !== "object" || value === null) return false;
+  const contact = value as Record<string, unknown>;
+  return (
+    isText(contact.region) &&
+    REGION_CODE.test(contact.region) &&
+    isText(contact.name) &&
+    isText(contact.contact) &&
+    isText(contact.hours)
+  );
+}
+
+/**
+ * Whether a crisis-resources response carries every field this page renders and at least
+ * one contact, so a malformed or empty answer falls back to the static guidance instead
+ * of rendering nothing or throwing.
+ */
+function isUsableCrisisSupport(value: unknown): value is CrisisSupport {
+  if (typeof value !== "object" || value === null) return false;
+  const support = value as Record<string, unknown>;
+  const { emergency, helplines, directory } = support;
+  if (!Array.isArray(emergency) || !Array.isArray(helplines)) return false;
+  if (emergency.length + helplines.length === 0) return false;
+  if (!emergency.every(isCrisisContact) || !helplines.every(isCrisisContact)) return false;
+  if (typeof directory !== "object" || directory === null) return false;
+  const listing = directory as Record<string, unknown>;
+  return (
+    isText(listing.name) &&
+    isText(listing.url) &&
+    listing.url.startsWith("https://") &&
+    isText(listing.description) &&
+    isText(support.verified_on) &&
+    isText(support.note)
+  );
+}
+
 // With the default "code" fallback an unknown region is shown as its code.
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 
@@ -47,10 +105,9 @@ export default function TherapyPage() {
   const [exercises, setExercises] = useState<TherapyExercise[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [measures, setMeasures] = useState<AssessmentMeasure[]>([]);
-  const [crisis, setCrisis] = useState<CrisisSupport | null>(null);
+  const [crisis, setCrisis] = useState<CrisisState>({ kind: "loading" });
   const [category, setCategory] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [crisisError, setCrisisError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadEpochRef = useRef(0);
 
@@ -62,14 +119,18 @@ export default function TherapyPage() {
     const epoch = ++loadEpochRef.current;
     api
       .therapyCrisisResources()
-      .then((support) => {
+      .then((support: unknown) => {
         if (loadEpochRef.current !== epoch) return;
-        setCrisisError(null);
-        setCrisis(support);
+        setCrisis(
+          isUsableCrisisSupport(support)
+            ? { kind: "ready", support }
+            : { kind: "failed", detail: CRISIS_INCOMPLETE },
+        );
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (loadEpochRef.current !== epoch) return;
-        setCrisisError(err instanceof Error ? err.message : "Could not load crisis contacts");
+        const detail = err instanceof Error && isText(err.message) ? err.message : CRISIS_LOAD_FAILED;
+        setCrisis({ kind: "failed", detail });
       });
     Promise.all([
       api.therapyExercises(),
@@ -117,7 +178,7 @@ export default function TherapyPage() {
           Not a substitute for professional care.
         </p>
 
-        {crisis && (
+        {crisis.kind === "ready" && (
           <section
             aria-labelledby="crisis-heading"
             className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm"
@@ -125,29 +186,34 @@ export default function TherapyPage() {
             <h3 id="crisis-heading" className="font-semibold">
               Need help now?
             </h3>
-            <p className="mt-1">{crisis.note}</p>
+            <p className="mt-1">{crisis.support.note}</p>
             <ul className="mt-3 space-y-1">
-              {[...crisis.emergency, ...crisis.helplines].map((c) => (
+              {[...crisis.support.emergency, ...crisis.support.helplines].map((c) => (
                 <li key={`${c.region}-${c.name}`}>{contactLine(c)}</li>
               ))}
             </ul>
             <p className="mt-3">
               Other countries:{" "}
-              <a className="text-accent hover:underline" href={crisis.directory.url} rel="noopener noreferrer" target="_blank">
-                {crisis.directory.name}
+              <a className="text-accent hover:underline" href={crisis.support.directory.url} rel="noopener noreferrer" target="_blank">
+                {crisis.support.directory.name}
               </a>{" "}
-              — {crisis.directory.description.toLowerCase()}. Checked {crisis.verified_on}.
+              — {crisis.support.directory.description.toLowerCase()}. Checked {crisis.support.verified_on}.
             </p>
           </section>
         )}
 
-        {crisisError && (
-          <p
+        {crisis.kind === "failed" && (
+          <section
             role="alert"
-            className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-200"
+            aria-labelledby="crisis-fallback-heading"
+            className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm"
           >
-            {crisisError}
-          </p>
+            <h3 id="crisis-fallback-heading" className="font-semibold">
+              Need help now?
+            </h3>
+            <p className="mt-1">{CRISIS_FALLBACK}</p>
+            <p className="mt-2 text-xs text-muted">{crisis.detail}</p>
+          </section>
         )}
 
         {error && (
