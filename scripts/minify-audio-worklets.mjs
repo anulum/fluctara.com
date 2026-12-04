@@ -19,6 +19,7 @@ const worklets = [
   "noise-worklet.js",
   "tonal-worklet.js",
   "vagal-worklet.js",
+  "vocal-biofeedback-worklet.js",
 ];
 
 /**

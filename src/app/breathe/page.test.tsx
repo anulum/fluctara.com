@@ -438,4 +438,15 @@ describe("BreathePage", () => {
       vi.useRealTimers();
     }
   });
+
+  it("opens the lazy Vocal Toning & Bhramari tab with the cultural_tradition 136.1 Hz badge", async () => {
+    render(<BreathePage />);
+    await screen.findByRole("button", { name: "Heart Coherence" });
+    fireEvent.click(screen.getByRole("tab", { name: /Vocal Toning/i }));
+    const heading = await screen.findByRole("heading", { name: /Vocal Toning & Bhramari/i });
+    expect(heading).toBeInTheDocument();
+    expect(screen.getByText("Cultural tradition").getAttribute("data-evidence")).toBe("cultural_tradition");
+    fireEvent.click(screen.getByRole("tab", { name: "Paced Breathing" }));
+    expect(screen.getByRole("button", { name: "Heart Coherence" })).toBeInTheDocument();
+  });
 });

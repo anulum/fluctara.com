@@ -20,9 +20,10 @@ import { writeModuleIntegrity } from "./write-module-integrity.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
-const names = ["ambient-worklet.js", "breath-mic-worklet.js", "closedloop-worklet.js", "loopback-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
+const names = ["ambient-worklet.js", "breath-mic-worklet.js", "closedloop-worklet.js", "loopback-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js", "vocal-biofeedback-worklet.js"];
 const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
 const closedLoopWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_worklet_wasm_bg.wasm")));
+const mainWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_wasm_bg.wasm")));
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-worklet-export-"));
@@ -36,7 +37,7 @@ function fixture(t) {
 test("compacts actual worklets deterministically, retaining notices and source files", async (t) => {
   const { root } = fixture(t);
   const metrics = await minifyAudioWorklets(root);
-  assert.equal(metrics.length, 7);
+  assert.equal(metrics.length, 8);
   let saved = 0;
   for (const { name, beforeBytes, afterBytes } of metrics) {
     const source = originals.get(name);
@@ -72,7 +73,7 @@ test("service-worker content identity includes the final compacted bytes", async
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 9);
+  assert.equal(after.assets, 10);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"${integrity.immutable[`/${name}`]}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
@@ -101,7 +102,7 @@ test("real CLI handles explicit and default export paths; import performs no wri
     const { root, directory } = fixture(t);
     const args = explicit ? [script, root] : [script];
     const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
-    assert.equal(result.length, 7);
+    assert.equal(result.length, 8);
     assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
   }
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
@@ -188,6 +189,16 @@ test("shipped and original processors produce identical PCM, messages and stop b
       micInput[i] = 0.2 * Math.sin((2 * Math.PI * 600 * i) / rate) * (0.5 + 0.5 * Math.sin((2 * Math.PI * 0.2 * i) / rate));
     }
     scenarios.push({ name: "breath-mic-worklet.js", options: { minSnrDb: 6 }, micInput });
+    const vocalMicInput = new Float32Array(4096);
+    for (let i = 0; i < vocalMicInput.length; i++) {
+      const w = (2 * Math.PI * 130 * i) / rate;
+      vocalMicInput[i] = 0.35 * Math.sin(w) + 0.14 * Math.sin(2 * w);
+    }
+    scenarios.push({
+      name: "vocal-biofeedback-worklet.js",
+      options: { wasmModule: mainWasmModule, targetHz: 130, lockToleranceCents: 35 },
+      micInput: vocalMicInput,
+    });
     for (const { name, options, pcm, start, closedLoopSlot, micInput } of scenarios) {
       const pair = [host(originals.get(name), rate, options), host(readFileSync(join(root, name), "utf8"), rate, options)];
       assert.equal(pair[0].registration, pair[1].registration);
@@ -227,7 +238,7 @@ test("shipped and original processors produce identical PCM, messages and stop b
       cases++;
     }
   }
-  assert.equal(cases, 50);
+  assert.equal(cases, 52);
 
   // Verify original-vs-shipped dual-channel capture parity for loopback-worklet.js.
   for (const rate of [44100, 48000]) {

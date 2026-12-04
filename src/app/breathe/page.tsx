@@ -9,7 +9,7 @@
 // catalogue) and optionally adapts macro cadence from the local acoustic breath SensorBus.
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { phasesOf } from "@/lib/breath-phases";
@@ -34,6 +34,9 @@ import {
 } from "@/lib/sensors/acoustic-breath";
 
 const noSubscription = () => () => {};
+const VocalToningPanel = lazy(() =>
+  import("@/components/VocalToningPanel").then((m) => ({ default: m.VocalToningPanel })),
+);
 
 /** Authenticated visual breath pacer with optional local acoustic SensorBus macro pacing. */
 export default function BreathePage() {
@@ -56,6 +59,7 @@ export default function BreathePage() {
   const [busEvent, setBusEvent] = useState<LocalAcousticBreathEvent | null>(null);
   const [busFramesReceived, setBusFramesReceived] = useState(0);
   const [adaptPacerTempo, setAdaptPacerTempo] = useState(false);
+  const [activeTab, setActiveTab] = useState<"paced" | "vocal">("paced");
 
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
@@ -222,8 +226,40 @@ export default function BreathePage() {
       <main className="mx-auto max-w-2xl px-6 py-8">
         <h2 className="text-xl font-semibold">Breathe</h2>
         <p className="mt-1 text-sm text-muted">
-          Follow the circle to pace slow, coherent breathing.
+          Follow the circle to pace slow, coherent breathing or practise local vocal toning and Bhramari humming.
         </p>
+
+        <div role="tablist" aria-label="Breathing and vocal modes" className="mt-4 flex gap-2 border-b border-border pb-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "paced"}
+            onClick={() => setActiveTab("paced")}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === "paced" ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}
+          >
+            Paced Breathing
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "vocal"}
+            onClick={() => {
+              setRunning(false);
+              endVibration();
+              setActiveTab("vocal");
+            }}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === "vocal" ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}
+          >
+            Vocal Toning &amp; Bhramari
+          </button>
+        </div>
+
+        {activeTab === "vocal" ? (
+          <Suspense fallback={<p className="mt-6 text-xs text-muted">Loading vocal biofeedback…</p>}>
+            <VocalToningPanel />
+          </Suspense>
+        ) : (
+        <>
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -379,6 +415,8 @@ export default function BreathePage() {
               </span>
             </label>
           </section>
+        )}
+        </>
         )}
       </main>
     </div>

@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added
+
+- **Local vocal toning and Bhramari humming WebAssembly biofeedback (`public/vocal-biofeedback-worklet.js`, `src/lib/sensors/vocal-biofeedback.ts`, `src/components/VocalToningPanel.tsx`, `/breathe` tab).**
+  - Added a 100%-local integrity-verified AudioWorklet driving the `55–600 Hz` WebAssembly vocal tracker directly inside `AudioWorkletGlobalScope` with zero raw microphone audio egress and zero network calls during capture.
+  - Added a lazily loaded `Vocal Toning & Bhramari` tab inside `/breathe` featuring comfortable target pitch presets (explicitly badging `136.1 Hz` as `cultural_tradition` via `EvidencePill`), an isoluminant cymatic resonance ring, live pitch-lock/HNR/jitter/stability/continuity telemetry, and a gently ramped companion reference drone bounded at `<= 0.12` gain.
+  - Registered `vocal-biofeedback-worklet.js` in runtime module integrity and worklet compaction scripts, synchronised `config/wasm-provenance.json` and `public/fluctara_wasm_bg.wasm` with the paired backend build, and raised `config/web-baseline.json` `budgets.javascriptBytes` by one 64 KiB step (`2,359,296 → 2,424,832 B`; measured `2,378,610 B`) per owner decision (`planning/FLUCTARA/DECISION_2026-12-04T0011Z_owner_fe_javascript_budget_one_64kib_step_for_a4.md`).
+
 ### Changed (2026-12-03 — Dependency updates adopted after the 0.3.0 release)
 
 - React and React DOM move from 19.3.0 to 19.3.1 together, with `@types/react` 19.3.3; `eslint-config-next` 16.4.6 matches Next 16.4.6; `@testing-library/jest-dom` 8.0.0 and `@testing-library/user-event` 14.6.13; `actions/setup-python` 7.1.0 in the four workflows. The runtime SBOM is regenerated.

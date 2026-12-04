@@ -31,6 +31,7 @@ export const VERIFIED_MODULES = [
   "noise-worklet.js",
   "tonal-worklet.js",
   "vagal-worklet.js",
+  "vocal-biofeedback-worklet.js",
 ];
 
 /** Production public directory prefix for immutable content-hashed worklet modules (`/_next/static/*`). */
