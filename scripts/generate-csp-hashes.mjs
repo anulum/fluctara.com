@@ -25,8 +25,9 @@ export const CSP_CADDY_FILE = ".csp-headers.caddy";
 /** Internal build-time CSP artefacts excluded from public precache and serving. */
 export const INTERNAL_CSP_FILES = new Set([CSP_MANIFEST_FILE, CSP_CADDY_FILE]);
 
-const NON_EXECUTABLE_SCRIPT_TYPE =
-  /\btype\s*=\s*(?:"(?:application\/(?:ld\+)?json|importmap|speculationrules)"|'(?:application\/(?:ld\+)?json|importmap|speculationrules)')/i;
+const JAVASCRIPT_MIME =
+  /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
+const SCRIPT_TYPE_ENTITIES = { sol: "/", period: ".", Tab: "\t", NewLine: "\n" };
 
 const SHA256_SOURCE = /^'sha256-[A-Za-z0-9+/]+={0,2}'$/;
 
@@ -38,16 +39,31 @@ function walkHtml(root, current = root) {
   });
 }
 
-/** Extract every executable inline `<script>` body from an HTML document. */
+/** Extract nonempty executable inline script bodies, respecting complete attribute names. */
 export function extractInlineScriptBodies(html) {
   const bodies = [];
-  const pattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
-  for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
-    const attrs = match[1];
-    const body = match[2];
-    if (/\bsrc\s*=/i.test(attrs)) continue;
-    if (NON_EXECUTABLE_SCRIPT_TYPE.test(attrs)) continue;
-    bodies.push(body);
+  const pattern = /<script(?=[\t\n\f\r />])((?:[^"'<>]|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script[\t\n\f\r ]*>/gi;
+  for (const match of html.matchAll(pattern)) {
+    const attrs = new Map();
+    const attribute = /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'=<>`]+)))?/g;
+    for (const attr of match[1].matchAll(attribute)) {
+      const name = attr[1].toLowerCase();
+      if (!attrs.has(name)) attrs.set(name, attr[2] ?? attr[3] ?? attr[4] ?? "");
+    }
+    if (attrs.has("src")) continue;
+    // Only ASCII references can produce a member of the script-type allowlist.
+    const type = (attrs.get("type") ?? "").replace(
+      /&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?|&(sol|period|Tab|NewLine);/g,
+      (reference, hex, decimal, named) => {
+        if (named) return SCRIPT_TYPE_ENTITIES[named];
+        const code = Number.parseInt(hex ?? decimal, hex === undefined ? 10 : 16);
+        return code < 128 ? String.fromCharCode(code) : reference;
+      },
+    ).toLowerCase();
+    // https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+    const classicType = type.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+    if (type && type !== "module" && !JAVASCRIPT_MIME.test(classicType)) continue;
+    if (match[2].length > 0) bodies.push(match[2]);
   }
   return bodies;
 }
@@ -366,10 +382,15 @@ export function validateLiveCspHeader(actualCsp, basePolicy, htmlBody = null) {
       }
       if (htmlBody !== null) {
         const present = new Set(extra);
-        for (const body of extractInlineScriptBodies(htmlBody)) {
-          const hash = hashInlineScript(body);
+        const required = new Set(extractInlineScriptBodies(htmlBody).map(hashInlineScript));
+        for (const hash of required) {
           if (!present.has(hash)) {
             errors.push(`Content-Security-Policy missing inline script hash ${hash}`);
+          }
+        }
+        for (const hash of present) {
+          if (!required.has(hash)) {
+            errors.push(`Content-Security-Policy unreferenced inline script hash ${hash}`);
           }
         }
       }

@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Inline-script CSP parsers agree with each other and with the browser)
+
+- `scripts/generate-csp-hashes.mjs` and the streamed verifier in `scripts/activate-static-release.sh` read `<script>` attributes by their complete names. An inline script that carries `data-src` or another `*-src` attribute is now hashed and verified instead of being skipped as external.
+- Both parsers decide the same way whether a script runs. The `type` value is decoded from HTML character references, trimmed, and compared with the JavaScript MIME types or `module`. A type with parameters, JSON, JSON-LD, an import map, speculation rules or plain text is a data block, quoted or not, and an empty `<script></script>` gets no hash. A release built by one parser is no longer refused by the other at activation.
+- `validateLiveCspHeader` rejects a live `script-src` hash that no inline script on the served page needs, such as one left over from an earlier release.
+- One corpus of 44 cases (`tests/csp-parser-corpus.mjs`) drives the build-time tests, the streamed-activation tests and a Chromium test that compares the corpus with what the browser actually runs. The strict-CSP browser test now also covers the `createScript` Trusted Types sink.
+
 ### Changed (2026-12-04 — CI backend pin advanced to the backend that ships these WebAssembly binaries)
 
 - `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out the backend at `b7e628002c3cdefbb6330adcc293d67eca4ef83c`, the commit whose closed-loop worklet, signal and audio sources built the WebAssembly binaries this app ships, so the real-backend suites run against the same engine.

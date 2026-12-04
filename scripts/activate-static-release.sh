@@ -123,21 +123,37 @@ const walkHtml = (dir) => {
   }
   return out;
 };
+const JAVASCRIPT_MIME =
+  /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
+const SCRIPT_TYPE_ENTITIES = { sol: "/", period: ".", Tab: "\t", NewLine: "\n" };
 const extractInline = (html) => {
   const bodies = [];
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
-  let m;
-  while ((m = re.exec(html)) !== null) {
-    const attrs = m[1] || "";
-    const body = m[2] || "";
-    if (/\bsrc\s*=/i.test(attrs)) continue;
-    const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
-    const t = (typeMatch?.[1] ?? typeMatch?.[2] ?? typeMatch?.[3] ?? "").trim().toLowerCase();
-    if (t && !["text/javascript", "application/javascript", "module"].includes(t)) continue;
-    if (body.length > 0) bodies.push(body);
+  const pattern = /<script(?=[\t\n\f\r />])((?:[^"'<>]|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script[\t\n\f\r ]*>/gi;
+  for (const match of html.matchAll(pattern)) {
+    const attrs = new Map();
+    const attribute = /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'=<>`]+)))?/g;
+    for (const attr of match[1].matchAll(attribute)) {
+      const name = attr[1].toLowerCase();
+      if (!attrs.has(name)) attrs.set(name, attr[2] ?? attr[3] ?? attr[4] ?? "");
+    }
+    if (attrs.has("src")) continue;
+    // Only ASCII references can produce a member of the script-type allowlist.
+    const type = (attrs.get("type") ?? "").replace(
+      /&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?|&(sol|period|Tab|NewLine);/g,
+      (reference, hex, decimal, named) => {
+        if (named) return SCRIPT_TYPE_ENTITIES[named];
+        const code = Number.parseInt(hex ?? decimal, hex === undefined ? 10 : 16);
+        return code < 128 ? String.fromCharCode(code) : reference;
+      },
+    ).toLowerCase();
+    // https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+    const classicType = type.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+    if (type && type !== "module" && !JAVASCRIPT_MIME.test(classicType)) continue;
+    if (match[2].length > 0) bodies.push(match[2]);
   }
   return bodies;
 };
+
 const routePatterns = (rel) => {
   if (rel === "index.html") return ["/", "/index.html"];
   const stem = rel.slice(0, -5);

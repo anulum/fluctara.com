@@ -24,9 +24,32 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { generateCspArtifacts, qualifyLegacyRelease } from "./generate-csp-hashes.mjs";
+import { CSP_PARSER_CORPUS } from "../tests/csp-parser-corpus.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(projectRoot, "scripts", "activate-static-release.sh");
+
+for (const { name, html } of CSP_PARSER_CORPUS) {
+  test(`streamed release accepts the build parser corpus: ${name}`, (t) => {
+    const temporary = mkdtempSync(join(tmpdir(), "fluctara-parser-parity-"));
+    t.after(() => rmSync(temporary, { recursive: true, force: true }));
+    const releaseRoot = join(temporary, "releases");
+    const candidate = join(releaseRoot, "20261203T174500Z");
+    const target = join(temporary, "current");
+    mkdirSync(join(candidate, "_next", "static", "chunks"), { recursive: true });
+    writeFileSync(join(candidate, "index.html"), html);
+    generateCspArtifacts(candidate);
+    const result = spawnSync("bash", ["-s", "--", "activate", target, candidate, "30"], {
+      input: readFileSync(script, "utf8"),
+      encoding: "utf8",
+      env: { ...process.env, RELEASE_ROOT: releaseRoot, CADDY_RELOAD_CMD: "none" },
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 0, `${name}: ${result.stderr}`);
+    assert.equal(readlinkSync(target), candidate);
+    assert.equal(readFileSync(join(target, "index.html"), "utf8"), html);
+  });
+}
 
 function run(...args) {
   const result = spawnSync("bash", [script, ...args], { encoding: "utf8" });

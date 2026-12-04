@@ -9,6 +9,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { CSP_PARSER_CORPUS } from "../csp-parser-corpus.mjs";
+
+test("shared script corpus agrees with Chromium execution", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  for (const { name, html, bodies } of CSP_PARSER_CORPUS) {
+    pageErrors.length = 0;
+    await page.setContent(
+      '<script>globalThis.cspCalls = []; globalThis.run = () => cspCalls.push("run"); ' +
+        'globalThis.ignored = () => cspCalls.push("ignored");</script>' + html,
+      { waitUntil: "load" },
+    );
+    const calls = await page.evaluate(() => (window as typeof window & { cspCalls: string[] }).cspCalls);
+    expect(pageErrors, name).toEqual([]);
+    expect(calls, name).toEqual(bodies.filter((body) => body === "run()").map(() => "run"));
+  }
+});
 
 const manifest = JSON.parse(readFileSync(join("out", ".csp-manifest.json"), "utf8")) as {
   basePolicy: string;
@@ -210,6 +227,12 @@ test("strict hashed CSP blocks an injected inline script and Trusted Types block
         box.innerHTML = "<img src=x onerror=alert(1)>";
         return "allowed";
       }),
+      scriptTextResult: outcome(() => {
+        const script = document.createElement("script");
+        script.textContent = "window.__csp_injected = 'dynamic'";
+        document.body.appendChild(script);
+        return "allowed";
+      }),
       crossOriginScriptResult: scriptUrl("https://evil.example/payload.js"),
       unlistedScriptResult: scriptUrl("/payload.js"),
       shippedScriptResult: scriptUrl("/ui-init.js"),
@@ -221,6 +244,7 @@ test("strict hashed CSP blocks an injected inline script and Trusted Types block
   expect(result.blockedDirectives.some((d) => d.startsWith("script-src"))).toBe(true);
   expect(result.defaultPolicy).toBe("default");
   expect(result.innerHtmlResult).toBe("blocked:TypeError:Dynamic HTML injection blocked");
+  expect(result.scriptTextResult).toBe("blocked:TypeError:Dynamic script execution blocked");
   expect(result.crossOriginScriptResult).toBe("blocked:TypeError:Cross-origin script URL blocked");
   expect(result.unlistedScriptResult).toBe("blocked:TypeError:Unlisted script URL blocked");
   expect(result.shippedScriptResult).toBe("allowed:/ui-init.js");

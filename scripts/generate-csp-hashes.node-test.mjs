@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { CSP_PARSER_CORPUS } from "../tests/csp-parser-corpus.mjs";
 import {
   CSP_CADDY_FILE,
   CSP_MANIFEST_FILE,
@@ -33,6 +34,26 @@ import {
 
 const BASE_CONFIG = loadBaselineConfig();
 const BASE_CSP = BASE_CONFIG.securityHeaders["Content-Security-Policy"];
+
+for (const { name, html, bodies } of CSP_PARSER_CORPUS) {
+  test(`build-time script extraction: ${name}`, () => {
+    assert.deepEqual(extractInlineScriptBodies(html), bodies);
+  });
+}
+
+test("live headers require exactly the current document's inline hashes", () => {
+  const html = "<script>run()</script><script>run()</script>";
+  const current = hashInlineScript("run()");
+  const stale = hashInlineScript("previousRelease()");
+  assert.deepEqual(validateLiveCspHeader(buildStrictCspHeader(BASE_CSP, [current]), BASE_CSP, html), []);
+  assert.ok(validateLiveCspHeader(buildStrictCspHeader(BASE_CSP, [current, stale]), BASE_CSP, html)
+    .some((error) => error.includes("unreferenced inline script hash")));
+  assert.ok(validateLiveCspHeader(buildStrictCspHeader(BASE_CSP, [stale]), BASE_CSP, html)
+    .some((error) => error.includes("missing inline script hash")));
+  assert.ok(validateLiveCspHeader(buildStrictCspHeader(BASE_CSP, [stale]), BASE_CSP, "<main>no scripts</main>")
+    .some((error) => error.includes("unreferenced inline script hash")));
+  assert.deepEqual(validateLiveCspHeader(buildStrictCspHeader(BASE_CSP, [stale]), BASE_CSP), []);
+});
 
 function tempExport(t) {
   const dir = mkdtempSync(join(tmpdir(), "fluctara-csp-hash-"));
@@ -57,6 +78,17 @@ function tempExport(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+
+test("parameterised script type data is absent from the generated hash manifest", (t) => {
+  const fixture = CSP_PARSER_CORPUS.find(({ name }) => name === "JavaScript parameter is a data block");
+  assert.ok(fixture);
+  const dir = tempExport(t);
+  writeFileSync(join(dir, "index.html"), fixture.html);
+  generateCspArtifacts(dir, BASE_CONFIG);
+  const manifest = JSON.parse(readFileSync(join(dir, CSP_MANIFEST_FILE), "utf8"));
+  assert.deepEqual(manifest.routes["index.html"].hashes, []);
+  assert.deepEqual(validateLiveCspHeader(manifest.routes["index.html"].header, BASE_CSP, fixture.html), []);
+});
 
 test("extracts executable inline scripts and ignores external or JSON script tags", () => {
   const html = [
