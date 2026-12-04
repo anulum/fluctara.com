@@ -18,7 +18,7 @@ if (!output || !isAbsolute(output)) {
 }
 
 const workletPath = resolve("public/closedloop-worklet.js");
-const wasmPath = resolve("public/fluctara_wasm_bg.wasm");
+const wasmPath = resolve("public/fluctara_worklet_wasm_bg.wasm");
 const workletSource = readFileSync(workletPath, "utf8");
 const wasmBytes = readFileSync(wasmPath);
 const wasmModule = new WebAssembly.Module(wasmBytes);
@@ -175,7 +175,7 @@ writeFileSync(
         "Non-isolated host V8 WebAssembly + AudioWorkletGlobalScope SPSC SharedArrayBuffer measurement [PROVISIONAL]",
       source_sha256: {
         "public/closedloop-worklet.js": createHash("sha256").update(workletSource).digest("hex"),
-        "public/fluctara_wasm_bg.wasm": createHash("sha256").update(wasmBytes).digest("hex"),
+        "public/fluctara_worklet_wasm_bg.wasm": createHash("sha256").update(wasmBytes).digest("hex"),
       },
       results,
     },

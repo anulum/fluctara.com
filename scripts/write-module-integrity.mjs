@@ -11,8 +11,11 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** Logical file name of the WebAssembly runtime. */
+/** Logical file name of the main-thread WebAssembly runtime. */
 export const WASM_MODULE = "fluctara_wasm_bg.wasm";
+
+/** Logical file name of the slim AudioWorklet closed-loop WebAssembly runtime. */
+export const WORKLET_WASM_MODULE = "fluctara_worklet_wasm_bg.wasm";
 
 /** Export directory with the current hashed WASM filename for the legacy route. */
 export const WASM_ALIAS_DIR = "runtime-wasm-current";
@@ -20,6 +23,7 @@ export const WASM_ALIAS_DIR = "runtime-wasm-current";
 /** Runtime modules the app verifies before it compiles or registers them (src/lib/module-integrity.ts). */
 export const VERIFIED_MODULES = [
   WASM_MODULE,
+  WORKLET_WASM_MODULE,
   "ambient-worklet.js",
   "breath-mic-worklet.js",
   "closedloop-worklet.js",
@@ -131,12 +135,15 @@ export function writeModuleIntegrity(root, options = {}) {
     const dstPath = join(root, immutablePath.slice(1));
     mkdirSync(dirname(dstPath), { recursive: true });
     if (!options.dev && modulePath === `/${WASM_MODULE}`) {
-      // The export carries one WASM binary. This directory is outside the
+      // The export carries one main-thread WASM binary. This directory is outside the
       // inherited static assets and names only this release's legacy target.
       const aliasDir = join(root, WASM_ALIAS_DIR);
       mkdirSync(aliasDir);
       renameSync(srcPath, dstPath);
       writeFileSync(join(aliasDir, basename(dstPath)), "");
+    } else if (!options.dev && modulePath === `/${WORKLET_WASM_MODULE}`) {
+      // The slim worklet binary is always fetched via its immutable content-hashed URL.
+      renameSync(srcPath, dstPath);
     } else {
       writeFileSync(dstPath, readFileSync(srcPath));
     }

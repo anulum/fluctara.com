@@ -22,6 +22,7 @@ import {
   VERIFIED_MODULES,
   WASM_ALIAS_DIR,
   WASM_MODULE,
+  WORKLET_WASM_MODULE,
   DEV_IMMUTABLE_WORKLET_PREFIX,
   cleanDevModuleIntegrity,
   moduleIntegrityManifest,
@@ -56,6 +57,8 @@ test("digests every runtime module the app loads and writes current and compatib
   assert.equal(legacy.schema, "fluctara.module-integrity.v1");
   assert.equal(legacy.immutable["/fluctara_wasm_bg.wasm"], undefined);
   assert.equal(legacy.modules["/fluctara_wasm_bg.wasm"], manifest.modules["/fluctara_wasm_bg.wasm"]);
+  assert.equal(legacy.immutable[`/${WORKLET_WASM_MODULE}`], undefined);
+  assert.equal(legacy.modules[`/${WORKLET_WASM_MODULE}`], manifest.modules[`/${WORKLET_WASM_MODULE}`]);
   assert.equal(legacy.immutable["/tonal-worklet.js"], manifest.immutable["/tonal-worklet.js"]);
 });
 
@@ -124,6 +127,7 @@ test("writeModuleIntegrity emits byte-identical immutable content-hashed modules
     assert.deepEqual(copied, readFileSync(join(project, "public", name)));
   }
   assert.equal(existsSync(join(root, WASM_MODULE)), false);
+  assert.equal(existsSync(join(root, WORKLET_WASM_MODULE)), false);
   const wasmPath = manifest.immutable[`/${WASM_MODULE}`];
   assert.equal(readFileSync(join(root, WASM_ALIAS_DIR, wasmPath.split("/").at(-1))).length, 0);
 });

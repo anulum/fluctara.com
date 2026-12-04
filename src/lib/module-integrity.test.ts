@@ -29,7 +29,7 @@ import {
   type IntegrityFetcher,
 } from "./module-integrity";
 
-const wasm = readFileSync(resolve(process.cwd(), "public/fluctara_wasm_bg.wasm"));
+const wasm = readFileSync(resolve(process.cwd(), "public/fluctara_worklet_wasm_bg.wasm"));
 const worklet = readFileSync(resolve(process.cwd(), "public/tonal-worklet.js"));
 const wasmUrl = expectedImmutableModulePath(CLOSEDLOOP_WASM_ASSET_PATH, digest(wasm));
 

@@ -54,7 +54,7 @@ const integrity = vi.hoisted(() => ({
 }));
 vi.mock("./module-integrity", () => integrity);
 
-const wasmBytes = readFileSync(resolve(process.cwd(), "public/fluctara_wasm_bg.wasm"));
+const wasmBytes = readFileSync(resolve(process.cwd(), "public/fluctara_worklet_wasm_bg.wasm"));
 const realWasmModule = new WebAssembly.Module(wasmBytes);
 
 function makeFakeContext(opts: {

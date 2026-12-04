@@ -29,8 +29,8 @@ export const CLOSEDLOOP_WORKLET_PROCESSOR_NAME = "fluctara-closedloop-worklet-v1
 /** Public URL path of the shipped AudioWorklet script. */
 export const CLOSEDLOOP_WORKLET_MODULE_PATH = "/closedloop-worklet.js" as const;
 
-/** Public URL path of the compiled Rust WebAssembly DSP binary. */
-export const CLOSEDLOOP_WASM_ASSET_PATH = "/fluctara_wasm_bg.wasm" as const;
+/** Public URL path of the compiled slim AudioWorklet WebAssembly DSP binary. */
+export const CLOSEDLOOP_WASM_ASSET_PATH = "/fluctara_worklet_wasm_bg.wasm" as const;
 
 /** Maximum combined sensor-to-ear latency (ms) admitted for Tier-1 sub-cycle cortical modes. */
 export const TIER1_MAX_ROUTE_LATENCY_MS = 40;
@@ -350,7 +350,7 @@ export type AudioWorkletNodeConstructorLike = new (
   options?: AudioWorkletNodeOptionsLike,
 ) => WorkletNodeLike;
 
-/** Minimal HTTP response returned when fetching `/fluctara_wasm_bg.wasm`. */
+/** Minimal HTTP response returned when fetching `/fluctara_worklet_wasm_bg.wasm`. */
 export interface ClosedLoopWasmFetchResponse {
   /** True when the HTTP status indicates success. */
   ok: boolean;
@@ -394,7 +394,7 @@ export interface ClosedLoopWorkletSessionOptions {
   onModeRefused?: (refusal: WorkletModeRefusal) => void;
   /** Optional pre-compiled WebAssembly.Module (skips network fetch when supplied). */
   wasmModule?: WebAssembly.Module;
-  /** Optional custom fetch implementation for loading /fluctara_wasm_bg.wasm. */
+  /** Optional custom fetch implementation for loading /fluctara_worklet_wasm_bg.wasm. */
   fetcher?: (url: string) => Promise<ClosedLoopWasmFetchResponse>;
   /** Optional injected AudioContext instance for deterministic tests. */
   context?: WorkletAudioContextLike;
@@ -529,7 +529,7 @@ export function clearCachedClosedLoopWasmModule(): void {
 }
 
 /**
- * Compile `/fluctara_wasm_bg.wasm` once and cache the structured-cloneable `WebAssembly.Module`.
+ * Compile `/fluctara_worklet_wasm_bg.wasm` once and cache the structured-cloneable `WebAssembly.Module`.
  *
  * The bytes are compiled only after their SHA-256 matches the build's runtime module manifest
  * (see `module-integrity.ts`); a missing, stale or altered module is refused before compilation.

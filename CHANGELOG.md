@@ -24,6 +24,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 - The crisis box has one state, so a failed reload replaces earlier contacts instead of stacking a second box, and the failure detail uses the muted text colour, which is readable on every theme (the amber text was 1.03:1 on the light theme).
 - The total web build budget (`config/web-baseline.json` `totalBytes`) rises by one 64 KiB step, from 5,177,344 to 5,242,880 bytes, by the owner's decision of 2026-12-04: main already used all but 231 bytes of it, and the runtime check of the crisis response adds 1,198.
 
+### Changed
+
+- **Dedicated `< 120 KB` AudioWorklet WebAssembly binary (`fluctara_worklet_wasm_bg.wasm`).** Switched the real-time closed-loop AudioWorklet engine (`/closedloop`) from the monolithic main-thread WASM bundle (`884 KB`) to the split, zero-import `fluctara_worklet_wasm_bg.wasm` binary (`116,925 B`), registered under immutable content-hashed runtime module integrity and verified alongside the shrunk main-thread `fluctara_wasm_bg.wasm` (`540,845 B`) against `config/wasm-provenance.json`.
+
 ## [0.3.0] — 2026-12-03
 
 A consolidation release. The app is cross-origin isolated, and `/closedloop` runs on the local WebAssembly engine by default. Sign-in is passkey-first. Scripts run only by hash, under a Trusted Types policy. Web Bluetooth ECG and EEG, WebHID haptics, sleep cue reactivation and the English and Slovak catalogues are new. The development tooling is clear of the December advisories.

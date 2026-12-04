@@ -34,8 +34,8 @@ test.describe("governed COOP/COEP local-WASM closed-loop, persistent live cymati
     const reproducibilityPayloads: Array<{ evs_scores?: number[] }> = [];
 
     page.on("response", (res) => {
-      // The build serves the module under its content hash (`fluctara_wasm_bg.<hash>.wasm`).
-      if (/\/fluctara_wasm_bg(\.[0-9a-f]+)?\.wasm$/.test(new URL(res.url()).pathname)) {
+      // The build serves the slim worklet module under its content hash (`fluctara_worklet_wasm_bg.<hash>.wasm`).
+      if (/\/fluctara_worklet_wasm_bg(\.[0-9a-f]+)?\.wasm$/.test(new URL(res.url()).pathname)) {
         wasmStatuses.push(res.status());
       }
     });

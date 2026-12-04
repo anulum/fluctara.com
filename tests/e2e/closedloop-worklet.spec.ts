@@ -27,7 +27,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
   });
 
-  test("executes /closedloop-worklet.js + /fluctara_wasm_bg.wasm under production CSP with sub-5 ms actuation, dichotic PAC, and A2DP refusal", async ({
+  test("executes /closedloop-worklet.js + /fluctara_worklet_wasm_bg.wasm under production CSP with sub-5 ms actuation, dichotic PAC, and A2DP refusal", async ({
     page,
   }) => {
     await installUser(page);
@@ -61,12 +61,21 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
 
     // 1. Deterministic real-Chromium OfflineAudioContext + AudioWorkletGlobalScope + WASM proof
     const offlineProof = await page.evaluate(async () => {
-      const wasmResp = await fetch("/fluctara_wasm_bg.wasm");
+      const manifestResp = await fetch("/runtime-module-integrity.json");
+      if (!manifestResp.ok) {
+        throw new Error(`Manifest HTTP ${manifestResp.status}`);
+      }
+      const manifest = (await manifestResp.json()) as { immutable: Record<string, string> };
+      const wasmResp = await fetch(manifest.immutable["/fluctara_worklet_wasm_bg.wasm"]);
       if (!wasmResp.ok) {
         throw new Error(`WASM HTTP ${wasmResp.status}`);
       }
       const contentType = wasmResp.headers.get("content-type") ?? "";
-      const wasmModule = await WebAssembly.compile(await wasmResp.arrayBuffer());
+      const wasmBytes = await wasmResp.arrayBuffer();
+      if (wasmBytes.byteLength > 120_000) {
+        throw new Error(`Worklet WASM ${wasmBytes.byteLength} B exceeds 120 KB budget`);
+      }
+      const wasmModule = await WebAssembly.compile(wasmBytes);
 
       // Case A: Theta-Gamma PAC (dichotic 200 Hz left / 240 Hz right, wired 8 ms route)
       const pacCtx = new OfflineAudioContext(2, 48_000, 48_000);
@@ -306,11 +315,11 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     let immutableWasmHits = 0;
     let rolloutSwapped = false;
 
-    await page.route("**/fluctara_wasm_bg.wasm", async (route) => {
+    await page.route("**/fluctara_worklet_wasm_bg.wasm", async (route) => {
       unhashedWasmHits += 1;
       await route.fulfill({ status: 410 });
     });
-    await page.route("**/_next/static/worklets/fluctara_wasm_bg.*.wasm", async (route) => {
+    await page.route("**/_next/static/worklets/fluctara_worklet_wasm_bg.*.wasm", async (route) => {
       immutableWasmHits += 1;
       await route.continue();
     });
@@ -339,10 +348,18 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
     const manifest = await page.evaluate(async () => (await fetch("/runtime-module-integrity.json")).json());
     expect(manifest.schema).toBe("fluctara.module-integrity.v2");
     expect(Object.keys(manifest.modules)).toEqual(
-      expect.arrayContaining(["/fluctara_wasm_bg.wasm", "/closedloop-worklet.js", "/tonal-worklet.js"]),
+      expect.arrayContaining([
+        "/fluctara_wasm_bg.wasm",
+        "/fluctara_worklet_wasm_bg.wasm",
+        "/closedloop-worklet.js",
+        "/tonal-worklet.js",
+      ]),
     );
     expect(manifest.immutable["/fluctara_wasm_bg.wasm"]).toMatch(
       /^\/_next\/static\/worklets\/fluctara_wasm_bg\.[0-9a-f]{16}\.wasm$/,
+    );
+    expect(manifest.immutable["/fluctara_worklet_wasm_bg.wasm"]).toMatch(
+      /^\/_next\/static\/worklets\/fluctara_worklet_wasm_bg\.[0-9a-f]{16}\.wasm$/,
     );
     expect(manifest.immutable["/closedloop-worklet.js"]).toMatch(
       /^\/_next\/static\/worklets\/closedloop-worklet\.[0-9a-f]{16}\.js$/,

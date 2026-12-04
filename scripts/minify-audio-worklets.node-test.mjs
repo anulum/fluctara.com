@@ -22,7 +22,7 @@ const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
 const names = ["ambient-worklet.js", "breath-mic-worklet.js", "closedloop-worklet.js", "loopback-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js"];
 const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
-const closedLoopWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_wasm_bg.wasm")));
+const closedLoopWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_worklet_wasm_bg.wasm")));
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-worklet-export-"));
@@ -59,6 +59,7 @@ test("service-worker content identity includes the final compacted bytes", async
   const { root } = fixture(t);
   const template = join(project, "public/sw.js");
   cpSync(join(project, "public/fluctara_wasm_bg.wasm"), join(root, "fluctara_wasm_bg.wasm"));
+  cpSync(join(project, "public/fluctara_worklet_wasm_bg.wasm"), join(root, "fluctara_worklet_wasm_bg.wasm"));
   writeModuleIntegrity(root);
   cpSync(template, join(root, "sw.js"));
   const before = finalizeServiceWorker(root);
@@ -66,11 +67,12 @@ test("service-worker content identity includes the final compacted bytes", async
   rmSync(join(root, "_next"), { recursive: true, force: true });
   rmSync(join(root, "runtime-wasm-current"), { recursive: true, force: true });
   cpSync(join(project, "public/fluctara_wasm_bg.wasm"), join(root, "fluctara_wasm_bg.wasm"));
+  cpSync(join(project, "public/fluctara_worklet_wasm_bg.wasm"), join(root, "fluctara_worklet_wasm_bg.wasm"));
   const integrity = writeModuleIntegrity(root);
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 8);
+  assert.equal(after.assets, 9);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"${integrity.immutable[`/${name}`]}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;

@@ -13,7 +13,7 @@ import { createContext, runInContext } from "node:vm";
 import test from "node:test";
 
 const workletPath = fileURLToPath(new URL("../public/closedloop-worklet.js", import.meta.url));
-const wasmPath = fileURLToPath(new URL("../public/fluctara_wasm_bg.wasm", import.meta.url));
+const wasmPath = fileURLToPath(new URL("../public/fluctara_worklet_wasm_bg.wasm", import.meta.url));
 const workletSource = readFileSync(workletPath, "utf8");
 const wasmBytes = readFileSync(wasmPath);
 const wasmModule = new WebAssembly.Module(wasmBytes);
@@ -77,6 +77,8 @@ function createWorkletHost(rate, processorOptions, includeSharedArrayBuffer = tr
 }
 
 test("refuses missing WebAssembly.Module and out-of-range sample rates", () => {
+  assert.ok(wasmBytes.byteLength <= 120_000, `worklet WASM ${wasmBytes.byteLength} B exceeds 120 KB budget`);
+  assert.equal(WebAssembly.Module.imports(wasmModule).length, 0);
   assert.throws(() => createWorkletHost(48000, undefined), /WebAssembly\.Module/);
   assert.throws(() => createWorkletHost(48000, {}), /WebAssembly\.Module/);
   assert.throws(() => createWorkletHost(2000, { wasmModule }), /allocate WASM engine/);
