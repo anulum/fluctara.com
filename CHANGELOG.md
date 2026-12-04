@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-03 — Dependency updates adopted after the 0.3.0 release)
+
+- React and React DOM move from 19.3.0 to 19.3.1 together, with `@types/react` 19.3.3; `eslint-config-next` 16.4.6 matches Next 16.4.6; `@testing-library/jest-dom` 8.0.0 and `@testing-library/user-event` 14.6.13; `actions/setup-python` 7.1.0 in the four workflows. The runtime SBOM is regenerated.
+- `@types/node` stays on 24.x: the types must describe the oldest supported runtime (engines `node >=24`, CI on Node 24), so the Dependabot configuration ignores its major updates.
+
 ## [0.3.0] — 2026-12-03
 
 A consolidation release. The app is cross-origin isolated, and `/closedloop` runs on the local WebAssembly engine by default. Sign-in is passkey-first. Scripts run only by hash, under a Trusted Types policy. Web Bluetooth ECG and EEG, WebHID haptics, sleep cue reactivation and the English and Slovak catalogues are new. The development tooling is clear of the December advisories.
