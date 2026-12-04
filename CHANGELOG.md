@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-04 — CI backend pin advanced to the backend that ships these WebAssembly binaries)
+
+- `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out the backend at `b7e628002c3cdefbb6330adcc293d67eca4ef83c`, the commit whose closed-loop worklet, signal and audio sources built the WebAssembly binaries this app ships, so the real-backend suites run against the same engine.
+
 ### Fixed (2026-12-04 — Native documentation for `noise-worklet.js` and CI backend pin update)
 
 - Documented all sample-rate filter constants, coefficient helpers, and processor state fields in `public/noise-worklet.js` with native JSDoc so `pnpm docs:audit` passes well below the existing ceiling without raising `config/documentation-ceiling.json`.
