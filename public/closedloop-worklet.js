@@ -149,7 +149,9 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     this.lastTrustResetSeq = this.ringHeader ? Atomics.load(this.ringHeader, 3) : 0;
     /** Last observed SPSC ring overflow counter (header[2]); starts at 0 so pre-start overflows still latch. */
     this.lastOverflowCount = 0;
-    /** Expected next sample-clock frame used to guard stale currentFrame updates. */
+    /** AudioContext frame origin anchored on first render after start or reset. */
+    this.frameOrigin = null;
+    /** Expected next session-relative rendered frame counter matching Rust rendered_frames. */
     this.expectedFrame = 0;
     /** Count of rendered audio quanta. */
     this.quantaCount = 0;
@@ -418,6 +420,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           this.lastOverflowCount = Atomics.load(this.ringHeader, 2);
         }
         this.wasm.closedloop_worklet_reset(this.handle);
+        this.frameOrigin = null;
         this.expectedFrame = 0;
         break;
       case "stop":
@@ -462,12 +465,17 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
    */
   process(_inputs, outputs) {
     if (!this.active || !this.handle) return false;
-    const quantumFrame = Math.max(currentFrame, this.expectedFrame);
+    if (this.frameOrigin === null) {
+      this.frameOrigin = currentFrame;
+    }
+    const relativeFrame = Math.max(0, currentFrame - this.frameOrigin);
+    const sessionFrame = Math.max(relativeFrame, this.expectedFrame);
+    const audioFrame = this.frameOrigin + sessionFrame;
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
     if (frames === 0) return true;
 
-    const nowMs = (quantumFrame / sampleRate) * 1000;
+    const nowMs = (audioFrame / sampleRate) * 1000;
     this.refreshViews();
     this.drainSharedRing(nowMs);
 
@@ -475,7 +483,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     const rightOut = channels[1];
     for (let offset = 0; offset < frames; offset += MAX_QUANTUM_FRAMES) {
       const count = Math.min(MAX_QUANTUM_FRAMES, frames - offset);
-      const chunkMs = ((quantumFrame + offset) / sampleRate) * 1000;
+      const chunkMs = ((audioFrame + offset) / sampleRate) * 1000;
       const rendered = this.wasm.closedloop_worklet_render_quantum(this.handle, count, chunkMs) === 1;
       this.refreshViews();
       for (let i = 0; i < count; i++) {
@@ -489,7 +497,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         }
       }
     }
-    this.expectedFrame = quantumFrame + frames;
+    this.expectedFrame = sessionFrame + frames;
     this.publishTelemetry();
     return true;
   }

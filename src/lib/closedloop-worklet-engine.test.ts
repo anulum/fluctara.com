@@ -444,17 +444,89 @@ describe("closedloop-worklet-engine", () => {
     expect(a2dpLabel.routeRefusal).toBe("bluetooth_a2dp_refused");
     expect(a2dpLabel.refusalReason).toMatch(/Bluetooth A2DP/);
 
-    const calibratedWireless = assessAudioRouteLatency({
-      sampleRateHz: 0, // fallback to 48k
-      baseLatencyS: -1, // fallback to 0 under calibrated loopback
-      outputLatencyS: NaN, // fallback to 0 under calibrated loopback
-      sensorLatencyMs: -5, // fallback to 0
+    // Bare boolean calibratedLoopbackUnder40Ms without numeric calibratedLoopbackMs MUST fail closed
+    // so Safari/Firefox (outputLatency === undefined) never collapse to one 2.67 ms quantum or bypass A2DP.
+    const bareBooleanRefused = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      baseLatencyS: undefined,
+      outputLatencyS: undefined,
+      sensorLatencyMs: 25,
+      sinkLabel: "USB Studio Headphones",
+      calibratedLoopbackUnder40Ms: true,
+    });
+    expect(bareBooleanRefused.latencyMeasured).toBe(false);
+    expect(bareBooleanRefused.tier1Admissible).toBe(false);
+    expect(bareBooleanRefused.routeRefusal).toBe("route_latency_unmeasured");
+
+    const bareBooleanWirelessRefused = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      baseLatencyS: undefined,
+      outputLatencyS: undefined,
       sinkLabel: "Wireless Low-Latency Dongle",
       calibratedLoopbackUnder40Ms: true,
     });
+    expect(bareBooleanWirelessRefused.latencyMeasured).toBe(false);
+    expect(bareBooleanWirelessRefused.tier1Admissible).toBe(false);
+    expect(bareBooleanWirelessRefused.routeRefusal).toBe("bluetooth_a2dp_refused");
+
+    // Non-positive or non-finite calibratedLoopbackMs also fail closed.
+    for (const badMs of [0, -4, Number.NaN, Number.POSITIVE_INFINITY, null]) {
+      const rejected = assessAudioRouteLatency({
+        sampleRateHz: 48_000,
+        calibratedLoopbackMs: badMs,
+      });
+      expect(rejected.latencyMeasured).toBe(false);
+      expect(rejected.routeRefusal).toBe("route_latency_unmeasured");
+    }
+
+    // Explicit numeric calibratedLoopbackMs preserves the true prediction horizon on Safari/Firefox
+    // and enforces the 40 ms total-latency guard against output + sensor latency.
+    const calibratedWireless = assessAudioRouteLatency({
+      sampleRateHz: 0, // fallback to 48k
+      baseLatencyS: -1, // unmeasured browser baseLatency
+      outputLatencyS: NaN, // unmeasured browser outputLatency (Safari/Firefox)
+      sensorLatencyMs: -5, // fallback to 0
+      sinkLabel: "Wireless Low-Latency Dongle",
+      calibratedLoopbackMs: 18.5,
+    });
     expect(calibratedWireless.latencyMeasured).toBe(true);
+    expect(calibratedWireless.outputLatencyMs).toBe(18.5);
+    expect(calibratedWireless.totalLatencyMs).toBe(18.5);
     expect(calibratedWireless.tier1Admissible).toBe(true);
     expect(calibratedWireless.routeRefusal).toBe("none");
+
+    const safariCombinedOver40 = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      baseLatencyS: undefined,
+      outputLatencyS: undefined,
+      sensorLatencyMs: 25,
+      calibratedLoopbackMs: 22,
+    });
+    expect(safariCombinedOver40.latencyMeasured).toBe(true);
+    expect(safariCombinedOver40.outputLatencyMs).toBe(22);
+    expect(safariCombinedOver40.totalLatencyMs).toBe(47);
+    expect(safariCombinedOver40.tier1Admissible).toBe(false);
+    expect(safariCombinedOver40.routeRefusal).toBe("total_latency_exceeded_40ms");
+
+    const explicitAt40Refused = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      calibratedLoopbackMs: 40,
+    });
+    expect(explicitAt40Refused.latencyMeasured).toBe(true);
+    expect(explicitAt40Refused.tier1Admissible).toBe(false);
+    expect(explicitAt40Refused.routeRefusal).toBe("total_latency_exceeded_40ms");
+
+    // When both browser latency and numeric calibratedLoopbackMs are present, take conservative max.
+    const conservativeMax = assessAudioRouteLatency({
+      sampleRateHz: 48_000,
+      baseLatencyS: 0.004,
+      outputLatencyS: 0.005,
+      sensorLatencyMs: 4,
+      calibratedLoopbackMs: 21,
+    });
+    expect(conservativeMax.outputLatencyMs).toBe(21);
+    expect(conservativeMax.totalLatencyMs).toBe(25);
+    expect(conservativeMax.tier1Admissible).toBe(true);
 
     const highLat = assessAudioRouteLatency({
       baseLatencyS: 0.025,
@@ -727,41 +799,55 @@ describe("closedloop-worklet-engine", () => {
     );
     session2.ingestSignalFrame({ ...swsFrame, channels: [], sample_count: 0 });
 
-    // Update route overrides (uncalibrated low override refused, calibrated low/zero admitted, > 40 ms & A2DP refused)
+    // Update route overrides (uncalibrated or bare-boolean override refused; numeric calibratedLoopbackMs admitted; > 40 ms & A2DP refused)
     const uncalibratedLowOverride = session.updateRouteProfile({
       outputLatencyOverrideMs: 12,
       transportKind: "wired",
-      calibratedLoopbackUnder40Ms: false,
+      calibratedLoopbackUnder40Ms: true,
+      calibratedLoopbackMs: null,
     });
     expect(uncalibratedLowOverride.tier1Admissible).toBe(false);
     expect(uncalibratedLowOverride.latencyMeasured).toBe(false);
     expect(uncalibratedLowOverride.routeRefusal).toBe("route_latency_unmeasured");
 
-    expect(
-      session.updateRouteProfile({
-        outputLatencyOverrideMs: 12,
-        transportKind: "wired",
-        calibratedLoopbackUnder40Ms: true,
-      }).tier1Admissible,
-    ).toBe(true);
+    const calibratedLowOverride = session.updateRouteProfile({
+      outputLatencyOverrideMs: 12,
+      transportKind: "wired",
+      calibratedLoopbackMs: 14,
+    });
+    expect(calibratedLowOverride.tier1Admissible).toBe(true);
+    expect(calibratedLowOverride.outputLatencyMs).toBe(14);
+    expect(calibratedLowOverride.totalLatencyMs).toBe(18);
+
     const zeroOverrideUnmeasured = session.updateRouteProfile({
       outputLatencyOverrideMs: 0,
       transportKind: "wired",
-      calibratedLoopbackUnder40Ms: false,
+      calibratedLoopbackMs: null,
     });
     expect(zeroOverrideUnmeasured.tier1Admissible).toBe(false);
+    expect(zeroOverrideUnmeasured.latencyMeasured).toBe(false);
     expect(zeroOverrideUnmeasured.routeRefusal).toBe("route_latency_unmeasured");
-    expect(
-      session.updateRouteProfile({
-        outputLatencyOverrideMs: 0,
-        transportKind: "wired",
-        calibratedLoopbackUnder40Ms: true,
-      }).tier1Admissible,
-    ).toBe(true);
+
+    const zeroOverrideWithNumericLoopback = session.updateRouteProfile({
+      outputLatencyOverrideMs: 0,
+      transportKind: "wired",
+      calibratedLoopbackMs: 12,
+    });
+    expect(zeroOverrideWithNumericLoopback.tier1Admissible).toBe(true);
+    expect(zeroOverrideWithNumericLoopback.outputLatencyMs).toBe(12);
+
+    const slowNumericLoopback = session.updateRouteProfile({
+      outputLatencyOverrideMs: 10,
+      transportKind: "wired",
+      calibratedLoopbackMs: 42,
+    });
+    expect(slowNumericLoopback.tier1Admissible).toBe(false);
+    expect(slowNumericLoopback.routeRefusal).toBe("total_latency_exceeded_40ms");
+
     const slowOverride = session.updateRouteProfile({
       outputLatencyOverrideMs: 55,
       transportKind: "wired",
-      calibratedLoopbackUnder40Ms: false,
+      calibratedLoopbackMs: null,
     });
     expect(slowOverride.tier1Admissible).toBe(false);
     expect(slowOverride.routeRefusal).toBe("total_latency_exceeded_40ms");
@@ -1220,5 +1306,29 @@ describe("telemetry stays off the audio thread when the shared seqlock carries i
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("propagates explicit numeric calibratedLoopbackMs on an unmeasured Safari/Firefox AudioContext", async () => {
+    const harness = makeFakeWorkletCtor();
+    const unmeasuredCtx = makeFakeContext({
+      baseLatency: undefined,
+      outputLatency: undefined,
+      withRamps: false,
+    });
+    const session = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: unmeasuredCtx,
+      WorkletNodeCtor: harness.Ctor,
+      calibratedLoopbackMs: 19.5,
+      disableSharedRing: true,
+    });
+    const assessed = session.routeAssessment();
+    expect(assessed.latencyMeasured).toBe(true);
+    expect(assessed.outputLatencyMs).toBe(19.5);
+    expect(assessed.totalLatencyMs).toBe(23.5);
+    expect(assessed.tier1Admissible).toBe(true);
+    expect(harness.getLastOptions()?.outputLatencyMs).toBe(19.5);
+    expect(harness.getLastOptions()?.latencyMeasured).toBe(true);
+    await session.dispose();
   });
 });

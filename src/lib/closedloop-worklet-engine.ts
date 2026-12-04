@@ -206,7 +206,13 @@ export interface AudioRouteProbeInput {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Estimated upstream sensor transport latency in milliseconds. */
   sensorLatencyMs?: number;
-  /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
+  /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
+  calibratedLoopbackMs?: number | null;
+  /**
+   * @deprecated Bare boolean loopback attestation cannot quantify the prediction horizon;
+   * ignored unless paired with positive numeric {@link calibratedLoopbackMs} or a qualified
+   * {@link loopbackCalibration} receipt.
+   */
   calibratedLoopbackUnder40Ms?: boolean;
   /** Optional user-attested acoustic loopback component from the caller's CalibrationPassport. */
   loopbackCalibration?: AudioLoopbackComponent | null;
@@ -380,7 +386,13 @@ export interface ClosedLoopWorkletSessionOptions {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Optional override for output latency in milliseconds (used when simulating routes or calibrated). */
   outputLatencyOverrideMs?: number | null;
-  /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
+  /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
+  calibratedLoopbackMs?: number | null;
+  /**
+   * @deprecated Bare boolean loopback attestation cannot quantify the prediction horizon;
+   * ignored unless paired with positive numeric {@link calibratedLoopbackMs} or a qualified
+   * {@link loopbackCalibration} receipt.
+   */
   calibratedLoopbackUnder40Ms?: boolean;
   /** Optional user-attested acoustic loopback component from CalibrationPassport. */
   loopbackCalibration?: AudioLoopbackComponent | null;
@@ -414,7 +426,13 @@ export interface RouteProfileUpdateInput {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Explicit output latency override in ms. */
   outputLatencyOverrideMs?: number | null;
-  /** True only when an acoustic loopback receipt proved < 40 ms round-trip latency. */
+  /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
+  calibratedLoopbackMs?: number | null;
+  /**
+   * @deprecated Bare boolean loopback attestation cannot quantify the prediction horizon;
+   * ignored unless paired with positive numeric {@link calibratedLoopbackMs} or a qualified
+   * {@link loopbackCalibration} receipt.
+   */
   calibratedLoopbackUnder40Ms?: boolean;
   /** Optional user-attested acoustic loopback component from CalibrationPassport. */
   loopbackCalibration?: AudioLoopbackComponent | null;
@@ -756,8 +774,10 @@ function isPositiveFinite(value: number | undefined): value is number {
  * Assess audio output latency and Bluetooth A2DP wireless buffering against the 40 ms Tier-1 limit.
  *
  * Unmeasured routes (missing, non-finite, or zero `outputLatencyS`, or missing/non-finite/negative
- * `baseLatencyS`) are refused with `route_latency_unmeasured` unless a calibrated `< 40 ms`
- * acoustic loopback receipt (`calibratedLoopbackUnder40Ms: true`) is supplied.
+ * `baseLatencyS`) are refused with `route_latency_unmeasured` unless an explicit positive numeric
+ * `calibratedLoopbackMs` (`< 40 ms`) or a qualified `loopbackCalibration` receipt is supplied.
+ * Bare boolean `calibratedLoopbackUnder40Ms` without a numeric latency value is refused fail-closed
+ * so Safari/Firefox routes never collapse their phase-prediction horizon to one 2.67 ms quantum.
  *
  * @param input Observed `AudioContext` latencies, channel count, and route metadata.
  * @returns Route latency assessment with caller-safe refusal messaging.
@@ -776,20 +796,44 @@ export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRoute
   };
   const loopbackQualified = isLoopbackUpperBoundQualified(loopback, loopbackCheckOpts);
   const loopbackOver40Ms = isLoopbackSlowRefusalApplicable(loopback, loopbackCheckOpts);
-  const calibratedLoopback = input.calibratedLoopbackUnder40Ms === true || loopbackQualified;
-  const latencyMeasured = (baseMeasured && outputMeasured) || calibratedLoopback || loopbackOver40Ms;
+  const rawLoopbackMs = input.calibratedLoopbackMs ?? undefined;
+  const explicitLoopbackMs = isPositiveFinite(rawLoopbackMs) ? rawLoopbackMs : null;
+  const explicitLoopbackQualified =
+    explicitLoopbackMs !== null && explicitLoopbackMs < TIER1_MAX_ROUTE_LATENCY_MS;
+  const explicitLoopbackOver40Ms =
+    explicitLoopbackMs !== null && explicitLoopbackMs >= TIER1_MAX_ROUTE_LATENCY_MS;
+  const calibratedLoopback = loopbackQualified || explicitLoopbackQualified;
+  const latencyMeasured =
+    (baseMeasured && outputMeasured) ||
+    calibratedLoopback ||
+    loopbackOver40Ms ||
+    explicitLoopbackOver40Ms;
 
   const baseS = isNonNegativeFinite(input.baseLatencyS) ? input.baseLatencyS : 0;
   const outS = isPositiveFinite(input.outputLatencyS) ? input.outputLatencyS : 0;
   const quantumMs = (128 / safeRate) * 1000;
   const browserOutputLatencyMs = (baseS + outS) * 1000 + quantumMs;
-  const outputLatencyMs = loopbackQualified && loopback !== null
-    ? (baseMeasured && outputMeasured
-        ? Math.max(browserOutputLatencyMs, loopback.max_round_trip_latency_ms)
-        : loopback.max_round_trip_latency_ms)
-    : loopbackOver40Ms && loopback !== null
-      ? Math.max(browserOutputLatencyMs, loopback.round_trip_latency_ms)
-      : browserOutputLatencyMs;
+  const passportLoopbackMs =
+    loopbackQualified && loopback !== null
+      ? loopback.max_round_trip_latency_ms
+      : loopbackOver40Ms && loopback !== null
+        ? loopback.round_trip_latency_ms
+        : null;
+  let measuredOutputMs: number | null =
+    baseMeasured && outputMeasured ? browserOutputLatencyMs : null;
+  if (passportLoopbackMs !== null) {
+    measuredOutputMs =
+      measuredOutputMs !== null
+        ? Math.max(measuredOutputMs, passportLoopbackMs)
+        : passportLoopbackMs;
+  }
+  if (explicitLoopbackMs !== null) {
+    measuredOutputMs =
+      measuredOutputMs !== null
+        ? Math.max(measuredOutputMs, explicitLoopbackMs)
+        : explicitLoopbackMs;
+  }
+  const outputLatencyMs = measuredOutputMs ?? browserOutputLatencyMs;
   const sensorMs = nonNegativeFinite(input.sensorLatencyMs);
   const totalLatencyMs = outputLatencyMs + sensorMs;
 
@@ -824,7 +868,7 @@ export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRoute
       refusalReason: refusalMessageFor("route_latency_unmeasured"),
     };
   }
-  if (totalLatencyMs > TIER1_MAX_ROUTE_LATENCY_MS) {
+  if (totalLatencyMs > TIER1_MAX_ROUTE_LATENCY_MS || explicitLoopbackOver40Ms || loopbackOver40Ms) {
     return {
       outputLatencyMs,
       totalLatencyMs,
@@ -961,7 +1005,10 @@ export async function startClosedLoopWorkletSession(
   let sinkLabel = options.sinkLabel ?? null;
   let transportKind = options.transportKind ?? null;
   let latencyOverrideMs = options.outputLatencyOverrideMs ?? null;
-  let calibratedLoopback = options.calibratedLoopbackUnder40Ms === true;
+  const initialLoopbackMs = options.calibratedLoopbackMs ?? undefined;
+  let calibratedLoopbackMs: number | null = isPositiveFinite(initialLoopbackMs)
+    ? initialLoopbackMs
+    : null;
   let loopbackCalibration = options.loopbackCalibration ?? null;
 
   const computeAssessment = (): AudioRouteAssessment => {
@@ -980,22 +1027,28 @@ export async function startClosedLoopWorkletSession(
       sinkLabel,
       transportKind,
       sensorLatencyMs: 4,
-      calibratedLoopbackUnder40Ms: calibratedLoopback,
+      calibratedLoopbackMs,
       loopbackCalibration,
     });
     if (latencyOverrideMs !== null && Number.isFinite(latencyOverrideMs) && latencyOverrideMs >= 0) {
-      const total = latencyOverrideMs + 4;
+      const effectiveOutputMs =
+        calibratedLoopbackMs !== null
+          ? Math.max(latencyOverrideMs, calibratedLoopbackMs)
+          : latencyOverrideMs;
+      const total = effectiveOutputMs + 4;
+      const overrideMeasured = calibratedLoopbackMs !== null;
       const routeRefusal: WorkletRouteRefusal = probed.isBluetoothA2dp
         ? "bluetooth_a2dp_refused"
-        : total > TIER1_MAX_ROUTE_LATENCY_MS
+        : total > TIER1_MAX_ROUTE_LATENCY_MS ||
+            (calibratedLoopbackMs !== null && calibratedLoopbackMs >= TIER1_MAX_ROUTE_LATENCY_MS)
           ? "total_latency_exceeded_40ms"
-          : !calibratedLoopback
+          : !overrideMeasured
             ? "route_latency_unmeasured"
             : "none";
       return {
-        outputLatencyMs: latencyOverrideMs,
+        outputLatencyMs: effectiveOutputMs,
         totalLatencyMs: total,
-        latencyMeasured: calibratedLoopback,
+        latencyMeasured: overrideMeasured,
         isBluetoothA2dp: probed.isBluetoothA2dp,
         isMonoDestination: probed.isMonoDestination,
         tier1Admissible: routeRefusal === "none",
@@ -1313,8 +1366,9 @@ export async function startClosedLoopWorkletSession(
       if (update.outputLatencyOverrideMs !== undefined) {
         latencyOverrideMs = update.outputLatencyOverrideMs;
       }
-      if (update.calibratedLoopbackUnder40Ms !== undefined) {
-        calibratedLoopback = update.calibratedLoopbackUnder40Ms === true;
+      if (update.calibratedLoopbackMs !== undefined) {
+        const nextLoopbackMs = update.calibratedLoopbackMs ?? undefined;
+        calibratedLoopbackMs = isPositiveFinite(nextLoopbackMs) ? nextLoopbackMs : null;
       }
       if (update.loopbackCalibration !== undefined) {
         loopbackCalibration = update.loopbackCalibration ?? null;

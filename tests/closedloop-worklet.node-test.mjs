@@ -771,3 +771,47 @@ test("a chunk the engine refuses is written as silence, not as stale engine outp
     assert.ok(channel.every((value) => value === 0));
   }
 });
+
+test("reset re-anchors frameOrigin so JS and Rust rendered frame counters stay locked on a running AudioContext", () => {
+  const telemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
+  const telemetryData = new Float64Array(telemetrySab, 8, 16);
+  const host = createWorkletHost(48000, {
+    ...MEASURED_ROUTE,
+    mode: "sws_plas",
+    telemetrySab,
+    postPortTelemetry: false,
+  });
+
+  // Render on an AudioContext that has already been running for 1.0 s (frame 48000).
+  host.render(48000, 128, 2);
+  host.render(48128, 128, 2);
+  assert.equal(telemetryData[14], 256);
+
+  // Reset while AudioContext clock continues advancing past 1.0 s.
+  host.send({ type: "reset" });
+
+  // First quantum after reset arrives at currentFrame = 48256, then 48384, then a repeated stale 48384.
+  const firstNowMs = (48256 / 48000) * 1000;
+  host.send({
+    type: "ingest",
+    slotIdx: 0,
+    samples: Array.from({ length: 64 }, (_, n) => 55 * Math.sin((2 * Math.PI * 0.85 * n) / 250)),
+    sampleRateHz: 250,
+    clockUncertaintyNs: 200_000,
+    qualityFlagCode: 0,
+    enqueueMs: firstNowMs,
+  });
+  host.render(48256, 128, 2);
+  assert.equal(telemetryData[14], 128);
+  assert.equal(telemetryData[1], 0); // Admit: AudioContext clock alignment preserved for trust staleness
+
+  host.render(48384, 128, 2);
+  assert.equal(telemetryData[14], 256);
+  host.render(48384, 128, 2); // Stale currentFrame after reset stays monotonic
+  assert.equal(telemetryData[14], 384);
+
+  host.send({ type: "stop" });
+  const stopped = host.posted.find((m) => m.type === "stopped");
+  assert.equal(stopped?.frame, 384);
+  assert.equal(stopped?.frame, telemetryData[14]);
+});
