@@ -99,4 +99,96 @@ describe("AcousticDoseTracker & projectAcousticDose", () => {
     expect(() => projectAcousticDose(-1, 10)).toThrow("estimatedLaeqDba");
     expect(() => projectAcousticDose(80, 0)).toThrow("elapsedSeconds");
   });
+
+  it("matches pre-optimisation IEEE-754 golden dose outputs bit-for-bit across all sample rates and chunk boundaries", () => {
+    const f64Hex = (v: number | null): string => {
+      if (v === null) return "null";
+      const buf = new ArrayBuffer(8);
+      new Float64Array(buf)[0] = v;
+      return new BigUint64Array(buf)[0].toString(16).padStart(16, "0");
+    };
+
+    const goldens: readonly {
+      rate: number;
+      frames: number;
+      laeqHex: string;
+      estHex: string;
+      lexHex: string;
+      doseHex: string;
+    }[] = [
+      {
+        rate: 44_100,
+        frames: 11_025,
+        laeqHex: "c0373d245ebb07ea",
+        estHex: "4051b0b6e8513e06",
+        lexHex: "4034258a221d97ca",
+        doseHex: "3f1b1d58f5ed2dc9",
+      },
+      {
+        rate: 48_000,
+        frames: 12_000,
+        laeqHex: "c0373c0185b8421d",
+        estHex: "4051b0ff9e91ef79",
+        lexHex: "403426acfb205d96",
+        doseHex: "3f1b2471c2a93200",
+      },
+      {
+        rate: 88_200,
+        frames: 22_050,
+        laeqHex: "c03742ddd5b74997",
+        estHex: "4051af488a922d9a",
+        lexHex: "40341fd0ab21561a",
+        doseHex: "3f1af9b306dc62d9",
+      },
+      {
+        rate: 96_000,
+        frames: 24_000,
+        laeqHex: "c037422372631b60",
+        estHex: "4051af7723673928",
+        lexHex: "4034208b0e758452",
+        doseHex: "3f1afe391ebfe5c8",
+      },
+      {
+        rate: 192_000,
+        frames: 48_000,
+        laeqHex: "c0373f3a079ed23c",
+        estHex: "4051b0317e184b71",
+        lexHex: "403423747939cd76",
+        doseHex: "3f1b10583e6a9f79",
+      },
+    ];
+
+    for (const g of goldens) {
+      const left = new Float32Array(g.frames);
+      const right = new Float32Array(g.frames);
+      for (let i = 0; i < g.frames; i += 1) {
+        const t = i / g.rate;
+        left[i] =
+          0.14 * Math.sin(2 * Math.PI * 440 * t) +
+          0.06 * Math.sin(2 * Math.PI * 3_700 * t + 0.3);
+        right[i] =
+          0.11 * Math.sin(2 * Math.PI * 450 * t + 0.7) +
+          0.05 * Math.sin(2 * Math.PI * 8_200 * t);
+      }
+
+      const single = new AcousticDoseTracker(g.rate, 94).ingestStereo(left, right);
+      expect(f64Hex(single.laeq_dbfs)).toBe(g.laeqHex);
+      expect(f64Hex(single.estimated_laeq_dba)).toBe(g.estHex);
+      expect(f64Hex(single.lex_8h_dba)).toBe(g.lexHex);
+      expect(f64Hex(single.dose_percent_80dba_8h)).toBe(g.doseHex);
+
+      // Multi-chunk streaming (including an empty block) must stay 0-ULP identical.
+      const chunked = new AcousticDoseTracker(g.rate, 94);
+      const c1 = 127;
+      const c2 = Math.floor(g.frames / 2);
+      chunked.ingestStereo(new Float32Array(0), new Float32Array(0));
+      chunked.ingestStereo(left.subarray(0, c1), right.subarray(0, c1));
+      chunked.ingestStereo(left.subarray(c1, c2), right.subarray(c1, c2));
+      const snapChunked = chunked.ingestStereo(left.subarray(c2), right.subarray(c2));
+      expect(Object.is(snapChunked.laeq_dbfs, single.laeq_dbfs)).toBe(true);
+      expect(Object.is(snapChunked.dose_percent_80dba_8h, single.dose_percent_80dba_8h)).toBe(
+        true,
+      );
+    }
+  });
 });

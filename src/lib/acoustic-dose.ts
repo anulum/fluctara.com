@@ -160,34 +160,6 @@ function designAWeightingSections(
   return [s1, s2, s3];
 }
 
-function stepCascade(
-  sections: readonly [BiquadCoeffs, BiquadCoeffs, BiquadCoeffs],
-  state: Float64Array,
-  input: number,
-): number {
-  let x = input;
-  for (let idx = 0; idx < 3; idx += 1) {
-    const s = sections[idx];
-    const base = idx * 2;
-    const out = s.b0 * x + state[base];
-    state[base] = s.b1 * x - s.a1 * out + state[base + 1];
-    state[base + 1] = s.b2 * x - s.a2 * out;
-    x = out;
-  }
-  return x;
-}
-
-function pushHistory(history: Float64Array, sample: number): void {
-  history.copyWithin(1, 0, 11);
-  history[0] = sample;
-}
-
-function dotFir(history: Float64Array, taps: readonly number[]): number {
-  let acc = 0;
-  for (let i = 0; i < 12; i += 1) acc += history[i] * taps[i];
-  return acc;
-}
-
 function classifyDoseStatus(estimatedLaeqDba: number | null, dosePct: number): DoseStatus {
   if (estimatedLaeqDba !== null && (dosePct >= 100 || estimatedLaeqDba > 85)) {
     return "exceeded";
@@ -288,38 +260,302 @@ export class AcousticDoseTracker {
 
   /** Observe one stereo PCM block and return the updated cumulative dose snapshot. */
   ingestStereo(left: Float32Array, right: Float32Array): AcousticDoseSnapshot {
-    if (left.length !== right.length) {
+    const frames = left.length;
+    if (frames !== right.length) {
       throw new Error("left and right channels must have identical frame counts");
     }
-    for (let i = 0; i < left.length; i += 1) {
+    for (let i = 0; i < frames; i += 1) {
       if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) {
         throw new Error("acoustic dose samples must be finite");
       }
     }
-    const taps0 = TRUE_PEAK_FIR[0];
-    const taps2 = TRUE_PEAK_FIR[2];
-    for (let i = 0; i < left.length; i += 1) {
-      const l = left[i];
-      const r = right[i];
-      if (this.oversample2x) {
-        pushHistory(this.leftHistory, l);
-        pushHistory(this.rightHistory, r);
-        for (const taps of [taps0, taps2]) {
-          const upL = dotFir(this.leftHistory, taps);
-          const upR = dotFir(this.rightHistory, taps);
-          const wl = stepCascade(this.sections, this.leftState, upL);
-          const wr = stepCascade(this.sections, this.rightState, upR);
-          this.weightedSquareSum += 0.5 * (wl * wl + wr * wr);
-          this.weightedSamples += 1;
-        }
-      } else {
-        const wl = stepCascade(this.sections, this.leftState, l);
-        const wr = stepCascade(this.sections, this.rightState, r);
-        this.weightedSquareSum += 0.5 * (wl * wl + wr * wr);
-        this.weightedSamples += 1;
-      }
-      this.framesProcessed += 1;
+    if (frames === 0) {
+      return this.snapshot();
     }
+
+    const [s0, s1, s2] = this.sections;
+    const s0b0 = s0.b0;
+    const s0b1 = s0.b1;
+    const s0b2 = s0.b2;
+    const s0a1 = s0.a1;
+    const s0a2 = s0.a2;
+    const s1b0 = s1.b0;
+    const s1b1 = s1.b1;
+    const s1b2 = s1.b2;
+    const s1a1 = s1.a1;
+    const s1a2 = s1.a2;
+    const s2b0 = s2.b0;
+    const s2b1 = s2.b1;
+    const s2b2 = s2.b2;
+    const s2a1 = s2.a1;
+    const s2a2 = s2.a2;
+
+    const lState = this.leftState;
+    const rState = this.rightState;
+    let ls0 = lState[0];
+    let ls1 = lState[1];
+    let ls2 = lState[2];
+    let ls3 = lState[3];
+    let ls4 = lState[4];
+    let ls5 = lState[5];
+    let rs0 = rState[0];
+    let rs1 = rState[1];
+    let rs2 = rState[2];
+    let rs3 = rState[3];
+    let rs4 = rState[4];
+    let rs5 = rState[5];
+
+    let squareSum = this.weightedSquareSum;
+
+    if (this.oversample2x) {
+      const t0 = TRUE_PEAK_FIR[0];
+      const t2 = TRUE_PEAK_FIR[2];
+      const t0_0 = t0[0];
+      const t0_1 = t0[1];
+      const t0_2 = t0[2];
+      const t0_3 = t0[3];
+      const t0_4 = t0[4];
+      const t0_5 = t0[5];
+      const t0_6 = t0[6];
+      const t0_7 = t0[7];
+      const t0_8 = t0[8];
+      const t0_9 = t0[9];
+      const t0_10 = t0[10];
+      const t0_11 = t0[11];
+
+      const t2_0 = t2[0];
+      const t2_1 = t2[1];
+      const t2_2 = t2[2];
+      const t2_3 = t2[3];
+      const t2_4 = t2[4];
+      const t2_5 = t2[5];
+      const t2_6 = t2[6];
+      const t2_7 = t2[7];
+      const t2_8 = t2[8];
+      const t2_9 = t2[9];
+      const t2_10 = t2[10];
+      const t2_11 = t2[11];
+
+      const lHist = this.leftHistory;
+      const rHist = this.rightHistory;
+      let lh0 = lHist[0];
+      let lh1 = lHist[1];
+      let lh2 = lHist[2];
+      let lh3 = lHist[3];
+      let lh4 = lHist[4];
+      let lh5 = lHist[5];
+      let lh6 = lHist[6];
+      let lh7 = lHist[7];
+      let lh8 = lHist[8];
+      let lh9 = lHist[9];
+      let lh10 = lHist[10];
+      let lh11 = lHist[11];
+
+      let rh0 = rHist[0];
+      let rh1 = rHist[1];
+      let rh2 = rHist[2];
+      let rh3 = rHist[3];
+      let rh4 = rHist[4];
+      let rh5 = rHist[5];
+      let rh6 = rHist[6];
+      let rh7 = rHist[7];
+      let rh8 = rHist[8];
+      let rh9 = rHist[9];
+      let rh10 = rHist[10];
+      let rh11 = rHist[11];
+
+      for (let i = 0; i < frames; i += 1) {
+        lh11 = lh10;
+        lh10 = lh9;
+        lh9 = lh8;
+        lh8 = lh7;
+        lh7 = lh6;
+        lh6 = lh5;
+        lh5 = lh4;
+        lh4 = lh3;
+        lh3 = lh2;
+        lh2 = lh1;
+        lh1 = lh0;
+        lh0 = left[i];
+
+        rh11 = rh10;
+        rh10 = rh9;
+        rh9 = rh8;
+        rh8 = rh7;
+        rh7 = rh6;
+        rh6 = rh5;
+        rh5 = rh4;
+        rh4 = rh3;
+        rh3 = rh2;
+        rh2 = rh1;
+        rh1 = rh0;
+        rh0 = right[i];
+
+        // Phase 0 (exact left-to-right summation order matching dotFir + stepCascade)
+        let xl =
+          ((((((((((0 + lh0 * t0_0 + lh1 * t0_1 + lh2 * t0_2) + lh3 * t0_3) + lh4 * t0_4) +
+            lh5 * t0_5) +
+            lh6 * t0_6) +
+            lh7 * t0_7) +
+            lh8 * t0_8) +
+            lh9 * t0_9) +
+            lh10 * t0_10) +
+            lh11 * t0_11);
+        let yl = s0b0 * xl + ls0;
+        ls0 = s0b1 * xl - s0a1 * yl + ls1;
+        ls1 = s0b2 * xl - s0a2 * yl;
+        xl = yl;
+        yl = s1b0 * xl + ls2;
+        ls2 = s1b1 * xl - s1a1 * yl + ls3;
+        ls3 = s1b2 * xl - s1a2 * yl;
+        xl = yl;
+        const wl0 = s2b0 * xl + ls4;
+        ls4 = s2b1 * xl - s2a1 * wl0 + ls5;
+        ls5 = s2b2 * xl - s2a2 * wl0;
+
+        let xr =
+          ((((((((((0 + rh0 * t0_0 + rh1 * t0_1 + rh2 * t0_2) + rh3 * t0_3) + rh4 * t0_4) +
+            rh5 * t0_5) +
+            rh6 * t0_6) +
+            rh7 * t0_7) +
+            rh8 * t0_8) +
+            rh9 * t0_9) +
+            rh10 * t0_10) +
+            rh11 * t0_11);
+        let yr = s0b0 * xr + rs0;
+        rs0 = s0b1 * xr - s0a1 * yr + rs1;
+        rs1 = s0b2 * xr - s0a2 * yr;
+        xr = yr;
+        yr = s1b0 * xr + rs2;
+        rs2 = s1b1 * xr - s1a1 * yr + rs3;
+        rs3 = s1b2 * xr - s1a2 * yr;
+        xr = yr;
+        const wr0 = s2b0 * xr + rs4;
+        rs4 = s2b1 * xr - s2a1 * wr0 + rs5;
+        rs5 = s2b2 * xr - s2a2 * wr0;
+
+        squareSum += 0.5 * (wl0 * wl0 + wr0 * wr0);
+
+        // Phase 2 (exact left-to-right summation order matching dotFir + stepCascade)
+        xl =
+          ((((((((((0 + lh0 * t2_0 + lh1 * t2_1 + lh2 * t2_2) + lh3 * t2_3) + lh4 * t2_4) +
+            lh5 * t2_5) +
+            lh6 * t2_6) +
+            lh7 * t2_7) +
+            lh8 * t2_8) +
+            lh9 * t2_9) +
+            lh10 * t2_10) +
+            lh11 * t2_11);
+        yl = s0b0 * xl + ls0;
+        ls0 = s0b1 * xl - s0a1 * yl + ls1;
+        ls1 = s0b2 * xl - s0a2 * yl;
+        xl = yl;
+        yl = s1b0 * xl + ls2;
+        ls2 = s1b1 * xl - s1a1 * yl + ls3;
+        ls3 = s1b2 * xl - s1a2 * yl;
+        xl = yl;
+        const wl2 = s2b0 * xl + ls4;
+        ls4 = s2b1 * xl - s2a1 * wl2 + ls5;
+        ls5 = s2b2 * xl - s2a2 * wl2;
+
+        xr =
+          ((((((((((0 + rh0 * t2_0 + rh1 * t2_1 + rh2 * t2_2) + rh3 * t2_3) + rh4 * t2_4) +
+            rh5 * t2_5) +
+            rh6 * t2_6) +
+            rh7 * t2_7) +
+            rh8 * t2_8) +
+            rh9 * t2_9) +
+            rh10 * t2_10) +
+            rh11 * t2_11);
+        yr = s0b0 * xr + rs0;
+        rs0 = s0b1 * xr - s0a1 * yr + rs1;
+        rs1 = s0b2 * xr - s0a2 * yr;
+        xr = yr;
+        yr = s1b0 * xr + rs2;
+        rs2 = s1b1 * xr - s1a1 * yr + rs3;
+        rs3 = s1b2 * xr - s1a2 * yr;
+        xr = yr;
+        const wr2 = s2b0 * xr + rs4;
+        rs4 = s2b1 * xr - s2a1 * wr2 + rs5;
+        rs5 = s2b2 * xr - s2a2 * wr2;
+
+        squareSum += 0.5 * (wl2 * wl2 + wr2 * wr2);
+      }
+
+      lHist[0] = lh0;
+      lHist[1] = lh1;
+      lHist[2] = lh2;
+      lHist[3] = lh3;
+      lHist[4] = lh4;
+      lHist[5] = lh5;
+      lHist[6] = lh6;
+      lHist[7] = lh7;
+      lHist[8] = lh8;
+      lHist[9] = lh9;
+      lHist[10] = lh10;
+      lHist[11] = lh11;
+
+      rHist[0] = rh0;
+      rHist[1] = rh1;
+      rHist[2] = rh2;
+      rHist[3] = rh3;
+      rHist[4] = rh4;
+      rHist[5] = rh5;
+      rHist[6] = rh6;
+      rHist[7] = rh7;
+      rHist[8] = rh8;
+      rHist[9] = rh9;
+      rHist[10] = rh10;
+      rHist[11] = rh11;
+
+      this.weightedSamples += frames * 2;
+    } else {
+      for (let i = 0; i < frames; i += 1) {
+        let xl = left[i];
+        let yl = s0b0 * xl + ls0;
+        ls0 = s0b1 * xl - s0a1 * yl + ls1;
+        ls1 = s0b2 * xl - s0a2 * yl;
+        xl = yl;
+        yl = s1b0 * xl + ls2;
+        ls2 = s1b1 * xl - s1a1 * yl + ls3;
+        ls3 = s1b2 * xl - s1a2 * yl;
+        xl = yl;
+        const wl = s2b0 * xl + ls4;
+        ls4 = s2b1 * xl - s2a1 * wl + ls5;
+        ls5 = s2b2 * xl - s2a2 * wl;
+
+        let xr = right[i];
+        let yr = s0b0 * xr + rs0;
+        rs0 = s0b1 * xr - s0a1 * yr + rs1;
+        rs1 = s0b2 * xr - s0a2 * yr;
+        xr = yr;
+        yr = s1b0 * xr + rs2;
+        rs2 = s1b1 * xr - s1a1 * yr + rs3;
+        rs3 = s1b2 * xr - s1a2 * yr;
+        xr = yr;
+        const wr = s2b0 * xr + rs4;
+        rs4 = s2b1 * xr - s2a1 * wr + rs5;
+        rs5 = s2b2 * xr - s2a2 * wr;
+
+        squareSum += 0.5 * (wl * wl + wr * wr);
+      }
+      this.weightedSamples += frames;
+    }
+
+    lState[0] = ls0;
+    lState[1] = ls1;
+    lState[2] = ls2;
+    lState[3] = ls3;
+    lState[4] = ls4;
+    lState[5] = ls5;
+    rState[0] = rs0;
+    rState[1] = rs1;
+    rState[2] = rs2;
+    rState[3] = rs3;
+    rState[4] = rs4;
+    rState[5] = rs5;
+    this.weightedSquareSum = squareSum;
+    this.framesProcessed += frames;
     return this.snapshot();
   }
 
