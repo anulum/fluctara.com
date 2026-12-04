@@ -13,9 +13,9 @@ import { createContext, runInContext } from "node:vm";
 import test from "node:test";
 
 /** Exercise the shipped processor entry point with the clock regression observed in Chromium. */
-function processor(kind, override) {
+function processor(kind, override, sampleRate = 48000) {
   let Constructor;
-  const context = createContext({ currentFrame: 0, sampleRate: 48000,
+  const context = createContext({ currentFrame: 0, sampleRate,
     AudioWorkletProcessor: class { port = { onmessage: null }; },
     registerProcessor(_name, type) { Constructor = type; },
   });
@@ -38,8 +38,11 @@ function processor(kind, override) {
 
 // First 128 mono frames of the backend noise stream; `pnpm ambient:fixtures` renders them again from the
 // backend commit CI pins, and the backend's parity tests hold its compiled stream to the same samples.
-const noiseHashes = JSON.parse(readFileSync(resolve("tests/ambient/noise-digests.json"), "utf8")).digests;
+const noiseFixture = JSON.parse(readFileSync(resolve("tests/ambient/noise-digests.json"), "utf8"));
+const noiseHashes = noiseFixture.digests;
+const noiseHashes44100 = noiseFixture.digests_44100;
 assert.deepEqual(Object.keys(noiseHashes), ["white", "pink", "brown", "blue", "violet"]);
+assert.deepEqual(Object.keys(noiseHashes44100), ["white", "pink", "brown", "blue", "violet"]);
 
 test("noise volume ramps over the same seeded PCM and refuses invalid targets", () => {
   const options = { seed: 42, color: "white", amplitude: 0.25 };
@@ -69,6 +72,12 @@ for (const [color, expected] of Object.entries(noiseHashes)) {
     assert.equal(result.running, true);
     assert.deepEqual(result.output[0], result.output[1]);
     assert.equal(createHash("sha256").update(new Uint8Array(result.output[0].buffer)).digest("hex"), expected);
+    const voice44k1 = processor("noise", { seed: 42, color, amplitude: 0.25, startFrame: 256 }, 44100);
+    const result44k1 = voice44k1.render(256);
+    assert.equal(
+      createHash("sha256").update(new Uint8Array(result44k1.output[0].buffer)).digest("hex"),
+      noiseHashes44100[color],
+    );
     const second = voice.render(384).output;
     // Late native graph attachment catches up missed frames to match continuous emission.
     const late = processor("noise", { seed: 42, color, amplitude: 0.25, startFrame: 256 });

@@ -124,18 +124,31 @@ def write_vagal_golden(path: Path) -> None:
 def write_noise_digests(path: Path) -> None:
     """Write the SHA-256 of the first 128 float32 frames of each noise colour (seed 42, amplitude 0.25).
 
-    The backend's Python stream renders them; its own parity tests hold the compiled stream to the same
-    samples, and the browser noise worklet must produce identical bytes.
+    The backend's Python stream renders them at both 48 kHz (matching the browser worklet test
+    harness) and 44.1 kHz (the Kellet reference rate); its own parity tests hold the compiled
+    stream to the same samples, and the browser noise worklet must produce identical bytes.
     """
-    digests = {}
-    for color in ("white", "pink", "brown", "blue", "violet"):
-        stream = NoiseStream(NoiseConfiguration(seed=42, color=color, amplitude=0.25), backend="python")
-        digests[color] = hashlib.sha256(stream.generate(128).astype("<f4").tobytes()).hexdigest()
+    colors = ("white", "pink", "brown", "blue", "violet")
+    digests_48k = {}
+    digests_44k1 = {}
+    for color in colors:
+        stream_48k = NoiseStream(
+            NoiseConfiguration(seed=42, color=color, amplitude=0.25, sample_rate=48000),
+            backend="python",
+        )
+        digests_48k[color] = hashlib.sha256(stream_48k.generate(128).astype("<f4").tobytes()).hexdigest()
+        stream_44k1 = NoiseStream(
+            NoiseConfiguration(seed=42, color=color, amplitude=0.25, sample_rate=44100),
+            backend="python",
+        )
+        digests_44k1[color] = hashlib.sha256(stream_44k1.generate(128).astype("<f4").tobytes()).hexdigest()
     record = {
         "source": "FLUCTARA backend fluctara.studio.export_streams.NoiseStream (Python), seed 42, amplitude 0.25",
         "generator": "tests/ambient/build-fixtures.py --noise-digests",
         "frames": 128,
-        "digests": digests,
+        "sample_rate_hz": 48000,
+        "digests": digests_48k,
+        "digests_44100": digests_44k1,
     }
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 

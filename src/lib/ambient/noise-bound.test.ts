@@ -71,9 +71,8 @@ describe("the noise worklet's shaping stage", () => {
   });
 
   it("keeps pink clear of the bound its filter alone would allow", () => {
-    // Measured at 0.905481 over 300 s at 48 kHz on this seed; 30 s sits just
-    // under that. The margin is the point: pink is the one colour where the
-    // bound is empirical, so a regression should show as a rise towards 1.
+    // Rate-scaled Kellet pink at 48 kHz preserves variance (~0.864 peak over 30 s
+    // on seed 42), staying well inside unity while preserving -3 dB/oct across rates.
     const processor = new Processor({
       processorOptions: { color: "pink", amplitude: 1, seed: SEED },
     });
@@ -84,5 +83,58 @@ describe("the noise worklet's shaping stage", () => {
     }
     expect(peak).toBeLessThan(0.95);
     expect(peak).toBeGreaterThan(0.5);
+  });
+
+  it("prevents brown noise from pinning to +/-1 DC rails and scales pink poles across rates", () => {
+    const processor = new Processor({
+      processorOptions: { color: "brown", amplitude: 1, seed: SEED },
+    });
+    let clipped = 0;
+    let sum = 0;
+    let sumSq = 0;
+    for (let frame = 0; frame < FRAMES; frame++) {
+      const sample = processor.sample();
+      if (Math.abs(sample) >= 0.999999) clipped += 1;
+      sum += sample;
+      sumSq += sample * sample;
+    }
+    const mean = Math.abs(sum / FRAMES);
+    const rms = Math.sqrt(sumSq / FRAMES);
+    expect(clipped).toBe(0);
+    expect(mean).toBeLessThan(0.02);
+    expect(rms).toBeGreaterThan(0.12);
+    expect(rms).toBeLessThan(0.22);
+
+    // Loading the same shipped worklet at 44.1 kHz vs 192 kHz must scale pink poles.
+    const source = readFileSync(resolve(process.cwd(), "public/noise-worklet.js"), "utf8");
+    const spawnAt = (rate: number) => {
+      let Ctor: typeof Processor | undefined;
+      const base = class {
+        port = { onmessage: null, postMessage() {} };
+      };
+      const load = new Function(
+        "AudioWorkletProcessor",
+        "registerProcessor",
+        "currentFrame",
+        "sampleRate",
+        source,
+      ) as (
+        baseCls: unknown,
+        register: (name: string, cls: unknown) => void,
+        currentFrame: number,
+        sampleRate: number,
+      ) => void;
+      load(base, (_name, cls) => {
+        Ctor = cls as typeof Processor;
+      }, 0, rate);
+      return new Ctor!({ processorOptions: { color: "pink", amplitude: 1, seed: SEED } });
+    };
+    const p44 = spawnAt(44_100);
+    const p192 = spawnAt(192_000);
+    let maxDiff = 0;
+    for (let i = 0; i < 256; i++) {
+      maxDiff = Math.max(maxDiff, Math.abs(p44.sample() - p192.sample()));
+    }
+    expect(maxDiff).toBeGreaterThan(0.05);
   });
 });

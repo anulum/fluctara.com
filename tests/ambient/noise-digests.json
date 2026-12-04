@@ -2,10 +2,18 @@
   "source": "FLUCTARA backend fluctara.studio.export_streams.NoiseStream (Python), seed 42, amplitude 0.25",
   "generator": "tests/ambient/build-fixtures.py --noise-digests",
   "frames": 128,
+  "sample_rate_hz": 48000,
   "digests": {
     "white": "3638b6f13ff91891f778895e210ed7a5b1ed7e77784009b260e0e3e60b262057",
+    "pink": "e05f1c2cda8e6c8d5f78d81510ea79ebf6abe0e16d8bba63d6e72278a544e3e6",
+    "brown": "72e12cf657b821158665225d9be084fc19274a66a55af4ed404038df38ea3ac4",
+    "blue": "c03050d15f2e0a8c45cc7d796d102f0f683b9079126d8cc23c42b3e986dd3622",
+    "violet": "0db5287a5aee385ff06fb3c71c325e0c26119af340ac993d6d5e3a2445389453"
+  },
+  "digests_44100": {
+    "white": "3638b6f13ff91891f778895e210ed7a5b1ed7e77784009b260e0e3e60b262057",
     "pink": "99d60a3e1eaed412f33e3d1ecf8f5f96f75d2f6a8bac5f569c07df4a8379770f",
-    "brown": "4d02b79afc72d4aa5cfd46226370e7d9bb398c94ce429b564bc0da388c73cb45",
+    "brown": "118fe2beaf4243011c78555838dca9c68d40f75fe6df81ee85d71e9076c14fdc",
     "blue": "c03050d15f2e0a8c45cc7d796d102f0f683b9079126d8cc23c42b3e986dd3622",
     "violet": "0db5287a5aee385ff06fb3c71c325e0c26119af340ac993d6d5e3a2445389453"
   }

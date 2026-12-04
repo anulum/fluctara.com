@@ -19,6 +19,43 @@ const RAMP_SECONDS = 0.012;
  */
 const MAX_EXACT_CATCH_UP_FRAMES = 4096;
 
+/** Reference clock (Hz) for Paul Kellet's 3-pole pink filter and 16 Hz brown step calibration. */
+const KELLET_REF_SR = 44100;
+const KELLET_POLES_44K1 = [0.99765, 0.963, 0.57];
+const KELLET_GAINS_44K1 = [0.099046, 0.2965164, 1.0526913];
+const BROWN_HPF_CUTOFF_HZ = 16;
+const BROWN_STEP_44K1 = 0.02;
+
+/** Map Paul Kellet's 44.1 kHz 3-pole pink filter to `rate` Hz preserving corner frequencies and variance. */
+function kelletCoefficientsForRate(rate) {
+  const fs = Number.isFinite(rate) && rate > 0 ? rate : KELLET_REF_SR;
+  if (fs === KELLET_REF_SR) {
+    return { poles: KELLET_POLES_44K1, gains: KELLET_GAINS_44K1 };
+  }
+  const ratio = KELLET_REF_SR / fs;
+  const poles = [0, 0, 0];
+  const gains = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    const pRef = KELLET_POLES_44K1[i];
+    const pFs = Math.pow(pRef, ratio);
+    poles[i] = pFs;
+    gains[i] = KELLET_GAINS_44K1[i] * Math.sqrt((1 - pFs * pFs) / (1 - pRef * pRef));
+  }
+  return { poles, gains };
+}
+
+/** Map the 16 Hz leaky high-pass brown integrator to `rate` Hz preserving corner frequency and variance. */
+function brownCoefficientsForRate(rate) {
+  const fs = Number.isFinite(rate) && rate > 0 ? rate : KELLET_REF_SR;
+  const rRef = Math.exp((-2 * Math.PI * BROWN_HPF_CUTOFF_HZ) / KELLET_REF_SR);
+  if (fs === KELLET_REF_SR) {
+    return { pole: rRef, gain: BROWN_STEP_44K1 };
+  }
+  const pole = Math.exp((-2 * Math.PI * BROWN_HPF_CUTOFF_HZ) / fs);
+  const gain = BROWN_STEP_44K1 * Math.sqrt((1 - pole * pole) / (1 - rRef * rRef));
+  return { pole, gain };
+}
+
 /** Mix a seed with an absolute sample frame into a non-zero 32-bit generator state. */
 function reanchorState(seed, frame) {
   const high = Math.floor(frame / 4294967296) >>> 0;
@@ -47,6 +84,16 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     this.rampRemaining = 0;
     /** Amplitude increment applied at each ramp sample. */
     this.rampStep = 0;
+    const kellet = kelletCoefficientsForRate(sampleRate);
+    this.pinkP0 = kellet.poles[0];
+    this.pinkP1 = kellet.poles[1];
+    this.pinkP2 = kellet.poles[2];
+    this.pinkG0 = kellet.gains[0];
+    this.pinkG1 = kellet.gains[1];
+    this.pinkG2 = kellet.gains[2];
+    const brown = brownCoefficientsForRate(sampleRate);
+    this.brownPole = brown.pole;
+    this.brownGain = brown.gain;
     this.active = true;
     this.startFrame = Math.max(0, Math.trunc(Number(config.startFrame) || 0));
     this.reset();
@@ -110,13 +157,16 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
         shaped = white;
         break;
       case "pink":
-        this.pinkB0 = 0.99765 * this.pinkB0 + white * 0.099046;
-        this.pinkB1 = 0.963 * this.pinkB1 + white * 0.2965164;
-        this.pinkB2 = 0.57 * this.pinkB2 + white * 1.0526913;
+        this.pinkB0 = this.pinkP0 * this.pinkB0 + white * this.pinkG0;
+        this.pinkB1 = this.pinkP1 * this.pinkB1 + white * this.pinkG1;
+        this.pinkB2 = this.pinkP2 * this.pinkB2 + white * this.pinkG2;
         shaped = (this.pinkB0 + this.pinkB1 + this.pinkB2 + white * 0.1848) * 0.11;
         break;
       case "brown":
-        this.brownAcc = Math.min(1, Math.max(-1, this.brownAcc + white * 0.02));
+        this.brownAcc = Math.min(
+          1,
+          Math.max(-1, this.brownAcc * this.brownPole + white * this.brownGain),
+        );
         shaped = this.brownAcc;
         break;
       case "blue":
