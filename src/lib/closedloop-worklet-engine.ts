@@ -590,20 +590,20 @@ export function createSensorSampleRingBuffer(
       }
       const qCode = qualityCode(packet.quality);
       const uncNs = Math.max(0, packet.clockUncertaintyNs ?? 0);
-      let writtenSlots = 0;
-      let dropped = false;
+      const neededSlots = Math.ceil(total / SENSOR_RING_MAX_SLOT_SAMPLES);
+      const writeSeq = Atomics.load(header, 0);
+      const readSeq = Atomics.load(header, 1);
+      const used = (writeSeq - readSeq) | 0;
+      if (used + neededSlots > SENSOR_RING_CAPACITY) {
+        Atomics.add(header, 2, 1);
+        return { writtenSlots: 0, dropped: true };
+      }
 
+      let writtenSlots = 0;
       for (let offset = 0; offset < total; offset += SENSOR_RING_MAX_SLOT_SAMPLES) {
-        const writeSeq = Atomics.load(header, 0);
-        const readSeq = Atomics.load(header, 1);
-        const used = (writeSeq - readSeq) | 0;
-        if (used >= SENSOR_RING_CAPACITY) {
-          Atomics.add(header, 2, 1);
-          dropped = true;
-          break;
-        }
         const chunkLen = Math.min(SENSOR_RING_MAX_SLOT_SAMPLES, total - offset);
-        const base = (writeSeq & (SENSOR_RING_CAPACITY - 1)) * SENSOR_RING_SLOT_STRIDE;
+        const slotIndex = (writeSeq + writtenSlots) & (SENSOR_RING_CAPACITY - 1);
+        const base = slotIndex * SENSOR_RING_SLOT_STRIDE;
         slots[base] = packet.slotIdx;
         slots[base + 1] = packet.sampleRateHz;
         slots[base + 2] = chunkLen;
@@ -615,10 +615,10 @@ export function createSensorSampleRingBuffer(
         for (let i = 0; i < chunkLen; i += 1) {
           slots[base + 8 + i] = packet.samples[offset + i];
         }
-        Atomics.store(header, 0, (writeSeq + 1) | 0);
         writtenSlots += 1;
       }
-      return { writtenSlots, dropped };
+      Atomics.store(header, 0, (writeSeq + writtenSlots) | 0);
+      return { writtenSlots, dropped: false };
     },
     signalTrustReset(): void {
       Atomics.add(header, 3, 1);
@@ -722,10 +722,10 @@ export function createClosedLoopTelemetryReader(
   return {
     buffer: sab,
     read(): ClosedLoopWorkletTelemetry | null {
-      for (let attempt = 0; attempt < 4; attempt += 1) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
         const seq1 = Atomics.load(seqView, 0);
         if (seq1 === 0 || (seq1 & 1) !== 0) {
-          continue;
+          return null;
         }
         for (let i = 0; i < CLOSEDLOOP_TELEMETRY_F64_LEN; i += 1) {
           scratch[i] = dataView[i];

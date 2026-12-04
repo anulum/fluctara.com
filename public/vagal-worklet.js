@@ -20,6 +20,13 @@
  * @property {number} intensity Output peak, 0–1.
  */
 
+/**
+ * @typedef {object} FadingVoice An outgoing voice currently crossfading to zero.
+ * @property {VagalVoice} voice The outgoing voice parameters.
+ * @property {number} startWeight Initial share of the output mix at the moment the fade began.
+ * @property {number} blend Normalised fade progress from 0 to 1.
+ */
+
 /** Rhythm patterns; the first is used for an unknown mode. */
 const MODES = ["ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory"];
 /** Rhythm deliveries; the first is used for an unknown delivery. */
@@ -142,12 +149,10 @@ class FluctaraVagalRhythm extends AudioWorkletProcessor {
      */
     this.voice = voiceFrom(settings.voice);
     /**
-     * Voice being crossfaded out, if any.
-     * @type {VagalVoice | null}
+     * Outgoing voices currently crossfading down to zero without overwriting active blends.
+     * @type {FadingVoice[]}
      */
-    this.previous = null;
-    /** Crossfade position from 0 (previous voice) to 1 (current voice). */
-    this.blend = 1;
+    this.fading = [];
     /** Sample clock; time is this frame divided by the sample rate. */
     this.frame = Math.max(0, Math.trunc(Number(settings.clockFrame) || 0));
     /** Current output level. */
@@ -187,8 +192,15 @@ class FluctaraVagalRhythm extends AudioWorkletProcessor {
       const next = voiceFrom(message.voice);
       const voice = this.voice;
       if (next.mode !== voice.mode || next.delivery !== voice.delivery || next.carrierHz !== voice.carrierHz) {
-        this.previous = voice;
-        this.blend = 0;
+        let fadingWeight = 0;
+        for (let i = 0; i < this.fading.length; i++) {
+          const entry = this.fading[i];
+          fadingWeight += entry.startWeight * 0.5 * (1 + Math.cos(Math.PI * entry.blend));
+        }
+        const activeWeight = Math.max(0, 1 - fadingWeight);
+        if (activeWeight > 0) {
+          this.fading.push({ voice, startWeight: activeWeight, blend: 0 });
+        }
       }
       this.voice = next;
       this.rampTo(next.intensity, ADJUST_SECONDS);
@@ -213,13 +225,23 @@ class FluctaraVagalRhythm extends AudioWorkletProcessor {
       sample(this.voice, t, this.current);
       let left = this.current[0];
       let right = this.current[1];
-      if (this.previous) {
-        sample(this.previous, t, this.prior);
-        const weight = 0.5 * (1 - Math.cos(Math.PI * this.blend));
-        left = this.prior[0] + (left - this.prior[0]) * weight;
-        right = this.prior[1] + (right - this.prior[1]) * weight;
-        this.blend += blendStep;
-        if (this.blend >= 1) this.previous = null;
+      if (this.fading.length > 0) {
+        let fadingWeight = 0;
+        let fadeLeft = 0;
+        let fadeRight = 0;
+        for (let f = this.fading.length - 1; f >= 0; f--) {
+          const entry = this.fading[f];
+          sample(entry.voice, t, this.prior);
+          const w = entry.startWeight * 0.5 * (1 + Math.cos(Math.PI * entry.blend));
+          fadeLeft += this.prior[0] * w;
+          fadeRight += this.prior[1] * w;
+          fadingWeight += w;
+          entry.blend += blendStep;
+          if (entry.blend >= 1) this.fading.splice(f, 1);
+        }
+        const activeWeight = 1 - fadingWeight;
+        left = fadeLeft + left * activeWeight;
+        right = fadeRight + right * activeWeight;
       }
       if (this.level < this.target) this.level = Math.min(this.target, this.level + this.step);
       else if (this.level > this.target) this.level = Math.max(this.target, this.level - this.step);

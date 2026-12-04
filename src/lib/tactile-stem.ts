@@ -472,7 +472,6 @@ function rampAudioParam(param: AudioParam, target: number, context: BaseAudioCon
     const now = context.currentTime;
     if (typeof param.cancelAndHoldAtTime === "function") {
       param.cancelAndHoldAtTime(now);
-      param.setValueAtTime(param.value, now);
     } else {
       param.cancelScheduledValues(now);
       param.setValueAtTime(param.value, now);

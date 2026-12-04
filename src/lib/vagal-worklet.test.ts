@@ -144,6 +144,36 @@ describe("vagal worklet level and transitions", () => {
     expect(before.running.every(Boolean)).toBe(true);
   });
 
+  it("handles rapid overlapping and back-to-back voice switches without stepping or clicking", () => {
+    const rate = 8000;
+    // Choose a carrier whose phase sits at a waveform peak on the 384-frame overlap boundary
+    // (384 * 203.125 / 8000 = 9.75 cycles) so dropping the first fading voice produces a click.
+    const player = host(rate, {
+      voice: voice({ carrierHz: 203.125, intensity: 0.8 }),
+      fadeSeconds: 0.001,
+    });
+    const warmup = player.render(256);
+    const maxNaturalStep = Math.max(
+      ...Array.from(warmup.left.slice(1), (v, i) => Math.abs(v - warmup.left[i])),
+    );
+
+    // Trigger first switch, then a second switch mid-crossfade (after 128 frames = 16 ms < 40 ms),
+    // and two back-to-back switches on the same frame before any samples render.
+    player.send({ type: "voice", voice: voice({ carrierHz: 350, intensity: 0.8 }) });
+    const mid = player.render(128);
+    player.send({ type: "voice", voice: voice({ carrierHz: 450, intensity: 0.8 }) });
+    player.send({ type: "voice", voice: voice({ carrierHz: 500, intensity: 0.8 }) });
+    const tail = player.render(640);
+
+    const jumpAtOverlap = Math.abs(tail.left[0] - mid.left[mid.left.length - 1]);
+    expect(jumpAtOverlap).toBeLessThan(maxNaturalStep * 1.6);
+
+    const reference = host(rate, { voice: voice({ carrierHz: 500, intensity: 0.8 }), fadeSeconds: 0.001 });
+    reference.render(256 + 128);
+    const settled = reference.render(640);
+    expect(Array.from(tail.left.slice(400))).toEqual(Array.from(settled.left.slice(400)));
+  });
+
   it("glides an intensity change without crossfading the waveform", () => {
     const rate = 8000;
     const player = host(rate, { voice: voice({ intensity: 1, mode: "ssp_inspired", carrierHz: 200 }), clockFrame: rate * 2.5, fadeSeconds: 0.001 });

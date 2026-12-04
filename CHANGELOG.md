@@ -26,6 +26,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ### Changed
 
+- **Real-time AudioWorklet click elimination, atomic SPSC ring admission, panic decoding, and synchronised WebAssembly provenance.**
+  - Updated `public/vagal-worklet.js` to retain active outgoing crossfade voices during rapid or overlapping voice changes without stepping or clicking.
+  - Replaced `Array.shift()` in `public/ambient-worklet.js` with a fixed 4-slot circular ring buffer and mirrored ambient output across all active output channels (mono or stereo).
+  - Removed the stale `setValueAtTime(param.value, now)` call after `cancelAndHoldAtTime(now)` in `src/lib/tactile-stem.ts` to prevent automation-curve clicks.
+  - Made multi-slot `SharedArrayBuffer` SPSC packet admission atomic (all-or-nothing) and eliminated wasted seqlock spinning on empty/mid-write snapshots in `src/lib/closedloop-worklet-engine.ts`, and decoded `__wbindgen_throw` panic messages from linear memory in `public/closedloop-worklet.js`.
+  - Synchronised `public/fluctara_wasm_bg.wasm`, `public/fluctara_worklet_wasm_bg.wasm`, and `config/wasm-provenance.json` with the backend's bit-for-bit reproducible WebAssembly rebuild.
+
 - **Synchronised main-thread WebAssembly provenance for granular audio engine updates (`config/wasm-provenance.json`, `public/fluctara_wasm_bg.wasm`).** Updated the paired main-thread WebAssembly binary (`540,845 B`) and `config/wasm-provenance.json` input/artefact digests to match the backend's reproducible rebuild after adding the granular environmental mixer path, crest publication, bed-to-carrier ratio balance contract, and `2.0.0` granular catalogue entries (`public/fluctara_worklet_wasm_bg.wasm` remains byte-identical at `116,925 B`).
 
 - **Dedicated `< 120 KB` AudioWorklet WebAssembly binary (`fluctara_worklet_wasm_bg.wasm`).** Switched the real-time closed-loop AudioWorklet engine (`/closedloop`) from the monolithic main-thread WASM bundle (`884 KB`) to the split, zero-import `fluctara_worklet_wasm_bg.wasm` binary (`116,925 B`), registered under immutable content-hashed runtime module integrity and verified alongside the shrunk main-thread `fluctara_wasm_bg.wasm` (`540,845 B`) against `config/wasm-provenance.json`.

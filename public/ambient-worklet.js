@@ -4,7 +4,7 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Frame-addressed mono ambient PCM processor
+// Fluctara — Frame-addressed ambient PCM processor
 
 /* global AudioWorkletProcessor, registerProcessor, currentFrame, sampleRate */
 
@@ -12,7 +12,12 @@
 class AmbientProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.blocks = [];
+    /** Fixed four-slot circular buffer holding queued native PCM chunks. */
+    this.blocks = [null, null, null, null];
+    /** Ring index of the oldest queued chunk. */
+    this.head = 0;
+    /** Number of chunks currently retained in the circular buffer. */
+    this.count = 0;
     this.generation = -1;
     this.anchor = Infinity;
     this.origin = 0;
@@ -33,12 +38,16 @@ class AmbientProcessor extends AudioWorkletProcessor {
   receive(data) {
     if (data.type === "stop") {
       this.stopped = true;
-      this.blocks.length = 0;
+      this.blocks.fill(null);
+      this.head = 0;
+      this.count = 0;
     } else if (data.type === "reset" && Number.isSafeInteger(data.generation) && data.generation > this.generation &&
         Number.isSafeInteger(data.startFrame) && data.startFrame >= 0 &&
         Number.isSafeInteger(data.endFrame) && data.endFrame >= data.startFrame) {
       this.generation = data.generation;
-      this.blocks.length = 0;
+      this.blocks.fill(null);
+      this.head = 0;
+      this.count = 0;
       this.anchor = Infinity;
       this.origin = data.startFrame;
       this.next = data.startFrame;
@@ -48,10 +57,11 @@ class AmbientProcessor extends AudioWorkletProcessor {
       this.underruns = 0;
       this.starved = false;
     } else if (data.type === "chunk" && data.generation === this.generation &&
-        data.startFrame === this.next && this.blocks.length < 4 &&
+        data.startFrame === this.next && this.count < 4 &&
         data.pcm instanceof Float32Array && data.pcm.length > 0 && data.pcm.length <= sampleRate * 2 &&
         data.startFrame + data.pcm.length <= this.end) {
-      this.blocks.push(data);
+      this.blocks[(this.head + this.count) & 3] = data;
+      this.count++;
       this.next += data.pcm.length;
     } else if (data.type === "arm" && data.generation === this.generation &&
         Number.isSafeInteger(data.contextFrame) && data.contextFrame >= 0 &&
@@ -69,8 +79,9 @@ class AmbientProcessor extends AudioWorkletProcessor {
   }
 
   process(_inputs, outputs) {
-    const output = outputs[0][0];
-    for (let i = 0; i < output.length; i++) {
+    const channels = outputs[0];
+    const frames = channels[0].length;
+    for (let i = 0; i < frames; i++) {
       const frame = this.origin + currentFrame + i - this.anchor;
       let value = 0;
       let supplied = false;
@@ -78,8 +89,12 @@ class AmbientProcessor extends AudioWorkletProcessor {
         this.underruns++;
       }
       if (!this.stopped && !this.starved && currentFrame + i >= this.anchor && frame < this.end) {
-        while (this.blocks.length && frame >= this.blocks[0].startFrame + this.blocks[0].pcm.length) this.blocks.shift();
-        const block = this.blocks[0];
+        while (this.count > 0 && frame >= this.blocks[this.head].startFrame + this.blocks[this.head].pcm.length) {
+          this.blocks[this.head] = null;
+          this.head = (this.head + 1) & 3;
+          this.count--;
+        }
+        const block = this.count > 0 ? this.blocks[this.head] : null;
         if (block && frame >= block.startFrame) {
           const sample = block.pcm[frame - block.startFrame];
           if (Number.isFinite(sample)) {
@@ -101,10 +116,12 @@ class AmbientProcessor extends AudioWorkletProcessor {
       if (!supplied && this.fade > 0) {
         value = this.last * (--this.fade / this.ramp);
       }
-      output[i] = value;
+      for (let c = 0; c < channels.length; c++) {
+        channels[c][i] = value;
+      }
     }
     if (currentFrame >= this.reportAt) {
-      const frame = this.anchor === Infinity ? this.origin : Math.min(this.end, Math.max(this.origin, this.origin + currentFrame + output.length - this.anchor));
+      const frame = this.anchor === Infinity ? this.origin : Math.min(this.end, Math.max(this.origin, this.origin + currentFrame + frames - this.anchor));
       this.port.postMessage({ type: "progress", generation: this.generation, contentFrame: frame,
         lastConsumedFrame: this.lastConsumed, underrunFrames: this.underruns, ended: frame >= this.end });
       this.reportAt = currentFrame + Math.round(sampleRate / 10);

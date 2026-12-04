@@ -483,6 +483,14 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
       value: TACTILE_CEILING_GAIN,
       endTime: 2.0 + TACTILE_RAMP_S,
     });
+    // When cancelAndHoldAtTime is supported, rampAudioParam must NOT overwrite the held
+    // automation value with a stale setValueAtTime(param.value, now) anchor.
+    const setValuesBeforeHoldRamp = outputGain.gain.setValues.length;
+    const holdsBeforeRamp = outputGain.gain.holds.length;
+    controller.setLevel(0.75);
+    expect(outputGain.gain.holds.length).toBe(holdsBeforeRamp + 1);
+    expect(outputGain.gain.setValues.length).toBe(setValuesBeforeHoldRamp);
+    controller.setLevel(1);
 
     // Updating rhythm to anti_stress (glide), direct 40 Hz, and null (no_rhythm mute).
     controller.setRhythm({ kind: "vagal", mode: "anti_stress" });

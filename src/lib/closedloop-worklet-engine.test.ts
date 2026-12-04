@@ -264,13 +264,29 @@ describe("closedloop-worklet-engine", () => {
     expect(res).toEqual({ writtenSlots: 3, dropped: false });
     expect(ring.pendingSlots()).toBe(3);
 
-    // Fill remaining 61 slots + overflow 1 slot
-    for (let k = 0; k < SENSOR_RING_CAPACITY - 3; k += 1) {
+    // Fill until only 1 slot remains (63/64 used), then push a 2-slot packet (100 samples):
+    // must reject atomically with 0 written slots instead of splitting a partial packet into the ring.
+    for (let k = 0; k < SENSOR_RING_CAPACITY - 4; k += 1) {
       ring.pushSamples({ slotIdx: 0, samples: [1], sampleRateHz: 250, quality: "invalid", enqueueMs: k });
     }
+    expect(ring.pendingSlots()).toBe(SENSOR_RING_CAPACITY - 1);
+    const partialSplitAttempt = ring.pushSamples({
+      slotIdx: 0,
+      samples: Array.from({ length: 100 }, (_, i) => i),
+      sampleRateHz: 250,
+      enqueueMs: 98,
+    });
+    expect(partialSplitAttempt).toEqual({ writtenSlots: 0, dropped: true });
+    expect(ring.pendingSlots()).toBe(SENSOR_RING_CAPACITY - 1);
+    expect(ring.droppedCount()).toBe(1);
+
+    // Fill the final free slot, then confirm a 1-slot overflow also drops cleanly.
+    expect(
+      ring.pushSamples({ slotIdx: 0, samples: [2], sampleRateHz: 250, quality: "invalid", enqueueMs: 98.5 }),
+    ).toEqual({ writtenSlots: 1, dropped: false });
     const overflow = ring.pushSamples({ slotIdx: 0, samples: [99], sampleRateHz: 250, enqueueMs: 99 });
     expect(overflow).toEqual({ writtenSlots: 0, dropped: true });
-    expect(ring.droppedCount()).toBe(1);
+    expect(ring.droppedCount()).toBe(2);
 
     ring.signalTrustReset();
     const header = new Int32Array(ring.buffer, 0, 8);
@@ -341,8 +357,14 @@ describe("closedloop-worklet-engine", () => {
 
     const seq = new Int32Array(reader.buffer, 0, 2);
     const data = new Float64Array(reader.buffer, 8, 16);
-    Atomics.store(seq, 0, 1); // odd write in progress
+    Atomics.store(seq, 0, 1); // odd write in progress -> returns null immediately without tight spinning
+    const oddSpy = vi.spyOn(
+      Atomics as unknown as { load: (ta: Int32Array, index: number) => number },
+      "load",
+    );
     expect(reader.read()).toBeNull();
+    expect(oddSpy).toHaveBeenCalledTimes(1);
+    oddSpy.mockRestore();
 
     data[0] = 1;
     data[1] = 0;

@@ -43,16 +43,33 @@ function stubWasmImport() {
 
 /**
  * Instantiate a compiled WebAssembly.Module with zero-allocation numeric exports.
+ * Any `__wbindgen_throw` import decodes the Rust panic text from WASM linear memory
+ * and throws an Error instead of silently returning zero.
  * @param {WebAssembly.Module} wasmModule Structured-cloned WebAssembly module.
  * @returns {Record<string, unknown>} Exported WASM functions and linear memory.
  */
 function instantiateWorkletWasm(wasmModule) {
   const imports = {};
+  let memory = null;
+  const throwWasmError = (ptr, len) => {
+    let text = "WASM panic";
+    if (memory && len > 0) {
+      const bytes = new Uint8Array(memory.buffer, ptr >>> 0, len >>> 0);
+      text = String.fromCharCode(...bytes);
+    }
+    throw new Error(text);
+  };
   for (const entry of WebAssembly.Module.imports(wasmModule)) {
     imports[entry.module] ??= {};
-    imports[entry.module][entry.name] = stubWasmImport;
+    imports[entry.module][entry.name] = entry.name.includes("__wbindgen_throw")
+      ? throwWasmError
+      : stubWasmImport;
   }
-  return new WebAssembly.Instance(wasmModule, imports).exports;
+  const exports = new WebAssembly.Instance(wasmModule, imports).exports;
+  if (exports.memory instanceof WebAssembly.Memory) {
+    memory = exports.memory;
+  }
+  return exports;
 }
 
 /**
