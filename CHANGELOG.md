@@ -18,6 +18,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 - Documented all sample-rate filter constants, coefficient helpers, and processor state fields in `public/noise-worklet.js` with native JSDoc so `pnpm docs:audit` passes well below the existing ceiling without raising `config/documentation-ceiling.json`.
 - Updated the pinned backend revision in `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` to `2602cbea14908c254500ccea6b48e44cbdbafa29`, matching the sample-rate-aware `NoiseConfiguration` API used by `tests/ambient/build-fixtures.py` and the latest backend runtime gates.
 
+### Changed (2026-12-04 — Synchronise main-thread WebAssembly binary and provenance)
+
+- Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` to match the paired backend reproducible build incorporating the signal-processing fixes and opt-in audio mixer/isochronic additions (`public/fluctara_worklet_wasm_bg.wasm` unchanged).
+
 ### Fixed (2026-12-04 — Closed-loop loopback admission and worklet frame-origin re-anchoring)
 
 - `assessAudioRouteLatency` in `src/lib/closedloop-worklet-engine.ts` no longer accepts a bare `calibratedLoopbackUnder40Ms: true` as proof of a measured route (the flag is now deprecated and ignored); an explicit positive `calibratedLoopbackMs` counts as the route measurement and sets the output latency, and the 40 ms total-latency limit still applies. `public/closedloop-worklet.js` now counts frames from the first render after start or reset, matching the engine's session frame counter.
