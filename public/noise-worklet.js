@@ -21,39 +21,64 @@ const MAX_EXACT_CATCH_UP_FRAMES = 4096;
 
 /** Reference clock (Hz) for Paul Kellet's 3-pole pink filter and 16 Hz brown step calibration. */
 const KELLET_REF_SR = 44100;
+/** Reference 44.1 kHz exponential poles for Paul Kellet's 3-pole pink-noise filter. */
 const KELLET_POLES_44K1 = [0.99765, 0.963, 0.57];
+/** Reference 44.1 kHz input gains for Paul Kellet's 3-pole pink-noise filter. */
 const KELLET_GAINS_44K1 = [0.099046, 0.2965164, 1.0526913];
+/** Leaky integrator high-pass corner frequency (Hz) for brown-noise shaping. */
 const BROWN_HPF_CUTOFF_HZ = 16;
+/** Reference 44.1 kHz white-noise step gain for brown-noise integration. */
 const BROWN_STEP_44K1 = 0.02;
 
-/** Map Paul Kellet's 44.1 kHz 3-pole pink filter to `rate` Hz preserving corner frequencies and variance. */
+/**
+ * Map Paul Kellet's 44.1 kHz 3-pole pink filter to `rate` Hz preserving corner frequencies and variance.
+ *
+ * @param rate Host audio sample rate in hertz.
+ * @returns Adapted pole and gain triples for the three pink filter stages.
+ */
 function kelletCoefficientsForRate(rate) {
   const fs = Number.isFinite(rate) && rate > 0 ? rate : KELLET_REF_SR;
-  if (fs === KELLET_REF_SR) {
-    return { poles: KELLET_POLES_44K1, gains: KELLET_GAINS_44K1 };
+  let poles = KELLET_POLES_44K1;
+  let gains = KELLET_GAINS_44K1;
+  if (fs !== KELLET_REF_SR) {
+    const ratio = KELLET_REF_SR / fs;
+    poles = [0, 0, 0];
+    gains = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      const pRef = KELLET_POLES_44K1[i];
+      const pFs = Math.pow(pRef, ratio);
+      poles[i] = pFs;
+      gains[i] = KELLET_GAINS_44K1[i] * Math.sqrt((1 - pFs * pFs) / (1 - pRef * pRef));
+    }
   }
-  const ratio = KELLET_REF_SR / fs;
-  const poles = [0, 0, 0];
-  const gains = [0, 0, 0];
-  for (let i = 0; i < 3; i++) {
-    const pRef = KELLET_POLES_44K1[i];
-    const pFs = Math.pow(pRef, ratio);
-    poles[i] = pFs;
-    gains[i] = KELLET_GAINS_44K1[i] * Math.sqrt((1 - pFs * pFs) / (1 - pRef * pRef));
-  }
-  return { poles, gains };
+  return {
+    /** Three exponential poles mapped to the host sample rate. */
+    poles,
+    /** Three variance-preserving stage gains mapped to the host sample rate. */
+    gains,
+  };
 }
 
-/** Map the 16 Hz leaky high-pass brown integrator to `rate` Hz preserving corner frequency and variance. */
+/**
+ * Map the 16 Hz leaky high-pass brown integrator to `rate` Hz preserving corner frequency and variance.
+ *
+ * @param rate Host audio sample rate in hertz.
+ * @returns Adapted decay pole and input step gain for the leaky brown integrator.
+ */
 function brownCoefficientsForRate(rate) {
   const fs = Number.isFinite(rate) && rate > 0 ? rate : KELLET_REF_SR;
   const rRef = Math.exp((-2 * Math.PI * BROWN_HPF_CUTOFF_HZ) / KELLET_REF_SR);
-  if (fs === KELLET_REF_SR) {
-    return { pole: rRef, gain: BROWN_STEP_44K1 };
-  }
-  const pole = Math.exp((-2 * Math.PI * BROWN_HPF_CUTOFF_HZ) / fs);
-  const gain = BROWN_STEP_44K1 * Math.sqrt((1 - pole * pole) / (1 - rRef * rRef));
-  return { pole, gain };
+  const pole = fs === KELLET_REF_SR ? rRef : Math.exp((-2 * Math.PI * BROWN_HPF_CUTOFF_HZ) / fs);
+  const gain =
+    fs === KELLET_REF_SR
+      ? BROWN_STEP_44K1
+      : BROWN_STEP_44K1 * Math.sqrt((1 - pole * pole) / (1 - rRef * rRef));
+  return {
+    /** Exponential decay pole of the leaky brown integrator at the host sample rate. */
+    pole,
+    /** Variance-preserving input step gain of the brown integrator at the host sample rate. */
+    gain,
+  };
 }
 
 /** Mix a seed with an absolute sample frame into a non-zero 32-bit generator state. */
@@ -72,9 +97,12 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const config = options.processorOptions ?? {};
+    /** Non-zero initial 32-bit xorshift seed for deterministic playback and re-anchoring. */
     this.initialSeed = (Number(config.seed) >>> 0) || 0x6d2b79f5;
+    /** Active noise colour identifier (`white`, `pink`, `brown`, `blue`, or `violet`). */
     this.color = config.color ?? "pink";
     const initialAmp = Math.min(1, Math.max(0, Number(config.amplitude) || 0));
+    /** Current linear output amplitude applied to shaped samples. */
     this.amplitude = initialAmp;
     /** Requested amplitude after the current ramp completes. */
     this.targetAmplitude = initialAmp;
@@ -85,17 +113,45 @@ class FluctaraNoiseStream extends AudioWorkletProcessor {
     /** Amplitude increment applied at each ramp sample. */
     this.rampStep = 0;
     const kellet = kelletCoefficientsForRate(sampleRate);
+    /** First pink-noise pole mapped to the active host sample rate. */
     this.pinkP0 = kellet.poles[0];
+    /** Second pink-noise pole mapped to the active host sample rate. */
     this.pinkP1 = kellet.poles[1];
+    /** Third pink-noise pole mapped to the active host sample rate. */
     this.pinkP2 = kellet.poles[2];
+    /** First pink-noise input gain mapped to the active host sample rate. */
     this.pinkG0 = kellet.gains[0];
+    /** Second pink-noise input gain mapped to the active host sample rate. */
     this.pinkG1 = kellet.gains[1];
+    /** Third pink-noise input gain mapped to the active host sample rate. */
     this.pinkG2 = kellet.gains[2];
     const brown = brownCoefficientsForRate(sampleRate);
+    /** Leaky brown-noise integrator decay pole at the active host sample rate. */
     this.brownPole = brown.pole;
+    /** Leaky brown-noise integrator input step gain at the active host sample rate. */
     this.brownGain = brown.gain;
+    /** Whether the processor remains active and emits output blocks. */
     this.active = true;
+    /** First absolute host sample frame at which non-silent noise begins. */
     this.startFrame = Math.max(0, Math.trunc(Number(config.startFrame) || 0));
+    /** Current 32-bit unsigned xorshift state. */
+    this.state = this.initialSeed;
+    /** First pink-noise filter state register. */
+    this.pinkB0 = 0;
+    /** Second pink-noise filter state register. */
+    this.pinkB1 = 0;
+    /** Third pink-noise filter state register. */
+    this.pinkB2 = 0;
+    /** Brown-noise leaky integrator accumulator clamped to `[-1, 1]`. */
+    this.brownAcc = 0;
+    /** Previous white-noise sample retained for blue and violet differentiation. */
+    this.previousWhite = 0;
+    /** Previous first-difference blue sample retained for violet differentiation. */
+    this.previousBlue = 0;
+    /** Next absolute host sample frame expected by the seeded generator. */
+    this.nextFrame = this.startFrame;
+    /** Lower bound on the next host render quantum frame to guard against stale `currentFrame`. */
+    this.expectedFrame = 0;
     this.reset();
     this.port.onmessage = (event) => {
       if (event.data?.type === "stop") this.active = false;

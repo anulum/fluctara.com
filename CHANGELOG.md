@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Native documentation for `noise-worklet.js` and CI backend pin update)
+
+- Documented all sample-rate filter constants, coefficient helpers, and processor state fields in `public/noise-worklet.js` with native JSDoc so `pnpm docs:audit` passes well below the existing ceiling without raising `config/documentation-ceiling.json`.
+- Updated the pinned backend revision in `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` to `2602cbea14908c254500ccea6b48e44cbdbafa29`, matching the sample-rate-aware `NoiseConfiguration` API used by `tests/ambient/build-fixtures.py` and the latest backend runtime gates.
+
 ### Added
 
 - **Local vocal toning and Bhramari humming WebAssembly biofeedback (`public/vocal-biofeedback-worklet.js`, `src/lib/sensors/vocal-biofeedback.ts`, `src/components/VocalToningPanel.tsx`, `/breathe` tab).**
