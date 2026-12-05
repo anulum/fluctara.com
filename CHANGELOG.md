@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — Main-suite coverage floors raised to the coverage really measured)
+
+- The main Vitest suite's coverage floors in `vitest.config.ts` rise from 92.15 / 90.43 / 92.75 / 93.87 to 95.17 / 93.16 / 95.10 / 96.43 (statements, branches, functions, lines). These are the totals of the last green CI run on main (run 47447146622, commit 0446977), floored to two decimals: 28,983 of 30,452 statements, 20,339 of 21,831 branches, 6,134 of 6,450 functions and 25,017 of 25,943 lines. A floor is raised whenever a run measures more and never lowered. The goal is 100 %; every other coverage suite of the app already gates at 100 %.
+
 ### Security (2026-12-05 — Dependency updates; advisories resolved or kept under their reviewed exception)
 
 - `filelock` 4.2.12 → 4.3.3 in the hash-locked audit tools (`requirements-ci-audit.txt`). The lock is regenerated with its documented `uv pip compile` command, upgrading filelock alone. The proposed update's lock had dropped the `pip` and `typing-extensions` pins, so `--require-hashes` installs failed, and it is not adopted as is. This resolves six advisories against filelock below 4.3.0: GHSA-cx2x-xp53-fq3w, GHSA-c7vg-7rqj-fjhq and GHSA-jcf5-mpj4-xfg8 (medium), and GHSA-qg3h-xpfc-449f, GHSA-f65c-c2qh-wf3m and GHSA-57mc-wxv7-332q (low).
