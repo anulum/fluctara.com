@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-12-05 — Dependency updates; advisories resolved or kept under their reviewed exception)
+
+- `filelock` 4.2.12 → 4.3.3 in the hash-locked audit tools (`requirements-ci-audit.txt`). The lock is regenerated with its documented `uv pip compile` command, upgrading filelock alone. The proposed update's lock had dropped the `pip` and `typing-extensions` pins, so `--require-hashes` installs failed, and it is not adopted as is. This resolves six advisories against filelock below 4.3.0: GHSA-cx2x-xp53-fq3w, GHSA-c7vg-7rqj-fjhq and GHSA-jcf5-mpj4-xfg8 (medium), and GHSA-qg3h-xpfc-449f, GHSA-f65c-c2qh-wf3m and GHSA-57mc-wxv7-332q (low).
+- The `@typescript-eslint/typescript-estree>minimatch` override moves from 11.0.8 to 11.0.10. This resolves GHSA-3924-r96c-gp9w (low; a proto key bypasses cache-key weighting in the shared matcher cache, 11.0.6 to 11.0.9), published on 2026-12-04. `typedoc` 0.28.20, the newest stable, still needs minimatch ^10.2.5 and fails with 11, so its 10.2.6 stays under the reviewed, dated exception in `pnpm-workspace.yaml` for GHSA-c859-jr93-m5j4: typedoc never calls `minimatch.escape()`. That exception is to be reviewed by 2026-12-17. The audit test now also refuses a `typedoc>minimatch` override.
+- `jsdom` 30.1.0 → 31.0.1 (test environment, a major version) and `@tailwindcss/postcss` 4.3.3 → 4.3.5. Both are development dependencies, so the runtime SBOM is unchanged at 98 components.
+
 ### Fixed (2026-12-05 — The CSP parsers hash inline import maps and speculation rules, as Chromium checks them)
 
 - Chromium checks an inline `<script type="importmap">` and an inline `<script type="speculationrules">` against `script-src`, as it checks classic and module scripts. Both CSP parsers, the build-time `scripts/generate-csp-hashes.mjs` and the streamed `scripts/activate-static-release.sh`, treated them as data blocks and hashed neither, so such a page would have had its import map or rules refused under the strict policy. Both now hash them. They match the two types as Chromium does, case-insensitively and untrimmed. No exported page has either today: on all 61 pages both parsers give the same bodies as before.
