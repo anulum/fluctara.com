@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — WebAssembly provenance and CI backend pin follow the backend's British-spelled mixer field)
+
+- The backend renamed the opt-in mixer field to `normalisation_mode`. That changed the fingerprint of the Rust sources compiled into the WebAssembly engine, though not its bytes: a rebuild with the recorded toolchain (rustc 1.98.1, wasm-pack 0.15.1) gives every artefact byte for byte. `config/wasm-provenance.json` takes the backend's new record, and only the input fingerprint changes.
+- `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out the backend at `7d6f512edc32b482fb0629e97d78ab3907b0aae3`, whose record this copy equals. The shipped binaries are unchanged.
+
 ### Fixed (2026-12-04 — Inline-script CSP parsers agree with each other and with the browser)
 
 - `scripts/generate-csp-hashes.mjs` and the streamed verifier in `scripts/activate-static-release.sh` read `<script>` attributes by their complete names. An inline script that carries `data-src` or another `*-src` attribute is now hashed and verified instead of being skipped as external.
