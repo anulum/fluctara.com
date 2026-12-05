@@ -10,6 +10,7 @@ import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import type { BrowserCommandContext } from "vitest/node";
 import { cymaticsBrowserCommands } from "./tests/cymatics-browser-runtime";
+import { applyProjectTransport } from "./tests/project-library-transport";
 import config from "./vitest.config";
 
 /** Clear only the actual disposable context cookies before checking sign-in refusal. */
@@ -19,13 +20,7 @@ async function clearProjectCookies({ context }: BrowserCommandContext): Promise<
 
 /** Fail a project request or deliver unchanged real HTML, without fabricating a successful payload. */
 async function projectTransport({ page }: BrowserCommandContext, mode: "pass" | "abort" | "html"): Promise<void> {
-  const pattern = /\/api\/v1\/studio\/projects(?:[/?]|$)/;
-  await page.unroute(pattern);
-  if (mode === "abort") await page.route(pattern, route => route.abort("failed"));
-  if (mode === "html") await page.route(pattern, async route => {
-    const response = await route.fetch({ url: "http://127.0.0.1:8817/docs", method: "GET", postData: Buffer.alloc(0) });
-    await route.fulfill({ response });
-  });
+  await applyProjectTransport(page, mode);
 }
 const resolve = { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } };
 const oxc = config.oxc;
@@ -34,7 +29,7 @@ export default defineConfig({
   test: {
     maxWorkers: 1, fileParallelism: false,
     projects: [
-      { test: { name: "project-library-dom", environment: "jsdom", globals: true, setupFiles: ["./vitest.setup.ts"], include: ["src/components/studio/StudioProjectLibrary.test.tsx", "src/lib/studio-projects.test.ts", "src/lib/workspace-reference.test.ts"] } },
+      { test: { name: "project-library-dom", environment: "jsdom", globals: true, setupFiles: ["./vitest.setup.ts"], include: ["src/components/studio/StudioProjectLibrary.test.tsx", "src/lib/studio-projects.test.ts", "src/lib/workspace-reference.test.ts", "tests/project-library-transport.test.ts"] } },
       { extends: false, resolve, oxc, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         optimizeDeps: { include: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@testing-library/react", "next/link"] },
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
