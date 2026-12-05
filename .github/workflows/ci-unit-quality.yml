@@ -170,6 +170,7 @@ jobs:
           path: |
             output/playwright/**/failure-screenshots/**
             output/playwright/*.json.log
+            .vitest/attachments/**
           if-no-files-found: ignore
           retention-days: 7
 

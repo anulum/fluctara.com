@@ -58,6 +58,9 @@ jobs:
         # ships. Fail closed; never narrow this to a subset of the tree.
         run: pnpm reuse:lint
 
+      - name: Prove Vitest failure screenshots stay out of REUSE
+        run: pnpm vitest:ignore:test
+
       - name: Enforce CI workflow modularity
         run: pnpm ci:modularity
 
