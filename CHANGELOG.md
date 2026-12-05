@@ -13,6 +13,15 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-05 — The CSP parsers hash inline import maps and speculation rules, as Chromium checks them)
+
+- Chromium checks an inline `<script type="importmap">` and an inline `<script type="speculationrules">` against `script-src`, as it checks classic and module scripts. Both CSP parsers, the build-time `scripts/generate-csp-hashes.mjs` and the streamed `scripts/activate-static-release.sh`, treated them as data blocks and hashed neither, so such a page would have had its import map or rules refused under the strict policy. Both now hash them. They match the two types as Chromium does, case-insensitively and untrimmed. No exported page has either today: on all 61 pages both parsers give the same bodies as before.
+- The shared parser corpus states these cases: upper case, an encoded character, padding (a data block), an empty import map and an external one.
+- A new Chromium test, `shared script corpus lists exactly the inline scripts Chromium checks against script-src`, checks every corpus case twice, under a policy with neither hash nor nonce for it:
+  - without hashes, Chromium must refuse exactly the bodies the corpus lists;
+  - with their hashes, it must refuse none.
+- On the previous corpus this test fails only for the import map and the speculation rules. With either parser reverted, the node corpus tests fail for those cases.
+
 ### Added (2026-12-05 — CI keeps browser failure evidence)
 
 - When the unit coverage job fails, it now uploads the browser failure screenshots that Playwright already writes, together with the owned backends' access logs, as the artifact `browser-failure-evidence`. It keeps them for 7 days and does not upload the backend state files, which hold session tokens. No test, timeout or retry changes. A cold-start timeout on the first "Show signal visuals" click could not be reproduced in 16 cold runs, and its screenshot had been discarded; the next occurrence will carry it.

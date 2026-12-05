@@ -126,6 +126,9 @@ const walkHtml = (dir) => {
 const JAVASCRIPT_MIME =
   /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
 const SCRIPT_TYPE_ENTITIES = { sol: "/", period: ".", Tab: "\t", NewLine: "\n" };
+// Chromium checks module scripts, import maps and speculation rules against script-src, as it does
+// classic scripts. It matches these types case-insensitively but untrimmed.
+const CSP_CHECKED_TYPES = new Set(["module", "importmap", "speculationrules"]);
 const extractInline = (html) => {
   const bodies = [];
   const pattern = /<script(?=[\t\n\f\r />])((?:[^"'<>]|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script[\t\n\f\r ]*>/gi;
@@ -148,7 +151,7 @@ const extractInline = (html) => {
     ).toLowerCase();
     // https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
     const classicType = type.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
-    if (type && type !== "module" && !JAVASCRIPT_MIME.test(classicType)) continue;
+    if (type && !CSP_CHECKED_TYPES.has(type) && !JAVASCRIPT_MIME.test(classicType)) continue;
     if (match[2].length > 0) bodies.push(match[2]);
   }
   return bodies;

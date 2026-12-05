@@ -90,7 +90,7 @@ test("parameterised script type data is absent from the generated hash manifest"
   assert.deepEqual(validateLiveCspHeader(manifest.routes["index.html"].header, BASE_CSP, fixture.html), []);
 });
 
-test("extracts executable inline scripts and ignores external or JSON script tags", () => {
+test("extracts every inline script Chromium checks against script-src and ignores external and data blocks", () => {
   const html = [
     '<script src="/_next/static/app.js"></script>',
     '<script type="application/json">{"x":1}</script>',
@@ -99,7 +99,7 @@ test("extracts executable inline scripts and ignores external or JSON script tag
     "<script>console.log(1)</script>",
     '<script type="text/javascript">console.log(2)</script>',
   ].join("");
-  assert.deepEqual(extractInlineScriptBodies(html), ["console.log(1)", "console.log(2)"]);
+  assert.deepEqual(extractInlineScriptBodies(html), ["{}", "console.log(1)", "console.log(2)"]);
   assert.match(hashInlineScript("console.log(1)"), /^'sha256-[A-Za-z0-9+/]+={0,2}'$/);
 });
 

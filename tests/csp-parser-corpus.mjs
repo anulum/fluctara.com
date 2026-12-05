@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Shared executable-script fixtures for build and streamed deployment.
 
-/** HTML and independently specified script bodies both CSP parsers must recognise. */
+/** HTML and, specified independently, the inline script bodies Chromium checks against script-src, which both CSP parsers must list. */
 export const CSP_PARSER_CORPUS = [
   { name: "plain script", html: "<script>run()</script>", bodies: ["run()"] },
   { name: "empty script", html: "<script></script>", bodies: [] },
@@ -45,8 +45,14 @@ export const CSP_PARSER_CORPUS = [
   { name: "JSON", html: '<script type="application/json">{"a":1}</script>', bodies: [] },
   { name: "unquoted JSON-LD", html: '<script type=application/ld+json>{"a":1}</script>', bodies: [] },
   { name: "plain text", html: '<script type="text/plain">not JavaScript</script>', bodies: [] },
-  { name: "import map", html: '<script type=importmap>{"imports":{}}</script>', bodies: [] },
-  { name: "speculation rules", html: '<script type="speculationrules">{}</script>', bodies: [] },
+  { name: "import map", html: '<script type=importmap>{"imports":{}}</script>', bodies: ['{"imports":{}}'] },
+  { name: "upper-case import map", html: '<script type="IMPORTMAP">{"imports":{}}</script>', bodies: ['{"imports":{}}'] },
+  { name: "padded import map is a data block", html: '<script type=" importmap ">{"imports":{}}</script>', bodies: [] },
+  { name: "empty import map", html: '<script type="importmap"></script>', bodies: [] },
+  { name: "external import map", html: '<script type="importmap" src="/map.json"></script>', bodies: [] },
+  { name: "speculation rules", html: '<script type="speculationrules">{}</script>', bodies: ["{}"] },
+  { name: "encoded speculation rules", html: '<script type="speculation&#114;ules">{}</script>', bodies: ["{}"] },
+  { name: "padded speculation rules is a data block", html: '<script type="speculationrules ">{}</script>', bodies: [] },
   { name: "unknown type", html: '<script type="application/unknown">ignored()</script>', bodies: [] },
   { name: "first duplicate type wins", html: '<script type="text/plain" type="module">ignored()</script>', bodies: [] },
   { name: "quoted angle bracket", html: '<script data-label="a > b">run()</script>', bodies: ["run()"] },

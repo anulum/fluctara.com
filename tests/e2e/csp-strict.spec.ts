@@ -6,9 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Strict hashed CSP & Trusted Types browser smoke, injection proof, and negative control.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { type BrowserContext, expect, test } from "@playwright/test";
 import { CSP_PARSER_CORPUS } from "../csp-parser-corpus.mjs";
 
 test("shared script corpus agrees with Chromium execution", async ({ page }) => {
@@ -24,6 +25,40 @@ test("shared script corpus agrees with Chromium execution", async ({ page }) => 
     const calls = await page.evaluate(() => (window as typeof window & { cspCalls: string[] }).cspCalls);
     expect(pageErrors, name).toEqual([]);
     expect(calls, name).toEqual(bodies.filter((body) => body === "run()").map(() => "run"));
+  }
+});
+
+/** The samples of the inline scripts a policy refused, in document order, read once the final sentinel has been refused. */
+async function refusedInlineSamples(context: BrowserContext, policy: string, html: string): Promise<string[]> {
+  // A fresh page: a document keeps every policy it has met, even across `setContent`.
+  const page = await context.newPage();
+  await page.setContent(
+    `<meta http-equiv="Content-Security-Policy" content="${policy} 'report-sample'">` +
+      '<script nonce="corpus">globalThis.cspRefused = []; globalThis.run = () => {}; globalThis.ignored = () => {}; ' +
+      'document.addEventListener("securitypolicyviolation", (event) => { if (event.blockedURI === "inline") cspRefused.push(event.sample); });</script>' +
+      html +
+      // Violations are reported in document order, so once the sentinel's arrives every earlier one has.
+      "<script>sentinel()</script>",
+    { waitUntil: "load" },
+  );
+  await expect
+    .poll(() => page.evaluate(() => (window as typeof window & { cspRefused: string[] }).cspRefused.at(-1)))
+    .toBe("sentinel()");
+  const refused = await page.evaluate(() => (window as typeof window & { cspRefused: string[] }).cspRefused);
+  await page.close();
+  return refused.slice(0, -1);
+}
+
+test("shared script corpus lists exactly the inline scripts Chromium checks against script-src", async ({ context }) => {
+  for (const { name, html, bodies } of CSP_PARSER_CORPUS) {
+    // With neither hash nor nonce for them, Chromium refuses and reports every inline script it checks,
+    // sampling the first 40 characters of its trimmed text.
+    expect.soft(await refusedInlineSamples(context, "script-src 'nonce-corpus'", html), name).toEqual(
+      bodies.map((body) => body.trim().slice(0, 40)),
+    );
+    // With the SHA-256 hash of each body, as the parsers list them, it admits every one.
+    const hashes = [...new Set(bodies.map((body) => `'sha256-${createHash("sha256").update(body, "utf8").digest("base64")}'`))].join(" ");
+    expect.soft(await refusedInlineSamples(context, `script-src 'nonce-corpus' ${hashes}`, html), `${name} (hashed)`).toEqual([]);
   }
 });
 
