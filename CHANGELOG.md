@@ -13,6 +13,18 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-05 — List of the files that do not yet meet the quality requirements)
+
+- `scripts/non-compliant-files.mjs` writes, at every publication, the files still short of the requirements under four headings:
+  - statements, branches or functions the main suite does not reach, from its `json-summary` coverage report;
+  - source modules no end-to-end run exercises: a module counts once one of its functions ran, or once it loaded if it has none. The heading says "Not measured" when no end-to-end report is supplied;
+  - undocumented public items per file, exactly as `docs:audit` measures them with TypeDoc;
+  - lint, type-check and coverage exclusion markers, and skipped or focused tests, in every tracked script, source and test.
+- Each heading carries the tracking row passed in with `--rows`. The list names the source revision, marked `+changes` when the tree is dirty, and the SHA-256 of every input.
+- `scripts/documentation-audit.mjs` also returns its per-file counts.
+- The main suite now writes its `json-summary` to `output/coverage/main`, and CI keeps it as the `coverage-main-summary-json` artifact.
+- `pnpm non-compliant-files:test` holds the tool at exactly 100 % lines, branches and functions, without an exclusion marker. It runs real git repositories, real TypeDoc and the program itself. It is part of `pnpm preflight` and of the static-analysis CI job.
+
 ### Changed (2026-12-05 — WebAssembly provenance and CI backend pin follow the backend's British-spelled mixer field)
 
 - The backend renamed the opt-in mixer field to `normalisation_mode`. That changed the fingerprint of the Rust sources compiled into the WebAssembly engine, though not its bytes: a rebuild with the recorded toolchain (rustc 1.98.1, wasm-pack 0.15.1) gives every artefact byte for byte. `config/wasm-provenance.json` takes the backend's new record, and only the input fingerprint changes.

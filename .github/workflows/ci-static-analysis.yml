@@ -99,3 +99,6 @@ jobs:
 
       - name: Prove the live web header verifier
         run: pnpm web:headers:test
+
+      - name: Enforce exact non-compliant files list coverage
+        run: pnpm non-compliant-files:test

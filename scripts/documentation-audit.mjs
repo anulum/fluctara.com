@@ -96,6 +96,8 @@ export async function auditDocumentation(root = rootDirectory, update = false) {
     files: files.length,
     /** Undocumented public items emitted by native validation. */
     undocumented: total,
+    /** Undocumented public items per measured file, zero included. */
+    counts,
   };
 }
 

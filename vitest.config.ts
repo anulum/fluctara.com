@@ -85,7 +85,9 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      reporter: ["text", "text-summary"],
+      // The json-summary feeds the list of files below 100 % (scripts/non-compliant-files.mjs).
+      reporter: ["text", "text-summary", "json-summary"],
+      reportsDirectory: "output/coverage/main",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/app/layout.tsx"],
       // Ratchet (owner decision 2026-11-18): each floor is the total the last green
