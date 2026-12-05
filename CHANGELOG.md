@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-05 — CI keeps browser failure evidence)
+
+- When the unit coverage job fails, it now uploads the browser failure screenshots that Playwright already writes, together with the owned backends' access logs, as the artifact `browser-failure-evidence`. It keeps them for 7 days and does not upload the backend state files, which hold session tokens. No test, timeout or retry changes. A cold-start timeout on the first "Show signal visuals" click could not be reproduced in 16 cold runs, and its screenshot had been discarded; the next occurrence will carry it.
+
 ### Added (2026-12-05 — List of the files that do not yet meet the quality requirements)
 
 - `scripts/non-compliant-files.mjs` writes, at every publication, the files still short of the requirements under four headings:
