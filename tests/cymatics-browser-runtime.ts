@@ -11,7 +11,7 @@ import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from "node:
 import { dirname, resolve } from "node:path";
 import type { BrowserCommandContext, TestProject } from "vitest/node";
 import type {} from "@vitest/browser-playwright";
-import type { Route } from "@playwright/test";
+import type { Route, WebSocketRoute } from "@playwright/test";
 
 interface LocalSession { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 
@@ -35,8 +35,52 @@ async function selectCymaticsAccount({ context, project, page }: BrowserCommandC
   return account.user;
 }
 
+interface SpectrumSocketFault { mode: "ok" | "fail"; hold: ResponseHold | null; live: Set<WebSocketRoute> }
+const spectrumSockets = new WeakMap<BrowserCommandContext["context"], SpectrumSocketFault>();
+
+/** Relay `/ws/cymatics` to the real backend, or fail and hold it with the HTTP route. */
+export async function installCymaticsTransport(context: BrowserCommandContext["context"]): Promise<void> {
+  if (spectrumSockets.has(context)) return;
+  const fault: SpectrumSocketFault = { mode: "ok", hold: null, live: new Set() };
+  spectrumSockets.set(context, fault);
+  await context.routeWebSocket((url) => url.pathname === "/ws/cymatics", (socket) => {
+    if (fault.mode === "fail") { socket.close(); return; }
+    fault.live.add(socket);
+    socket.onClose(() => { fault.live.delete(socket); });
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const hold = fault.hold;
+      if (hold && !hold.started && !hold.released) {
+        hold.started = true;
+        hold.status = 200;
+        hold.accept(200);
+        // The socket frame stands in for the HTTP reply: once released it is delivered and the hold
+        // completes, exactly as the HTTP path does after route.fulfill, so release never waits forever.
+        const deliver = () => {
+          hold.flush = null;
+          try {
+            socket.send(message);
+            hold.delivered = true;
+          } finally {
+            hold.complete();
+          }
+        };
+        hold.flush = deliver;
+        return;
+      }
+      socket.send(message);
+    });
+    socket.onMessage((message) => server.send(message));
+  });
+}
+
 /** Inject only a transport failure, leaving every successful response on the actual backend. */
-async function failCymaticsSpectrum({ page }: BrowserCommandContext, fail: boolean): Promise<void> {
+async function failCymaticsSpectrum({ page, context }: BrowserCommandContext, fail: boolean): Promise<void> {
+  const fault = spectrumSockets.get(context);
+  if (!fault) throw new Error("The cymatics socket was not installed before navigation");
+  fault.mode = fail ? "fail" : "ok";
+  // A transport fault also severs sockets that are already open, as a dropped network would.
+  if (fail) { for (const live of [...fault.live]) { fault.live.delete(live); await live.close(); } }
   const route = "**/api/v1/cymatics/spectrum";
   await page.unroute(route);
   if (fail) await page.route(route, (request) => request.abort("failed"));
@@ -51,7 +95,8 @@ async function failCymaticsWorkspaceRead({ page }: BrowserCommandContext, fail: 
 
 interface ResponseHold {
   route: string; started: boolean; released: boolean; status: number | null; delivered: boolean;
-  release: () => void; ready: Promise<number>; completed: Promise<void>;
+  release: () => void; accept: (status: number) => void; flush: (() => void) | null; complete: () => void;
+  ready: Promise<number>; completed: Promise<void>;
   deadline: ReturnType<typeof setTimeout>;
   handle: (route: Route) => Promise<void>;
 }
@@ -69,7 +114,7 @@ async function reapReleasedResponse(page: BrowserCommandContext["page"], id: str
 }
 
 /** Delay one unchanged, actual backend response to exercise native in-flight cancellation. */
-async function holdCymaticsResponse({ page }: BrowserCommandContext, stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references", id = "default"): Promise<void> {
+async function holdCymaticsResponse({ page, context }: BrowserCommandContext, stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references", id = "default"): Promise<void> {
   const holds = responseHolds.get(page) ?? new Map<string, ResponseHold>();
   if (holds.has(id)) throw new Error("This browser already owns this in-flight response hold");
   await reapReleasedResponse(page, id);
@@ -79,16 +124,16 @@ async function holdCymaticsResponse({ page }: BrowserCommandContext, stage: "spe
   let completed!: () => void;
   const released = new Promise<void>((done) => { release = done; });
   const hold: ResponseHold = {
-    route: stage === "experience-auth" ? "**/api/v1/auth/me" : stage === "experience-capabilities" ? "**/api/v1/studio/experience-bundles/capabilities" : stage === "experience-import" ? "**/api/v1/studio/experience-bundles/import" : stage === "experience-export" ? "**/api/v1/studio/experience-bundles/export" : stage === "experience-references" ? "**/api/v1/studio/experience-bundles/references*" : stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, released: false, status: null, delivered: false, release,
+    route: stage === "experience-auth" ? "**/api/v1/auth/me" : stage === "experience-capabilities" ? "**/api/v1/studio/experience-bundles/capabilities" : stage === "experience-import" ? "**/api/v1/studio/experience-bundles/import" : stage === "experience-export" ? "**/api/v1/studio/experience-bundles/export" : stage === "experience-references" ? "**/api/v1/studio/experience-bundles/references*" : stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, released: false, status: null, delivered: false, release, accept: (status) => ready(status), flush: null, complete: () => completed(),
     ready: new Promise<number>((done, failed) => { ready = done; refused = failed; }),
     completed: new Promise<void>((done) => { completed = done; }),
-    deadline: setTimeout(release, 10_000),
+    deadline: setTimeout(() => { release(); hold.flush?.(); }, 10_000),
     handle: async (route) => {
       if (hold.started || hold.released) { await route.fallback(); return; }
       hold.started = true;
       try {
         const response = await route.fetch({ timeout: 5000 });
-        hold.status = response.status(); ready(hold.status);
+        hold.status = response.status(); hold.accept(hold.status);
         await released;
         await route.fulfill({ response });
         hold.delivered = true;
@@ -98,6 +143,11 @@ async function holdCymaticsResponse({ page }: BrowserCommandContext, stage: "spe
     },
   };
   holds.set(id, hold); responseHolds.set(page, holds);
+  if (stage === "spectrum") {
+    const fault = spectrumSockets.get(context);
+    if (!fault) throw new Error("The cymatics socket was not installed before navigation");
+    fault.hold = hold;
+  }
   await page.route(hold.route, hold.handle);
 }
 
@@ -121,11 +171,13 @@ async function waitCymaticsResponse({ page }: BrowserCommandContext, id = "defau
 }
 
 /** Release the actual response; a subsequent cleanup call reaps its pass-through route. */
-async function releaseCymaticsResponse({ page }: BrowserCommandContext, id = "default"): Promise<{ status: number | null; delivered: boolean } | null> {
+async function releaseCymaticsResponse({ page, context }: BrowserCommandContext, id = "default"): Promise<{ status: number | null; delivered: boolean } | null> {
   const holds = responseHolds.get(page);
   const hold = holds?.get(id);
   if (!hold) { await reapReleasedResponse(page, id); return null; }
-  clearTimeout(hold.deadline); hold.released = true; hold.release();
+  clearTimeout(hold.deadline); hold.released = true; hold.release(); hold.flush?.();
+  const fault = spectrumSockets.get(context);
+  if (fault?.hold === hold) fault.hold = null;
   if (hold.started) await hold.completed;
   // The delivered response can immediately start a real cancellation request.
   // Keep interception stable until the caller finishes asserting that transition.

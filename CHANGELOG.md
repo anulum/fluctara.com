@@ -74,6 +74,18 @@ A safety and quality release. The closed-loop page drives the physiological safe
 
 - `pnpm test:cov` ran eight coverage suites on the default `vitest.config.ts`, and each wrote its reports to `output/coverage/main`. The last of them, the worklet suite, overwrote the main suite's `coverage-summary.json`, so CI's `coverage-main-summary-json` artifact listed only the two audio worklets at 100 %. Each of those suites now writes to `output/coverage/<suite>`. A test in `scripts/run-suites.node-test.mjs` fails when two suites of `test:cov` share a reports directory, or when anything but the main suite writes to `output/coverage/main`.
 
+### Changed (2026-12-06 — Live cymatics spectrum over `/ws/cymatics`, with the HTTP route as fallback)
+
+- AudioFollow asks `/ws/cymatics` (action `spectrum`) for the peak of each observed PCM frame. The socket is cookie-authenticated, and its URL carries no token. When the socket does not open or answer within 2.5 s, closes, faults, returns an error, or sends a frame that is not a JSON object, the same frame goes to `POST /api/v1/cymatics/spectrum`. A session change during the request is refused as before.
+- `fluctara.ws.cymatics` is `in_app`, and `config/api-consumption.json` lists `WS /ws/cymatics`.
+- The `cymatics-browser` Vitest project and the real-browser model server forward `/ws/cymatics` to the real backend. The real-browser spec accepts the spectrum from either transport, and it holds or blocks the socket as well as the HTTP route.
+
+### Fixed (2026-12-06 — A cymatics export without its CSP manifest is refused before it is served)
+
+- `playwright.cymatics-real` failed while the page stayed on "Loading cymatics…". React error 412 is "Connection closed".
+- The cause: `next build --webpack` does not run `postbuild`, so `out/.csp-manifest.json` is absent. The static server then sends the baseline CSP, which blocks the inline flight scripts, and hydration never finishes.
+- The local model server now exits before listening when that manifest is missing, and names the cause. `pnpm build` still writes the manifest. `pnpm model-runtime:test` proves the refusal, and CI's static-analysis job and `pnpm preflight` run it.
+
 ### Changed (2026-12-05 — Main-suite coverage floors raised to the coverage really measured)
 
 - The main Vitest suite's coverage floors in `vitest.config.ts` rise from 92.15 / 90.43 / 92.75 / 93.87 to 95.17 / 93.16 / 95.10 / 96.43 (statements, branches, functions, lines). These are the totals of the last green CI run on main (run 47447146622, commit 0446977), floored to two decimals: 28,983 of 30,452 statements, 20,339 of 21,831 branches, 6,134 of 6,450 functions and 25,017 of 25,943 lines. A floor is raised whenever a run measures more and never lowered. The goal is 100 %; every other coverage suite of the app already gates at 100 %.

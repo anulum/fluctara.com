@@ -2388,6 +2388,13 @@
     },
     {
       "method": "WS",
+      "path": "/ws/cymatics",
+      "sources": [
+        "src/lib/cymatics/ws-client.ts"
+      ]
+    },
+    {
+      "method": "WS",
       "path": "/ws/devices",
       "sources": [
         "src/lib/sensor-bus.ts"

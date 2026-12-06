@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Shared isolated-account runtime for geometry browsers
-import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
+import { cymaticsBrowserCommands, installCymaticsTransport } from "./cymatics-browser-runtime";
 import type { BrowserCommandContext } from "vitest/node";
 import type { Download } from "@playwright/test";
 import { PlaywrightBrowserProvider, playwright } from "@vitest/browser-playwright";
@@ -80,6 +80,7 @@ class SsgfBrowserProvider extends PlaywrightBrowserProvider {
     await super.openPage(session, "about:blank", options);
     const { page, context } = this.getCommandsContext(session);
     await installStreamTransport(context);
+    await installCymaticsTransport(context);
     await page.goto(url, { timeout: 0 });
   }
 }

@@ -13,6 +13,54 @@ import { SESSION_EPOCH_KEY } from "../../src/lib/session-transition";
 
 interface LocalSession { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 
+interface SpectrumObservation { peak_frequency: number | null; sample_rate: number; signal: number[] }
+
+function frameText(payload: string | Buffer): string {
+  return typeof payload === "string" ? payload : payload.toString("utf8");
+}
+
+/** Record HTTP and `/ws/cymatics` spectrum requests. */
+function watchSpectrumSends(page: Page, frames: { signal: number[]; sample_rate: number; via: "ws" | "http" }[]): void {
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname !== "/api/v1/cymatics/spectrum") return;
+    const body = request.postDataJSON() as { signal: number[]; sample_rate: number };
+    frames.push({ ...body, via: "http" });
+  });
+  page.on("websocket", (socket) => {
+    if (new URL(socket.url()).pathname !== "/ws/cymatics") return;
+    socket.on("framesent", (event) => {
+      const row = JSON.parse(frameText(event.payload)) as { action?: string; signal?: number[]; sample_rate?: number };
+      if (row.action === "spectrum" && row.signal && row.sample_rate) frames.push({ signal: row.signal, sample_rate: row.sample_rate, via: "ws" });
+    });
+  });
+}
+
+/** The next successful spectrum result, from the socket or the HTTP fallback. */
+function nextSpectrum(page: Page): Promise<SpectrumObservation> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("The spectrum observation did not arrive")), 15_000);
+    const finish = (body: SpectrumObservation) => { clearTimeout(timer); resolve(body); };
+    page.on("response", async (response) => {
+      if (new URL(response.url()).pathname !== "/api/v1/cymatics/spectrum" || response.status() !== 200) return;
+      const body = await response.json() as Omit<SpectrumObservation, "signal">;
+      const sent = response.request().postDataJSON() as { signal: number[] };
+      finish({ ...body, signal: sent.signal });
+    });
+    page.on("websocket", (socket) => {
+      if (new URL(socket.url()).pathname !== "/ws/cymatics") return;
+      let signal: number[] = [];
+      socket.on("framesent", (event) => {
+        const row = JSON.parse(frameText(event.payload)) as { action?: string; signal?: number[] };
+        if (row.action === "spectrum" && row.signal) signal = row.signal;
+      });
+      socket.on("framereceived", (event) => {
+        const body = JSON.parse(frameText(event.payload)) as { type?: string; peak_frequency: number | null; sample_rate: number };
+        if (body.type === "spectrum") finish({ ...body, signal });
+      });
+    });
+  });
+}
+
 test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus || !await page.locator("audio").count()) return;
   const media = await page.locator("audio").evaluateAll((elements) => elements.map((element) => {
@@ -100,21 +148,24 @@ test("keyboard entry preserves decimal and signed controls through actual render
 test("actual local playback sends bounded observed PCM only after consent and stops with real motion/source transitions", async ({ page }) => {
   const m = cymaticsMessages("en"); const pcm: number[][] = [];
   const observationRates: number[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/v1/cymatics/spectrum") {
-      const body = request.postDataJSON() as { signal: number[]; sample_rate: number };
-      pcm.push(body.signal); observationRates.push(body.sample_rate);
-    }
-  });
+  const frames: { signal: number[]; sample_rate: number; via: "ws" | "http" }[] = [];
+  watchSpectrumSends(page, frames);
   await openWorkspace(page); await page.getByLabel(m.kind, { exact: true }).selectOption("spectrum");
   await page.getByLabel(m.width, { exact: true }).fill("64"); await page.getByLabel(m.height, { exact: true }).fill("32");
   await page.getByLabel(m.audioFile, { exact: true }).setInputFiles({ name: "local-440.wav", mimeType: "audio/wav", buffer: localTone(440) });
   await page.getByRole("button", { name: m.play, exact: true }).click();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
   expect(pcm).toHaveLength(0);
-  const spectrum = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/cymatics/spectrum" && response.status() === 200);
+  const spectrum = nextSpectrum(page);
   await page.getByLabel(m.consent, { exact: true }).check();
-  const observed = await (await spectrum).json();
+  const observed = await spectrum;
+  if (observed.peak_frequency === null) throw new Error("The tone produced no spectral peak");
+  const seen = frames.splice(0);
+  // With a healthy backend every observation travels on the socket; HTTP is only the fallback.
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((frame) => frame.via === "ws")).toBe(true);
+  pcm.push(...seen.map((frame) => frame.signal));
+  observationRates.push(...seen.map((frame) => frame.sample_rate));
   expect(Math.abs(observed.peak_frequency - 440)).toBeLessThanOrEqual(observed.sample_rate / 2048);
   await expect(page.getByRole("link", { name: m.png, exact: true })).toBeVisible();
   expect(pcm.every((frame) => frame.length === 2048 && frame.some((value) => value !== 0))).toBe(true);
@@ -127,8 +178,8 @@ test("actual local playback sends bounded observed PCM only after consent and st
   await page.getByLabel(m.audioFile, { exact: true }).setInputFiles({ name: "local-silent.wav", mimeType: "audio/wav", buffer: localTone(0) });
   await page.getByRole("button", { name: m.play, exact: true }).click();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
-  const silent = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/cymatics/spectrum" && response.status() === 200);
-  await page.getByLabel(m.consent, { exact: true }).check(); expect((await (await silent).json()).peak_frequency).toBeNull();
+  const silent = nextSpectrum(page);
+  await page.getByLabel(m.consent, { exact: true }).check(); expect((await silent).peak_frequency).toBeNull();
   await expect(page.getByText(m.silence, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: m.stop, exact: true }).click();
   await expect(page.getByLabel(m.consent, { exact: true })).not.toBeChecked();
@@ -231,12 +282,20 @@ test("lifecycle: a transport fault retains the still, revokes consent and clears
   await page.getByLabel(m.audioFile, { exact: true }).setInputFiles({ name: "retry.wav", mimeType: "audio/wav", buffer: localTone(440) });
   await page.getByRole("button", { name: m.play, exact: true }).click();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
-  await page.route("**/api/v1/cymatics/spectrum", (route) => route.abort("failed"));
+  let blockSpectrum = true;
+  await page.route("**/api/v1/cymatics/spectrum", (route) => blockSpectrum ? route.abort("failed") : route.fallback());
+  await page.routeWebSocket(/\/ws\/cymatics$/, (socket) => {
+    if (blockSpectrum) { socket.close(); return; }
+    const server = socket.connectToServer();
+    server.onMessage((message) => socket.send(message));
+    socket.onMessage((message) => server.send(message));
+  });
   await page.getByLabel(m.consent, { exact: true }).click();
   const following = page.getByRole("region", { name: m.audio, exact: true });
   await expect(following.getByRole("alert")).toHaveText(m.failed);
   await expect(page.getByLabel(m.consent, { exact: true })).not.toBeChecked();
   await expect(page.getByRole("img", { name: m.kinds.spectrum, exact: true })).toHaveAttribute("src", previous!);
+  blockSpectrum = false;
   await page.unroute("**/api/v1/cymatics/spectrum");
   const rendered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/cymatics/images" && response.status() === 200);
   await page.getByLabel(m.consent, { exact: true }).check();
@@ -266,6 +325,24 @@ async function retainRealReply(page: Page, endpoint: "images" | "spectrum") {
   const received = Promise.withResolvers<APIResponse>();
   const released = Promise.withResolvers<void>();
   const settled = Promise.withResolvers<void>();
+  if (endpoint === "spectrum") {
+    await page.routeWebSocket(/\/ws\/cymatics$/, (socket) => {
+      const server = socket.connectToServer();
+      let held = false;
+      server.onMessage(async (message) => {
+        const text = frameText(message);
+        if (!held) {
+          held = true;
+          const body = JSON.parse(text) as { peak_frequency?: number | null; sample_rate?: number };
+          received.resolve({ status: () => 200, json: async () => body } as APIResponse);
+          await released.promise;
+        }
+        socket.send(text);
+        settled.resolve();
+      });
+      socket.onMessage((message) => server.send(message));
+    });
+  }
   await page.route(`**/api/v1/cymatics/${endpoint}`, async (route) => {
     try {
       const response = await route.fetch();
@@ -299,14 +376,14 @@ for (const endpoint of ["spectrum", "images"] as const) test(`in-flight: source 
     expect(await page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.paused)).toBe(true);
     await page.getByRole("button", { name: m.play, exact: true }).click();
     await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
-    const spectrum = page.waitForResponse((reply) => new URL(reply.url()).pathname === "/api/v1/cymatics/spectrum" && reply.status() === 200);
+    const spectrum = nextSpectrum(page);
     const rendered = page.waitForResponse((reply) => new URL(reply.url()).pathname === "/api/v1/cymatics/images" && reply.status() === 200);
     await page.getByLabel(m.consent, { exact: true }).check();
-    const observation = await spectrum;
-    const detected = await observation.json();
+    const detected = await spectrum;
+    if (detected.peak_frequency === null) throw new Error("The replacement produced no spectral peak");
     expect(Math.abs(detected.peak_frequency - 880)).toBeLessThanOrEqual(detected.sample_rate / 2048);
     const result = await (await rendered).json();
-    expect(result.study.signal).toEqual(observation.request().postDataJSON().signal);
+    expect(result.study.signal).toEqual(detected.signal);
     expect(result.study.sample_rate).toBe(detected.sample_rate);
     await expect(page.getByRole("img", { name: m.kinds.spectrum, exact: true })).not.toHaveAttribute("src", previous!);
     await page.getByRole("button", { name: m.stop, exact: true }).click();

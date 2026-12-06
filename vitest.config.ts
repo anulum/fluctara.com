@@ -51,7 +51,7 @@ export default defineConfig({
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
         oxc: reactOxc,
-        server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true } } },
+        server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true }, "/ws/cymatics": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
           name: "cymatics-browser",
           // The owned backend expires after ten minutes; run its browser group first.

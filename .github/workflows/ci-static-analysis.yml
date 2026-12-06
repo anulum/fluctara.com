@@ -100,6 +100,9 @@ jobs:
       - name: Check robots.txt keeps the AI training reservation
         run: pnpm robots:test
 
+      - name: Prove the model browser server refuses an export without its CSP manifest
+        run: pnpm model-runtime:test
+
       - name: Prove the live web header verifier
         run: pnpm web:headers:test
 

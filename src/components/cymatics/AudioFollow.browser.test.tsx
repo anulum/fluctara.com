@@ -98,6 +98,12 @@ it.each([
 
 it("survives StrictMode effect replay and requires selection, actual Play and explicit PCM consent before repeated observations", async () => {
   const calls = vi.spyOn(globalThis, "fetch");
+  const sent: string[] = [];
+  const send = WebSocket.prototype.send;
+  vi.spyOn(WebSocket.prototype, "send").mockImplementation(function (this: WebSocket, data) {
+    sent.push(String(data));
+    return send.call(this, data);
+  });
   render(<StrictMode><AudioFollow base={base} m={m} receive={receive} disabled={false} /></StrictMode>);
   await page.getByLabelText(m.audioFile).upload(localTone(440));
   await expect.element(consent()).not.toBeChecked();
@@ -108,8 +114,15 @@ it("survives StrictMode effect replay and requires selection, actual Play and ex
   await consent().click();
   await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
   const spectrumCalls = calls.mock.calls.filter(([path]) => path === "/api/v1/cymatics/spectrum");
-  expect(spectrumCalls.length).toBeGreaterThanOrEqual(2);
-  const observed = JSON.parse(String(spectrumCalls[0][1]?.body)) as { signal: number[]; sample_rate: number };
+  const spectrumSockets: { signal: number[]; sample_rate: number }[] = [];
+  for (const body of sent) {
+    const row = JSON.parse(body) as { action?: string; signal?: number[]; sample_rate?: number };
+    if (row.action === "spectrum" && row.signal && row.sample_rate) {
+      spectrumSockets.push({ signal: row.signal, sample_rate: row.sample_rate });
+    }
+  }
+  expect(spectrumCalls.length + spectrumSockets.length).toBeGreaterThanOrEqual(2);
+  const observed = spectrumSockets[0] ?? JSON.parse(String(spectrumCalls[0][1]?.body)) as { signal: number[]; sample_rate: number };
   expect(observed.signal).toHaveLength(2048);
   expect(observed.signal.some((value) => value !== 0)).toBe(true);
   expect(received[0].controls.study).toMatchObject({ kind: "spectrum", signal: observed.signal, sample_rate: observed.sample_rate });

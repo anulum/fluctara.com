@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "../AudioPlayer";
 import { QuadratureFieldCanvas } from "./QuadratureFieldCanvas";
 import { cymaticsApi } from "@/lib/cymatics/client";
+import { CymaticsStreamClient } from "@/lib/cymatics/ws-client";
 import { useActiveSharedAudioSource } from "@/lib/shared-audio-player";
 import type { ImageControls, ImageOutput } from "@/lib/cymatics/contracts";
 import type { Messages } from "@/lib/cymatics/messages";
@@ -29,6 +30,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
     if (!analyser || !playing || !consent) return;
     const node = analyser;
     const controller = new AbortController();
+    const stream = new CymaticsStreamClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
     let confirmedOnce = false;
     let transientFailures = 0;
@@ -41,7 +43,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
       try {
         checkCurrent();
         const frame = playingFrame(node);
-        const detected = await cymaticsApi.peak(frame, controller.signal);
+        const detected = await stream.peak(frame, controller.signal);
         checkCurrent();
         setPeak(detected);
         const next = followedControls(base, frame, detected);
@@ -72,6 +74,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
     void observe();
     return () => {
       controller.abort();
+      stream.close();
       setRetrying(false);
       if (timer !== null) clearTimeout(timer);
     };
