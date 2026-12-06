@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-06
+
+A safety and quality release. The closed-loop page drives the physiological safety supervisor: a latched manual stop ends the session, and hard silence stays latched after a refused ramp. All coverage-exclusion and project-skip markers are gone but one parser-blocking bootstrap directive, the end-to-end specs run on desktop and mobile Chromium, coverage floors follow the coverage really measured, and the shipped WebAssembly engine equals the backend's record of its Rust sources. CI checks the app against the v0.3.1 backend.
+
 ### Changed (2026-12-06 — CI backend pin advanced to the v0.3.1 backend)
 
 - `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out backend `a6db0a3c30927d3710369b31a41354efd7d188b0`, the v0.3.1 release commit. It ships the WebAssembly record that `config/wasm-provenance.json` copies (the safety supervisor and the LSL device-bench types), and the safety supervisor routes the closed-loop page uses. The request bodies the app sends to the changed backend routes still match them: the mixer sends only fields the stricter `MixRequest` accepts, and the app does not use `/ws/evs`.
