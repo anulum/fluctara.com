@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-06 — Remove all Playwright project-skip hooks so end-to-end specs run on both desktop and mobile Chromium)
+
+- Removed all seven per-project skip hooks that limited these specs to the desktop Chromium project, across `tests/e2e/closedloop-worklet.spec.ts`, `tests/e2e/compiled-session.spec.ts`, `tests/e2e/consumer-output.spec.ts`, `tests/e2e/experiment-studio.spec.ts`, `tests/e2e/privacy-sovereignty.spec.ts`, `tests/e2e/resilience.spec.ts`, and `tests/e2e/session-history.spec.ts`.
+- All 18 tests across the seven specs now execute on both `chromium` and `mobile-chromium` (36 passed, 0 skipped), eliminating every skipped-test marker in the frontend repository.
+
 ### Fixed (2026-12-06 — Remove coverage exclusions from script CLI entry points)
 
 - Removed all six `node:coverage disable` blocks from `scripts/api-consumption.mjs`, `scripts/audit-ci-command-parity.mjs`, `scripts/audit-ci-workflow-modularity.mjs`, `scripts/check-ambient-fixtures.mjs`, `scripts/frontend-sbom.mjs` and `scripts/verify-live-web-headers.mjs`, guarded `process.argv[1]` in `scripts/web-baseline-gate.mjs` for clean `node -e` module imports, and added real subprocess tests in all six companion `*.node-test.mjs` suites covering direct CLI execution and silent module import at 100 % line, branch and function coverage.

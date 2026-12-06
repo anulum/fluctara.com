@@ -159,10 +159,6 @@ async function installExperimentApi(page: Page) {
 }
 
 test.describe("N-of-1 Experiment Studio", () => {
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
-
   test("freezes a qualified design and records its prespecified outcome", async ({ page }) => {
     await installExperimentApi(page);
     await page.goto("/experiments");

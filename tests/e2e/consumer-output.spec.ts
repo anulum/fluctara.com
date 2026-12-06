@@ -83,10 +83,6 @@ async function installOutputApi(page: Page) {
 }
 
 test.describe("consumer output compatibility", () => {
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
-
   test("retests arbitrary routes and manages voluntary adverse feedback", async ({ page }) => {
     const observations = await installOutputApi(page);
     await page.goto("/devices");

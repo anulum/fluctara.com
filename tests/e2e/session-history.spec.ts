@@ -92,10 +92,6 @@ async function installHistoryApi(page: Page) {
 }
 
 test.describe("session history", () => {
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
-
   test("keeps originals, comparison and reconstruction epistemically separate", async ({ page }) => {
     await installHistoryApi(page);
     await page.goto("/history");

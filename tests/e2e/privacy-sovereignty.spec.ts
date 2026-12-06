@@ -15,10 +15,6 @@ async function json(route: Route, value: unknown, status = 200) {
 }
 
 test.describe("privacy sovereignty", () => {
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
-
   test("owner inspects, corrects, deletes, exports, and receives bounded erasure truth", async ({
     page,
   }) => {

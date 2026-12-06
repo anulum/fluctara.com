@@ -23,9 +23,6 @@ async function installUser(page: Page) {
 test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
   // Requests go to the export, not to a service-worker precache, so a route can alter a module's bytes.
   test.use({ serviceWorkers: "block" });
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
 
   test("executes /closedloop-worklet.js + /fluctara_worklet_wasm_bg.wasm under production CSP with sub-5 ms actuation, dichotic PAC, and A2DP refusal", async ({
     page,

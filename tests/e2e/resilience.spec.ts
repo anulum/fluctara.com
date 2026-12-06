@@ -48,10 +48,6 @@ async function installUser(page: Page) {
 }
 
 test.describe("production web baseline", () => {
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
-
   test("login stays within real-browser budgets without CSP violations", async ({ page }) => {
     await page.addInitScript(() => {
       const state = { cls: 0, violations: [] as string[] };

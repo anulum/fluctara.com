@@ -317,10 +317,6 @@ async function installCockpitApi(page: Page, currentMode: () => Mode) {
 }
 
 test.describe("compiled-session cockpit", () => {
-  test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== "chromium", "one production Chromium evidence run");
-  });
-
   test("shows every governed preflight state without presenting stale data as live", async ({
     page,
   }) => {
