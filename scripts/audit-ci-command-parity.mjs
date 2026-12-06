@@ -217,8 +217,6 @@ export function main(root = projectRoot, write = (line) => console.log(line)) {
   return 0;
 }
 
-/* node:coverage disable */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = main();
 }
-/* node:coverage enable */

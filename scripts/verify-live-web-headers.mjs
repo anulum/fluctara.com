@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Public-origin security, cache, and content-type verifier.
 
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateLiveCspHeader } from "./generate-csp-hashes.mjs";
 import { loadConfig } from "./web-baseline-gate.mjs";
@@ -146,11 +147,9 @@ export async function main(argv, fetcher, config) {
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
 
-/* node:coverage disable */
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main(process.argv.slice(2), fetch, loadConfig()).catch((error) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   });
 }
-/* node:coverage enable */

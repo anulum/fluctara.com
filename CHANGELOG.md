@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Remove coverage exclusions from script CLI entry points)
+
+- Removed all six `node:coverage disable` blocks from `scripts/api-consumption.mjs`, `scripts/audit-ci-command-parity.mjs`, `scripts/audit-ci-workflow-modularity.mjs`, `scripts/check-ambient-fixtures.mjs`, `scripts/frontend-sbom.mjs` and `scripts/verify-live-web-headers.mjs`, guarded `process.argv[1]` in `scripts/web-baseline-gate.mjs` for clean `node -e` module imports, and added real subprocess tests in all six companion `*.node-test.mjs` suites covering direct CLI execution and silent module import at 100 % line, branch and function coverage.
+
 ### Fixed (2026-12-06 — The main suite's coverage summary kept by CI is the main suite's)
 
 - `pnpm test:cov` ran eight coverage suites on the default `vitest.config.ts`, and each wrote its reports to `output/coverage/main`. The last of them, the worklet suite, overwrote the main suite's `coverage-summary.json`, so CI's `coverage-main-summary-json` artifact listed only the two audio worklets at 100 %. Each of those suites now writes to `output/coverage/<suite>`. A test in `scripts/run-suites.node-test.mjs` fails when two suites of `test:cov` share a reports directory, or when anything but the main suite writes to `output/coverage/main`.

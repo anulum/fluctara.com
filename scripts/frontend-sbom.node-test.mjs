@@ -11,9 +11,10 @@
 // refusals for a lockfile the generator cannot describe honestly.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
@@ -188,4 +189,20 @@ test("the drift check writes, accepts, and refuses a missing, stale or unreadabl
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the CLI entry point verifies the committed runtime SBOM and stays silent on import", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const script = join(root, "scripts/frontend-sbom.mjs");
+  const run = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /runtime SBOM current:/);
+
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, "");
 });

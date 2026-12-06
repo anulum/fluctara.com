@@ -11,10 +11,12 @@
 // so the cases prove both the precise answers and the fallbacks to `{}` and `ANY`.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   SNAPSHOT_PATH,
   TRANSPORTS,
@@ -406,4 +408,20 @@ test("the actual sleep recording client consumes all nineteen native operations 
     "POST /api/v1/sleep/tmr/plans/{}/recall",
   ].sort());
   assert.ok(sleep.every((entry) => entry.sources.length === 1));
+});
+
+test("the CLI entry point reports the committed snapshot and stays silent on import", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const script = join(root, "scripts/api-consumption.mjs");
+  const run = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8", timeout: 300_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /API consumption snapshot current:/);
+
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, "");
 });

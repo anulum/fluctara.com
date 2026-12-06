@@ -201,6 +201,6 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   process.stdout.write(`${JSON.stringify(assessBuild(), null, 2)}\n`);
 }

@@ -11,7 +11,7 @@
 // copy must pass, so a clean run of the real repository is evidence rather than silence.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -233,4 +233,19 @@ test("the inventory loader reads the committed inventory", () => {
   assert.deepEqual(inventory.categories.map((category) => category.id), [
     "security", "static-analysis", "documentation", "unit-quality", "product-validation",
   ]);
+});
+
+test("the CLI entry point audits the repository workflows and stays silent on import", () => {
+  const script = join(projectRoot, "scripts/audit-ci-workflow-modularity.mjs");
+  const run = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /CI workflow modularity passed:/);
+
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
+    cwd: projectRoot,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, "");
 });

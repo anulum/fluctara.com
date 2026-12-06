@@ -11,6 +11,7 @@
 // to name it. The unmodified copy must pass, so a clean run of the repository is evidence.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -276,4 +277,19 @@ test("the command reports every violation and fails", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the CLI entry point audits the repository and stays silent on import", () => {
+  const script = join(projectRoot, "scripts/audit-ci-command-parity.mjs");
+  const run = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /CI command parity passed:/);
+
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
+    cwd: projectRoot,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, "");
 });

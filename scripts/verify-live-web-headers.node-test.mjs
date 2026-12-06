@@ -7,10 +7,13 @@
 // Fluctara — Complete behavioral coverage for the public-origin verifier.
 
 import assert from "node:assert/strict";
+import { execFile, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { buildStrictCspHeader, hashInlineScript } from "./generate-csp-hashes.mjs";
 import { findHashedJavascript, inspectResponse, main, normalizeOrigin, verifyOrigin } from "./verify-live-web-headers.mjs";
 import { loadConfig } from "./web-baseline-gate.mjs";
@@ -249,4 +252,46 @@ test("verifyOrigin checks HTML body inline script hashes on /login and 404 as we
     ),
     /login: Content-Security-Policy missing inline script hash/,
   );
+});
+
+test("the CLI entry point verifies a live local origin, reports usage errors and stays silent on import", async () => {
+  const script = join(projectRoot, "scripts/verify-live-web-headers.mjs");
+
+  const usage = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 60_000 });
+  assert.equal(usage.status, 1);
+  assert.match(usage.stderr, /usage: node scripts\/verify-live-web-headers\.mjs <origin>/);
+
+  const server = createServer(async (req, res) => {
+    const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+    const reply = response(pathname);
+    const headers = Object.fromEntries(reply.headers.entries());
+    const body = await reply.text();
+    res.writeHead(reply.status, headers);
+    res.end(body);
+  });
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  try {
+    const execFileAsync = promisify(execFile);
+    const { stdout, stderr } = await execFileAsync(process.execPath, [script, `http://127.0.0.1:${address.port}`], {
+      cwd: projectRoot,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    assert.equal(stderr, "");
+    const parsed = JSON.parse(stdout);
+    assert.equal(parsed.origin, `http://127.0.0.1:${address.port}`);
+    assert.equal(parsed.checks.length, 10);
+  } finally {
+    await new Promise((resolveClose) => server.close(resolveClose));
+  }
+
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
+    cwd: projectRoot,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, "");
 });

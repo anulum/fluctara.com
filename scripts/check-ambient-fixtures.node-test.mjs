@@ -11,10 +11,12 @@
 // runner is exercised against a real child process.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { FIXTURES, GENERATOR, main, runPython } from "./check-ambient-fixtures.mjs";
 
 const PACKETS = "tests/ambient/native-packets.json";
@@ -160,4 +162,26 @@ test("the default runner reports a real process's status, stderr and spawn failu
   const missing = runPython(join(tmpdir(), "no-such-interpreter"), [], tmpdir());
   assert.equal(missing.status, null);
   assert.match(missing.error ?? "", /ENOENT/);
+});
+
+test("the CLI entry point reports a missing backend interpreter and stays silent on import", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const script = join(root, "scripts/check-ambient-fixtures.mjs");
+  const missingBackend = join(tmpdir(), "fluctara-no-such-backend-root");
+  const run = spawnSync(process.execPath, [script], {
+    cwd: root,
+    env: { ...process.env, FLUCTARA_E2E_BACKEND_ROOT: missingBackend },
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /could not render/);
+
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, "");
 });
