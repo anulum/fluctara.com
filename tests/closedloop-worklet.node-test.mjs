@@ -756,6 +756,197 @@ test("a quantum longer than 4096 frames renders in chunks and never emits unset 
   }
 });
 
+test("offset clocks still ramp a stop to silence when no sensor tick follows", () => {
+  const workletWasmPath = fileURLToPath(
+    new URL("../public/fluctara_worklet_wasm_bg.wasm", import.meta.url),
+  );
+  const workletWasm = new WebAssembly.Module(readFileSync(workletWasmPath));
+  const host = createWorkletHost(48_000, {
+    wasmModule: workletWasm,
+    mode: "theta_gamma_pac",
+    outputLatencyMs: 8,
+    latencyMeasured: true,
+  });
+  const theta = Array.from({ length: 250 }, (_, n) => 35 * Math.cos((2 * Math.PI * 6 * n) / 250));
+  const feed = (enqueueMs) => {
+    host.send({
+      type: "ingest",
+      slotIdx: 1,
+      samples: theta,
+      sampleRateHz: 250,
+      clockUncertaintyNs: 500_000,
+      qualityFlagCode: 0,
+      enqueueMs,
+    });
+  };
+  const quantum = 128;
+  let frame = 0;
+  const renderSeconds = (seconds) => {
+    const framesNeeded = Math.round(seconds * 48_000);
+    let peak = 0;
+    let rendered = 0;
+    while (rendered < framesNeeded) {
+      const { out } = host.render(frame, quantum);
+      for (const sample of out[0]) peak = Math.max(peak, Math.abs(sample));
+      frame += quantum;
+      rendered += quantum;
+    }
+    return peak;
+  };
+  feed(0);
+  renderSeconds(0.5);
+  feed(500);
+  const baseline = renderSeconds(0.5);
+  assert.ok(baseline > 0.01, `live audio before the stop peaked at ${baseline}`);
+  host.posted.length = 0;
+  host.send({
+    type: "manual_safety_stop",
+    nowMs: 120_000,
+    hrBpm: 70,
+    hrMinBpm: 42,
+    hrMaxBpm: 115,
+  });
+  const stopped = host.posted.find((message) => message.type === "safety_decision");
+  assert.equal(stopped.optical, 0);
+  assert.ok(stopped.flightEntry.tsMs < 2_000, `stop used ${stopped.flightEntry.tsMs}`);
+  assert.notEqual(stopped.flightEntry.tsMs, 120_000);
+  const bins = [];
+  for (let index = 0; index < 7; index += 1) {
+    if (index % 2 === 0) feed((frame / 48_000) * 1000);
+    bins.push(renderSeconds(0.5) / baseline);
+  }
+  assert.ok(bins[0] > 0.7, bins.join(","));
+  assert.ok(bins[3] < 0.75 && bins[3] > 0.25, bins.join(","));
+  assert.ok(bins[6] < 0.05, bins.join(","));
+  host.send({ type: "export_safety_flight" });
+  const exported = host.posted.find((message) => message.type === "safety_flight_export");
+  assert.ok(exported.safetyRing.length > 1);
+  assert.equal(exported.schema, "fluctara.safety-flight-record.v1");
+  assert.equal(exported.entries[0].prev_hash, exported.chain_anchor_hash);
+
+  const held = createWorkletHost(48_000, {
+    wasmModule: workletWasm,
+    mode: "sws_plas",
+    outputLatencyMs: 8,
+    latencyMeasured: true,
+  });
+  held.render(0, 128);
+  assert.equal(
+    held.posted.some((message) => message.type === "safety_decision"),
+    false,
+    "a 1,1 hold before any decision must leave the page pending",
+  );
+  held.instance.safetySawDecision = true;
+  held.instance.safetyHeldMonitoring = false;
+  held.render(128, 128);
+  const decisions = () => held.posted.filter((message) => message.type === "safety_decision");
+  assert.equal(
+    decisions().length,
+    1,
+    "the first return to monitoring after a decision must reach the page",
+  );
+  held.render(256, 128);
+  assert.equal(decisions().length, 1);
+
+  const edges = createWorkletHost(48_000, {
+    wasmModule: workletWasm,
+    mode: "sws_plas",
+    outputLatencyMs: 8,
+    latencyMeasured: true,
+  });
+  edges.send({ type: "export_safety_flight" });
+  const empty = edges.posted.find((message) => message.type === "safety_flight_export");
+  assert.deepEqual(empty.safetyRing, []);
+  assert.equal(empty.chain_anchor_hash, "00".repeat(32));
+  edges.send({
+    type: "evaluate_safety",
+    nowMs: 50_000,
+    hrBpm: 70,
+    rmssdMs: null,
+    eegPeakUv: undefined,
+    signalQuality: 1,
+    hrMinBpm: 42,
+    hrMaxBpm: 115,
+    rmssdBaselineMs: 40,
+  });
+  const monitoring = edges.posted.find((message) => message.state === "monitoring");
+  assert.ok(monitoring);
+  edges.posted.length = 0;
+  edges.send({ type: "manual_safety_stop", nowMs: 80_000 });
+  edges.send({ type: "confirm_safety_resume", confirmed: false, nowMs: 80_100 });
+  const early = edges.posted.find((message) => message.type === "safety_decision" && message.resumed === false);
+  assert.equal(early.state, "grounding_ramp");
+  let edgeFrame = 0;
+  const edgeFrames = Math.round(3.1 * 48_000);
+  let edgeRendered = 0;
+  while (edgeRendered < edgeFrames) {
+    edges.render(edgeFrame, quantum);
+    edgeFrame += quantum;
+    edgeRendered += quantum;
+  }
+  edges.posted.length = 0;
+  edges.send({ type: "confirm_safety_resume", confirmed: true, nowMs: 1 });
+  const resumed = edges.posted.find((message) => message.type === "safety_decision");
+  assert.equal(resumed.resumed, true);
+  assert.equal(resumed.state, "monitoring");
+  assert.equal(resumed.optical, 0);
+  assert.equal(resumed.audio, 1);
+  edges.posted.length = 0;
+  let riseFrame = edgeFrame;
+  let riseRendered = 0;
+  const riseFrames = Math.round(1.5 * 48_000);
+  while (riseRendered < riseFrames) {
+    edges.render(riseFrame, quantum);
+    riseFrame += quantum;
+    riseRendered += quantum;
+  }
+  const rising = edges.posted.filter((message) => message.type === "safety_decision");
+  const mid = rising[rising.length - 1];
+  assert.equal(mid.state, "monitoring");
+  assert.ok(Math.abs(mid.optical - 0.5) < 0.08, `optical rise was ${mid.optical}`);
+  const ring = createWorkletHost(48_000, {
+    wasmModule: workletWasm,
+    mode: "sws_plas",
+    outputLatencyMs: 8,
+    latencyMeasured: true,
+  });
+  const tick = (at) => {
+    ring.instance.safetyClockMs = at;
+    ring.send({
+      type: "evaluate_safety",
+      nowMs: 1_000_000,
+      hrBpm: 70,
+      hrMinBpm: 42,
+      hrMaxBpm: 115,
+    });
+  };
+  tick(0);
+  tick(10);
+  for (let step = 1; step <= 1501; step += 1) tick(step * 40);
+  const full = ring.posted.filter((message) => message.type === "safety_flight_export");
+  assert.equal(full.length, 0);
+  ring.send({ type: "export_safety_flight" });
+  const windowed = ring.posted.find((message) => message.type === "safety_flight_export");
+  assert.equal(windowed.safetyRing.length, 1500);
+  assert.notEqual(windowed.entries[0].prev_hash, "00".repeat(32));
+  tick(200_000);
+  edges.instance.safetyRing = [];
+  edges.instance.safetyLastRecordMs = edges.instance.safetyClockMs;
+  edges.send({ type: "manual_safety_stop", nowMs: 1 });
+  const emptySpan = edges.posted.find((message) => message.flightSpanMs === 0 && message.type === "safety_decision");
+  assert.ok(emptySpan);
+  edges.instance.safetyClockMs = Number.NaN;
+  edges.send({
+    type: "evaluate_safety",
+    nowMs: 9,
+    hrBpm: Number.NaN,
+    hrMinBpm: 42,
+    hrMaxBpm: 115,
+  });
+  edges.send({ type: "erase_safety_flight" });
+  assert.ok(edges.posted.some((message) => message.type === "safety_flight_erased"));
+});
+
 test("a chunk the engine refuses is written as silence, not as stale engine output", () => {
   const host = createWorkletHost(48000, MEASURED_ROUTE);
   host.render(0);
@@ -814,4 +1005,373 @@ test("reset re-anchors frameOrigin so JS and Rust rendered frame counters stay l
   const stopped = host.posted.find((m) => m.type === "stopped");
   assert.equal(stopped?.frame, 384);
   assert.equal(stopped?.frame, telemetryData[14]);
+});
+
+const LATE_ORIGIN = 240_000;
+
+/**
+ * Absolute end of a quantum that started at `frame`.
+ * @param {number} frame AudioContext frame of the quantum.
+ * @param {number} frames Quantum length.
+ * @param {number} [rate] Sample rate.
+ * @returns {number} Milliseconds.
+ */
+function absoluteEndMs(frame, frames, rate = 48_000) {
+  return ((frame + frames) / rate) * 1000;
+}
+
+/** Worklet host on the measured SWS route, with the shipped safety wasm. */
+function safetyHost() {
+  return createWorkletHost(48_000, {
+    wasmModule,
+    mode: "sws_plas",
+    outputLatencyMs: 8,
+    latencyMeasured: true,
+  });
+}
+
+const HR_BOUNDS = {
+  hrMinBpm: 42,
+  hrMaxBpm: 115,
+  rmssdMs: null,
+  eegPeakUv: null,
+  signalQuality: 1,
+  rmssdBaselineMs: 40,
+};
+
+test("a non-zero audio origin stops, trips, and confirms on the absolute clock", () => {
+  const frames = 128;
+  const host = safetyHost();
+  host.render(LATE_ORIGIN, frames);
+  const clock = host.instance.safetyClockMs;
+  assert.equal(clock, absoluteEndMs(LATE_ORIGIN, frames));
+  assert.notEqual(clock, absoluteEndMs(0, frames));
+  host.posted.length = 0;
+  host.send({ type: "manual_safety_stop", nowMs: 1 });
+  const stopped = host.posted.find((message) => message.type === "safety_decision");
+  assert.equal(stopped.optical, 0);
+  assert.equal(stopped.audio, 1);
+  assert.equal(stopped.state, "grounding_ramp");
+  assert.equal(stopped.flightEntry.tsMs, clock);
+  assert.equal(host.posted.some((message) => message.type === "safety_fault"), false);
+
+  const hr = safetyHost();
+  hr.render(LATE_ORIGIN, frames);
+  const hrClock = hr.instance.safetyClockMs;
+  hr.send({ type: "evaluate_safety", hrBpm: 200, ...HR_BOUNDS });
+  const holding = hr.posted.find((message) => message.type === "safety_decision");
+  assert.equal(holding.state, "monitoring");
+  assert.equal(holding.optical, 1);
+  hr.posted.length = 0;
+  hr.instance.safetyClockMs = hrClock + 5_000;
+  hr.send({ type: "evaluate_safety", hrBpm: 200, ...HR_BOUNDS });
+  const tripped = hr.posted.find((message) => message.type === "safety_decision");
+  assert.equal(tripped.state, "grounding_ramp");
+  assert.equal(tripped.optical, 0);
+  assert.equal(tripped.audio, 1);
+  assert.equal(hr.posted.some((message) => message.type === "safety_fault"), false);
+
+  const resume = safetyHost();
+  resume.render(LATE_ORIGIN, frames);
+  resume.send({ type: "manual_safety_stop" });
+  resume.instance.safetyClockMs = resume.instance.safetyClockMs + 3_000;
+  resume.posted.length = 0;
+  resume.send({ type: "confirm_safety_resume", confirmed: true, nowMs: 0 });
+  const confirmed = resume.posted.find((message) => message.type === "safety_decision");
+  assert.equal(confirmed.resumed, true);
+  assert.equal(confirmed.state, "monitoring");
+  assert.equal(confirmed.optical, 0);
+  assert.equal(confirmed.audio, 1);
+  assert.equal(resume.posted.some((message) => message.type === "safety_fault"), false);
+});
+
+test("frame 0 still stops, and a healthy rate at a late origin does not trip or fault", () => {
+  const host = safetyHost();
+  host.render(0, 128);
+  assert.equal(host.instance.safetyClockMs, absoluteEndMs(0, 128));
+  host.send({ type: "manual_safety_stop", nowMs: 90_000 });
+  const stopped = host.posted.find((message) => message.type === "safety_decision");
+  assert.equal(stopped.optical, 0);
+  assert.equal(stopped.flightEntry.tsMs, absoluteEndMs(0, 128));
+  host.send({ type: "confirm_safety_resume", confirmed: false, nowMs: 90_100 });
+  const early = host.posted.find(
+    (message) => message.type === "safety_decision" && message.resumed === false,
+  );
+  assert.equal(early.state, "grounding_ramp");
+  assert.equal(host.posted.some((message) => message.type === "safety_fault"), false);
+
+  const calm = safetyHost();
+  calm.render(LATE_ORIGIN, 128);
+  calm.instance.safetyClockMs = calm.instance.safetyClockMs + 20_000;
+  calm.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  const decision = calm.posted.find((message) => message.type === "safety_decision");
+  assert.equal(decision.state, "monitoring");
+  assert.equal(decision.optical, 1);
+  assert.equal(decision.audio, 1);
+  assert.equal(calm.posted.some((message) => message.type === "safety_fault"), false);
+
+  calm.instance.safetyClockMs += 1;
+  calm.posted.length = 0;
+  calm.send({
+    type: "evaluate_safety",
+    hrBpm: Number.NaN,
+    hrMinBpm: 42,
+    hrMaxBpm: 115,
+  });
+  const tripped = calm.posted.find((message) => message.type === "safety_decision");
+  assert.equal(tripped.optical, 0);
+  assert.equal(tripped.state, "grounding_ramp");
+  assert.equal(calm.posted.some((message) => message.type === "safety_fault"), false);
+});
+
+test("a refused supervisor call ramps to the stop and does not publish the old scales", () => {
+  const host = safetyHost();
+  host.render(LATE_ORIGIN, 128);
+  assert.ok(host.instance.safetyAcceptedMs > 4_000);
+  host.instance.safetyClockMs = 0;
+  host.posted.length = 0;
+  host.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  assert.equal(host.posted.some((message) => message.type === "safety_decision"), false);
+  const fault = host.posted.find((message) => message.type === "safety_fault");
+  assert.equal(fault.call, "evaluate_safety");
+  assert.equal(fault.optical, 0);
+  assert.equal(fault.audio, 1);
+  assert.equal(fault.state, "grounding_ramp");
+  assert.equal(host.instance.wasm.closedloop_worklet_safety_scale(host.instance.handle, 0), 0);
+
+  const stopped = safetyHost();
+  stopped.render(LATE_ORIGIN, 128);
+  stopped.instance.safetyClockMs = 0;
+  stopped.posted.length = 0;
+  stopped.send({ type: "manual_safety_stop" });
+  const stopFault = stopped.posted.find((message) => message.type === "safety_fault");
+  assert.equal(stopFault.call, "manual_safety_stop");
+  assert.equal(stopFault.optical, 0);
+  assert.equal(stopFault.audio, 1);
+  assert.equal(stopped.posted.some((message) => message.type === "safety_decision"), false);
+
+  const confirm = safetyHost();
+  confirm.render(LATE_ORIGIN, 128);
+  confirm.instance.safetyClockMs = 0;
+  confirm.posted.length = 0;
+  confirm.send({ type: "confirm_safety_resume", confirmed: true });
+  const confirmFault = confirm.posted.find((message) => message.type === "safety_fault");
+  assert.equal(confirmFault.call, "confirm_safety_resume");
+  assert.equal(confirmFault.optical, 0);
+  assert.equal(confirm.posted.some((message) => message.type === "safety_decision"), false);
+});
+
+test("a refused ramp silences output instead of publishing the supervisor scales", () => {
+  const host = safetyHost();
+  host.render(LATE_ORIGIN, 128);
+  host.instance.safetyAcceptedMs = 0;
+  host.instance.safetyClockMs = 0;
+  host.posted.length = 0;
+  host.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  const fault = host.posted.find((message) => message.type === "safety_fault");
+  assert.equal(fault.call, "evaluate_safety");
+  assert.equal(fault.optical, 0);
+  assert.equal(fault.audio, 0);
+  assert.equal(fault.haptic, 0);
+  assert.equal(fault.state, "latched_idle");
+  assert.equal(host.posted.some((message) => message.type === "safety_decision"), false);
+  assert.equal(host.instance.wasm.closedloop_worklet_safety_scale(host.instance.handle, 0), 1);
+  const { out } = host.render(LATE_ORIGIN + 128, 128, 2);
+  assert.ok(out[0].every((sample) => sample === 0));
+  assert.ok(out[1].every((sample) => sample === 0));
+  assert.equal(host.posted.some((message) => message.type === "safety_decision"), false);
+
+  const thrown = safetyHost();
+  thrown.render(0, 128);
+  const real = thrown.instance.wasm;
+  thrown.instance.wasm = {
+    ...real,
+    closedloop_worklet_evaluate_safety() {
+      throw new Error("supervisor unavailable");
+    },
+    closedloop_worklet_manual_safety_stop() {
+      return 0;
+    },
+  };
+  thrown.posted.length = 0;
+  thrown.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  const thrownFault = thrown.posted.find((message) => message.type === "safety_fault");
+  assert.equal(thrownFault.call, "evaluate_safety");
+  assert.equal(thrownFault.audio, 0);
+  assert.equal(thrownFault.optical, 0);
+  assert.equal(thrown.posted.some((message) => message.type === "safety_decision"), false);
+});
+
+/**
+ * Latch hard silence, restore the real exports, and require later calls to stay at 0.
+ * @param {"return" | "throw"} ramp How the fallback ramp is refused.
+ */
+function assertHardSilenceStaysLatched(ramp) {
+  const host = safetyHost();
+  host.render(LATE_ORIGIN, 128);
+  const real = host.instance.wasm;
+  host.instance.wasm = {
+    ...real,
+    closedloop_worklet_evaluate_safety() {
+      return 0;
+    },
+    closedloop_worklet_manual_safety_stop() {
+      if (ramp === "throw") throw new Error("ramp refused");
+      return 0;
+    },
+  };
+  host.posted.length = 0;
+  host.send({ type: "evaluate_safety", hrBpm: 200, ...HR_BOUNDS });
+  const fault = host.posted.find((message) => message.type === "safety_fault");
+  assert.equal(fault.call, "evaluate_safety");
+  assert.equal(fault.optical, 0);
+  assert.equal(fault.audio, 0);
+  assert.equal(fault.haptic, 0);
+  assert.equal(host.instance.safetyForceSilence, true);
+  host.instance.wasm = real;
+
+  host.posted.length = 0;
+  const silenced = host.render(LATE_ORIGIN + 128, 128, 2);
+  assert.ok(silenced.out[0].every((sample) => sample === 0));
+  assert.ok(silenced.out[1].every((sample) => sample === 0));
+  assert.equal(host.posted.some((message) => message.type === "safety_decision"), false);
+
+  host.instance.safetyClockMs += 1_000;
+  host.posted.length = 0;
+  host.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  host.send({ type: "confirm_safety_resume", confirmed: true });
+  assert.equal(host.instance.active, true);
+  assert.equal(host.posted.some((message) => message.type === "safety_decision"), false);
+  assert.equal(host.posted.some((message) => message.type === "stopped"), false);
+  const held = host.posted.filter((message) => message.type === "safety_fault");
+  assert.deepEqual(
+    held.map((message) => message.call),
+    ["evaluate_safety", "confirm_safety_resume"],
+  );
+  for (const message of held) {
+    assert.equal(message.optical, 0);
+    assert.equal(message.audio, 0);
+    assert.equal(message.haptic, 0);
+    assert.equal(message.resumed, false);
+    assert.equal(message.state, "latched_idle");
+  }
+  const still = host.render(LATE_ORIGIN + 256, 128, 2);
+  assert.ok(still.out[0].every((sample) => sample === 0));
+  assert.ok(still.out[1].every((sample) => sample === 0));
+}
+
+test("hard silence stays latched across a later healthy tick, stop, and confirm", () => {
+  assertHardSilenceStaysLatched("return");
+  assertHardSilenceStaysLatched("throw");
+
+  const open = safetyHost();
+  open.render(LATE_ORIGIN, 128);
+  open.posted.length = 0;
+  open.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  const decision = open.posted.find((message) => message.type === "safety_decision");
+  assert.equal(decision.state, "monitoring");
+  assert.equal(decision.optical, 1);
+  assert.equal(decision.audio, 1);
+  assert.equal(decision.haptic, 1);
+  assert.equal(decision.resumed, false);
+  assert.equal(open.posted.some((message) => message.type === "safety_fault"), false);
+  assert.equal(open.instance.safetyForceSilence, false);
+
+  const accepted = open.instance.safetyAcceptedMs;
+  open.instance.noteSafetyClock(Number.NaN);
+  open.instance.noteSafetyClock(Number.POSITIVE_INFINITY);
+  assert.equal(open.instance.safetyAcceptedMs, accepted);
+
+  const recorded = safetyHost();
+  recorded.render(0, 128);
+  recorded.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  const recordedReal = recorded.instance.wasm;
+  recorded.instance.wasm = {
+    ...recordedReal,
+    closedloop_worklet_evaluate_safety() {
+      return 0;
+    },
+    closedloop_worklet_manual_safety_stop() {
+      return 0;
+    },
+  };
+  recorded.posted.length = 0;
+  recorded.send({ type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS });
+  const recordedFault = recorded.posted.find((message) => message.type === "safety_fault");
+  assert.ok(recordedFault.flightSpanMs >= 0);
+  recorded.instance.wasm = recordedReal;
+  recorded.posted.length = 0;
+  recorded.send({ type: "confirm_safety_resume", confirmed: true });
+  const stillLatched = recorded.posted.find((message) => message.type === "safety_fault");
+  assert.equal(stillLatched.call, "confirm_safety_resume");
+  assert.equal(stillLatched.optical, 0);
+  assert.equal(stillLatched.audio, 0);
+  assert.equal(stillLatched.flightSpanMs, recordedFault.flightSpanMs);
+  assert.equal(recorded.posted.some((message) => message.type === "safety_decision"), false);
+});
+
+test("a latched manual stop ends the processor, and only a new session clears the latch", () => {
+  const healthy = { type: "evaluate_safety", hrBpm: 70, ...HR_BOUNDS };
+  for (const primary of ["refused", "throwing"]) {
+    for (const fallback of ["refused", "throwing"]) {
+      const host = safetyHost();
+      host.render(LATE_ORIGIN, 128);
+      const real = host.instance.wasm;
+      host.instance.wasm = {
+        ...real,
+        closedloop_worklet_evaluate_safety() {
+          if (primary === "throwing") throw new Error("injected primary refusal");
+          return 0;
+        },
+        closedloop_worklet_manual_safety_stop() {
+          if (fallback === "throwing") throw new Error("injected fallback refusal");
+          return 0;
+        },
+      };
+      host.send(healthy);
+      host.instance.wasm = real;
+      host.posted.length = 0;
+      host.send(healthy);
+      host.send({ type: "confirm_safety_resume", confirmed: true });
+      const held = host.posted.filter(
+        (message) => message.type === "safety_decision" || message.type === "safety_fault",
+      );
+      assert.equal(held.length, 2);
+      for (const message of held) {
+        assert.equal(message.type, "safety_fault");
+        assert.deepEqual([message.optical, message.audio, message.haptic], [0, 0, 0]);
+      }
+      host.posted.length = 0;
+      host.send({ type: "manual_safety_stop" });
+      const after = host.render(LATE_ORIGIN + 128, 128, 2);
+      assert.equal(after.keepAlive, false);
+      assert.ok(after.out[0].every((sample) => sample === 0));
+      assert.ok(after.out[1].every((sample) => sample === 0));
+      assert.equal(host.instance.active, false);
+      assert.equal(host.instance.handle, 0);
+      assert.ok(host.posted.some((message) => message.type === "stopped"));
+      const replacement = safetyHost();
+      replacement.render(LATE_ORIGIN + 256, 128);
+      replacement.posted.length = 0;
+      replacement.send(healthy);
+      assert.equal(replacement.instance.safetyForceSilence, false);
+      const restarted = replacement.posted.find((message) => message.type === "safety_decision");
+      assert.deepEqual(
+        [restarted.optical, restarted.audio, restarted.haptic],
+        [1, 1, 1],
+      );
+    }
+  }
+
+  const open = safetyHost();
+  open.render(0, 128);
+  open.posted.length = 0;
+  open.send({ type: "manual_safety_stop" });
+  const kept = open.render(128, 128);
+  assert.equal(kept.keepAlive, true);
+  assert.equal(open.instance.active, true);
+  assert.equal(open.posted.some((message) => message.type === "stopped"), false);
+  const ramp = open.posted.find((message) => message.type === "safety_decision");
+  assert.equal(ramp.state, "grounding_ramp");
+  assert.equal(ramp.optical, 0);
 });

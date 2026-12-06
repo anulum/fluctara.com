@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Optional vibration cues for the breath pacer
 import type { BreathPhaseKind } from "./breath-phases";
+import { currentSafetyHapticScale } from "./safety-actuator";
 import { governChannelWithConcurrentLoad } from "./sensory-load-governor";
 
 /** Navigator surface of the Vibration API; `vibrate` is absent where a browser cannot vibrate. */
@@ -40,12 +41,16 @@ export function canVibrate(nav: VibratingNavigator): boolean {
  */
 export function sendBreathCue(nav: VibratingNavigator, kind: BreathPhaseKind, visible: boolean, hapticCuesAllowed: boolean): boolean {
   const cue = breathCue(kind);
-  if (!cue || !visible || !hapticCuesAllowed || !nav.vibrate) return false;
+  const safetyScale = currentSafetyHapticScale();
+  if (!cue || !visible || !hapticCuesAllowed || !nav.vibrate || !(safetyScale > 0)) return false;
   const governed = governChannelWithConcurrentLoad("haptic", 1);
   if (governed.hapticLoad <= 0) return false;
-  const scaled = cue.map((ms, idx) =>
-    idx % 2 === 0 ? Math.max(10, Math.round(ms * governed.hapticLoad)) : ms,
-  );
+  const scaled = cue.map((ms, idx) => {
+    if (idx % 2 !== 0) return ms;
+    const duration = Math.round(ms * governed.hapticLoad * safetyScale);
+    return safetyScale === 1 ? Math.max(10, duration) : duration;
+  });
+  if (scaled.every((ms, idx) => idx % 2 === 1 || ms <= 0)) return false;
   return nav.vibrate(scaled);
 }
 

@@ -50,6 +50,11 @@ export interface CompiledRoutePanelProps {
   evidenceState: "ready" | "loading" | "unavailable";
   /** Account the player is bound to, so a sign-in change remounts its view. */
   accountId: string;
+  /**
+   * Optical scale from the safety dose. The default is inactive (open loop).
+   * A governed session passes the pending or decided scale.
+   */
+  safetyOpticalScale?: number;
   onVisualDelivered: (channelId: string, evidence: VisualDoseEvidence) => Promise<void>;
   onVisualStopped: (
     channelId: string,
@@ -88,6 +93,7 @@ export function CompiledRoutePanel({
   evidenceGraphs,
   evidenceState,
   accountId,
+  safetyOpticalScale = 1,
   onVisualDelivered,
   onVisualStopped,
 }: CompiledRoutePanelProps) {
@@ -182,6 +188,7 @@ export function CompiledRoutePanel({
           qualification={qualification}
           profiles={visualCalibrations}
           audioClock={readAudioClock}
+          safetyOpticalScale={safetyOpticalScale}
           onDelivered={onVisualDelivered}
           onStopped={onVisualStopped}
         />

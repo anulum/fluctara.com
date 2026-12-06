@@ -7,6 +7,7 @@
 // Fluctara — Chromium WebHID Nintendo Joy-Con HD Rumble LRA driver (0x10 / 0x01)
 
 import { isTactileOutputAllowed } from "@/lib/sensory-axes";
+import { scaleHapticAmplitude } from "@/lib/safety-actuator";
 import {
   TACTILE_CEILING_GAIN,
   isTactileScreenComplete,
@@ -141,7 +142,7 @@ export function encodeJoyConAmplitude(amplitude: number): number {
  * @returns 4-byte Joy-Con LRA rumble block (or neutral silent bytes when amplitude <= 0).
  */
 export function encodeJoyConLraQuad(command: JoyConLraCommand): Uint8Array {
-  const hfAmp = encodeJoyConAmplitude(command.amplitude);
+  const hfAmp = encodeJoyConAmplitude(scaleHapticAmplitude(command.amplitude));
   if (hfAmp === 0) {
     return new Uint8Array(JOYCON_NEUTRAL_RUMBLE_BYTES);
   }

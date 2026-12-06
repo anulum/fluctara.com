@@ -21,6 +21,121 @@ const MAX_STAGED_SAMPLES = 1024;
 const MAX_QUANTUM_FRAMES = 4096;
 /** Number of Float64 elements in the WASM telemetry vector. */
 const TELEMETRY_LEN = 16;
+/** SHA-256 round constants. The flight entry uses the same FIPS 180-4 hash as the native recorder. */
+const SAFETY_SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/**
+ * FIPS 180-4 SHA-256. The worklet cannot use the async WebCrypto digest on the render path.
+ * @param {Uint8Array} message
+ * @returns {Uint8Array}
+ */
+function safetySha256(message) {
+  const bitLen = BigInt(message.length) * 8n;
+  const paddedLen = ((message.length + 9 + 63) >> 6) << 6;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(message);
+  padded[message.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setBigUint64(paddedLen - 8, bitLen, false);
+  const state = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const words = new Uint32Array(64);
+  for (let offset = 0; offset < padded.length; offset += 64) {
+    for (let index = 0; index < 16; index += 1) {
+      words[index] = view.getUint32(offset + index * 4, false);
+    }
+    for (let index = 16; index < 64; index += 1) {
+      const older = words[index - 15];
+      const recent = words[index - 2];
+      const small =
+        ((older >>> 7) | (older << 25)) ^ ((older >>> 18) | (older << 14)) ^ (older >>> 3);
+      const large =
+        ((recent >>> 17) | (recent << 15)) ^ ((recent >>> 19) | (recent << 13)) ^ (recent >>> 10);
+      words[index] = (words[index - 16] + small + words[index - 7] + large) >>> 0;
+    }
+    let a = state[0];
+    let b = state[1];
+    let c = state[2];
+    let d = state[3];
+    let e = state[4];
+    let f = state[5];
+    let g = state[6];
+    let h = state[7];
+    for (let index = 0; index < 64; index += 1) {
+      const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const choose = (e & f) ^ (~e & g);
+      const temp1 = (h + s1 + choose + SAFETY_SHA256_K[index] + words[index]) >>> 0;
+      const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const majority = (a & b) ^ (a & c) ^ (b & c);
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + ((s0 + majority) >>> 0)) >>> 0;
+    }
+    state[0] = (state[0] + a) >>> 0;
+    state[1] = (state[1] + b) >>> 0;
+    state[2] = (state[2] + c) >>> 0;
+    state[3] = (state[3] + d) >>> 0;
+    state[4] = (state[4] + e) >>> 0;
+    state[5] = (state[5] + f) >>> 0;
+    state[6] = (state[6] + g) >>> 0;
+    state[7] = (state[7] + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  for (let index = 0; index < 8; index += 1) outView.setUint32(index * 4, state[index], false);
+  return out;
+}
+
+/**
+ * Canonical flight-entry hash. Little-endian f64, state, reason, three scales, previous hash.
+ * @param {number} tsMs
+ * @param {number} stateCode
+ * @param {number} reasonCode
+ * @param {number} optical
+ * @param {number} audio
+ * @param {number} haptic
+ * @param {Uint8Array} prev
+ * @returns {Uint8Array}
+ */
+function canonicalFlightEntryHash(tsMs, stateCode, reasonCode, optical, audio, haptic, prev) {
+  const payload = new Uint8Array(66);
+  const view = new DataView(payload.buffer);
+  view.setFloat64(0, tsMs, true);
+  payload[8] = stateCode & 255;
+  payload[9] = reasonCode & 255;
+  view.setFloat64(10, optical, true);
+  view.setFloat64(18, audio, true);
+  view.setFloat64(26, haptic, true);
+  payload.set(prev, 34);
+  return safetySha256(payload);
+}
+
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+function safetyHex(bytes) {
+  let text = "";
+  for (let index = 0; index < bytes.length; index += 1) {
+    text += bytes[index].toString(16).padStart(2, "0");
+  }
+  return text;
+}
 
 /**
  * Map a mode identifier or numeric wire code to its WASM discriminator (0..2).
@@ -94,6 +209,26 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
       Math.trunc(sampleRate),
       modeCodeFrom(settings.mode),
     );
+    /** Decisions recorded at the 40 ms cadence. Erase clears this same array. */
+    this.safetyRing = [];
+    /** Previous flight-entry hash. The first entry chains from 32 zero bytes. */
+    this.safetyPrevHash = new Uint8Array(32);
+    /** Timestamp of the last retained flight entry, or null before the first one. */
+    this.safetyLastRecordMs = null;
+    /** Timestamp of the safety message currently being recorded. */
+    this.safetyNowMs = undefined;
+    /** Absolute audio-frame clock in milliseconds. Safety messages and render share this clock. */
+    this.safetyClockMs = 0;
+    /** Last clock the supervisor accepted, or null before the first accepted time. */
+    this.safetyAcceptedMs = null;
+    /** True once a refused ramp itself was refused, so later quanta stay silent. */
+    this.safetyForceSilence = false;
+    /** Last time a held ramp was posted to the main thread. */
+    this.safetyLastHeldPostMs = null;
+    /** True after evaluate, stop, or resume has published a real decision. */
+    this.safetySawDecision = false;
+    /** True once a 1,1 hold has been published after a decision, so monitoring does not spam. */
+    this.safetyHeldMonitoring = false;
     if (!this.handle) {
       throw new RangeError("closedloop-worklet could not allocate WASM engine");
     }
@@ -289,6 +424,328 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
   }
 
   /**
+   * A missing sample stays missing. NaN is a present invalid sample, not a missing one.
+   * @param {unknown} value Heart rate, RMSSD, EEG peak, or quality.
+   * @returns {number} `0` when the field was absent.
+   */
+  safetyPresent(value) {
+    return value === null || value === undefined ? 0 : 1;
+  }
+
+  /**
+   * Numeric value for a present sample. Absent fields contribute 0 and are ignored.
+   * @param {unknown} value Heart rate, RMSSD, EEG peak, or quality.
+   * @returns {number} The present number, which may be NaN.
+   */
+  safetyNumber(value) {
+    return value === null || value === undefined ? 0 : Number(value);
+  }
+
+  /**
+   * Publish the supervisor scales. Optical is already 0 on the trip frame.
+   * A fault names the refused call and does not use the pre-fault scales.
+   * @param {boolean} resumed Whether confirmation was accepted after the ramp.
+   * @param {string} [faultCall] Refused supervisor call. Empty for a normal decision.
+   */
+  postSafetyDecision(resumed, faultCall) {
+    const optical = this.wasm.closedloop_worklet_safety_scale(this.handle, 0);
+    const audio = this.wasm.closedloop_worklet_safety_scale(this.handle, 1);
+    const packed = Math.trunc(this.wasm.closedloop_worklet_safety_scale(this.handle, 2));
+    const stateCode = packed & 255;
+    const reasonCode = (packed >>> 8) & 255;
+    this.safetySawDecision = true;
+    this.safetyHeldMonitoring = optical === 1 && audio === 1;
+    // The supervisor state, not the scales. After resume, optical is still rising while audio is 1.
+    const state =
+      stateCode === 0 ? "monitoring" : stateCode === 2 ? "latched_idle" : "grounding_ramp";
+    const nowMs = Number(this.safetyNowMs);
+    let flightEntry = null;
+    if (
+      this.safetyLastRecordMs === null ||
+      nowMs - this.safetyLastRecordMs >= 40
+    ) {
+      const cutoff = nowMs - 60_000;
+      this.safetyRing = this.safetyRing.filter((entry) => entry.tsMs >= cutoff);
+      if (this.safetyRing.length === 1500) this.safetyRing.shift();
+      const prev = this.safetyRing.length === 0 ? new Uint8Array(32) : this.safetyPrevHash;
+      const entryHash = canonicalFlightEntryHash(
+        nowMs,
+        stateCode,
+        reasonCode,
+        optical,
+        audio,
+        audio,
+        prev,
+      );
+      this.safetyRing.push({
+        tsMs: nowMs,
+        state: stateCode,
+        reason: reasonCode,
+        optical,
+        audio,
+        haptic: audio,
+        prevHash: safetyHex(prev),
+        entryHash: safetyHex(entryHash),
+      });
+      this.safetyPrevHash = entryHash;
+      this.safetyLastRecordMs = nowMs;
+      flightEntry = this.safetyRing[this.safetyRing.length - 1];
+    }
+    const flightSpanMs =
+      this.safetyRing.length === 0
+        ? 0
+        : this.safetyRing[this.safetyRing.length - 1].tsMs - this.safetyRing[0].tsMs;
+    if (faultCall) {
+      this.port.postMessage({
+        type: "safety_fault",
+        call: faultCall,
+        optical,
+        audio,
+        haptic: audio,
+        state,
+        resumed,
+        flightEntry,
+        flightSpanMs,
+      });
+      return;
+    }
+    this.port.postMessage({
+      type: "safety_decision",
+      optical,
+      audio,
+      haptic: audio,
+      state,
+      resumed,
+      flightEntry,
+      flightSpanMs,
+    });
+  }
+
+  /**
+   * Remember a clock the supervisor has accepted. A later refusal ramps from here.
+   * @param {number} ms Absolute milliseconds.
+   */
+  noteSafetyClock(ms) {
+    if (!Number.isFinite(ms)) return;
+    if (this.safetyAcceptedMs === null || ms >= this.safetyAcceptedMs) {
+      this.safetyAcceptedMs = ms;
+    }
+  }
+
+  /**
+   * A refused or throwing supervisor call. The ramp uses the last accepted clock.
+   * When that ramp call is refused too, output is silence and the scales are 0.
+   * @param {string} call Evaluate, manual stop, confirm, or a later supervisor call.
+   */
+  faultSafety(call) {
+    const rampClock = this.safetyAcceptedMs;
+    let ramped = false;
+    if (rampClock !== null) {
+      try {
+        ramped =
+          this.wasm.closedloop_worklet_manual_safety_stop(this.handle, rampClock) === 1;
+      } catch {
+        ramped = false;
+      }
+    }
+    if (ramped) {
+      this.safetyNowMs = rampClock;
+      this.safetyClockMs = rampClock;
+      this.postSafetyDecision(false, call);
+      return;
+    }
+    this.safetyForceSilence = true;
+    this.safetySawDecision = true;
+    this.safetyHeldMonitoring = true;
+    const flightSpanMs =
+      this.safetyRing.length === 0
+        ? 0
+        : this.safetyRing[this.safetyRing.length - 1].tsMs - this.safetyRing[0].tsMs;
+    this.port.postMessage({
+      type: "safety_fault",
+      call,
+      optical: 0,
+      audio: 0,
+      haptic: 0,
+      state: "latched_idle",
+      resumed: false,
+      flightEntry: null,
+      flightSpanMs,
+    });
+  }
+
+  /**
+   * Keep the hard-silence latch. A later tick, stop, or confirm does not reopen
+   * optical, audio, or haptic output, and it is not an implicit resume.
+   * @param {string} call The call that arrived after the latch.
+   */
+  holdHardSilence(call) {
+    const flightSpanMs =
+      this.safetyRing.length === 0
+        ? 0
+        : this.safetyRing[this.safetyRing.length - 1].tsMs - this.safetyRing[0].tsMs;
+    this.port.postMessage({
+      type: "safety_fault",
+      call,
+      optical: 0,
+      audio: 0,
+      haptic: 0,
+      state: "latched_idle",
+      resumed: false,
+      flightEntry: null,
+      flightSpanMs,
+    });
+  }
+
+  /**
+   * End this processor. The next render is not kept alive, and the port says stopped.
+   */
+  stopProcessor() {
+    if (this.handle) {
+      this.wasm.closedloop_worklet_destroy(this.handle);
+    }
+    this.handle = 0;
+    this.active = false;
+    this.port.postMessage({ type: "stopped", frame: this.expectedFrame });
+  }
+
+  /**
+   * Run one supervisor call. Evaluate and manual stop return 1 when accepted.
+   * Confirm returns 1 when resumed, 0 when accepted without resume, and any other
+   * code when refused. A throw is a refusal. A refusal is a fault.
+   * Hard silence stays latched for every later call.
+   * @param {string} call Supervisor call name.
+   * @param {() => number} invoke Wasm call.
+   * @param {boolean} confirmCall Whether 0 means accepted and not resumed.
+   */
+  runSupervisor(call, invoke, confirmCall) {
+    if (this.safetyForceSilence) {
+      if (call === "manual_safety_stop") {
+        this.stopProcessor();
+        return;
+      }
+      this.holdHardSilence(call);
+      return;
+    }
+    let code = 0;
+    try {
+      code = Number(invoke());
+    } catch {
+      this.faultSafety(call);
+      return;
+    }
+    const refused = confirmCall ? code !== 0 && code !== 1 : code !== 1;
+    if (refused) {
+      this.faultSafety(call);
+      return;
+    }
+    this.noteSafetyClock(this.safetyNowMs);
+    this.postSafetyDecision(confirmCall && code === 1);
+  }
+
+  /**
+   * The audio-frame clock. Caller timestamps are not a second clock.
+   * @returns {number} Milliseconds on the render clock.
+   */
+  trustedSafetyMs() {
+    const clock = Number(this.safetyClockMs);
+    return Number.isFinite(clock) ? clock : 0;
+  }
+
+  /**
+   * The ring in the sealed export schema, plus the raw `safetyRing` the worklet recorded.
+   * @returns {Record<string, unknown>}
+   */
+  flightBundle() {
+    const safetyRing = this.safetyRing.map((entry) => ({
+      tsMs: entry.tsMs,
+      state: entry.state,
+      reason: entry.reason,
+      optical: entry.optical,
+      audio: entry.audio,
+      haptic: entry.haptic,
+      prevHash: entry.prevHash,
+      entryHash: entry.entryHash,
+    }));
+    const entries = safetyRing.map((entry) => ({
+      ts_ms: entry.tsMs,
+      state: entry.state,
+      reason: entry.reason,
+      optical_scale: entry.optical,
+      audio_scale: entry.audio,
+      haptic_scale: entry.haptic,
+      prev_hash: entry.prevHash,
+      entry_hash: entry.entryHash,
+    }));
+    const first = entries[0];
+    const last = entries[entries.length - 1];
+    return {
+      schema: "fluctara.safety-flight-record.v1",
+      entries,
+      safetyRing,
+      window_anchor_hash: first ? first.entry_hash : "",
+      head_hash: last ? last.entry_hash : "",
+      chain_anchor_hash: safetyRing[0] ? safetyRing[0].prevHash : "00".repeat(32),
+    };
+  }
+
+  /**
+   * Post the ramp while it is held, so audio time reaches the page without another sensor tick.
+   * A 1,1 scale before any decision is the idle supervisor, not a dose. Posting it would clear
+   * "waiting for sensor signal" on the first quantum. After a decision, the first return to 1,1
+   * is posted once so a ramp cannot stay stuck below the supervisor.
+   */
+  publishHeldSafety() {
+    if (this.safetyForceSilence) return;
+    const optical = this.wasm.closedloop_worklet_safety_scale(this.handle, 0);
+    const audio = this.wasm.closedloop_worklet_safety_scale(this.handle, 1);
+    if (optical === 1 && audio === 1) {
+      if (!this.safetySawDecision || this.safetyHeldMonitoring) return;
+    }
+    const nowMs = this.trustedSafetyMs();
+    if (
+      this.safetyLastHeldPostMs !== null &&
+      nowMs - this.safetyLastHeldPostMs < 40 &&
+      audio !== 0
+    ) {
+      return;
+    }
+    this.safetyLastHeldPostMs = nowMs;
+    this.safetyNowMs = nowMs;
+    this.postSafetyDecision(false);
+  }
+
+  /**
+   * Evaluate one sensor tick. User heart-rate bounds are applied first.
+   * @param {Record<string, unknown>} message Observation from the main thread.
+   */
+  evaluateSafety(message) {
+    this.safetyNowMs = this.trustedSafetyMs();
+    const nowMs = this.safetyNowMs;
+    this.runSupervisor(
+      "evaluate_safety",
+      () => {
+        this.refreshViews();
+        const presentMask =
+          this.safetyPresent(message.hrBpm) |
+          (this.safetyPresent(message.rmssdMs) << 1) |
+          (this.safetyPresent(message.eegPeakUv) << 2) |
+          (this.safetyPresent(message.signalQuality) << 3) |
+          (this.safetyPresent(message.rmssdBaselineMs) << 4);
+        this.stagingView[0] = this.safetyNumber(message.hrBpm);
+        this.stagingView[1] = this.safetyNumber(message.rmssdMs);
+        this.stagingView[2] = this.safetyNumber(message.eegPeakUv);
+        this.stagingView[3] = this.safetyNumber(message.signalQuality);
+        this.stagingView[4] = Number(message.hrMinBpm);
+        this.stagingView[5] = Number(message.hrMaxBpm);
+        this.stagingView[6] = this.safetyNumber(message.rmssdBaselineMs);
+        return this.wasm.closedloop_worklet_evaluate_safety(this.handle, nowMs, presentMask);
+      },
+      false,
+    );
+  }
+
+  /**
    * Handle control and fallback sample messages sent over the AudioWorklet MessagePort.
    * @param {unknown} message Structured-cloned command message from the main thread.
    */
@@ -424,10 +881,40 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         this.expectedFrame = 0;
         break;
       case "stop":
-        this.wasm.closedloop_worklet_destroy(this.handle);
-        this.handle = 0;
-        this.active = false;
-        this.port.postMessage({ type: "stopped", frame: this.expectedFrame });
+        this.stopProcessor();
+        break;
+      case "evaluate_safety":
+        this.evaluateSafety(message);
+        break;
+      case "manual_safety_stop":
+        this.safetyNowMs = this.trustedSafetyMs();
+        this.runSupervisor(
+          "manual_safety_stop",
+          () => this.wasm.closedloop_worklet_manual_safety_stop(this.handle, this.safetyNowMs),
+          false,
+        );
+        break;
+      case "confirm_safety_resume":
+        this.safetyNowMs = this.trustedSafetyMs();
+        this.runSupervisor(
+          "confirm_safety_resume",
+          () =>
+            this.wasm.closedloop_worklet_confirm_safety_resume(
+              this.handle,
+              message.confirmed ? 1 : 0,
+              this.safetyNowMs,
+            ),
+          true,
+        );
+        break;
+      case "erase_safety_flight":
+        this.safetyRing = [];
+        this.safetyPrevHash = new Uint8Array(32);
+        this.safetyLastRecordMs = null;
+        this.port.postMessage({ type: "safety_flight_erased" });
+        break;
+      case "export_safety_flight":
+        this.port.postMessage({ type: "safety_flight_export", ...this.flightBundle() });
         break;
       default:
         break;
@@ -475,6 +962,18 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     const frames = channels[0]?.length ?? 0;
     if (frames === 0) return true;
 
+    if (this.safetyForceSilence) {
+      for (const channel of channels) {
+        if (channel) channel.fill(0);
+      }
+      this.expectedFrame = sessionFrame + frames;
+      this.safetyClockMs = ((audioFrame + frames) / sampleRate) * 1000;
+      this.noteSafetyClock(this.safetyClockMs);
+      this.publishHeldSafety();
+      this.publishTelemetry();
+      return true;
+    }
+
     const nowMs = (audioFrame / sampleRate) * 1000;
     this.refreshViews();
     this.drainSharedRing(nowMs);
@@ -498,6 +997,13 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
       }
     }
     this.expectedFrame = sessionFrame + frames;
+    // Absolute end of this quantum. sessionFrame alone is relative to frameOrigin
+    // and makes a late AudioContext look like a clock that moved backwards.
+    this.safetyClockMs = ((audioFrame + frames) / sampleRate) * 1000;
+    this.noteSafetyClock(this.safetyClockMs);
+    if (typeof this.wasm.closedloop_worklet_safety_scale === "function") {
+      this.publishHeldSafety();
+    }
     this.publishTelemetry();
     return true;
   }

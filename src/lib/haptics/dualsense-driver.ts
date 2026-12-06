@@ -7,6 +7,7 @@
 // Fluctara — Chromium WebHID Sony DualSense USB/Bluetooth HD voice-coil haptics driver
 
 import { isTactileOutputAllowed } from "@/lib/sensory-axes";
+import { scaleHapticAmplitude } from "@/lib/safety-actuator";
 import {
   TACTILE_CEILING_GAIN,
   isTactileScreenComplete,
@@ -261,8 +262,8 @@ export function buildDualSenseHapticReport(
   command: DualSenseHapticCommand,
   btSeq = 0,
 ): EncodedHidReport {
-  const highByte = clampDualSenseAmplitudeByte(command.highBandAmplitude);
-  const lowByte = clampDualSenseAmplitudeByte(command.lowBandAmplitude);
+  const highByte = clampDualSenseAmplitudeByte(scaleHapticAmplitude(command.highBandAmplitude));
+  const lowByte = clampDualSenseAmplitudeByte(scaleHapticAmplitude(command.lowBandAmplitude));
 
   if (transport === "usb") {
     // struct dualsense_output_report_usb { u8 report_id(0x02); common[47]; reserved[15]; } (63 B)

@@ -664,6 +664,13 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/closedloop/safety-flight",
+      "sources": [
+        "src/lib/closedloop-session-store.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/context-profile/readiness-inputs",
       "sources": [
         "src/lib/api.ts"

@@ -690,6 +690,7 @@ describe("closedloop-worklet-engine", () => {
     const receivedTelemetry: number[] = [];
     const receivedFaults: Array<{ reason: string; droppedSlots: number; totalDroppedSlots: number }> = [];
     const receivedModeRefusals: Array<{ mode: string; reason: string; message: string }> = [];
+    const stopped: string[] = [];
 
     const session = await startClosedLoopWorkletSession({
       mode: "theta_gamma_pac",
@@ -703,6 +704,7 @@ describe("closedloop-worklet-engine", () => {
       onTelemetry: (t) => receivedTelemetry.push(t.renderedFrames),
       onTrustFault: (f) => receivedFaults.push(f),
       onModeRefused: (r) => receivedModeRefusals.push(r),
+      onStopped: () => stopped.push("stopped"),
     });
 
     expect(ctx.events).toContain(`addModule:${CLOSEDLOOP_WORKLET_MODULE_PATH}`);
@@ -930,6 +932,8 @@ describe("closedloop-worklet-engine", () => {
     expect(session2.readTelemetry()?.renderedFrames).toBe(128);
     expect(receivedTelemetry).toEqual([256]);
     expect(session.readTelemetry()?.renderedFrames).toBe(256);
+    harness.ports[0]!.onmessage?.({ data: { type: "stopped", frame: 128 } });
+    expect(stopped).toEqual(["stopped"]);
 
     expect(harness.sentMessages.length).toBeGreaterThan(0);
 
@@ -1330,5 +1334,271 @@ describe("telemetry stays off the audio thread when the shared seqlock carries i
     expect(harness.getLastOptions()?.outputLatencyMs).toBe(19.5);
     expect(harness.getLastOptions()?.latencyMeasured).toBe(true);
     await session.dispose();
+  });
+
+  it("posts safety commands while active, ignores them after dispose, and dispatches safety_decision, safety_fault, and stopped port events", async () => {
+    const harness = makeFakeWorkletCtor();
+    const onSafety = vi.fn();
+    const onStopped = vi.fn();
+    const session = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: makeFakeContext({ withRamps: false }),
+      WorkletNodeCtor: harness.Ctor,
+      disableSharedRing: true,
+      onSafety,
+      onStopped,
+    });
+
+    const obs = {
+      nowMs: 120,
+      hrBpm: 72,
+      rmssdMs: 45,
+      rmssdBaselineMs: 50,
+      eegPeakUv: 18,
+      signalQuality: 0.95,
+      hrMinBpm: 42,
+      hrMaxBpm: 115,
+    };
+    session.evaluateSafety(obs);
+    session.manualSafetyStop(240);
+    session.confirmSafetyResume(true, 3500);
+    session.eraseSafetyFlight();
+
+    expect(harness.sentMessages).toContainEqual({ type: "evaluate_safety", ...obs });
+    expect(harness.sentMessages).toContainEqual({ type: "manual_safety_stop", nowMs: 240 });
+    expect(harness.sentMessages).toContainEqual({
+      type: "confirm_safety_resume",
+      confirmed: true,
+      nowMs: 3500,
+    });
+    expect(harness.sentMessages).toContainEqual({ type: "erase_safety_flight" });
+
+    const port = harness.ports.at(-1)!;
+    const flightEntry = {
+      tsMs: 240,
+      state: 1,
+      reason: 6,
+      optical: 0,
+      audio: 0.5,
+      haptic: 0.5,
+      prevHash: "00".repeat(32),
+      entryHash: "ab".repeat(32),
+    };
+    port.onmessage?.({
+      data: {
+        type: "safety_decision",
+        optical: 0,
+        audio: 0.5,
+        haptic: 0.5,
+        state: "grounding_ramp",
+        resumed: false,
+        flightEntry,
+      },
+    } as MessageEvent);
+    expect(onSafety).toHaveBeenLastCalledWith({
+      optical: 0,
+      audio: 0.5,
+      haptic: 0.5,
+      state: "grounding_ramp",
+      resumed: false,
+      flightEntry,
+    });
+
+    port.onmessage?.({
+      data: {
+        type: "safety_decision",
+        optical: 0,
+        audio: 0,
+        haptic: 0,
+        state: "latched_idle",
+        resumed: false,
+      },
+    } as MessageEvent);
+    expect(onSafety).toHaveBeenLastCalledWith({
+      optical: 0,
+      audio: 0,
+      haptic: 0,
+      state: "latched_idle",
+      resumed: false,
+      flightEntry: null,
+    });
+
+    port.onmessage?.({
+      data: {
+        type: "safety_decision",
+        optical: 1,
+        audio: 1,
+        haptic: 1,
+        state: "monitoring",
+        resumed: true,
+      },
+    } as MessageEvent);
+    expect(onSafety).toHaveBeenLastCalledWith({
+      optical: 1,
+      audio: 1,
+      haptic: 1,
+      state: "monitoring",
+      resumed: true,
+      flightEntry: null,
+    });
+
+    port.onmessage?.({
+      data: {
+        type: "safety_fault",
+        optical: 0,
+        audio: 0,
+        haptic: 0,
+        state: "latched_idle",
+        call: "manual_stop",
+      },
+    } as MessageEvent);
+    expect(onSafety).toHaveBeenLastCalledWith({
+      optical: 0,
+      audio: 0,
+      haptic: 0,
+      state: "latched_idle",
+      resumed: false,
+      flightEntry: null,
+      faultCall: "manual_stop",
+    });
+
+    port.onmessage?.({
+      data: {
+        type: "safety_fault",
+        optical: 0,
+        audio: 0,
+        haptic: 0,
+        state: "unexpected",
+        call: "",
+      },
+    } as MessageEvent);
+    expect(onSafety).toHaveBeenLastCalledWith({
+      optical: 0,
+      audio: 0,
+      haptic: 0,
+      state: "monitoring",
+      resumed: false,
+      flightEntry: null,
+    });
+
+    port.onmessage?.({ data: { type: "stopped" } } as MessageEvent);
+    expect(onStopped).toHaveBeenCalledTimes(1);
+
+    await session.dispose();
+    const countAfterDispose = harness.sentMessages.length;
+    session.evaluateSafety(obs);
+    session.manualSafetyStop(4000);
+    session.confirmSafetyResume(true, 4100);
+    session.eraseSafetyFlight();
+    expect(harness.sentMessages.length).toBe(countAfterDispose);
+  });
+
+  it("handles sinkchange, devicechange unplug/refusal, sink bind failure, and discrete multichannel tap lifecycle", async () => {
+    const harness = makeFakeWorkletCtor();
+    const ctxListeners = new Map<string, () => void>();
+    const devListeners = new Map<string, () => void>();
+    let sinkIdValue = "usb-dac-1";
+    let failSetSink = false;
+    let listedDevices: Array<{ kind: string; deviceId: string; label: string }> = [
+      { kind: "audiooutput", deviceId: "usb-dac-1", label: "USB DAC" },
+    ];
+    let failEnumerate = false;
+
+    const baseCtx = makeFakeContext({ withRamps: false, maxChannelCount: 4 });
+    const ctx: WorkletAudioContextLike = {
+      ...baseCtx,
+      get sinkId() {
+        return sinkIdValue;
+      },
+      setSinkId: async (id: string) => {
+        if (failSetSink) throw new Error("sink rejected");
+        sinkIdValue = id;
+      },
+      addEventListener: (type: string, fn: () => void) => {
+        ctxListeners.set(type, fn);
+      },
+      removeEventListener: (type: string) => {
+        ctxListeners.delete(type);
+      },
+    };
+    const origMedia = navigator.mediaDevices;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn(async () => {
+          if (failEnumerate) throw new Error("permission denied");
+          return listedDevices;
+        }),
+        addEventListener: (type: string, fn: () => void) => devListeners.set(type, fn),
+        removeEventListener: (type: string) => devListeners.delete(type),
+      },
+    });
+
+    const reassessments: number[] = [];
+    try {
+      const session = await startClosedLoopWorkletSession({
+        wasmModule: realWasmModule,
+        context: ctx,
+        WorkletNodeCtor: harness.Ctor,
+        sinkId: "usb-dac-1",
+        sinkLabel: "USB DAC",
+        disableSharedRing: true,
+        onRouteAssessmentChange: () => reassessments.push(1),
+      });
+
+      // Exercise multichannelHost tap creation, reuse, stereo disconnect/reconnect, and tap cleanup.
+      expect(session.multichannelHost).not.toBeNull();
+      const route = {
+        version: "fluctara.multichannel-route.v1" as const,
+        totalChannels: 4,
+        headphoneChannels: [0, 1] as const,
+        tactileChannels: [2, 3] as const,
+        pan: 0,
+      };
+      expect(session.multichannelHost!.setDiscreteMultichannelRoute(route)).not.toBeNull();
+      expect(session.multichannelHost!.setDiscreteMultichannelRoute(route)).not.toBeNull();
+      expect(session.multichannelHost!.setDiscreteMultichannelRoute(null)).toBeNull();
+
+      // sinkchange with a new concrete sink and then default sink
+      sinkIdValue = "usb-dac-2";
+      ctxListeners.get("sinkchange")?.();
+      sinkIdValue = "default";
+      ctxListeners.get("sinkchange")?.();
+
+      // Re-bind concrete sink, then test devicechange (still present -> unplugged -> enumerate error)
+      session.updateRouteProfile({ sinkId: "usb-dac-1" });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      devListeners.get("devicechange")?.();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      listedDevices = [];
+      devListeners.get("devicechange")?.();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // Re-bind and fail setSinkId -> clears activeSinkId and reassesses
+      failSetSink = true;
+      session.updateRouteProfile({ sinkId: "usb-dac-9" });
+      await Promise.resolve();
+      await Promise.resolve();
+      failSetSink = false;
+
+      // Re-bind and fail enumerateDevices on devicechange -> clears activeSinkId and reassesses
+      session.updateRouteProfile({ sinkId: "usb-dac-1" });
+      await Promise.resolve();
+      await Promise.resolve();
+      failEnumerate = true;
+      devListeners.get("devicechange")?.();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(reassessments.length).toBeGreaterThanOrEqual(4);
+      await session.dispose();
+    } finally {
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
+    }
   });
 });

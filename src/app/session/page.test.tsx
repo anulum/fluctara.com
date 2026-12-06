@@ -749,6 +749,10 @@ describe("SessionPage", () => {
       }),
     );
     expect(await screen.findByText("Compiled route")).toBeInTheDocument();
+    const sessionDose = screen.getByTestId("session-safety-dose");
+    expect(sessionDose).toHaveAttribute("data-safety-state", "inactive");
+    expect(sessionDose).toHaveAttribute("data-safety-scale", "1");
+    expect(sessionDose).not.toHaveTextContent("waiting for sensor signal");
     expect(screen.getByText(/Receipt partial · 1 events/)).toBeInTheDocument();
     expect(await screen.findByText(/Saved as an original record/)).toBeInTheDocument();
     expect(apiMock.createSessionHistory).toHaveBeenCalledWith(
@@ -1257,6 +1261,34 @@ describe("SessionPage", () => {
     } finally {
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
       vi.stubGlobal("AudioContext", origAC);
+    }
+  });
+
+  it("displays waiting-for-sensor-signal safety status on /session when a local worklet run is pending a decision", async () => {
+    const storeMod = await import("@/lib/closedloop-session-store");
+    const origUseStore = storeMod.useClosedLoopStore;
+    const baseSnap = origUseStore;
+    void baseSnap;
+    const spy = vi.spyOn(storeMod, "useClosedLoopStore").mockReturnValue({
+      engineChoice: "rsa_baroreflex",
+      running: true,
+      starting: false,
+      safety: null,
+      safetyFirstDecisionMs: null,
+    } as ReturnType<typeof storeMod.useClosedLoopStore>);
+    apiMock.constraintCandidates.mockResolvedValue([CANDIDATE]);
+    apiMock.capabilities.mockResolvedValue([CAPABILITY]);
+    apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
+    try {
+      const user = userEvent.setup();
+      render(<SessionPage />);
+      await user.click(await screen.findByRole("button", { name: "Compile current setup" }));
+      const dose = await screen.findByTestId("session-safety-dose");
+      expect(dose).toHaveAttribute("data-safety-state", "pending");
+      expect(dose).toHaveAttribute("data-safety-scale", "0");
+      expect(within(dose).getByRole("status")).toHaveTextContent("waiting for sensor signal");
+    } finally {
+      spy.mockRestore();
     }
   });
 });

@@ -31,6 +31,10 @@ const workletSpies = vi.hoisted(() => ({
   updateRouteProfile: vi.fn(),
   ingestSamples: vi.fn(),
   ingestSignalFrame: vi.fn(() => []),
+  evaluateSafety: vi.fn(),
+  manualSafetyStop: vi.fn(),
+  confirmSafetyResume: vi.fn(),
+  eraseSafetyFlight: vi.fn(),
   unplugSlot: vi.fn(),
   resetTrust: vi.fn(),
   dispose: vi.fn().mockResolvedValue(undefined),
@@ -114,6 +118,10 @@ vi.mock("./closedloop-worklet-engine", async (importOriginal) => {
         updateRouteProfile: workletSpies.updateRouteProfile,
         ingestSamples: workletSpies.ingestSamples,
         ingestSignalFrame: workletSpies.ingestSignalFrame,
+        evaluateSafety: workletSpies.evaluateSafety,
+        manualSafetyStop: workletSpies.manualSafetyStop,
+        confirmSafetyResume: workletSpies.confirmSafetyResume,
+        eraseSafetyFlight: workletSpies.eraseSafetyFlight,
         configureSspeSlot: vi.fn(),
         disableSspeSlot: vi.fn(),
         setMaxPhaseVarianceRad2: vi.fn(),
@@ -143,11 +151,15 @@ vi.mock("./sensor-bus", async (importOriginal) => {
 });
 
 import {
+  confirmClosedLoopSafetyResume,
+  eraseClosedLoopSafetyFlight,
+  manualClosedLoopSafetyStop,
   pairClosedLoopBleSensor,
   pairClosedLoopSerialSensor,
   registerClosedLoopPageMount,
   resetClosedLoopStore,
   selectClosedLoopParadigm,
+  setClosedLoopSafetyHrBounds,
   startClosedLoopSession,
   stopClosedLoopSession,
   unplugClosedLoopBleSensor,
@@ -155,6 +167,7 @@ import {
   unregisterClosedLoopPageMount,
   useClosedLoopStore,
 } from "./closedloop-session-store";
+import { SAFETY_SUPERVISOR_RAMP_MS, currentSafetyHapticScale } from "./safety-actuator";
 
 function makeFrame(channels: ReadonlyArray<{ id: string; measure: string; unit: string }>): SignalFrameV1 {
   return {
@@ -205,6 +218,10 @@ describe("closedloop-session-store", () => {
     workletSpies.updateRouteProfile.mockReset();
     workletSpies.ingestSamples.mockReset();
     workletSpies.ingestSignalFrame.mockReset();
+    workletSpies.evaluateSafety.mockReset();
+    workletSpies.manualSafetyStop.mockReset();
+    workletSpies.confirmSafetyResume.mockReset();
+    workletSpies.eraseSafetyFlight.mockReset();
     workletSpies.unplugSlot.mockReset();
     workletSpies.resetTrust.mockReset();
     workletSpies.dispose.mockClear();
@@ -654,6 +671,240 @@ describe("closedloop-session-store", () => {
     expect(workletSpies.ingestSignalFrame).not.toHaveBeenCalled();
   });
 
+  it("evaluates a missing heart rate as null on the worklet that ingested the tick", async () => {
+    vi.useFakeTimers();
+    try {
+      selectClosedLoopParadigm("sws_plas");
+      await act(async () => {
+        await startClosedLoopSession();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(40);
+      });
+      expect(workletSpies.evaluateSafety).toHaveBeenCalled();
+      const observation = workletSpies.evaluateSafety.mock.calls.at(-1)?.[0] as {
+        hrBpm: number | null;
+        rmssdMs: number | null;
+        signalQuality: number | null;
+      };
+      expect(observation.hrBpm).toBeNull();
+      expect(observation.rmssdMs).toBeNull();
+      expect(observation.signalQuality).toBeNull();
+      expect(observation).not.toHaveProperty("hrBpm", Number.NaN);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends the session when a latched manual stop stops the processor", async () => {
+    const { result } = renderHook(() => useClosedLoopStore());
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    expect(result.current.running).toBe(true);
+    const onStopped = workletSpies.lastOptions?.onStopped as (() => void) | undefined;
+    expect(typeof onStopped).toBe("function");
+    act(() => {
+      onStopped?.();
+    });
+    expect(result.current.running).toBe(false);
+  });
+
+  it("keeps optical at 0 when the flight record is erased during a trip", async () => {
+    const { result } = renderHook(() => useClosedLoopStore());
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    const onSafety = workletSpies.lastOptions?.onSafety as (decision: {
+      optical: number;
+      audio: number;
+      haptic: number;
+      state: "grounding_ramp";
+      resumed: boolean;
+      flightEntry: {
+        tsMs: number;
+        state: number;
+        reason: number;
+        optical: number;
+        audio: number;
+        haptic: number;
+        prevHash: string;
+        entryHash: string;
+      };
+    }) => void;
+    act(() => {
+      onSafety({
+        optical: 0,
+        audio: 0.5,
+        haptic: 0.5,
+        state: "grounding_ramp",
+        resumed: false,
+        flightEntry: {
+          tsMs: 40,
+          state: 1,
+          reason: 6,
+          optical: 0,
+          audio: 0.5,
+          haptic: 0.5,
+          prevHash: "00".repeat(32),
+          entryHash: "ab".repeat(32),
+        },
+      });
+    });
+    expect(result.current.safety?.optical).toBe(0);
+    expect(currentSafetyHapticScale()).toBe(0.5);
+    act(() => {
+      eraseClosedLoopSafetyFlight();
+    });
+    expect(workletSpies.eraseSafetyFlight).toHaveBeenCalled();
+    expect(result.current.safety?.optical).toBe(0);
+    expect(result.current.safety?.state).toBe("grounding_ramp");
+    const fetchMock = vi.fn(async () => ({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    act(() => {
+      stopClosedLoopSession();
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(currentSafetyHapticScale()).toBe(1);
+  });
+
+  it("holds haptics at pending until a decision and restores them only when the run ends", async () => {
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    expect(currentSafetyHapticScale()).toBe(0);
+    const onSafety = workletSpies.lastOptions?.onSafety as (decision: {
+      optical: number;
+      audio: number;
+      haptic: number;
+      state: "grounding_ramp" | "monitoring";
+      resumed: boolean;
+      flightEntry: null;
+    }) => void;
+    act(() => {
+      onSafety({
+        optical: 0,
+        audio: 0,
+        haptic: 0.25,
+        state: "grounding_ramp",
+        resumed: false,
+        flightEntry: null,
+      });
+    });
+    expect(currentSafetyHapticScale()).toBe(0.25);
+    const mount = registerClosedLoopPageMount();
+    act(() => {
+      unregisterClosedLoopPageMount(mount);
+    });
+    expect(currentSafetyHapticScale()).toBe(0.25);
+    act(() => {
+      onSafety({
+        optical: 1,
+        audio: 1,
+        haptic: 1,
+        state: "monitoring",
+        resumed: true,
+        flightEntry: null,
+      });
+    });
+    expect(currentSafetyHapticScale()).toBeLessThan(0.01);
+    act(() => {
+      stopClosedLoopSession();
+    });
+    expect(currentSafetyHapticScale()).toBe(1);
+  });
+
+  it("seals a flight entry by calling remember on the closed-loop export", async () => {
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    const onSafety = workletSpies.lastOptions?.onSafety as (decision: {
+      optical: number;
+      audio: number;
+      haptic: number;
+      state: "monitoring";
+      resumed: boolean;
+      flightEntry: {
+        tsMs: number;
+        state: number;
+        reason: number;
+        optical: number;
+        audio: number;
+        haptic: number;
+        prevHash: string;
+        entryHash: string;
+      };
+    }) => void;
+    act(() => {
+      onSafety({
+        optical: 1,
+        audio: 1,
+        haptic: 1,
+        state: "monitoring",
+        resumed: false,
+        flightEntry: {
+          tsMs: 0,
+          state: 0,
+          reason: 0,
+          optical: 1,
+          audio: 1,
+          haptic: 1,
+          prevHash: "00".repeat(32),
+          entryHash: "cd".repeat(32),
+        },
+      });
+    });
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ""));
+      return { ok: true };
+    }));
+    act(() => {
+      stopClosedLoopSession();
+    });
+    expect(bodies).toHaveLength(1);
+    const bundle = JSON.parse(bodies[0] ?? "{}") as {
+      schema: string;
+      entries: Array<{ entry_hash: string; prev_hash: string }>;
+      chain_anchor_hash: string;
+    };
+    expect(bundle.schema).toBe("fluctara.safety-flight-record.v1");
+    expect(bundle.entries[0]?.entry_hash).toBe("cd".repeat(32));
+    expect(bundle.chain_anchor_hash).toBe("00".repeat(32));
+  });
+
+  it("supplies RMSSD and quality from a heart-rate frame", async () => {
+    type BleFrame = (frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void;
+    let onFrame!: BleFrame;
+    sensorMocks.bleImpl = async (opts) => {
+      onFrame = (opts as { onFrame: BleFrame }).onFrame;
+      return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
+    };
+    const mount = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+      await pairClosedLoopBleSensor(mount);
+    });
+    const frame = makeFrame([{ id: "hr", measure: "cardiac.ibi", unit: "ms" }]);
+    frame.quality = [{ code: "contact", severity: "warning" }];
+    act(() => onFrame(frame, { heartRateBpm: 60, rrIntervalsMs: [800, 1000] }));
+    const observation = workletSpies.evaluateSafety.mock.calls.at(-1)?.[0] as {
+      hrBpm: number | null;
+      rmssdMs: number | null;
+      rmssdBaselineMs: number | null;
+      signalQuality: number | null;
+    };
+    expect(observation.hrBpm).toBe(60);
+    expect(observation.rmssdMs).toBe(200);
+    expect(observation.rmssdBaselineMs).toBe(200);
+    expect(observation.signalQuality).toBe(0.5);
+  });
+
   it("explains a BLE pairing that fails, unless the page that asked is gone", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
     sensorMocks.bleImpl = async () => {
@@ -732,5 +983,239 @@ describe("closedloop-session-store", () => {
     });
     expect(serialDisconnect).toHaveBeenCalledTimes(1);
     expect(workletSpies.unplugSlot.mock.calls.map((c) => c[0])).toEqual([0]);
+  });
+
+  it("forwards safety HR bounds, manual stop, confirm resume, ramps haptics on timers, and honours latched onStopped", async () => {
+    vi.useFakeTimers();
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      const { result } = renderHook(() => useClosedLoopStore());
+      act(() => setClosedLoopSafetyHrBounds(48, 108));
+      expect(result.current.safetyHrMinBpm).toBe(48);
+      expect(result.current.safetyHrMaxBpm).toBe(108);
+
+      selectClosedLoopParadigm("rsa_baroreflex");
+      await act(async () => {
+        await startClosedLoopSession();
+      });
+
+      const firstOpts = workletSpies.lastOptions as {
+        onSafety: (decision: {
+          optical: number;
+          audio: number;
+          haptic: number;
+          state: "monitoring" | "grounding_ramp" | "latched_idle";
+          resumed: boolean;
+          flightEntry: {
+            tsMs?: number;
+            state?: number;
+            reason?: number;
+            optical?: number;
+            audio?: number;
+            haptic?: number;
+            prevHash?: string;
+            entryHash?: string;
+          } | null;
+        }) => void;
+        onStopped: () => void;
+      };
+
+      act(() => manualClosedLoopSafetyStop());
+      expect(workletSpies.manualSafetyStop).toHaveBeenCalledWith(1000);
+      act(() => confirmClosedLoopSafetyResume());
+      expect(workletSpies.confirmSafetyResume).toHaveBeenCalledWith(true, 1000);
+
+      // Positive decision starts the 50 ms ramp timer and rises smoothly to full haptic scale.
+      act(() => {
+        firstOpts.onSafety({
+          optical: 1,
+          audio: 1,
+          haptic: 0.8,
+          state: "monitoring",
+          resumed: false,
+          flightEntry: { tsMs: Number.NaN, prevHash: "00".repeat(32), entryHash: "aa".repeat(32) },
+        });
+      });
+      expect(currentSafetyHapticScale()).toBe(0);
+
+      now = 1000 + SAFETY_SUPERVISOR_RAMP_MS / 2;
+      act(() => vi.advanceTimersByTime(50));
+      expect(currentSafetyHapticScale()).toBeCloseTo(0.4, 5);
+
+      // Non-finite haptic scale fails closed to 0 while ramping.
+      act(() => {
+        firstOpts.onSafety({
+          optical: 1,
+          audio: 1,
+          haptic: Number.NaN,
+          state: "monitoring",
+          resumed: false,
+          flightEntry: null,
+        });
+      });
+      expect(currentSafetyHapticScale()).toBe(0);
+
+      // Completing the ramp clears the timer.
+      now = 1000 + SAFETY_SUPERVISOR_RAMP_MS + 100;
+      act(() => {
+        firstOpts.onSafety({
+          optical: 1,
+          audio: 1,
+          haptic: 0.8,
+          state: "monitoring",
+          resumed: false,
+          flightEntry: null,
+        });
+      });
+      expect(currentSafetyHapticScale()).toBeCloseTo(0.8, 5);
+
+      // Start a fresh ramp then trip (optical=0) mid-ramp with non-finite haptic -> clears timer & fails closed to 0.
+      now = 10_000;
+      act(() => {
+        stopClosedLoopSession();
+      });
+      await act(async () => {
+        await startClosedLoopSession();
+      });
+      const secondOpts = workletSpies.lastOptions as typeof firstOpts;
+      // Stale callbacks from the disposed first session are ignored.
+      act(() => {
+        firstOpts.onStopped();
+        firstOpts.onSafety({
+          optical: 0,
+          audio: 0,
+          haptic: 0,
+          state: "latched_idle",
+          resumed: false,
+          flightEntry: null,
+        });
+      });
+      expect(result.current.running).toBe(true);
+
+      act(() => {
+        secondOpts.onSafety({
+          optical: 1,
+          audio: 1,
+          haptic: 1,
+          state: "monitoring",
+          resumed: false,
+          flightEntry: null,
+        });
+      });
+      act(() => {
+        secondOpts.onSafety({
+          optical: 0,
+          audio: 0,
+          haptic: Number.NaN,
+          state: "grounding_ramp",
+          resumed: false,
+          flightEntry: null,
+        });
+      });
+      expect(currentSafetyHapticScale()).toBe(0);
+
+      // Worklet-initiated `onStopped` (latched manual stop) stops the active session cleanly.
+      act(() => {
+        secondOpts.onStopped();
+      });
+      expect(result.current.running).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("prunes flight entries beyond 60 s and 1500 entries, smooths RMSSD EMA baseline, and swallows seal fetch failure", async () => {
+    type BleFrame = (frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void;
+    let onFrame!: BleFrame;
+    sensorMocks.bleImpl = async (opts) => {
+      onFrame = (opts as { onFrame: BleFrame }).onFrame;
+      return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
+    };
+    const mount = registerClosedLoopPageMount();
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+      await pairClosedLoopBleSensor(mount);
+    });
+    const frame = makeFrame([{ id: "hr", measure: "cardiac.ibi", unit: "ms" }]);
+    // Two BLE frames exercise the EMA branch of noteRmssdBaseline (initial 200 -> 200*0.9 + 100*0.1 = 190).
+    act(() => onFrame(frame, { heartRateBpm: 60, rrIntervalsMs: [800, 1000] }));
+    act(() => onFrame(frame, { heartRateBpm: 62, rrIntervalsMs: [900, 1000] }));
+    const secondObs = workletSpies.evaluateSafety.mock.calls.at(-1)?.[0] as {
+      rmssdMs: number | null;
+      rmssdBaselineMs: number | null;
+    };
+    expect(secondObs.rmssdMs).toBe(100);
+    expect(secondObs.rmssdBaselineMs).toBeCloseTo(190, 5);
+
+    const onSafety = workletSpies.lastOptions?.onSafety as (decision: {
+      optical: number;
+      audio: number;
+      haptic: number;
+      state: "monitoring";
+      resumed: boolean;
+      flightEntry: {
+        tsMs: number;
+        state: number;
+        reason: number;
+        optical: number;
+        audio: number;
+        haptic: number;
+        prevHash: string;
+        entryHash: string;
+      };
+    }) => void;
+
+    // Push 1501 entries within 60 s to exercise the 1500-entry ring shift, then one >60 s later to prune old entries.
+    act(() => {
+      for (let i = 0; i <= 1500; i += 1) {
+        onSafety({
+          optical: 1,
+          audio: 1,
+          haptic: 1,
+          state: "monitoring",
+          resumed: false,
+          flightEntry: {
+            tsMs: i * 10,
+            state: 0,
+            reason: 0,
+            optical: 1,
+            audio: 1,
+            haptic: 1,
+            prevHash: "00".repeat(32),
+            entryHash: "ab".repeat(32),
+          },
+        });
+      }
+      onSafety({
+        optical: 1,
+        audio: 1,
+        haptic: 1,
+        state: "monitoring",
+        resumed: false,
+        flightEntry: {
+          tsMs: 90_000,
+          state: 0,
+          reason: 0,
+          optical: 1,
+          audio: 1,
+          haptic: 1,
+          prevHash: "ab".repeat(32),
+          entryHash: "cd".repeat(32),
+        },
+      });
+    });
+
+    const failingFetch = vi.fn(async () => {
+      throw new Error("network unavailable");
+    });
+    vi.stubGlobal("fetch", failingFetch);
+    act(() => {
+      stopClosedLoopSession();
+    });
+    expect(failingFetch).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
   });
 });

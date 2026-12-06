@@ -19,6 +19,7 @@ import {
   isLoopbackUpperBoundQualified,
   listAudioOutputSinks,
 } from "./loopback-calibration";
+import type { ClosedLoopSafetyObservation } from "./safety-actuator";
 import type { SensorRoutingTier, SignalFrameV1 } from "./sensor-bus";
 import { verifiedModuleBytes, verifyRuntimeModule } from "./module-integrity";
 import { readAudioContextClock, type AudioClockSnapshot } from "./visual-dose";
@@ -404,6 +405,10 @@ export interface ClosedLoopWorkletSessionOptions {
   onTrustFault?: (fault: WorkletTrustFault) => void;
   /** Callback invoked whenever the worklet refuses a mode whose oscillator role is absent. */
   onModeRefused?: (refusal: WorkletModeRefusal) => void;
+  /** Callback invoked when the physiological safety supervisor publishes scales. */
+  onSafety?: (decision: ClosedLoopSafetyDecision) => void;
+  /** Callback invoked when the worklet ends the processor, including a latched manual stop. */
+  onStopped?: () => void;
   /** Optional pre-compiled WebAssembly.Module (skips network fetch when supplied). */
   wasmModule?: WebAssembly.Module;
   /** Optional custom fetch implementation for loading /fluctara_worklet_wasm_bg.wasm. */
@@ -475,6 +480,44 @@ export interface SspeSlotConfig {
   adaptiveRms?: boolean;
 }
 
+/** One hash-chained flight entry published with a safety decision. */
+export interface ClosedLoopSafetyFlightEntry {
+  /** Monotonic timestamp in milliseconds. */
+  readonly tsMs: number;
+  /** Supervisor state code. */
+  readonly state: number;
+  /** Trigger reason code. */
+  readonly reason: number;
+  /** Optical scale recorded with the entry. */
+  readonly optical: number;
+  /** Audio scale recorded with the entry. */
+  readonly audio: number;
+  /** Haptic scale recorded with the entry. */
+  readonly haptic: number;
+  /** Previous entry hash, hex. The first entry chains from 32 zero bytes. */
+  readonly prevHash: string;
+  /** SHA-256 of the canonical entry bytes, hex. */
+  readonly entryHash: string;
+}
+
+/** Scales published by the physiological safety supervisor. */
+export interface ClosedLoopSafetyDecision {
+  /** Visual intensity. `0` on the trip frame. */
+  readonly optical: number;
+  /** Audio amplitude during the grounding ramp. */
+  readonly audio: number;
+  /** Haptic amplitude. It matches the audio ramp. */
+  readonly haptic: number;
+  /** Supervisor state. */
+  readonly state: "monitoring" | "grounding_ramp" | "latched_idle";
+  /** Whether this message accepted a resume after the ramp. */
+  readonly resumed: boolean;
+  /** The flight entry recorded on this decision, or `null` when the cadence skipped it. */
+  readonly flightEntry?: ClosedLoopSafetyFlightEntry | null;
+  /** Refused supervisor call. Present only on a `safety_fault` from the worklet. */
+  readonly faultCall?: string;
+}
+
 /** Active sub-5 ms WebAssembly AudioWorklet closed-loop session controller. */
 export interface ClosedLoopWorkletSession {
   /** Whether lock-free SharedArrayBuffer SPSC transport is active. */
@@ -495,6 +538,14 @@ export interface ClosedLoopWorkletSession {
   ingestSamples(input: WorkletSampleIngestInput): void;
   /** Route a canonical fluctara.frame.v1 SignalFrame into real-time worklet slots and return occupied slots. */
   ingestSignalFrame(frame: SignalFrameV1): number[];
+  /** Evaluate one sensor tick. `null` fields are missing. NaN is present and invalid. */
+  evaluateSafety(observation: ClosedLoopSafetyObservation): void;
+  /** Immediate optical cutoff. Audio and haptic start the grounding ramp. */
+  manualSafetyStop(nowMs: number): void;
+  /** Resume only after the grounding ramp has finished. */
+  confirmSafetyResume(confirmed: boolean, nowMs: number): void;
+  /** Erase the flight ring this worklet recorded. */
+  eraseSafetyFlight(): void;
   /** Attach a causal SSPE Kalman phase forecaster to `config.slotIdx`. */
   configureSspeSlot(config: SspeSlotConfig): void;
   /** Detach any SSPE Kalman phase forecaster attached to `slotIdx`. */
@@ -1158,6 +1209,35 @@ export async function startClosedLoopWorkletSession(
         droppedSlots: Math.max(1, Math.trunc(Number(payload.droppedSlots) || 1)),
         totalDroppedSlots: Math.max(1, Math.trunc(Number(payload.totalDroppedSlots) || 1)),
       });
+    } else if (payload?.type === "stopped") {
+      options.onStopped?.();
+    } else if (payload?.type === "safety_decision" || payload?.type === "safety_fault") {
+      const decision = payload as {
+        optical?: unknown;
+        audio?: unknown;
+        haptic?: unknown;
+        state?: unknown;
+        resumed?: unknown;
+        call?: unknown;
+      };
+      const state =
+        decision.state === "grounding_ramp" || decision.state === "latched_idle"
+          ? decision.state
+          : "monitoring";
+      const entry = (decision as { flightEntry?: ClosedLoopSafetyDecision["flightEntry"] }).flightEntry;
+      const faultCall =
+        payload.type === "safety_fault" && typeof decision.call === "string" && decision.call.length > 0
+          ? decision.call
+          : undefined;
+      options.onSafety?.({
+        optical: Number(decision.optical),
+        audio: Number(decision.audio),
+        haptic: Number(decision.haptic),
+        state,
+        resumed: decision.resumed === true,
+        flightEntry: entry && typeof entry === "object" ? entry : null,
+        ...(faultCall ? { faultCall } : {}),
+      });
     } else if (payload?.type === "mode_refused" && payload.reason === "missing_oscillator_role") {
       const refusedMode: ClosedLoopWorkletMode | "unknown" =
         payload.mode === "theta_gamma_pac" || payload.mode === 1
@@ -1376,6 +1456,22 @@ export async function startClosedLoopWorkletSession(
       return pushRouteReassessment();
     },
     ingestSamples: pushIngestSamples,
+    evaluateSafety(observation: ClosedLoopSafetyObservation): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "evaluate_safety", ...observation });
+    },
+    manualSafetyStop(nowMs: number): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "manual_safety_stop", nowMs });
+    },
+    confirmSafetyResume(confirmed: boolean, nowMs: number): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "confirm_safety_resume", confirmed, nowMs });
+    },
+    eraseSafetyFlight(): void {
+      if (disposed) return;
+      node.port.postMessage({ type: "erase_safety_flight" });
+    },
     ingestSignalFrame(frame: SignalFrameV1): number[] {
       if (disposed || frame.channels.length === 0 || frame.sample_count <= 0) return [];
       const occupiedSlots = new Set<number>();

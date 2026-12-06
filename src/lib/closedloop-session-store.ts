@@ -17,6 +17,16 @@ import { closedLoopUrl, type ClosedLoopMessage } from "./closedloop";
 import { ClosedLoopCommandFence } from "./closedloop-command-fence";
 import { closedLoopDemoStep } from "./closedloop-demo-signals";
 import {
+  closedLoopSafetyObservation,
+  presentSafetySample,
+  rmssdFromRrIntervals,
+  SAFETY_SUPERVISOR_RAMP_MS,
+  safetyDoseDecision,
+  safetyPeakSample,
+  setSafetyHapticScale,
+  signalQualityFromAnnotations,
+} from "./safety-actuator";
+import {
   probeClosedLoopEnvironment,
   resolveInitialClosedLoopEngine,
   type ClosedLoopEngineChoice,
@@ -32,6 +42,7 @@ import {
 import {
   inferWorkletSlotsForFrame,
   startClosedLoopWorkletSession,
+  type ClosedLoopSafetyDecision,
   type ClosedLoopWorkletSession,
 } from "./closedloop-worklet-engine";
 import { createEntrainmentTone, type EntrainmentTone } from "./entrainment-tone";
@@ -114,6 +125,10 @@ function buildInitialSnapshot(
     loopbackCalibration: null,
     outputSinks: [],
     selectedSinkId: "",
+    safety: null,
+    safetyFirstDecisionMs: null,
+    safetyHrMinBpm: 42,
+    safetyHrMaxBpm: 115,
   };
 }
 
@@ -126,6 +141,7 @@ let tone: EntrainmentTone | null = null;
 let worklet: ClosedLoopWorkletSession | null = null;
 let ingestTimer: ReturnType<typeof setInterval> | null = null;
 let workletTimer: ReturnType<typeof setInterval> | null = null;
+let safetyRampTimer: ReturnType<typeof setInterval> | null = null;
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let audioClaim: AudioSessionClaim | null = null;
@@ -175,6 +191,53 @@ function clearTimers(): void {
     clearInterval(clockTimer);
     clockTimer = null;
   }
+  if (safetyRampTimer) {
+    clearInterval(safetyRampTimer);
+    safetyRampTimer = null;
+  }
+}
+
+/** Follow the supervisor haptic scale, ramping the first positive decision instead of jumping. */
+function publishSafetyActuator(decision: ClosedLoopSafetyDecision, firstMs: number): void {
+  const optical = decision.optical;
+  if (typeof optical === "number" && Number.isFinite(optical) && optical > 0) {
+    const now = performance.now();
+    const dose = safetyDoseDecision({
+      engaged: true,
+      optical,
+      firstDecisionMs: firstMs,
+      nowMs: now,
+    });
+    const target = Math.min(1, Math.max(0, optical));
+    const rise = target === 0 ? 0 : dose.opticalScale / target;
+    setSafetyHapticScale(Number.isFinite(decision.haptic) ? decision.haptic * rise : 0);
+    if (now - firstMs < SAFETY_SUPERVISOR_RAMP_MS) {
+      if (!safetyRampTimer) {
+        safetyRampTimer = setInterval(() => {
+          const current = snapshot.safety;
+          const first = snapshot.safetyFirstDecisionMs;
+          if (!wantRunning || !current || first === null) {
+            if (safetyRampTimer) {
+              clearInterval(safetyRampTimer);
+              safetyRampTimer = null;
+            }
+            return;
+          }
+          publishSafetyActuator(current, first);
+        }, 50);
+      }
+    } else if (safetyRampTimer) {
+      clearInterval(safetyRampTimer);
+      safetyRampTimer = null;
+    }
+    return;
+  }
+  if (safetyRampTimer) {
+    clearInterval(safetyRampTimer);
+    safetyRampTimer = null;
+  }
+  const haptic = Number.isFinite(decision.haptic) ? Math.min(1, Math.max(0, decision.haptic)) : 0;
+  setSafetyHapticScale(haptic);
 }
 
 function disconnectActiveSensors(): void {
@@ -243,6 +306,10 @@ function releaseAudioHandles(sendSocketStop: boolean): void {
     tone.dispose();
     tone = null;
   }
+  sealFlightExport();
+  rmssdBaselineMs = null;
+  // The haptic scale stays on the trip until the run itself ends. This teardown
+  // closes audio handles and must not restore the open-loop scale on its own.
   if (worklet) {
     const closing = worklet;
     worklet = null;
@@ -269,6 +336,7 @@ function endRunStoppedByServer(): void {
   runGeneration += 1;
   commandFence.reset();
   releaseAudioHandles(false);
+  setSafetyHapticScale(1);
   const keepSensors = activeMounts.size > 0;
   if (!keepSensors) {
     bleOpGeneration += 1;
@@ -278,6 +346,8 @@ function endRunStoppedByServer(): void {
   patch({
     starting: false,
     running: false,
+    safety: null,
+    safetyFirstDecisionMs: null,
     multichannelHost: null,
     ...(keepSensors
       ? {}
@@ -391,12 +461,110 @@ function connectMacroSocket(expectedRun: number): void {
   };
 }
 
+interface SealedFlightEntry {
+  ts_ms: number;
+  state: number;
+  reason: number;
+  optical_scale: number;
+  audio_scale: number;
+  haptic_scale: number;
+  prev_hash: string;
+  entry_hash: string;
+}
+
+let flightEntries: SealedFlightEntry[] = [];
+let rmssdBaselineMs: number | null = null;
+
+function noteRmssdBaseline(rmssdMs: number | null): number | null {
+  if (rmssdMs === null || !Number.isFinite(rmssdMs)) return rmssdBaselineMs;
+  rmssdBaselineMs = rmssdBaselineMs === null ? rmssdMs : rmssdBaselineMs * 0.9 + rmssdMs * 0.1;
+  return rmssdBaselineMs;
+}
+
+function rememberFlightEntry(
+  entry: {
+    tsMs?: number;
+    state?: number;
+    reason?: number;
+    optical?: number;
+    audio?: number;
+    haptic?: number;
+    prevHash?: string;
+    entryHash?: string;
+  } | null | undefined,
+): void {
+  if (!entry || typeof entry.entryHash !== "string" || typeof entry.prevHash !== "string") return;
+  const ts = Number(entry.tsMs);
+  if (!Number.isFinite(ts)) return;
+  const cutoff = ts - 60_000;
+  flightEntries = flightEntries.filter((item) => item.ts_ms >= cutoff);
+  if (flightEntries.length === 1500) flightEntries.shift();
+  flightEntries.push({
+    ts_ms: ts,
+    state: Number(entry.state) || 0,
+    reason: Number(entry.reason) || 0,
+    optical_scale: Number(entry.optical),
+    audio_scale: Number(entry.audio),
+    haptic_scale: Number(entry.haptic),
+    prev_hash: entry.prevHash,
+    entry_hash: entry.entryHash,
+  });
+}
+
+function sealFlightExport(): void {
+  if (flightEntries.length === 0 || typeof fetch !== "function") {
+    flightEntries = [];
+    return;
+  }
+  const entries = flightEntries;
+  flightEntries = [];
+  const body = {
+    schema: "fluctara.safety-flight-record.v1",
+    entries,
+    window_anchor_hash: entries[0]?.entry_hash ?? "",
+    head_hash: entries[entries.length - 1]?.entry_hash ?? "",
+    chain_anchor_hash: entries[0]?.prev_hash ?? "",
+  };
+  void fetch("/api/v1/closedloop/safety-flight", {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => undefined);
+}
+
+function publishSafety(input: {
+  hrBpm: number | null;
+  eegPeakUv?: number | null;
+  rmssdMs?: number | null;
+  signalQuality?: number | null;
+}): void {
+  const session = worklet;
+  if (!session) return;
+  const rmssdMs = presentSafetySample(input.rmssdMs);
+  session.evaluateSafety(
+    closedLoopSafetyObservation({
+      nowMs: 0,
+      hrBpm: input.hrBpm,
+      eegPeakUv: input.eegPeakUv ?? null,
+      rmssdMs,
+      rmssdBaselineMs: noteRmssdBaseline(rmssdMs),
+      signalQuality: presentSafetySample(input.signalQuality),
+      hrMinBpm: snapshot.safetyHrMinBpm,
+      hrMaxBpm: snapshot.safetyHrMaxBpm,
+    }),
+  );
+}
+
 function pumpWorkletSensors(session: ClosedLoopWorkletSession): void {
   if (!snapshot.bleSession && !snapshot.serialSession) {
     const step = closedLoopDemoStep(snapshot.engineChoice, sampleCursor, snapshot.coherence);
     sampleCursor = step.cursor;
     if (step.rrMs !== null) patch({ lastRr: step.rrMs });
     if (step.ingest) session.ingestSamples(step.ingest);
+    const hr =
+      step.rrMs === null ? null : step.rrMs > 0 ? 60000 / step.rrMs : presentSafetySample(step.rrMs);
+    publishSafety({ hrBpm: hr, eegPeakUv: safetyPeakSample(step.ingest?.samples) });
   }
   const snap = session.readTelemetry();
   if (snap) {
@@ -511,6 +679,27 @@ export function resetClosedLoopTrustGate(): void {
   worklet?.resetTrust();
 }
 
+/** Replace the person's heart-rate comfort bounds used by the next safety tick. */
+export function setClosedLoopSafetyHrBounds(hrMinBpm: number, hrMaxBpm: number): void {
+  patch({ safetyHrMinBpm: hrMinBpm, safetyHrMaxBpm: hrMaxBpm });
+}
+
+/** Immediate optical cutoff. Audio and haptic start the grounding ramp. */
+export function manualClosedLoopSafetyStop(): void {
+  worklet?.manualSafetyStop(performance.now());
+}
+
+/** Resume only after the grounding ramp has finished. */
+export function confirmClosedLoopSafetyResume(): void {
+  worklet?.confirmSafetyResume(true, performance.now());
+}
+
+/** Erase the flight ring the running worklet recorded. */
+export function eraseClosedLoopSafetyFlight(): void {
+  worklet?.eraseSafetyFlight();
+  flightEntries = [];
+}
+
 /**
  * Start a closed-loop session.
  * Local WebAssembly AudioWorklet modes execute entirely on-device with zero `/ws/closedloop`
@@ -534,7 +723,10 @@ export async function startClosedLoopSession(): Promise<void> {
     trustFault: null,
     liveProjection: null,
     log: [],
+    safety: null,
+    safetyFirstDecisionMs: null,
   });
+  if (choice !== "server_macro") setSafetyHapticScale(0);
 
   if (choice !== "server_macro") {
     const profile = resolveClosedLoopRouteProfile(snapshot.routePreset, activeOutputSink());
@@ -552,6 +744,23 @@ export async function startClosedLoopSession(): Promise<void> {
         },
         onTrustFault: (fault) => {
           if (worklet === session) patch({ trustFault: fault });
+        },
+        onStopped: () => {
+          if (worklet !== session) return;
+          stopClosedLoopSession();
+        },
+        onSafety: (decision) => {
+          if (worklet !== session) return;
+          const positive =
+            typeof decision.optical === "number" &&
+            Number.isFinite(decision.optical) &&
+            decision.optical > 0;
+          // A trip is already dark. The ramp clock starts at the first positive decision
+          // so a later clear reading cannot jump from 0 to the supervisor scale.
+          const first = snapshot.safetyFirstDecisionMs ?? (positive ? performance.now() : null);
+          patch({ safety: decision, safetyFirstDecisionMs: first });
+          publishSafetyActuator(decision, first ?? performance.now());
+          rememberFlightEntry(decision.flightEntry);
         },
         onRouteAssessmentChange: (updated) => {
           if (worklet === session) patch({ routeAssessment: updated });
@@ -594,9 +803,12 @@ export async function startClosedLoopSession(): Promise<void> {
     } catch (err) {
       if (myRun !== runGeneration) return;
       wantRunning = false;
+      setSafetyHapticScale(1);
       patch({
         starting: false,
         running: false,
+        safety: null,
+        safetyFirstDecisionMs: null,
         error:
           err instanceof Error ? err.message : "Could not start WebAssembly AudioWorklet engine",
       });
@@ -619,9 +831,12 @@ export async function startClosedLoopSession(): Promise<void> {
     if (tone === createdTone) tone = null;
     if (myRun !== runGeneration) return;
     wantRunning = false;
+    setSafetyHapticScale(1);
     patch({
       starting: false,
       running: false,
+      safety: null,
+      safetyFirstDecisionMs: null,
       error: err instanceof Error ? err.message : "Could not start entrainment audio",
     });
     return;
@@ -658,10 +873,13 @@ export function stopClosedLoopSession(): void {
   serialOpGeneration += 1;
   commandFence.reset();
   releaseAudioHandles(true);
+  setSafetyHapticScale(1);
   disconnectActiveSensors();
   patch({
     starting: false,
     running: false,
+    safety: null,
+    safetyFirstDecisionMs: null,
     multichannelHost: null,
     bleSession: null,
     serialSession: null,
@@ -690,6 +908,12 @@ export async function pairClosedLoopBleSensor(mountToken: number): Promise<void>
           parsed.rrIntervalsMs.at(-1) ??
           (parsed.heartRateBpm > 0 ? 60000 / parsed.heartRateBpm : null);
         if (latestRr !== null) patch({ lastRr: latestRr });
+        const heartRate = presentSafetySample(parsed.heartRateBpm);
+        publishSafety({
+          hrBpm: heartRate === 0 ? null : heartRate,
+          rmssdMs: rmssdFromRrIntervals(parsed.rrIntervalsMs),
+          signalQuality: signalQualityFromAnnotations(frame.quality),
+        });
         bleOwnedSlots.add(2);
         for (const slotIdx of inferWorkletSlotsForFrame(frame)) {
           bleOwnedSlots.add(slotIdx);
@@ -774,6 +998,11 @@ export async function pairClosedLoopSerialSensor(mountToken: number): Promise<vo
           serialOwnedSlots.add(slotIdx);
         }
         worklet?.ingestSignalFrame(frame);
+        publishSafety({
+          hrBpm: null,
+          eegPeakUv: safetyPeakSample(frame.samples?.values),
+          signalQuality: signalQualityFromAnnotations(frame.quality),
+        });
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ action: "ingest", frame }));
         }

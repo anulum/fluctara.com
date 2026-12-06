@@ -13,7 +13,13 @@ import type {
   QualificationClaim,
   VisualCalibrationProfile,
 } from "@/lib/api";
+import { safetyDoseDecision } from "@/lib/safety-actuator";
 import { VisualDoseRuntime, applyFieldDrive } from "./VisualDoseRuntime";
+
+/** Open-loop compiled route: the supervisor is not engaged, so the dose stays at 1. */
+function openLoopOpticalScale(): number {
+  return safetyDoseDecision({ engaged: false, optical: null }).opticalScale;
+}
 
 type RafCallback = (timestamp: number) => void;
 
@@ -196,7 +202,7 @@ describe("VisualDoseRuntime", () => {
     const onDelivered = vi.fn();
     const onStopped = vi.fn();
     render(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(5)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -246,7 +252,7 @@ describe("VisualDoseRuntime", () => {
   it("stops immediately when dataset.reduceMotion or visibility changes mid-session, or on user Stop", async () => {
     const onStopped = vi.fn();
     const initialRun = render(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(6)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -306,7 +312,7 @@ describe("VisualDoseRuntime", () => {
 
     // Unmounting while running closes the visual channel receipt rather than leaving it open.
     const unmountRun = render(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(6)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -327,7 +333,7 @@ describe("VisualDoseRuntime", () => {
     );
 
     const unmountBeforeFrames = render(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(6)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -349,7 +355,7 @@ describe("VisualDoseRuntime", () => {
   it("fails closed on non-harmonic observed refresh, slow refresh, uncovered intervals, and optical-envelope faults", () => {
     const onStopped = vi.fn();
     const { rerender, unmount } = render(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(10)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -378,7 +384,7 @@ describe("VisualDoseRuntime", () => {
     twoSegResult.compilation.ir.channels[0].segments[1].offset_ns = 10_000_000;
     twoSegResult.compilation.ir.channels[0].segments[1].duration_ns = 490_000_000;
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={twoSegResult}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -401,7 +407,7 @@ describe("VisualDoseRuntime", () => {
     const gapped = make40HzOneThirdResult(4);
     gapped.compilation.ir.channels[0].segments[0].offset_ns = 5_000_000;
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={gapped}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -421,7 +427,7 @@ describe("VisualDoseRuntime", () => {
     // Mutated segment outside transfer range during active run stops fail-closed.
     const liveMutated = make40HzOneThirdResult(4);
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={liveMutated}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -444,7 +450,7 @@ describe("VisualDoseRuntime", () => {
 
     const readyAgain = make40HzOneThirdResult(4);
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={readyAgain}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -468,7 +474,7 @@ describe("VisualDoseRuntime", () => {
       },
     };
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={readyAgain}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -501,7 +507,7 @@ describe("VisualDoseRuntime", () => {
     };
     const onDelivered = vi.fn();
     const { rerender } = render(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(6)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -569,7 +575,7 @@ describe("VisualDoseRuntime", () => {
 
     for (const allowedDeg of [-120, 0, 120] as const) {
       rerender(
-        <VisualDoseRuntime
+        <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
           result={longResult}
           capability={CAPABILITY}
           qualification={QUALIFICATION}
@@ -614,7 +620,7 @@ describe("VisualDoseRuntime", () => {
 
     // Cover null-capability, mismatched-profile, empty-profile, and inactive-channel framesPerCycle branches:
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(2)}
         capability={null}
         qualification={QUALIFICATION}
@@ -626,7 +632,7 @@ describe("VisualDoseRuntime", () => {
     expect(slider).toHaveAttribute("step", "5");
 
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={make40HzOneThirdResult(2)}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -645,7 +651,7 @@ describe("VisualDoseRuntime", () => {
     const emptyChannelsResult = make40HzOneThirdResult(1);
     emptyChannelsResult.compilation.ir.channels = [];
     rerender(
-      <VisualDoseRuntime
+      <VisualDoseRuntime safetyOpticalScale={openLoopOpticalScale()}
         result={emptyChannelsResult}
         capability={CAPABILITY}
         qualification={QUALIFICATION}
@@ -655,5 +661,73 @@ describe("VisualDoseRuntime", () => {
       />,
     );
     expect(slider).toHaveAttribute("step", "5");
+  });
+
+  it("darkens a pending supervisor and ramps the first decision through the real dose", () => {
+    const pending = safetyDoseDecision({ engaged: true, optical: null });
+    expect(pending).toMatchObject({
+      state: "pending",
+      opticalScale: 0,
+      status: "waiting for sensor signal",
+    });
+    const tripped = safetyDoseDecision({
+      engaged: true,
+      optical: 0,
+      firstDecisionMs: 0,
+      nowMs: 0,
+    });
+    expect(tripped).toMatchObject({ state: "decided", opticalScale: 0, status: "" });
+    const rising = safetyDoseDecision({
+      engaged: true,
+      optical: 1,
+      firstDecisionMs: 0,
+      nowMs: 1500,
+    });
+    expect(rising.state).toBe("decided");
+    expect(rising.opticalScale).toBeGreaterThan(0);
+    expect(rising.opticalScale).toBeLessThan(1);
+    const settled = safetyDoseDecision({
+      engaged: true,
+      optical: 1,
+      firstDecisionMs: 0,
+      nowMs: 3000,
+    });
+    expect(settled.opticalScale).toBe(1);
+
+    const onDelivered = vi.fn();
+    render(
+      <VisualDoseRuntime
+        safetyOpticalScale={pending.opticalScale}
+        result={make40HzOneThirdResult(5)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={onDelivered}
+        onStopped={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    const field = screen.getByTestId("visual-field");
+    flushFrame(1000);
+    expect(field).toHaveAttribute("data-drive", "0.000000");
+
+    cleanup();
+    render(
+      <VisualDoseRuntime
+        safetyOpticalScale={rising.opticalScale}
+        result={make40HzOneThirdResult(5)}
+        capability={CAPABILITY}
+        qualification={QUALIFICATION}
+        profiles={[PROFILE_120]}
+        onDelivered={onDelivered}
+        onStopped={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Start visual output" }));
+    const ramped = screen.getByTestId("visual-field");
+    flushFrame(1000);
+    expect(ramped).toHaveAttribute("data-drive", (0.5 * rising.opticalScale).toFixed(6));
   });
 });

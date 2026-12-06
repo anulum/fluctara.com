@@ -27,6 +27,31 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 - Extracted `checkStudioParameters` in `src/lib/studio-request.ts` so `StudioProjectEditor` validates parameters without a throw/catch non-`Error` fallback, and rejected all-zero inputs before K-weighting in `normaliseLufsDbtp` (`src/lib/functional-carriers.ts`) so `measureBs1770Loudness` returns a finite loudness directly without a dead `null` branch.
 - Cleared aborted controller refs alongside aborting them in `AudioResources` and `StudioProjectLibrary`, passed the selected target directly in `AmbientControls` and `StudioRevisionAudio`, and added behavioural tests covering same-tick duplicate clicks, mid-resume preview cancellation, synchronous cancellation during `fluctara-audio-operations-changed`, unsupported generator revisions, and ungated BS.1770 ceiling attenuation. All seven source modules and `src/lib/studio-request.ts` pass at 100% statements, branches, functions, and lines with zero `v8 ignore` markers remaining.
 
+### Fixed (2026-12-06 — Full main-suite test coverage for the safety actuator, store, engine and UI paths)
+
+- Added real tests exercising the safety actuator refusal, timer, haptic, breath-cue and flight-ring paths, the closed-loop session store and worklet engine safety transitions, and the closed-loop page manual-stop, confirmation and erasure controls so the full frontend `test:cov` suite meets every existing whole-main coverage floor without lowering any threshold or adding any exclusion marker.
+
+### Fixed (2026-12-05 — A latched manual stop ends the closed-loop session)
+
+- A manual stop during hard silence destroys the worklet and posts `stopped`. Later ticks and confirmations stay at scale 0. A new session starts unlatched. A stop that is not latched still ramps.
+
+### Fixed (2026-12-05 — Hard silence stays latched after a refused safety ramp)
+
+- When the supervisor refuses the grounding ramp, later heart-rate ticks, manual stops, and confirmations stay at scale 0. They do not post a monitoring decision, and they are not a resume. Audio quanta stay silent.
+
+### Fixed (2026-12-05 — Safety clock follows the absolute audio frame, and a refused supervisor call stops)
+
+- The worklet safety clock is the absolute audio frame, including when the first render is not frame 0. Manual stop, a heart-rate trip, and confirmation use that clock.
+- A refused or throwing supervisor call is a fault. The worklet starts the supervisor grounding ramp and posts `safety_fault` with the call name. It does not post the scales from before the refusal. If that ramp call is refused too, later quanta are silent and the posted scales are 0.
+
+### Fixed (2026-12-04 — Server-macro dose stays inactive, and optics rise after resume)
+
+- A `server_macro` run is inactive: there is no worklet supervisor, and the optical scale stays 1. After a confirmed resume the worklet optical scale rises on the 3-second half-cosine and starts at 0.
+
+### Fixed (2026-12-04 — Safety dose tri-state)
+
+- `/session` keeps optical scale 1 while no closed-loop supervisor is running. A running supervisor with no decision yet holds scale 0 and shows "waiting for sensor signal". The first positive decision ramps in over 3 seconds and does not jump. A trip stays at 0, including after the flight record is erased. Haptics return to the open-loop scale only when the run ends. A held 1,1 post before any decision does not clear the waiting state; the first return to 1,1 after a decision is still published.
+
 ### Fixed (2026-12-06 — The main suite's coverage summary kept by CI is the main suite's)
 
 - `pnpm test:cov` ran eight coverage suites on the default `vitest.config.ts`, and each wrote its reports to `output/coverage/main`. The last of them, the worklet suite, overwrote the main suite's `coverage-summary.json`, so CI's `coverage-main-summary-json` artifact listed only the two audio worklets at 100 %. Each of those suites now writes to `output/coverage/<suite>`. A test in `scripts/run-suites.node-test.mjs` fails when two suites of `test:cov` share a reports directory, or when anything but the main suite writes to `output/coverage/main`.

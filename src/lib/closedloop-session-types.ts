@@ -11,6 +11,7 @@ import type { ClosedLoopEngineChoice, InitialClosedLoopResolution } from "./clos
 import type { ClosedLoopRoutePreset } from "./closedloop-output-routing";
 import type {
   AudioRouteAssessment,
+  ClosedLoopSafetyDecision,
   ClosedLoopWorkletTelemetry,
   WorkletTrustFault,
 } from "./closedloop-worklet-engine";
@@ -94,4 +95,12 @@ export interface ClosedLoopStoreSnapshot {
   readonly outputSinks: readonly AudioOutputSinkInfo[];
   /** Concrete output sink chosen for the wired route, or `""` when none is chosen. */
   readonly selectedSinkId: string;
+  /** Latest physiological safety decision from the running worklet, or `null` before one. */
+  readonly safety: ClosedLoopSafetyDecision | null;
+  /** `performance.now()` of the first finite decision in this run, or `null` before it. */
+  readonly safetyFirstDecisionMs: number | null;
+  /** User heart-rate comfort floor in bpm. */
+  readonly safetyHrMinBpm: number;
+  /** User heart-rate comfort ceiling in bpm. */
+  readonly safetyHrMaxBpm: number;
 }

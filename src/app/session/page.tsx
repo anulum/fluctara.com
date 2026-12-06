@@ -47,6 +47,8 @@ import { FunctionalCarrierPanel } from "@/components/FunctionalCarrierPanel";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
 import type { AmbientStatus } from "@/lib/ambient/controller";
 import { CompiledRoutePanel } from "@/components/session/CompiledRoutePanel";
+import { useClosedLoopStore } from "@/lib/closedloop-session-store";
+import { safetySupervisorEngaged, useRampedSafetyDose } from "@/lib/safety-actuator";
 import { NowPlaying } from "@/components/session/NowPlaying";
 import { PhasePlan } from "@/components/session/PhasePlan";
 import { PreflightPanel } from "@/components/session/PreflightPanel";
@@ -57,6 +59,12 @@ import { readConsumerOutputProfile } from "@/lib/outputCapability";
 
 export default function SessionPage() {
   const { user, hydrated } = useAuth();
+  const closedLoop = useClosedLoopStore();
+  const safetyDose = useRampedSafetyDose({
+    engaged: safetySupervisorEngaged(closedLoop),
+    optical: closedLoop.safety?.optical,
+    firstDecisionMs: closedLoop.safetyFirstDecisionMs,
+  });
   const accountId = user?.id ?? null;
   const listening = useMemo(() => sessionListeningClient(user?.id), [user?.id]);
   const router = useRouter();
@@ -309,6 +317,18 @@ export default function SessionPage() {
           />
 
           {compiled && (
+            <>
+            <div
+              data-testid="session-safety-dose"
+              data-safety-state={safetyDose.state}
+              data-safety-scale={safetyDose.opticalScale}
+            >
+              {safetyDose.status ? (
+                <p className="mb-3 text-sm text-foreground" role="status">
+                  {safetyDose.status}
+                </p>
+              ) : null}
+            </div>
             <CompiledRoutePanel
               compiled={compiled}
               compiledSrc={compiledSrc}
@@ -327,9 +347,11 @@ export default function SessionPage() {
               evidenceGraphs={evidenceGraphs}
               evidenceState={evidenceState}
               accountId={user.id}
+              safetyOpticalScale={safetyDose.opticalScale}
               onVisualDelivered={recordVisualDelivered}
               onVisualStopped={recordVisualStopped}
             />
+            </>
           )}
         </section>
 

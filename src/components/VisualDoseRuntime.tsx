@@ -37,6 +37,11 @@ interface VisualDoseRuntimeProps {
   profiles: VisualCalibrationProfile[];
   /** Optional read-only Web Audio output-clock reader for audiovisual phase locking. */
   audioClock?: AudioClockReader;
+  /**
+   * Optical scale from {@link safetyDoseDecision}. The default is the inactive
+   * open-loop scale. A governed render passes pending (0) or the decided scale.
+   */
+  safetyOpticalScale?: number;
   onDelivered: (channelId: string, evidence: VisualDoseEvidence) => Promise<void> | void;
   onStopped: (channelId: string, evidence: VisualDoseEvidence | null, reason: string) => Promise<void> | void;
 }
@@ -66,6 +71,7 @@ export function VisualDoseRuntime({
   qualification,
   profiles,
   audioClock,
+  safetyOpticalScale = 1,
   onDelivered,
   onStopped,
 }: VisualDoseRuntimeProps) {
@@ -75,6 +81,10 @@ export function VisualDoseRuntime({
   const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
   const [runtimeStatus, setRuntimeStatus] = useState("Visual output has not started.");
   const fieldRef = useRef<HTMLDivElement | null>(null);
+  const safetyScaleRef = useRef(safetyOpticalScale);
+  useEffect(() => {
+    safetyScaleRef.current = safetyOpticalScale;
+  }, [safetyOpticalScale]);
   const frameRef = useRef(0);
   const startRef = useRef(0);
   const vsyncFrameRef = useRef(0);
@@ -279,7 +289,8 @@ export function VisualDoseRuntime({
       try {
         applyFieldDrive(
           fieldRef.current,
-          driveForLuminance(profile.input.transfer, command.target.value),
+          driveForLuminance(profile.input.transfer, command.target.value) *
+            safetyScaleRef.current,
           timing.audioLocked,
         );
       } catch {

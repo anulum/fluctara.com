@@ -73,4 +73,17 @@ describe("breath vibration cues", () => {
       delete document.documentElement.dataset.sensoryLoad;
     }
   });
+
+  it("suppresses vibration when the supervisor scale rounds every pulse down to 0 ms", async () => {
+    const { setSafetyHapticScale } = await import("./safety-actuator");
+    const vibrate = vi.fn(() => true);
+    setSafetyHapticScale(0.001);
+    try {
+      expect(sendBreathCue({ vibrate }, "inhale", true, true)).toBe(false);
+      expect(sendBreathCue({ vibrate }, "exhale", true, true)).toBe(false);
+      expect(vibrate).not.toHaveBeenCalled();
+    } finally {
+      setSafetyHapticScale(1);
+    }
+  });
 });

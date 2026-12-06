@@ -22,6 +22,9 @@ import { closedLoopRoutePresetLatencyMs } from "@/lib/closedloop-output-routing"
 import {
   CLOSEDLOOP_PARADIGM_OPTIONS,
   CLOSEDLOOP_CARRIER_HZ,
+  confirmClosedLoopSafetyResume,
+  eraseClosedLoopSafetyFlight,
+  manualClosedLoopSafetyStop,
   pairClosedLoopBleSensor,
   pairClosedLoopSerialSensor,
   registerClosedLoopPageMount,
@@ -45,6 +48,7 @@ import {
   closedLoopTrustGateLabel,
 } from "@/lib/cockpit-readiness";
 import { listAudioOutputSinks } from "@/lib/loopback-calibration";
+import { safetySupervisorEngaged, useRampedSafetyDose } from "@/lib/safety-actuator";
 import { usePresentationLens } from "@/lib/presentation-lens";
 import { resolveReviewedEvidence, useReviewedClaimDisclosures } from "@/lib/reviewed-evidence";
 import { detectBrowserSensorSupport } from "@/lib/sensor-bus";
@@ -66,6 +70,11 @@ export default function ClosedLoopPage() {
   const [sensorSupport] = useState(() => detectBrowserSensorSupport());
   const mountTokenRef = useRef<number>(0);
   const { engineChoice } = store;
+  const safetyDose = useRampedSafetyDose({
+    engaged: safetySupervisorEngaged(store),
+    optical: store.safety?.optical,
+    firstDecisionMs: store.safetyFirstDecisionMs,
+  });
   const calibratedSinkId = store.loopbackCalibration?.output_sink_id;
   const { items: claimDisclosures, state: claimsState } = useReviewedClaimDisclosures(
     Boolean(user),
@@ -149,6 +158,7 @@ export default function ClosedLoopPage() {
     multichannelHost,
     outputSinks,
     selectedSinkId,
+    safety,
   } = store;
 
   const bleSupported = sensorSupport.webBluetooth;
@@ -494,7 +504,45 @@ export default function ClosedLoopPage() {
                 Reset trust gate
               </button>
             )}
+            {running && (
+              <button
+                type="button"
+                onClick={() => manualClosedLoopSafetyStop()}
+                className="rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground"
+              >
+                Safety stop
+              </button>
+            )}
+            {safety && safety.state !== "monitoring" && (
+              <button
+                type="button"
+                onClick={() => confirmClosedLoopSafetyResume()}
+                className="rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground"
+              >
+                Confirm resume
+              </button>
+            )}
+            {running && (
+              <button
+                type="button"
+                onClick={() => eraseClosedLoopSafetyFlight()}
+                className="rounded-full border border-border px-4 py-2 text-xs font-medium text-muted"
+              >
+                Erase safety record
+              </button>
+            )}
           </div>
+          {safetyDose.status ? (
+            <p className="mt-3 text-sm text-foreground" role="status" data-testid="safety-dose-status">
+              {safetyDose.status}
+            </p>
+          ) : null}
+          {safety && (
+            <p className="mt-3 font-mono text-xs text-muted" data-testid="safety-optical">
+              optical {safetyDose.opticalScale.toFixed(2)} audio {safety.audio.toFixed(2)} haptic{" "}
+              {safety.haptic.toFixed(2)} {safety.state}
+            </p>
+          )}
 
           {isWorkletMode && workletTelemetry && (
             <div className="mt-4 grid gap-3 rounded-lg border border-border bg-background/60 p-3 font-mono text-xs sm:grid-cols-4">

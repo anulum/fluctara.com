@@ -51,10 +51,17 @@ const workletMockState = vi.hoisted(() => ({
   onTrustFaultCb: null as
     | ((f: import("@/lib/closedloop-worklet-engine").WorkletTrustFault) => void)
     | null,
+  onSafetyCb: null as
+    | ((d: import("@/lib/closedloop-worklet-engine").ClosedLoopSafetyDecision) => void)
+    | null,
   setMode: vi.fn(),
   updateRouteProfile: vi.fn(),
   ingestSamples: vi.fn(),
   ingestSignalFrame: vi.fn(),
+  evaluateSafety: vi.fn(),
+  manualSafetyStop: vi.fn(),
+  confirmSafetyResume: vi.fn(),
+  eraseSafetyFlight: vi.fn(),
   unplugSlot: vi.fn(),
   resetTrust: vi.fn(),
   dispose: vi.fn().mockResolvedValue(undefined),
@@ -93,6 +100,7 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
     startClosedLoopWorkletSession: async (opts: {
       onTelemetry?: (t: import("@/lib/closedloop-worklet-engine").ClosedLoopWorkletTelemetry) => void;
       onTrustFault?: (f: import("@/lib/closedloop-worklet-engine").WorkletTrustFault) => void;
+      onSafety?: (d: import("@/lib/closedloop-worklet-engine").ClosedLoopSafetyDecision) => void;
     }) => {
       if (workletMockState.failNonError) {
         throw "raw-worklet-error";
@@ -104,6 +112,7 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
       workletMockState.lastSinkId = (opts as { sinkId?: unknown }).sinkId;
       workletMockState.onTelemetryCb = opts.onTelemetry ?? null;
       workletMockState.onTrustFaultCb = opts.onTrustFault ?? null;
+      workletMockState.onSafetyCb = opts.onSafety ?? null;
       return {
         get usesSharedArrayBuffer() {
           return workletMockState.usesSharedArrayBuffer;
@@ -116,6 +125,10 @@ vi.mock("@/lib/closedloop-worklet-engine", async (importOriginal) => {
         },
         ingestSamples: workletMockState.ingestSamples,
         ingestSignalFrame: workletMockState.ingestSignalFrame,
+        evaluateSafety: workletMockState.evaluateSafety,
+        manualSafetyStop: workletMockState.manualSafetyStop,
+        confirmSafetyResume: workletMockState.confirmSafetyResume,
+        eraseSafetyFlight: workletMockState.eraseSafetyFlight,
         unplugSlot: workletMockState.unplugSlot,
         loadCompiledProgram: vi.fn(),
         resetTrust: workletMockState.resetTrust,
@@ -1437,5 +1450,56 @@ describe("ClosedLoopPage", () => {
     });
     // A mounted page would clear the list on a refusal; a page that is gone leaves it as it was.
     expect(result.current.outputSinks).toEqual(listed);
+  });
+
+  it("wires Safety stop, Confirm resume, Erase safety record and safety telemetry status on a local worklet run", async () => {
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await user.click(screen.getByRole("button", { name: "0.1 Hz RSA" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+
+    expect(await screen.findByRole("button", { name: "Safety stop" })).toBeInTheDocument();
+    expect(screen.getByTestId("safety-dose-status")).toHaveTextContent("waiting for sensor signal");
+    expect(screen.queryByRole("button", { name: "Confirm resume" })).not.toBeInTheDocument();
+
+    workletMockState.manualSafetyStop.mockClear();
+    workletMockState.confirmSafetyResume.mockClear();
+    workletMockState.eraseSafetyFlight.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Safety stop" }));
+    expect(workletMockState.manualSafetyStop).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Erase safety record" }));
+    expect(workletMockState.eraseSafetyFlight).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      workletMockState.onSafetyCb?.({
+        optical: 0,
+        audio: 0.5,
+        haptic: 0.5,
+        state: "grounding_ramp",
+        resumed: false,
+        flightEntry: null,
+      });
+    });
+    expect(screen.getByTestId("safety-optical")).toHaveTextContent(
+      "optical 0.00 audio 0.50 haptic 0.50 grounding_ramp",
+    );
+    const confirmBtn = screen.getByRole("button", { name: "Confirm resume" });
+    await user.click(confirmBtn);
+    expect(workletMockState.confirmSafetyResume).toHaveBeenCalledWith(true, expect.any(Number));
+
+    act(() => {
+      workletMockState.onSafetyCb?.({
+        optical: 1,
+        audio: 1,
+        haptic: 1,
+        state: "monitoring",
+        resumed: true,
+        flightEntry: null,
+      });
+    });
+    expect(screen.queryByRole("button", { name: "Confirm resume" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("safety-optical")).toHaveTextContent("monitoring");
   });
 });
