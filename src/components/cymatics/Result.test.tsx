@@ -41,9 +41,9 @@ async function blobBytes(blob: Blob): Promise<ArrayBuffer> {
   });
 }
 
-function load(image: HTMLElement, output: ImageOutput, width = output.controls.width, height = output.controls.height) {
+async function load(image: HTMLElement, output: ImageOutput, width = output.controls.width, height = output.controls.height) {
   Object.defineProperties(image, { naturalWidth: { configurable: true, value: width }, naturalHeight: { configurable: true, value: height } });
-  fireEvent.load(image);
+  await act(async () => { fireEvent.load(image); });
 }
 
 it("shows no download until the actual rendered dimensions are accepted, then exports the frozen result", async () => {
@@ -56,7 +56,7 @@ it("shows no download until the actual rendered dimensions are accepted, then ex
   expect(ready).not.toHaveBeenCalled();
   const png = blobs.get(image.getAttribute("src")!)!;
   expect(new Uint8Array(await blobBytes(png))).toEqual(initial.bytes);
-  load(image, initial);
+  await load(image, initial);
   expect(ready).toHaveBeenCalledExactlyOnceWith(initial);
   const link = screen.getByRole("link", { name: m.json });
   const text = new TextDecoder().decode(await blobBytes(blobs.get(link.getAttribute("href")!)!));
@@ -75,7 +75,7 @@ it.each(["width", "height", "error"] as const)("a %s decode failure removes down
   render(<Result output={initial} m={m} edited={false} ready={ready} />);
   const image = await screen.findByRole("img");
   if (fault === "error") fireEvent.error(image);
-  else load(image, initial, fault === "width" ? 15 : 16, fault === "height" ? 7 : 8);
+  else await load(image, initial, fault === "width" ? 15 : 16, fault === "height" ? 7 : 8);
   expect(screen.getByRole("alert")).toHaveTextContent(m.failed);
   expect(screen.queryByRole("link")).toBeNull();
   expect(ready).not.toHaveBeenCalled();
@@ -84,14 +84,14 @@ it.each(["width", "height", "error"] as const)("a %s decode failure removes down
 it("revokes an old pair and requires decoding the replacement before enabling its own downloads", async () => {
   const ready = vi.fn();
   const view = render(<Result output={initial} m={m} edited={false} ready={ready} />);
-  load(await screen.findByRole("img"), initial);
+  await load(await screen.findByRole("img"), initial);
   const old = screen.getByRole("link", { name: m.png }).getAttribute("href")!;
   view.rerender(<Result output={replacement} m={m} edited={false} ready={ready} />);
   expect(screen.queryByRole("link")).toBeNull();
   const image = await screen.findByRole("img");
   expect(blobs.has(old)).toBe(false);
   expect(image).toHaveAttribute("alt", m.kinds.faraday);
-  load(image, replacement);
+  await load(image, replacement);
   expect(ready).toHaveBeenLastCalledWith(replacement);
   expect(screen.getByRole("link", { name: m.png })).toHaveAttribute("download", "fluctara-faraday.png");
   view.rerender(<Result output={null} m={m} edited={false} ready={ready} />);

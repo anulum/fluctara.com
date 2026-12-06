@@ -41,7 +41,7 @@ async function decodeDisplayed() {
   const view = new DataView(bytes);
   Object.defineProperty(image, "naturalWidth", { configurable: true, value: view.getUint32(16) });
   Object.defineProperty(image, "naturalHeight", { configurable: true, value: view.getUint32(20) });
-  fireEvent.load(image); await ready();
+  await act(async () => { fireEvent.load(image); }); await ready();
 }
 async function exported() {
   const link = screen.getByRole("link", { name: m.json });

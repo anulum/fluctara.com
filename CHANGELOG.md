@@ -52,6 +52,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 - `/session` keeps optical scale 1 while no closed-loop supervisor is running. A running supervisor with no decision yet holds scale 0 and shows "waiting for sensor signal". The first positive decision ramps in over 3 seconds and does not jump. A trip stays at 0, including after the flight record is erased. Haptics return to the open-loop scale only when the run ends. A held 1,1 post before any decision does not clear the waiting state; the first return to 1,1 after a decision is still published.
 
+### Changed (2026-12-06 — Render cymatics result previews with unoptimised Next.js Image)
+
+- Replaced the raw `<img>` element and the lint suppression that allowed it in `src/components/cymatics/Result.tsx` with `<Image unoptimized ... />` from `next/image`, matching `src/components/visuals/VisualGallery.tsx` while keeping `blob:` URLs strictly client-side with zero server round trips.
+- Updated `src/components/cymatics/Result.test.tsx` and `src/components/cymatics/Workspace.test.tsx` load helpers to flush `next/image`'s asynchronous `decode()` microtask via `await act(...)`. The full `pnpm test:cov:cymatics` suite (43 test files, 296 tests across jsdom and Chromium) passes at 100% statements, branches, functions, and lines.
+
 ### Fixed (2026-12-06 — The main suite's coverage summary kept by CI is the main suite's)
 
 - `pnpm test:cov` ran eight coverage suites on the default `vitest.config.ts`, and each wrote its reports to `output/coverage/main`. The last of them, the worklet suite, overwrote the main suite's `coverage-summary.json`, so CI's `coverage-main-summary-json` artifact listed only the two audio worklets at 100 %. Each of those suites now writes to `output/coverage/<suite>`. A test in `scripts/run-suites.node-test.mjs` fails when two suites of `test:cov` share a reports directory, or when anything but the main suite writes to `output/coverage/main`.

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Frozen cymatics result and private downloads
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { imageExport } from "@/lib/cymatics/client";
 import { MODEL_VERSION, type ImageOutput } from "@/lib/cymatics/contracts";
 import type { Messages } from "@/lib/cymatics/messages";
@@ -28,9 +29,8 @@ export function Result({ output, m, edited, ready }: { output: ImageOutput | nul
   return <section aria-label={m.displayed} className="space-y-4 rounded-xl border border-border bg-surface p-5">
     <h2 className="text-xl font-semibold">{m.displayed} · {m.kinds[output.controls.study.kind]}</h2>
     {edited && <p className="text-sm text-muted">{m.edited}</p>}
-    {/* Local object URLs cannot use the server-side image optimiser without uploading the private result. */}
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={urls.png} alt={m.kinds[output.controls.study.kind]} width={output.controls.width} height={output.controls.height} className="mx-auto h-auto max-h-[70vh] max-w-full object-contain" onLoad={(event) => {
+    {/* Local object URLs stay client-side; `unoptimized` renders the blob directly without a server round trip. */}
+    <Image unoptimized src={urls.png} alt={m.kinds[output.controls.study.kind]} width={output.controls.width} height={output.controls.height} className="mx-auto h-auto max-h-[70vh] max-w-full object-contain" onLoad={(event) => {
       if (event.currentTarget.naturalWidth === output.controls.width && event.currentTarget.naturalHeight === output.controls.height) { setDecoded(output); ready(output); }
       else setFailed(output);
     }} onError={() => setFailed(output)} />
