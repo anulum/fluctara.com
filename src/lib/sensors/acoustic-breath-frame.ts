@@ -13,7 +13,7 @@ import {
   type SignalMissingSpan,
   type SignalSamplePayload,
   type SignalSamplingRate,
-} from "@/lib/sensor-bus";
+} from "@/lib/sensor-frame";
 
 /** Nominal 1-sigma timing uncertainty (25 ms) keeping acoustic breath strictly macro-tier. */
 export const ACOUSTIC_BREATH_UNCERTAINTY_NS = 25_000_000;

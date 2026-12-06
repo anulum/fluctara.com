@@ -8,6 +8,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { connectBleSigProfileSensor } from "@/lib/sensors/ble-sig-profiles";
 import { connectMuseBleSensor } from "@/lib/sensors/muse-ble";
 import { connectPolarPmdSensor } from "@/lib/sensors/polar-pmd";
 import {
@@ -193,86 +194,62 @@ export function BrowserSensorBusPanel() {
           usb?: NavigatorUsbLike;
         };
         let session: BrowserSensorSession;
+        const common = {
+          streamId,
+          onFrame: (frame: SignalFrameV1) => forwardFrame(streamId, frame),
+          onError: (err: Error) => setBusError(err.message),
+          onUnexpectedDisconnect: () => detachSessionState(streamId),
+        };
         if (pluginId === "ble.openbci_ganglion") {
-          if (!nav.bluetooth) {
-            throw new Error("Web Bluetooth is not available in this browser");
-          }
-          session = await connectOpenBciGanglionSensor({
-            bluetooth: nav.bluetooth,
-            streamId,
-            onFrame: (frame) => forwardFrame(streamId, frame),
-            onError: (err) => setBusError(err.message),
-          });
+          if (!nav.bluetooth) throw new Error("Web Bluetooth is not available in this browser");
+          session = await connectOpenBciGanglionSensor({ bluetooth: nav.bluetooth, ...common });
         } else if (
           pluginId === "serial.openbci_cyton" ||
           pluginId === "serial.openbci_cyton_daisy"
         ) {
-          if (!nav.serial) {
-            throw new Error("Web Serial is not available in this browser");
-          }
+          if (!nav.serial) throw new Error("Web Serial is not available in this browser");
           session = await connectOpenBciCytonSensor({
             serial: nav.serial,
             daisyMode: pluginId === "serial.openbci_cyton_daisy",
-            streamId,
-            onFrame: (frame) => forwardFrame(streamId, frame),
-            onError: (err) => setBusError(err.message),
-            onUnexpectedDisconnect: () => detachSessionState(streamId),
+            ...common,
           });
         } else if (
           pluginId === "usb.openbci_cyton_webusb" ||
           pluginId === "usb.openbci_cyton_daisy_webusb" ||
           transport === "web_usb"
         ) {
-          if (!nav.usb) {
-            throw new Error("WebUSB is not available in this browser");
-          }
+          if (!nav.usb) throw new Error("WebUSB is not available in this browser");
           session = await connectOpenBciCytonSensor({
             usb: nav.usb,
             daisyMode: pluginId === "usb.openbci_cyton_daisy_webusb",
-            streamId,
-            onFrame: (frame) => forwardFrame(streamId, frame),
-            onError: (err) => setBusError(err.message),
-            onUnexpectedDisconnect: () => detachSessionState(streamId),
+            ...common,
           });
         } else if (transport === "web_bluetooth") {
-          if (!nav.bluetooth) {
-            throw new Error("Web Bluetooth is not available in this browser");
-          }
+          if (!nav.bluetooth) throw new Error("Web Bluetooth is not available in this browser");
           if (pluginId === "ble.polar_pmd_ecg_acc") {
-            session = await connectPolarPmdSensor({
+            session = await connectPolarPmdSensor({ bluetooth: nav.bluetooth, ...common });
+          } else if (
+            pluginId === "ble.plx_spo2_0x1822" ||
+            pluginId === "ble.health_thermometer_0x1809"
+          ) {
+            session = await connectBleSigProfileSensor({
+              profile: pluginId === "ble.plx_spo2_0x1822" ? "plx" : "thermometer",
               bluetooth: nav.bluetooth,
-              streamId,
-              onFrame: (frame) => forwardFrame(streamId, frame),
-              onError: (err) => setBusError(err.message),
-              onUnexpectedDisconnect: () => detachSessionState(streamId),
+              ...common,
             });
           } else if (pluginId === "ble.muse_2_s_eeg_ppg") {
             session = await connectMuseBleSensor({
               bluetooth: nav.bluetooth,
-              streamId,
-              onFrame: (frame) => forwardFrame(streamId, frame),
+              ...common,
               onContactLoss: (ch, detail) =>
                 setBusError(`Muse ${ch.toUpperCase()} electrode contact lost (${detail})`),
-              onError: (err) => setBusError(err.message),
-              onUnexpectedDisconnect: () => detachSessionState(streamId),
             });
           } else {
-            session = await connectBleHeartRateSensor({
-              bluetooth: nav.bluetooth,
-              streamId,
-              onFrame: (frame) => forwardFrame(streamId, frame),
-            });
+            session = await connectBleHeartRateSensor({ bluetooth: nav.bluetooth, ...common });
           }
         } else {
-          if (!nav.serial) {
-            throw new Error("Web Serial is not available in this browser");
-          }
-          session = await connectSerialNdjsonSensor({
-            serial: nav.serial,
-            streamId,
-            onFrame: (frame) => forwardFrame(streamId, frame),
-            onError: (err) => setBusError(err.message),
-          });
+          if (!nav.serial) throw new Error("Web Serial is not available in this browser");
+          session = await connectSerialNdjsonSensor({ serial: nav.serial, ...common });
         }
         const initialStreams =
           session.childStreamIds && session.childStreamIds.length > 0
@@ -356,11 +333,11 @@ export function BrowserSensorBusPanel() {
       </h3>
       <p className="mt-1 text-sm text-muted">
         Connect Chromium Web Bluetooth peripherals (Polar H10 PMD 130 Hz ECG/ACC, Muse 2/S 256 Hz
-        EEG &amp; 64 Hz 24-bit PPG, standard 0x180D Heart Rate, OpenBCI Ganglion 0xFE84),
-        OpenBCI Cyton/Daisy (WebSerial / WebUSB FTDI &amp; CP2102), or USB/Serial NDJSON
-        biosignal streams directly in Chromium browsers for causal phase projection and
-        hot-pluggable feedback. Safari, iOS WebKit, and Firefox users require the native desktop
-        or mobile host.
+        EEG &amp; 64 Hz 24-bit PPG, standard 0x180D Heart Rate, 0x1822 Pulse Oximeter SpO2, 0x1809
+        Health Thermometer, OpenBCI Ganglion 0xFE84), OpenBCI Cyton/Daisy (WebSerial / WebUSB
+        FTDI &amp; CP2102), or USB/Serial NDJSON biosignal streams directly in Chromium browsers
+        for causal phase projection and hot-pluggable feedback. Safari, iOS WebKit, and Firefox
+        users require the native desktop or mobile host.
       </p>
 
       {!support.webBluetooth && (

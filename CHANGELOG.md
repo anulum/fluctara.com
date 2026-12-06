@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-06 — Bluetooth SIG standard GATT browser profiles: PLX SpO2 0x1822, Health Thermometer 0x1809, Battery 0x180F, and DIS 0x180A)
+
+- Added `src/lib/sensors/ble-sig-profiles.ts` implementing strict IEEE-11073 16-bit SFLOAT and 32-bit FLOAT decoders (refusing all five special sentinels fail closed), PLX Continuous (`0x2A5F`) and Spot-Check (`0x2A5E`) oximetry parsers, Health Thermometer (`0x2A1C` / `0x2A1E`) Celsius/Fahrenheit parsing, Battery Level (`0x2A19`), and Device Information (`0x180A`) metadata reads with canonical `fluctara.frame.v1` emission.
+- Extracted zero-dependency `src/lib/sensor-frame.ts` (re-exported verbatim from `src/lib/sensor-bus.ts`) so non-device routes avoid bundling unused browser sensor transports, registered `ble.plx_spo2_0x1822` and `ble.health_thermometer_0x1809` in `src/lib/sensor-bus.ts`, and wired live pairing and hot-unplugging in `src/components/devices/BrowserSensorBusPanel.tsx`.
+- Added unit and panel coverage in `src/lib/sensors/ble-sig-profiles.test.ts`, `src/lib/sensor-bus.test.ts`, and `src/components/devices/BrowserSensorBusPanel.test.tsx` (100 % statements, branches, functions, and lines on the new modules).
+
 ## [0.3.1] — 2026-12-06
 
 A safety and quality release. The closed-loop page drives the physiological safety supervisor: a latched manual stop ends the session, and hard silence stays latched after a refused ramp. All coverage-exclusion and project-skip markers are gone but one parser-blocking bootstrap directive, the end-to-end specs run on desktop and mobile Chromium, coverage floors follow the coverage really measured, and the shipped WebAssembly engine equals the backend's record of its Rust sources. CI checks the app against the v0.3.1 backend.

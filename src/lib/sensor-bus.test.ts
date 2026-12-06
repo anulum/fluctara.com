@@ -470,6 +470,8 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
   it("lists built-in plugins and registers custom descriptors", () => {
     expect(listSensorPlugins().map((p) => p.pluginId)).toEqual([
       "ble.heart_rate_0x180d",
+      "ble.plx_spo2_0x1822",
+      "ble.health_thermometer_0x1809",
       "ble.polar_pmd_ecg_acc",
       "ble.muse_2_s_eeg_ppg",
       "serial.ndjson_frame_v1",
@@ -495,7 +497,14 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       defaultStreamId: "anulum.opt",
       modality: "fnirs.hbo",
     });
-    expect(listSensorPlugins()).toHaveLength(10);
+    registerSensorPlugin({
+      pluginId: "anulum.optical_v1",
+      displayName: "ANULUM Optical Bridge v2",
+      transport: "web_serial",
+      defaultStreamId: "anulum.opt",
+      modality: "fnirs.hbo",
+    });
+    expect(listSensorPlugins()).toHaveLength(12);
   });
 
   it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {

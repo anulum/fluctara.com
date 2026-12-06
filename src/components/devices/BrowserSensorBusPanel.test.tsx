@@ -823,4 +823,67 @@ describe("BrowserSensorBusPanel", () => {
     await user.click(screen.getByRole("button", { name: /Pair OpenBCI Cyton 8-ch \(WebUSB/ }));
     expect(await screen.findByText("WebUSB is not available in this browser")).toBeInTheDocument();
   });
+
+  it("pairs Bluetooth SIG PLX (0x1822) and Health Thermometer (0x1809) profiles cleanly", async () => {
+    const hooks: { notify?: (ev: Event) => void; drop?: () => void } = {};
+    const btMock = {
+      requestDevice: async () => ({
+        id: "sig-1",
+        name: "SIG Oximeter",
+        addEventListener: (_t: string, fn: () => void) => {
+          hooks.drop = fn;
+        },
+        removeEventListener: vi.fn(),
+        gatt: {
+          connected: true,
+          connect: async () => ({
+            getPrimaryService: async (svc: number | string) => {
+              if (svc === 0x180f || svc === 0x180a) throw new Error("absent");
+              return {
+                getCharacteristic: async () => ({
+                  startNotifications: async function () {
+                    return this;
+                  },
+                  stopNotifications: async function () {
+                    return this;
+                  },
+                  addEventListener: (_t: string, fn: (ev: Event) => void) => {
+                    hooks.notify = fn;
+                  },
+                  removeEventListener: vi.fn(),
+                }),
+              };
+            },
+          }),
+          disconnect: vi.fn(),
+        },
+      }),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock });
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+
+    await user.click(screen.getByRole("button", { name: /Pair BLE Pulse Oximeter SpO2/i }));
+    expect(await screen.findByText(/SIG Oximeter \(ble\.plx\)/)).toBeVisible();
+    const ws = MockWs.instances[0];
+    act(() => ws.triggerOpen());
+
+    const buf = new ArrayBuffer(5);
+    const dv = new DataView(buf);
+    dv.setUint8(0, 0);
+    dv.setUint16(1, 0xf3d9, true); // 98.5 %
+    dv.setUint16(3, 68, true); // 68 bpm
+    act(() => hooks.notify?.({ target: { value: dv } } as unknown as Event));
+    expect(
+      ws.sent.some((raw) => {
+        const msg = JSON.parse(raw) as { action: string; frame?: { stream_id: string } };
+        return msg.action === "ingest_frame" && msg.frame?.stream_id === "ble.plx";
+      }),
+    ).toBe(true);
+    act(() => hooks.drop?.());
+    await waitFor(() => expect(screen.queryByText(/SIG Oximeter \(ble\.plx\)/)).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: /Pair BLE Health Thermometer/i }));
+    expect(await screen.findByText(/SIG Oximeter \(ble\.thermometer\)/)).toBeVisible();
+  });
 });
