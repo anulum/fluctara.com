@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: 7d6f512edc32b482fb0629e97d78ab3907b0aae3
+          ref: a6db0a3c30927d3710369b31a41354efd7d188b0
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false

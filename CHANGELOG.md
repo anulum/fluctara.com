@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-06 — CI backend pin advanced to the v0.3.1 backend)
+
+- `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out backend `a6db0a3c30927d3710369b31a41354efd7d188b0`, the v0.3.1 release commit. It ships the WebAssembly record that `config/wasm-provenance.json` copies (the safety supervisor and the LSL device-bench types), and the safety supervisor routes the closed-loop page uses. The request bodies the app sends to the changed backend routes still match them: the mixer sends only fields the stricter `MixRequest` accepts, and the app does not use `/ws/evs`.
+
 ### Changed (2026-12-06 — Remove all Playwright project-skip hooks so end-to-end specs run on both desktop and mobile Chromium)
 
 - Removed all seven per-project skip hooks that limited these specs to the desktop Chromium project, across `tests/e2e/closedloop-worklet.spec.ts`, `tests/e2e/compiled-session.spec.ts`, `tests/e2e/consumer-output.spec.ts`, `tests/e2e/experiment-studio.spec.ts`, `tests/e2e/privacy-sovereignty.spec.ts`, `tests/e2e/resilience.spec.ts`, and `tests/e2e/session-history.spec.ts`.
