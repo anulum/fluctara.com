@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { main, runSuites, summarise, unknownSuites } from "./run-suites.mjs";
@@ -102,4 +102,47 @@ test("the command line runs the requested suites with pnpm from PATH", (t) => {
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /run-suites: 1\/2 suites passed/);
   assert.match(result.stdout, /run-suites: failed: fail:second/);
+});
+
+/**
+ * The reports directory one `test:cov` suite writes to, normalised against `root`: an explicit
+ * `--coverage.reportsDirectory`, else the `reportsDirectory` of its `--config` file, else that of
+ * the default `vitest.config.ts`. Returns `null` when no directory is declared, so the caller
+ * fails closed instead of assuming one.
+ */
+function coverageReportsDirectory(root, script, read = (file) => readFileSync(join(root, file), "utf8")) {
+  const explicit = script.match(/--coverage\.reportsDirectory=(\S+)/)?.[1];
+  const config = script.match(/--config[= ](\S+)/)?.[1] ?? "vitest.config.ts";
+  const declared = explicit ?? read(config).match(/reportsDirectory:\s*"([^"]+)"/)?.[1];
+  return declared === undefined ? null : relative(root, resolve(root, declared));
+}
+
+test("a reports directory resolves dot segments, and an undeclared one is null", () => {
+  const root = "/repo";
+  const read = () => "export default {};";
+  assert.equal(coverageReportsDirectory(root, "vitest run --coverage --coverage.reportsDirectory=output/coverage/./main", read), "output/coverage/main");
+  assert.equal(coverageReportsDirectory(root, "vitest run --coverage --coverage.reportsDirectory=output/coverage/x/../main", read), "output/coverage/main");
+  assert.equal(coverageReportsDirectory(root, "vitest run --coverage --config vitest.other.config.ts", read), null);
+  assert.equal(coverageReportsDirectory(root, "vitest run --coverage", () => 'reportsDirectory: "output/coverage/./main"'), "output/coverage/main");
+});
+
+test("every coverage suite of test:cov writes its reports to a directory of its own", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const names = scripts["test:cov"].split(/\s+/).filter((word) => scripts[word] !== undefined);
+  const owners = new Map();
+  const undeclared = [];
+  for (const name of names) {
+    const script = scripts[name];
+    if (!/\bvitest\b/.test(script) || !/--coverage\b/.test(script)) continue;
+    const directory = coverageReportsDirectory(root, script);
+    if (directory === null) undeclared.push(name);
+    else owners.set(directory, [...(owners.get(directory) ?? []), name]);
+  }
+  // A shared directory lets a later suite overwrite an earlier one's summary, as the
+  // worklet suite once overwrote the main suite's summary that CI keeps as evidence.
+  assert.deepEqual(undeclared, []);
+  assert.deepEqual([...owners].filter(([, suites]) => suites.length > 1), []);
+  assert.deepEqual(owners.get("output/coverage/main"), ["test:cov:main"]);
+  assert.ok(owners.size >= 15, `expected every coverage suite to be read, found ${owners.size}`);
 });

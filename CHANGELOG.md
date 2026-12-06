@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — The main suite's coverage summary kept by CI is the main suite's)
+
+- `pnpm test:cov` ran eight coverage suites on the default `vitest.config.ts`, and each wrote its reports to `output/coverage/main`. The last of them, the worklet suite, overwrote the main suite's `coverage-summary.json`, so CI's `coverage-main-summary-json` artifact listed only the two audio worklets at 100 %. Each of those suites now writes to `output/coverage/<suite>`. A test in `scripts/run-suites.node-test.mjs` fails when two suites of `test:cov` share a reports directory, or when anything but the main suite writes to `output/coverage/main`.
+
 ### Changed (2026-12-05 — Main-suite coverage floors raised to the coverage really measured)
 
 - The main Vitest suite's coverage floors in `vitest.config.ts` rise from 92.15 / 90.43 / 92.75 / 93.87 to 95.17 / 93.16 / 95.10 / 96.43 (statements, branches, functions, lines). These are the totals of the last green CI run on main (run 47447146622, commit 0446977), floored to two decimals: 28,983 of 30,452 statements, 20,339 of 21,831 branches, 6,134 of 6,450 functions and 25,017 of 25,943 lines. A floor is raised whenever a run measures more and never lowered. The goal is 100 %; every other coverage suite of the app already gates at 100 %.
