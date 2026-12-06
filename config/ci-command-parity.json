@@ -20,6 +20,7 @@
     "pnpm test:e2e:findings-real": "Runs against the backend commit CI pins and installs on push.",
     "pnpm test:e2e:sleep-real": "Runs on push against the pinned backend, with and without its optional geometry extension.",
     "pnpm test:e2e:studio-timeline-real": "Runs against the backend commit CI pins and installs on push.",
+    "pnpm test:e2e:chains-real": "Runs real cross-feature action chains on push against the pinned backend's disposable chain runtimes, ordered before the suites that rebuild out/.",
     "pnpm test:e2e:signal-visuals-real": "Runs on push against the pinned backend under a virtual display.",
     "pnpm test:e2e:signal-routing-real": "Runs on push against the pinned backend under a virtual display.",
     "pnpm bench:signal-visuals \"$RUNNER_TEMP/signal-visual-cost\"": "Measures the native signal visual cost on the hosted runner after the real-backend suites; the result goes to the runner's temporary directory.",

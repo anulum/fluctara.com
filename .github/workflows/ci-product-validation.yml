@@ -68,7 +68,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: a6db0a3c30927d3710369b31a41354efd7d188b0
+          ref: a0548130e30de4754a262f6702e67a357f7692b9
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -101,7 +101,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: anulum/fluctara
-          ref: a6db0a3c30927d3710369b31a41354efd7d188b0
+          ref: a0548130e30de4754a262f6702e67a357f7692b9
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -198,6 +198,13 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:studio-timeline-real
+
+      - name: Qualify real end-to-end action chains
+        id: e2e-chains
+        if: github.event_name == 'push'
+        env:
+          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
+        run: pnpm test:e2e:chains-real
 
       - name: Qualify real signal visuals with the existing audio transport
         if: github.event_name == 'push'
