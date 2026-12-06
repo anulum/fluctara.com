@@ -217,4 +217,39 @@ describe("AmbientControls idle preview", () => {
     expect(state()).toBe("recovering");
     expect(screen.getByRole("status").textContent).toBe("Background preview could not load.");
   });
+
+  it("closes the audio context without attaching when stopped while resume is pending", async () => {
+    let finishResume!: () => void;
+    const contexts = installAudioContext();
+    const orig = (window as unknown as { AudioContext: new () => unknown }).AudioContext;
+    (window as unknown as { AudioContext: unknown }).AudioContext = function MockPendingResume() {
+      const instance = new (orig as new () => { state: string; resume: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> })();
+      instance.resume = vi.fn(() => new Promise<void>((resolve) => { finishResume = resolve; }));
+      return instance;
+    };
+    const bed = { attach: vi.fn(), dispose: vi.fn() };
+    adapter.create.mockReturnValue(bed);
+    rememberRain("acct-resume-cancel");
+    render(<AmbientControls accountId="acct-resume-cancel" running={false} status={null} admission={null} onChange={vi.fn()} />);
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Preview background (8 s)" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop preview" })); });
+    await act(async () => { finishResume(); });
+    expect(contexts[0].close).toHaveBeenCalledTimes(1);
+    expect(bed.attach).not.toHaveBeenCalled();
+
+    // Also cover the already-closed context branch when resume finishes after cancellation.
+    let finishResumeClosed!: () => void;
+    (window as unknown as { AudioContext: unknown }).AudioContext = function MockClosedAfterResume() {
+      const instance = new (orig as new () => { state: string; resume: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> })();
+      instance.resume = vi.fn(() => new Promise<void>((resolve) => {
+        finishResumeClosed = () => { instance.state = "closed"; resolve(); };
+      }));
+      return instance;
+    };
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Preview background (8 s)" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop preview" })); });
+    await act(async () => { finishResumeClosed(); });
+    expect(contexts[1].close).not.toHaveBeenCalled();
+  });
 });

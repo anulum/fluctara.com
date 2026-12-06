@@ -351,4 +351,45 @@ describe("AudioResources", () => {
     expect(server.requests.at(-1)?.owner).toBe("owner-b");
     expect(server.requests.filter(request => request.owner === "owner-a").every(request => request.signal.aborted || request.url.includes("/audio/"))).toBe(true);
   });
+
+  it("ignores same-tick duplicate clicks across pagination, retrieval, and recovery", async () => {
+    server.pages.set("", () => Response.json({ operations: allStates, next_cursor: ids.next }));
+    server.pages.set(ids.next, () => Response.json({ operations: [row(ids.more, "succeeded", "completed")], next_cursor: null }));
+    server.results.set(ids.running, () => new Response("RIFF", { headers: { "Content-Type": "audio/wav" } }));
+    server.reconcile.set(ids.waiting, () => Response.json(row(ids.waiting, "released", "released")));
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await renderedRows();
+
+    // Same-tick double-click on Load more triggers only one page fetch.
+    server.hold = /after=2{32}/;
+    const moreBtn = panel().getByRole("button", { name: "Load more" });
+    act(() => { moreBtn.click(); moreBtn.click(); });
+    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    expect(server.count(`after=${ids.next}`)).toBe(1);
+    act(() => server.held.shift()?.release(server.answer(server.requests.at(-1)?.url ?? "")));
+    await vi.waitFor(() => expect(panel().queryByRole("button", { name: "Load more" })).not.toBeInTheDocument());
+
+    // Same-tick double-click on retrieval plus cross-click on recovery triggers only one /result.
+    server.hold = /\/result$/;
+    const checkBtn = within(rowFor(ids.running)).getByRole("button", { name: "Check result" });
+    const recoverBtn = within(rowFor(ids.waiting)).getByRole("button", { name: "Recover interrupted render" });
+    act(() => { checkBtn.click(); checkBtn.click(); recoverBtn.click(); });
+    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    expect(server.count("/result")).toBe(1);
+    expect(server.count("/reconcile")).toBe(0);
+    act(() => server.held.shift()?.release(new Response("RIFF", { headers: { "Content-Type": "audio/wav" } })));
+    await vi.waitFor(() => expect(within(rowFor(ids.running)).getByRole("button", { name: "Check result" })).toBeEnabled());
+
+    // Same-tick double-click on recovery plus cross-click on retrieval triggers only one /reconcile.
+    server.hold = /\/reconcile$/;
+    const checkBtn2 = within(rowFor(ids.running)).getByRole("button", { name: "Check result" });
+    const recoverBtn2 = within(rowFor(ids.waiting)).getByRole("button", { name: "Recover interrupted render" });
+    act(() => { recoverBtn2.click(); recoverBtn2.click(); checkBtn2.click(); });
+    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    expect(server.count("/reconcile")).toBe(1);
+    expect(server.count("/result")).toBe(1);
+    act(() => server.held.shift()?.release(Response.json(row(ids.waiting, "released", "released"))));
+    await vi.waitFor(() => expect(panel().getByText(/reservation has been released/)).toBeInTheDocument());
+    clickSpy.mockRestore();
+  });
 });

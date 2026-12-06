@@ -17,6 +17,16 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 - Removed all six `node:coverage disable` blocks from `scripts/api-consumption.mjs`, `scripts/audit-ci-command-parity.mjs`, `scripts/audit-ci-workflow-modularity.mjs`, `scripts/check-ambient-fixtures.mjs`, `scripts/frontend-sbom.mjs` and `scripts/verify-live-web-headers.mjs`, guarded `process.argv[1]` in `scripts/web-baseline-gate.mjs` for clean `node -e` module imports, and added real subprocess tests in all six companion `*.node-test.mjs` suites covering direct CLI execution and silent module import at 100 % line, branch and function coverage.
 
+### Fixed (2026-12-06 — A bounded ambient preview stopped during AudioContext resume no longer starts)
+
+- A bounded ambient preview stopped while its AudioContext was still resuming no longer goes on to build and attach a bed; the context is closed instead (`src/components/ambient/AmbientControls.tsx`).
+
+### Changed (2026-12-06 — Remove all V8 coverage-exclusion markers from frontend source modules)
+
+- Removed all 18 `/* v8 ignore */` coverage-exclusion directives across `src/lib/functional-carriers.ts`, `src/components/ambient/AmbientControls.tsx`, `src/components/AudioResources.tsx`, `src/components/studio/StudioProjectEditor.tsx`, `src/components/studio/StudioProjectLibrary.tsx`, `src/components/studio/StudioRevisionAudio.tsx`, and `src/components/studio/StudioWorkspace.tsx`.
+- Extracted `checkStudioParameters` in `src/lib/studio-request.ts` so `StudioProjectEditor` validates parameters without a throw/catch non-`Error` fallback, and rejected all-zero inputs before K-weighting in `normaliseLufsDbtp` (`src/lib/functional-carriers.ts`) so `measureBs1770Loudness` returns a finite loudness directly without a dead `null` branch.
+- Cleared aborted controller refs alongside aborting them in `AudioResources` and `StudioProjectLibrary`, passed the selected target directly in `AmbientControls` and `StudioRevisionAudio`, and added behavioural tests covering same-tick duplicate clicks, mid-resume preview cancellation, synchronous cancellation during `fluctara-audio-operations-changed`, unsupported generator revisions, and ungated BS.1770 ceiling attenuation. All seven source modules and `src/lib/studio-request.ts` pass at 100% statements, branches, functions, and lines with zero `v8 ignore` markers remaining.
+
 ### Fixed (2026-12-06 — The main suite's coverage summary kept by CI is the main suite's)
 
 - `pnpm test:cov` ran eight coverage suites on the default `vitest.config.ts`, and each wrote its reports to `output/coverage/main`. The last of them, the worklet suite, overwrote the main suite's `coverage-summary.json`, so CI's `coverage-main-summary-json` artifact listed only the two audio worklets at 100 %. Each of those suites now writes to `output/coverage/<suite>`. A test in `scripts/run-suites.node-test.mjs` fails when two suites of `test:cov` share a reports directory, or when anything but the main suite writes to `output/coverage/main`.

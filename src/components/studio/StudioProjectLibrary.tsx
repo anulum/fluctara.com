@@ -34,14 +34,10 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
       .catch(failure=>{if(!request.signal.aborted&&epoch===catalogueEpoch.current)setError(studioProjectMessage(failure,"Could not load projects."));});
     return ()=>request.abort();
   },[reload]);
-  useEffect(()=>()=>controller.current?.abort(),[]);
+  useEffect(()=>()=>{controller.current?.abort();controller.current=null;},[]);
   const saved=useCallback((row:StudioProjectRevision<StudioDocument>)=>{catalogueEpoch.current+=1;setItems(previous=>[row,...previous.filter(value=>value.project_id!==row.project_id)]);},[]);
   const mayLeave=()=>phase==="saved"||!selected||window.confirm("Discard unsaved changes in this page?");
-  // Every perform entry point is a control disabled while busy, and busy is set in the same
-  // handler that sets controller.current, so the re-entry guard and ref-identity check below
-  // are defence in depth that the rendered UI cannot reach.
   const perform=async(identity:string|(()=>Promise<string>),action:(key:string,signal:AbortSignal)=>Promise<void>)=>{
-    /* v8 ignore if -- @preserve all operation controls are disabled while an operation runs. */
     if(controller.current)return;
     const request=new AbortController();controller.current=request;setBusy(true);setError(null);
     try{
@@ -52,8 +48,7 @@ export function StudioProjectLibrary({ onDirty, owner }: { owner?: string; onDir
     }
     catch(failure){if(!request.signal.aborted)setError(studioProjectMessage(failure,"Project operation failed."));}
     finally{
-      /* v8 ignore else -- @preserve no other operation can start while this one is unsettled. */
-      if(controller.current===request){controller.current=null;if(!request.signal.aborted)setBusy(false);}
+      if(controller.current===request){controller.current=null;setBusy(false);}
     }
   };
   const loadMore=(cursor:string)=>{

@@ -81,33 +81,63 @@ export async function loadGeneratorConstraints(signal: AbortSignal): Promise<Gen
   return Object.freeze(result);
 }
 
-/** Validate every scalar editor field against the server catalogue without hashing or rendering.
- * Returns a new normalized scalar body; callers retain ownership of their original draft.
- */
-export function validateStudioParameters(
+/** Validated scalar parameter body returned when every editor field satisfies server constraints. */
+export interface StudioParameterValid {
+  /** Discriminator indicating validation succeeded. */
+  readonly ok: true;
+  /** Normalised scalar parameter body ready for hashing or submission. */
+  readonly body: Record<string, number | string>;
+}
+
+/** Validation refusal returned when an editor field fails server constraints. */
+export interface StudioParameterInvalid {
+  /** Discriminator indicating validation failed. */
+  readonly ok: false;
+  /** User-facing message describing the rejected parameter. */
+  readonly error: string;
+}
+
+/** Outcome of validating scalar Studio parameters without throwing. */
+export type StudioParameterCheck = StudioParameterValid | StudioParameterInvalid;
+
+/** Validate every scalar editor field against the server catalogue, returning either an error message or a normalised body. */
+export function checkStudioParameters(
   generator: GeneratorSpec,
   input: Readonly<Record<string, number | string>>,
   constraints: GeneratorConstraints,
-): Record<string, number | string> {
+): StudioParameterCheck {
   const fields = constraints[generator.endpoint];
-  if (!fields) throw new Error("Generator settings are unavailable.");
+  if (!fields) return { ok: false, error: "Generator settings are unavailable." };
   const body: Record<string, number | string> = {};
   for (const key of Object.keys(fields).sort()) {
     const field = fields[key];
     const raw = input[key as keyof typeof input];
     const label = generator.params.find((p) => p.key === key)?.label ?? key.replaceAll("_", " ");
-    if (raw === undefined || String(raw).trim() === "") throw new Error(`${label} is required.`);
+    if (raw === undefined || String(raw).trim() === "") return { ok: false, error: `${label} is required.` };
     const value = field.type === "string" ? String(raw) : Number(raw);
     if ((typeof value === "number" && (!Number.isFinite(value) ||
         (field.type === "integer" && !Number.isSafeInteger(value)) ||
         (field.minimum !== undefined && value < field.minimum) ||
         (field.maximum !== undefined && value > field.maximum))) ||
         (field.enum !== undefined && !field.enum.includes(value))) {
-      throw new Error(`${label} is outside the supported range.`);
+      return { ok: false, error: `${label} is outside the supported range.` };
     }
     body[key] = value;
   }
-  return body;
+  return { ok: true, body };
+}
+
+/** Validate every scalar editor field against the server catalogue without hashing or rendering.
+ * Returns a new normalised scalar body; callers retain ownership of their original draft.
+ */
+export function validateStudioParameters(
+  generator: GeneratorSpec,
+  input: Readonly<Record<string, number | string>>,
+  constraints: GeneratorConstraints,
+): Record<string, number | string> {
+  const result = checkStudioParameters(generator, input, constraints);
+  if (!result.ok) throw new Error(result.error);
+  return result.body;
 }
 
 /** Validate draft strings against server bounds and hash the canonical submitted configuration. */

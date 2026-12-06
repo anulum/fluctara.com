@@ -287,4 +287,26 @@ describe("functional harmonic carriers and velvet-pink envelopes", () => {
     const eMaj = triadFiveLimitRatios({ rootPc: 4, mode: "major" });
     expect(Math.abs(eMaj[1] - 8 / 5)).toBeGreaterThan(0.03);
   });
+
+  it("measures finite ungated loudness when ceiling attenuation pushes every 400 ms block below -70 LUFS", () => {
+    const sampleRateHz = 48_000;
+    const n = Math.round(sampleRateHz * 1.0);
+    const left = new Float32Array(n);
+    const right = new Float32Array(n);
+    // High-crest K-weighted signal: a zero-slope Hann-shaped infrasonic swell (0.9 true peak,
+    // attenuated by the BS.1770 RLB high-pass filter) plus a quiet 1 kHz bed just above -70 LUFS.
+    // Clamping the peak to -12 dBTP attenuates every 400 ms block below BS.1770's -70 LUFS
+    // absolute gate, exercising the ungated finite loudness path.
+    for (let i = 0; i < n; i += 1) {
+      const t = i / sampleRateHz;
+      const sample = 0.45 * (1 - Math.cos(2 * Math.PI * t)) + 0.00035 * Math.sin(2 * Math.PI * 1000 * t);
+      left[i] = sample;
+      right[i] = sample;
+    }
+    const res = normaliseLufsDbtp(left, right, sampleRateHz, -16, -12);
+    expect(res.ceilingClamped).toBe(true);
+    expect(res.inputLufs).toBeGreaterThan(-70);
+    expect(res.outputLufs).toBeLessThan(-70);
+    expect(res.outputTruePeakDbtp).toBeLessThanOrEqual(-11.99);
+  });
 });

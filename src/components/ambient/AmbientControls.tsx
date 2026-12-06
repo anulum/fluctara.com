@@ -280,9 +280,7 @@ export function AmbientControls({
     [persistIfOptedIn, requestedGainDb, selectedEntry],
   );
 
-  const startBoundedPreview = useCallback(async () => {
-    /* v8 ignore if -- @preserve the preview button is disabled without a selection or during a seek. */
-    if (!selectedEntry || seeking) return;
+  const startBoundedPreview = useCallback(async (entry: AmbientCatalogueEntry) => {
     if (previewing) {
       stopPreview(true);
       return;
@@ -294,20 +292,17 @@ export function AmbientControls({
       // Temporary in-session replacement for at most 8 seconds.
       const previousConfig: AmbientPlanConfigV1 = {
         version: PLAN_AMBIENT_VERSION,
-        source: selectedEntry.source,
+        source: entry.source,
         gainDb: requestedGainDb,
       };
       onChangeRef.current({
         version: PLAN_AMBIENT_VERSION,
-        source: selectedEntry.source,
+        source: entry.source,
         gainDb: requestedGainDb,
       });
       const timer = setTimeout(() => {
-        /* v8 ignore else -- @preserve stopping or replacing a preview clears this timer before it can fire. */
-        if (selectionVersionRef.current === token) {
-          setPreviewing(false);
-          onChangeRef.current(previousConfig);
-        }
+        setPreviewing(false);
+        onChangeRef.current(previousConfig);
       }, AMBIENT_PREVIEW_DURATION_MS);
       previewCleanupRef.current = () => clearTimeout(timer);
       return;
@@ -334,19 +329,22 @@ export function AmbientControls({
     try {
       ctx = new Ctor({ sampleRate: 48_000 });
       if (ctx.state === "suspended") await ctx.resume();
+      if (selectionVersionRef.current !== token) {
+        if (ctx.state !== "closed") void ctx.close().catch(() => undefined);
+        return;
+      }
       const master = ctx.createGain();
       master.gain.value = 1;
       master.connect(ctx.destination);
       adapter = createBedAdapter(
         ctx,
-        { version: PLAN_AMBIENT_VERSION, source: selectedEntry.source, gainDb: requestedGainDb },
+        { version: PLAN_AMBIENT_VERSION, source: entry.source, gainDb: requestedGainDb },
         (st) => {
           if (selectionVersionRef.current === token) setPreviewStatus(st);
         },
       );
       const timer = setTimeout(() => {
-        /* v8 ignore else -- @preserve stopping or replacing a preview clears this timer before it can fire. */
-        if (selectionVersionRef.current === token) stopPreview(false);
+        stopPreview(false);
       }, AMBIENT_PREVIEW_DURATION_MS);
       previewCleanupRef.current = () => {
         clearTimeout(timer);
@@ -368,7 +366,7 @@ export function AmbientControls({
         });
       }
     }
-  }, [paused, previewing, requestedGainDb, running, seeking, selectedEntry, stopPreview]);
+  }, [paused, previewing, requestedGainDb, running, stopPreview]);
 
   const visibleEntries = useMemo(
     () =>
@@ -484,7 +482,7 @@ export function AmbientControls({
           <button
             type="button"
             disabled={!selectedEntry || seeking}
-            onClick={() => void startBoundedPreview()}
+            onClick={selectedEntry && !seeking ? () => void startBoundedPreview(selectedEntry) : undefined}
             className="min-w-0 max-w-full break-words rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground hover:border-accent disabled:opacity-50"
           >
             {activePreview ? "Stop preview" : "Preview background (8 s)"}

@@ -231,3 +231,14 @@ it("reports a conflicting save and keeps the draft until the user reloads or kee
   expect(screen.getByRole("button",{name:"Save project"})).toBeDisabled();
   expect(screen.getByLabelText("Project title")).toHaveValue("Edited elsewhere");
 });
+
+it("refuses saving when a loaded revision references an unsupported generator",async()=>{
+  vi.useFakeTimers();
+  const unsupported:StudioProjectRevision={...initial,content:{...initial.content,settings:{...initial.content.settings,generator:"unsupported-generator"}}};
+  render(<StudioProjectEditor initial={unsupported} {...callbacks()}/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Edited unsupported"}});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(900);});
+  expect(screen.getByRole("alert",{name:""})).toHaveTextContent("Unsupported generator.");
+  expect(studioProjects.save).not.toHaveBeenCalled();
+});

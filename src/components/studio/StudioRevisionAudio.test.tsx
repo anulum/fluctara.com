@@ -163,3 +163,30 @@ it("names a failed render whose audio body fails without an error object", async
   expect(await screen.findByRole("alert")).toHaveTextContent("Render failed.");
   expect(screen.getByRole("button", { name: "Generate saved revision" })).toBeEnabled();
 });
+
+it("ignores same-tick duplicate clicks, keeps the button disabled when unavailable, and refuses unknown generators", async () => {
+  const emptyView = render(<StudioRevisionAudio revision={null} disabled={false} />);
+  expect(screen.getByRole("button", { name: "Generate saved revision" })).toBeDisabled();
+  emptyView.rerender(<StudioRevisionAudio revision={revision} disabled={true} />);
+  expect(screen.getByRole("button", { name: "Generate saved revision" })).toBeDisabled();
+  emptyView.unmount();
+
+  let finish!: (response: Response) => void;
+  transport.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const activeView = render(<StudioRevisionAudio revision={revision} disabled={false} />);
+  const button = screen.getByRole("button", { name: "Generate saved revision" });
+  act(() => { button.click(); button.click(); });
+  await waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
+  await act(async () => { finish(new Response(await studioAudio().arrayBuffer())); });
+  await screen.findByRole("heading", { name: "Result: Binaural · revision 7" });
+  activeView.unmount();
+
+  const unknownRevision: StudioProjectRevision = {
+    ...revision,
+    content: { ...revision.content, settings: { ...revision.content.settings, generator: "unsupported-generator" } },
+  };
+  render(<StudioRevisionAudio revision={unknownRevision} disabled={false} />);
+  start();
+  expect(await screen.findByRole("alert")).toHaveTextContent("This generator is unavailable.");
+  expect(transport).toHaveBeenCalledTimes(1);
+});

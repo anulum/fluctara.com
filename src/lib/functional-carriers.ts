@@ -525,11 +525,11 @@ export function normaliseLufsDbtp(
     throw new Error("ceilingDbtp must lie in -12.0..=-0.1");
   }
 
-  const { lufs: inputLufs, gated } = measureBs1770Loudness(left, right, sampleRateHz);
   const tpLinear = Math.max(truePeakLinear(left), truePeakLinear(right));
-  if (inputLufs === null || tpLinear <= 0) {
+  if (tpLinear <= 0) {
     throw new Error("cannot normalise silent audio");
   }
+  const { lufs: inputLufs, gated } = measureBs1770Loudness(left, right, sampleRateHz);
 
   const desiredGain = 10 ** ((targetLufs - inputLufs) / 20);
   const maxTpGain = 10 ** (ceilingDbtp / 20) / tpLinear;
@@ -545,16 +545,11 @@ export function normaliseLufsDbtp(
   }
   const outTp = Math.max(truePeakLinear(outLeft), truePeakLinear(outRight));
   const outMeasure = measureBs1770Loudness(outLeft, outRight, sampleRateHz);
-  let outputLufs = inputLufs + appliedGainDb;
-  /* v8 ignore else -- @preserve the loudest 400 ms block of a mastered signal stays above the −70 LUFS
-     absolute gate (a single-sample block held at the −1 dBTP ceiling measures about −45 LUFS), so the
-     measured value is always present; the shifted input loudness only keeps the type total. */
-  if (outMeasure.lufs !== null) outputLufs = outMeasure.lufs;
   return {
     left: outLeft,
     right: outRight,
     inputLufs,
-    outputLufs,
+    outputLufs: outMeasure.lufs,
     outputTruePeakDbtp: 20 * Math.log10(Math.max(outTp, 1e-18)),
     appliedGainDb,
     ceilingClamped,
@@ -900,7 +895,7 @@ function measureBs1770Loudness(
   left: Float32Array,
   right: Float32Array,
   sampleRateHz: number,
-): { lufs: number | null; gated: boolean } {
+): { lufs: number; gated: boolean } {
   const wl = filterBs1770Channel(left, sampleRateHz);
   const wr = filterBs1770Channel(right, sampleRateHz);
   const power = new Float64Array(left.length);
@@ -930,10 +925,10 @@ function measureBs1770Loudness(
       return { lufs: -0.691 + 10 * Math.log10(meanGated), gated: true };
     }
   }
+  // Callers reject all-zero buffers before measuring, and the K-weighting filter has
+  // strictly positive impulse response at the first non-zero Float32 sample, so totalPower > 0.
   const meanPower = totalPower / power.length;
-  return meanPower > 0
-    ? { lufs: -0.691 + 10 * Math.log10(meanPower), gated: false }
-    : { lufs: null, gated: false };
+  return { lufs: -0.691 + 10 * Math.log10(meanPower), gated: false };
 }
 
 function truePeakLinear(samples: Float32Array): number {

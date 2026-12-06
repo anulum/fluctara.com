@@ -281,4 +281,24 @@ describe("Studio request lifecycle", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("ignores unknown quality values and discards a render cancelled during the operations-changed event", async () => {
+    await openStudio();
+    fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "Unknown" } });
+    expect(screen.getByText(/Requested: 0\.1 s · 44100 Hz · 16-bit/)).toBeVisible();
+
+    const cancelOnEvent = () => {
+      const cancel = screen.queryByRole("button", { name: "Cancel request" });
+      if (cancel) fireEvent.click(cancel);
+    };
+    window.addEventListener("fluctara-audio-operations-changed", cancelOnEvent, { once: true });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+    } finally {
+      window.removeEventListener("fluctara-audio-operations-changed", cancelOnEvent);
+    }
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: /Result:/ })).not.toBeInTheDocument();
+  });
 });

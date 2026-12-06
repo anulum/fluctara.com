@@ -407,3 +407,17 @@ it("keeps offering further pages while each loaded page is full", async () => {
   expect(calls[2][0]).toContain("?before=studio-" + (99).toString(16).padStart(32, "0"));
   expect(screen.getAllByRole("listitem")).toHaveLength(100);
 });
+
+it("ignores same-tick duplicate project opens while an operation is already in flight", async () => {
+  let finishRead!: (response: Response) => void;
+  vi.mocked(authenticatedFetch)
+    .mockResolvedValueOnce(json([row()]))
+    .mockReturnValueOnce(new Promise(resolve => { finishRead = resolve; }));
+  render(<StudioProjectLibrary onDirty={vi.fn()} />);
+  const openBtn = await screen.findByRole("button", { name: "First · revision 1" });
+  act(() => { openBtn.click(); openBtn.click(); });
+  await waitFor(() => expect(finishRead).toBeTypeOf("function"));
+  expect(authenticatedFetch).toHaveBeenCalledTimes(2);
+  await act(async () => { finishRead(json(row())); });
+  await screen.findByLabelText("Project title");
+});

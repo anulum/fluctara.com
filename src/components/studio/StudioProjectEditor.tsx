@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { defaultParams, GENERATORS } from "@/lib/generators";
 import type { StudioParameter, StudioProjectContent, StudioProjectRevision } from "@/lib/studio-projects";
-import { loadGeneratorConstraints, validateStudioParameters, type GeneratorConstraints } from "@/lib/studio-request";
+import { checkStudioParameters, loadGeneratorConstraints, type GeneratorConstraints } from "@/lib/studio-request";
 import { GeneratorParameters } from "./GeneratorParameters";
 import { useStudioProject, type StudioSavePhase } from "./useStudioProject";
 import { StudioSourceReferences } from "./StudioSourceReferences";
@@ -60,21 +60,16 @@ export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDup
     if(coordinates)return coordinates;
     if(!constraints)return "Load generator settings before saving. Your draft is retained.";
     const selected=GENERATORS.find(value=>value.endpoint===content.settings.generator);
-    /* v8 ignore if -- @preserve drafts start from parsed revisions (parseStudioProjectRevision refuses unknown generators) and the generator select offers only GENERATORS. */
     if(!selected)return "Unsupported generator.";
     const scalars:Record<string,number|string>={};
     for(const [key,value] of Object.entries(content.settings.parameters)){
       if(typeof value==="number"||typeof value==="string")scalars[key]=value;
     }
-    try{validateStudioParameters(selected,scalars,constraints);return null;}
-    catch(failure){
-      /* v8 ignore if -- @preserve validateStudioParameters throws only Error instances with a user-facing message. */
-      if(!(failure instanceof Error))return "Invalid generator settings.";
-      return failure.message;
-    }
+    const check=checkStudioParameters(selected,scalars,constraints);
+    return check.ok?null:check.error;
   },[constraints]);
   const state=useStudioProject(initial?.content??empty,initial,validate);
-  const generator=GENERATORS.find(value=>value.endpoint===state.draft.settings.generator)!;
+  const generator=GENERATORS.find(value=>value.endpoint===state.draft.settings.generator)??GENERATORS[0];
   useEffect(()=>onPhase(state.phase),[state.phase,onPhase]);
   useEffect(()=>{if(state.committed)onSaved(state.committed);},[state.committed,onSaved]);
   const parameter=(key:string,value:string,numeric=true)=>state.change({...state.draft,settings:{...state.draft.settings,parameters:{...state.draft.settings.parameters,[key]:numeric&&value.trim()!==""?Number(value):value}}});

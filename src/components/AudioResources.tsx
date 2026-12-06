@@ -47,7 +47,7 @@ function AccountAudioResources({ owner }: { owner: string }) {
   const more = useRef<AbortController | null>(null);
 
   const refresh = useCallback(() => {
-    read.current?.abort(); more.current?.abort();
+    read.current?.abort(); more.current?.abort(); more.current = null;
     const controller = new AbortController(); read.current = controller;
     return Promise.allSettled([
       readAudioUsage(owner, controller.signal), readAudioOperations(owner, "", controller.signal),
@@ -69,16 +69,14 @@ function AccountAudioResources({ owner }: { owner: string }) {
     window.addEventListener("fluctara-audio-operations-changed", changed);
     return () => {
       window.removeEventListener("fluctara-audio-operations-changed", changed);
-      read.current?.abort(); more.current?.abort(); download.current?.abort(); reconcile.current?.abort();
+      read.current?.abort(); read.current = null;
+      more.current?.abort(); more.current = null;
+      download.current?.abort(); download.current = null;
+      reconcile.current?.abort(); reconcile.current = null;
     };
   }, [owner, refresh]);
 
-  // Re-entry guards below are defence in depth: every entry is a button that is disabled
-  // while its request runs, and React commits that state before the next click dispatches.
-  // Refresh aborts a pending page before re-enabling Load more, so an older request never
-  // outlives a newer one. The v8 hints exclude only those unreachable guard branches.
   const loadMore = async (current: AudioOperationPage, cursor: string) => {
-    /* v8 ignore if -- @preserve Load more is disabled while a page request is pending. */
     if (more.current) return;
     const controller = new AbortController(); more.current = controller; setMorePending(true);
     try {
@@ -91,13 +89,11 @@ function AccountAudioResources({ owner }: { owner: string }) {
       });
     } catch { if (!controller.signal.aborted) setResultError("More results could not be loaded."); }
     finally {
-      /* v8 ignore else -- @preserve no newer page request can start while this one is unsettled. */
-      if (more.current === controller) { more.current = null; if (!controller.signal.aborted) setMorePending(false); }
+      if (more.current === controller) { more.current = null; setMorePending(false); }
     }
   };
 
   const recover = async (operation: string) => {
-    /* v8 ignore if -- @preserve retrieval and recovery buttons are disabled while either runs. */
     if (download.current || reconcile.current) return;
     const controller = new AbortController(); download.current = controller;
     setDownloading(operation); setResultError(null);
@@ -113,13 +109,11 @@ function AccountAudioResources({ owner }: { owner: string }) {
     } catch (failure) {
       if (!controller.signal.aborted) setResultError(failureText(failure, "Result could not be downloaded."));
     } finally {
-      /* v8 ignore else -- @preserve no other retrieval can start while this one is unsettled. */
-      if (download.current === controller) { download.current = null; if (!controller.signal.aborted) setDownloading(null); }
+      if (download.current === controller) { download.current = null; setDownloading(null); }
     }
   };
 
   const resolve = async (id: string) => {
-    /* v8 ignore if -- @preserve recovery and retrieval buttons are disabled while either runs. */
     if (reconcile.current || download.current) return;
     const controller = new AbortController(); reconcile.current = controller;
     setResolving(id); setResolution(null); setResultError(null);
@@ -134,11 +128,7 @@ function AccountAudioResources({ owner }: { owner: string }) {
     } catch (failure) {
       if (!controller.signal.aborted) setResultError(failureText(failure, "Render recovery is unavailable."));
     } finally {
-      /* v8 ignore else -- @preserve no other recovery can start while this one is unsettled. */
-      if (reconcile.current === controller) {
-        reconcile.current = null;
-        if (!controller.signal.aborted) setResolving(null);
-      }
+      if (reconcile.current === controller) { reconcile.current = null; setResolving(null); }
     }
   };
 
