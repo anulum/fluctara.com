@@ -10,13 +10,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connectBleSigProfileSensor } from "@/lib/sensors/ble-sig-profiles";
 import { connectMuseBleSensor } from "@/lib/sensors/muse-ble";
-import { connectPolarPmdSensor } from "@/lib/sensors/polar-pmd";
+import { connectPolarPmdSensor, connectPolarVerityPmdSensor } from "@/lib/sensors/polar-pmd";
 import {
   connectBleHeartRateSensor,
   connectSerialNdjsonSensor,
   detectBrowserSensorSupport,
-  devicesSocketUrl,
-  listSensorPlugins,
   type BrowserSensorSession,
   type FrameProjectionSummary,
   type NavigatorBluetoothLike,
@@ -25,6 +23,7 @@ import {
   type SensorRoutingTier,
   type SignalFrameV1,
 } from "@/lib/sensor-bus";
+import { devicesSocketUrl, listSensorPlugins } from "@/lib/sensor-bus-plugins";
 import { connectOpenBciCytonSensor } from "@/lib/sensors/openbci-cyton";
 import { connectOpenBciGanglionSensor } from "@/lib/sensors/openbci-ganglion";
 import type { NavigatorUsbLike } from "@/lib/sensors/webusb-serial";
@@ -227,7 +226,16 @@ export function BrowserSensorBusPanel() {
         } else if (transport === "web_bluetooth") {
           if (!nav.bluetooth) throw new Error("Web Bluetooth is not available in this browser");
           if (pluginId === "ble.polar_pmd_ecg_acc") {
-            session = await connectPolarPmdSensor({ bluetooth: nav.bluetooth, ...common });
+            session = await connectPolarPmdSensor({
+              bluetooth: nav.bluetooth,
+              ...common,
+              accSampleRateHz: 200,
+            });
+          } else if (pluginId === "ble.polar_verity_pmd_ppg_ppi") {
+            session = await connectPolarVerityPmdSensor({
+              bluetooth: nav.bluetooth,
+              ...common,
+            });
           } else if (
             pluginId === "ble.plx_spo2_0x1822" ||
             pluginId === "ble.health_thermometer_0x1809"

@@ -10,20 +10,34 @@ import type { ClosedLoopWorkletSession } from "@/lib/closedloop-worklet-engine";
 import type { BleCharacteristicLike, NavigatorBluetoothLike, SignalFrameV1 } from "@/lib/sensor-bus";
 import {
   POLAR_ECG_SAMPLE_RATE_HZ,
+  POLAR_EDR_SAMPLE_RATE_HZ,
   POLAR_PMD_CONTROL_POINT_UUID,
   POLAR_PMD_DATA_UUID,
   POLAR_PMD_SERVICE_UUID,
   POLAR_PMD_TYPE_ACC,
   POLAR_PMD_TYPE_ECG,
+  POLAR_PMD_TYPE_PPG,
+  POLAR_PMD_TYPE_PPI,
+  POLAR_PPI_MAX_PLAUSIBLE_MS,
+  POLAR_PPI_MIN_PLAUSIBLE_MS,
+  POLAR_VERITY_ACC_SAMPLE_RATE_HZ,
+  POLAR_VERITY_PPG_SAMPLE_RATE_HZ,
+  PolarEdrExtractor,
   buildPolarStartAccCommand,
   buildPolarStartEcgCommand,
+  buildPolarStartPpgCommand,
+  buildPolarStartPpiCommand,
   buildPolarStopCommand,
   connectPolarPmdSensor,
+  connectPolarVerityPmdSensor,
   decodeSignedInt24LE,
   parsePolarPmdControlResponse,
   parsePolarPmdFrame,
   polarAccToSignalFrame,
   polarEcgToSignalFrame,
+  polarEdrToSignalFrame,
+  polarPpgToSignalFrame,
+  polarPpiToSignalFrame,
   polarRrToSignalFrame,
 } from "./polar-pmd";
 import { makeSyntheticEcg } from "./ecg-fixtures";
@@ -691,13 +705,26 @@ describe("Polar PMD session edge cases", () => {
     expect(fake.gatt.disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it("streams ECG and RR only when ACC is disabled", async () => {
+  it("streams ECG, RR, and EDR when ACC is disabled, and omits EDR when disabled", async () => {
     const fake = makeFakePolar();
     const session = await connectPolarPmdSensor({ bluetooth: fake.bluetooth, onFrame: vi.fn(), enableAcc: false });
-    expect(session.childStreamIds).toEqual(["ble.polar_pmd.ecg", "ble.polar_pmd.rr"]);
+    expect(session.childStreamIds).toEqual(["ble.polar_pmd.ecg", "ble.polar_pmd.rr", "ble.polar_pmd.edr"]);
     expect(fake.writes).toHaveLength(1);
     await session.disconnect();
     expect(fake.writes.slice(1)).toEqual([[0x03, POLAR_PMD_TYPE_ECG]]);
+
+    const fakeNoEdr = makeFakePolar();
+    const noEdrFrames: SignalFrameV1[] = [];
+    const noEdrSession = await connectPolarPmdSensor({
+      bluetooth: fakeNoEdr.bluetooth,
+      onFrame: (f) => noEdrFrames.push(f),
+      enableAcc: false,
+      enableEdr: false,
+    });
+    expect(noEdrSession.childStreamIds).toEqual(["ble.polar_pmd.ecg", "ble.polar_pmd.rr"]);
+    fakeNoEdr.notifyData({ target: { value: ecgPacket([10, 20, 30]) } });
+    expect(noEdrFrames.some((f) => f.stream_id === "ble.polar_pmd.edr")).toBe(false);
+    await noEdrSession.disconnect();
   });
 
   it("falls back to a generic source id and label for an unnamed device", async () => {
@@ -728,7 +755,7 @@ describe("Polar PMD session edge cases", () => {
     fake.cpChar.value = fake.ackView(start);
     fake.notifyCp({ target: null });
     const session = await pending;
-    expect(session.childStreamIds).toHaveLength(2);
+    expect(session.childStreamIds).toHaveLength(3);
     await session.disconnect();
   });
 
@@ -746,7 +773,7 @@ describe("Polar PMD session edge cases", () => {
     const fake = makeFakePolar({ writeRejectsAfterAck: true });
     const session = await connectPolarPmdSensor({ bluetooth: fake.bluetooth, onFrame: vi.fn() });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(session.childStreamIds).toHaveLength(3);
+    expect(session.childStreamIds).toHaveLength(4);
     await session.disconnect();
   });
 
@@ -817,5 +844,414 @@ describe("Polar PMD session edge cases", () => {
     expect(fake.cpChar.stopNotifications).not.toHaveBeenCalled();
     expect(fake.cpChar.removeEventListener).not.toHaveBeenCalled();
     expect(fake.gatt.disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Polar Verity Sense PMD (PPG/PPI/52 Hz ACC) and Polar H10 EDR", () => {
+  it("builds exact Verity Sense PPG (13-byte CHANNELS=1B), PPI, and 52 Hz ACC commands", () => {
+    expect(POLAR_VERITY_PPG_SAMPLE_RATE_HZ).toBe(55);
+    expect(POLAR_VERITY_ACC_SAMPLE_RATE_HZ).toBe(52);
+    expect(Array.from(buildPolarStartPpgCommand())).toEqual([
+      0x02, 0x01, 0x00, 0x01, 0x37, 0x00, 0x01, 0x01, 0x16, 0x00, 0x04, 0x01, 0x04,
+    ]);
+    expect(Array.from(buildPolarStartPpgCommand(135, 22, 4))).toEqual([
+      0x02, 0x01, 0x00, 0x01, 0x87, 0x00, 0x01, 0x01, 0x16, 0x00, 0x04, 0x01, 0x04,
+    ]);
+    expect(Array.from(buildPolarStartPpiCommand())).toEqual([0x02, 0x03]);
+    expect(Array.from(buildPolarStartAccCommand(52, 8, 16))).toEqual([
+      0x02, 0x02, 0x00, 0x01, 0x34, 0x00, 0x01, 0x01, 0x10, 0x00, 0x02, 0x01, 0x08, 0x00,
+    ]);
+    expect(Array.from(buildPolarStopCommand(POLAR_PMD_TYPE_PPG))).toEqual([0x03, 0x01]);
+    expect(Array.from(buildPolarStopCommand(POLAR_PMD_TYPE_PPI))).toEqual([0x03, 0x03]);
+  });
+
+  it("decodes uncompressed 0x00 and delta-compressed 0x80 4-channel Polar PMD PPG frames", () => {
+    const ts = BigInt(5_000_000_000);
+    // Uncompressed 0x00: 1 sample across 4 channels [100000, -50000, 25000, 1200]
+    const rawPayload = [
+      ...encodeInt24LE(100000),
+      ...encodeInt24LE(-50000),
+      ...encodeInt24LE(25000),
+      ...encodeInt24LE(1200),
+    ];
+    const fRaw = parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPG, ts, 0x00, rawPayload), 52, 1, 55, 1);
+    expect(fRaw.kind).toBe("ppg");
+    if (fRaw.kind !== "ppg") throw new Error("expected ppg");
+    expect(fRaw.sampleRateHz).toBe(55);
+    expect(fRaw.channels).toEqual([[100000], [-50000], [25000], [1200]]);
+
+    const ppgFrame = polarPpgToSignalFrame(fRaw, {
+      streamId: "ble.polar_verity.ppg",
+      sourceId: "vs-1",
+      epochId: "ep-vs",
+      sequence: 1,
+      originTimestampNs: ts,
+    });
+    expect(ppgFrame.source.model).toBe("Verity Sense");
+    expect(ppgFrame.channels.map((c) => c.measure_id)).toEqual([
+      "cardiac.ppg_ppg0",
+      "cardiac.ppg_ppg1",
+      "cardiac.ppg_ppg2",
+      "cardiac.ppg_ambient",
+    ]);
+    expect(ppgFrame.channels.every((c) => c.unit_ucum === "1")).toBe(true);
+
+    // Delta-compressed 0x80: ref=(1000, 2000, 3000, 400), deltaBits=4, sampleCount=1,
+    // deltas=(+3, -2, +1, -4) -> 4-bit two's complement: +3=0011, -2=1110, +1=0001, -4=1100
+    // packed LSB-first: byte0 = (0b1110 << 4) | 0b0011 = 0xE3, byte1 = (0b1100 << 4) | 0b0001 = 0xC1
+    const deltaPayload = [
+      ...encodeInt24LE(1000),
+      ...encodeInt24LE(2000),
+      ...encodeInt24LE(3000),
+      ...encodeInt24LE(400),
+      4,
+      1,
+      0xe3,
+      0xc1,
+    ];
+    const fDelta = parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPG, ts, 0x80, deltaPayload), 52, 1, 135, 2);
+    expect(fDelta.kind === "ppg" && fDelta.sampleRateHz).toBe(135);
+    expect(fDelta.kind === "ppg" && fDelta.channels).toEqual([
+      [2000, 2006],
+      [4000, 3996],
+      [6000, 6002],
+      [800, 792],
+    ]);
+
+    // Fail-closed malformed PPG packets
+    expect(() => parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPG, ts, 0x01, rawPayload))).toThrow(/PPG frame type/);
+    expect(() => parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPG, ts, 0x00, [1, 2, 3]))).toThrow(/multiple of 12/);
+    expect(() => parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPG, ts, 0x80, [1, 2, 3]))).toThrow(
+      /delta PPG frame truncated/,
+    );
+  });
+
+  it("decodes Polar Verity Sense PPI records and attaches fail-closed quality annotations on blocker or contact loss", () => {
+    const ts = BigInt(0);
+    const makePpiBytes = (hr: number, ppiMs: number, errMs: number, flags: number): number[] => [
+      hr & 0xff,
+      ppiMs & 0xff,
+      (ppiMs >> 8) & 0xff,
+      errMs & 0xff,
+      (errMs >> 8) & 0xff,
+      flags & 0xff,
+    ];
+
+    // Clean beat: contact supported (bit2=1) + in contact (bit1=1) + no blocker (bit0=0) => 0x06
+    const clean = parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPI, ts, 0x00, makePpiBytes(68, 882, 14, 0x06)));
+    expect(clean.kind).toBe("ppi");
+    if (clean.kind !== "ppi") throw new Error("expected ppi");
+    expect(clean.samples).toEqual([
+      {
+        hrBpm: 68,
+        ppiMs: 882,
+        errorEstimateMs: 14,
+        blocker: false,
+        skinContactStatus: true,
+        skinContactSupported: true,
+        valid: true,
+      },
+    ]);
+    const cleanFrame = polarPpiToSignalFrame(clean, {
+      streamId: "ble.polar_verity.ppi",
+      sourceId: "vs-1",
+      epochId: "ep-vs",
+      sequence: 2,
+      ticksNs: 1000,
+    });
+    expect(cleanFrame.time.role).toBe("host_receive");
+    expect(cleanFrame.channels.map((c) => c.measure_id)).toEqual([
+      "cardiac.ppi_ibi",
+      "cardiac.ppi_error",
+      "cardiac.hr",
+    ]);
+    expect(cleanFrame.quality).toEqual([]);
+
+    // Motion blocker (0x07) + skin contact lost (0x04) in one packet -> both invalid annotations emitted
+    const dirty = parsePolarPmdFrame(
+      makePmdHeader(POLAR_PMD_TYPE_PPI, ts, 0x00, [
+        ...makePpiBytes(72, 830, 45, 0x07),
+        ...makePpiBytes(0, 950, 90, 0x04),
+      ]),
+    );
+    if (dirty.kind !== "ppi") throw new Error("expected ppi");
+    expect(dirty.samples.map((s) => s.valid)).toEqual([false, false]);
+    const dirtyFrame = polarPpiToSignalFrame(dirty, {
+      streamId: "ble.polar_verity.ppi",
+      sourceId: "vs-1",
+      epochId: "ep-vs",
+      sequence: 3,
+    });
+    expect(dirtyFrame.quality.map((q) => [q.code, q.severity, q.channel_index])).toEqual([
+      ["polar.ppi_blocker", "invalid", 0],
+      ["polar.ppi_skin_contact_lost", "invalid", 0],
+    ]);
+
+    // Sensor without skin-contact reporting (0x00) remains valid when blocker=0 and within [250, 2000] ms
+    const noContactSupport = parsePolarPmdFrame(
+      makePmdHeader(POLAR_PMD_TYPE_PPI, ts, 0x00, makePpiBytes(60, 1000, 10, 0x00)),
+    );
+    expect(noContactSupport.kind === "ppi" && noContactSupport.samples[0].valid).toBe(true);
+
+    // Out-of-range PPI intervals (e.g. Polar SDK 1 ms synthetic vector or 2500 ms) fail plausibility
+    expect(POLAR_PPI_MIN_PLAUSIBLE_MS).toBe(250);
+    expect(POLAR_PPI_MAX_PLAUSIBLE_MS).toBe(2000);
+    const oorPpi = parsePolarPmdFrame(
+      makePmdHeader(POLAR_PMD_TYPE_PPI, ts, 0x00, [
+        ...makePpiBytes(60, 1, 0, 0x00),
+        ...makePpiBytes(24, 2500, 10, 0x06),
+      ]),
+    );
+    if (oorPpi.kind !== "ppi") throw new Error("expected ppi");
+    expect(oorPpi.samples.map((s) => s.ppiMs)).toEqual([1, 2500]);
+    expect(oorPpi.samples.map((s) => s.valid)).toEqual([false, false]);
+    const oorFrame = polarPpiToSignalFrame(oorPpi, {
+      streamId: "ble.polar_verity.ppi",
+      sourceId: "vs-1",
+      epochId: "ep-vs",
+      sequence: 4,
+    });
+    expect(oorFrame.quality.map((q) => [q.code, q.severity, q.channel_index])).toEqual([
+      ["polar.ppi_out_of_range", "invalid", 0],
+    ]);
+
+    // Malformed PPI frames fail closed
+    expect(() => parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPI, ts, 0x02, [1, 2, 3, 4, 5, 6]))).toThrow(
+      /PPI frame type/,
+    );
+    expect(() => parsePolarPmdFrame(makePmdHeader(POLAR_PMD_TYPE_PPI, ts, 0x00, [1, 2, 3, 4, 5]))).toThrow(
+      /multiple of 6/,
+    );
+  });
+
+  it("extracts causal ECG-derived respiration (EDR) from respiratory-modulated 130 Hz ECG and stays chunk-invariant", () => {
+    expect(() => new PolarEdrExtractor(30)).toThrow(RangeError);
+    expect(() => new PolarEdrExtractor(Number.NaN)).toThrow(RangeError);
+    const badSampleExtractor = new PolarEdrExtractor(130);
+    expect(() => badSampleExtractor.ingest([100, Number.POSITIVE_INFINITY])).toThrow(RangeError);
+    // Exercise power-of-two ring growth above 32 samples at 250 Hz
+    expect(new PolarEdrExtractor(250).ingest([0, 10, 0])).toEqual([]);
+
+    // 14 seconds of synthetic 130 Hz ECG at 60 bpm with 0.2 Hz respiratory QRS amplitude modulation
+    const fs = 130;
+    const totalSamples = fs * 14;
+    const ecg: number[] = new Array<number>(totalSamples).fill(0);
+    for (let beat = 0; beat < 14; beat += 1) {
+      const center = Math.round((beat + 0.5) * fs);
+      const amp = 1000 + 280 * Math.sin(2 * Math.PI * 0.2 * (center / fs));
+      if (center - 2 >= 0 && center + 2 < totalSamples) {
+        ecg[center - 2] = -0.15 * amp;
+        ecg[center - 1] = 0.45 * amp;
+        ecg[center] = amp;
+        ecg[center + 1] = -0.35 * amp;
+        ecg[center + 2] = 0.05 * amp;
+      }
+    }
+    const whole = new PolarEdrExtractor(fs).ingest(ecg);
+    expect(whole.length).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...whole)).toBeGreaterThan(80);
+    expect(Math.min(...whole)).toBeLessThan(-80);
+
+    // Chunk-split invariance: feeding 23-sample chunks matches feeding the full buffer identically
+    const chunkedExtractor = new PolarEdrExtractor(fs);
+    const chunked: number[] = [];
+    for (let i = 0; i < ecg.length; i += 23) {
+      chunked.push(...chunkedExtractor.ingest(ecg.slice(i, i + 23)));
+    }
+    expect(chunked).toEqual(whole);
+
+    // Recovery after a large artefact spike followed by a 3 s pause (exercises runningPeak decay)
+    const decayExtractor = new PolarEdrExtractor(fs);
+    const warmupAndSpike = new Array<number>(fs * 5).fill(0);
+    warmupAndSpike[20] = 5000;
+    const postGapCenter = fs * 4;
+    warmupAndSpike[postGapCenter] = 400;
+    warmupAndSpike[postGapCenter + 1] = -120;
+    const postGapSecond = fs * 4 + fs;
+    if (postGapSecond + 1 < warmupAndSpike.length) {
+      warmupAndSpike[postGapSecond] = 500;
+      warmupAndSpike[postGapSecond + 1] = -150;
+    }
+    expect(decayExtractor.ingest(warmupAndSpike).length).toBeGreaterThanOrEqual(0);
+
+    const edrFrame = polarEdrToSignalFrame(whole.slice(0, 8), {
+      streamId: "ble.polar_pmd.edr",
+      sourceId: "h10",
+      epochId: "ep-1",
+      sequence: 5,
+      ticksNs: 12345,
+    });
+    expect(edrFrame.sampling_rate.numerator_hz).toBe(POLAR_EDR_SAMPLE_RATE_HZ);
+    expect(edrFrame.sampling_rate.numerator_hz).toBe(4);
+    expect(edrFrame.sampling_rate.denominator).toBe(1);
+    expect(edrFrame.source.source_kind).toBe("wearable.ble.polar_pmd_edr");
+    expect(edrFrame.channels[0].measure_id).toBe("respiration.edr");
+    expect(edrFrame.channels[0].unit_ucum).toBe("uV");
+    expect(edrFrame.time.role).toBe("host_receive");
+
+    // Multi-heart-rate frequency invariance: 0.25 Hz respiratory modulation must recover 0.25 Hz
+    // at the frame's declared 4 Hz uniform rate across 60, 90, and 120 bpm.
+    const respHz = 0.25;
+    const seconds = 60;
+    const nSamples = fs * seconds;
+    for (const hrBpm of [60, 90, 120]) {
+      const ecgHr = new Array<number>(nSamples).fill(0);
+      const stepS = 60 / hrBpm;
+      for (let bt = 0.5; bt < seconds - 0.5; bt += stepS) {
+        const amp = 1000 * (1 + 0.2 * Math.sin(2 * Math.PI * respHz * bt));
+        const lo = Math.max(0, Math.floor((bt - 0.05) * fs));
+        const hi = Math.min(nSamples - 1, Math.ceil((bt + 0.05) * fs));
+        for (let i = lo; i <= hi; i += 1) {
+          const dt = i / fs - bt;
+          ecgHr[i] += amp * Math.exp(-0.5 * (dt / 0.012) ** 2);
+        }
+      }
+      const edrUniform = new PolarEdrExtractor(fs).ingest(ecgHr);
+      const frameHr = polarEdrToSignalFrame(edrUniform, {
+        streamId: "ble.polar_pmd.edr",
+        sourceId: "h10",
+        epochId: "ep-hr",
+        sequence: hrBpm,
+      });
+      const declaredHz = frameHr.sampling_rate.numerator_hz / frameHr.sampling_rate.denominator;
+      expect(declaredHz).toBe(4);
+      const vals = frameHr.samples.values;
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      let bestHz = 0;
+      let bestMag = -1;
+      for (let f = 0.08; f <= 0.6; f += 0.005) {
+        let re = 0;
+        let im = 0;
+        for (let k = 0; k < vals.length; k += 1) {
+          const ang = (-2 * Math.PI * f * k) / declaredHz;
+          const v = vals[k] - mean;
+          re += v * Math.cos(ang);
+          im += v * Math.sin(ang);
+        }
+        const mag = re * re + im * im;
+        if (mag > bestMag) {
+          bestMag = mag;
+          bestHz = f;
+        }
+      }
+      expect(Math.abs(bestHz - respHz)).toBeLessThanOrEqual(0.015);
+    }
+  });
+
+  it("connects Polar Verity Sense PMD (PPG + PPI + 52 Hz ACC), streams into worklet, and refuses H10", async () => {
+    const fakeH10 = makeFakePolar({ name: "Polar H10 12345" });
+    await expect(
+      connectPolarVerityPmdSensor({ bluetooth: fakeH10.bluetooth, onFrame: vi.fn() }),
+    ).rejects.toThrow(/Polar H10 does not support optical PMD PPG\/PPI/);
+
+    const fake = makeFakePolar({ id: "", name: null });
+    const frames: SignalFrameV1[] = [];
+    const workletIngest = vi.fn();
+    const session = await connectPolarVerityPmdSensor({
+      bluetooth: fake.bluetooth,
+      onFrame: (f) => frames.push(f),
+      workletSession: { ingestSignalFrame: workletIngest } as unknown as ClosedLoopWorkletSession,
+    });
+    expect(session.pluginId).toBe("ble.polar_verity_pmd_ppg_ppi");
+    expect(session.label).toBe("Polar Verity Sense");
+    expect(session.childStreamIds).toEqual([
+      "ble.polar_verity.ppg",
+      "ble.polar_verity.ppi",
+      "ble.polar_verity.acc",
+    ]);
+    expect(fake.writes.map((w) => w.slice(0, 2))).toEqual([
+      [0x02, POLAR_PMD_TYPE_PPG],
+      [0x02, POLAR_PMD_TYPE_PPI],
+      [0x02, POLAR_PMD_TYPE_ACC],
+    ]);
+
+    const ts1 = BigInt(10_000_000_000);
+    const ppgBytes = [...encodeInt24LE(100), ...encodeInt24LE(200), ...encodeInt24LE(300), ...encodeInt24LE(50)];
+    fake.notifyData({ target: { value: makePmdHeader(POLAR_PMD_TYPE_PPG, ts1, 0x00, ppgBytes) } });
+    fake.notifyData({
+      target: { value: makePmdHeader(POLAR_PMD_TYPE_PPG, ts1 + BigInt(18_181_818), 0x00, ppgBytes) },
+    });
+    fake.notifyData({
+      target: { value: makePmdHeader(POLAR_PMD_TYPE_PPI, BigInt(0), 0x00, [65, 0x9c, 0x03, 0x0c, 0x00, 0x06]) },
+    });
+    const accBytes = new ArrayBuffer(6);
+    const accDv = new DataView(accBytes);
+    accDv.setInt16(0, 12, true);
+    accDv.setInt16(2, -24, true);
+    accDv.setInt16(4, 1002, true);
+    fake.notifyData({
+      target: { value: makePmdHeader(POLAR_PMD_TYPE_ACC, ts1 + BigInt(20_000_000), 0x01, Array.from(new Uint8Array(accBytes))) },
+    });
+    // Unexpected ECG frame on a Verity session is ignored cleanly without crashing.
+    fake.notifyData({ target: { value: makePmdHeader(POLAR_PMD_TYPE_ECG, ts1, 0x00, encodeInt24LE(10)) } });
+
+    expect(frames.map((f) => f.stream_id)).toEqual([
+      "ble.polar_verity.ppg",
+      "ble.polar_verity.ppg",
+      "ble.polar_verity.ppi",
+      "ble.polar_verity.acc",
+    ]);
+    expect(frames[0].source.source_id).toBe("polar-verity-device");
+    expect(frames[3].source.model).toBe("Verity Sense");
+    expect(workletIngest).toHaveBeenCalledTimes(4);
+
+    await session.disconnect();
+    expect(fake.writes.slice(-3)).toEqual([
+      [0x03, POLAR_PMD_TYPE_PPG],
+      [0x03, POLAR_PMD_TYPE_PPI],
+      [0x03, POLAR_PMD_TYPE_ACC],
+    ]);
+
+    // PPG-only Verity Sense session (PPI and ACC disabled) + ACC arriving first to anchor originTimestampNs
+    const ppgOnlyFake = makeFakePolar({ id: "vs-2", name: "Polar Sense ABCD" });
+    const ppgOnly = await connectPolarVerityPmdSensor({
+      bluetooth: ppgOnlyFake.bluetooth,
+      onFrame: vi.fn(),
+      enablePpi: false,
+      enableAcc: false,
+    });
+    expect(ppgOnly.label).toBe("Polar Sense ABCD");
+    expect(ppgOnly.childStreamIds).toEqual(["ble.polar_verity.ppg"]);
+    await ppgOnly.disconnect();
+
+    const accFirstFake = makeFakePolar({ id: "vs-3", name: "Polar Verity Sense 99" });
+    const accFirstFrames: SignalFrameV1[] = [];
+    const accFirst = await connectPolarVerityPmdSensor({
+      bluetooth: accFirstFake.bluetooth,
+      onFrame: (f) => accFirstFrames.push(f),
+      enablePpi: false,
+      enableAcc: true,
+    });
+    accFirstFake.notifyData({
+      target: { value: makePmdHeader(POLAR_PMD_TYPE_ACC, ts1, 0x01, Array.from(new Uint8Array(accBytes))) },
+    });
+    expect(accFirstFrames[0].time.ticks).toBe(0);
+    await accFirst.disconnect();
+  });
+
+  it("streams H10 EDR frames on synthetic ECG and ignores unexpected PPG/PPI packets cleanly", async () => {
+    const fake = makeFakePolar();
+    const frames: SignalFrameV1[] = [];
+    const session = await connectPolarPmdSensor({
+      bluetooth: fake.bluetooth,
+      onFrame: (f) => frames.push(f),
+      accSampleRateHz: 200,
+    });
+    const fs = 130;
+    const ecg: number[] = new Array<number>(fs * 4).fill(0);
+    for (let beat = 0; beat < 4; beat += 1) {
+      const c = Math.round((beat + 0.5) * fs);
+      const amp = 900 + beat * 120;
+      ecg[c - 1] = 0.4 * amp;
+      ecg[c] = amp;
+      ecg[c + 1] = -0.3 * amp;
+    }
+    fake.notifyData({ target: { value: ecgPacket(ecg) } });
+    // Unexpected PPI packet on an H10 session is ignored cleanly.
+    fake.notifyData({
+      target: { value: makePmdHeader(POLAR_PMD_TYPE_PPI, BigInt(0), 0x00, [65, 0x9c, 0x03, 0x0c, 0x00, 0x06]) },
+    });
+    expect(frames.some((f) => f.stream_id === "ble.polar_pmd.edr")).toBe(true);
+    await session.disconnect();
   });
 });

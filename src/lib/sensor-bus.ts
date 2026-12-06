@@ -6,7 +6,6 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Browser-native universal sensor bus (fluctara.frame.v1 + WebBluetooth / WebSerial)
 
-import { API_BASE } from "./config";
 import {
   SIGNAL_FRAME_SCHEMA_V1,
   buildSignalFrame,
@@ -14,6 +13,7 @@ import {
   type SignalFrameV1,
   type SignalQualityAnnotation,
 } from "./sensor-frame";
+export type { SensorPluginDescriptor } from "./sensor-bus-plugins";
 
 export {
   SCIENTIFIC_TIME_SCHEMA_V1,
@@ -196,28 +196,6 @@ export interface BrowserSensorSession {
   disconnect(): Promise<void>;
 }
 
-/** Descriptor for a hot-pluggable browser sensor transport plugin. */
-export interface SensorPluginDescriptor {
-  /** Unique plugin identifier. */
-  pluginId: string;
-  /** Human-readable plugin title. */
-  displayName: string;
-  /** Underlying browser hardware transport API. */
-  transport: "web_bluetooth" | "web_serial" | "web_usb";
-  /** Default SignalFrame stream_id assigned on connection. */
-  defaultStreamId: string;
-  /** Primary modality string emitted by the plugin. */
-  modality: string;
-}
-
-/** Build the same-origin cookie-authenticated /ws/devices WebSocket URL. */
-export function devicesSocketUrl(): string {
-  const base =
-    API_BASE || (typeof window !== "undefined" ? window.location.origin : "");
-  const wsBase = base.replace(/^http/, "ws");
-  return `${wsBase}/ws/devices`;
-}
-
 /** Browser hardware sensor API availability flags. */
 export interface BrowserSensorSupport {
   /** Whether navigator.bluetooth is exposed. */
@@ -344,120 +322,6 @@ export function bleHeartRateToSignalFrame(
     quality,
     ticksNs: options.ticksNs,
   });
-}
-
-let customPlugins: Map<string, SensorPluginDescriptor> | null = null;
-
-/** Register or replace a custom browser sensor transport plugin descriptor. */
-export function registerSensorPlugin(descriptor: SensorPluginDescriptor): void {
-  if (!descriptor.pluginId.trim()) {
-    throw new Error("pluginId must be non-empty");
-  }
-  if (!customPlugins) {
-    customPlugins = new Map<string, SensorPluginDescriptor>();
-  }
-  customPlugins.set(descriptor.pluginId, descriptor);
-}
-
-/** Return all built-in and custom registered browser sensor plugin descriptors. */
-export function listSensorPlugins(): SensorPluginDescriptor[] {
-  const builtin: SensorPluginDescriptor[] = [
-    {
-      pluginId: "ble.heart_rate_0x180d",
-      displayName: "BLE Heart Rate & RR (0x180D)",
-      transport: "web_bluetooth",
-      defaultStreamId: "ble.hr",
-      modality: "cardiac.rr",
-    },
-    {
-      pluginId: "ble.plx_spo2_0x1822",
-      displayName: "BLE Pulse Oximeter SpO2 (0x1822)",
-      transport: "web_bluetooth",
-      defaultStreamId: "ble.plx",
-      modality: "oximetry.spo2",
-    },
-    {
-      pluginId: "ble.health_thermometer_0x1809",
-      displayName: "BLE Health Thermometer (0x1809)",
-      transport: "web_bluetooth",
-      defaultStreamId: "ble.thermometer",
-      modality: "thermal.body_temp",
-    },
-    {
-      pluginId: "ble.polar_pmd_ecg_acc",
-      displayName: "Polar H10 PMD (130 Hz ECG + ACC)",
-      transport: "web_bluetooth",
-      defaultStreamId: "ble.polar_pmd",
-      modality: "cardiac.ecg",
-    },
-    {
-      pluginId: "ble.muse_2_s_eeg_ppg",
-      displayName: "Muse 2 / S (256 Hz EEG + 64 Hz PPG + IMU)",
-      transport: "web_bluetooth",
-      defaultStreamId: "ble.muse",
-      modality: "neuro.eeg",
-    },
-    {
-      pluginId: "serial.ndjson_frame_v1",
-      displayName: "USB / Serial Biosignal Stream (NDJSON)",
-      transport: "web_serial",
-      defaultStreamId: "serial.biosignal",
-      modality: "sensor.generic",
-    },
-    {
-      pluginId: "serial.openbci_cyton",
-      displayName: "OpenBCI Cyton 8-ch (WebSerial)",
-      transport: "web_serial",
-      defaultStreamId: "openbci.cyton",
-      modality: "eeg.cortical",
-    },
-    {
-      pluginId: "serial.openbci_cyton_daisy",
-      displayName: "OpenBCI Cyton+Daisy 16-ch (WebSerial)",
-      transport: "web_serial",
-      defaultStreamId: "openbci.cyton_daisy",
-      modality: "eeg.cortical",
-    },
-    {
-      pluginId: "usb.openbci_cyton_webusb",
-      displayName: "OpenBCI Cyton 8-ch (WebUSB FTDI/CP2102)",
-      transport: "web_usb",
-      defaultStreamId: "openbci.cyton.usb",
-      modality: "eeg.cortical",
-    },
-    {
-      pluginId: "usb.openbci_cyton_daisy_webusb",
-      displayName: "OpenBCI Cyton+Daisy 16-ch (WebUSB FTDI/CP2102)",
-      transport: "web_usb",
-      defaultStreamId: "openbci.cyton_daisy.usb",
-      modality: "eeg.cortical",
-    },
-    {
-      pluginId: "ble.openbci_ganglion",
-      displayName: "OpenBCI Ganglion 4-ch (WebBLE)",
-      transport: "web_bluetooth",
-      defaultStreamId: "openbci.ganglion",
-      modality: "eeg.cortical",
-    },
-  ];
-  const merged = new Map<string, SensorPluginDescriptor>();
-  for (const item of builtin) {
-    merged.set(item.pluginId, item);
-  }
-  if (customPlugins) {
-    for (const [id, item] of customPlugins.entries()) {
-      merged.set(id, item);
-    }
-  }
-  return Array.from(merged.values());
-}
-
-/** Clear custom registered plugins (preserving built-in BLE 0x180D and Serial NDJSON plugins). */
-export function resetCustomSensorPlugins(): void {
-  if (customPlugins) {
-    customPlugins.clear();
-    customPlugins = null;
-  }
 }
 
 /**

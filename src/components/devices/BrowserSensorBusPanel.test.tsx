@@ -549,6 +549,7 @@ describe("BrowserSensorBusPanel", () => {
       expect.arrayContaining([
         "ble.polar_pmd.ecg",
         "ble.polar_pmd.rr",
+        "ble.polar_pmd.edr",
         "ble.polar_pmd.acc",
         "ble.muse.eeg.tp9",
         "ble.muse.eeg.af7",
@@ -885,5 +886,78 @@ describe("BrowserSensorBusPanel", () => {
 
     await user.click(screen.getByRole("button", { name: /Pair BLE Health Thermometer/i }));
     expect(await screen.findByText(/SIG Oximeter \(ble\.thermometer\)/)).toBeVisible();
+  });
+
+  it("pairs Polar Verity Sense PMD, forwards PPG/PPI frames, reports packet errors, and handles radio drop", async () => {
+    const listeners = new Map<string, (ev: Event) => void>();
+    let radioDropCb: (() => void) | null = null;
+    const makeChar = (uuid: string) => ({
+      startNotifications: vi.fn().mockResolvedValue(undefined),
+      stopNotifications: vi.fn().mockResolvedValue(undefined),
+      writeValue: vi.fn(async (buf: BufferSource) => {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer);
+        if (bytes[0] === 0x02) {
+          const ack = new DataView(new Uint8Array([0xf0, 0x02, bytes[1], 0x00]).buffer);
+          listeners.get("fb005c81-02e7-f387-1cad-8acd2d8df0c8")?.({ target: { value: ack } } as unknown as Event);
+        }
+      }),
+      addEventListener: (_t: string, fn: (ev: Event) => void) => { listeners.set(uuid, fn); },
+      removeEventListener: vi.fn(),
+    });
+    const btMock = {
+      requestDevice: vi.fn(async () => ({
+        id: "verity-ui-1",
+        name: "Polar Sense 9988",
+        addEventListener: (_t: string, fn: () => void) => { radioDropCb = fn; },
+        removeEventListener: vi.fn(),
+        gatt: {
+          connected: true,
+          connect: async () => ({
+            getPrimaryService: async () => ({
+              getCharacteristic: async (u: number | string) => makeChar(String(u)),
+            }),
+          }),
+          disconnect: vi.fn(),
+        },
+      })),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock });
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+    await user.click(screen.getByRole("button", { name: /Pair Polar Verity Sense PMD/i }));
+    expect(await screen.findByText(/Polar Sense 9988 \(ble\.polar_verity\)/)).toBeVisible();
+
+    const ws = MockWs.instances[0];
+    act(() => ws.triggerOpen());
+    const configured = ws.sent
+      .map((raw) => JSON.parse(raw) as { action: string; stream_id?: string })
+      .filter((m) => m.action === "configure_sensor_bus")
+      .map((m) => m.stream_id);
+    expect(configured).toEqual(
+      expect.arrayContaining(["ble.polar_verity.ppg", "ble.polar_verity.ppi", "ble.polar_verity.acc"]),
+    );
+
+    const dataCb = listeners.get("fb005c82-02e7-f387-1cad-8acd2d8df0c8");
+    const ppiPkt = new DataView(new Uint8Array([0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 68, 0x72, 0x03, 0x0a, 0x00, 0x06]).buffer);
+    act(() => dataCb?.({ target: { value: ppiPkt } } as unknown as Event));
+    const ingested = ws.sent
+      .map((raw) => JSON.parse(raw) as { action: string; frame?: { stream_id: string } })
+      .filter((m) => m.action === "ingest_frame");
+    expect(ingested.some((m) => m.frame?.stream_id === "ble.polar_verity.ppi")).toBe(true);
+
+    // Invalid packet triggers onError banner
+    act(() => dataCb?.({ target: { value: new DataView(new Uint8Array([0x01, 0x00]).buffer) } } as unknown as Event));
+    expect(await screen.findByText(/at least 10 bytes/)).toBeVisible();
+
+    // Unexpected radio drop detaches Verity session and unplugs its child streams
+    act(() => radioDropCb?.());
+    await waitFor(() => expect(screen.queryByText(/Polar Sense 9988/)).toBeNull());
+    const unplugged = ws.sent
+      .map((raw) => JSON.parse(raw) as { action: string; stream_id?: string })
+      .filter((m) => m.action === "unplug_sensor_stream")
+      .map((m) => m.stream_id);
+    expect(unplugged).toEqual(
+      expect.arrayContaining(["ble.polar_verity.ppg", "ble.polar_verity.ppi", "ble.polar_verity.acc"]),
+    );
   });
 });

@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-06 — Polar Verity Sense PMD optical PPG/PPI/52 Hz ACC and Polar H10 4 Hz EDR surrogate)
+
+- Extended `src/lib/sensors/polar-pmd.ts` with Polar Verity Sense PMD (`55/135 Hz` 4-channel uncompressed and delta-compressed optical PPG, 6-byte optical PPI with blocker, skin-contact, and conventional `[250, 2,000] ms` physiological artefact bounds, and `52 Hz` 3-axis ACC) and Polar H10 causal `4 Hz` uniformly resampled single-lead ECG-derived respiration surrogate (`PolarEdrExtractor`, Moody et al. 1985 amplitude-based method; unvalidated against a respiration reference).
+- Registered `ble.polar_verity_pmd_ppg_ppi` in `src/lib/sensor-bus-plugins.ts` (split from `src/lib/sensor-bus.ts` so `/closedloop` and `/calibration` omit the `/devices` plugin catalogue) and wired live Web Bluetooth pairing in `src/components/devices/BrowserSensorBusPanel.tsx`.
+
 ### Added (2026-12-06 — Bluetooth SIG standard GATT browser profiles: PLX SpO2 0x1822, Health Thermometer 0x1809, Battery 0x180F, and DIS 0x180A)
 
 - Added `src/lib/sensors/ble-sig-profiles.ts` implementing strict IEEE-11073 16-bit SFLOAT and 32-bit FLOAT decoders (refusing all five special sentinels fail closed), PLX Continuous (`0x2A5F`) and Spot-Check (`0x2A5E`) oximetry parsers, Health Thermometer (`0x2A1C` / `0x2A1E`) Celsius/Fahrenheit parsing, Battery Level (`0x2A19`), and Device Information (`0x180A`) metadata reads with canonical `fluctara.frame.v1` emission.

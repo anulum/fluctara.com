@@ -16,16 +16,18 @@ import {
   connectBleHeartRateSensor,
   connectSerialNdjsonSensor,
   detectBrowserSensorSupport,
-  devicesSocketUrl,
-  listSensorPlugins,
   parseBleHeartRateMeasurement,
   parseSerialSensorLine,
-  registerSensorPlugin,
-  resetCustomSensorPlugins,
   type BleCharacteristicLike,
   type NavigatorBluetoothLike,
   type NavigatorSerialLike,
 } from "./sensor-bus";
+import {
+  devicesSocketUrl,
+  listSensorPlugins,
+  registerSensorPlugin,
+  resetCustomSensorPlugins,
+} from "./sensor-bus-plugins";
 
 afterEach(() => {
   resetCustomSensorPlugins();
@@ -473,6 +475,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       "ble.plx_spo2_0x1822",
       "ble.health_thermometer_0x1809",
       "ble.polar_pmd_ecg_acc",
+      "ble.polar_verity_pmd_ppg_ppi",
       "ble.muse_2_s_eeg_ppg",
       "serial.ndjson_frame_v1",
       "serial.openbci_cyton",
@@ -504,7 +507,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       defaultStreamId: "anulum.opt",
       modality: "fnirs.hbo",
     });
-    expect(listSensorPlugins()).toHaveLength(12);
+    expect(listSensorPlugins()).toHaveLength(13);
   });
 
   it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {
