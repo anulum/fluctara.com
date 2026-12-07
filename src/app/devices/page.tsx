@@ -15,7 +15,10 @@ import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
 import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPanel";
+import { SensoryBodyMap } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
+import type { BrowserSensorBusSnapshot } from "@/lib/sensory-body-map";
+import type { CatalogLoadState } from "@/lib/sensory-body-map-data";
 import { sessionDeliveryState, subscribeSessionDelivery } from "@/lib/session-delivery";
 import { useSharedAudioSlot, type SharedAudioSlotId } from "@/lib/shared-audio-player";
 import {
@@ -94,6 +97,10 @@ export default function DevicesPage() {
   const router = useRouter();
 
   const [catalog, setCatalog] = useState<DeviceCatalogEntry[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<{
+    accountId: string | null;
+    state: CatalogLoadState;
+  }>({ accountId: null, state: "loading" });
   const [connections, setConnections] = useState<Record<string, DeviceConnection>>({});
   const [data, setData] = useState<DeviceData | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -104,6 +111,7 @@ export default function DevicesPage() {
   const [descriptors, setDescriptors] = useState<CapabilityDescriptor[]>([]);
   const [descriptorId, setDescriptorId] = useState("");
   const [allowUnqualified, setAllowUnqualified] = useState(false);
+  const [busSnapshot, setBusSnapshot] = useState<BrowserSensorBusSnapshot | null>(null);
 
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const accountEpochRef = useRef(0);
@@ -125,32 +133,41 @@ export default function DevicesPage() {
     }
   }, []);
 
-  const load = useCallback(() => {
-    const accountEpoch = ++accountEpochRef.current;
-    statusEpochRef.current += 1;
-    api
-      .deviceCatalog()
-      .then((c) => {
-        if (accountEpochRef.current !== accountEpoch) return;
-        setError(null);
-        setBusy(false);
-        setCatalog(c.devices);
-        return refresh();
-      })
-      .catch((e) => {
-        if (accountEpochRef.current !== accountEpoch) return;
-        setError(e instanceof Error ? e.message : "Could not load devices");
-      });
-  }, [refresh]);
+  const load = useCallback(
+    (accountId: string) => {
+      const accountEpoch = ++accountEpochRef.current;
+      statusEpochRef.current += 1;
+      api
+        .deviceCatalog()
+        .then((c) => {
+          if (accountEpochRef.current !== accountEpoch) return;
+          setError(null);
+          setBusy(false);
+          setCatalog(c.devices);
+          setCatalogStatus({ accountId, state: "loaded" });
+          return refresh();
+        })
+        .catch((e) => {
+          if (accountEpochRef.current !== accountEpoch) return;
+          setCatalog([]);
+          setCatalogStatus({ accountId, state: "error" });
+          setError(e instanceof Error ? e.message : "Could not load devices");
+        });
+    },
+    [refresh],
+  );
 
   useEffect(() => {
     if (!user) return;
-    load();
+    load(user.id);
     return () => {
       accountEpochRef.current += 1;
       statusEpochRef.current += 1;
     };
   }, [user, load]);
+
+  const catalogState: CatalogLoadState =
+    user && catalogStatus.accountId === user.id ? catalogStatus.state : "loading";
 
   const hasConnections = Object.keys(connections).length > 0;
 
@@ -413,7 +430,17 @@ export default function DevicesPage() {
             </ul>
           )}
         </section>
-        <BrowserSensorBusPanel />
+        <SensoryBodyMap
+          catalog={catalog}
+          catalogState={catalogState}
+          connections={connections}
+          deviceData={data}
+          busSnapshot={busSnapshot}
+          audioPlaying={compiledAudioSlot.playing || protocolAudioSlot.playing}
+          audioArmed={Boolean(compiledAudioSlot.src || protocolAudioSlot.src)}
+          onSelectDeviceType={setSelected}
+        />
+        <BrowserSensorBusPanel onSnapshotChange={setBusSnapshot} />
         <MidiInteropPanel
           compiledSession={activeCompiledSession}
           activeAudioSlot={activeMidiAudioSlot}

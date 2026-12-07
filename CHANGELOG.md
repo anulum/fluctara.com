@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-07 — Interactive anatomical sensory body map on the device manager)
+
+- Added the in-app anatomical sensory body map contract (`src/lib/sensory-body-map-data.ts`), pure runtime state derivation (`src/lib/sensory-body-map.ts`), and accessible interactive SVG component (`src/components/devices/SensoryBodyMap.tsx`) mounted on `/devices`, covering all 19 measurement and actuation interfaces across anterior and posterior views plus all five closed-loop pathways.
+- Reconciled every server-catalogued interface strictly against confirmed backend catalogue rows (`adapter_implemented_unqualified`, `simulated_unqualified`, `operator_access_required`, `not_integrated`), showing an explicit unconfirmed state (`catalog_unconfirmed`) while loading, when the catalogue fails to load, or when no matching integration status is returned, and labelling browser-local audio/visual/microphone/WebSerial/WebHID surfaces explicitly as static browser-surface claims once the catalogue loads.
+- Extended `BrowserSensorBusPanel` with an optional `onSnapshotChange` observer so live browser sensor-bus streams (including Polar Verity Sense PMD optical PPG/PPI), quality-gated channels, and biometric consent refusal teardowns reflect immediately on the body map alongside server connections and shared audio playback.
+- Documented the surface in `docs/sensory-body-map.md` and added 100 %-coverage Vitest unit and component suites including negative controls for unconfirmed or failed catalogues, operator-access status, reduced motion, and consent-refusal teardown.
+
 ### Fixed (2026-12-07 — The static export ships each AudioWorklet once)
 
 - `scripts/write-module-integrity.mjs` now moves every AudioWorklet module of a production export to its content-hashed URL under `_next/static/worklets/` instead of copying it, as it already did for both WebAssembly binaries. The app registers worklets only through `verifyRuntimeModule`, which returns the immutable URL, so the root copies were never loaded. They shipped the same 54,006 bytes twice and pushed the export's JavaScript total over the `javascriptBytes` budget (CI measured 2,425,308 against 2,424,832). The local export now measures 2,370,250. Development preparation (`--dev`, against `public`) still copies and keeps the sources.

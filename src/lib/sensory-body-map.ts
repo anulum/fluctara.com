@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Pure runtime state derivation and filtering for the in-app sensory body map
+
+import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api";
+import type { BrowserSensorSession, ProjectedChannelSummary } from "@/lib/sensor-bus";
+import {
+  FEEDBACK_LOOP_SPECS,
+  SENSORY_SITE_SPECS,
+  type BodyView,
+  type CatalogLoadState,
+  type FeedbackLoopSpec,
+  type SensoryDirection,
+  type SensoryLiveState,
+  type SensorySiteSpec,
+  type SensoryStatus,
+} from "@/lib/sensory-body-map-data";
+
+/** Live snapshot published by the browser sensor bus panel for the body map. */
+export interface BrowserSensorBusSnapshot {
+  /** Currently open browser sensor sessions (empty after unplug or consent refusal). */
+  readonly sessions: readonly BrowserSensorSession[];
+  /** Latest admitted or quality-gated channel projections keyed by stream identifier. */
+  readonly projections: Readonly<Record<string, readonly ProjectedChannelSummary[]>>;
+  /** Latest bus-level refusal or transport error message, or null when clear. */
+  readonly busError: string | null;
+}
+
+/** Combined server catalogue, active connections, browser bus, and audio state for the body map. */
+export interface SensoryBodyMapRuntimeInput {
+  /** Backend device catalogue rows returned for this account. */
+  readonly catalog: readonly DeviceCatalogEntry[];
+  /** Lifecycle state of the backend device catalogue request (defaults to `"loading"`). */
+  readonly catalogState?: CatalogLoadState;
+  /** Active server-side device connections keyed by connection identifier. */
+  readonly connections: Readonly<Record<string, DeviceConnection>>;
+  /** Latest polled server device sample frame, if any. */
+  readonly deviceData: DeviceData | null;
+  /** Live browser sensor bus snapshot, or null before the bus panel reports. */
+  readonly busSnapshot: BrowserSensorBusSnapshot | null;
+  /** True when a compiled or protocol audio slot is currently playing. */
+  readonly audioPlaying: boolean;
+  /** True when a compiled or protocol audio slot is loaded and ready to play. */
+  readonly audioArmed: boolean;
+}
+
+/** Filter selections applied to the anatomical sensory body map. */
+export interface SensoryFilterState {
+  /** Active anatomical plane (`anterior` or `posterior`). */
+  readonly view: BodyView;
+  /** Direction filter: show all interfaces, measurements, outputs, or loop participants only. */
+  readonly direction: "all" | SensoryDirection | "loop";
+  /** Catalogue status filter: show all statuses or one honest status tier. */
+  readonly status: "all" | SensoryStatus;
+}
+
+/** Derived display and runtime state for one anatomical sensory site. */
+export interface DerivedSensorySite {
+  /** Underlying static anatomical site contract. */
+  readonly spec: SensorySiteSpec;
+  /** Honest integration status reconciled against the live server catalogue. */
+  readonly status: SensoryStatus;
+  /** Catalogue loading state active when this site status was derived. */
+  readonly catalogState: CatalogLoadState;
+  /** Current runtime stream or actuation state (`live`, `simulated`, `refused`, or `idle`). */
+  readonly liveState: SensoryLiveState;
+  /** Live catalogue entries matched to this anatomical site. */
+  readonly matchedCatalogEntries: readonly DeviceCatalogEntry[];
+  /** Human-readable summaries of active streams or outputs currently driving this site. */
+  readonly activeStreamNotes: readonly string[];
+}
+
+/** Map an honest integration status value and catalogue load state to a non-colour text label. */
+export function honestStatusLabel(
+  status: SensoryStatus,
+  catalogState: CatalogLoadState = "loaded",
+): string {
+  switch (status) {
+    case "adapter_implemented_unqualified":
+      return "Adapter implemented · not yet hardware-qualified";
+    case "browser_surface_unqualified":
+      return "Browser surface (static claim · not hardware-qualified)";
+    case "simulated_unqualified":
+      return "Simulated · not hardware-qualified";
+    case "operator_access_required":
+      return "Needs operator access";
+    case "not_integrated":
+      return "Not integrated";
+    case "catalog_unconfirmed":
+      if (catalogState === "loading") {
+        return "Catalogue not loaded — status unknown";
+      }
+      if (catalogState === "error") {
+        return "Catalogue unavailable — status unknown";
+      }
+      return "Status unknown — no catalogue entry";
+  }
+}
+
+/** Map a runtime stream state to a plain-text status badge. */
+export function liveStateLabel(state: SensoryLiveState): string {
+  switch (state) {
+    case "live":
+      return "Live";
+    case "simulated":
+      return "Simulated stream";
+    case "refused":
+      return "Refused / quality gated";
+    case "idle":
+      return "Idle";
+  }
+}
+
+function resolveCatalogStatus(
+  spec: SensorySiteSpec,
+  matchedEntries: readonly DeviceCatalogEntry[],
+  catalogState: CatalogLoadState,
+  catalogLength: number,
+): SensoryStatus {
+  if (catalogState !== "loaded" || catalogLength === 0) {
+    return spec.catalogueDeviceTypes.length === 0 && spec.unmatchedClaim === "not_integrated"
+      ? "not_integrated"
+      : "catalog_unconfirmed";
+  }
+  if (spec.catalogueDeviceTypes.length === 0) {
+    return spec.unmatchedClaim;
+  }
+  const integrations = matchedEntries
+    .map((entry) => entry.integration)
+    .filter((value): value is NonNullable<DeviceCatalogEntry["integration"]> => value !== undefined);
+  if (integrations.length === 0) {
+    return "catalog_unconfirmed";
+  }
+  if (integrations.includes("adapter_implemented_unqualified")) {
+    return "adapter_implemented_unqualified";
+  }
+  if (integrations.includes("simulated_unqualified")) {
+    return "simulated_unqualified";
+  }
+  if (integrations.includes("operator_access_required")) {
+    return "operator_access_required";
+  }
+  return "not_integrated";
+}
+
+function sessionMatchesSite(session: BrowserSensorSession, spec: SensorySiteSpec): boolean {
+  if (spec.browserStreamPrefixes.length === 0) {
+    return false;
+  }
+  const streamIds = [session.streamId, ...(session.childStreamIds ?? [])];
+  return streamIds.some((streamId) =>
+    spec.browserStreamPrefixes.some((prefix) => streamId.startsWith(prefix)),
+  );
+}
+
+/**
+ * Reconcile static anatomical sensory specifications against live server connections,
+ * browser sensor-bus streams, and shared audio playback without ever overstating
+ * integration or hardware-qualification status.
+ */
+export function deriveSensorySiteStates(
+  input: SensoryBodyMapRuntimeInput,
+  specs: readonly SensorySiteSpec[] = SENSORY_SITE_SPECS,
+): DerivedSensorySite[] {
+  const catalogState: CatalogLoadState = input.catalogState ?? "loading";
+  const catalogByType = new Map<string, DeviceCatalogEntry>();
+  for (const entry of input.catalog) {
+    catalogByType.set(entry.device_type, entry);
+  }
+  const connectionEntries = Object.entries(input.connections);
+  const busSessions = input.busSnapshot?.sessions ?? [];
+  const busProjections = input.busSnapshot?.projections ?? {};
+  const busError = input.busSnapshot?.busError ?? null;
+
+  return specs.map((spec) => {
+    const matchedCatalogEntries = spec.catalogueDeviceTypes
+      .map((deviceType) => catalogByType.get(deviceType))
+      .filter((entry): entry is DeviceCatalogEntry => entry !== undefined);
+    const status = resolveCatalogStatus(
+      spec,
+      matchedCatalogEntries,
+      catalogState,
+      input.catalog.length,
+    );
+
+    const activeStreamNotes: string[] = [];
+    let hasPhysicalLive = false;
+    let hasSimulated = false;
+    let hasRefused = false;
+
+    for (const [connectionId, conn] of connectionEntries) {
+      if (!spec.catalogueDeviceTypes.includes(conn.device_type)) {
+        continue;
+      }
+      const isSynthetic = conn.device_type.startsWith("synthetic");
+      const channelSuffix =
+        input.deviceData?.device_id === connectionId && input.deviceData.eeg_channels
+          ? `, ${input.deviceData.eeg_channels.length} ch`
+          : "";
+      activeStreamNotes.push(`${conn.display_name} (${conn.samples_received} frames${channelSuffix})`);
+      if (isSynthetic) {
+        hasSimulated = true;
+      } else {
+        hasPhysicalLive = true;
+      }
+    }
+
+    for (const session of busSessions) {
+      if (!sessionMatchesSite(session, spec)) {
+        continue;
+      }
+      const candidateStreamIds =
+        session.childStreamIds && session.childStreamIds.length > 0
+          ? session.childStreamIds
+          : [session.streamId];
+      let streamGated = false;
+      for (const streamId of candidateStreamIds) {
+        const projections = busProjections[streamId];
+        if (projections && projections.length > 0 && projections.every((p) => p.tier === "inactive")) {
+          streamGated = true;
+        }
+      }
+      if (streamGated) {
+        hasRefused = true;
+        activeStreamNotes.push(`${session.label}: quality gated`);
+      } else {
+        hasPhysicalLive = true;
+        activeStreamNotes.push(`${session.label} (${session.streamId})`);
+      }
+    }
+
+    if (spec.audioOutput) {
+      if (input.audioPlaying) {
+        hasPhysicalLive = true;
+        activeStreamNotes.push("Audio output playing");
+      } else if (input.audioArmed) {
+        activeStreamNotes.push("Audio output armed (paused)");
+      }
+    }
+
+    if (busError && busSessions.length === 0 && spec.browserStreamPrefixes.length > 0) {
+      hasRefused = true;
+      activeStreamNotes.push(busError);
+    }
+
+    let liveState: SensoryLiveState = "idle";
+    if (hasPhysicalLive) {
+      liveState = "live";
+    } else if (hasSimulated) {
+      liveState = "simulated";
+    } else if (hasRefused) {
+      liveState = "refused";
+    }
+
+    return {
+      spec,
+      status,
+      catalogState,
+      liveState,
+      matchedCatalogEntries,
+      activeStreamNotes,
+    };
+  });
+}
+
+/** Return the subset of derived anatomical sites matching the active view and filter controls. */
+export function filterSensorySites(
+  sites: readonly DerivedSensorySite[],
+  filter: SensoryFilterState,
+  loops: readonly FeedbackLoopSpec[] = FEEDBACK_LOOP_SPECS,
+): DerivedSensorySite[] {
+  const loopParticipants = new Set<string>();
+  for (const loop of loops) {
+    loopParticipants.add(loop.sourceSiteId);
+    loopParticipants.add(loop.targetSiteId);
+  }
+  return sites.filter((site) => {
+    if (!site.spec.views.includes(filter.view)) {
+      return false;
+    }
+    if (filter.direction === "loop" && !loopParticipants.has(site.spec.id)) {
+      return false;
+    }
+    if (
+      (filter.direction === "measures" || filter.direction === "acts") &&
+      site.spec.direction !== filter.direction
+    ) {
+      return false;
+    }
+    if (filter.status !== "all" && site.status !== filter.status) {
+      return false;
+    }
+    return true;
+  });
+}

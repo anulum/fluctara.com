@@ -509,4 +509,57 @@ describe("DevicesPage", () => {
     rerender(<DevicesPage />);
     expect(await screen.findByRole("option", { name: "Account B Muse (present)" })).toBeInTheDocument();
   });
+
+  it("renders the live sensory body map and lets the inspector focus a catalogued device", async () => {
+    apiMock.deviceStatus.mockResolvedValue({ connections: { abc: CONN } });
+    apiMock.deviceData.mockResolvedValue({
+      device_id: "abc",
+      timestamp: 10,
+      eeg_channels: [1, 2, 3, 4],
+    });
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+
+    expect(await screen.findByRole("region", { name: "Sensory body map" })).toBeInTheDocument();
+    const scalpMarker = await screen.findByRole("button", {
+      name: /Scalp EEG — Measures — Adapter implemented · not yet hardware-qualified — Simulated stream/,
+    });
+    expect(scalpMarker).toHaveAttribute("data-live-state", "simulated");
+    expect(scalpMarker).toHaveAttribute("data-status", "adapter_implemented_unqualified");
+
+    await user.click(screen.getByRole("button", { name: "Focus muse_2 in catalogue" }));
+    expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps sensory body map statuses unconfirmed while catalogue loads and when loading fails", async () => {
+    let rejectCatalog!: (reason?: unknown) => void;
+    apiMock.deviceCatalog.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectCatalog = reject;
+      }),
+    );
+
+    render(<DevicesPage />);
+
+    expect(
+      await screen.findByText(/Device catalogue loading — integration statuses remain unconfirmed/),
+    ).toBeInTheDocument();
+    const loadingScalp = screen.getByRole("button", {
+      name: /Scalp EEG — Measures — Catalogue not loaded — status unknown — Idle/,
+    });
+    expect(loadingScalp).toHaveAttribute("data-status", "catalog_unconfirmed");
+    expect(screen.queryByText(/Adapter implemented · not yet hardware-qualified/)).not.toBeInTheDocument();
+
+    rejectCatalog(new Error("Could not load devices"));
+
+    expect(await screen.findByText("Could not load devices")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Device catalogue unavailable — integration statuses remain unconfirmed/),
+    ).toBeInTheDocument();
+    const failedScalp = screen.getByRole("button", {
+      name: /Scalp EEG — Measures — Catalogue unavailable — status unknown — Idle/,
+    });
+    expect(failedScalp).toHaveAttribute("data-status", "catalog_unconfirmed");
+    expect(screen.queryByText(/Adapter implemented · not yet hardware-qualified/)).not.toBeInTheDocument();
+  });
 });

@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Unit tests and negative controls for sensory body map state derivation
+import { describe, expect, it } from "vitest";
+import type { DeviceCatalogEntry, DeviceConnection } from "@/lib/api";
+import type { BrowserSensorSession, ProjectedChannelSummary } from "@/lib/sensor-bus";
+import {
+  ANATOMY_SVG_PATHS,
+  FEEDBACK_LOOP_SPECS,
+  SENSORY_SITE_SPECS,
+} from "@/lib/sensory-body-map-data";
+import {
+  deriveSensorySiteStates,
+  filterSensorySites,
+  honestStatusLabel,
+  liveStateLabel,
+  type BrowserSensorBusSnapshot,
+  type SensoryBodyMapRuntimeInput,
+} from "@/lib/sensory-body-map";
+
+function baseInput(
+  overrides: Partial<SensoryBodyMapRuntimeInput> = {},
+): SensoryBodyMapRuntimeInput {
+  return {
+    catalog: [],
+    catalogState: "loaded",
+    connections: {},
+    deviceData: null,
+    busSnapshot: null,
+    audioPlaying: false,
+    audioArmed: false,
+    ...overrides,
+  };
+}
+
+function makeSession(
+  streamId: string,
+  label: string,
+  childStreamIds?: string[],
+): BrowserSensorSession {
+  return {
+    pluginId: `test.${streamId}`,
+    streamId,
+    label,
+    childStreamIds,
+    disconnect: async () => undefined,
+  };
+}
+
+function makeProjection(
+  tier: ProjectedChannelSummary["tier"],
+  quality = 0.92,
+): ProjectedChannelSummary {
+  return {
+    stream_id: "ble.test",
+    channel_index: 0,
+    channel_id: "ch0",
+    measure_id: "cardiac.rr",
+    unit_ucum: "ms",
+    resolved_mode: "auto",
+    tier,
+    phase_rad: 1.25,
+    amplitude: 0.7,
+    omega_rad_s: 6.28,
+    quality,
+    sigma_tau_s: 0.005,
+    delta_phi_rad: 0.03,
+    latency_s: 0.01,
+  };
+}
+
+describe("sensory body map data and pure state derivation", () => {
+  it("exposes all 19 anatomical sites, both figure views, and all 5 closed loops", () => {
+    expect(SENSORY_SITE_SPECS).toHaveLength(19);
+    expect(FEEDBACK_LOOP_SPECS).toHaveLength(5);
+    expect(ANATOMY_SVG_PATHS.anterior.guides.length).toBeGreaterThan(0);
+    expect(ANATOMY_SVG_PATHS.posterior.guides.length).toBeGreaterThan(0);
+    for (const site of SENSORY_SITE_SPECS) {
+      for (const view of site.views) {
+        expect(site.coords[view]).toBeDefined();
+      }
+    }
+  });
+
+  it("formats non-colour status and live-state labels explicitly using catalogue wording", () => {
+    expect(honestStatusLabel("adapter_implemented_unqualified")).toBe(
+      "Adapter implemented · not yet hardware-qualified",
+    );
+    expect(honestStatusLabel("browser_surface_unqualified")).toBe(
+      "Browser surface (static claim · not hardware-qualified)",
+    );
+    expect(honestStatusLabel("simulated_unqualified")).toBe(
+      "Simulated · not hardware-qualified",
+    );
+    expect(honestStatusLabel("operator_access_required")).toBe("Needs operator access");
+    expect(honestStatusLabel("not_integrated")).toBe("Not integrated");
+    expect(honestStatusLabel("catalog_unconfirmed")).toBe("Status unknown — no catalogue entry");
+    expect(honestStatusLabel("catalog_unconfirmed", "loading")).toBe(
+      "Catalogue not loaded — status unknown",
+    );
+    expect(honestStatusLabel("catalog_unconfirmed", "error")).toBe(
+      "Catalogue unavailable — status unknown",
+    );
+    expect(honestStatusLabel("catalog_unconfirmed", "loaded")).toBe(
+      "Status unknown — no catalogue entry",
+    );
+
+    expect(liveStateLabel("live")).toBe("Live");
+    expect(liveStateLabel("simulated")).toBe("Simulated stream");
+    expect(liveStateLabel("refused")).toBe("Refused / quality gated");
+    expect(liveStateLabel("idle")).toBe("Idle");
+  });
+
+  it("never claims implemented adapters while catalogue is loading, failed, or empty", () => {
+    const scenarios: Array<{ label: string; input: SensoryBodyMapRuntimeInput }> = [
+      {
+        label: "default omitted catalogState (loading)",
+        input: {
+          catalog: [],
+          connections: {},
+          deviceData: null,
+          busSnapshot: null,
+          audioPlaying: false,
+          audioArmed: false,
+        },
+      },
+      {
+        label: "explicit loading state",
+        input: baseInput({ catalog: [], catalogState: "loading" }),
+      },
+      {
+        label: "failed catalogue load",
+        input: baseInput({ catalog: [], catalogState: "error" }),
+      },
+      {
+        label: "loaded empty catalogue",
+        input: baseInput({ catalog: [], catalogState: "loaded" }),
+      },
+    ];
+
+    for (const { label, input } of scenarios) {
+      const derived = deriveSensorySiteStates(input);
+      const claimedAvailable = derived.filter(
+        (site) =>
+          site.status === "adapter_implemented_unqualified" ||
+          site.status === "browser_surface_unqualified" ||
+          site.status === "simulated_unqualified" ||
+          site.status === "operator_access_required",
+      );
+      expect(claimedAvailable, label).toHaveLength(0);
+      expect(derived.find((s) => s.spec.id === "scalp-eeg")?.status, label).toBe(
+        "catalog_unconfirmed",
+      );
+      expect(derived.find((s) => s.spec.id === "ears-audio")?.status, label).toBe(
+        "catalog_unconfirmed",
+      );
+      expect(derived.find((s) => s.spec.id === "eyes-gaze")?.status, label).toBe("not_integrated");
+    }
+  });
+
+  it("reconciles catalogue statuses honestly including operator_access_required and missing integration", () => {
+    const catalog: DeviceCatalogEntry[] = [
+      {
+        device_type: "apollo_neuro",
+        category: "haptic",
+        display_name: "Apollo",
+        sample_rate: 0,
+        eeg_channels: [],
+        integration: "not_integrated",
+        server_connectable: false,
+      },
+      {
+        device_type: "oura_ring",
+        category: "wearable",
+        display_name: "Oura Ring",
+        sample_rate: 0,
+        eeg_channels: [],
+        integration: "operator_access_required",
+        server_connectable: false,
+      },
+      {
+        device_type: "synthetic_eeg",
+        category: "eeg",
+        display_name: "Synthetic EEG",
+        sample_rate: 256,
+        eeg_channels: [0, 1, 2, 3],
+        integration: "simulated_unqualified",
+        server_connectable: true,
+      },
+      {
+        device_type: "muse_2",
+        category: "eeg",
+        display_name: "Muse 2",
+        sample_rate: 256,
+        eeg_channels: [1, 2, 3, 4],
+      },
+    ];
+    const derived = deriveSensorySiteStates(baseInput({ catalog, catalogState: "loaded" }));
+    const eyesGaze = derived.find((s) => s.spec.id === "eyes-gaze");
+    const apollo = derived.find((s) => s.spec.id === "wrist-apollo");
+    const wearables = derived.find((s) => s.spec.id === "wrist-wearables");
+    const scalp = derived.find((s) => s.spec.id === "scalp-eeg");
+    const foreheadPpg = derived.find((s) => s.spec.id === "forehead-ppg");
+    const earsAudio = derived.find((s) => s.spec.id === "ears-audio");
+    const chestEcg = derived.find((s) => s.spec.id === "chest-ecg");
+
+    expect(eyesGaze?.status).toBe("not_integrated");
+    expect(eyesGaze?.liveState).toBe("idle");
+    expect(apollo?.status).toBe("not_integrated");
+    expect(honestStatusLabel(apollo!.status)).toBe("Not integrated");
+    expect(wearables?.status).toBe("operator_access_required");
+    expect(honestStatusLabel(wearables!.status)).toBe("Needs operator access");
+    // Synthetic-only confirmed entry reconciles to simulated_unqualified when no physical adapter integration is confirmed.
+    expect(scalp?.status).toBe("simulated_unqualified");
+    // Entry without an integration field must remain unconfirmed rather than assuming an adapter.
+    expect(foreheadPpg?.status).toBe("catalog_unconfirmed");
+    // Server-catalogued site absent from the returned catalogue also stays unconfirmed.
+    expect(chestEcg?.status).toBe("catalog_unconfirmed");
+    // Non-catalogue browser surface exposes its static browser-surface claim once the catalogue has loaded.
+    expect(earsAudio?.status).toBe("browser_surface_unqualified");
+  });
+
+  it("reconciles catalogue adapter_implemented_unqualified over simulated and operator-gated entries", () => {
+    const catalog: DeviceCatalogEntry[] = [
+      {
+        device_type: "synthetic_eeg",
+        category: "eeg",
+        display_name: "Synthetic EEG",
+        sample_rate: 256,
+        eeg_channels: [0, 1],
+        integration: "simulated_unqualified",
+      },
+      {
+        device_type: "muse_2",
+        category: "eeg",
+        display_name: "Muse 2",
+        sample_rate: 256,
+        eeg_channels: [1, 2, 3, 4],
+        integration: "adapter_implemented_unqualified",
+      },
+    ];
+    const derived = deriveSensorySiteStates(baseInput({ catalog, catalogState: "loaded" }));
+    expect(derived.find((s) => s.spec.id === "scalp-eeg")?.status).toBe(
+      "adapter_implemented_unqualified",
+    );
+  });
+
+  it("marks server synthetic connections simulated and physical connections live with channel count", () => {
+    const connections: Record<string, DeviceConnection> = {
+      sim1: {
+        device_type: "synthetic_eeg",
+        category: "eeg",
+        display_name: "Synthetic EEG",
+        samples_received: 120,
+        last_sample_time: 10,
+        connected_at: 1,
+      },
+      phys1: {
+        device_type: "polar_h10",
+        category: "hr",
+        display_name: "Polar H10",
+        samples_received: 55,
+        last_sample_time: 10,
+        connected_at: 1,
+      },
+    };
+    const derived = deriveSensorySiteStates(
+      baseInput({
+        connections,
+        deviceData: { device_id: "sim1", timestamp: 10, eeg_channels: [1.1, 2.2, 3.3, 4.4] },
+      }),
+    );
+    const scalp = derived.find((s) => s.spec.id === "scalp-eeg")!;
+    const chestEcg = derived.find((s) => s.spec.id === "chest-ecg")!;
+
+    expect(scalp.liveState).toBe("simulated");
+    expect(scalp.activeStreamNotes).toEqual(["Synthetic EEG (120 frames, 4 ch)"]);
+    expect(chestEcg.liveState).toBe("live");
+    expect(chestEcg.activeStreamNotes).toEqual(["Polar H10 (55 frames)"]);
+  });
+
+  it("reflects browser sensor-bus live sessions including Polar Verity Sense PMD, quality-gated projections, and audio output", () => {
+    const busSnapshot: BrowserSensorBusSnapshot = {
+      sessions: [
+        makeSession("ble.muse", "Muse 2", ["ble.muse.eeg", "ble.muse.ppg"]),
+        makeSession("ble.polar_verity", "Polar Verity Sense", [
+          "ble.polar_verity.ppg",
+          "ble.polar_verity.ppi",
+          "ble.polar_verity.acc",
+        ]),
+        makeSession("ble.hr", "Heart strap"),
+      ],
+      projections: {
+        "ble.muse.eeg": [makeProjection("tier1_sub_cycle_phase_lock")],
+        "ble.muse.ppg": [makeProjection("tier2_macro_control")],
+        "ble.polar_verity.ppg": [makeProjection("tier2_macro_control")],
+        "ble.polar_verity.ppi": [makeProjection("tier1_sub_cycle_phase_lock")],
+        "ble.hr": [makeProjection("inactive", 0.1)],
+      },
+      busError: null,
+    };
+
+    const playing = deriveSensorySiteStates(
+      baseInput({ busSnapshot, audioPlaying: true, audioArmed: true }),
+    );
+    expect(playing.find((s) => s.spec.id === "scalp-eeg")?.liveState).toBe("live");
+    expect(playing.find((s) => s.spec.id === "wrist-autonomic")?.liveState).toBe("live");
+    // Polar Verity Sense PPI is live on chest-hr while Heart strap is quality-gated -> live wins with both notes recorded.
+    expect(playing.find((s) => s.spec.id === "chest-hr")?.liveState).toBe("live");
+    expect(playing.find((s) => s.spec.id === "chest-hr")?.activeStreamNotes).toEqual([
+      "Polar Verity Sense (ble.polar_verity)",
+      "Heart strap: quality gated",
+    ]);
+    expect(playing.find((s) => s.spec.id === "ears-audio")?.liveState).toBe("live");
+    expect(playing.find((s) => s.spec.id === "ears-audio")?.activeStreamNotes).toEqual([
+      "Audio output playing",
+    ]);
+
+    const gatedOnly = deriveSensorySiteStates(
+      baseInput({
+        busSnapshot: {
+          sessions: [makeSession("ble.hr", "Heart strap")],
+          projections: { "ble.hr": [makeProjection("inactive", 0.1)] },
+          busError: null,
+        },
+      }),
+    );
+    expect(gatedOnly.find((s) => s.spec.id === "chest-hr")?.liveState).toBe("refused");
+
+    const armedOnly = deriveSensorySiteStates(baseInput({ audioPlaying: false, audioArmed: true }));
+    expect(armedOnly.find((s) => s.spec.id === "ears-audio")?.liveState).toBe("idle");
+    expect(armedOnly.find((s) => s.spec.id === "ears-audio")?.activeStreamNotes).toEqual([
+      "Audio output armed (paused)",
+    ]);
+  });
+
+  it("clears live state immediately and surfaces refused state after biometric refusal teardown", () => {
+    const activeBefore: BrowserSensorBusSnapshot = {
+      sessions: [makeSession("ble.polar_pmd", "Polar H10 PMD")],
+      projections: { "ble.polar_pmd": [makeProjection("tier1_sub_cycle_phase_lock")] },
+      busError: null,
+    };
+    const before = deriveSensorySiteStates(baseInput({ busSnapshot: activeBefore }));
+    expect(before.find((s) => s.spec.id === "chest-ecg")?.liveState).toBe("live");
+
+    const refusedAfter: BrowserSensorBusSnapshot = {
+      sessions: [],
+      projections: {},
+      busError: "Biometric consent is required before streaming sensor frames",
+    };
+    const after = deriveSensorySiteStates(baseInput({ busSnapshot: refusedAfter }));
+    const chestEcgAfter = after.find((s) => s.spec.id === "chest-ecg")!;
+    expect(chestEcgAfter.liveState).toBe("refused");
+    expect(chestEcgAfter.activeStreamNotes).toContain(
+      "Biometric consent is required before streaming sensor frames",
+    );
+  });
+
+  it("filters sites cleanly by anatomical plane, direction, loop participation, and status", () => {
+    const catalog: DeviceCatalogEntry[] = [
+      {
+        device_type: "oura_ring",
+        category: "wearable",
+        display_name: "Oura Ring",
+        sample_rate: 0,
+        eeg_channels: [],
+        integration: "operator_access_required",
+      },
+    ];
+    const derived = deriveSensorySiteStates(baseInput({ catalog, catalogState: "loaded" }));
+
+    const posteriorAll = filterSensorySites(derived, {
+      view: "posterior",
+      direction: "all",
+      status: "all",
+    });
+    expect(posteriorAll.every((s) => s.spec.views.includes("posterior"))).toBe(true);
+    expect(posteriorAll.length).toBeGreaterThan(0);
+
+    const anteriorActs = filterSensorySites(derived, {
+      view: "anterior",
+      direction: "acts",
+      status: "all",
+    });
+    expect(anteriorActs.every((s) => s.spec.direction === "acts")).toBe(true);
+
+    const anteriorLoops = filterSensorySites(derived, {
+      view: "anterior",
+      direction: "loop",
+      status: "all",
+    });
+    expect(anteriorLoops.map((s) => s.spec.id).sort()).toEqual([
+      "chest-ecg",
+      "ears-audio",
+      "eyes-visual",
+      "mouth-nose-breath",
+      "scalp-eeg",
+      "thorax-breath",
+    ]);
+
+    const operatorGatedOnly = filterSensorySites(derived, {
+      view: "anterior",
+      direction: "all",
+      status: "operator_access_required",
+    });
+    expect(operatorGatedOnly.map((s) => s.spec.id)).toEqual(["wrist-wearables"]);
+
+    const plannedOnly = filterSensorySites(derived, {
+      view: "anterior",
+      direction: "all",
+      status: "not_integrated",
+    });
+    expect(plannedOnly.every((s) => s.status === "not_integrated")).toBe(true);
+    expect(plannedOnly.some((s) => s.spec.id === "eyes-gaze")).toBe(true);
+  });
+});

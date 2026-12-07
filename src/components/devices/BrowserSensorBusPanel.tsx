@@ -27,6 +27,7 @@ import { devicesSocketUrl, listSensorPlugins } from "@/lib/sensor-bus-plugins";
 import { connectOpenBciCytonSensor } from "@/lib/sensors/openbci-cyton";
 import { connectOpenBciGanglionSensor } from "@/lib/sensors/openbci-ganglion";
 import type { NavigatorUsbLike } from "@/lib/sensors/webusb-serial";
+import type { BrowserSensorBusSnapshot } from "@/lib/sensory-body-map";
 
 const TIER_LABEL: Record<SensorRoutingTier, string> = {
   tier1_sub_cycle_phase_lock: "Tier 1 · Sub-cycle phase lock",
@@ -43,8 +44,14 @@ interface DevicesBusMessage {
   code?: string;
 }
 
+/** Props accepted by the browser-native sensor bus panel. */
+export interface BrowserSensorBusPanelProps {
+  /** Optional observer invoked whenever active sessions, channel projections, or bus errors change. */
+  readonly onSnapshotChange?: (snapshot: BrowserSensorBusSnapshot) => void;
+}
+
 /** Browser-native WebBluetooth (0x180D, Polar H10 PMD, Muse 2/S) and WebSerial live SignalFrame bus panel. */
-export function BrowserSensorBusPanel() {
+export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPanelProps = {}) {
   const [support] = useState(() => detectBrowserSensorSupport());
   const [plugins] = useState(() => listSensorPlugins());
   const [sessions, setSessions] = useState<BrowserSensorSession[]>([]);
@@ -57,6 +64,10 @@ export function BrowserSensorBusPanel() {
   const sessionChildrenRef = useRef<Map<string, Set<string>>>(new Map());
   const configuredStreamsRef = useRef<Set<string>>(new Set());
   const nextObsIdxRef = useRef<number>(0);
+
+  useEffect(() => {
+    onSnapshotChange?.({ sessions, projections, busError });
+  }, [onSnapshotChange, sessions, projections, busError]);
 
   const sendWhenOpen = useCallback((ws: WebSocket, payload: Record<string, unknown>) => {
     const encoded = JSON.stringify(payload);

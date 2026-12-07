@@ -960,4 +960,57 @@ describe("BrowserSensorBusPanel", () => {
       expect.arrayContaining(["ble.polar_verity.ppg", "ble.polar_verity.ppi", "ble.polar_verity.acc"]),
     );
   });
+
+  it("notifies onSnapshotChange on session connect and clears sessions on biometric_choice_required", async () => {
+    const snapshots: Array<{ count: number; error: string | null }> = [];
+    const btMock = {
+      requestDevice: async () => ({
+        id: "polar-snap",
+        name: "Polar H10",
+        gatt: {
+          connected: true,
+          connect: async () => ({
+            getPrimaryService: async () => ({
+              getCharacteristic: async () => ({
+                startNotifications: async function () {
+                  return this;
+                },
+                stopNotifications: async function () {
+                  return this;
+                },
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+              }),
+            }),
+            disconnect: () => undefined,
+          }),
+        },
+      }),
+    };
+    vi.stubGlobal("navigator", { bluetooth: btMock });
+    const user = userEvent.setup();
+
+    render(
+      <BrowserSensorBusPanel
+        onSnapshotChange={(snap) =>
+          snapshots.push({ count: snap.sessions.length, error: snap.busError })
+        }
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ }));
+    await waitFor(() => expect(snapshots.some((s) => s.count === 1)).toBe(true));
+
+    const ws = MockWs.instances[0]!;
+    act(() => ws.triggerOpen());
+    act(() => ws.onmessage?.({ data: JSON.stringify({ type: "biometric_choice_required" }) }));
+    await waitFor(() =>
+      expect(
+        snapshots.some(
+          (s) =>
+            s.count === 0 &&
+            s.error === "Biometric consent is required before streaming sensor frames",
+        ),
+      ).toBe(true),
+    );
+  });
 });
