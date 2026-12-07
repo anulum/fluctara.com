@@ -81,7 +81,14 @@ export function finalizeServiceWorker(root = join(projectRoot, "out")) {
     .replace(CACHE_PLACEHOLDER, cacheName)
     .replace(PRECACHE_PLACEHOLDER, manifest);
   writeFileSync(workerPath, finalized);
-  return { cacheName, buildId: id, assets: assets.length };
+  return {
+    /** Build-specific Cache Storage identifier (`fluctara-shell-<buildId>`). */
+    cacheName,
+    /** Sixteen-hex-character SHA-256 prefix computed across precached URLs and bytes. */
+    buildId: id,
+    /** Number of sorted exported asset URLs written into `PRECACHE_ASSETS`. */
+    assets: assets.length,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

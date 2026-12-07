@@ -135,8 +135,15 @@ export async function verifyOrigin(originValue, fetcher, config) {
   );
   if (errors.length) throw new Error(errors.join("\n"));
   return {
+    /** Canonicalised HTTP(S) origin that passed all governed header checks. */
     origin,
-    checks: checks.map(({ label, response }) => ({ label, status: response.status })),
+    /** Per-probe status summaries across the root document, static routes and hashed bundle. */
+    checks: checks.map(({ label, response }) => ({
+      /** Human-readable probe identifier for the verified route or asset. */
+      label,
+      /** Observed HTTP status code matching the route's allowed status set. */
+      status: response.status,
+    })),
   };
 }
 

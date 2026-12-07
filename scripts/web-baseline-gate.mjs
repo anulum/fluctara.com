@@ -121,7 +121,12 @@ export function parseServiceWorkerManifest(worker) {
   const cacheName = worker.match(/const CACHE_NAME = "([^"]+)";/)?.[1];
   const manifest = worker.match(/const PRECACHE_ASSETS = (\[[\s\S]*?\]);/)?.[1];
   if (!cacheName || !manifest) throw new Error("service-worker build manifest is missing");
-  return { cacheName, assets: JSON.parse(manifest) };
+  return {
+    /** Build-specific Cache Storage identifier extracted from `CACHE_NAME`. */
+    cacheName,
+    /** Parsed `PRECACHE_ASSETS` URL array declared by the finalised worker. */
+    assets: JSON.parse(manifest),
+  };
 }
 
 /**
@@ -137,10 +142,15 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
   const sum = (items) => items.reduce((total, item) => total + item.bytes, 0);
   const maximum = (items) => Math.max(0, ...items.map((item) => item.bytes));
   const metrics = {
+    /** Total byte size across all exported files excluding internal CSP artefacts. */
     totalBytes: sum(sized),
+    /** Total byte size across all exported `.js` assets. */
     javascriptBytes: sum(javascript),
+    /** Total byte size across all exported `.css` assets. */
     cssBytes: sum(css),
+    /** Byte size of the single largest exported `.js` asset. */
     largestJavascriptBytes: maximum(javascript),
+    /** Byte size of the single largest exported `.html` route document. */
     routeHtmlBytes: maximum(html),
   };
   const errors = validateSecurityPolicy(config);
@@ -185,17 +195,45 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
   errors.push(...verifyCspArtifacts(root, config));
   if (errors.length) throw new Error(errors.join("\n"));
   return {
+    /** Web baseline configuration schema version. */
     schema: config.schema,
+    /** Measured byte totals and per-class maxima for the static export. */
     metrics,
+    /** Configured byte-budget ceilings from `config/web-baseline.json`. */
     budgets: config.budgets,
-    counts: { files: sized.length, html: html.length, javascript: javascript.length, css: css.length },
-    assets: { javascript: javascript.map(({ name, bytes }) => ({ path: name, bytes })) },
+    /** Exported file counts overall and by asset extension. */
+    counts: {
+      /** Total number of exported files excluding internal CSP artefacts. */
+      files: sized.length,
+      /** Number of exported `.html` documents. */
+      html: html.length,
+      /** Number of exported `.js` files. */
+      javascript: javascript.length,
+      /** Number of exported `.css` stylesheets. */
+      css: css.length,
+    },
+    /** Per-asset inventories used for budget diagnostics. */
+    assets: {
+      /** Relative path and byte length for every exported `.js` file. */
+      javascript: javascript.map(({ name, bytes }) => ({
+        /** Export-relative path of the JavaScript file. */
+        path: name,
+        /** File size in bytes. */
+        bytes,
+      })),
+    },
+    /** Summary of structural, service-worker and security-header checks passed. */
     verified: {
+      /** True once every root-relative `<script>` and `<link>` target exists in `out/`. */
       localAssetReferences: true,
+      /** Verified service-worker cache identifier and precached URL count. */
       serviceWorkerShell: {
+        /** Build-specific Cache Storage identifier embedded in `sw.js`. */
         cacheName: workerManifest.cacheName,
+        /** Number of precached asset URLs embedded in `sw.js`. */
         precacheAssets: workerManifest.assets.length,
       },
+      /** True once baseline security headers, COOP/COEP/CORP and CSP directives pass. */
       securityPolicy: true,
     },
   };

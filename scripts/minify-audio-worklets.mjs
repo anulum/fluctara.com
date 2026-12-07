@@ -23,9 +23,16 @@ const worklets = [
 ];
 
 /**
+ * @typedef {object} MinifiedWorkletSummary Byte-size summary for one whitespace-compacted AudioWorklet module.
+ * @property {string} name Worklet filename inside the static export directory.
+ * @property {number} beforeBytes Original UTF-8 byte length prior to whitespace compaction.
+ * @property {number} afterBytes Final UTF-8 byte length with the seven-line SPDX header restored.
+ */
+
+/**
  * Compact exported worklets before the service-worker content digest is made.
- * @param {string} root Static export directory containing the six worklets.
- * @returns {Promise<Array<{name: string, beforeBytes: number, afterBytes: number}>>}
+ * @param {string} root Static export directory containing the eight worklets.
+ * @returns {Promise<MinifiedWorkletSummary[]>}
  * Per-file byte counts. Source modules and their seven-line notices are preserved;
  * syntax optimisation, identifier mangling and bundling are disabled. Refuse
  * missing, symlinked, malformed or unlicensed inputs before writing any output.
@@ -51,7 +58,12 @@ export async function minifyAudioWorklets(root) {
   }
   for (const output of outputs) writeFileSync(output.path, output.code);
   return outputs.map(({ name, source, code }) => ({
-    name, beforeBytes: Buffer.byteLength(source), afterBytes: Buffer.byteLength(code),
+    /** Worklet filename inside the static export directory. */
+    name,
+    /** Original UTF-8 byte length prior to whitespace compaction. */
+    beforeBytes: Buffer.byteLength(source),
+    /** Final UTF-8 byte length with the seven-line SPDX header restored. */
+    afterBytes: Buffer.byteLength(code),
   }));
 }
 
