@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-07 — Real C2 listening-session end-to-end action chain)
+
+- **`tests/e2e/listening-session.chain.real.spec.ts` and `playwright.chains-real.config.ts` qualify the complete C2 listening-session chain against the real static export and real disposable backend stores on fixed ports `8819` / `3119` alongside Chains C1 and C3.** Drives Chromium through `/login` sign-in, compiled protocol route selection (`instant_calm`), delivery receipt creation, HKDF-signed stream token preparation/activation/streaming (with unactivated 403, tampered 401 and bystander 403 refusals), persistent cross-page playback, real native PyO3 `Noise` WAV rendering on `/studio` (with PCM energy decoding and `billing.db` `artifact_sha256` equality), cross-origin-isolated WebAssembly AudioWorklet execution on `/closedloop` loading the worklet through the immutable integrity manifest URL, `>= 60 s` real server-timed delivery closure and automatic reward awarding (`delivery.db` + `runtime.db`), live `/progress` overview verification (`60 XP`, `10 coins`, `1-day UTC streak`, `"First Step"` earned), `/history` safe reconstruction and JSON history export download verification, cross-account bystander isolation, and leftover-state refusal — with zero retries, zero skips, zero mocks of the system under test, and zero shipped frontend JavaScript bundle growth.
+
 ### Added (2026-12-07 — Interactive anatomical sensory body map on the device manager)
 
 - Added the in-app anatomical sensory body map contract (`src/lib/sensory-body-map-data.ts`), pure runtime state derivation (`src/lib/sensory-body-map.ts`), and accessible interactive SVG component (`src/components/devices/SensoryBodyMap.tsx`) mounted on `/devices`, covering all 19 measurement and actuation interfaces across anterior and posterior views plus all five closed-loop pathways.
