@@ -123,7 +123,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "tailwindcss": "^4.3.5",
     "typedoc": "0.28.20",
     "typescript": "^6.0.3",
