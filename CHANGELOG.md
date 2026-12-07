@@ -26,6 +26,28 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 - The integrity and worklet-compaction tests check that no root copy remains in a production export and that development keeps its sources. `docs/operations/WEB_RESILIENCE_RUNBOOK.md` states that the export carries each runtime module once.
 - The browser specs `tests/e2e/closedloop-worklet.spec.ts` and `tests/e2e/protocol-audio.real.spec.ts` register the closed-loop and vagal worklets through the integrity manifest's immutable URL, as the app does, instead of the root path that the export no longer serves.
 
+### Fixed (2026-12-07 — A withdrawn biometric choice ends the closed-loop run in every tab; the sealed flight export reaches the server; Chain C3)
+
+- **Withdrawing the biometric choice ends the run, wherever it is withdrawn (`src/lib/privacy-choice.ts`, `src/lib/api.ts`, `src/lib/closedloop-session-store.ts`).**
+  - **The announcement.** After the server records a withdrawal, `api.withdrawPrivacyConsent` announces it on a `BroadcastChannel`, which reaches every tab of the origin, this one included (`announceWithdrawal`).
+  - **What the store does.** On page mount or run start, the closed-loop store listens once per tab (`onWithdrawal`). For `PUR-BIOMETRIC` it:
+    - cuts the light (safety stop);
+    - erases the safety-flight ring, before the teardown could seal it;
+    - ends the run: audio ramps down, the socket closes, and sensors are released;
+    - drops the readings and asks for the choice.
+  - **Why.** Before this, a withdrawal on `/privacy`, or in another tab, left a running loop with its strap, readings and flight ring in place.
+- **The sealed flight export reaches the server (`src/lib/closedloop-session-store.ts`).**
+  - **The defect.** The teardown upload of the safety-flight ring was a cookie-authenticated `POST` without the `X-CSRF-Token` echo. The server refused every one (`403 CSRF check failed`), so no flight export was ever stored from the app.
+  - **The fix.** It now sends the session's CSRF token.
+- **Chain C3, the biometric consent loop (`tests/e2e/biometric-consent.chain.real.spec.ts`, `tests/e2e/synthetic-ble-heart-rate.ts`, `playwright.chains-real.config.ts`).** It runs against the disposable backend on `8820` and the static export on `3120`, with a synthetic heart-rate strap at the Web Bluetooth boundary (Heart Rate Measurement with R–R intervals). The steps:
+  1. Grant the choice on `/privacy`.
+  2. Seal a worklet run's flight export.
+  3. Run the server loop on the strap.
+  4. Withdraw mid-run from a second tab. The first tab's run ends, and no reading or export leaves it.
+  5. Check the stores: the subject's export is erased and the bystander's stays; the loop mirror becomes a tombstone; later readings and exports are refused.
+  6. Re-grant, run a worklet session, and withdraw it mid-run. It seals nothing.
+- **Tests.** Unit tests for the announcement (same tab, other purposes ignored, no `BroadcastChannel`), the announcement after a recorded withdrawal only, and the store's erase-and-stop on a withdrawal from any tab. The seal test now requires the CSRF header.
+
 ### Added (2026-12-06 — Polar Verity Sense PMD optical PPG/PPI/52 Hz ACC and Polar H10 4 Hz EDR surrogate)
 
 - Extended `src/lib/sensors/polar-pmd.ts` with Polar Verity Sense PMD (`55/135 Hz` 4-channel uncompressed and delta-compressed optical PPG, 6-byte optical PPI with blocker, skin-contact, and conventional `[250, 2,000] ms` physiological artefact bounds, and `52 Hz` 3-axis ACC) and Polar H10 causal `4 Hz` uniformly resampled single-lead ECG-derived respiration surrogate (`PolarEdrExtractor`, Moody et al. 1985 amplitude-based method; unvalidated against a respiration reference).

@@ -53,3 +53,21 @@ export function rethrowBiometricRefusal(error: unknown): never {
   if (refusedForChoice(error, "PUR-BIOMETRIC")) throw new BiometricChoiceRequired();
   throw error;
 }
+
+const WITHDRAWALS = "fluctara:privacy-withdrawal";
+
+/** Tell every tab of this origin, this one included, that the choice for ``purpose`` is withdrawn. */
+export function announceWithdrawal(purpose: string): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(WITHDRAWALS);
+  channel.postMessage(purpose);
+  channel.close();
+}
+
+/** Call ``listener`` whenever a tab of this origin, this one included, withdraws ``purpose``. */
+export function onWithdrawal(purpose: string, listener: () => void): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  new BroadcastChannel(WITHDRAWALS).onmessage = (event) => {
+    if (event.data === purpose) listener();
+  };
+}

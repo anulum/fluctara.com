@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Chain C3: real end-to-end biometric consent loop across browser, API and SQLite stores
+
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { expect, test, type Page } from "@playwright/test";
+import { installSyntheticHeartRateStrap, readSyntheticStrap } from "./synthetic-ble-heart-rate";
+
+interface Account {
+  password: string;
+  user: { id: string; email: string };
+}
+
+interface RuntimeState {
+  api_url: string;
+  app_origin: string;
+  stores: {
+    auth_db: string;
+    runtime_db: string;
+    rights_db: string;
+    shared_db: string;
+    closedloop_state_db: string;
+  };
+  dropped_forgetter: string | null;
+  subject: Account;
+  bystander: Account & { token: string; flight_bundle: Record<string, unknown> };
+}
+
+const STATE_PATH = "output/playwright/chains-c3-state.json";
+const BIOMETRIC_CARD = "Optional biometric and sensor processing";
+const FLIGHT_ROUTE = "/api/v1/closedloop/safety-flight";
+/** A sealed export lives one flight window (60 s); the chain withdraws well inside it. */
+const FLIGHT_WINDOW_BUDGET_MS = 45_000;
+
+function readState(): RuntimeState {
+  return JSON.parse(readFileSync(STATE_PATH, "utf8")) as RuntimeState;
+}
+
+/** Query one real SQLite store file read-only, so committed writes are read live. */
+function queryRows<T extends Record<string, unknown>>(
+  dbPath: string,
+  sql: string,
+  ...params: Array<string | number | null>
+): T[] {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    return db.prepare(sql).all(...params) as T[];
+  } finally {
+    db.close();
+  }
+}
+
+function storedFlightExports(sharedDb: string, userId: string): number {
+  const rows = queryRows<{ total: number }>(
+    sharedDb,
+    "SELECT COUNT(*) AS total FROM safety_flight_bundles WHERE user_id = ?",
+    userId,
+  );
+  return Number(rows[0]?.total ?? 0);
+}
+
+function latestBiometricDecision(
+  rightsDb: string,
+  userId: string,
+): { granted: number; decision_code: string } | undefined {
+  return queryRows<{ granted: number; decision_code: string }>(
+    rightsDb,
+    "SELECT granted, decision_code FROM rights_grants WHERE subject_id = ? AND purpose_id = ? ORDER BY sequence DESC LIMIT 1",
+    userId,
+    "PUR-BIOMETRIC",
+  )[0];
+}
+
+function loopMirror(
+  stateDb: string,
+  userId: string,
+): { running: number; withdrawn: number; payload_json: string } | undefined {
+  return queryRows<{ running: number; withdrawn: number; payload_json: string }>(
+    stateDb,
+    "SELECT running, withdrawn, payload_json FROM closedloop_state WHERE account_id = ?",
+    userId,
+  )[0];
+}
+
+/** Enforce strict loopback isolation on every page of this chain. */
+async function guardLoopbackOnly(page: Page): Promise<void> {
+  await page.route("**/*", (route) => {
+    const target = new URL(route.request().url());
+    if (target.hostname !== "localhost" && target.hostname !== "127.0.0.1") {
+      throw new Error(`Chain C3 attempted an external request to ${target.href}`);
+    }
+    return route.continue();
+  });
+}
+
+async function signIn(page: Page, account: Account): Promise<void> {
+  await page.goto("/login");
+  await page.getByPlaceholder("Email").fill(account.user.email);
+  await page.getByPlaceholder("Password (min 8 characters)").fill(account.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/session\/?$/);
+}
+
+/** Make the biometric choice on the privacy page, as the user does. */
+async function allowBiometrics(page: Page): Promise<void> {
+  await page.goto("/privacy");
+  const card = page.locator("article").filter({
+    has: page.getByRole("heading", { name: BIOMETRIC_CARD }),
+  });
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+}
+
+/** Withdraw the biometric choice on the privacy page of a second tab of the same session. */
+async function withdrawInSecondTab(page: Page): Promise<void> {
+  const tab = await page.context().newPage();
+  await guardLoopbackOnly(tab);
+  try {
+    await tab.goto("/privacy");
+    const card = tab.locator("article").filter({
+      has: tab.getByRole("heading", { name: BIOMETRIC_CARD }),
+    });
+    await card.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
+  } finally {
+    await tab.close();
+  }
+}
+
+/** Pair the synthetic strap, pick the engine and start a live run on /closedloop. */
+async function startLiveRun(page: Page, engine: string): Promise<void> {
+  await page.goto("/closedloop");
+  await page.getByRole("group", { name: "Actuation engine" }).getByRole("button", { name: engine }).click();
+  await page.getByRole("button", { name: "Connect BLE heart rate" }).click();
+  await expect(page.getByRole("button", { name: "Unplug BLE sensor" })).toBeVisible();
+  await page.getByRole("button", { name: "Start session" }).click();
+  await expect(page.getByRole("button", { name: "Stop session" })).toBeVisible();
+  await expect
+    .poll(async () => (await readSyntheticStrap(page)).notifications, { timeout: 15_000 })
+    .toBeGreaterThanOrEqual(8);
+}
+
+/** The run ended for the withdrawal: stopped, the choice asked for, the strap released. */
+async function expectRunEndedForWithdrawal(page: Page): Promise<void> {
+  await expect(page.getByRole("button", { name: "Start session" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("alert").filter({ hasText: "need the biometric choice" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect BLE heart rate" })).toBeVisible();
+  await expect
+    .poll(async () => {
+      const strap = await readSyntheticStrap(page);
+      return strap.notifying || strap.connected;
+    })
+    .toBe(false);
+}
+
+test.describe("Chain C3 — Real biometric consent loop", () => {
+  test.beforeEach(async ({ page }) => {
+    await guardLoopbackOnly(page);
+    await installSyntheticHeartRateStrap(page.context());
+  });
+
+  test("grant, live loop, sealed export, withdrawal mid-run in another tab, erasure, refusal and bystander isolation", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const state = readState();
+    const { rights_db: rightsDb, shared_db: sharedDb, closedloop_state_db: stateDb } = state.stores;
+    const subjectId = state.subject.user.id;
+    const bystanderId = state.bystander.user.id;
+
+    // Every flight export the page posts, and every reading it sends on the loop socket.
+    const flightPosts: number[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === FLIGHT_ROUTE) {
+        flightPosts.push(Date.now());
+      }
+    });
+    const ingestFrames: number[] = [];
+    const loopReplies: string[] = [];
+    page.on("websocket", (socket) => {
+      if (!socket.url().endsWith("/ws/closedloop")) return;
+      socket.on("framesent", (frame) => {
+        if (String(frame.payload).includes('"ingest"')) ingestFrames.push(Date.now());
+      });
+      socket.on("framereceived", (frame) => loopReplies.push(String(frame.payload)));
+    });
+
+    // ── 1. Sign in and make the biometric choice; the rights store records the grant ──
+    await signIn(page, state.subject);
+    expect(latestBiometricDecision(rightsDb, subjectId)).toBeUndefined();
+    await allowBiometrics(page);
+    expect(latestBiometricDecision(rightsDb, subjectId)?.granted).toBe(1);
+
+    // ── 2. A worklet run on the strap; stopping it seals the flight ring to the server ──
+    await startLiveRun(page, "0.1 Hz RSA");
+    const sealed = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === FLIGHT_ROUTE,
+    );
+    await page.getByRole("button", { name: "Stop session" }).click();
+    const sealedResponse = await sealed;
+    expect(sealedResponse.status()).toBe(200);
+    expect(await sealedResponse.json()).toEqual({ stored: 1 });
+    const sealedAt = Date.now();
+    expect(storedFlightExports(sharedDb, subjectId)).toBe(1);
+
+    // ── 3. A server loop on the strap: readings are ingested and the loop runs ──
+    await startLiveRun(page, "Server macro");
+    await expect.poll(() => loopReplies.some((reply) => reply.includes('"ingested"'))).toBe(true);
+    const running = await page.request.get("/api/v1/closedloop/status");
+    expect((await running.json()).running).toBe(true);
+    expect(loopMirror(stateDb, subjectId)?.running).toBe(1);
+
+    // The bystander seals its own export just before the subject withdraws.
+    const bystanderSeal = await fetch(`${state.api_url}${FLIGHT_ROUTE}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${state.bystander.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(state.bystander.flight_bundle),
+    });
+    expect(bystanderSeal.status).toBe(200);
+    expect(storedFlightExports(sharedDb, bystanderId)).toBe(1);
+    expect(storedFlightExports(sharedDb, subjectId)).toBe(1);
+    expect(Date.now() - sealedAt).toBeLessThan(FLIGHT_WINDOW_BUDGET_MS);
+
+    // ── 4. Withdraw mid-run, on the privacy page of a second tab ──
+    await withdrawInSecondTab(page);
+    expect(latestBiometricDecision(rightsDb, subjectId)).toEqual({
+      granted: 0,
+      decision_code: "user.withdrawal",
+    });
+
+    // ── 5. The run in the first tab ends, and no reading leaves it afterwards ──
+    await expectRunEndedForWithdrawal(page);
+    const endedAt = Date.now();
+    await page.waitForTimeout(3_000);
+    expect(ingestFrames.filter((at) => at > endedAt)).toEqual([]);
+    expect(flightPosts.filter((at) => at > endedAt)).toEqual([]);
+
+    // ── 6. The stores: the subject's export and loop are gone, the bystander's export stays ──
+    expect(storedFlightExports(sharedDb, subjectId)).toBe(0);
+    expect(storedFlightExports(sharedDb, bystanderId)).toBe(1);
+    expect(loopMirror(stateDb, subjectId)).toEqual({ running: 0, withdrawn: 1, payload_json: "" });
+    const stopped = await page.request.get("/api/v1/closedloop/status");
+    expect((await stopped.json()).running).toBe(false);
+
+    // ── 7. Later readings and exports are refused ──
+    const refusedIngest = await page.evaluate(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          const socket = new WebSocket(`${window.location.origin.replace(/^http/, "ws")}/ws/closedloop`);
+          const timer = window.setTimeout(() => reject(new Error("no reply on /ws/closedloop")), 10_000);
+          socket.onopen = () =>
+            socket.send(JSON.stringify({ action: "ingest", data: { rr_intervals_ms: [830] } }));
+          socket.onmessage = (event) => {
+            window.clearTimeout(timer);
+            socket.close();
+            resolve(JSON.parse(String(event.data)));
+          };
+        }),
+    );
+    // The socket's refusal is one constant frame (reason "missing_grant"); the REST answer
+    // below is the one that says why.
+    expect(refusedIngest).toMatchObject({
+      type: "error",
+      code: "privacy_choice_required",
+      purpose: "PUR-BIOMETRIC",
+    });
+    const refusedExport = await page.request.post(FLIGHT_ROUTE, {
+      data: state.bystander.flight_bundle,
+      headers: { "X-CSRF-Token": (await page.context().cookies()).find((c) => c.name === "fl_csrf")?.value ?? "" },
+    });
+    expect(refusedExport.status()).toBe(403);
+    expect((await refusedExport.json()).detail).toMatchObject({
+      code: "privacy_choice_required",
+      reason: "withdrawn",
+    });
+    expect(storedFlightExports(sharedDb, subjectId)).toBe(0);
+
+    // ── 8. A worklet run withdrawn mid-run erases its flight ring: nothing is sealed ──
+    await allowBiometrics(page);
+    expect(latestBiometricDecision(rightsDb, subjectId)?.granted).toBe(1);
+    await startLiveRun(page, "0.1 Hz RSA");
+    const beforeWithdrawal = flightPosts.length;
+    await withdrawInSecondTab(page);
+    await expectRunEndedForWithdrawal(page);
+    await page.waitForTimeout(3_000);
+    expect(flightPosts.length).toBe(beforeWithdrawal);
+    expect(storedFlightExports(sharedDb, subjectId)).toBe(0);
+    expect(storedFlightExports(sharedDb, bystanderId)).toBe(1);
+  });
+});

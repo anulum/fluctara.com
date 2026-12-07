@@ -1171,6 +1171,30 @@ describe("privacy authority client", () => {
     );
   });
 
+  it("announces a withdrawal to every tab once the server has recorded it", async () => {
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      "BroadcastChannel",
+      class {
+        postMessage(message: unknown) {
+          posted.push(message);
+        }
+        close() {}
+      },
+    );
+    try {
+      mockFetch({ status: 400, json: async () => ({ detail: "refused" }) });
+      await expect(api.withdrawPrivacyConsent("PUR-BIOMETRIC")).rejects.toThrow();
+      expect(posted).toEqual([]);
+
+      mockFetch({ status: 200, json: async () => ({ withdrawn: true }) });
+      await api.withdrawPrivacyConsent("PUR-BIOMETRIC");
+      expect(posted).toEqual(["PUR-BIOMETRIC"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses the owner sovereignty routes for inspection, correction, deletion, export, and erasure", async () => {
     const inspect = mockFetch({
       status: 200,

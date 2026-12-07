@@ -47,7 +47,8 @@ import {
 } from "./closedloop-worklet-engine";
 import { createEntrainmentTone, type EntrainmentTone } from "./entrainment-tone";
 import type { AudioOutputSinkInfo } from "./loopback-calibration";
-import { socketRefusedForChoice } from "./privacy-choice";
+import { csrfToken } from "./api";
+import { onWithdrawal, socketRefusedForChoice } from "./privacy-choice";
 import {
   connectBleHeartRateSensor,
   connectSerialNdjsonSensor,
@@ -528,7 +529,8 @@ function sealFlightExport(): void {
   void fetch("/api/v1/closedloop/safety-flight", {
     method: "POST",
     credentials: "include",
-    headers: { "content-type": "application/json" },
+    // A cookie session's mutating request must echo the CSRF cookie, or the export is refused.
+    headers: { "content-type": "application/json", "X-CSRF-Token": csrfToken() ?? "" },
     body: JSON.stringify(body),
   }).catch(() => undefined);
 }
@@ -574,6 +576,7 @@ function pumpWorkletSensors(session: ClosedLoopWorkletSession): void {
 
 /** Register an active `/closedloop` route mount so pending hardware choosers abort on unmount. */
 export function registerClosedLoopPageMount(): number {
+  watchWithdrawals();
   nextMountToken += 1;
   activeMounts.add(nextMountToken);
   if (!wantRunning && !snapshot.running && !snapshot.bleSession && !snapshot.serialSession) {
@@ -701,12 +704,33 @@ export function eraseClosedLoopSafetyFlight(): void {
 }
 
 /**
+ * The biometric choice was withdrawn: cut the light, erase the flight ring before the teardown
+ * could seal it, end the run (audio ramps down, sensors are released) and drop the readings.
+ */
+function forgetBiometricRun(): void {
+  manualClosedLoopSafetyStop();
+  eraseClosedLoopSafetyFlight();
+  stopClosedLoopSession();
+  patch({ choiceNeeded: true, lastRr: null, workletTelemetry: null });
+}
+
+let watchingWithdrawals = false;
+
+/** Listen, once per tab, for a withdrawal of the biometric choice made in any tab. */
+function watchWithdrawals(): void {
+  if (watchingWithdrawals) return;
+  watchingWithdrawals = true;
+  onWithdrawal("PUR-BIOMETRIC", forgetBiometricRun);
+}
+
+/**
  * Start a closed-loop session.
  * Local WebAssembly AudioWorklet modes execute entirely on-device with zero `/ws/closedloop`
  * dependency and register a persistent live `AnalyserNode` for `/cymatics`; `server_macro`
  * starts the live binaural tone and opens `/ws/closedloop`.
  */
 export async function startClosedLoopSession(): Promise<void> {
+  watchWithdrawals();
   if (wantRunning) {
     return;
   }

@@ -10,6 +10,7 @@ import { changesSession, refreshObservedSession, retryObservedSession, sameSessi
 import { parseCapabilityProjection } from "./capability-policy";
 import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
 import { parseEvidenceInspection, type EvidenceInspection } from "./inspection/evidence";
+import { announceWithdrawal } from "./privacy-choice";
 import {
   parseEvidenceComparison,
   parseEvidenceComparisonExport,
@@ -2504,12 +2505,16 @@ export const api = {
       true,
     ),
 
-  withdrawPrivacyConsent: (purpose: string) =>
-    request<{ withdrawn: boolean }>(
+  /** Withdraw a choice, then tell every open tab so none keeps what the choice allowed. */
+  withdrawPrivacyConsent: async (purpose: string) => {
+    const answer = await request<{ withdrawn: boolean }>(
       `/api/v1/privacy/consent/withdraw/${encodeURIComponent(purpose)}`,
       { method: "POST" },
       true,
-    ),
+    );
+    announceWithdrawal(purpose);
+    return answer;
+  },
 
   privacySovereignty: () =>
     request<SovereigntySnapshot>("/api/v1/privacy/sovereignty", {}, true),

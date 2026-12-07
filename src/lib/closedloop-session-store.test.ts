@@ -167,6 +167,7 @@ import {
   unregisterClosedLoopPageMount,
   useClosedLoopStore,
 } from "./closedloop-session-store";
+import { announceWithdrawal, onWithdrawal } from "./privacy-choice";
 import { SAFETY_SUPERVISOR_RAMP_MS, currentSafetyHapticScale } from "./safety-actuator";
 
 function makeFrame(channels: ReadonlyArray<{ id: string; measure: string; unit: string }>): SignalFrameV1 {
@@ -859,14 +860,23 @@ describe("closedloop-session-store", () => {
       });
     });
     const bodies: string[] = [];
+    const headers: Array<Record<string, string>> = [];
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
       bodies.push(String(init?.body ?? ""));
+      headers.push(init?.headers as Record<string, string>);
       return { ok: true };
     }));
-    act(() => {
-      stopClosedLoopSession();
-    });
+    // A cookie session must echo its CSRF cookie, or the server refuses the export.
+    document.cookie = "fl_csrf=c3-csrf-token; path=/";
+    try {
+      act(() => {
+        stopClosedLoopSession();
+      });
+    } finally {
+      document.cookie = "fl_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    }
     expect(bodies).toHaveLength(1);
+    expect(headers[0]?.["X-CSRF-Token"]).toBe("c3-csrf-token");
     const bundle = JSON.parse(bodies[0] ?? "{}") as {
       schema: string;
       entries: Array<{ entry_hash: string; prev_hash: string }>;
@@ -875,6 +885,52 @@ describe("closedloop-session-store", () => {
     expect(bundle.schema).toBe("fluctara.safety-flight-record.v1");
     expect(bundle.entries[0]?.entry_hash).toBe("cd".repeat(32));
     expect(bundle.chain_anchor_hash).toBe("00".repeat(32));
+  });
+
+  it("erases the flight ring and ends the run when any tab withdraws the biometric choice", async () => {
+    const { result } = renderHook(() => useClosedLoopStore());
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => {
+      await startClosedLoopSession();
+    });
+    const onSafety = workletSpies.lastOptions?.onSafety as (decision: unknown) => void;
+    act(() => {
+      onSafety({
+        optical: 1,
+        audio: 1,
+        haptic: 1,
+        state: "monitoring",
+        resumed: false,
+        flightEntry: {
+          tsMs: 0,
+          state: 0,
+          reason: 0,
+          optical: 1,
+          audio: 1,
+          haptic: 1,
+          prevHash: "00".repeat(32),
+          entryHash: "cd".repeat(32),
+        },
+      });
+    });
+    const posts = vi.fn(async () => ({ ok: true }));
+    vi.stubGlobal("fetch", posts);
+    expect(result.current.running).toBe(true);
+
+    const otherPurpose = vi.fn();
+    onWithdrawal("PUR-DEVICE", otherPurpose);
+    announceWithdrawal("PUR-DEVICE");
+    await vi.waitFor(() => expect(otherPurpose).toHaveBeenCalled());
+    expect(result.current.running).toBe(true);
+    expect(workletSpies.eraseSafetyFlight).not.toHaveBeenCalled();
+
+    announceWithdrawal("PUR-BIOMETRIC");
+    await vi.waitFor(() => expect(result.current.choiceNeeded).toBe(true));
+    expect(result.current.running).toBe(false);
+    expect(workletSpies.manualSafetyStop).toHaveBeenCalledTimes(1);
+    expect(workletSpies.eraseSafetyFlight).toHaveBeenCalledTimes(1);
+    expect(workletSpies.dispose).toHaveBeenCalled();
+    expect(posts).not.toHaveBeenCalled();
   });
 
   it("supplies RMSSD and quality from a heart-rate frame", async () => {

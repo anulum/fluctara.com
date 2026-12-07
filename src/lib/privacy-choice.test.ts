@@ -5,8 +5,15 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Privacy-choice refusal recognition tests
-import { describe, expect, it } from "vitest";
-import { BiometricChoiceRequired, refusedForChoice, rethrowBiometricRefusal, socketRefusedForChoice } from "./privacy-choice";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  BiometricChoiceRequired,
+  announceWithdrawal,
+  onWithdrawal,
+  refusedForChoice,
+  rethrowBiometricRefusal,
+  socketRefusedForChoice,
+} from "./privacy-choice";
 
 const BIOMETRIC = JSON.stringify({ code: "privacy_choice_required", purpose: "PUR-BIOMETRIC", reason: "missing_grant", registry_version: "1" });
 
@@ -53,5 +60,29 @@ describe("rethrowBiometricRefusal", () => {
     expect(() => rethrowBiometricRefusal(other)).toThrow(other);
     expect(() => rethrowBiometricRefusal("not an error")).toThrow("not an error");
     expect(new BiometricChoiceRequired().name).toBe("BiometricChoiceRequired");
+  });
+});
+
+describe("withdrawal announcements", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reach a listener in the same tab for the purpose it watches, and only that purpose", async () => {
+    const biometric = vi.fn();
+    const device = vi.fn();
+    onWithdrawal("PUR-BIOMETRIC", biometric);
+    onWithdrawal("PUR-DEVICE", device);
+    announceWithdrawal("PUR-BIOMETRIC");
+    await vi.waitFor(() => expect(biometric).toHaveBeenCalledTimes(1));
+    expect(device).not.toHaveBeenCalled();
+  });
+
+  it("do nothing where the browser has no BroadcastChannel", () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    const listener = vi.fn();
+    expect(() => onWithdrawal("PUR-BIOMETRIC", listener)).not.toThrow();
+    expect(() => announceWithdrawal("PUR-BIOMETRIC")).not.toThrow();
+    expect(listener).not.toHaveBeenCalled();
   });
 });
