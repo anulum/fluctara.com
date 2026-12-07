@@ -861,15 +861,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40types/node@24.13.5",
+      "bom-ref": "pkg:npm/%40types/node@26.6.11",
       "name": "@types/node",
-      "version": "24.13.5",
+      "version": "26.6.11",
       "scope": "optional",
-      "purl": "pkg:npm/%40types/node@24.13.5",
+      "purl": "pkg:npm/%40types/node@26.6.11",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "4d7ca29dd47e941af6d9a24874c4330851cf1d1e9c4788ecf37f26443092cf984e29666f670b174928970e68d18f88899a097eb11f4efb59a4a1505231a74dba"
+          "content": "b94c90d972c4cfe117877e25992dc684aae4aa7ffc154eca522291a64df8ec0b766e69cc556b2ce39cb3f1be051bfb54b66575b55ffe4d59084c8b4f44ec9e79"
         }
       ]
     },
@@ -1351,15 +1351,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/undici-types@7.18.2",
+      "bom-ref": "pkg:npm/undici-types@8.9.0",
       "name": "undici-types",
-      "version": "7.18.2",
+      "version": "8.9.0",
       "scope": "optional",
-      "purl": "pkg:npm/undici-types@7.18.2",
+      "purl": "pkg:npm/undici-types@8.9.0",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "02cb82cdf7c61c9c9b49a46b9abe5e1ebf359b0254de48f0e8cfaea6b5af09788d78df52386c10dc99fc8dbf26dd9ea2cd58249e7d51d054c21003f642b2d8ff"
+          "content": "2930f2453617f2c5a629702290f1c74b273adc244f11331cb728ca16ea5c0ba3812d74f7c6c3747bd685ee6fa6217bad156a545ee79db68c06ee22cece9d2442"
         }
       ]
     },
@@ -1744,9 +1744,9 @@
       ]
     },
     {
-      "ref": "pkg:npm/%40types/node@24.13.5",
+      "ref": "pkg:npm/%40types/node@26.6.11",
       "dependsOn": [
-        "pkg:npm/undici-types@7.18.2"
+        "pkg:npm/undici-types@8.9.0"
       ]
     },
     {
@@ -1935,7 +1935,7 @@
         "pkg:npm/%40img/sharp-win32-arm64@0.35.5",
         "pkg:npm/%40img/sharp-win32-ia32@0.35.5",
         "pkg:npm/%40img/sharp-win32-x64@0.35.5",
-        "pkg:npm/%40types/node@24.13.5",
+        "pkg:npm/%40types/node@26.6.11",
         "pkg:npm/detect-libc@2.1.2",
         "pkg:npm/semver@7.8.5"
       ]
@@ -1963,7 +1963,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/undici-types@7.18.2",
+      "ref": "pkg:npm/undici-types@8.9.0",
       "dependsOn": []
     },
     {

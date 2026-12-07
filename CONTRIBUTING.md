@@ -11,7 +11,7 @@ Fluctara — Contributing to the frontend
 
 ## Set up
 
-- Node.js 24 (the version CI uses) and pnpm 12.4.2 through Corepack (`corepack enable`); the `packageManager` field
+- Node.js 26 (the version CI uses) and pnpm 12.4.2 through Corepack (`corepack enable`); the `packageManager` field
   pins it.
 - `pnpm install --frozen-lockfile`
 - For the Python gates in preflight: Python 3.12 with `pip install --require-hashes -r requirements-ci-licence.txt`
