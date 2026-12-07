@@ -119,9 +119,11 @@ export function cleanDevModuleIntegrity(root) {
 }
 
 /**
- * Write immutable runtime module copies and both manifest versions into `root`.
- * Production builds write under `_next/static/worklets/`; development (`--dev`) writes under
- * `worklets-dev/` to avoid Next.js's reserved `public/_next` folder conflict.
+ * Write the immutable runtime modules and both manifest versions into `root`.
+ * Production builds move every module to its content-hashed URL under `_next/static/worklets/`,
+ * so the export ships each module once: the app registers modules only through
+ * `verifyRuntimeModule`, which returns the immutable URL. Development (`--dev`) copies them under
+ * `worklets-dev/`, keeping the `public` sources, to avoid Next.js's reserved `public/_next` folder.
  * @param {string} root Directory holding the modules.
  * @param {{ dev?: boolean }} [options] Set `dev: true` for `next dev` preparation against `public`.
  * @returns {RuntimeIntegrityManifest} The manifest written.
@@ -142,8 +144,9 @@ export function writeModuleIntegrity(root, options = {}) {
       mkdirSync(aliasDir);
       renameSync(srcPath, dstPath);
       writeFileSync(join(aliasDir, basename(dstPath)), "");
-    } else if (!options.dev && modulePath === `/${WORKLET_WASM_MODULE}`) {
-      // The slim worklet binary is always fetched via its immutable content-hashed URL.
+    } else if (!options.dev) {
+      // The slim worklet binary and every AudioWorklet module are fetched only through their
+      // immutable content-hashed URLs; a second root copy would ship the same bytes twice.
       renameSync(srcPath, dstPath);
     } else {
       writeFileSync(dstPath, readFileSync(srcPath));

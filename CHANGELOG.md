@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-07 — The static export ships each AudioWorklet once)
+
+- `scripts/write-module-integrity.mjs` now moves every AudioWorklet module of a production export to its content-hashed URL under `_next/static/worklets/` instead of copying it, as it already did for both WebAssembly binaries. The app registers worklets only through `verifyRuntimeModule`, which returns the immutable URL, so the root copies were never loaded. They shipped the same 54,006 bytes twice and pushed the export's JavaScript total over the `javascriptBytes` budget (CI measured 2,425,308 against 2,424,832). The local export now measures 2,370,250. Development preparation (`--dev`, against `public`) still copies and keeps the sources.
+- The integrity and worklet-compaction tests check that no root copy remains in a production export and that development keeps its sources. `docs/operations/WEB_RESILIENCE_RUNBOOK.md` states that the export carries each runtime module once.
+- The browser specs `tests/e2e/closedloop-worklet.spec.ts` and `tests/e2e/protocol-audio.real.spec.ts` register the closed-loop and vagal worklets through the integrity manifest's immutable URL, as the app does, instead of the root path that the export no longer serves.
+
 ### Added (2026-12-06 — Polar Verity Sense PMD optical PPG/PPI/52 Hz ACC and Polar H10 4 Hz EDR surrogate)
 
 - Extended `src/lib/sensors/polar-pmd.ts` with Polar Verity Sense PMD (`55/135 Hz` 4-channel uncompressed and delta-compressed optical PPG, 6-byte optical PPI with blocker, skin-contact, and conventional `[250, 2,000] ms` physiological artefact bounds, and `52 Hz` 3-axis ACC) and Polar H10 causal `4 Hz` uniformly resampled single-lead ECG-derived respiration surrogate (`PolarEdrExtractor`, Moody et al. 1985 amplitude-based method; unvalidated against a respiration reference).

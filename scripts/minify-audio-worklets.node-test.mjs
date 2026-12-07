@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -64,6 +64,12 @@ test("service-worker content identity includes the final compacted bytes", async
   writeModuleIntegrity(root);
   cpSync(template, join(root, "sw.js"));
   const before = finalizeServiceWorker(root);
+  // Production integrity moves each worklet to its immutable URL; restore the exported sources
+  // so the second pass compacts them first, in postbuild order.
+  for (const name of names) {
+    assert.equal(existsSync(join(root, name)), false);
+    cpSync(join(project, "public", name), join(root, name));
+  }
   await minifyAudioWorklets(root);
   rmSync(join(root, "_next"), { recursive: true, force: true });
   rmSync(join(root, "runtime-wasm-current"), { recursive: true, force: true });

@@ -38,7 +38,9 @@ deployment, provider change, DNS change, payment operation, or publication.
   including WASM. Use the current `/runtime-module-integrity.json` route so a
   worker from before the migration cannot satisfy the request from its old
   cache. The old `/module-integrity.json` remains available for existing
-  bundles. The export contains one WASM binary. Caddy resolves its legacy
+  bundles. The export contains each runtime module once: one WASM binary, and
+  every AudioWorklet only at its content-hashed URL, because the app registers
+  worklets only through the verified immutable URL. Caddy resolves its legacy
   URL through the release's alias marker without caching that URL as immutable.
   API, cross-origin, and unlisted first-party requests bypass the worker's cache.
   Apply the updated Caddy route before activating the first export that uses

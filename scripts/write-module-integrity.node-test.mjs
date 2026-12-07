@@ -89,8 +89,9 @@ test("written after compaction, the manifest names the bytes that are served", a
   const sourceDigest = sha256(join(root, "closedloop-worklet.js"));
   await minifyAudioWorklets(root);
   const manifest = writeModuleIntegrity(root);
+  const served = manifest.immutable["/closedloop-worklet.js"].slice(1);
   assert.notEqual(manifest.modules["/closedloop-worklet.js"], sourceDigest);
-  assert.equal(manifest.modules["/closedloop-worklet.js"], sha256(join(root, "closedloop-worklet.js")));
+  assert.equal(manifest.modules["/closedloop-worklet.js"], sha256(join(root, served)));
 });
 
 test("postbuild writes the manifest after compaction and before the service worker digests the export", () => {
@@ -125,6 +126,8 @@ test("writeModuleIntegrity emits byte-identical immutable content-hashed modules
     const copied = readFileSync(join(root, immutable.slice(1)));
     assert.equal(sha256(join(root, immutable.slice(1))), manifest.modules[logical]);
     assert.deepEqual(copied, readFileSync(join(project, "public", name)));
+    // The export ships each module once, at its immutable URL; no root copy stays behind.
+    assert.equal(existsSync(join(root, name)), false);
   }
   assert.equal(existsSync(join(root, WASM_MODULE)), false);
   assert.equal(existsSync(join(root, WORKLET_WASM_MODULE)), false);
@@ -139,6 +142,8 @@ test("dev mode writes hashed worklets under worklets-dev without creating _next 
   for (const [mod, url] of Object.entries(manifest.immutable)) {
     assert.ok(url.startsWith(DEV_IMMUTABLE_WORKLET_PREFIX));
     assert.equal(sha256(join(root, url.slice(1))), manifest.modules[mod]);
+    // Development runs against `public`, whose sources must survive the preparation.
+    assert.equal(sha256(join(root, mod.slice(1))), manifest.modules[mod]);
   }
   cleanDevModuleIntegrity(root);
   assert.equal(existsSync(join(root, "worklets-dev")), false);

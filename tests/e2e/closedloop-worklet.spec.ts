@@ -76,7 +76,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
 
       // Case A: Theta-Gamma PAC (dichotic 200 Hz left / 240 Hz right, wired 8 ms route)
       const pacCtx = new OfflineAudioContext(2, 48_000, 48_000);
-      await pacCtx.audioWorklet.addModule("/closedloop-worklet.js");
+      await pacCtx.audioWorklet.addModule(manifest.immutable["/closedloop-worklet.js"]);
       const pacNode = new AudioWorkletNode(pacCtx, "fluctara-closedloop-worklet-v1", {
         numberOfInputs: 0,
         numberOfOutputs: 1,
@@ -141,7 +141,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
 
       // Case B: Bluetooth A2DP Tier-1 refusal produces strict silence
       const a2dpCtx = new OfflineAudioContext(2, 12_000, 48_000);
-      await a2dpCtx.audioWorklet.addModule("/closedloop-worklet.js");
+      await a2dpCtx.audioWorklet.addModule(manifest.immutable["/closedloop-worklet.js"]);
       const a2dpNode = new AudioWorkletNode(a2dpCtx, "fluctara-closedloop-worklet-v1", {
         numberOfInputs: 0,
         numberOfOutputs: 1,
@@ -187,7 +187,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
 
       // Case C: Unmeasured audio route Tier-1 refusal produces code 4 and strict silence
       const unmeasuredCtx = new OfflineAudioContext(2, 12_000, 48_000);
-      await unmeasuredCtx.audioWorklet.addModule("/closedloop-worklet.js");
+      await unmeasuredCtx.audioWorklet.addModule(manifest.immutable["/closedloop-worklet.js"]);
       const unmeasuredNode = new AudioWorkletNode(unmeasuredCtx, "fluctara-closedloop-worklet-v1", {
         numberOfInputs: 0,
         numberOfOutputs: 1,

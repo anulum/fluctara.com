@@ -69,7 +69,13 @@ test("the shipped vagal worklet plays each ear's tone in a real browser audio co
     const powers = await page.evaluate(async () => {
       const rate = 48_000;
       const audio = new OfflineAudioContext({ numberOfChannels: 2, length: rate * 2, sampleRate: rate });
-      await audio.audioWorklet.addModule("/vagal-worklet.js");
+      // The export ships each worklet once, at the immutable URL the integrity manifest names.
+      const manifestResp = await fetch("/runtime-module-integrity.json");
+      if (!manifestResp.ok) throw new Error(`Manifest HTTP ${manifestResp.status}`);
+      const manifest = (await manifestResp.json()) as { immutable: Record<string, string> };
+      const vagalUrl = manifest.immutable["/vagal-worklet.js"];
+      if (!vagalUrl) throw new Error("The integrity manifest does not list /vagal-worklet.js");
+      await audio.audioWorklet.addModule(vagalUrl);
       const node = new AudioWorkletNode(audio, "fluctara-vagal-rhythm-v1", {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
         processorOptions: { voice: { mode: "low_frequency", delivery: "binaural", carrierHz: 440, intensity: 0.5 }, fadeSeconds: 0.05 },
