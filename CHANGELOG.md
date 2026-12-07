@@ -48,6 +48,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   6. Re-grant, run a worklet session, and withdraw it mid-run. It seals nothing.
 - **Tests.** Unit tests for the announcement (same tab, other purposes ignored, no `BroadcastChannel`), the announcement after a recorded withdrawal only, and the store's erase-and-stop on a withdrawal from any tab. The seal test now requires the CSRF header.
 
+### Fixed (2026-12-07 — Pin Vitest browser port 63315 for backend WebSocket origin parity and remove C1 passkey conditional-mediation click race)
+
+- Pinned `api: { port: 63315, strictPort: true }` on `cymatics-browser` in `vitest.config.ts` (inherited by `vitest.cymatics.config.ts`) and on `ssgf-browser` in `vitest.ssgf.config.ts` so Vitest 5.1's `defaultBrowserPort` shift (`63315` → `23315`) no longer sends browser WebSocket upgrades from an unlisted origin (`http://localhost:23315`) that the pinned backend's `FLUCTARA_CORS_ORIGINS` refuses with HTTP 403 (`write EPIPE`).
+- Updated `tests/e2e/account-lifecycle.chain.real.spec.ts` so explicit `"Sign in with a passkey"` clicks on `/login` keep virtual-authenticator `automaticPresenceSimulation` disabled until the button click has fired `abortBackgroundConditional()`, then arm presence before forwarding the explicit `/api/v1/auth/passkeys/authentication/options` request via `route.fallback()` — preventing mount-time conditional mediation from auto-signing in and detaching the button mid-click. Guarded virtual-authenticator teardown in `finally` blocks against closed-target errors so failures and timeouts retain their real stack traces.
+
 ### Added (2026-12-06 — Polar Verity Sense PMD optical PPG/PPI/52 Hz ACC and Polar H10 4 Hz EDR surrogate)
 
 - Extended `src/lib/sensors/polar-pmd.ts` with Polar Verity Sense PMD (`55/135 Hz` 4-channel uncompressed and delta-compressed optical PPG, 6-byte optical PPI with blocker, skin-contact, and conventional `[250, 2,000] ms` physiological artefact bounds, and `52 Hz` 3-axis ACC) and Polar H10 causal `4 Hz` uniformly resampled single-lead ECG-derived respiration surrogate (`PolarEdrExtractor`, Moody et al. 1985 amplitude-based method; unvalidated against a respiration reference).

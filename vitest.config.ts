@@ -54,6 +54,9 @@ export default defineConfig({
         server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true }, "/ws/cymatics": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
           name: "cymatics-browser",
+          // Vitest 5.1 moved defaultBrowserPort from 63315 to 23315; keep 63315 so
+          // the browser page origin matches the pinned backend's WebSocket CORS list.
+          api: { port: 63315, strictPort: true },
           // The owned backend expires after ten minutes; run its browser group first.
           sequence: { groupOrder: 1 },
           include: ["src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}", "tests/studio-timeline.browser.test.ts"],

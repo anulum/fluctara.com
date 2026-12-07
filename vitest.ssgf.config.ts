@@ -24,7 +24,11 @@ export default defineConfig({
         oxc: config.oxc,
         server: { proxy: { "/api/": "http://127.0.0.1:8817", "/ws/ssgf": { target: "ws://127.0.0.1:8817", ws: true } } },
         test: {
-          name: "ssgf-browser", include: ["src/components/ssgf/Workspace.browser.test.tsx", "src/lib/ssgf/stream.browser.test.ts"],
+          name: "ssgf-browser",
+          // Vitest 5.1 moved defaultBrowserPort from 63315 to 23315; keep 63315 so
+          // the browser page origin matches the pinned backend's WebSocket CORS list.
+          api: { port: 63315, strictPort: true },
+          include: ["src/components/ssgf/Workspace.browser.test.tsx", "src/lib/ssgf/stream.browser.test.ts"],
           globalSetup: ["./tests/ssgf-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
           testTimeout: 30_000, fileParallelism: false,
           browser: { enabled: true, headless: true, provider: ssgfBrowserProvider(),

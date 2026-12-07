@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test, type CDPSession, type Download, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Download, type Page, type Route } from "@playwright/test";
 
 interface SeededAccount {
   token: string;
@@ -112,6 +112,28 @@ async function attachVirtualAuthenticator(page: Page): Promise<{
   return { cdp, authenticatorId };
 }
 
+/** Ignore closed-target errors when tearing down CDP sessions after a failure or timeout. */
+function isClosedTargetError(error: unknown): boolean {
+  return error instanceof Error && /Target page, context or browser has been closed|Session closed/i.test(error.message);
+}
+
+/** Tear down a virtual authenticator without masking an earlier test failure. */
+async function detachVirtualAuthenticator(
+  cdp: CDPSession,
+  authenticatorId: string,
+): Promise<void> {
+  try {
+    await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
+  } catch (error) {
+    if (!isClosedTargetError(error)) throw error;
+  }
+  try {
+    await cdp.detach();
+  } catch (error) {
+    if (!isClosedTargetError(error)) throw error;
+  }
+}
+
 /** Enable simulated user presence strictly for one explicit WebAuthn ceremony. */
 async function withPasskeyPresence<T>(
   cdp: CDPSession,
@@ -125,10 +147,86 @@ async function withPasskeyPresence<T>(
   try {
     return await action();
   } finally {
-    await cdp.send("WebAuthn.setAutomaticPresenceSimulation", {
-      authenticatorId,
-      enabled: false,
-    });
+    try {
+      await cdp.send("WebAuthn.setAutomaticPresenceSimulation", {
+        authenticatorId,
+        enabled: false,
+      });
+    } catch (error) {
+      if (!isClosedTargetError(error)) throw error;
+    }
+  }
+}
+
+/**
+ * Click "Sign in with a passkey" on `/login` without racing mount-time conditional mediation.
+ *
+ * `LoginPage` starts a background `mediation: "conditional"` WebAuthn request on mount.
+ * Enabling `automaticPresenceSimulation` before clicking causes Chromium's virtual
+ * authenticator to auto-complete that background ceremony and navigate to `/session`,
+ * detaching the button mid-click. Instead, keep presence simulation disabled until the
+ * click has run `abortBackgroundConditional()` and issued the explicit options request,
+ * then arm presence immediately before forwarding that request to the real backend.
+ */
+async function clickPasskeySignIn(
+  page: Page,
+  cdp: CDPSession,
+  authenticatorId: string,
+  afterClick: () => Promise<void>,
+): Promise<void> {
+  const button = page.getByRole("button", { name: "Sign in with a passkey" });
+  await expect(button).toBeVisible();
+  let releaseClick!: () => void;
+  const clickDone = new Promise<void>((resolve) => {
+    releaseClick = resolve;
+  });
+  let clicking = false;
+  let armPresencePromise: Promise<void> | null = null;
+  const routePattern = "**/api/v1/auth/passkeys/authentication/options";
+  const handler = async (route: Route) => {
+    if (!clicking) {
+      await route.fallback();
+      return;
+    }
+    await clickDone;
+    armPresencePromise ??= cdp
+      .send("WebAuthn.setAutomaticPresenceSimulation", {
+        authenticatorId,
+        enabled: true,
+      })
+      .then(() => undefined);
+    try {
+      await armPresencePromise;
+      await route.fallback();
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        /Target page, context or browser has been closed|Invalid InterceptionId|Request is already handled/i.test(
+          error.message,
+        )
+      ) {
+        return;
+      }
+      throw error;
+    }
+  };
+  await page.route(routePattern, handler);
+  try {
+    clicking = true;
+    await button.click();
+    releaseClick();
+    await afterClick();
+  } finally {
+    releaseClick();
+    await page.unroute(routePattern, handler).catch(() => undefined);
+    try {
+      await cdp.send("WebAuthn.setAutomaticPresenceSimulation", {
+        authenticatorId,
+        enabled: false,
+      });
+    } catch (error) {
+      if (!isClosedTargetError(error)) throw error;
+    }
   }
 }
 
@@ -265,8 +363,7 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await expect(page).toHaveURL(/\/login\/?$/);
 
-      await withPasskeyPresence(cdp, authenticatorId, async () => {
-        await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+      await clickPasskeySignIn(page, cdp, authenticatorId, async () => {
         await expect(page).toHaveURL(/\/session\/?$/);
       });
 
@@ -465,8 +562,7 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
 
       // Sign back in with the passkey after sessions were closed by the email change.
       await page.goto("/login");
-      await withPasskeyPresence(cdp, authenticatorId, async () => {
-        await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+      await clickPasskeySignIn(page, cdp, authenticatorId, async () => {
         await expect(page).toHaveURL(/\/session\/?$/);
       });
       const meAfterRename = await page.request.get("/api/v1/auth/me");
@@ -692,13 +788,12 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
 
         // Post-erasure sign-in refused: virtual-authenticator passkey still exists on the client,
         // so clicking "Sign in with a passkey" sends a real assertion that the server refuses (401).
-        await withPasskeyPresence(cdp, authenticatorId, async () => {
-          const passkeyVerifyResponsePromise = page.waitForResponse(
-            (response) =>
-              response.url().endsWith("/api/v1/auth/passkeys/authentication/verify") &&
-              response.request().method() === "POST",
-          );
-          await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+        const passkeyVerifyResponsePromise = page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/api/v1/auth/passkeys/authentication/verify") &&
+            response.request().method() === "POST",
+        );
+        await clickPasskeySignIn(page, cdp, authenticatorId, async () => {
           const passkeyVerifyResponse = await passkeyVerifyResponsePromise;
           expect(passkeyVerifyResponse.status()).toBe(401);
         });
@@ -761,8 +856,7 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
         await bobContext.close();
       }
     } finally {
-      await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
-      await cdp.detach();
+      await detachVirtualAuthenticator(cdp, authenticatorId);
     }
   });
 
@@ -816,8 +910,7 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
 
       await page.goto("/login");
-      await withPasskeyPresence(cdp, authenticatorId, async () => {
-        await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+      await clickPasskeySignIn(page, cdp, authenticatorId, async () => {
         await expect(page).toHaveURL(/\/session\/?$/);
       });
 
@@ -834,18 +927,16 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       expect(queryScalarCount(authDb, "SELECT COUNT(*) AS total FROM users WHERE id = ?", userId)).toBe(0);
       expect(queryScalarCount(authDb, "SELECT COUNT(*) AS total FROM passkey_credentials WHERE user_id = ?", userId)).toBe(0);
 
-      await withPasskeyPresence(cdp, authenticatorId, async () => {
-        const refusedPromise = page.waitForResponse(
-          (response) =>
-            response.url().endsWith("/api/v1/auth/passkeys/authentication/verify") &&
-            response.request().method() === "POST",
-        );
-        await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+      const refusedPromise = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/auth/passkeys/authentication/verify") &&
+          response.request().method() === "POST",
+      );
+      await clickPasskeySignIn(page, cdp, authenticatorId, async () => {
         expect((await refusedPromise).status()).toBe(401);
       });
     } finally {
-      await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
-      await cdp.detach();
+      await detachVirtualAuthenticator(cdp, authenticatorId);
     }
   });
 
