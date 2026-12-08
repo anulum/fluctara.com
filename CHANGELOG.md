@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-08 — Browser-side thermal BLE parsers aligned with the backend)
+
+- `src/lib/sensors/core-temp-ble.ts` adds the device profiles and wire decoders a browser needs for thermal sensors: greenTEG CORE (CoreTemp BLE Service V2.2, with conditional fields, °F conversion and the 0x7FFF "not available" value), the Cosinuss in-ear sensor over standard Bluetooth characteristics (Health Thermometer 0x2A1C, Heart Rate 0x2A37, and SpO2 and perfusion as SFLOAT), and IEEE-11073 FLOAT and SFLOAT decoding. Golden vectors from the backend's own functions pin them (`src/lib/fixtures/sensorics-t810-thermal-golden.json`). EGG and sweat analysis stay on the backend only. Nothing imports the module yet.
+
 ### Added (2026-12-08 — Browser-side sensor profiles and wire parsers aligned with the backend)
 
 - `src/lib/sensors/ocular-lsl.ts`, `myoware-serial.ts` and `vernier-ble.ts` carry device profiles for ocular, myography and cardiorespiratory sensors, together with the local wire parsers a browser needs: Gazepoint Open Gaze v2.0 lines, Movella DOT BLE payloads, MyoWare serial framing, and local-LAN BCG JSON with host and URL validation. Golden vectors generated from the backend's own functions pin them (`src/lib/fixtures/sensorics-t8-golden.json`). Physiological analysis and safety logic stay on the backend only, so nothing in the browser can disagree with it. Nothing imports the modules yet, so the shipped JavaScript does not change.

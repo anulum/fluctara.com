@@ -1,0 +1,908 @@
+{
+  "source": "FLUCTARA backend commit 3cc6fc25dc30bbc43ad89ce55875fc09d1d9d7d1 \u2014 fluctara.devices.{thermal,biochemical}",
+  "beCommit": "3cc6fc25dc30bbc43ad89ce55875fc09d1d9d7d1",
+  "constants": {
+    "greentegCoreServiceUuid": "00002100-5b1e-4347-b07c-97b514dae121",
+    "greentegCoreCharUuid": "00002101-5b1e-4347-b07c-97b514dae121",
+    "coreDataNotAvailable": 32767,
+    "minCoreTempC": 30.0,
+    "maxCoreTempC": 44.0,
+    "minSkinTempC": 15.0,
+    "maxSkinTempC": 45.0,
+    "hyperthermiaAlertC": 38.5,
+    "hypothermiaAlertC": 35.0,
+    "cosinussHtsServiceUuid": 6153,
+    "cosinussTemperatureCharUuid": 10780,
+    "cosinussHrsServiceUuid": 6157,
+    "cosinussHeartRateCharUuid": 10807
+  },
+  "profiles": {
+    "thermal": [
+      {
+        "profileId": "greenteg_core",
+        "displayName": "greenTEG CORE Heat-Flux Core Body Temperature Sensor",
+        "nominalRateHz": 1.0,
+        "transport": "ble_gatt_local",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED"
+      },
+      {
+        "profileId": "cosinuss_cmed_alpha",
+        "displayName": "Cosinuss c-med alpha In-Ear Core Temp + HR + SpO2 (BLE SIG)",
+        "nominalRateHz": 1.0,
+        "transport": "ble_gatt_local",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED"
+      }
+    ],
+    "cosinuss": {
+      "profileId": "cosinuss_cmed_alpha",
+      "displayName": "Cosinuss c-med alpha In-Ear Core Temp + HR + SpO2 (BLE SIG)",
+      "nominalRateHz": 1.0,
+      "transport": "ble_gatt_local",
+      "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED"
+    },
+    "egg": {
+      "profileId": "epigastric_egg_3cpm",
+      "displayName": "Epigastric Surface EGG Slow-Wave Acquisition (3 cpm)",
+      "nominalRateHz": 4.0,
+      "transport": "caller_supplied_waveform_only",
+      "qualificationStatus": "NOT_INTEGRATED"
+    },
+    "sweat": [
+      {
+        "profileId": "epicore_connected_hydration",
+        "displayName": "Epicore Connected Hydration Microfluidic Patch",
+        "nominalRateHz": 0.1,
+        "transport": "caller_supplied_metrics_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "nix_hydration_biosensor",
+        "displayName": "Nix Hydration Biosensor Patch",
+        "nominalRateHz": 0.1,
+        "transport": "caller_supplied_metrics_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      }
+    ]
+  },
+  "greentegCoreCases": {
+    "valid": [
+      {
+        "name": "table5_worked_example_full_optional",
+        "hex": "37190fc20d2f0011912d",
+        "expected": {
+          "coreTempC": 38.65,
+          "skinTempC": 35.22,
+          "coreReserved": 47,
+          "qualityIndex": 1,
+          "qualityLabel": "poor",
+          "heartRateState": 1,
+          "heartRateBpm": 145,
+          "heatStrainIndex": 4.5,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": true,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "minimal_3byte_celsius_normal",
+        "hex": "00740e",
+        "expected": {
+          "coreTempC": 37.0,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "hyperthermia_exact_boundary_38_50c",
+        "hex": "000a0f",
+        "expected": {
+          "coreTempC": 38.5,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": true,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "hypothermia_exact_boundary_35_00c",
+        "hex": "00ac0d",
+        "expected": {
+          "coreTempC": 35.0,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": true
+        }
+      },
+      {
+        "name": "celsius_lower_bound_30_00c_skin_15_00c",
+        "hex": "01b80bdc05",
+        "expected": {
+          "coreTempC": 30.0,
+          "skinTempC": 15.0,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": true
+        }
+      },
+      {
+        "name": "celsius_upper_bound_44_00c_skin_45_00c",
+        "hex": "0130119411",
+        "expected": {
+          "coreTempC": 44.0,
+          "skinTempC": 45.0,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": true,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "fahrenheit_core_98_60f_skin_91_40f",
+        "hex": "098426b423",
+        "expected": {
+          "coreTempC": 37.00000000000001,
+          "skinTempC": 33.0,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "[degF]",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "core_data_not_available_0x7fff_with_skin",
+        "hex": "01ff7fee0c",
+        "expected": {
+          "coreTempC": null,
+          "skinTempC": 33.1,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "skin_data_not_available_0x7fff",
+        "hex": "017e0eff7f",
+        "expected": {
+          "coreTempC": 37.1,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "both_sentinels_0x7fff_fahrenheit",
+        "hex": "09ff7fff7f",
+        "expected": {
+          "coreTempC": null,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": null,
+          "heartRateState": null,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "[degF]",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "quality_0_invalid_hrstate_0",
+        "hex": "046f0e00",
+        "expected": {
+          "coreTempC": 36.95,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": 0,
+          "qualityLabel": "invalid",
+          "heartRateState": 0,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "quality_2_fair_hrstate_2_neg_reserved",
+        "hex": "06830e88ff22",
+        "expected": {
+          "coreTempC": 37.15,
+          "skinTempC": null,
+          "coreReserved": -120,
+          "qualityIndex": 2,
+          "qualityLabel": "fair",
+          "heartRateState": 2,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "quality_3_good_hrstate_3",
+        "hex": "04880e33",
+        "expected": {
+          "coreTempC": 37.2,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": 3,
+          "qualityLabel": "good",
+          "heartRateState": 3,
+          "heartRateBpm": null,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "quality_4_excellent_with_hr_only",
+        "hex": "14790e1444",
+        "expected": {
+          "coreTempC": 37.050000000000004,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": 4,
+          "qualityLabel": "excellent",
+          "heartRateState": 1,
+          "heartRateBpm": 68,
+          "heatStrainIndex": null,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "quality_7_not_available_with_hsi_only",
+        "hex": "24740e070c",
+        "expected": {
+          "coreTempC": 37.0,
+          "skinTempC": null,
+          "coreReserved": null,
+          "qualityIndex": null,
+          "qualityLabel": "not_available",
+          "heartRateState": 0,
+          "heartRateBpm": null,
+          "heatStrainIndex": 1.2,
+          "sourceUnit": "Cel",
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      }
+    ],
+    "invalidHex": [
+      {
+        "name": "truncated_2_bytes",
+        "hex": "0074"
+      },
+      {
+        "name": "reserved_flag_bit6",
+        "hex": "40740e"
+      },
+      {
+        "name": "reserved_flag_bit7",
+        "hex": "80740e"
+      },
+      {
+        "name": "length_too_short_for_skin_flag",
+        "hex": "01740e"
+      },
+      {
+        "name": "length_trailing_byte",
+        "hex": "00740e00"
+      },
+      {
+        "name": "core_below_min_29_99c",
+        "hex": "00b70b"
+      },
+      {
+        "name": "core_above_max_44_01c",
+        "hex": "003111"
+      },
+      {
+        "name": "skin_below_min_14_99c",
+        "hex": "01740edb05"
+      },
+      {
+        "name": "skin_above_max_45_01c",
+        "hex": "01740e9511"
+      },
+      {
+        "name": "qs_reserved_bit3_set",
+        "hex": "04740e08"
+      },
+      {
+        "name": "qs_reserved_bit6_set",
+        "hex": "04740e43"
+      },
+      {
+        "name": "qs_reserved_bit7_set",
+        "hex": "04740e83"
+      },
+      {
+        "name": "qs_unassigned_code_5",
+        "hex": "04740e05"
+      },
+      {
+        "name": "qs_unassigned_code_6",
+        "hex": "04740e06"
+      }
+    ]
+  },
+  "ieee11073Cases": {
+    "float32Valid": [
+      {
+        "name": "zero",
+        "rawU32": 0,
+        "expected": 0.0
+      },
+      {
+        "name": "pos_mantissa_neg_exp_37_00",
+        "rawU32": 4261416564,
+        "expected": 37.0
+      },
+      {
+        "name": "pos_mantissa_pos_exp_2500",
+        "rawU32": 33554457,
+        "expected": 2500.0
+      },
+      {
+        "name": "neg_mantissa_neg_exp_minus_12_34",
+        "rawU32": 4278188846,
+        "expected": -12.34
+      },
+      {
+        "name": "neg_mantissa_pos_exp_minus_500",
+        "rawU32": 50331643,
+        "expected": -500.0
+      },
+      {
+        "name": "reserved_mantissa_nonzero_exponent",
+        "rawU32": 4269801471,
+        "expected": 83886.07
+      }
+    ],
+    "float32Invalid": [
+      {
+        "name": "negative_u32",
+        "rawU32": -1
+      },
+      {
+        "name": "overflow_u32",
+        "rawU32": 4294967296
+      },
+      {
+        "name": "sentinel_pos_inf",
+        "rawU32": 8388606
+      },
+      {
+        "name": "sentinel_nan",
+        "rawU32": 8388607
+      },
+      {
+        "name": "sentinel_nres",
+        "rawU32": 8388608
+      },
+      {
+        "name": "sentinel_rfu",
+        "rawU32": 8388609
+      },
+      {
+        "name": "sentinel_neg_inf",
+        "rawU32": 8388610
+      }
+    ],
+    "sfloat16Valid": [
+      {
+        "name": "zero",
+        "rawU16": 0,
+        "expected": 0.0
+      },
+      {
+        "name": "pos_mantissa_neg_exp_98_0",
+        "rawU16": 62420,
+        "expected": 98.0
+      },
+      {
+        "name": "pos_mantissa_pos_exp_120",
+        "rawU16": 4108,
+        "expected": 120.0
+      },
+      {
+        "name": "neg_mantissa_neg_exp_minus_4_5",
+        "rawU16": 65491,
+        "expected": -4.5
+      },
+      {
+        "name": "neg_mantissa_pos_exp_minus_30",
+        "rawU16": 8189,
+        "expected": -30.0
+      }
+    ],
+    "sfloat16Invalid": [
+      {
+        "name": "negative_u16",
+        "rawU16": -1
+      },
+      {
+        "name": "overflow_u16",
+        "rawU16": 65536
+      },
+      {
+        "name": "sentinel_pos_inf",
+        "rawU16": 2046
+      },
+      {
+        "name": "sentinel_nan",
+        "rawU16": 2047
+      },
+      {
+        "name": "sentinel_nres",
+        "rawU16": 2048
+      },
+      {
+        "name": "sentinel_rfu",
+        "rawU16": 2049
+      },
+      {
+        "name": "sentinel_neg_inf",
+        "rawU16": 2050
+      }
+    ]
+  },
+  "cosinuss2a1cCases": {
+    "valid": [
+      {
+        "name": "celsius_5byte_37_00c",
+        "hex": "00740e00fe",
+        "expected": {
+          "temperatureC": 37.0,
+          "sourceUnit": "Cel",
+          "temperatureType": null,
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "fahrenheit_5byte_98_60f",
+        "hex": "01842600fe",
+        "expected": {
+          "temperatureC": 37.00000000000001,
+          "sourceUnit": "[degF]",
+          "temperatureType": null,
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "hyperthermia_38_50c",
+        "hex": "000a0f00fe",
+        "expected": {
+          "temperatureC": 38.5,
+          "sourceUnit": "Cel",
+          "temperatureType": null,
+          "hasTimestamp": false,
+          "hyperthermiaAlert": true,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "hypothermia_35_00c",
+        "hex": "00ac0d00fe",
+        "expected": {
+          "temperatureC": 35.0,
+          "sourceUnit": "Cel",
+          "temperatureType": null,
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": true
+        }
+      },
+      {
+        "name": "with_timestamp_no_type",
+        "hex": "02600e00feea070c080c1e00",
+        "expected": {
+          "temperatureC": 36.800000000000004,
+          "sourceUnit": "Cel",
+          "temperatureType": null,
+          "hasTimestamp": true,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "with_timestamp_and_ear_type_fahrenheit",
+        "hex": "07922700feea070c080c1e0003",
+        "expected": {
+          "temperatureC": 38.5,
+          "sourceUnit": "[degF]",
+          "temperatureType": "ear",
+          "hasTimestamp": true,
+          "hyperthermiaAlert": true,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_1",
+        "hex": "045b0e00fe01",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "armpit",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_2",
+        "hex": "045b0e00fe02",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "body",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_3",
+        "hex": "045b0e00fe03",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "ear",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_4",
+        "hex": "045b0e00fe04",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "finger",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_5",
+        "hex": "045b0e00fe05",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "gastro_intestinal_tract",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_6",
+        "hex": "045b0e00fe06",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "mouth",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_7",
+        "hex": "045b0e00fe07",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "rectum",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_8",
+        "hex": "045b0e00fe08",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "toe",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      },
+      {
+        "name": "site_type_9",
+        "hex": "045b0e00fe09",
+        "expected": {
+          "temperatureC": 36.75,
+          "sourceUnit": "Cel",
+          "temperatureType": "tympanum",
+          "hasTimestamp": false,
+          "hyperthermiaAlert": false,
+          "hypothermiaAlert": false
+        }
+      }
+    ],
+    "invalidHex": [
+      {
+        "name": "truncated_4_bytes",
+        "hex": "00740e00"
+      },
+      {
+        "name": "length_mismatch_missing_ts",
+        "hex": "02740e00fe"
+      },
+      {
+        "name": "length_mismatch_extra_byte",
+        "hex": "00740e00fe00"
+      },
+      {
+        "name": "reserved_nan_sentinel",
+        "hex": "00ffff7f00"
+      },
+      {
+        "name": "below_min_29_90c",
+        "hex": "00ae0b00fe"
+      },
+      {
+        "name": "above_max_44_10c",
+        "hex": "003a1100fe"
+      },
+      {
+        "name": "unknown_type_code_0",
+        "hex": "04740e00fe00"
+      },
+      {
+        "name": "unknown_type_code_10",
+        "hex": "04740e00fe0a"
+      }
+    ]
+  },
+  "cosinuss2a37Cases": {
+    "valid": [
+      {
+        "name": "u8_hr_72_no_contact",
+        "hex": "0048",
+        "expected": {
+          "heartRateBpm": 72,
+          "sensorContactDetected": null,
+          "energyExpendedKj": null,
+          "rrIntervalsMs": []
+        }
+      },
+      {
+        "name": "u8_hr_25_lower_bound_contact_false",
+        "hex": "0419",
+        "expected": {
+          "heartRateBpm": 25,
+          "sensorContactDetected": false,
+          "energyExpendedKj": null,
+          "rrIntervalsMs": []
+        }
+      },
+      {
+        "name": "u16_hr_250_upper_bound_contact_true",
+        "hex": "07fa00",
+        "expected": {
+          "heartRateBpm": 250,
+          "sensorContactDetected": true,
+          "energyExpendedKj": null,
+          "rrIntervalsMs": []
+        }
+      },
+      {
+        "name": "u8_hr_80_energy_expended",
+        "hex": "0850a401",
+        "expected": {
+          "heartRateBpm": 80,
+          "sensorContactDetected": null,
+          "energyExpendedKj": 420,
+          "rrIntervalsMs": []
+        }
+      },
+      {
+        "name": "u8_hr_60_rr_intervals",
+        "hex": "103c00040002",
+        "expected": {
+          "heartRateBpm": 60,
+          "sensorContactDetected": null,
+          "energyExpendedKj": null,
+          "rrIntervalsMs": [
+            1000.0,
+            500.0
+          ]
+        }
+      },
+      {
+        "name": "u16_hr_130_contact_energy_rr",
+        "hex": "1f82005f00000320032c03",
+        "expected": {
+          "heartRateBpm": 130,
+          "sensorContactDetected": true,
+          "energyExpendedKj": 95,
+          "rrIntervalsMs": [
+            750.0,
+            781.25,
+            792.96875
+          ]
+        }
+      }
+    ],
+    "invalidHex": [
+      {
+        "name": "truncated_1_byte",
+        "hex": "00"
+      },
+      {
+        "name": "truncated_u16_hr_2_bytes",
+        "hex": "013c"
+      },
+      {
+        "name": "hr_below_25",
+        "hex": "0018"
+      },
+      {
+        "name": "hr_above_250",
+        "hex": "01fb00"
+      },
+      {
+        "name": "truncated_energy_field",
+        "hex": "084801"
+      },
+      {
+        "name": "rr_flag_empty_payload",
+        "hex": "1048"
+      },
+      {
+        "name": "rr_flag_odd_byte_count",
+        "hex": "1048000401"
+      },
+      {
+        "name": "unexpected_trailing_byte_no_rr",
+        "hex": "0048ff"
+      }
+    ]
+  },
+  "cosinussSfloatMetricCases": {
+    "spo2Valid": [
+      {
+        "name": "spo2_98_0",
+        "hex": "d4f3",
+        "expected": 98.0
+      },
+      {
+        "name": "spo2_50_0_lower_bound",
+        "hex": "f4f1",
+        "expected": 50.0
+      },
+      {
+        "name": "spo2_100_0_upper_bound",
+        "hex": "e8f3",
+        "expected": 100.0
+      }
+    ],
+    "spo2InvalidHex": [
+      {
+        "name": "spo2_1_byte",
+        "hex": "62"
+      },
+      {
+        "name": "spo2_3_bytes",
+        "hex": "620000"
+      },
+      {
+        "name": "spo2_nan_sentinel",
+        "hex": "ff07"
+      },
+      {
+        "name": "spo2_below_50",
+        "hex": "f3f1"
+      },
+      {
+        "name": "spo2_above_100",
+        "hex": "e9f3"
+      }
+    ],
+    "perfusionValid": [
+      {
+        "name": "perfusion_0_0_lower_bound",
+        "hex": "0000",
+        "expected": 0.0
+      },
+      {
+        "name": "perfusion_4_2",
+        "hex": "2af0",
+        "expected": 4.2
+      },
+      {
+        "name": "perfusion_100_0_upper_bound",
+        "hex": "e8f3",
+        "expected": 100.0
+      }
+    ],
+    "perfusionInvalidHex": [
+      {
+        "name": "perfusion_1_byte",
+        "hex": "2a"
+      },
+      {
+        "name": "perfusion_3_bytes",
+        "hex": "2a0000"
+      },
+      {
+        "name": "perfusion_nan_sentinel",
+        "hex": "ff07"
+      },
+      {
+        "name": "perfusion_negative",
+        "hex": "ffff"
+      },
+      {
+        "name": "perfusion_above_100",
+        "hex": "e9f3"
+      }
+    ]
+  }
+}
