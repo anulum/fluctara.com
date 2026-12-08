@@ -5,9 +5,9 @@
   "metadata": {
     "component": {
       "type": "application",
-      "bom-ref": "pkg:npm/fluctara-app@0.3.1",
+      "bom-ref": "pkg:npm/fluctara-app@0.3.2",
       "name": "fluctara-app",
-      "version": "0.3.1"
+      "version": "0.3.2"
     },
     "tools": {
       "components": [
@@ -1562,7 +1562,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:npm/fluctara-app@0.3.1",
+      "ref": "pkg:npm/fluctara-app@0.3.2",
       "dependsOn": [
         "pkg:npm/geist@1.9.2",
         "pkg:npm/next@16.5.0",
