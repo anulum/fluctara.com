@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-08 — Next.js 16.5.1)
+
+- **`next` and `eslint-config-next` move from 16.5.0 to 16.5.1**, the current `latest` on npm, installed after the 24-hour release-age cooldown expired (published 2026-12-07T13:04Z and 12:54Z). No advisory affects 16.5.0; this is the upward alignment of the toolchain. `pnpm-workspace.yaml` is unchanged, with no new release-age exclusion.
+
 ### Security (2026-12-08 — Next.js telemetry disabled in every build and server run)
 
 - **`dev`, `build` and `start` set `NEXT_TELEMETRY_DISABLED=1`.** Until now no package script, CI workflow or `deploy.sh` disabled the Next.js CLI's anonymous usage telemetry. Every CI build, production deploy build and local run could report to the framework vendor; the build printed its telemetry notice. CI, `deploy.sh` and local work all run Next.js through these three scripts.
