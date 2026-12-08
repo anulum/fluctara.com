@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-08 — CI backend pin advanced past the backend's lockfile hygiene)
+
+- `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out backend `44172c03c24074d86b8e08c64ab2d61756ded8de`. It carries the WebAssembly record that the rebuilt engine in `public/` matches (rustix 1.1.6, pin-project-lite 0.2.19), together with the backend's CI fix-forwards.
+
 ### Added (2026-12-08 — OSV-Scanner in the security workflow)
 
 - **New `osv-scan` job.** It installs OSV-Scanner 2.7.1 at the backend's pinned commit through the Go checksum database and runs `pnpm osv-scan`. In one pass it scans `pnpm-lock.yaml`, the Python tool locks and the runtime SBOM against the OSV database.
