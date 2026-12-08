@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Documentation (2026-12-08 — host prerequisites for a deployment)
+
+- The README's Deployment section states two prerequisites. The host needs `node`, because the release helper verifies each release's HTML and CSP artefacts there. A changed Caddy site goes in before `./deploy.sh`, because the script checks the live headers and restores the previous release when they differ. It also covers a host without the active-release snippet. A deploy-source test ties the text to the helper's `node` check and to the snippet path that the reviewed Caddy site imports.
+
 ### Fixed (2026-12-08 — Vitest no longer collects the node:test metadata and OSV tests)
 
 - `vitest.config.ts` now leaves out `tests/osv-acceptances.test.mjs` and `tests/repository-metadata.test.mjs`, as it already does for the other `node:test` modules in `tests/`. The main coverage run had collected them and failed with "No test suite found". `pnpm test:osv` and `pnpm test:metadata` run them with Node's test runner.

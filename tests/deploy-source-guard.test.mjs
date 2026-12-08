@@ -17,6 +17,8 @@ const source = join(dirname(dirname(fileURLToPath(import.meta.url))), 'deploy.sh
 const helper = join(dirname(source), 'scripts', 'activate-static-release.sh');
 const cspTool = join(dirname(source), 'scripts', 'generate-csp-hashes.mjs');
 const baseline = join(dirname(source), 'config', 'web-baseline.json');
+const readme = join(dirname(source), 'README.md');
+const caddySite = join(dirname(source), 'operations', 'caddy', 'fluctara.caddy');
 /** The real rsync, which the disposable host's rsync stub runs with every `host:` prefix removed. */
 const realRsync = spawnSync('sh', ['-c', 'command -v rsync'], { encoding: 'utf8' }).stdout.trim();
 
@@ -293,4 +295,14 @@ test('a live origin that names another commit fails verification and restores th
   assert.match(result.stderr, new RegExp(`FAIL: /DEPLOYED_SHA reports ${stale}, not ${sha}`));
   assert.match(result.stderr, /DEPLOY VERIFICATION FAILED: atomically restoring/);
   assert.equal(active, previous);
+});
+
+test('the README states the host prerequisites the release helper and the Caddy site impose', () => {
+  const text = readFileSync(readme, 'utf8');
+  const deployment = text.slice(text.indexOf('## Deployment'), text.indexOf('\n## ', text.indexOf('## Deployment') + 1));
+  assert.match(readFileSync(helper, 'utf8'), /command -v node >\/dev\/null/);
+  assert.match(deployment, /The host needs `node`/);
+  const snippet = /^import (\/\S+\.caddy)$/m.exec(readFileSync(caddySite, 'utf8'))[1];
+  assert.ok(deployment.includes(`\`${snippet}\``), snippet);
+  assert.match(deployment, /install it \*\*before\*\* `\.\/deploy\.sh`/);
 });

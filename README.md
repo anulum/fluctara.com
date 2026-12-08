@@ -456,6 +456,20 @@ behind the backend (which on 2026-06-29 broke real email verification):
 TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" ./deploy.sh
 ```
 
+**Host prerequisites.** The host needs `node` on root's `PATH`, because
+`scripts/activate-static-release.sh` checks each release's HTML against its CSP
+artefacts on the host before every cutover and rollback, and stops without it.
+Production uses Ubuntu's `nodejs` package. The installed Caddy site must be the
+reviewed `operations/caddy/fluctara.caddy`, which imports
+`/srv/fluctara-app/.active-release.caddy`; every activation and rollback rewrites
+that snippet. When the site file changes, install it **before** `./deploy.sh`:
+take a dated backup, install the file, run `caddy validate --config /etc/caddy/Caddyfile`
+and `systemctl reload caddy`. The script verifies the live security headers after
+activation and restores the previous release when they differ from
+`config/web-baseline.json`. On a host that has no snippet yet, the site cannot validate.
+Run `./deploy.sh` once, which writes the snippet and restores the previous release
+when the old site's headers fail, then install the site and deploy again.
+
 Use the full 40-character lowercase SHA of the exact frontend commit with a
 green hosted CI run as `release_sha`. The script checks the clean `main` checkout
 and release SHA before it builds or contacts the server. Verify CI separately.
