@@ -147,11 +147,34 @@ it("refuses unsupported public JavaScript windows and reports absent native outp
   finally { observer.dispose(); }
 });
 
-it("treats an unstarted real context's zero output timestamp as unavailable", async () => {
+it("reports a suspended real context's output mapping as unavailable", async () => {
   const context = new AudioContext(), source = context.createConstantSource();
   const observer = createStereoSignalObserver(source, 512);
-  try { expect(context.getOutputTimestamp().performanceTime).toBe(0); expect(observer.read().mappedHostTimeMs).toBeNull(); }
+  try {
+    await context.suspend();
+    expect(context.state).toBe("suspended");
+    expect(observer.read().mappedHostTimeMs).toBeNull();
+  }
   finally { observer.dispose(); await context.close(); }
+});
+
+it("retires a live native output mapping while suspended and restores it after resume", async () => {
+  const context = new AudioContext(), source = context.createConstantSource(), silent = context.createGain();
+  source.offset.value = 0; source.connect(silent); silent.connect(context.destination);
+  const observer = createStereoSignalObserver(source, 512);
+  source.start();
+  try {
+    await resume(context);
+    await expect.poll(() => context.getOutputTimestamp().contextTime).toBeGreaterThan(0);
+    await expect.poll(() => observer.read().mappedHostTimeMs).not.toBeNull();
+    expect(Number.isFinite(observer.read().mappedHostTimeMs)).toBe(true);
+    await context.suspend();
+    expect(context.state).toBe("suspended");
+    expect(observer.read().mappedHostTimeMs).toBeNull();
+    await resume(context);
+    await expect.poll(() => observer.read().mappedHostTimeMs).not.toBeNull();
+    expect(Number.isFinite(observer.read().mappedHostTimeMs)).toBe(true);
+  } finally { observer.dispose(); source.stop(); source.disconnect(); silent.disconnect(); await context.close(); }
 });
 
 /** Render identical native stereo PCM through the original output with an optional owned tap. */

@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — Suspended audio output timestamps)
+
+- The visual signal observer reports no host-time mapping while its audio context is suspended, even when the browser retains its previous output timestamp. A running context must provide a current valid timestamp before the mapping becomes available again.
+- The browser tests exercise native startup before the first output timestamp, a live mapping, suspension and resumption with an actual AudioContext.
+
 ### Added (2026-12-08 — Real C4 purchase-to-download end-to-end action chain)
 
 - **`tests/e2e/purchase-to-download.chain.real.spec.ts` and `playwright.chains-real.config.ts` qualify Chain C4 (`Purchase to download`) on fixed ports `8821` / `3121` alongside Chains C1–C3 across the real built public site, static export (`/library`), disposable API, `runtime.db`, `billing.db`, `webhook-replay.db`, `mail.db`, and paid-asset custody with zero shipped `src/` JavaScript changes.** Exercises the public storefront Instant Calm offer and live `/api/v1/catalogue` (`ETag` / `304`), Polar test-mode (`sandbox`) checkout creation, Standard Webhooks signed `order.paid` fulfilment (with forged-signature `400`, exact replay deduplication, and payload-tamper `409` refusals), single-use download grant redemption and exhausted-grant refusal, browser `/library` encrypted download with `Content-Digest`/`ETag`/SHA-256 WAV integrity verification, decrypted download and canonical purchase-export verification, completed delivery-ticket replay refusal (`410`), shared SQLite G9/G11 billing webhook replay-store enforcement (`webhook_replay` + `billing.db` `webhook_events` + `mail.db` deduplication), public guest purchase recovery-email download with one-use token replay refusal, cross-account bystander isolation, and leftover-state refusal; advances all three CI backend checkout pins in `.github/workflows/ci-product-validation.yml` and `.github/workflows/ci-unit-quality.yml` to backend `149ac6b4489b7f1947d7da87dac55ca31748df3a`.

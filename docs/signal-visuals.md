@@ -74,10 +74,13 @@ returning resumes only when visual animation was already enabled. Private sample
 readouts and timing observations remain in memory and are not sent to a server.
 
 The readout reports audio-context time and host read/draw times. When available,
-getOutputTimestamp maps context time to a host estimate. The signed drawing offset
-can be negative; it is not clamped to manufacture zero latency. Exact analyser
-sample boundaries and display photon time are unavailable. This estimate does not
-replace the player's output-latency contract or qualify physical synchronisation.
+getOutputTimestamp maps context time to a host estimate only while the audio
+context is running. A suspended context reports no output mapping, even if the
+browser retains its last timestamp. Resuming uses a current mapping once available.
+The signed drawing offset can be negative; it is not clamped to manufacture zero
+latency. Exact analyser sample boundaries and display photon time are unavailable.
+This estimate does not replace the player's output-latency contract or qualify
+physical synchronisation.
 Missed visual intervals describe host scheduling, without identifying their cause.
 
 A lost or unavailable canvas, closed audio context or drawing failure stops the

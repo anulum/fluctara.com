@@ -40,7 +40,7 @@ export interface StereoSignalSnapshot {
   readonly contextTimeS: number;
   /** Host monotonic timestamp immediately after reading, in milliseconds. */
   readonly readTimeMs: number;
-  /** Estimated host time of contextTimeS, or null when the output mapping is unavailable. */
+  /** Estimated host time of contextTimeS, or null when output is unavailable or suspended. */
   readonly mappedHostTimeMs: number | null;
   /** True when the context clock did not advance across the stereo readout. */
   readonly coherentRead: boolean;
@@ -58,8 +58,9 @@ function hasOutputTimestamp(context: BaseAudioContext): context is AudioContext 
   return "getOutputTimestamp" in context && typeof context.getOutputTimestamp === "function";
 }
 
+/** Map an advancing native output clock; a suspended context offers no live output mapping. */
 function mappedHostTime(context: BaseAudioContext, timeS: number): number | null {
-  if (!hasOutputTimestamp(context)) return null;
+  if (!hasOutputTimestamp(context) || context.state !== "running") return null;
   const stamp = context.getOutputTimestamp();
   if (typeof stamp.contextTime !== "number" || typeof stamp.performanceTime !== "number" ||
       !Number.isFinite(stamp.contextTime) || !Number.isFinite(stamp.performanceTime) ||
