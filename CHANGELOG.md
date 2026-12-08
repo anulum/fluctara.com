@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-12-08 — WebAssembly engine built with serde_json 1.0.157)
+
+- **The shipped WebAssembly engine** is the backend's reproducible rebuild after its move from serde_json 1.0.154 to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659), recorded in `config/wasm-provenance.json`: the main engine changes (579,993 to 580,461 bytes); the worklet is byte-identical.
+
 ### Added (2026-12-08 — Browser-side thermal BLE parsers aligned with the backend)
 
 - `src/lib/sensors/core-temp-ble.ts` adds the device profiles and wire decoders a browser needs for thermal sensors: greenTEG CORE (CoreTemp BLE Service V2.2, with conditional fields, °F conversion and the 0x7FFF "not available" value), the Cosinuss in-ear sensor over standard Bluetooth characteristics (Health Thermometer 0x2A1C, Heart Rate 0x2A37, and SpO2 and perfusion as SFLOAT), and IEEE-11073 FLOAT and SFLOAT decoding. Golden vectors from the backend's own functions pin them (`src/lib/fixtures/sensorics-t810-thermal-golden.json`). EGG and sweat analysis stay on the backend only. Nothing imports the module yet.
