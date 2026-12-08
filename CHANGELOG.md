@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-12-08 — WebAssembly engine after the backend's lockfile hygiene)
+
+- **The shipped main engine** is the backend's reproducible rebuild after its move to rustix 1.1.6 (RUSTSEC-2026-0486) and off the yanked pin-project-lite 0.2.17. Its bytes change at the same size (580,461 bytes), the worklet is byte-identical, and `config/wasm-provenance.json` records both.
+
 ## [0.3.2] — 2026-12-08
 
 A sensors and verification release. The browser gains wire parsers and device profiles aligned with the backend: thermal BLE (greenTEG CORE, Cosinuss), the Bluetooth SIG pulse oximeter, health thermometer, battery and device information profiles, Polar Verity Sense PPG and PPI, the Polar H10 breathing surrogate, ocular, myography and ballistocardiography streams. The device manager has an interactive anatomical sensory body map. A withdrawn biometric choice ends the closed-loop run in every tab, and four end-to-end chains (account lifecycle, listening session, biometric consent, purchase to download) run against real backends. The WebAssembly engine is rebuilt with Rust 1.100.1 and serde_json 1.0.157, which closes three advisories; Next.js 16.5.0, Playwright 1.65.2 and pnpm 12.26.0.
