@@ -13,6 +13,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-08 — Workflow and shell lint in CI)
+
+- **`pnpm lint:workflows`** runs Actionlint 1.7.12, the backend's pinned revision installed through the Go checksum database. It checks syntax, expressions, action inputs and the job graph of every workflow, and runs ShellCheck over each `run` block. `.github/actionlint.yaml` accepts the hosted `ubuntu-26.04` label, which this Actionlint release does not list yet.
+- **`pnpm lint:shell`** runs ShellCheck over `deploy.sh` and `scripts/*.sh`.
+- **Wiring.** Both commands run in the static-analysis job and in `preflight`, and the command-parity gate accepts them. The workflows and scripts were already clean. A planted invalid expression and a planted unquoted variable each fail the new commands.
+
 ### Added (2026-12-08 — Repository metadata: Zenodo, codemeta, Security Insights and maintainers)
 
 - **`.zenodo.json`** and **`codemeta.json`** (CodeMeta 2.0) carry the identity of `CITATION.cff`. `CITATION.cff` now also names the version, the release date and keywords. Neither record claims a DOI, because none exists yet. `codemeta.json` records the declared Node.js floor.

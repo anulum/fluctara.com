@@ -37,6 +37,25 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Install immutable Actionlint revision
+        # v1.7.12, as in the backend; the Go checksum database verifies the module.
+        env:
+          GOBIN: ${{ runner.temp }}/actionlint-bin
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Lint the workflows
+        # Actionlint checks syntax, expressions, action inputs and the job graph, and runs
+        # ShellCheck over every run block; .github/actionlint.yaml accepts ubuntu-26.04.
+        run: pnpm lint:workflows
+
+      - name: Lint the shell scripts
+        # deploy.sh and scripts/*.sh run on the release host and in CI.
+        run: |
+          command -v shellcheck || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends shellcheck; }
+          pnpm lint:shell
+
       - name: Calibrate the lint and type-check gates
         run: pnpm tools:calibration:test
 
