@@ -25,6 +25,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 - `packageManager` moves from pnpm 12.4.2 to 12.26.0, the current npm `latest`, published on 2026-12-02 and past the minimum release age. CI's `corepack enable` and every local Corepack install read this field. `CONTRIBUTING.md` names the same version. The lockfile is accepted unchanged: a frozen install passes the supply-chain policy, and `pnpm-workspace.yaml` is untouched.
 
+### Changed (2026-12-08 — WebAssembly engine rebuilt with Rust 1.100.1)
+
+- `public/fluctara_wasm_bg.wasm` (579,993 bytes, previously 581,567) and `public/fluctara_worklet_wasm_bg.wasm` (112,009 bytes, previously 113,631) are the backend's reproducible Rust 1.100.1 rebuild. `config/wasm-provenance.json` records them, and the two CI Rust toolchain pins move from 1.98.1 to 1.100.1, as in the backend.
+
 ### Fixed (2026-12-08 — Ambient browser harness serves the privacy-choice module)
 
 - `src/lib/api.ts` imports `./privacy-choice` so that it can announce a consent withdrawal at logout, but `tests/ambient/harness-modules.mjs` did not list that module. The browser harness would therefore answer 404 while it loads the API module, and `tests/ambient/harness-modules.test.ts`, which walks the harness's import graph, failed in `test:cov:main`. The module is now listed.
