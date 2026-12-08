@@ -98,3 +98,11 @@ repository:
         integration: {adhoc: false, ci: true, release: false}
         results: {}
         comment: Scans the full Git history with the repository rules, after a negative control proves the rules fire.
+      - name: OSV-Scanner
+        type: SCA
+        rulesets: ["osv-scanner.toml"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: >-
+          Scans pnpm-lock.yaml, the Python tool locks and the runtime SBOM against the OSV database; its accepted
+          findings are the reviewed pnpm audit exceptions, each with a review date.

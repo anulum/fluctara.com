@@ -13,6 +13,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-08 — OSV-Scanner in the security workflow)
+
+- **New `osv-scan` job.** It installs OSV-Scanner 2.7.1 at the backend's pinned commit through the Go checksum database and runs `pnpm osv-scan`. In one pass it scans `pnpm-lock.yaml`, the Python tool locks and the runtime SBOM against the OSV database.
+- **`osv-scanner.toml`** accepts the same two reviewed minimatch advisories (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) that `pnpm-workspace.yaml` already ignores for `pnpm audit`. Both acceptances carry their reason and the existing review date, 2026-12-17.
+- **`pnpm test:osv`** (`tests/osv-acceptances.test.mjs`, in CI and `preflight`) requires both files to name exactly the same advisories, each acceptance to have a reason and a review date at most 183 days ahead, and the scan to pass the file explicitly. Five mutations each fail it, and the test fails once a review date passes.
+- **Registries.** The command-parity configuration records `pnpm osv-scan` as CI-only (it needs the pinned binary and network). The workflow inventory and its pinned count move from 6 to 7 owned jobs.
+- **`SECURITY-INSIGHTS.yml`** lists OSV-Scanner beside pnpm audit, pip-audit and Gitleaks, and `pnpm test:metadata` checks its integration flags against the workflow.
+
 ### Added (2026-12-08 — Workflow and shell lint in CI)
 
 - **`pnpm lint:workflows`** runs Actionlint 1.7.12, the backend's pinned revision installed through the Go checksum database. It checks syntax, expressions, action inputs and the job graph of every workflow, and runs ShellCheck over each `run` block. `.github/actionlint.yaml` accepts the hosted `ubuntu-26.04` label, which this Actionlint release does not list yet.

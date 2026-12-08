@@ -39,6 +39,7 @@ const TOOL_EVIDENCE = {
   "pnpm audit": ["ci-security.yml", "run: pnpm audit\n"],
   "pip-audit": ["ci-security.yml", "run: pnpm audit:python"],
   Gitleaks: ["ci-security.yml", "run: pnpm secret-scan\n"],
+  "OSV-Scanner": ["ci-security.yml", "run: pnpm osv-scan"],
 };
 
 /**

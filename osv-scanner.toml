@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara Frontend — Accepted OSV findings: the same reviewed exceptions as pnpm-workspace.yaml audit.ignore
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2026-12-17
+reason = "minimatch 10.x on the typedoc path only: fixed in minimatch 11, which typedoc 0.28.20 (the latest) cannot use. Documentation tooling over our own reviewed globs, absent from the production dependency tree. The full review record is beside audit.ignore in pnpm-workspace.yaml."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2026-12-17
+reason = "minimatch.escape() contract, fixed only in 11.0.8, which typedoc cannot use; typedoc 0.28.20 never calls minimatch.escape(). Development tooling, absent from the production dependency tree. The full review record is beside audit.ignore in pnpm-workspace.yaml."

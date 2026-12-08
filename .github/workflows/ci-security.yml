@@ -48,6 +48,34 @@ jobs:
       - name: Audit the committed Python dependency locks
         run: pnpm audit:python
 
+  osv-scan:
+    name: osv-scan
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install immutable OSV-Scanner revision
+        # v2.7.1, as in the backend; the Go checksum database verifies the module.
+        env:
+          GOBIN: ${{ runner.temp }}/osv-bin
+        run: |
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@02f96a40691c2d155fdda799af436e111231e365
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Scan every lockfile and SBOM against the OSV database
+        # pnpm-lock.yaml, the Python tool locks and the runtime SBOM in one pass; osv-scanner.toml
+        # holds the same reviewed exceptions as the pnpm audit configuration, with review dates.
+        run: pnpm osv-scan
+
   secret-scan:
     name: secret-scan
     runs-on: ubuntu-26.04

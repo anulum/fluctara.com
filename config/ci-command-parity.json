@@ -9,6 +9,7 @@
     "pnpm exec playwright install --with-deps firefox webkit"
   ],
   "ci_only": {
+    "pnpm osv-scan": "Needs the OSV-Scanner binary the job installs from a pinned revision and network access to the OSV database.",
     "pnpm secret-scan": "Needs the gitleaks binary the job installs from a pinned revision; hosted secret scanning covers the repository only while it is public.",
     "pnpm secret-scan:control": "Proves with the same pinned binary that planted tokens and a planted key fail the scan; needs that binary and openssl.",
     "pnpm test:e2e --grep-invert 'real EDF replay remains explicitly synthetic'": "Pull requests run the browser suite without the backend replay runtime, so the one test that needs it is left out; pushes and preflight run the whole suite.",
