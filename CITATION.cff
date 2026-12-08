@@ -17,3 +17,14 @@ authors:
 repository-code: "https://github.com/anulum/fluctara.com"
 url: "https://app.fluctara.com"
 license: AGPL-3.0-or-later
+version: 0.3.2
+date-released: "2026-12-08"
+keywords:
+  - audio-entrainment
+  - binaural-beats
+  - web-audio
+  - webassembly
+  - next-js
+  - pwa
+  - biometrics
+  - closed-loop

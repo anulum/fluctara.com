@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara Frontend — OpenSSF Security Insights 2.2.0 record (tests/repository-metadata.test.mjs checks it)
+header:
+  schema-version: 2.2.0
+  last-updated: "2026-12-08"
+  last-reviewed: "2026-12-08"
+  url: https://raw.githubusercontent.com/anulum/fluctara.com/main/SECURITY-INSIGHTS.yml
+  comment: |
+    Security metadata of the Fluctara web application in the OpenSSF Security Insights 2.2.0 form. Each document
+    link names a file of this repository, and each listed tool runs where its integration flags say.
+
+project:
+  name: Fluctara web application
+  homepage: https://app.fluctara.com
+  administrators:
+    - name: Miroslav Šotek
+      affiliation: Anulum
+      email: protoscience@anulum.li
+      social: https://github.com/anulum
+      primary: true
+  repositories:
+    - name: fluctara.com
+      url: https://github.com/anulum/fluctara.com
+      comment: |
+        The browser application: practice sessions, Studio, workspaces and local audio rendering.
+  vulnerability-reporting:
+    reports-accepted: true
+    bug-bounty-available: false
+    contact:
+      name: Miroslav Šotek
+      email: protoscience@anulum.li
+      primary: true
+    policy: https://github.com/anulum/fluctara.com/blob/main/SECURITY.md
+    comment: |
+      Report privately by e-mail with the subject "[security] fluctara.com", as SECURITY.md describes; never in a
+      public issue.
+  documentation:
+    code-of-conduct: https://github.com/anulum/fluctara.com/blob/main/CODE_OF_CONDUCT.md
+    support-policy: https://github.com/anulum/fluctara.com/blob/main/SUPPORT.md
+
+repository:
+  url: https://github.com/anulum/fluctara.com
+  status: active
+  accepts-change-request: true
+  accepts-automated-change-request: true
+  core-team:
+    - name: Miroslav Šotek
+      affiliation: Anulum
+      email: protoscience@anulum.li
+      social: https://github.com/anulum
+      primary: true
+  license:
+    url: https://github.com/anulum/fluctara.com/blob/main/LICENSE
+    expression: AGPL-3.0-or-later
+  documentation:
+    contributing-guide: https://github.com/anulum/fluctara.com/blob/main/CONTRIBUTING.md
+    governance: https://github.com/anulum/fluctara.com/blob/main/GOVERNANCE.md
+    security-policy: https://github.com/anulum/fluctara.com/blob/main/SECURITY.md
+  release:
+    automated-pipeline: false
+    distribution-points:
+      - uri: https://github.com/anulum/fluctara.com/releases
+        comment: >-
+          GitHub Releases, created by hand from annotated version tags after the release commit's CI is green; the
+          static build is deployed by hand to app.fluctara.com and published to no package registry.
+    changelog: https://github.com/anulum/fluctara.com/blob/main/CHANGELOG.md
+    license:
+      url: https://github.com/anulum/fluctara.com/blob/main/LICENSE
+      expression: AGPL-3.0-or-later
+  security:
+    assessments:
+      self:
+        comment: |
+          No formal self-assessment is published yet. SECURITY.md states the reporting process and the supported
+          versions.
+    tools:
+      - name: pnpm audit
+        type: SCA
+        rulesets: ["default"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: Audits the pnpm lockfile in the security job of the main CI workflow; each reviewed exception is listed
+          with its reason in pnpm-workspace.yaml.
+      - name: pip-audit
+        type: SCA
+        rulesets: ["default"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: Audits the hash-locked Python tool sets the CI uses.
+      - name: Gitleaks
+        type: secret
+        rulesets: [".gitleaks.toml"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: Scans the full Git history with the repository rules, after a negative control proves the rules fire.

@@ -46,3 +46,9 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = ["LICENSE", "LICENSES/AGPL-3.0-or-later.txt"]
 SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc. <https://fsf.org/>"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Machine-readable citation, archive and software metadata (strict JSON carries no comment header).
+[[annotations]]
+path = [".zenodo.json", "codemeta.json"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"

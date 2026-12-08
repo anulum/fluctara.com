@@ -45,6 +45,11 @@ jobs:
         # no retired public claim. Proven to fail on the previous stub.
         run: pnpm test:licence
 
+      - name: Verify the repository metadata records
+        # CITATION.cff, .zenodo.json and codemeta.json name the package version and the citation
+        # identity; SECURITY-INSIGHTS.yml and MAINTAINERS.md say only what the repository does.
+        run: pnpm test:metadata
+
       - name: Setup Python for the licence compliance gate
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

@@ -1,0 +1,38 @@
+{
+  "title": "Fluctara web application",
+  "description": "Browser application of Fluctara: practice sessions, Studio, workspaces and local audio rendering.",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Šotek, Miroslav",
+      "orcid": "0009-0009-3560-0851",
+      "affiliation": "Anulum"
+    }
+  ],
+  "license": {
+    "id": "AGPL-3.0-or-later"
+  },
+  "keywords": [
+    "audio-entrainment",
+    "binaural-beats",
+    "web-audio",
+    "webassembly",
+    "next-js",
+    "pwa",
+    "biometrics",
+    "closed-loop"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/anulum/fluctara.com",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/anulum/fluctara",
+      "relation": "requires",
+      "scheme": "url"
+    }
+  ],
+  "version": "0.3.2"
+}

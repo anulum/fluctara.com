@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-08 — Repository metadata: Zenodo, codemeta, Security Insights and maintainers)
+
+- **`.zenodo.json`** and **`codemeta.json`** (CodeMeta 2.0) carry the identity of `CITATION.cff`. `CITATION.cff` now also names the version, the release date and keywords. Neither record claims a DOI, because none exists yet. `codemeta.json` records the declared Node.js floor.
+- **`SECURITY-INSIGHTS.yml`** (OpenSSF Security Insights 2.2.0) records the private reporting path from `SECURITY.md`, the hand-made GitHub Releases with no automated pipeline and no registry, and the three scanners the CI security job runs: pnpm audit, pip-audit and Gitleaks.
+- **`MAINTAINERS.md`** names the project lead and states the bus factor of 1: the agentic engineering group does the day-to-day work, but only the lead authorises merges, releases, deployments and security responses.
+- **`pnpm test:metadata`** (`tests/repository-metadata.test.mjs`, in CI and `preflight`). It makes `package.json` the source of the version that the citation, Zenodo and CodeMeta records name. It holds the security record to the closed 2.2.0 schema: links must name tracked files, and integration flags must match the workflows that run each tool. It checks the bus factor against `.github/CODEOWNERS`. Seven mutations of the records each fail it.
+
 ### Changed (2026-12-08 — Next.js 16.5.1)
 
 - **`next` and `eslint-config-next` move from 16.5.0 to 16.5.1**, the current `latest` on npm, installed after the 24-hour release-age cooldown expired (published 2026-12-07T13:04Z and 12:54Z). No advisory affects 16.5.0; this is the upward alignment of the toolchain. `pnpm-workspace.yaml` is unchanged, with no new release-age exclusion.
