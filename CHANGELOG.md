@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — Vitest no longer collects the node:test metadata and OSV tests)
+
+- `vitest.config.ts` now leaves out `tests/osv-acceptances.test.mjs` and `tests/repository-metadata.test.mjs`, as it already does for the other `node:test` modules in `tests/`. The main coverage run had collected them and failed with "No test suite found". `pnpm test:osv` and `pnpm test:metadata` run them with Node's test runner.
+
 ### Changed (2026-12-08 — CI backend pin advanced past the backend's lockfile hygiene)
 
 - `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out backend `44172c03c24074d86b8e08c64ab2d61756ded8de`. It carries the WebAssembly record that the rebuilt engine in `public/` matches (rustix 1.1.6, pin-project-lite 0.2.19), together with the backend's CI fix-forwards.

@@ -31,7 +31,7 @@ export default defineConfig({
   oxc: reactOxc,
   test: {
     environment: "jsdom",
-    exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs", "tests/licence-delivery-guard.test.mjs"],
+    exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs", "tests/licence-delivery-guard.test.mjs", "tests/osv-acceptances.test.mjs", "tests/repository-metadata.test.mjs"],
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 10_000,
