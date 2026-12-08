@@ -61,6 +61,15 @@ export default defineConfig({
         baseURL: "http://localhost:3120",
       },
     },
+    {
+      name: "c4-purchase-to-download",
+      testMatch: "**/purchase-to-download.chain.real.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        channel: "chromium",
+        baseURL: "http://localhost:3121",
+      },
+    },
   ],
   webServer: [
     {
@@ -131,6 +140,30 @@ export default defineConfig({
         FLUCTARA_CHAINS_API_PORT: "8820",
       },
       url: "http://localhost:3120/login",
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
+      timeout: 120_000,
+    },
+    {
+      command:
+        '"$FLUCTARA_CHAINS_RUNTIME_PYTHON" "$FLUCTARA_E2E_BACKEND_ROOT/tests/e2e/serve_purchase_to_download_runtime.py" --state output/playwright/chains-c4-state.json --port 8821 --app-origin http://localhost:3121',
+      env: {
+        FLUCTARA_E2E_BACKEND_ROOT: backendRoot,
+        FLUCTARA_CHAINS_RUNTIME_PYTHON: python,
+        PYTHONPATH: pythonPath,
+      },
+      url: "http://127.0.0.1:8821/health",
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
+      timeout: 120_000,
+    },
+    {
+      command: "node tests/e2e/serve-chains-runtime.mjs",
+      env: {
+        FLUCTARA_CHAINS_FE_PORT: "3121",
+        FLUCTARA_CHAINS_API_PORT: "8821",
+      },
+      url: "http://localhost:3121/login",
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
       timeout: 120_000,
