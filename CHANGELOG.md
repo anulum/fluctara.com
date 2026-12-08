@@ -13,6 +13,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Security (2026-12-08 — Next.js telemetry disabled in every build and server run)
+
+- **`dev`, `build` and `start` set `NEXT_TELEMETRY_DISABLED=1`.** Until now no package script, CI workflow or `deploy.sh` disabled the Next.js CLI's anonymous usage telemetry. Every CI build, production deploy build and local run could report to the framework vendor; the build printed its telemetry notice. CI, `deploy.sh` and local work all run Next.js through these three scripts.
+- **Test.** `scripts/next-config.node-test.mjs` (`pnpm build:config:test`, in CI) fails when a package script runs the `next` CLI without the setting, or when a new one appears unchecked.
+
 ### Security (2026-12-08 — WebAssembly engine after the backend's lockfile hygiene)
 
 - **The shipped main engine** is the backend's reproducible rebuild after its move to rustix 1.1.6 (RUSTSEC-2026-0486) and off the yanked pin-project-lite 0.2.17. Its bytes change at the same size (580,461 bytes), the worklet is byte-identical, and `config/wasm-provenance.json` records both.

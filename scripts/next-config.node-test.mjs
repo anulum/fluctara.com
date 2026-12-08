@@ -51,3 +51,15 @@ test("compiles the actual appearance entry twice with complete native options an
     assert.equal(readFileSync(join(directory, "appearance.js"), "utf8"), first);
   } finally { runWebpackSpan.stop(); rmSync(directory, { recursive: true, force: true }); }
 });
+
+test("every package script that runs the Next.js CLI disables its telemetry", () => {
+  // `next build`, `next dev` and `next start` report anonymous usage to the framework vendor
+  // unless NEXT_TELEMETRY_DISABLED is set. CI, deploy.sh and local work all run them through
+  // these package scripts, so each one sets it.
+  const { scripts } = JSON.parse(readFileSync(resolve(import.meta.dirname, "..", "package.json"), "utf8"));
+  const nextScripts = Object.entries(scripts).filter(([, command]) => /(^|[\s;&|])next\s/.test(command));
+  assert.deepEqual(nextScripts.map(([name]) => name).sort(), ["build", "dev", "start"]);
+  for (const [name, command] of nextScripts) {
+    assert.match(command, /^NEXT_TELEMETRY_DISABLED=1 next /, name);
+  }
+});
