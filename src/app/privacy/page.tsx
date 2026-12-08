@@ -127,16 +127,20 @@ export default function PrivacyPage() {
   const { user, hydrated, logout } = useAuth();
   const router = useRouter();
   const [resumeKey, setResumeKey] = useState<string | null>(() => readPendingErasureKey());
+  // A completed erasure ends the session, so `user` turns null. The page keeps showing
+  // the erased account's receipt until the person chooses to return to sign-in.
+  const [erasedUserId, setErasedUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (hydrated && !user && !resumeKey) router.replace("/login");
-  }, [hydrated, user, resumeKey, router]);
+    if (hydrated && !user && !resumeKey && !erasedUserId) router.replace("/login");
+  }, [hydrated, user, resumeKey, erasedUserId, router]);
 
   if (!hydrated) {
     return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
   }
 
-  if (!user) {
+  const contentUserId = user?.id ?? erasedUserId;
+  if (contentUserId === null) {
     if (resumeKey) {
       return (
         <InterruptedErasureResume
@@ -148,11 +152,13 @@ export default function PrivacyPage() {
     return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
   }
 
+  // The same key across the session's end keeps the receipt state of this view.
   return (
     <PrivacyContent
-      key={user.id}
-      userId={user.id}
+      key={contentUserId}
+      userId={contentUserId}
       onPendingErasureChange={setResumeKey}
+      onErasureCompleted={setErasedUserId}
       logout={logout}
     />
   );
@@ -286,10 +292,12 @@ function InterruptedErasureResume({
 function PrivacyContent({
   userId,
   onPendingErasureChange,
+  onErasureCompleted,
   logout,
 }: {
   userId: string;
   onPendingErasureChange: (key: string | null) => void;
+  onErasureCompleted: (userId: string) => void;
   logout: () => Promise<void>;
 }) {
   const router = useRouter();
@@ -588,6 +596,8 @@ function PrivacyContent({
       if (activeRef.current) {
         setPendingErasureKey(null);
         onPendingErasureChange(null);
+        // Before the sign-out ends the session, so the page keeps this view and its receipt.
+        onErasureCompleted(userId);
       }
       // Only after a completed receipt, revoke residual auth cookies and clear browser data.
       await api.logout().catch(() => undefined);
@@ -870,9 +880,17 @@ function PrivacyContent({
                     Retry incomplete deletion
                   </button>
                 )}
-                <button type="button" onClick={() => void clearAndSignOut()} className="rounded-full border border-border px-4 py-2 text-sm">
-                  Finish: sign out and clear local preferences
-                </button>
+                {erasure.receipt.status === "completed" ? (
+                  // The sign-out and the local wipe already ran; signing out again would
+                  // fail on the revoked session and strand the person here.
+                  <button type="button" onClick={() => router.replace("/login")} className="rounded-full border border-border px-4 py-2 text-sm">
+                    Finish: return to sign in
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => void clearAndSignOut()} className="rounded-full border border-border px-4 py-2 text-sm">
+                    Finish: sign out and clear local preferences
+                  </button>
+                )}
               </div>
             </div>
           )}

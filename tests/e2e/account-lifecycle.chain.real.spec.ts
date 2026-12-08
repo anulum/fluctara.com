@@ -746,10 +746,14 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
           action_code: "backup.tombstone_recorded",
         });
 
-        // Completed erasure clears the live session and returns the browser to /login.
-        await expect(page).toHaveURL(/\/login\/?$/);
+        // A completed erasure ends the live session but keeps its receipt on /privacy
+        // until the person chooses Finish, which returns the browser to /login.
+        await expect(page.getByText("Receipt status: completed")).toBeVisible();
+        await expect(page).toHaveURL(/\/privacy\/?$/);
         const postEraseCookies = await page.context().cookies();
         expect(postEraseCookies.find((cookie) => cookie.name === "fl_access")).toBeUndefined();
+        await page.getByRole("button", { name: "Finish: return to sign in" }).click();
+        await expect(page).toHaveURL(/\/login\/?$/);
 
         // Direct store assertions across auth.db, runtime.db, mail.db and rights.db.
         expect(queryScalarCount(authDb, "SELECT COUNT(*) AS total FROM users WHERE id = ?", aliceId)).toBe(0);
@@ -923,6 +927,8 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       await page.getByLabel(/Type DELETE MY ACCOUNT/).fill("DELETE MY ACCOUNT");
       await page.getByRole("button", { name: "Delete account from active stores" }).click();
       expect((await eraseResponsePromise).status()).toBe(200);
+      await expect(page.getByText("Receipt status: completed")).toBeVisible();
+      await page.getByRole("button", { name: "Finish: return to sign in" }).click();
       await expect(page).toHaveURL(/\/login\/?$/);
       expect(queryScalarCount(authDb, "SELECT COUNT(*) AS total FROM users WHERE id = ?", userId)).toBe(0);
       expect(queryScalarCount(authDb, "SELECT COUNT(*) AS total FROM passkey_credentials WHERE user_id = ?", userId)).toBe(0);

@@ -421,9 +421,35 @@ describe("PrivacyPage", () => {
     expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
     expect(await screen.findByText(/CMP-BACKUP: delayed/)).toBeInTheDocument();
     expect(screen.queryByText(/does not claim to erase every backup/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Finish: sign out and clear local preferences" }));
-    expect(authState.logout).toHaveBeenCalledOnce();
+    // The completed erasure already signed out and cleared this browser: Finish only leaves.
+    expect(
+      screen.queryByRole("button", { name: "Finish: sign out and clear local preferences" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Finish: return to sign in" }));
+    expect(authState.logout).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("keeps the completed erasure receipt on screen after the sign-out ends the session", async () => {
+    const user = userEvent.setup();
+    const view = render(<PrivacyPage />);
+    // As in the browser: the sign-out ends the session, so useAuth reports no user and the
+    // page renders again while the erasure handler is still running.
+    apiMock.logout.mockImplementationOnce(async () => {
+      authState.user = null;
+      view.rerender(<PrivacyPage />);
+    });
+    await user.type(await screen.findByLabelText(/Type DELETE MY ACCOUNT/), "DELETE MY ACCOUNT");
+    await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+
+    expect(await screen.findByText(/CMP-BACKUP: delayed/)).toBeInTheDocument();
+    expect(screen.getByText("Receipt status: completed")).toBeInTheDocument();
+    expect(browserMock.clearAllBrowserData).toHaveBeenCalledOnce();
+    expect(router.replace).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Finish: return to sign in" }));
+    expect(router.replace).toHaveBeenCalledWith("/login");
+    expect(authState.logout).not.toHaveBeenCalled();
   });
 
   it("reports a completed deletion as completed when this browser could not be fully cleared", async () => {
@@ -871,6 +897,31 @@ describe("PrivacyPage", () => {
     expect(apiMock.deletePrivacyAccount).toHaveBeenNthCalledWith(2, firstKey);
     expect(apiMock.logout).toHaveBeenCalledTimes(1);
     expect(browserMock.clearAllBrowserData).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a partial receipt the full sign-out as its Finish", async () => {
+    apiMock.deletePrivacyAccount.mockResolvedValueOnce({
+      job: { job_id: "job-partial", operation: "erasure", status: "partial" },
+      receipt: {
+        status: "partial",
+        receipt_digest: "e".repeat(64),
+        components: [
+          { component_id: "CMP-AUTH", component_status: "completed", action_code: "auth.erased", record_count: 1 },
+          { component_id: "CMP-BILLING", component_status: "failed", action_code: "billing.unavailable", record_count: 0 },
+        ],
+      },
+      artifacts: {},
+    });
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.type(await screen.findByLabelText(/Type.*DELETE MY ACCOUNT/i), "DELETE MY ACCOUNT");
+    await user.click(screen.getByRole("button", { name: "Delete account from active stores" }));
+    expect(await screen.findByText("Receipt status: partial")).toBeInTheDocument();
+    // The session is still live, so Finish signs out and clears this browser itself.
+    expect(screen.queryByRole("button", { name: "Finish: return to sign in" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Finish: sign out and clear local preferences" }));
+    expect(authState.logout).toHaveBeenCalledOnce();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
   });
 
   it("preserves the erasure idempotency key across an interrupted attempt and reload", async () => {

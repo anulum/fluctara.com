@@ -13,6 +13,16 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — the erasure receipt stays visible after the session ends)
+
+- **The receipt stays on /privacy.** After a completed account erasure, the page signs out and clears this browser. The sign-out ended the session, so the page's own redirect to `/login` unmounted the view before it could show the deletion receipt. A real person never saw the per-component result or the Finish button.
+- **The page now keeps the erased account's view.** It holds that view across the session's end, with the same key, so the receipt state survives, until the person chooses **Finish: return to sign in**. A partial receipt still offers *Finish: sign out and clear local preferences*, because its session stays live for the retry.
+- **Tests.**
+  - A new unit test ends the session from inside the sign-out, as the browser does.
+  - Chain C1 now asserts the visible receipt on `/privacy`, the missing access cookie, and Finish leading to `/login`, for both of its erasures.
+  - With the old page, both chain erasures fail at the receipt.
+- **JavaScript.** `javascriptBytes` rises by 307 B, from 2,398,859 to 2,399,166, against the 2,424,832 budget.
+
 ### Changed (2026-12-08 — the deploy script checks the host prerequisites before transfer)
 
 - `./deploy.sh` makes one ssh check after the build and before the transfer. It stops when the host has no `node`, and when the host already has `/srv/fluctara-app/.active-release.caddy` but the installed Caddy site (`FLUCTARA_CADDY_SITE`, default `/etc/caddy/sites/fluctara.caddy`) does not import it. Before this, a host without `node` received a full candidate before the helper refused it. With an old Caddy site, the new release went live under the old headers until the header check restored the previous release. A host without a snippet still passes, so the documented first deployment works. The deploy-source suite has three new behaviour tests on the disposable host. The boundary tests now also check where the check goes and which paths it names.
