@@ -7,7 +7,7 @@
 // Fluctara — Hermetic deployment source-identity gate tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,10 +109,11 @@ test('matching clean SHA reaches local build boundary', (t) => {
   assert.match(result.stderr, /BUILD_REACHED/);
 });
 
-/** Build a passing candidate, then record the first remote call and stop there. */
+/** Build a passing candidate, answer the host prerequisite check, then record the next remote call and stop there. */
 function remoteBoundary(t, env = {}) {
   const { dir, sha } = fixture(t);
   const root = dirname(dir), bin = join(root, 'bin'), home = join(root, 'home'), calls = join(root, 'ssh-calls');
+  const checks = join(root, 'ssh-checks');
   mkdirSync(home);
   writeFileSync(join(bin, 'pnpm'), [
     '#!/bin/sh',
@@ -124,16 +125,27 @@ function remoteBoundary(t, env = {}) {
     'fi',
     'exit 0',
   ].join('\n'), { mode: 0o755 });
-  writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(calls)}\nexit 7\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'ssh'), [
+    '#!/bin/sh',
+    'for last; do :; done',
+    `case "$last" in *'command -v node'*) printf '%s\\n' "$@" > ${JSON.stringify(checks)}; echo ok; exit 0 ;; esac`,
+    `printf '%s\\n' "$@" > ${JSON.stringify(calls)}`,
+    'exit 7',
+    '',
+  ].join('\n'), { mode: 0o755 });
   const result = command(dir, 'bash', ['deploy.sh'], {
     ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root, ...env,
   });
-  return { result, call: readFileSync(calls, 'utf8').trim().split('\n'), home };
+  const check = existsSync(checks) ? readFileSync(checks, 'utf8').trim().split('\n') : [];
+  return { result, call: readFileSync(calls, 'utf8').trim().split('\n'), check, home };
 }
 
 test('production defaults address the netcup host and its release root', (t) => {
-  const { result, call, home } = remoteBoundary(t);
+  const { result, call, check, home } = remoteBoundary(t);
   assert.equal(result.status, 7);
+  assert.equal(check[6], 'root@62.83.128.131');
+  assert.match(check[7], /\[ -e \/srv\/fluctara-app\/\.active-release\.caddy \]/);
+  assert.match(check[7], /import\\ \/srv\/fluctara-app\/\.active-release\.caddy \/etc\/caddy\/sites\/fluctara\.caddy/);
   assert.deepEqual(call.slice(0, 2), ['-i', join(home, '.ssh', 'anulum_netcup_vps1000_ed25519')]);
   assert.equal(call[6], 'root@62.83.128.131');
   assert.match(call[7], /^mkdir -p \/srv\/fluctara-app\/releases\/\d{8}T\d{6}Z$/);
@@ -141,12 +153,17 @@ test('production defaults address the netcup host and its release root', (t) => 
 });
 
 test('host, key and release root follow their overrides', (t) => {
-  const { result, call } = remoteBoundary(t, {
+  const { result, call, check } = remoteBoundary(t, {
     FLUCTARA_FRONTEND_HOST: 'deploy@staging.invalid',
     FLUCTARA_SSH_KEY: '/keys/staging',
     FLUCTARA_FRONTEND_RELEASE_ROOT: '/srv/staging/releases',
+    FLUCTARA_FRONTEND_DIR: '/srv/staging/current',
+    FLUCTARA_CADDY_SITE: '/etc/caddy/sites/staging.caddy',
   });
   assert.equal(result.status, 7);
+  assert.deepEqual(check.slice(0, 2), ['-i', '/keys/staging']);
+  assert.equal(check[6], 'deploy@staging.invalid');
+  assert.match(check[7], /import\\ \/srv\/staging\/\.active-release\.caddy \/etc\/caddy\/sites\/staging\.caddy/);
   assert.deepEqual(call.slice(0, 2), ['-i', '/keys/staging']);
   assert.equal(call[6], 'deploy@staging.invalid');
   assert.match(call[7], /^mkdir -p \/srv\/staging\/releases\/\d{8}T\d{6}Z$/);
@@ -162,11 +179,15 @@ const PAGE = '<title>Fluctara</title>';
  * `retained` sets up the live release the deployment finds: `legacy` has no CSP artefacts and must be qualified,
  * `qualified` carries artefacts that verify, and `tampered` carries artefacts its pages no longer match.
  *
+ * `host` prepares the host prerequisites: `snippet` writes an active-release snippet beside the target, and
+ * `siteImports` (true or false) writes a Caddy site that does or does not import it, named by `FLUCTARA_CADDY_SITE`.
+ * `FLUCTARA_TEST_HOST_PATH` replaces `PATH` for remote commands, so a host without `node` can be modelled.
+ *
  * The disposable host has no Caddy to answer with live headers, so `scripts/verify-live-web-headers.mjs` is a stand-in
  * that records the origin it was given and passes unless `FLUCTARA_TEST_HEADERS_FAIL` is set. The real verifier has
  * its own tests in `scripts/verify-live-web-headers.node-test.mjs`.
  */
-function liveDeploy(t, env = {}, retained = 'legacy') {
+function liveDeploy(t, env = {}, retained = 'legacy', host = {}) {
   assert.ok(realRsync, 'rsync is required to stand in for the deployment host');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluctara-deploy-live-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -200,6 +221,9 @@ function liveDeploy(t, env = {}, retained = 'legacy') {
   const retainedManifest = retained === 'legacy' ? null : readFileSync(join(previous, '.csp-manifest.json'), 'utf8');
   if (retained === 'tampered') writeFileSync(join(previous, 'index.html'), `${PAGE}<script>unlisted()</script>\n`);
   symlinkSync(previous, target);
+  const snippet = join(root, 'host', '.active-release.caddy'), site = join(root, 'host', 'fluctara.caddy');
+  if (host.snippet) writeFileSync(snippet, `(fluctara_active_root) {\n\troot * ${previous}\n}\n`);
+  if (host.siteImports !== undefined) writeFileSync(site, host.siteImports ? `# site\nimport ${snippet}\n` : '# site without the import\n');
   const stub = (name, lines) => writeFileSync(join(bin, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
   stub('pnpm', [
     'if [ "$*" = "run build" ]; then',
@@ -212,7 +236,7 @@ function liveDeploy(t, env = {}, retained = 'legacy') {
     '  node scripts/generate-csp-hashes.mjs > /dev/null || exit 1',
     'fi',
   ]);
-  stub('ssh', ['for last; do :; done', 'exec bash -c "$last"']);
+  stub('ssh', ['for last; do :; done', 'shell=$(command -v bash)', 'PATH="${FLUCTARA_TEST_HOST_PATH:-$PATH}" exec "$shell" -c "$last"']);
   writeFileSync(join(bin, 'rsync'), [
     '#!/usr/bin/env bash',
     'args=()',
@@ -240,10 +264,11 @@ function liveDeploy(t, env = {}, retained = 'legacy') {
   ]);
   const result = command(dir, 'bash', ['deploy.sh'], {
     ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root,
-    FLUCTARA_APP_URL: 'http://deploy.invalid', FLUCTARA_FRONTEND_DIR: target, FLUCTARA_FRONTEND_RELEASE_ROOT: releases, ...env,
+    FLUCTARA_APP_URL: 'http://deploy.invalid', FLUCTARA_FRONTEND_DIR: target, FLUCTARA_FRONTEND_RELEASE_ROOT: releases,
+    ...(host.siteImports === undefined ? {} : { FLUCTARA_CADDY_SITE: site }), ...env,
   });
   const origins = existsSync(verified) ? readFileSync(verified, 'utf8').trim().split('\n') : [];
-  return { result, sha, previous, active: realpathSync(target), origins, retainedManifest };
+  return { result, sha, previous, active: realpathSync(target), origins, retainedManifest, releases: readdirSync(releases) };
 }
 
 test('a live origin that names the released commit keeps the new release active', (t) => {
@@ -295,6 +320,35 @@ test('a live origin that names another commit fails verification and restores th
   assert.match(result.stderr, new RegExp(`FAIL: /DEPLOYED_SHA reports ${stale}, not ${sha}`));
   assert.match(result.stderr, /DEPLOY VERIFICATION FAILED: atomically restoring/);
   assert.equal(active, previous);
+});
+
+test('a host without node stops the deployment before anything is transferred', (t) => {
+  const empty = mkdtempSync(join(tmpdir(), 'fluctara-host-path-'));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  const { result, previous, active, origins, releases } = liveDeploy(t, { FLUCTARA_TEST_HOST_PATH: empty });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /ABORT: \S+ has no node, which scripts\/activate-static-release\.sh needs/);
+  assert.doesNotMatch(result.stdout, /Transfer immutable candidate/);
+  assert.deepEqual(releases, ['20260101T000000Z']);
+  assert.equal(active, previous);
+  assert.deepEqual(origins, []);
+});
+
+test('a Caddy site that does not import an existing active-release snippet stops the deployment before transfer', (t) => {
+  const { result, previous, active, releases } = liveDeploy(t, {}, 'legacy', { snippet: true, siteImports: false });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /ABORT: \S+fluctara\.caddy does not import \S+\.active-release\.caddy; install the reviewed operations\/caddy\/fluctara\.caddy before \.\/deploy\.sh/);
+  assert.doesNotMatch(result.stdout, /Transfer immutable candidate/);
+  assert.deepEqual(releases, ['20260101T000000Z']);
+  assert.equal(active, previous);
+});
+
+test('a Caddy site that imports the active-release snippet lets the deployment proceed', (t) => {
+  const { result, sha, previous, active } = liveDeploy(t, {}, 'legacy', { snippet: true, siteImports: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /ok: node on the host; the Caddy site imports \S+\.active-release\.caddy or no snippet exists yet/);
+  assert.notEqual(active, previous);
+  assert.equal(readFileSync(join(active, 'DEPLOYED_SHA'), 'utf8').trim(), sha);
 });
 
 test('the README states the host prerequisites the release helper and the Caddy site impose', () => {

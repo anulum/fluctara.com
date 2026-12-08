@@ -72,6 +72,10 @@ TARGET="${FLUCTARA_FRONTEND_DIR:-/srv/fluctara-app/current}"
 RELEASE_ROOT="${FLUCTARA_FRONTEND_RELEASE_ROOT:-/srv/fluctara-app/releases}"
 ASSET_RETENTION_DAYS="${FLUCTARA_FRONTEND_ASSET_RETENTION_DAYS:-30}"
 RELEASE_RETENTION_COUNT="${FLUCTARA_FRONTEND_RELEASE_RETENTION_COUNT:-5}"
+# The reviewed Caddy site imports the active-release snippet that the release helper writes beside
+# TARGET; scripts/activate-static-release.sh uses the same path.
+CADDY_SITE="${FLUCTARA_CADDY_SITE:-/etc/caddy/sites/fluctara.caddy}"
+ACTIVE_SNIPPET="$(dirname "${TARGET}")/.active-release.caddy"
 REQUIRED_ROUTES=(verify-email reset-password unsubscribe mail/preferences login membership session)
 
 SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
@@ -142,6 +146,36 @@ else
         exit 1
     fi
 fi
+
+echo "==> Check host prerequisites before transfer"
+# The helper verifies every release with node on the host before cutover and rollback, and the live
+# header check after activation fails against a Caddy site that does not import the active-release
+# snippet. A host without a snippet has never had a verified activation; its first deployment
+# writes one, so that bootstrap case passes here.
+printf -v snippet_quoted '%q' "${ACTIVE_SNIPPET}"
+printf -v site_quoted '%q' "${CADDY_SITE}"
+printf -v import_quoted '%q' "import ${ACTIVE_SNIPPET}"
+host_check="$("${SSH[@]}" "${HOST}" "if ! command -v node >/dev/null 2>&1; then echo no-node; elif [ -e ${snippet_quoted} ] && ! grep -qxF -- ${import_quoted} ${site_quoted} 2>/dev/null; then echo no-import; else echo ok; fi")" || {
+    echo "ABORT: could not check the host prerequisites on ${HOST}." >&2
+    exit 1
+}
+case "${host_check}" in
+    ok)
+        echo "    ok: node on the host; the Caddy site imports ${ACTIVE_SNIPPET} or no snippet exists yet"
+        ;;
+    no-node)
+        echo "ABORT: ${HOST} has no node, which scripts/activate-static-release.sh needs to verify releases before cutover and rollback (README, Host prerequisites)." >&2
+        exit 1
+        ;;
+    no-import)
+        echo "ABORT: ${CADDY_SITE} does not import ${ACTIVE_SNIPPET}; install the reviewed operations/caddy/fluctara.caddy before ./deploy.sh (README, Host prerequisites)." >&2
+        exit 1
+        ;;
+    *)
+        echo "ABORT: unexpected answer from the host prerequisite check: ${host_check}" >&2
+        exit 1
+        ;;
+esac
 
 echo "==> Transfer immutable candidate ${STAMP}"
 remote_command "mkdir -p" "${RELEASE}"

@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-08 — the deploy script checks the host prerequisites before transfer)
+
+- `./deploy.sh` makes one ssh check after the build and before the transfer. It stops when the host has no `node`, and when the host already has `/srv/fluctara-app/.active-release.caddy` but the installed Caddy site (`FLUCTARA_CADDY_SITE`, default `/etc/caddy/sites/fluctara.caddy`) does not import it. Before this, a host without `node` received a full candidate before the helper refused it. With an old Caddy site, the new release went live under the old headers until the header check restored the previous release. A host without a snippet still passes, so the documented first deployment works. The deploy-source suite has three new behaviour tests on the disposable host. The boundary tests now also check where the check goes and which paths it names.
+
 ### Documentation (2026-12-08 — host prerequisites for a deployment)
 
 - The README's Deployment section states two prerequisites. The host needs `node`, because the release helper verifies each release's HTML and CSP artefacts there. A changed Caddy site goes in before `./deploy.sh`, because the script checks the live headers and restores the previous release when they differ. It also covers a host without the active-release snippet. A deploy-source test ties the text to the helper's `node` check and to the snippet path that the reviewed Caddy site imports.

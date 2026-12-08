@@ -469,6 +469,10 @@ activation and restores the previous release when they differ from
 `config/web-baseline.json`. On a host that has no snippet yet, the site cannot validate.
 Run `./deploy.sh` once, which writes the snippet and restores the previous release
 when the old site's headers fail, then install the site and deploy again.
+`./deploy.sh` checks both prerequisites after the build and before it transfers anything.
+It stops if the host has no `node`. It also stops if the host already has the snippet
+but the installed site (`FLUCTARA_CADDY_SITE`, default
+`/etc/caddy/sites/fluctara.caddy`) does not import it.
 
 Use the full 40-character lowercase SHA of the exact frontend commit with a
 green hosted CI run as `release_sha`. The script checks the clean `main` checkout
@@ -480,7 +484,7 @@ path and refuses root-backed or nonpersistent filesystems before it builds.
 
 Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
 `FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_FRONTEND_RELEASE_ROOT`,
-`FLUCTARA_SSH_KEY`.
+`FLUCTARA_SSH_KEY`, `FLUCTARA_CADDY_SITE`.
 
 After adding or renaming any page the backend emails link to, update
 `REQUIRED_ROUTES` in `deploy.sh` and redeploy.
