@@ -31,7 +31,7 @@ export const HARNESS_MODULES = new Map([
   ["/src/lib/channel-route", "src/lib/channel-route.ts"],
   ...["api", "packet", "contracts", "stream", "controller", "queue", "source", "plan-window",
       "bed-adapter", "headroom", "bed-scope", "carrier", "listening-approval"].map((name) => [`/src/lib/ambient/${name}`, `src/lib/ambient/${name}.ts`]),
-  ...["api", "api-request-deadline", "abort-signals", "config"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
+  ...["api", "api-request-deadline", "abort-signals", "config", "privacy-choice"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ["/src/lib/visual-catalogue", "src/lib/visual-catalogue.ts"],
   ["/src/lib/inspection/evidence", "src/lib/inspection/evidence.ts"],
   ["/src/lib/inspection/observation", "src/lib/inspection/observation.ts"],

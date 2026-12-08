@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — Ambient browser harness serves the privacy-choice module)
+
+- `src/lib/api.ts` imports `./privacy-choice` so that it can announce a consent withdrawal at logout, but `tests/ambient/harness-modules.mjs` did not list that module. The browser harness would therefore answer 404 while it loads the API module, and `tests/ambient/harness-modules.test.ts`, which walks the harness's import graph, failed in `test:cov:main`. The module is now listed.
+
 ### Fixed (2026-12-08 — Suspended audio output timestamps)
 
 - The visual signal observer reports no host-time mapping while its audio context is suspended, even when the browser retains its previous output timestamp. A running context must provide a current valid timestamp before the mapping becomes available again.
