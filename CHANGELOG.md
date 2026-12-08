@@ -17,6 +17,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 A sensors and verification release. The browser gains wire parsers and device profiles aligned with the backend: thermal BLE (greenTEG CORE, Cosinuss), the Bluetooth SIG pulse oximeter, health thermometer, battery and device information profiles, Polar Verity Sense PPG and PPI, the Polar H10 breathing surrogate, ocular, myography and ballistocardiography streams. The device manager has an interactive anatomical sensory body map. A withdrawn biometric choice ends the closed-loop run in every tab, and four end-to-end chains (account lifecycle, listening session, biometric consent, purchase to download) run against real backends. The WebAssembly engine is rebuilt with Rust 1.100.1 and serde_json 1.0.157, which closes three advisories; Next.js 16.5.0, Playwright 1.65.2 and pnpm 12.26.0.
 
+### Changed (2026-12-08 — CI backend pin advanced to the v0.3.2 backend)
+
+- `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out backend `de54c8e0d2ecd08bafcfc5e1173f31fd15ec5fff`, the v0.3.2 release commit. It ships the WebAssembly record that `config/wasm-provenance.json` names, and the end-to-end chains run against the paired backend release.
+
 ### Security (2026-12-08 — WebAssembly engine built with serde_json 1.0.157)
 
 - **The shipped WebAssembly engine** is the backend's reproducible rebuild after its move from serde_json 1.0.154 to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659), recorded in `config/wasm-provenance.json`: the main engine changes (579,993 to 580,461 bytes); the worklet is byte-identical.
