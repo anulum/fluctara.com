@@ -3,7 +3,7 @@
   "version": "0.3.1",
   "license": "AGPL-3.0-or-later",
   "private": true,
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=26"
   },
