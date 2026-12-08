@@ -1,0 +1,885 @@
+{
+  "source": "FLUCTARA backend commit 85edc821a69143dcfc506c57073e01c6894b2829 — fluctara.devices.{ocular,myography,cardiorespiratory}",
+  "beCommit": "85edc821a69143dcfc506c57073e01c6894b2829",
+  "profiles": {
+    "ocular": [
+      {
+        "profileId": "pupil_labs_core",
+        "displayName": "Pupil Labs Core (App-PupilLabs LSL 3D Pupil & Gaze)",
+        "nominalRateHz": 200.0,
+        "transport": "lsl_local",
+        "videoPersistence": "NONE_EPHEMERAL_NUMERICAL_ONLY",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED",
+        "notes": "Ingested via declared <desc><channels> mapping for the 22-channel App-PupilLabs Gaze relay (diameter0_3d/diameter1_3d in mm, confidence, gaze_point_3d_x/y/z); bench qualification pending."
+      },
+      {
+        "profileId": "gazepoint_gp3_hd",
+        "displayName": "Gazepoint GP3 HD (Open Gaze TCP API v2.0)",
+        "nominalRateHz": 150.0,
+        "transport": "local_tcp",
+        "videoPersistence": "NONE_EPHEMERAL_NUMERICAL_ONLY",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED",
+        "notes": "Ingested via Open Gaze API v2.0 local TCP reader enabling TIME, POG_FIX, PUPIL_LEFT/RIGHT, and EYE_LEFT/RIGHT (LPUPILD/RPUPILD in SI metres gated by LPUPILV/RPUPILV); bench qualification pending."
+      },
+      {
+        "profileId": "lsl_labelled_pupillometry",
+        "displayName": "Labelled LSL Infrared Pupillometry Stream",
+        "nominalRateHz": 200.0,
+        "transport": "lsl_local",
+        "videoPersistence": "NONE_EPHEMERAL_NUMERICAL_ONLY",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED",
+        "notes": "Generic local LSL reader requiring declared <desc><channels> labels (confidence plus SI/UCUM length-unit pupil channels in mm, m, cm, or um); unlabelled or pixel-only streams are refused fail closed."
+      },
+      {
+        "profileId": "tobii_pro_fusion",
+        "displayName": "Tobii Pro Fusion / Spectrum",
+        "nominalRateHz": 250.0,
+        "transport": "vendor_sdk",
+        "videoPersistence": "NONE_EPHEMERAL_NUMERICAL_ONLY",
+        "qualificationStatus": "NOT_INTEGRATED",
+        "notes": "No vendor Tobii Pro SDK or LSL relay reader is implemented in this package."
+      },
+      {
+        "profileId": "sr_research_eyelink",
+        "displayName": "SR Research EyeLink 1000 Plus",
+        "nominalRateHz": 500.0,
+        "transport": "vendor_sdk",
+        "videoPersistence": "NONE_EPHEMERAL_NUMERICAL_ONLY",
+        "qualificationStatus": "NOT_INTEGRATED",
+        "notes": "No EyeLink SDK or relay reader is implemented; EyeLink outputs uncalibrated camera pupil area or diameter counts rather than SI millimetres without physical artificial-pupil calibration."
+      }
+    ],
+    "semg": [
+      {
+        "profileId": "delsys_trigno",
+        "displayName": "Delsys Trigno Wireless Biofeedback sEMG",
+        "nominalRateHz": 2000.0,
+        "transport": "caller_supplied_samples_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "cometa_waveplus",
+        "displayName": "Cometa Wave Plus Wireless sEMG",
+        "nominalRateHz": 2000.0,
+        "transport": "caller_supplied_samples_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "noraxon_ultium",
+        "displayName": "Noraxon Ultium Wireless sEMG",
+        "nominalRateHz": 2000.0,
+        "transport": "caller_supplied_samples_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "myoware_2_ble_serial",
+        "displayName": "MyoWare 2.0 Surface EMG (WebSerial / BLE)",
+        "nominalRateHz": 1000.0,
+        "transport": "caller_supplied_samples_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "plux_shimmer_emg",
+        "displayName": "PLUX biosignalsplux / Shimmer3 EMG",
+        "nominalRateHz": 1000.0,
+        "transport": "caller_supplied_samples_only",
+        "qualificationStatus": "NOT_INTEGRATED"
+      }
+    ],
+    "movellaDot": {
+      "serviceUuid": "15172000-4947-11e9-8646-d663bd873d93",
+      "characteristicUuid": "15172003-4947-11e9-8646-d663bd873d93",
+      "minPayloadBytes": 32,
+      "maxPayloadBytes": 40,
+      "profile": {
+        "profileId": "movella_dot_9dof",
+        "displayName": "Movella DOT 9-DoF Wearable IMU",
+        "nominalRateHz": 60.0,
+        "transport": "ble_gatt_local",
+        "serviceUuid": "15172000-4947-11e9-8646-d663bd873d93",
+        "characteristicUuid": "15172003-4947-11e9-8646-d663bd873d93",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED"
+      }
+    },
+    "rip": [
+      {
+        "profileId": "hexoskin_astroskin",
+        "displayName": "Hexoskin / Astroskin Dual-Band RIP",
+        "channels": [
+          "thoracic_rip",
+          "abdominal_rip"
+        ],
+        "nominalRateHz": 128.0,
+        "transport": "ble_local_or_lsl",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "biosignalsplux_rip",
+        "displayName": "biosignalsplux Dual RIP (OpenSignals LSL)",
+        "channels": [
+          "thoracic_rip",
+          "abdominal_rip"
+        ],
+        "nominalRateHz": 100.0,
+        "transport": "lsl_local",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "vernier_go_direct_rip",
+        "displayName": "Vernier Go Direct Respiration Belt",
+        "channels": [
+          "thoracic_force",
+          "abdominal_force"
+        ],
+        "nominalRateHz": 20.0,
+        "transport": "ble_local",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "airofit_pro",
+        "displayName": "Airofit PRO Respiratory Trainer",
+        "channels": [
+          "inspiratory_pressure",
+          "expiratory_pressure"
+        ],
+        "nominalRateHz": 50.0,
+        "transport": "ble_local",
+        "qualificationStatus": "NOT_INTEGRATED"
+      }
+    ],
+    "capnography": [
+      {
+        "profileId": "nonin_lifesense",
+        "displayName": "Nonin LifeSense II / RespSense Capnograph",
+        "nominalRateHz": 20.0,
+        "transport": "serial_or_lsl_local",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "masimo_nomoline",
+        "displayName": "Masimo NomoLine ISA Capnograph",
+        "nominalRateHz": 20.0,
+        "transport": "serial_or_lsl_local",
+        "qualificationStatus": "NOT_INTEGRATED"
+      },
+      {
+        "profileId": "medtronic_microstream",
+        "displayName": "Medtronic Microstream Capnostream",
+        "nominalRateHz": 20.0,
+        "transport": "serial_or_lsl_local",
+        "qualificationStatus": "NOT_INTEGRATED"
+      }
+    ],
+    "bcg": [
+      {
+        "profileId": "local_lan_json_bcg",
+        "displayName": "Local-LAN JSON Ballistocardiography Bridge",
+        "nominalRateHz": 100.0,
+        "transport": "local_lan_http_json",
+        "qualificationStatus": "ADAPTER_IMPLEMENTED_UNQUALIFIED"
+      },
+      {
+        "profileId": "emfit_qs_bcg",
+        "displayName": "Emfit QS Under-Mattress BCG",
+        "nominalRateHz": 100.0,
+        "transport": "cloud_oauth",
+        "qualificationStatus": "NOT_INTEGRATED"
+      }
+    ],
+    "maxLocalBcgResponseBytes": 1048576
+  },
+  "gazepoint": {
+    "defaultPort": 4242,
+    "maxLineBytes": 4096,
+    "enableCommandsUtf8": "<SET ID=\"ENABLE_SEND_TIME\" STATE=\"1\" />\r\n<SET ID=\"ENABLE_SEND_POG_FIX\" STATE=\"1\" />\r\n<SET ID=\"ENABLE_SEND_PUPIL_LEFT\" STATE=\"1\" />\r\n<SET ID=\"ENABLE_SEND_PUPIL_RIGHT\" STATE=\"1\" />\r\n<SET ID=\"ENABLE_SEND_EYE_LEFT\" STATE=\"1\" />\r\n<SET ID=\"ENABLE_SEND_EYE_RIGHT\" STATE=\"1\" />\r\n<SET ID=\"ENABLE_SEND_DATA\" STATE=\"1\" />\r\n",
+    "eye3dCases": [
+      {
+        "line": "<REC LPUPILD=\"0.0042\" LPUPILV=\"1\" RPUPILD=\"0.0044\" RPUPILV=\"1\" />",
+        "expected": [
+          4.2,
+          4.4
+        ]
+      },
+      {
+        "line": "<REC LPUPILD=\"0.0038\" LPUPILV=\"1\" />",
+        "expected": [
+          3.8,
+          null
+        ]
+      },
+      {
+        "line": "<REC RPUPILD=\"0.0051\" RPUPILV=\"1\" />",
+        "expected": [
+          null,
+          5.1000000000000005
+        ]
+      },
+      {
+        "line": "<REC LPUPILD=\"0.0040\" LPUPILV=\"0\" RPUPILD=\"0.0045\" RPUPILV=\"0.5\" />",
+        "expected": [
+          null,
+          4.5
+        ]
+      },
+      {
+        "line": "<REC LPUPILD=\"0.0\" LPUPILV=\"1\" RPUPILD=\"-0.002\" RPUPILV=\"1\" />",
+        "expected": [
+          null,
+          null
+        ]
+      }
+    ],
+    "eye3dInvalidLines": [
+      "<ACK ID=\"ENABLE_SEND_DATA\" />",
+      "<REC TIME=\"1.0\" FPOGX=\"0.5\" />",
+      "<REC LPUPILD=\"0.004\" />",
+      "<REC LPUPILD=\"bad\" LPUPILV=\"1\" />",
+      "<REC LPUPILD=\"nan\" LPUPILV=\"1\" />",
+      "<REC A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" A=\"1\" />"
+    ],
+    "recCases": [
+      {
+        "name": "binocular_default_fov",
+        "line": "<REC TIME=\"12.5\" FPOGX=\"0.75\" FPOGY=\"0.25\" FPOGV=\"1\" LPUPILD=\"0.0042\" LPUPILV=\"1\" RPUPILD=\"0.0046\" RPUPILV=\"1\" />",
+        "options": {},
+        "expected": {
+          "timestampS": 12.5,
+          "gazeAzimuthDeg": 12.5,
+          "gazeElevationDeg": -7.5,
+          "pupilDiameterMm": 4.4,
+          "confidence": 1.0
+        }
+      },
+      {
+        "name": "binocular_custom_fov",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"0.80\" FPOGY=\"0.10\" FPOGV=\"1\" LPUPILD=\"0.0035\" LPUPILV=\"1\" RPUPILD=\"0.0037\" RPUPILV=\"1\" />",
+        "options": {
+          "approxFovHorizontalDeg": 60.0,
+          "approxFovVerticalDeg": 40.0
+        },
+        "expected": {
+          "timestampS": 1.0,
+          "gazeAzimuthDeg": 18.000000000000004,
+          "gazeElevationDeg": -16.0,
+          "pupilDiameterMm": 3.6,
+          "confidence": 1.0
+        }
+      },
+      {
+        "name": "binocular_physical_geometry_atan2",
+        "line": "<REC TIME=\"2.25\" FPOGX=\"0.85\" FPOGY=\"0.20\" FPOGV=\"1\" LPUPILD=\"0.0040\" LPUPILV=\"1\" RPUPILD=\"0.0044\" RPUPILV=\"1\" />",
+        "options": {
+          "screenWidthM": 0.52,
+          "screenHeightM": 0.29,
+          "viewingDistanceM": 0.65
+        },
+        "expected": {
+          "timestampS": 2.25,
+          "gazeAzimuthDeg": 15.642246457208728,
+          "gazeElevationDeg": -7.623510647241698,
+          "pupilDiameterMm": 4.2,
+          "confidence": 1.0
+        }
+      },
+      {
+        "name": "lpv_gates_left_eye_right_remains",
+        "line": "<REC TIME=\"3.0\" FPOGX=\"0.50\" FPOGY=\"0.50\" FPOGV=\"1\" LPUPILD=\"0.0040\" LPUPILV=\"1\" LPV=\"0\" RPUPILD=\"0.0050\" RPUPILV=\"1\" RPV=\"1\" />",
+        "options": {},
+        "expected": {
+          "timestampS": 3.0,
+          "gazeAzimuthDeg": 0.0,
+          "gazeElevationDeg": 0.0,
+          "pupilDiameterMm": 5.0,
+          "confidence": 1.0
+        }
+      },
+      {
+        "name": "rpv_gates_right_eye_left_remains",
+        "line": "<REC TIME=\"3.5\" FPOGX=\"0.40\" FPOGY=\"0.60\" FPOGV=\"1\" LPUPILD=\"0.0036\" LPUPILV=\"1\" LPV=\"1\" RPUPILD=\"0.0050\" RPUPILV=\"1\" RPV=\"0\" />",
+        "options": {},
+        "expected": {
+          "timestampS": 3.5,
+          "gazeAzimuthDeg": -4.999999999999999,
+          "gazeElevationDeg": 2.999999999999999,
+          "pupilDiameterMm": 3.6,
+          "confidence": 1.0
+        }
+      },
+      {
+        "name": "both_eyes_invalid_zero_pupil_zero_conf",
+        "line": "<REC TIME=\"4.0\" FPOGX=\"0.50\" FPOGY=\"0.50\" FPOGV=\"1\" LPUPILD=\"0.0040\" LPUPILV=\"0\" RPUPILD=\"0.0042\" RPUPILV=\"0\" />",
+        "options": {},
+        "expected": {
+          "timestampS": 4.0,
+          "gazeAzimuthDeg": 0.0,
+          "gazeElevationDeg": 0.0,
+          "pupilDiameterMm": 0.0,
+          "confidence": 0.0
+        }
+      },
+      {
+        "name": "fpogv_zero_sets_confidence_zero",
+        "line": "<REC TIME=\"5.0\" FPOGX=\"0.50\" FPOGY=\"0.50\" FPOGV=\"0\" LPUPILD=\"0.0040\" LPUPILV=\"1\" RPUPILD=\"0.0042\" RPUPILV=\"1\" />",
+        "options": {},
+        "expected": {
+          "timestampS": 5.0,
+          "gazeAzimuthDeg": 0.0,
+          "gazeElevationDeg": 0.0,
+          "pupilDiameterMm": 4.1,
+          "confidence": 0.0
+        }
+      },
+      {
+        "name": "extreme_fpog_clamped_to_90_deg",
+        "line": "<REC TIME=\"6.0\" FPOGX=\"5.0\" FPOGY=\"-5.0\" FPOGV=\"1\" LPUPILD=\"0.0040\" LPUPILV=\"1\" RPUPILD=\"0.0040\" RPUPILV=\"1\" />",
+        "options": {},
+        "expected": {
+          "timestampS": 6.0,
+          "gazeAzimuthDeg": 90.0,
+          "gazeElevationDeg": -90.0,
+          "pupilDiameterMm": 4.0,
+          "confidence": 1.0
+        }
+      }
+    ],
+    "recInvalidCases": [
+      {
+        "name": "negative_time",
+        "line": "<REC TIME=\"-0.1\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {}
+      },
+      {
+        "name": "missing_rpupilv",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" />",
+        "options": {}
+      },
+      {
+        "name": "non_numeric_fpogx",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"abc\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {}
+      },
+      {
+        "name": "nan_lpupild",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"nan\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {}
+      },
+      {
+        "name": "inf_time",
+        "line": "<REC TIME=\"inf\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {}
+      },
+      {
+        "name": "fov_out_of_range",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {
+          "approxFovHorizontalDeg": 200.0
+        }
+      },
+      {
+        "name": "partial_geometry",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {
+          "screenWidthM": 0.5
+        }
+      },
+      {
+        "name": "non_positive_geometry",
+        "line": "<REC TIME=\"1.0\" FPOGX=\"0.5\" FPOGY=\"0.5\" FPOGV=\"1\" LPUPILD=\"0.004\" LPUPILV=\"1\" RPUPILD=\"0.004\" RPUPILV=\"1\" />",
+        "options": {
+          "screenWidthM": 0.5,
+          "screenHeightM": 0.0,
+          "viewingDistanceM": 0.6
+        }
+      },
+      {
+        "name": "not_rec_tag",
+        "line": "<SET ID=\"ENABLE_SEND_DATA\" STATE=\"1\" />",
+        "options": {}
+      }
+    ],
+    "hostValidCases": [
+      {
+        "host": "localhost",
+        "expected": "localhost"
+      },
+      {
+        "host": "  LOCALHOST  ",
+        "expected": "localhost"
+      },
+      {
+        "host": "127.0.0.1",
+        "expected": "127.0.0.1"
+      },
+      {
+        "host": "127.255.255.254",
+        "expected": "127.255.255.254"
+      },
+      {
+        "host": "10.0.0.5",
+        "expected": "10.0.0.5"
+      },
+      {
+        "host": "172.16.0.1",
+        "expected": "172.16.0.1"
+      },
+      {
+        "host": "172.31.255.254",
+        "expected": "172.31.255.254"
+      },
+      {
+        "host": "192.168.1.42",
+        "expected": "192.168.1.42"
+      },
+      {
+        "host": "::1",
+        "expected": "::1"
+      },
+      {
+        "host": "fc00::1",
+        "expected": "fc00::1"
+      },
+      {
+        "host": "fd12:3456:789a::1",
+        "expected": "fd12:3456:789a::1"
+      }
+    ],
+    "hostInvalidCases": [
+      "",
+      "   ",
+      "8.8.8.8",
+      "172.15.255.255",
+      "172.32.0.1",
+      "169.254.1.1",
+      "0.0.0.0",
+      "224.0.0.1",
+      "fe80::1",
+      "ff02::1",
+      "::",
+      "2001:4860:4860::8888",
+      "gazepoint.local",
+      "999.1.1.1"
+    ]
+  },
+  "movellaDotCases": {
+    "valid": [
+      {
+        "name": "identity_32b",
+        "hex": "40420f000000803f000000000000000000000000000000000000000000000000",
+        "expected": {
+          "timestampUs": 1000000,
+          "quatW": 1.0,
+          "quatX": 0.0,
+          "quatY": 0.0,
+          "quatZ": 0.0,
+          "freeAccelMS2": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rollDeg": 0.0,
+          "pitchDeg": 0.0,
+          "yawDeg": 0.0
+        }
+      },
+      {
+        "name": "general_3d_32b",
+        "hex": "a02526009a99593f0000803e3333b3be9a99993e8fc2f53d6666e6bec3f51c41",
+        "expected": {
+          "timestampUs": 2500000,
+          "quatW": 0.8510645016568014,
+          "quatX": 0.2503130817014958,
+          "quatY": -0.3504383084141652,
+          "quatZ": 0.3003757099776528,
+          "freeAccelMS2": [
+            0.11999999731779099,
+            -0.44999998807907104,
+            9.8100004196167
+          ],
+          "rollDeg": 18.91297078127066,
+          "pitchDeg": -48.31972444262501,
+          "yawDeg": 30.33415908503887
+        }
+      },
+      {
+        "name": "non_unit_norm_1_08_36b",
+        "hex": "00a92f00713d8a3f0000000000000000000000000000c0bf000010400000003f00010203",
+        "expected": {
+          "timestampUs": 3123456,
+          "quatW": 1.0,
+          "quatX": 0.0,
+          "quatY": 0.0,
+          "quatZ": 0.0,
+          "freeAccelMS2": [
+            -1.5,
+            2.25,
+            0.5
+          ],
+          "rollDeg": 0.0,
+          "pitchDeg": 0.0,
+          "yawDeg": 0.0
+        }
+      },
+      {
+        "name": "gimbal_lock_plus_90_32b",
+        "hex": "00093d00f304353f00000000f304353f00000000000000000000000000000000",
+        "expected": {
+          "timestampUs": 4000000,
+          "quatW": 0.7071067811865475,
+          "quatX": 0.0,
+          "quatY": 0.7071067811865475,
+          "quatZ": 0.0,
+          "freeAccelMS2": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rollDeg": 0.0,
+          "pitchDeg": 89.99999879258174,
+          "yawDeg": 0.0
+        }
+      },
+      {
+        "name": "gimbal_lock_minus_90_32b",
+        "hex": "404b4c00f304353f00000000f30435bf00000000000000000000000000000000",
+        "expected": {
+          "timestampUs": 5000000,
+          "quatW": 0.7071067811865475,
+          "quatX": 0.0,
+          "quatY": -0.7071067811865475,
+          "quatZ": 0.0,
+          "freeAccelMS2": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rollDeg": 0.0,
+          "pitchDeg": -89.99999879258174,
+          "yawDeg": 0.0
+        }
+      },
+      {
+        "name": "extended_40b",
+        "hex": "ffffffff0000003f0000003f0000003f0000003f0000803f000000c000004040aaaaaaaaaaaaaaaa",
+        "expected": {
+          "timestampUs": 4294967295,
+          "quatW": 0.5,
+          "quatX": 0.5,
+          "quatY": 0.5,
+          "quatZ": 0.5,
+          "freeAccelMS2": [
+            1.0,
+            -2.0,
+            3.0
+          ],
+          "rollDeg": 90.0,
+          "pitchDeg": 0.0,
+          "yawDeg": 90.0
+        }
+      }
+    ],
+    "invalidHex": [
+      {
+        "name": "too_short_31b",
+        "hex": "00000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "name": "too_long_41b",
+        "hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "name": "nan_accel",
+        "hex": "0a0000000000803f0000000000000000000000000000c07f0000000000000000"
+      },
+      {
+        "name": "inf_quat",
+        "hex": "0a0000000000807f000000000000000000000000000000000000000000000000"
+      },
+      {
+        "name": "norm_too_small",
+        "hex": "0a0000000000003f000000000000000000000000000000000000000000000000"
+      },
+      {
+        "name": "norm_too_large",
+        "hex": "0a0000000000a03f000000000000000000000000000000000000000000000000"
+      }
+    ]
+  },
+  "localBcgCases": {
+    "valid": [
+      {
+        "name": "occupied_with_samples",
+        "payload": {
+          "timestamp_s": 1700000000.5,
+          "heart_rate_bpm": 62.5,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 1.25,
+          "signal_quality": 0.94,
+          "bed_occupied": true,
+          "bcg_samples": [
+            -0.5,
+            0.0,
+            1.25,
+            -0.75
+          ]
+        },
+        "expected": {
+          "timestampS": 1700000000.5,
+          "heartRateBpm": 62.5,
+          "respiratoryRateBpm": 12.0,
+          "actigraphyAu": 1.25,
+          "signalQuality": 0.94,
+          "bedOccupied": true,
+          "bcgSamples": [
+            -0.5,
+            0.0,
+            1.25,
+            -0.75
+          ]
+        }
+      },
+      {
+        "name": "unoccupied_defaults",
+        "payload": {
+          "timestamp_s": 0.0,
+          "heart_rate_bpm": 0.0,
+          "respiratory_rate_bpm": 0.0,
+          "actigraphy_au": 0.0,
+          "signal_quality": 0.0,
+          "bed_occupied": false
+        },
+        "expected": {
+          "timestampS": 0.0,
+          "heartRateBpm": 0.0,
+          "respiratoryRateBpm": 0.0,
+          "actigraphyAu": 0.0,
+          "signalQuality": 0.0,
+          "bedOccupied": false,
+          "bcgSamples": []
+        }
+      },
+      {
+        "name": "default_bed_occupied_true_and_upper_bounds",
+        "payload": {
+          "timestamp_s": 42.0,
+          "heart_rate_bpm": 260.0,
+          "respiratory_rate_bpm": 90.0,
+          "actigraphy_au": 150.0,
+          "signal_quality": 1.0
+        },
+        "expected": {
+          "timestampS": 42.0,
+          "heartRateBpm": 260.0,
+          "respiratoryRateBpm": 90.0,
+          "actigraphyAu": 150.0,
+          "signalQuality": 1.0,
+          "bedOccupied": true,
+          "bcgSamples": []
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "missing_timestamp_s",
+        "payload": {
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "bool_heart_rate",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": true,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "string_actigraphy",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": "0.5",
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "negative_timestamp",
+        "payload": {
+          "timestamp_s": -0.1,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "negative_hr",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": -1.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "hr_over_260",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 260.1,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "negative_rr",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": -0.5,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "rr_over_90",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 90.1,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "negative_actigraphy",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": -0.01,
+          "signal_quality": 0.9
+        }
+      },
+      {
+        "name": "quality_below_0",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": -0.01
+        }
+      },
+      {
+        "name": "quality_above_1",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 1.01
+        }
+      },
+      {
+        "name": "non_bool_bed_occupied",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9,
+          "bed_occupied": 1
+        }
+      },
+      {
+        "name": "non_array_samples",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9,
+          "bcg_samples": "bad"
+        }
+      },
+      {
+        "name": "bool_in_samples",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9,
+          "bcg_samples": [
+            0.1,
+            true
+          ]
+        }
+      },
+      {
+        "name": "string_in_samples",
+        "payload": {
+          "timestamp_s": 10.0,
+          "heart_rate_bpm": 60.0,
+          "respiratory_rate_bpm": 12.0,
+          "actigraphy_au": 0.5,
+          "signal_quality": 0.9,
+          "bcg_samples": [
+            0.1,
+            "bad"
+          ]
+        }
+      }
+    ],
+    "urlValidCases": [
+      {
+        "url": "http://localhost:8080/bcg",
+        "expected": "http://localhost:8080/bcg"
+      },
+      {
+        "url": "  https://127.0.0.1:8443/api/bcg?stream=1  ",
+        "expected": "https://127.0.0.1:8443/api/bcg?stream=1"
+      },
+      {
+        "url": "http://10.20.30.40/snapshot",
+        "expected": "http://10.20.30.40/snapshot"
+      },
+      {
+        "url": "http://172.16.5.9:9000",
+        "expected": "http://172.16.5.9:9000"
+      },
+      {
+        "url": "http://192.168.10.5/snapshot",
+        "expected": "http://192.168.10.5/snapshot"
+      },
+      {
+        "url": "http://[::1]:8000/bcg",
+        "expected": "http://[::1]:8000/bcg"
+      },
+      {
+        "url": "http://[fd00::42]/bcg",
+        "expected": "http://[fd00::42]/bcg"
+      }
+    ],
+    "urlInvalidCases": [
+      "ftp://localhost/bcg",
+      "http:///bcg",
+      "not-a-url",
+      "http://8.8.8.8/bcg",
+      "http://169.254.1.10/bcg",
+      "http://0.0.0.0/bcg",
+      "http://224.0.0.1/bcg",
+      "http://emfit.example.com/bcg",
+      "http://[fe80::1]/bcg",
+      "http://[ff02::1]/bcg",
+      "http://[::]/bcg"
+    ]
+  }
+}

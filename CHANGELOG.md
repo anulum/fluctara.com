@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-08 — Browser-side sensor profiles and wire parsers aligned with the backend)
+
+- `src/lib/sensors/ocular-lsl.ts`, `myoware-serial.ts` and `vernier-ble.ts` carry device profiles for ocular, myography and cardiorespiratory sensors, together with the local wire parsers a browser needs: Gazepoint Open Gaze v2.0 lines, Movella DOT BLE payloads, MyoWare serial framing, and local-LAN BCG JSON with host and URL validation. Golden vectors generated from the backend's own functions pin them (`src/lib/fixtures/sensorics-t8-golden.json`). Physiological analysis and safety logic stay on the backend only, so nothing in the browser can disagree with it. Nothing imports the modules yet, so the shipped JavaScript does not change.
+
 ### Changed (2026-12-08 — pnpm 12.26.0)
 
 - `packageManager` moves from pnpm 12.4.2 to 12.26.0, the current npm `latest`, published on 2026-12-02 and past the minimum release age. CI's `corepack enable` and every local Corepack install read this field. `CONTRIBUTING.md` names the same version. The lockfile is accepted unchanged: a frozen install passes the supply-chain policy, and `pnpm-workspace.yaml` is untouched.
