@@ -17,8 +17,8 @@ authors:
 repository-code: "https://github.com/anulum/fluctara.com"
 url: "https://app.fluctara.com"
 license: AGPL-3.0-or-later
-version: 0.3.2
-date-released: "2026-12-08"
+version: 0.3.3
+date-released: "2026-12-09"
 keywords:
   - audio-entrainment
   - binaural-beats

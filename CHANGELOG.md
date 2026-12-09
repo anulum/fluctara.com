@@ -14,6 +14,14 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.3.3] — 2026-12-09
+
+A verification and repository-hygiene release. Account erasure keeps its receipt on screen after the session ends, and the deploy script checks the host prerequisites before any transfer. Spelling, YAML, Markdown and TOML are checked in CI, in preflight and before each commit, with a Conventional Commits check on new subjects; workflow and shell lint and OSV-Scanner join CI. Repository metadata (Zenodo, codemeta, Security Insights, maintainers) is added, the Vitest coverage floors rise to the last measurement, Next.js moves to 16.5.1 with telemetry disabled, and the CI pairs the app with the 0.3.3 backend.
+
+### Changed (2026-12-09 — CI backend pin advanced to the v0.3.3 backend)
+
+- `.github/workflows/ci-unit-quality.yml` and `.github/workflows/ci-product-validation.yml` now check out the backend at its 0.3.3 release commit (`5aa3077b`), so the release pair is tested together.
+
 ### Added (2026-12-09 — new commit subjects follow Conventional Commits)
 
 - **A `commit-msg` hook checks new subjects.** `scripts/check-commit-subject.mjs` holds a new subject to `type(scope)!: description`: at most 100 characters, no final full stop, and a type from the backend's list. Merges, reverts and autosquash markers pass. `pre-commit install` now installs it with the source checks (`default_install_hook_types`), and only explicitly staged hooks run on the message.
