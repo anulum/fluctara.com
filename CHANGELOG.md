@@ -23,7 +23,7 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
   - **Getting started** uses pnpm and Node 26, as `package.json` requires.
   - **Deployment** stays in the README as it was.
 - **Brand.**
-  - The README gains the shared header and the logo block with the PROTOSCIENCE and ANULUM marks from the brand kit, licensed as owner-supplied marks (`LicenseRef-Owner-Supplied-Emblem`).
+  - The README gains the shared header (with the ANULUM mark in its top-left corner) and the logo block with the PROTOSCIENCE and ANULUM marks from the brand kit, licensed as owner-supplied marks (`LicenseRef-Owner-Supplied-Emblem`).
   - The Markdown lint allows the `p`, `a`, `div` and `br` elements the header and logo block need, as the backend does.
 
 ### Fixed (2026-12-09 — the commit subject tests clean up after themselves)

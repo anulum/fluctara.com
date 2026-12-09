@@ -72,11 +72,18 @@ path = [".zenodo.json", "codemeta.json"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
-# README images: the header and the Fortis Studio logo.
+# README image: the Fortis Studio logo.
 [[annotations]]
-path = ["docs/assets/fluctara_repo_header.png", "docs/assets/fortis_studio_logo.jpg"]
+path = ["docs/assets/fortis_studio_logo.jpg"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The README header: project artwork with the ANULUM mark composited onto it.
+[[annotations]]
+path = ["docs/assets/fluctara_repo_header.png"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020-2026 Miroslav Šotek <protoscience@anulum.li>"
+SPDX-License-Identifier = "AGPL-3.0-or-later AND LicenseRef-Owner-Supplied-Emblem"
 
 # Owner-supplied brand marks (PROTOSCIENCE and ANULUM) used by the README logo block.
 [[annotations]]
