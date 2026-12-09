@@ -14,6 +14,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-09 — the README shows the REUSE status)
+
+- The repository is registered with the REUSE API, which reports it compliant at the current `main`. The README badge links the API's evidence page for `github.com/anulum/fluctara.com`.
+
 ### Changed (2026-12-09 — the README introduces the app to every reader)
 
 - **What the README covers now.** It opens with what the app is, where it runs and how it pairs with the engine, and links to the app, the website, the engine repository, the system map, the workspace guide, the changelog and the security policy.
