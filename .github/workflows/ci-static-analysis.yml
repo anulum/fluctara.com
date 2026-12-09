@@ -133,6 +133,10 @@ jobs:
         # The hooks and this job run one release of each linter, and taplo is verified first.
         run: pnpm test:config-lint
 
+      - name: Verify the commit subject check
+        # The commit-msg hook's Conventional Commits check, at 100 % line, branch and function coverage.
+        run: pnpm commit:subject:test
+
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually
         # ships. Fail closed; never narrow this to a subset of the tree.

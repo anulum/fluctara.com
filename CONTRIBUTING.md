@@ -31,7 +31,8 @@ the list against the workflows; the browser suites that need the backend commit 
 `config/ci-command-parity.json` with their reasons. During development the narrower commands are `pnpm lint`,
 `pnpm test`, `pnpm test:cov` and `pnpm build`. `pre-commit install` enables the tracked hooks in
 `.pre-commit-config.yaml` (gitleaks, typos, yamllint, pymarkdown and taplo, at the releases CI runs; taplo is the
-binary on your PATH); an existing local hook keeps running beside them.
+binary on your PATH); an existing local hook keeps running beside them. It also installs the `commit-msg` hook, which
+holds a new subject to Conventional Commits (`scripts/check-commit-subject.mjs`, the backend's rules).
 
 ## Quality contract
 

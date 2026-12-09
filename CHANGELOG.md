@@ -14,6 +14,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-09 — new commit subjects follow Conventional Commits)
+
+- **A `commit-msg` hook checks new subjects.** `scripts/check-commit-subject.mjs` holds a new subject to `type(scope)!: description`: at most 100 characters, no final full stop, and a type from the backend's list. Merges, reverts and autosquash markers pass. `pre-commit install` now installs it with the source checks (`default_install_hook_types`), and only explicitly staged hooks run on the message.
+- **`pnpm commit:subject:test`** runs in CI and preflight and keeps the script at 100 % line, branch and function coverage.
+
 ### Added (2026-12-09 — YAML, Markdown and TOML are linted before each commit and in CI)
 
 - **Three linters** now run in the static-analysis job, in `pnpm preflight` and in the tracked pre-commit hooks:

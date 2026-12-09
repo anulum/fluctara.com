@@ -6,6 +6,11 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Local source quality hooks (pre-commit); the same releases as the backend's
 
+# `pre-commit install` sets up both hooks: the source checks before each commit and the
+# subject check on the message. Hooks without a stage run only before the commit.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1, the revision CI installs
@@ -40,3 +45,9 @@ repos:
         entry: taplo fmt --check
         language: system
         types: [toml]
+      # Holds a new commit's subject to Conventional Commits, as the backend's commit-msg hook does.
+      - id: commit-subject
+        name: commit subject (Conventional Commits)
+        entry: node scripts/check-commit-subject.mjs
+        language: system
+        stages: [commit-msg]
