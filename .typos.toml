@@ -8,20 +8,20 @@
 
 [default]
 extend-ignore-re = [
-  # Signed tokens and signatures in test fixtures: base64url runs are data, not words.
-  "[A-Za-z0-9_-]{40,}",
-  # Hexadecimal digests and seeds.
-  "\\b[0-9a-f]{16,}\\b",
+    # Signed tokens and signatures in test fixtures: base64url runs are data, not words.
+    "[A-Za-z0-9_-]{40,}",
+    # Hexadecimal digests and seeds.
+    "\\b[0-9a-f]{16,}\\b",
 ]
 
 [default.extend-words]
 # Standards, platform and science terms.
-cose = "cose"  # CBOR Object Signing and Encryption (WebAuthn keys)
-seeked = "seeked"  # the HTMLMediaElement "seeked" event
-hsi = "hsi"  # the Muse headband's horseshoe (electrode-fit) indicator
-hpe = "hpe"  # Hunt–Pointer–Estévez cone fundamentals
-plas = "plas"  # SwsPlas, slow-wave-sleep plasticity stimulation
-unparseable = "unparseable"  # an accepted spelling of unparsable
+cose = "cose"               # CBOR Object Signing and Encryption (WebAuthn keys)
+seeked = "seeked"           # the HTMLMediaElement "seeked" event
+hsi = "hsi"                 # the Muse headband's horseshoe (electrode-fit) indicator
+hpe = "hpe"                 # Hunt–Pointer–Estévez cone fundamentals
+plas = "plas"               # SwsPlas, slow-wave-sleep plasticity stimulation
+unparseable = "unparseable" # an accepted spelling of unparsable
 # Slovak strings in the message tables (the UI's second language).
 som = "som"
 rady = "rady"

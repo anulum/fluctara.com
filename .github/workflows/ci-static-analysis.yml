@@ -73,7 +73,9 @@ jobs:
       - name: Lint the shell scripts
         # deploy.sh and scripts/*.sh run on the release host and in CI.
         run: |
-          command -v shellcheck || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends shellcheck; }
+          command -v shellcheck || {
+            sudo apt-get update && sudo apt-get install --yes --no-install-recommends shellcheck
+          }
           pnpm lint:shell
 
       - name: Calibrate the lint and type-check gates
@@ -101,6 +103,35 @@ jobs:
 
       - name: Install the licence compliance gate
         run: pip install --require-hashes -r requirements-ci-licence.txt
+
+      - name: Install the configuration linters
+        # yamllint and pymarkdownlnt, hash-locked at the releases the pre-commit hooks freeze.
+        run: pip install --require-hashes -r requirements-ci-lint.txt
+
+      - name: Install taplo 0.10.0 at its pinned checksum
+        # The release publishes no digest; the SHA-256 is the one recorded at first download,
+        # the same binary every development machine runs.
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/taplo.gz" \
+            https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86_64.gz
+          echo "8fe196b894ccf9072f98d4e1013a180306e17d244830b03986ee5e8eabeb6156  $RUNNER_TEMP/taplo.gz" \
+            | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/taplo-bin"
+          gunzip -c "$RUNNER_TEMP/taplo.gz" > "$RUNNER_TEMP/taplo-bin/taplo"
+          chmod 0755 "$RUNNER_TEMP/taplo-bin/taplo"
+          echo "$RUNNER_TEMP/taplo-bin" >> "$GITHUB_PATH"
+
+      - name: Lint YAML, Markdown and TOML
+        # .yamllint.yaml, .pymarkdown and .taplo.toml set the rules; each linter takes every
+        # tracked file of its type.
+        run: |
+          pnpm lint:yaml
+          pnpm lint:markdown
+          pnpm lint:toml
+
+      - name: Verify the configuration lint gate
+        # The hooks and this job run one release of each linter, and taplo is verified first.
+        run: pnpm test:config-lint
 
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually

@@ -5,6 +5,7 @@
 <!-- ORCID: 0009-0009-3560-0851 -->
 <!-- Contact: www.anulum.li | protoscience@anulum.li -->
 <!-- Fluctara — Reading chart placements and aspects. -->
+
 # COSMOS chart readings
 
 In **Sky** or **Natal chart**, select a body on the wheel or in the positions

@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Fluctara — Markdown lint rules (pymarkdownlnt), read by the pre-commit hook and CI (JSON5).
+{
+  "plugins": {
+    // Prose is written one paragraph per line, so no fixed width fits it.
+    "md013": {"enabled": false},
+    // The changelog repeats "### Added" and "### Fixed" under every release;
+    // duplicate headings only matter among siblings.
+    "md024": {"siblings_only": true},
+    // Code blocks are fenced, so each one can name its language.
+    "md046": {"style": "fenced"},
+  },
+}

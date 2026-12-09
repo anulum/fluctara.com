@@ -7,11 +7,30 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Frontend changelog
 -->
+
 # Changelog
 
 This changelog starts on 2026-11-18; earlier changes are recorded in the Git history.
 
 ## [Unreleased]
+
+### Added (2026-12-09 — YAML, Markdown and TOML are linted before each commit and in CI)
+
+- **Three linters** now run in the static-analysis job, in `pnpm preflight` and in the tracked pre-commit hooks:
+  - yamllint 1.38.0 (`pnpm lint:yaml`);
+  - pymarkdownlnt 0.9.42 (`pnpm lint:markdown`);
+  - taplo 0.10.0 (`pnpm lint:toml`).
+- **Installation and audit:** the Python linters are hash-locked in `requirements-ci-lint.txt`, which `pnpm audit:python` now audits too. taplo is verified against its recorded SHA-256 before it is unpacked. `pnpm test:config-lint` keeps the hooks and CI on one release of each linter.
+- **Rules:**
+  - `.yamllint.yaml` is the backend's, with pnpm's generated lockfile left out;
+  - `.pymarkdown` (JSON5) explains each rule it changes;
+  - `.taplo.toml` keeps the backend's four-space style.
+- **Workflows:**
+  - the long command lines wrap at 120 columns; a trace of each changed step shows the same programs with the same arguments;
+  - the inline Python checks became here-documents with the same code;
+  - a long regular expression is split into two adjacent raw strings, with an identical syntax tree.
+- **Documents:** blank lines around headings and lists. The 0.3.0 release notes had three "Added" sections and two each of "Changed" and "Fixed"; each type is now one section, with every entry kept.
+- **Results:** 23 Markdown, 8 YAML and 2 TOML findings before (the lockfile aside), none now.
 
 ### Added (2026-12-09 — spelling is checked before each commit and in CI)
 
@@ -447,6 +466,7 @@ A consolidation release. The app is cross-origin isolated, and `/closedloop` run
 - The page keeps the dual-lens instrumentation panel, the evidence pill, the pinned output sink for the wired route (listed again on `devicechange`), the saved loopback calibration passed to the worklet, and the body-worn tactile stem driven by the active engine's multichannel output.
 - `AudioFollow` can follow the active `/session` or `/closedloop` analyser, reached from the `Live cymatics` link on the audio bar, as well as a local file. Consent is bound to that playback and is withdrawn when the source stops or is replaced. Spectrum observations still go to `POST /api/v1/cymatics/peak`. Moving them onto `/ws/cymatics` is a separate change, which needs browser tests against the real backend.
 - `/progress` mounts `DiscoveryIntelligencePanel`. It reads `GET /api/v1/discovery/{insights,dose,dose/prior-timing,washout/remaining}` and posts to `/api/v1/discovery/reproducibility` and, behind `PUR-BIOMETRIC`, `/api/v1/discovery/polyvagal`. Blank or malformed EVS and HRV entries are refused before conversion, and too little data is shown as `Insufficient data`.
+
 ### Fixed (2026-12-03 — The documentation, header and API-consumption gates pass again)
 
 - `pnpm docs:audit` passes again. Items that recent changes left undocumented above their files' ceilings are documented: the CSP artefact summary (now a typedef), the static export server, passkey fields, combined abort signals, closed-loop frequency updates, the DualSense and Joy-Con connect results, the offline vault, the QRS filter and interval limits, the Muse characteristics, and the OpenBCI parsers. No ceiling changed.
@@ -471,122 +491,8 @@ A consolidation release. The app is cross-origin isolated, and `/closedloop` run
 - The navigation applies dyslexia-friendly letter spacing from first paint. The offline vault cleanup notice stays visible and offers a retry without shifting the page.
 
 ### Added
+
 - Added Chromium browser OpenBCI Cyton (8-ch 250 Hz) and Cyton+Daisy (16-ch 125 Hz) 33-byte ADS1299 binary WebSerial driver (`src/lib/sensors/openbci-cyton.ts`), OpenBCI Ganglion (4-ch 200 Hz) 18/19-bit delta WebBLE driver (`src/lib/sensors/openbci-ganglion.ts`), and FTDI/CP2102/CDC-ACM WebUSB serial bridge (`src/lib/sensors/webusb-serial.ts`) wired into `BrowserSensorBus` and `BrowserSensorBusPanel`.
-
-### Changed (2026-12-02 — One more 64 KiB step for the aggregate JavaScript budget)
-
-- The OpenBCI Cyton, Daisy and Ganglion browser adapters bring the static export's aggregate JavaScript to 2,302,266 B, over the 2,293,760 B budget. `config/web-baseline.json` raises `javascriptBytes` by one 64 KiB step, to 2,359,296 B. The total, CSS, largest-script, route-HTML and browser budgets are unchanged.
-
-### Fixed (2026-12-02 — The sleep journal stays within its first-load request budget)
-
-- Opening the sleep journal defers account time-zone initialization. The journal keeps its own clock preferences, and the account's browser default is initialized on a later application route.
-
-### Fixed (2026-12-02 — Pages no longer load the colour-vision palette tables)
-
-- The shell's accessibility settings read the colour-vision mode through the full cymatics palette module, so every page loaded that module as an extra script (5.8 kB) and `/sleep` loaded 25 resources against its budget of 24. The mode reader now lives in a small module that both the shell and the cymatics palettes use; only cymatics pages load the palette tables.
-
-### Fixed (2026-12-02 — The time-zone setting keeps its wording)
-
-- Moving the English shell text into its own catalogue reworded three time-zone strings: the button read "Use this time zone" instead of "Apply time zone", and the hint and error text changed too. The original wording is restored, which the setting's tests and the end-to-end preference journeys rely on.
-
-### Fixed (2026-12-01 — The tonal worklet plays only audible tones, at most -1 dBFS)
-
-- **Tones.** A tone update was accepted anywhere up to Nyquist, so 20.5 kHz played at 48 kHz, and a tone below 20 Hz was accepted too. Tone updates outside [20 Hz, min(20 kHz, 0.45 × sample rate)] are now ignored, and the oscillator keeps its tone; clamping a stray value would play a loud tone at the band edge instead.
-- **Configuration.** A voice configured outside that band stays silent until updates give both oscillators an in-band tone. Each recovered oscillator starts directly on its first legal tone, never gliding up from 0 Hz, and the voice then ramps to its requested level.
-- **Level.** The amplitude, from the configuration or an update, is held at −1 dBFS (0.891).
-- **Scope.** The limit applies to the oscillator tones: an isochronic pulse still adds sidebands around its carrier.
-
-### Fixed (2026-12-01 — Finite API deadlines include the response body)
-
-- The 15-second limit covers finite JSON and error bodies, including a single existing authentication retry. Privacy exports use the same header budget and a 15-second inactivity limit during transfer. Caller cancellation closes a stalled read and works in supported browsers that lack `AbortSignal.any`.
-
-### Fixed (2026-12-02 — Cancellation works across the supported browsers)
-
-- Audio render and result requests, findings, progress, sleep and Together use the same abort-signal fallback as the core client. These operations preserve caller cancellation and their existing timeouts on browsers without the native combiner.
-
-### Fixed (2026-12-01 — The closed-loop worklet keeps telemetry off the audio thread and never emits stale or unset samples)
-
-- **Telemetry.** With the shared telemetry seqlock in place, the worklet still posted a telemetry message every 18 quanta. That ran an `Array.from` and a structured clone inside `process()`.
-  - It now posts only when there is no `SharedArrayBuffer`.
-  - `onTelemetry` is fed from a 48 ms main-thread poll of the seqlock instead, once per new snapshot. The poll stops with the session.
-- **Rendering.** The engine renders at most 4,096 frames per call and returns 0 when it refuses, but `process()` ignored that result.
-  - A longer quantum copied unset values (NaN) after frame 4,096. A refused render copied the previous quantum's samples.
-  - Quanta are now rendered in chunks of at most 4,096 frames, each at its own clock time, and a refused chunk is written as silence.
-- **Staging.** Staging sensor samples wrote into a view that a growing WASM memory could have detached, which dropped the samples silently. Every view is now rebound after each ingest call, both on the MessagePort path and on the shared ring.
-
-### Fixed (2026-12-01 — The clock suite covers the noise worklet's re-anchor)
-
-- The coverage gate `test:tonal-clock` measures `public/noise-worklet.js`, but the bounded catch-up left its re-anchor unexercised there. Line coverage was 94.61 % against a 99 % gate, and function coverage 89.47 % against 100 %.
-- A shipped-processor test in `tests/studio-export-worklet-clock.node-test.mjs` now covers:
-  - 4,096 missed frames, which are caught up exactly;
-  - a re-anchor at 4,097 frames and at 2^40 frames, which is deterministic, finite and near silence at first.
-- The suite is back at 100 % for lines and functions.
-
-### Fixed (2026-12-01 — The noise worklet bounds its catch-up after missed frames)
-
-- **The gap.** `public/noise-worklet.js` caught up every missed sample frame inside one audio callback. After a late start or a long stall, that meant every sample of the gap: an hour at 48 kHz is 172.8 million iterations on the audio thread.
-- **The rule.** A gap of up to 4,096 frames (about 85 ms at 48 kHz, which covers ordinary missed render quanta) is still caught up sample by sample, so the output stays bit-exact. A longer gap re-anchors at once:
-  - the generator state becomes a pure function of the seed and the frame, so the same jump gives the same samples;
-  - the colour filters restart from rest;
-  - the amplitude rises from silence over the usual 12 ms ramp, so the restart makes no click.
-- **Tests.** The shipped processor runs in a VM and the tests check:
-  - bit-exact catch-up of 32 missed quanta in all five colours;
-  - the 4,096/4,097-frame boundary;
-  - a deterministic, bounded re-anchor after a 2^40-frame gap;
-  - the silent restart.
-
-### Fixed (2026-12-01 — No background is offered or played before it is approved for listening)
-
-- **The gap.** `/plans`, `/session` and `/studio` offered the seven procedural background textures (`1.0.0`, `1.1.0`) as selectable. These textures were judged unsuitable for listening and were never meant to reach a listener.
-- **The rule.** `src/lib/ambient/listening-approval.ts` lists the exact source versions approved for listening. The list is empty until a recorded source version is accepted.
-  - The pinned catalogue lists every unapproved version as withdrawn.
-  - A server lifecycle refresh can withdraw a version but never re-activate one the application withdraws.
-- **Every path is gated.** The session player refuses an unapproved background from the plan itself and from every later change, reports "This background is not available for listening.", and the carrier plays on. That covers saved plans, the studio preview and the controls.
-- **The controls.** With nothing approved they say so instead of listing disabled textures. A saved background that is no longer available is cleared, with the existing notice.
-- **Tests.**
-  - Unit tests check the empty approval list, the catalogue, the refresh that cannot re-activate a version, the player refusing at both entries, an approved bed taken down by an unapproved change, and the controls without a choice.
-  - A real-browser test checks that a session with an unapproved background plays without requesting the ambient worklet.
-  - The existing bed tests approve their fixture source explicitly.
-
-### Added (2026-11-26 — Dual Presentation Lens and shared EvidencePill disclosure)
-
-- Extracted `EvidencePill` from `LearnView.tsx` as the single shared seven-class epistemic badge pinned against `config/evidence-contract.json` (`astronomy`, `mathematics`, `established_science`, `history`, `contested_research`, `cultural_tradition`, `esoteric_tradition`) and wired `DualLensToggle` (`Contemplative` / `Instrumentation`, with quiet sync-pending notice if offline) and truthful live/unmeasured instrumentation readouts across `/session`, `/plans`, and `/closedloop` without disturbing active audio sessions.
-- Persisted `presentation_lens` via `/api/v1/i18n/profiles` (hydrated on sign-in by `Providers.tsx`) and registered `fluctara_presentation_lens` in `privacy-controls.ts` and `auth.tsx` so local browser cache is wiped cleanly on sign-out while the account preference remains stored server-side.
-- Advanced `config/web-baseline.json` `javascriptBytes` budget by one 64 KiB step (`1,966,080 -> 2,031,616 B`; `totalBytes`, CSS, and HTML ceilings unchanged) for `EvidencePill`, `DualLensToggle`, and the reactive lens store.
-
-### Security (2026-11-26 — WebAssembly and worklet modules are verified before they run)
-
-- **The gap.** The closed-loop WebAssembly and the five AudioWorklet modules ran without an integrity check: a
-  tampered, stale or partly deployed module on the same origin would have been compiled or registered.
-- **The manifest.** Each build now writes `/module-integrity.json` (`scripts/write-module-integrity.mjs`).
-  - It runs after the worklets are compacted, so the digests are those of the bytes served.
-  - It names the SHA-256 of `fluctara_wasm_bg.wasm` and every worklet, under schema `fluctara.module-integrity.v1`.
-  - Its build identifier changes with any module.
-  - `pnpm dev` writes the same file from `public/`; that copy is not committed.
-- **The check.** Before `WebAssembly.compile` or `audioWorklet.addModule`, `src/lib/module-integrity.ts` fetches the
-  module and compares its WebCrypto digest with the manifest.
-  - A missing, unreadable, unlisted, stale or altered module is refused with a message a listener can act on. Nothing
-    falls back.
-  - The WebAssembly is compiled from exactly the verified bytes.
-  - A worklet is registered by URL, because the Content-Security-Policy (`script-src 'self'`) does not allow
-    registering verified bytes from a `blob:` URL.
-- **Not yet covered:** signing the manifest and publishing it to a transparency log await the key-custody decision.
-- **Tests:**
-  - unit tests on real WebCrypto digests and the real WebAssembly (an unmodified build compiles; a byte-flipped module
-    is refused before `WebAssembly.compile`; another build's manifest or schema is refused);
-  - a wiring test in every loader;
-  - a real-Chromium test against the static export: an altered worklet is refused, and it starts once the bytes
-    match.
-
-### Fixed (2026-11-26 — Reduced motion stops motion, not touch)
-
-- `prefers-reduced-motion` and the app's reduce-motion flag silenced the tactile stem (`src/lib/tactile-stem.ts`) and the breathing pacer's vibration cues (`src/lib/haptic-bridge.ts`). People who turn animation off, often for photosensitivity or migraine, lost the non-visual channel.
-- Visual motion, tactile output and vibration cues are now three separate accessibility axes. `AccessibilityPreferences` gains `tactileOutput` and `hapticCues`, applied to the document as `data-tactile-output` and `data-haptic-cues`. Reduced motion governs only the visual axis.
-- The tactile stem mutes for its own axis (new mute reason `tactile_off`, which replaces `reduced_motion`), for a hidden page, or with no rhythm. Breathing cues are sent only while `isHapticCuesAllowed`.
-- A stored preference record from before the axes existed keeps its effect: reduced motion on means both axes off, otherwise both on. Explicit choices are kept. Nobody's tactile or vibration behaviour changes silently.
-- The language and accessibility page shows the three axes. The two new ones are stored on this device; the account profile has no field for them. When a signed-in page refreshes the profile, it takes reduced motion, contrast, font and scale from the account and keeps this device's tactile and vibration choices (`accessibilityPreferencesFromProfile` now requires them).
-
-### Added
 
 - 2026-11-26: Synced `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` with the backend `WasmArtifactPipeline` (Online ASR `>= 8 ch`, 4-ch micro-veto fallback, AC-RMS-normalised constant-trace IMU-RLS/NLMS motion canceller, and packet-buffered adaptive `50/60 Hz` mains notch; rebuilt reproducibly on `rustc 1.98.1`), and advanced the static export `totalBytes` budget in `config/web-baseline.json` by one 64 KiB step (`4,521,984` to `4,587,520` B; all JS/CSS/HTML ceilings unchanged).
 - 2026-11-26: Added TypeScript parity helpers for native monaural beats and phase-locked `Spatial-AM` (`src/lib/audio-dsp-parity.ts` and `.test.ts`), added opt-in `monaural` and `spatial_am` kinds to `public/tonal-worklet.js` with direct worklet tests in `tests/tonal-clock.node-test.mjs`, and reproducibly rebuilt `public/fluctara_wasm_bg.wasm` (`config/wasm-provenance.json`) exporting `WasmMonauralBeatGenerator`, `WasmSpatialAmProcessor`, `WasmVirtualBassProcessor`, `WasmLookaheadTruePeakLimiter`, and `WasmSymmetricDcBlocker`.
@@ -594,138 +500,6 @@ A consolidation release. The app is cross-origin isolated, and `/closedloop` run
 - 2026-11-26: Added `src/components/AcousticSpaceSelector.tsx` (and unit tests; component is ready to mount in the Dual-Lens Cockpit and audio studio surfaces, not yet mounted on a route) disclosing deterministic synthetic modal room provenance (`fieldRecording: false`) and `cultural_tradition` / `mathematics` badges across nine microtonal tuning lattices, alongside the reproducibly rebuilt `public/fluctara_wasm_bg.wasm` (`config/wasm-provenance.json`) exporting `WasmPartitionedConvolver`, `WasmStereoPartitionedConvolver`, and `wasm_tuning_lattice_frequency_hz`, and advancing the static export `totalBytes` budget by one 64 KiB step (`4,521,984 -> 4,587,520` B; `4,524,967` B measured; all JS/CSS/HTML ceilings unchanged).
 - 2026-11-26: Synced `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` with the backend `CompiledKuramotoV2` (`WasmCompiledKuramotoV2`) four-organ Stuart-Landau multi-organ oscillator engine (rebased onto SSPE and rebuilt reproducibly on `rustc 1.98.1`), and advanced the static export `totalBytes` budget in `config/web-baseline.json` (`4,390,912` to `4,456,448` B; all JS/CSS/HTML ceilings unchanged).
 - 2026-11-26: Wired causal SSPE Kalman phase forecasting (`SspePhaseForecaster`, default unit-independent `AdaptiveRms` scaling across V and µV streams) and posterior circular phase-variance `Hold` gating into `public/closedloop-worklet.js`, `src/lib/closedloop-worklet-engine.ts`, and the reproducibly rebuilt `public/fluctara_wasm_bg.wasm` (`config/wasm-provenance.json`), staging SSPE parameters zero-allocation through the linear-memory staging buffer (`closedloop_worklet_configure_sspe_from_staging`) and exposing `query_sspe_variance` (`closedloop_worklet_sspe_last_variance_rad2`).
-
-### Changed
-
-- **WebAssembly provenance manifest:** refreshed `config/wasm-provenance.json` input fingerprint (`fluctara-rs/Cargo.toml` member list) with byte-identical shipped `public/fluctara_wasm_bg.wasm`.
-
-- 2026-11-26: Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` from the reproducible `rustc 1.98.1` WebAssembly build exporting `WasmSleepCueGate` and the worklet sleep-gate configuration/IMU hooks (`closedloop_worklet_configure_sleep_gate_from_staging`, `closedloop_worklet_disable_sleep_gate`, `closedloop_worklet_observe_sleep_imu`).
-- 2026-11-26: Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` from the reproducible `rustc 1.98.1` WebAssembly build after extracting the `#![no_std]` allocation-free real-time DSP core (`fluctara-dsp-core`).
-
-### Fixed
-
-- 2026-11-26: Updated `/theta-gamma` (`src/app/theta-gamma/page.tsx`) and `PACResult` (`src/lib/api.ts`) to display the Tort et al. (2010) 18-bin KL-divergence Modulation Index on its true `[0, 1]` scale (4 significant digits) alongside optional Canolty `raw_mvl`, replacing the legacy `coupling_strength * 100 %` readout and recalibrating colour bands against analytic demo depths and the 4 s finite-sample noise floor (`>= 0.005` emerald, `>= 0.0025` amber, `< 0.0025` near noise floor).
-
-- 2026-11-25: Added `config/wasm-provenance.json` (the backend's provenance record for the served engine) and
-  `src/lib/wasm-provenance.test.ts`, which fails when `public/fluctara_wasm_bg.wasm` is not the binary the backend
-  recorded.
-- 2026-11-25: Rebuilt `public/fluctara_wasm_bg.wasm` and updated `public/closedloop-worklet.js` and `src/lib/closedloop-worklet-engine.ts` so `ThetaGammaPac` and `RsaBaroreflex` resolve Kuramoto oscillators by declared `node_roles` metadata (`theta` / `respiratory`) instead of fixed array indices, refuse modes whose required role is absent (`missing_oscillator_role`, code `5`, and `mode_refused` / `onModeRefused` callback), and centre RSA cardiac IBI deviations around the measured 60-beat RR baseline (gated by ±25% successive beat-to-beat artefact editing so large-amplitude 0.1 Hz RSA passes unclipped) instead of a hardcoded `1000 ms` constant.
-- 2026-11-25: Added whole-frame ITU-R BT.1702-3 spatial-pattern photosensitivity screening
-  (`src/lib/cymatics/spatial-pattern.ts`: `screenSpatialPatternFrame` and `screenRgbaFrameSpatialPattern`) scanning
-  every horizontal row and vertical column across the whole frame together with sixteen centred diametric traverses
-  and three centred concentric azimuthal rings (3-tap transverse median and 5-tap longitudinal binomial anti-aliasing,
-  with nematic coherence and radial-spoke alignment rejecting closed-ring double counting of parallel gratings while
-  still catching radial pinwheels). Contrast is measured absolutely per traverse (`>= 0.10` bar difference with dark
-  bar `< 0.80` per ITU-R BT.1702-3 Annex 1, Guideline 1 and informative Attachment 1) so bright overlays cannot mask
-  a grating, and `litFraction` reports the contrast-binarised lit-bar pixel fraction rather than mean luminance.
-  Pending an explicit owner policy decision between single-cycle whole-frame spatial-frequency enforcement and a
-  sustained-grating rule, `MINIMUM_PROVOCATIVE_CYCLES` currently requires five contiguous in-band cycles. Pinned in
-  exact numerical parity with Python `fluctara.visualization.photosensitivity.screen_frame` across 18 shared fixtures
-  (`tests/fixtures/photosensitivity_spatial_vectors.json`); wired into real-Chromium WebGL2 quadrature browser checks.
-- 2026-11-25: `assessAudioRouteLatency` (`src/lib/closedloop-worklet-engine.ts`) previously mapped missing, non-finite, or zero `AudioContext.outputLatency` / `baseLatency` readings to `0`, admitting unmeasured routes (Safari, Firefox, or unmeasured wireless sinks) to Tier-1 sub-cycle stimulation. Unmeasured routes and uncalibrated manual latency overrides now fail closed with `route_latency_unmeasured` (`RouteRefusalCode::RouteLatencyUnmeasured = 4` in the rebuilt `public/fluctara_wasm_bg.wasm`) unless a calibrated `< 40 ms` acoustic loopback receipt (`calibratedLoopbackUnder40Ms: true`) is supplied.
-- 2026-11-25: `public/closedloop-worklet.js` now reads the SPSC `SharedArrayBuffer` ring overflow counter (`header[2]`) on every drain; any positive dropped-slot delta drives the Rust `ClosedLoopTrustGate` to latched `Off` via `closedloop_worklet_report_ring_overflow` (passing `nowMs` for silence staleness enforcement on zero deltas) and emits a `trust_fault` (`ring_overflow`) notice surfaced on `/closedloop` until an explicit trust-gate reset.
-- 2026-11-25: `/breathe` (`src/app/breathe/page.tsx`, `src/lib/breath-phases.ts`) now paces a pattern's second,
-  topping-up inhale (`inhale2`, cyclic sighing) before the exhale instead of skipping it: the first inhale fills the
-  circle to 80% and "Breathe in again" tops it up. The pattern card lists the second inhale and shows the pattern's
-  published source; a pattern whose source gives no seconds says they are the app's default pace.
-- 2026-11-24: `/scpn` (`src/app/scpn/page.tsx`) now starts in the `busy` state and clears `busy` inside `initUpde`'s
-  epoch-guarded `finally` block so the solver mode buttons remain disabled while the initial `/scpn/init` request is
-  in flight, preventing a concurrent `/scpn/compile` from racing ahead of initial UPDE bridge setup on the server.
-- 2026-11-24: `/evs` (`src/app/evs/page.tsx`) now tracks in-flight `api.evsDemoStop()` calls with a `stopping` state
-  that disables the primary action button (`Stopping…`) and target-frequency band controls until the stop settles or
-  the account changes, preventing a new `/demo/start` from overlapping a pending `/demo/stop`.
-- 2026-11-23: `/cosmos` (`src/app/cosmos/page.tsx`) now guards `loadOverview`, `cosmicBodies`, and
-  `cosmicProvenanceRecords` async effects with per-effect cancellation cleanup flags, binds `selectedProvenance` to
-  `{ body, records }` so body switches clear prior citations immediately without misattribution, clears `error`
-  explicitly on Retry instead of inside deferred `loadOverview`, and adds JSDoc to `CosmosPage`.
-- 2026-11-23: `/scpn` (`src/app/scpn/page.tsx`) now isolates compiled Kuramoto calibration passports, anchors, and
-  phase trajectories per account via `<ScpnContent key={user.id} />`, guards `initUpde`, `runBusyUpde`,
-  `compileKuramoto`, and `step` with a monotonic `opEpochRef` and unmount cleanup so stale solver settlements cannot
-  overwrite active state, clobber `busy`, or flash late errors, and formats non-Error rejections safely via
-  `errorMessage`.
-- 2026-11-23: `/onboarding` (`src/app/onboarding/page.tsx`) and `src/lib/onboarding.ts` now scope calibration drafts
-  per account (`fluctara_onboarding_draft_v1:<userId>`), purge any legacy unscoped draft key on first load, clear all
-  account-scoped drafts during privacy browser-data clearing (`src/lib/privacy-controls.ts`), isolate sovereignty
-  profile baselines, receipts, revisions and errors per account via `<OnboardingContent key={user.id} />`, continue
-  user-requested `deletePrivacyFields` and post-save draft clearing / motion preference updates across plain unmounts
-  while stopping only on account switches, guard empty `body_and_sensory_profile.revisions` arrays against runtime
-  `TypeError`, and add JSDoc to `OnboardingPage`.
-- 2026-11-23: `/evs` (`src/app/evs/page.tsx`) now isolates session state per account via `<EVSContent key={user.id} />`,
-  disables start while `api.evsDemoStart()` is in flight, guards `start()`, `tick()`, and `stop()` with a monotonic
-  `runEpochRef` advanced in `teardown()` so late `evsDemoStart`/`evsDemoStep`/`evsDemoStop` settlements cannot leak
-  intervals or overwrite active sessions, clears transient errors on successful ticks, and adds JSDoc to `EVSPage`.
-- 2026-11-23: `/biometrics` (`src/app/biometrics/page.tsx`) now guards synthetic simulation ticks with a monotonic
-  `runEpochRef` advanced on `start()`, `stop()` and unmount so late in-flight `api.bioDemoStep()` resolutions or
-  rejections cannot mutate metrics, clear the next run's `restart` flag, block subsequent ticks via `busyRef`, or
-  flash stale errors after stopping; successful ticks now clear prior transient error banners.
-- 2026-11-23: `/gamma` (`src/app/gamma/page.tsx`) now isolates state per account via `<GammaContent key={user.id} />`,
-  guards `Promise.all([api.genusProtocol(), api.genusTests()])` with a monotonic `loadEpochRef` and unmount cleanup
-  so late resolutions or rejections from a previous account are discarded, clears stale errors on fresh load success,
-  and adds JSDoc to `GammaPage`.
-- 2026-11-23: `/generator` (`src/app/generator/page.tsx`) now isolates workspace state per account via a user-keyed
-  `<GeneratorContent key={user.id} />` boundary and guards `protocolGoals()` and `generateBlueprint()` with monotonic
-  request epochs and unmount cleanup so account switches clear prior blueprints, selections and errors immediately
-  and discard late in-flight responses or rejections; adds JSDoc to `GeneratorPage`.
-- 2026-11-23: the `/membership` page guards `load()` and `refresh()` with monotonic request epochs plus
-  unmount cleanup and guards post-unmount `upgrade()`/`cancel()` error and busy updates so slower superseded
-  catalogue or subscription fetches after clicking Retry cannot overwrite active subscription state or surface
-  stale billing errors.
-- 2026-11-23: the `/language` page isolates per-account state via a user-keyed content component, guards
-  `getPreferenceProfile()` with a monotonic epoch so slower initial profile loads never overwrite local edits,
-  guards `i18nLanguages()` and `setPreferenceProfile()` against stale post-unmount/account-switch completions,
-  and persists `fluctara_language` only after the server save succeeds.
-- 2026-11-23: the `/spaceweather` page guards `load()` with a monotonic request epoch plus effect cleanup and clears
-  stale error state on fresh successful loads so slower in-flight responses or rejections from an earlier request
-  cannot overwrite live NOAA SWPC measurements or leave a stale error banner on screen.
-- 2026-11-23: the `/experiments` page clears any open study workspace, prior study list, prerequisites, and error
-  state when switching accounts, keys `StudyWorkspace` and `StudyBuilder` per user, and guards `load()` with a
-  monotonic request epoch plus effect cleanup so slower in-flight responses or failures from a previous account or
-  earlier load cannot overwrite the active account's Experiment Studio view.
-- 2026-11-23: guard `/sound-presets` (`/profiles`) preset listing, save/delete refreshes, and audio preview
-  generation with monotonic account, list, and preview epochs so slower initial loads cannot overwrite newly
-  saved presets and account-switched or unmounted previews cannot surface stale progress updates or abort errors.
-- 2026-11-23: guard `/devices` status polling, catalogue loading, connect/disconnect mutations, and discovered
-  physical device capability queries with monotonic account/status epochs so slow in-flight polls cannot resurrect
-  a disconnected device and stale previous-account responses or errors are discarded on account switch.
-- 2026-11-23: guard `/rewards` initial loads and leaderboard join/leave refreshes with monotonic request epochs
-  so slower previous-account responses, follow-up board fetches, or rejections cannot overwrite the active
-  account's progress, participation status, or error banner.
-- 2026-11-23: guard `/mood` refreshes and mood check-in writes with a monotonic `refreshEpochRef`
-  counter and effect cleanup so slower pre-log refreshes, late rejections, or in-flight writes
-  after an account switch/unmount cannot overwrite newly logged mood entries.
-- 2026-11-23: guard `/schedule` initial load, preference edits, save/erase actions, and week
-  navigation with a monotonic `weekEpochRef` counter and effect cleanup so rapid Next/Previous
-  week switches, preference edits, or unmounts discard stale week responses and errors.
-- 2026-11-23: guard `/tracker` observation-type loads and trend refreshes with monotonic
-  `typesEpochRef` and `refreshEpochRef` counters, `selectedRef`, and effect cleanup so switching
-  measures, saving/deleting entries, or switching accounts cannot overwrite newer trend state or
-  surface stale errors.
-- 2026-11-23: guard `/sessions-history` list loads and replay telemetry fetches with monotonic
-  `loadEpochRef` and `replayEpochRef` counters, `selectedRef`, and unmount cleanup so rapid
-  replay switches, deleting a session with an in-flight recording fetch, or account changes cannot
-  overwrite newer replay state or resurface stale errors.
-- 2026-11-23: guard `/analytics` dashboard range reloads and chart metric fetches with monotonic
-  `loadEpochRef` and `chartEpochRef` counters plus effect cleanup so stale responses or errors from
-  superseded range switches, chart switches, account changes, or unmounts cannot overwrite newer
-  analytics state, and preserve a newer chart selection when an earlier range reload finishes afterwards.
-- 2026-11-23: isolate `/privacy` sovereignty records, consent choices, and typed erasure confirmation per
-  account via `<PrivacyContent key={user.id} />`, guard UI state and export downloads against stale async
-  settlements on unmount, and still complete `clearAllBrowserData()` and `rememberIncompleteCleanup()` once
-  sign-out or account erasure succeeds even if logout unmounts the page first.
-- 2026-11-23: isolate `/cosmos/lab` private explorations, unsaved drafts, revision editor, and delete
-  dialog per account via `<CosmicLabContent key={user.id} />`, guard submit/remove/download against
-  post-unmount state writes and cross-account ZIP saves, and reset the active revision editor when the
-  edited exploration is deleted.
-- 2026-11-23: isolate `/security` live TOTP setup secrets, one-time recovery codes, and passkey UI state
-  per account via `<SecurityContent key={user.id} />`, drop setup secrets on enable confirmation and
-  recovery codes on dismissal, and guard all async MFA and sign-out-all flows against post-unmount state
-  writes or stale redirects.
-- 2026-11-23: load `/therapy` crisis contacts independently from the exercise library with separate crisis and
-  library error states so emergency helplines (and any crisis-contact load failure) remain visible even if
-  exercises or assessments also fail, and guard both requests with a monotonic load epoch and effect cleanup
-  so stale previous-account responses or errors are discarded.
-
-### Added
 
 - 2026-11-23: synchrony readout, host-led adaptation, and room history with host deletion on `/session/together`:
   0.1-step room synchrony band (`−1` to `+1`, shown after about 3–4 minutes of shared scores) in the response card
@@ -747,145 +521,6 @@ A consolidation release. The app is cross-origin isolated, and `/closedloop` run
   six-character join code, confirmed-friend invitations, friends' open rooms, room notes, automatic pause and
   bounded-backoff reconnect on socket drop, and synchronised protocol playback through the listening client; presence
   and timing only, with no biometric readings collected or sent).
-
-### Changed
-
-- 2026-11-22: the five CI jobs that ran on `ubuntu-latest` run on `ubuntu-26.04`, the image `ubuntu-latest` resolves
-  to today (20261116.202.1), so a later move of `ubuntu-latest` cannot change them silently; the unit-coverage and
-  build-and-browser jobs stay on `ubuntu-24.04`.
-
-### Security
-
-- 2026-11-22: a `secret-scan` CI job scans the whole history with gitleaks v8.30.1 (installed from a pinned revision)
-  on every push (`pnpm secret-scan`, rules in `.gitleaks.toml`: the defaults, with only the generic high-entropy
-  heuristic muted in `tests/` and `*.test.*` files), and `pnpm secret-scan:control` proves on each run that planted
-  tokens inside and outside the test paths and a planted key under `src/` still fail it. Hosted secret scanning runs
-  only while the repository is public.
-- The security job installed `pip-audit==2.10.1` by version alone, so the auditor's own dependency tree (29 packages,
-  pip among them) was resolved from PyPI at run time. It now installs from `requirements-ci-audit.txt`
-  (`uv pip compile … --generate-hashes`) with `--require-hashes`, and `pnpm audit:python` audits that lock beside the
-  licence lock. CONTRIBUTING names the same install for preflight.
-
-### Fixed
-
-- 2026-11-22: the `/closedloop` page shows a notice with a link to the privacy page when the socket refuses a paired
-  sensor's readings for the missing biometric choice (the refusal frame has no message, so nothing was shown before);
-  the notice clears when a reading is taken, the sensor is unplugged or a session starts. `socketRefusedForChoice` in
-  `src/lib/privacy-choice.ts` recognises that frame.
-- 2026-11-22: the `/closedloop` page's simulated source runs on the server's demonstration loop: without a
-  paired sensor the socket starts with `demo: true` and each tick sends only the coherence setting and the step
-  (`demo_ingest`); the server makes the R-R interval and the EEG frame and names the interval in its answer. Pairing
-  a sensor switches the connection to the account's own loop. `simulateEegFrame` moved to the server.
-- 2026-11-22: the `/theta-gamma` page measures a coupled signal the server makes
-  (`POST /api/v1/protocols/theta-gamma/demo/pac`); it sends only the frequencies and the coupling drive, not a
-  synthetic signal through the route for real readings. `src/lib/pac-signal.ts` moved to the server with its parity
-  test, and the reading call is gone.
-- 2026-11-22: the `/evs` dashboard's demonstration runs on the server (`/api/v1/evs/demo/start`, `/demo/step`,
-  `/demo/stop`): it sends only the target, the chosen frequency and the step, and the server makes the synthetic
-  baseline and EEG. It no longer resets or feeds the account's own EVS scorer. The browser generator
-  (`src/lib/evs-signal.ts`) moved to the server with its parity test, and its eight client calls are gone.
-- 2026-11-22: the `/biometrics` simulation lab sends only its generator settings (coherence, step, brain
-  frequency); the server makes the synthetic R-R interval and EEG window (`POST /api/v1/biometrics/demo/step`), so no
-  synthetic values travel through the routes for real readings any more. The five client calls of those routes and
-  the unused coherence call are gone.
-- 2026-11-22: the server now refuses heart beats and ARSIS context values without the biometric choice. The resonance
-  test on `/calibration` answers that refusal by stopping the run, keeping the strap connected and linking to Privacy
-  and data, instead of showing a raw error; `/arsis` shows the same notice when supplied context is refused. The
-  resonance hint and the "not recorded" message now name the biometric choice as a condition of the test itself.
-- 2026-11-23: CI checks the app against backend `93d2731c`, the backend this release is deployed with (collective
-  sessions stages 0–3, the host's responses, synchrony, adaptation, history and deletion).
-- 2026-11-22: CI checks the app against backend `9488caa2`, the commit that carries the biometric refusal the new
-  real-runtime tests expect.
-- 2026-11-22: a downloaded render is again the response's own blob, now marked with the carrier its headers
-  name, instead of a copy (the copy doubled the audio in memory and, in the test environment, lost the bytes); the
-  browser harness serves `level-targeting` and `audio-interruption`.
-- 2026-11-22: CI checks the app against backend `6f22ae3f` instead of `274a0052`; the older backend refused the
-  experience bundle's claim classification. The modules the native fixtures render through are unchanged between the
-  two revisions.
-- On `/plans`, the active and upcoming scene display now reads from the alpha-tuned plan when passport alpha tuning is
-  enabled, matching the frequencies being played.
-- `package.json` declared no Node.js version although CI runs Node 24; it now declares `engines.node`
-  `>=24`.
-- `deploy.sh` wrote each release's `DEPLOYED_SHA` but its post-activation checks never read it back, so a
-  live origin still serving an earlier or cached release passed verification. It now requires the live
-  `/DEPLOYED_SHA` to name the commit just released and otherwise restores the previous release. Its verify-and-
-  restore branch had no test; `pnpm test:deploy-source` now runs the whole deployment against a disposable host (ssh,
-  rsync and a Caddy-like origin as local stand-ins) for both outcomes, and both new cases fail against the previous
-  script.
-- The real audio, learn-readings and visual-dose browser suites ran only by hand against a sibling `../FLUCTARA`
-  checkout, and two of them had broken unnoticed: learn-real expected an export built beforehand against its
-  loopback API, and visual-real's screening step matched the ambient background's "Remember background on this
-  device" box as well as the screening box. Their configurations now read `FLUCTARA_E2E_BACKEND_ROOT`, learn-real
-  builds its own export, visual-real names the screening checkbox, and CI runs all three on push against the backend
-  commit it pins, last in the product validation job because each rebuilds the export (9, 6 and 4 journeys pass).
-- The noise worklet's first-quantum digests for the five colours were constants in
-  `tests/studio-export-worklet-clock.node-test.mjs`, so a change in the backend noise stream did not fail app CI. They
-  now live in `tests/ambient/noise-digests.json`, which `tests/ambient/build-fixtures.py --noise-digests` renders from
-  the backend's Python stream (unchanged values at the backend commit CI pins) and `pnpm ambient:fixtures` checks; the
-  worklet test reads the file, and a changed digest fails both.
-- The vagal golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`), against which the vagal worklet is tested,
-  named a generator under the ignored `docs/internal/` that no longer existed, so nothing could reproduce them or
-  notice a change in the backend renderer. The generator is now `tests/ambient/build-fixtures.py --vagal-golden`
-  (the backend's `vagal_rhythm` and `deliver`, gate applied), which reproduces all 72 cases byte for byte at the
-  backend commit CI pins, and `pnpm ambient:fixtures` checks the file with the ambient fixtures; a changed sample
-  fails it. The fixture's samples are unchanged; it now names the tracked generator instead of a backend commit.
-- Nothing showed that the lint and type-check gates refuse anything: a configuration that silently disabled a rule
-  or the strict compiler would still pass. `pnpm tools:calibration:test` (static analysis job and preflight) lints
-  an explicit `any` with the repository's ESLint configuration and requires `@typescript-eslint/no-explicit-any`,
-  and type-checks a wrong-type assignment with `tsconfig.json`'s options and requires `strict` and error TS2322;
-  the same code written correctly must pass both.
-- `pnpm docs:check`, the changed-signature documentation gate, read `src/` only, so a changed exported function in
-  `scripts/` (the build, CI and release tooling) needed no JSDoc. It now reads `src/` and `scripts/` in TypeScript
-  and JavaScript modules, and an undocumented export added to `scripts/` fails it. The 11 exported script functions
-  that had no JSDoc (service-worker finalisation, live-header verification, the web baseline gate) are documented,
-  and the documentation ceiling is recalibrated to the measured 2,364 undocumented items (it allowed 2,425; no
-  file's ceiling rose).
-- The real-browser accessibility journeys (`tests/e2e/accessibility.spec.ts`) measured target size, accent contrast
-  and reflow but never showed that a measurement catches a violation. Each measurement is now one function used by
-  its check and by a negative control on the same page: a "Sign out" button shrunk to 20 px is reported as an
-  undersized target, accent text set to nearly its background's colour is reported in all four palettes, and a
-  1000 px element at 320 px width is reported as page overflow. All 18 journeys pass on desktop and mobile Chromium.
-- The ambient and vagal worklets (`public/ambient-worklet.js`, `public/vagal-worklet.js`) ran under unit tests, but
-  no suite measured their coverage: the main suite measures `src` only, and the vagal tests ran the source under a
-  relative file name that coverage cannot attribute. `pnpm test:cov:worklets`, part of `pnpm test:cov`, now holds
-  both at 100 % of lines, branches and functions. The one path no test reached, a processor refusing an arm whose
-  frame has already passed, is tested through the controller, which re-buffers and arms again. The vagal processor
-  no longer checks inside its render loop that the first output channel exists; the loop runs only when it does.
-- `pnpm test:tonal-clock` measured the tonal and noise worklets without a floor, so it passed at any coverage. It
-  now fails below 99 % of lines, 84 % of branches or 100 % of functions; CI run 44680060993 measured 224 of 225
-  lines, 73 of 86 branches and 13 of 13 functions. Node's test runner reads these thresholds as whole percentages
-  (it accepts 84.88 % against 84.9), so the floors are the measured totals rounded down to a whole percent. The
-  uncovered branches are defaults for options no caller sends.
-- The Studio export browser runtime no longer keeps its own copies of the backend's checks. It asks the backend's
-  real-browser harness (`tests/e2e/serve_audio_runtime.py probe`) for the native-stream and host-tool preflight,
-  with the audiovisual tools it enables, and for the scratch storage the production durability rule accepts; the
-  copied mount-table parser, device-number decoding and preflight snippet are gone (the snippet had already drifted:
-  it always required `ffprobe`). CI checks out backend `274a0052`, the first commit with that probe.
-- `pnpm preflight` now runs every CI gate a checkout can run. It lacked the suite runner and robots policy
-  calibrations and the REUSE and Python dependency audits that CI ran, and the live header verifier's calibration
-  (`pnpm web:headers:test`) ran nowhere; it now runs in the static analysis CI job and in preflight. The two Python
-  gates run through `pnpm reuse:lint` and `pnpm audit:python` in both places, and the documented security job command
-  is corrected to what CI runs. The real learn-readings browser suite gets its script, `pnpm test:e2e:learn-real`.
-- The optional ambient background's "Remember on this device" box is now a 44 px target, and its controls (window
-  buttons, texture selector, preview button, level row and the remember note) wrap on narrow screens and enlarged
-  text instead of widening the page.
-- The optional ambient background could show "Background preview could not load." for a preview that had already
-  ended normally, when its bed reported once more after the 8 s limit or Stop; stopping a preview now makes such late
-  reports stale. The functional-carrier and ambient modules are held at 100 % coverage by `test:cov:functional-audio`,
-  which is part of `test:cov`.
-- Calibrated visual-dose execution samples compiled segments at display frame centres on the vsync grid, re-aligns
-  audio-clock drift only by whole cycles at cycle boundaries with Schmitt hysteresis, quantises audiovisual phase
-  offsets to integer frame slots (`360° / framesPerCycle`), and disables the phase slider while output is running so
-  per-cycle ON-frame counts remain invariant under timestamp jitter and clock drift.
-- Cymatics local audio following forwards a callable `AudioClockReader` reference from `AudioPlayer` to
-  `QuadratureFieldCanvas` instead of invoking the reader as a React state updater at mount.
-- The single-neuron model view (`/neuron-model`) accepts the backend's new `plv_status: insufficient_cycles` for a run
-  or grid point shorter than one full input cycle and says so ("Unavailable: less than one full input cycle", Slovak
-  "Nedostupné: menej než jeden celý cyklus vstupu") instead of showing a phase-locking value; such points are left out
-  of the grid chart and their table cell names the reason. The response parser checks every point's status and
-  refuses a non-zero PLV marked unavailable.
-
-### Added
 
 - 2026-11-21: a rendered gamma or vagus WAV can play 20, 30 or 40 dB above the listener's hearing threshold
   (`src/lib/level-targeting.ts`, `src/components/LevelTargetControl.tsx`). The render's `X-Fluctara-Carrier-Hz` and
@@ -1034,3 +669,379 @@ A consolidation release. The app is cross-origin isolated, and `/closedloop` run
 - Security policy, contribution guide, code of conduct, support and governance statements, code owners, issue forms
   and a pull-request template; editor and line-ending defaults; architecture notes, a threat model and the first
   architecture decision record.
+
+### Changed (2026-12-02 — One more 64 KiB step for the aggregate JavaScript budget)
+
+- The OpenBCI Cyton, Daisy and Ganglion browser adapters bring the static export's aggregate JavaScript to 2,302,266 B, over the 2,293,760 B budget. `config/web-baseline.json` raises `javascriptBytes` by one 64 KiB step, to 2,359,296 B. The total, CSS, largest-script, route-HTML and browser budgets are unchanged.
+
+### Fixed (2026-12-02 — The sleep journal stays within its first-load request budget)
+
+- Opening the sleep journal defers account time-zone initialization. The journal keeps its own clock preferences, and the account's browser default is initialized on a later application route.
+
+### Fixed (2026-12-02 — Pages no longer load the colour-vision palette tables)
+
+- The shell's accessibility settings read the colour-vision mode through the full cymatics palette module, so every page loaded that module as an extra script (5.8 kB) and `/sleep` loaded 25 resources against its budget of 24. The mode reader now lives in a small module that both the shell and the cymatics palettes use; only cymatics pages load the palette tables.
+
+### Fixed (2026-12-02 — The time-zone setting keeps its wording)
+
+- Moving the English shell text into its own catalogue reworded three time-zone strings: the button read "Use this time zone" instead of "Apply time zone", and the hint and error text changed too. The original wording is restored, which the setting's tests and the end-to-end preference journeys rely on.
+
+### Fixed (2026-12-01 — The tonal worklet plays only audible tones, at most -1 dBFS)
+
+- **Tones.** A tone update was accepted anywhere up to Nyquist, so 20.5 kHz played at 48 kHz, and a tone below 20 Hz was accepted too. Tone updates outside [20 Hz, min(20 kHz, 0.45 × sample rate)] are now ignored, and the oscillator keeps its tone; clamping a stray value would play a loud tone at the band edge instead.
+- **Configuration.** A voice configured outside that band stays silent until updates give both oscillators an in-band tone. Each recovered oscillator starts directly on its first legal tone, never gliding up from 0 Hz, and the voice then ramps to its requested level.
+- **Level.** The amplitude, from the configuration or an update, is held at −1 dBFS (0.891).
+- **Scope.** The limit applies to the oscillator tones: an isochronic pulse still adds sidebands around its carrier.
+
+### Fixed (2026-12-01 — Finite API deadlines include the response body)
+
+- The 15-second limit covers finite JSON and error bodies, including a single existing authentication retry. Privacy exports use the same header budget and a 15-second inactivity limit during transfer. Caller cancellation closes a stalled read and works in supported browsers that lack `AbortSignal.any`.
+
+### Fixed (2026-12-02 — Cancellation works across the supported browsers)
+
+- Audio render and result requests, findings, progress, sleep and Together use the same abort-signal fallback as the core client. These operations preserve caller cancellation and their existing timeouts on browsers without the native combiner.
+
+### Fixed (2026-12-01 — The closed-loop worklet keeps telemetry off the audio thread and never emits stale or unset samples)
+
+- **Telemetry.** With the shared telemetry seqlock in place, the worklet still posted a telemetry message every 18 quanta. That ran an `Array.from` and a structured clone inside `process()`.
+  - It now posts only when there is no `SharedArrayBuffer`.
+  - `onTelemetry` is fed from a 48 ms main-thread poll of the seqlock instead, once per new snapshot. The poll stops with the session.
+- **Rendering.** The engine renders at most 4,096 frames per call and returns 0 when it refuses, but `process()` ignored that result.
+  - A longer quantum copied unset values (NaN) after frame 4,096. A refused render copied the previous quantum's samples.
+  - Quanta are now rendered in chunks of at most 4,096 frames, each at its own clock time, and a refused chunk is written as silence.
+- **Staging.** Staging sensor samples wrote into a view that a growing WASM memory could have detached, which dropped the samples silently. Every view is now rebound after each ingest call, both on the MessagePort path and on the shared ring.
+
+### Fixed (2026-12-01 — The clock suite covers the noise worklet's re-anchor)
+
+- The coverage gate `test:tonal-clock` measures `public/noise-worklet.js`, but the bounded catch-up left its re-anchor unexercised there. Line coverage was 94.61 % against a 99 % gate, and function coverage 89.47 % against 100 %.
+- A shipped-processor test in `tests/studio-export-worklet-clock.node-test.mjs` now covers:
+  - 4,096 missed frames, which are caught up exactly;
+  - a re-anchor at 4,097 frames and at 2^40 frames, which is deterministic, finite and near silence at first.
+- The suite is back at 100 % for lines and functions.
+
+### Fixed (2026-12-01 — The noise worklet bounds its catch-up after missed frames)
+
+- **The gap.** `public/noise-worklet.js` caught up every missed sample frame inside one audio callback. After a late start or a long stall, that meant every sample of the gap: an hour at 48 kHz is 172.8 million iterations on the audio thread.
+- **The rule.** A gap of up to 4,096 frames (about 85 ms at 48 kHz, which covers ordinary missed render quanta) is still caught up sample by sample, so the output stays bit-exact. A longer gap re-anchors at once:
+  - the generator state becomes a pure function of the seed and the frame, so the same jump gives the same samples;
+  - the colour filters restart from rest;
+  - the amplitude rises from silence over the usual 12 ms ramp, so the restart makes no click.
+- **Tests.** The shipped processor runs in a VM and the tests check:
+  - bit-exact catch-up of 32 missed quanta in all five colours;
+  - the 4,096/4,097-frame boundary;
+  - a deterministic, bounded re-anchor after a 2^40-frame gap;
+  - the silent restart.
+
+### Fixed (2026-12-01 — No background is offered or played before it is approved for listening)
+
+- **The gap.** `/plans`, `/session` and `/studio` offered the seven procedural background textures (`1.0.0`, `1.1.0`) as selectable. These textures were judged unsuitable for listening and were never meant to reach a listener.
+- **The rule.** `src/lib/ambient/listening-approval.ts` lists the exact source versions approved for listening. The list is empty until a recorded source version is accepted.
+  - The pinned catalogue lists every unapproved version as withdrawn.
+  - A server lifecycle refresh can withdraw a version but never re-activate one the application withdraws.
+- **Every path is gated.** The session player refuses an unapproved background from the plan itself and from every later change, reports "This background is not available for listening.", and the carrier plays on. That covers saved plans, the studio preview and the controls.
+- **The controls.** With nothing approved they say so instead of listing disabled textures. A saved background that is no longer available is cleared, with the existing notice.
+- **Tests.**
+  - Unit tests check the empty approval list, the catalogue, the refresh that cannot re-activate a version, the player refusing at both entries, an approved bed taken down by an unapproved change, and the controls without a choice.
+  - A real-browser test checks that a session with an unapproved background plays without requesting the ambient worklet.
+  - The existing bed tests approve their fixture source explicitly.
+
+### Added (2026-11-26 — Dual Presentation Lens and shared EvidencePill disclosure)
+
+- Extracted `EvidencePill` from `LearnView.tsx` as the single shared seven-class epistemic badge pinned against `config/evidence-contract.json` (`astronomy`, `mathematics`, `established_science`, `history`, `contested_research`, `cultural_tradition`, `esoteric_tradition`) and wired `DualLensToggle` (`Contemplative` / `Instrumentation`, with quiet sync-pending notice if offline) and truthful live/unmeasured instrumentation readouts across `/session`, `/plans`, and `/closedloop` without disturbing active audio sessions.
+- Persisted `presentation_lens` via `/api/v1/i18n/profiles` (hydrated on sign-in by `Providers.tsx`) and registered `fluctara_presentation_lens` in `privacy-controls.ts` and `auth.tsx` so local browser cache is wiped cleanly on sign-out while the account preference remains stored server-side.
+- Advanced `config/web-baseline.json` `javascriptBytes` budget by one 64 KiB step (`1,966,080 -> 2,031,616 B`; `totalBytes`, CSS, and HTML ceilings unchanged) for `EvidencePill`, `DualLensToggle`, and the reactive lens store.
+
+### Security (2026-11-26 — WebAssembly and worklet modules are verified before they run)
+
+- **The gap.** The closed-loop WebAssembly and the five AudioWorklet modules ran without an integrity check: a
+  tampered, stale or partly deployed module on the same origin would have been compiled or registered.
+- **The manifest.** Each build now writes `/module-integrity.json` (`scripts/write-module-integrity.mjs`).
+  - It runs after the worklets are compacted, so the digests are those of the bytes served.
+  - It names the SHA-256 of `fluctara_wasm_bg.wasm` and every worklet, under schema `fluctara.module-integrity.v1`.
+  - Its build identifier changes with any module.
+  - `pnpm dev` writes the same file from `public/`; that copy is not committed.
+- **The check.** Before `WebAssembly.compile` or `audioWorklet.addModule`, `src/lib/module-integrity.ts` fetches the
+  module and compares its WebCrypto digest with the manifest.
+  - A missing, unreadable, unlisted, stale or altered module is refused with a message a listener can act on. Nothing
+    falls back.
+  - The WebAssembly is compiled from exactly the verified bytes.
+  - A worklet is registered by URL, because the Content-Security-Policy (`script-src 'self'`) does not allow
+    registering verified bytes from a `blob:` URL.
+- **Not yet covered:** signing the manifest and publishing it to a transparency log await the key-custody decision.
+- **Tests:**
+  - unit tests on real WebCrypto digests and the real WebAssembly (an unmodified build compiles; a byte-flipped module
+    is refused before `WebAssembly.compile`; another build's manifest or schema is refused);
+  - a wiring test in every loader;
+  - a real-Chromium test against the static export: an altered worklet is refused, and it starts once the bytes
+    match.
+
+### Fixed (2026-11-26 — Reduced motion stops motion, not touch)
+
+- `prefers-reduced-motion` and the app's reduce-motion flag silenced the tactile stem (`src/lib/tactile-stem.ts`) and the breathing pacer's vibration cues (`src/lib/haptic-bridge.ts`). People who turn animation off, often for photosensitivity or migraine, lost the non-visual channel.
+- Visual motion, tactile output and vibration cues are now three separate accessibility axes. `AccessibilityPreferences` gains `tactileOutput` and `hapticCues`, applied to the document as `data-tactile-output` and `data-haptic-cues`. Reduced motion governs only the visual axis.
+- The tactile stem mutes for its own axis (new mute reason `tactile_off`, which replaces `reduced_motion`), for a hidden page, or with no rhythm. Breathing cues are sent only while `isHapticCuesAllowed`.
+- A stored preference record from before the axes existed keeps its effect: reduced motion on means both axes off, otherwise both on. Explicit choices are kept. Nobody's tactile or vibration behaviour changes silently.
+- The language and accessibility page shows the three axes. The two new ones are stored on this device; the account profile has no field for them. When a signed-in page refreshes the profile, it takes reduced motion, contrast, font and scale from the account and keeps this device's tactile and vibration choices (`accessibilityPreferencesFromProfile` now requires them).
+
+### Changed
+
+- **WebAssembly provenance manifest:** refreshed `config/wasm-provenance.json` input fingerprint (`fluctara-rs/Cargo.toml` member list) with byte-identical shipped `public/fluctara_wasm_bg.wasm`.
+
+- 2026-11-26: Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` from the reproducible `rustc 1.98.1` WebAssembly build exporting `WasmSleepCueGate` and the worklet sleep-gate configuration/IMU hooks (`closedloop_worklet_configure_sleep_gate_from_staging`, `closedloop_worklet_disable_sleep_gate`, `closedloop_worklet_observe_sleep_imu`).
+- 2026-11-26: Updated `public/fluctara_wasm_bg.wasm` and `config/wasm-provenance.json` from the reproducible `rustc 1.98.1` WebAssembly build after extracting the `#![no_std]` allocation-free real-time DSP core (`fluctara-dsp-core`).
+
+- 2026-11-22: the five CI jobs that ran on `ubuntu-latest` run on `ubuntu-26.04`, the image `ubuntu-latest` resolves
+  to today (20261116.202.1), so a later move of `ubuntu-latest` cannot change them silently; the unit-coverage and
+  build-and-browser jobs stay on `ubuntu-24.04`.
+
+### Fixed
+
+- 2026-11-26: Updated `/theta-gamma` (`src/app/theta-gamma/page.tsx`) and `PACResult` (`src/lib/api.ts`) to display the Tort et al. (2010) 18-bin KL-divergence Modulation Index on its true `[0, 1]` scale (4 significant digits) alongside optional Canolty `raw_mvl`, replacing the legacy `coupling_strength * 100 %` readout and recalibrating colour bands against analytic demo depths and the 4 s finite-sample noise floor (`>= 0.005` emerald, `>= 0.0025` amber, `< 0.0025` near noise floor).
+
+- 2026-11-25: Added `config/wasm-provenance.json` (the backend's provenance record for the served engine) and
+  `src/lib/wasm-provenance.test.ts`, which fails when `public/fluctara_wasm_bg.wasm` is not the binary the backend
+  recorded.
+- 2026-11-25: Rebuilt `public/fluctara_wasm_bg.wasm` and updated `public/closedloop-worklet.js` and `src/lib/closedloop-worklet-engine.ts` so `ThetaGammaPac` and `RsaBaroreflex` resolve Kuramoto oscillators by declared `node_roles` metadata (`theta` / `respiratory`) instead of fixed array indices, refuse modes whose required role is absent (`missing_oscillator_role`, code `5`, and `mode_refused` / `onModeRefused` callback), and centre RSA cardiac IBI deviations around the measured 60-beat RR baseline (gated by ±25% successive beat-to-beat artefact editing so large-amplitude 0.1 Hz RSA passes unclipped) instead of a hardcoded `1000 ms` constant.
+- 2026-11-25: Added whole-frame ITU-R BT.1702-3 spatial-pattern photosensitivity screening
+  (`src/lib/cymatics/spatial-pattern.ts`: `screenSpatialPatternFrame` and `screenRgbaFrameSpatialPattern`) scanning
+  every horizontal row and vertical column across the whole frame together with sixteen centred diametric traverses
+  and three centred concentric azimuthal rings (3-tap transverse median and 5-tap longitudinal binomial anti-aliasing,
+  with nematic coherence and radial-spoke alignment rejecting closed-ring double counting of parallel gratings while
+  still catching radial pinwheels). Contrast is measured absolutely per traverse (`>= 0.10` bar difference with dark
+  bar `< 0.80` per ITU-R BT.1702-3 Annex 1, Guideline 1 and informative Attachment 1) so bright overlays cannot mask
+  a grating, and `litFraction` reports the contrast-binarised lit-bar pixel fraction rather than mean luminance.
+  Pending an explicit owner policy decision between single-cycle whole-frame spatial-frequency enforcement and a
+  sustained-grating rule, `MINIMUM_PROVOCATIVE_CYCLES` currently requires five contiguous in-band cycles. Pinned in
+  exact numerical parity with Python `fluctara.visualization.photosensitivity.screen_frame` across 18 shared fixtures
+  (`tests/fixtures/photosensitivity_spatial_vectors.json`); wired into real-Chromium WebGL2 quadrature browser checks.
+- 2026-11-25: `assessAudioRouteLatency` (`src/lib/closedloop-worklet-engine.ts`) previously mapped missing, non-finite, or zero `AudioContext.outputLatency` / `baseLatency` readings to `0`, admitting unmeasured routes (Safari, Firefox, or unmeasured wireless sinks) to Tier-1 sub-cycle stimulation. Unmeasured routes and uncalibrated manual latency overrides now fail closed with `route_latency_unmeasured` (`RouteRefusalCode::RouteLatencyUnmeasured = 4` in the rebuilt `public/fluctara_wasm_bg.wasm`) unless a calibrated `< 40 ms` acoustic loopback receipt (`calibratedLoopbackUnder40Ms: true`) is supplied.
+- 2026-11-25: `public/closedloop-worklet.js` now reads the SPSC `SharedArrayBuffer` ring overflow counter (`header[2]`) on every drain; any positive dropped-slot delta drives the Rust `ClosedLoopTrustGate` to latched `Off` via `closedloop_worklet_report_ring_overflow` (passing `nowMs` for silence staleness enforcement on zero deltas) and emits a `trust_fault` (`ring_overflow`) notice surfaced on `/closedloop` until an explicit trust-gate reset.
+- 2026-11-25: `/breathe` (`src/app/breathe/page.tsx`, `src/lib/breath-phases.ts`) now paces a pattern's second,
+  topping-up inhale (`inhale2`, cyclic sighing) before the exhale instead of skipping it: the first inhale fills the
+  circle to 80% and "Breathe in again" tops it up. The pattern card lists the second inhale and shows the pattern's
+  published source; a pattern whose source gives no seconds says they are the app's default pace.
+- 2026-11-24: `/scpn` (`src/app/scpn/page.tsx`) now starts in the `busy` state and clears `busy` inside `initUpde`'s
+  epoch-guarded `finally` block so the solver mode buttons remain disabled while the initial `/scpn/init` request is
+  in flight, preventing a concurrent `/scpn/compile` from racing ahead of initial UPDE bridge setup on the server.
+- 2026-11-24: `/evs` (`src/app/evs/page.tsx`) now tracks in-flight `api.evsDemoStop()` calls with a `stopping` state
+  that disables the primary action button (`Stopping…`) and target-frequency band controls until the stop settles or
+  the account changes, preventing a new `/demo/start` from overlapping a pending `/demo/stop`.
+- 2026-11-23: `/cosmos` (`src/app/cosmos/page.tsx`) now guards `loadOverview`, `cosmicBodies`, and
+  `cosmicProvenanceRecords` async effects with per-effect cancellation cleanup flags, binds `selectedProvenance` to
+  `{ body, records }` so body switches clear prior citations immediately without misattribution, clears `error`
+  explicitly on Retry instead of inside deferred `loadOverview`, and adds JSDoc to `CosmosPage`.
+- 2026-11-23: `/scpn` (`src/app/scpn/page.tsx`) now isolates compiled Kuramoto calibration passports, anchors, and
+  phase trajectories per account via `<ScpnContent key={user.id} />`, guards `initUpde`, `runBusyUpde`,
+  `compileKuramoto`, and `step` with a monotonic `opEpochRef` and unmount cleanup so stale solver settlements cannot
+  overwrite active state, clobber `busy`, or flash late errors, and formats non-Error rejections safely via
+  `errorMessage`.
+- 2026-11-23: `/onboarding` (`src/app/onboarding/page.tsx`) and `src/lib/onboarding.ts` now scope calibration drafts
+  per account (`fluctara_onboarding_draft_v1:<userId>`), purge any legacy unscoped draft key on first load, clear all
+  account-scoped drafts during privacy browser-data clearing (`src/lib/privacy-controls.ts`), isolate sovereignty
+  profile baselines, receipts, revisions and errors per account via `<OnboardingContent key={user.id} />`, continue
+  user-requested `deletePrivacyFields` and post-save draft clearing / motion preference updates across plain unmounts
+  while stopping only on account switches, guard empty `body_and_sensory_profile.revisions` arrays against runtime
+  `TypeError`, and add JSDoc to `OnboardingPage`.
+- 2026-11-23: `/evs` (`src/app/evs/page.tsx`) now isolates session state per account via `<EVSContent key={user.id} />`,
+  disables start while `api.evsDemoStart()` is in flight, guards `start()`, `tick()`, and `stop()` with a monotonic
+  `runEpochRef` advanced in `teardown()` so late `evsDemoStart`/`evsDemoStep`/`evsDemoStop` settlements cannot leak
+  intervals or overwrite active sessions, clears transient errors on successful ticks, and adds JSDoc to `EVSPage`.
+- 2026-11-23: `/biometrics` (`src/app/biometrics/page.tsx`) now guards synthetic simulation ticks with a monotonic
+  `runEpochRef` advanced on `start()`, `stop()` and unmount so late in-flight `api.bioDemoStep()` resolutions or
+  rejections cannot mutate metrics, clear the next run's `restart` flag, block subsequent ticks via `busyRef`, or
+  flash stale errors after stopping; successful ticks now clear prior transient error banners.
+- 2026-11-23: `/gamma` (`src/app/gamma/page.tsx`) now isolates state per account via `<GammaContent key={user.id} />`,
+  guards `Promise.all([api.genusProtocol(), api.genusTests()])` with a monotonic `loadEpochRef` and unmount cleanup
+  so late resolutions or rejections from a previous account are discarded, clears stale errors on fresh load success,
+  and adds JSDoc to `GammaPage`.
+- 2026-11-23: `/generator` (`src/app/generator/page.tsx`) now isolates workspace state per account via a user-keyed
+  `<GeneratorContent key={user.id} />` boundary and guards `protocolGoals()` and `generateBlueprint()` with monotonic
+  request epochs and unmount cleanup so account switches clear prior blueprints, selections and errors immediately
+  and discard late in-flight responses or rejections; adds JSDoc to `GeneratorPage`.
+- 2026-11-23: the `/membership` page guards `load()` and `refresh()` with monotonic request epochs plus
+  unmount cleanup and guards post-unmount `upgrade()`/`cancel()` error and busy updates so slower superseded
+  catalogue or subscription fetches after clicking Retry cannot overwrite active subscription state or surface
+  stale billing errors.
+- 2026-11-23: the `/language` page isolates per-account state via a user-keyed content component, guards
+  `getPreferenceProfile()` with a monotonic epoch so slower initial profile loads never overwrite local edits,
+  guards `i18nLanguages()` and `setPreferenceProfile()` against stale post-unmount/account-switch completions,
+  and persists `fluctara_language` only after the server save succeeds.
+- 2026-11-23: the `/spaceweather` page guards `load()` with a monotonic request epoch plus effect cleanup and clears
+  stale error state on fresh successful loads so slower in-flight responses or rejections from an earlier request
+  cannot overwrite live NOAA SWPC measurements or leave a stale error banner on screen.
+- 2026-11-23: the `/experiments` page clears any open study workspace, prior study list, prerequisites, and error
+  state when switching accounts, keys `StudyWorkspace` and `StudyBuilder` per user, and guards `load()` with a
+  monotonic request epoch plus effect cleanup so slower in-flight responses or failures from a previous account or
+  earlier load cannot overwrite the active account's Experiment Studio view.
+- 2026-11-23: guard `/sound-presets` (`/profiles`) preset listing, save/delete refreshes, and audio preview
+  generation with monotonic account, list, and preview epochs so slower initial loads cannot overwrite newly
+  saved presets and account-switched or unmounted previews cannot surface stale progress updates or abort errors.
+- 2026-11-23: guard `/devices` status polling, catalogue loading, connect/disconnect mutations, and discovered
+  physical device capability queries with monotonic account/status epochs so slow in-flight polls cannot resurrect
+  a disconnected device and stale previous-account responses or errors are discarded on account switch.
+- 2026-11-23: guard `/rewards` initial loads and leaderboard join/leave refreshes with monotonic request epochs
+  so slower previous-account responses, follow-up board fetches, or rejections cannot overwrite the active
+  account's progress, participation status, or error banner.
+- 2026-11-23: guard `/mood` refreshes and mood check-in writes with a monotonic `refreshEpochRef`
+  counter and effect cleanup so slower pre-log refreshes, late rejections, or in-flight writes
+  after an account switch/unmount cannot overwrite newly logged mood entries.
+- 2026-11-23: guard `/schedule` initial load, preference edits, save/erase actions, and week
+  navigation with a monotonic `weekEpochRef` counter and effect cleanup so rapid Next/Previous
+  week switches, preference edits, or unmounts discard stale week responses and errors.
+- 2026-11-23: guard `/tracker` observation-type loads and trend refreshes with monotonic
+  `typesEpochRef` and `refreshEpochRef` counters, `selectedRef`, and effect cleanup so switching
+  measures, saving/deleting entries, or switching accounts cannot overwrite newer trend state or
+  surface stale errors.
+- 2026-11-23: guard `/sessions-history` list loads and replay telemetry fetches with monotonic
+  `loadEpochRef` and `replayEpochRef` counters, `selectedRef`, and unmount cleanup so rapid
+  replay switches, deleting a session with an in-flight recording fetch, or account changes cannot
+  overwrite newer replay state or resurface stale errors.
+- 2026-11-23: guard `/analytics` dashboard range reloads and chart metric fetches with monotonic
+  `loadEpochRef` and `chartEpochRef` counters plus effect cleanup so stale responses or errors from
+  superseded range switches, chart switches, account changes, or unmounts cannot overwrite newer
+  analytics state, and preserve a newer chart selection when an earlier range reload finishes afterwards.
+- 2026-11-23: isolate `/privacy` sovereignty records, consent choices, and typed erasure confirmation per
+  account via `<PrivacyContent key={user.id} />`, guard UI state and export downloads against stale async
+  settlements on unmount, and still complete `clearAllBrowserData()` and `rememberIncompleteCleanup()` once
+  sign-out or account erasure succeeds even if logout unmounts the page first.
+- 2026-11-23: isolate `/cosmos/lab` private explorations, unsaved drafts, revision editor, and delete
+  dialog per account via `<CosmicLabContent key={user.id} />`, guard submit/remove/download against
+  post-unmount state writes and cross-account ZIP saves, and reset the active revision editor when the
+  edited exploration is deleted.
+- 2026-11-23: isolate `/security` live TOTP setup secrets, one-time recovery codes, and passkey UI state
+  per account via `<SecurityContent key={user.id} />`, drop setup secrets on enable confirmation and
+  recovery codes on dismissal, and guard all async MFA and sign-out-all flows against post-unmount state
+  writes or stale redirects.
+- 2026-11-23: load `/therapy` crisis contacts independently from the exercise library with separate crisis and
+  library error states so emergency helplines (and any crisis-contact load failure) remain visible even if
+  exercises or assessments also fail, and guard both requests with a monotonic load epoch and effect cleanup
+  so stale previous-account responses or errors are discarded.
+
+- 2026-11-22: the `/closedloop` page shows a notice with a link to the privacy page when the socket refuses a paired
+  sensor's readings for the missing biometric choice (the refusal frame has no message, so nothing was shown before);
+  the notice clears when a reading is taken, the sensor is unplugged or a session starts. `socketRefusedForChoice` in
+  `src/lib/privacy-choice.ts` recognises that frame.
+- 2026-11-22: the `/closedloop` page's simulated source runs on the server's demonstration loop: without a
+  paired sensor the socket starts with `demo: true` and each tick sends only the coherence setting and the step
+  (`demo_ingest`); the server makes the R-R interval and the EEG frame and names the interval in its answer. Pairing
+  a sensor switches the connection to the account's own loop. `simulateEegFrame` moved to the server.
+- 2026-11-22: the `/theta-gamma` page measures a coupled signal the server makes
+  (`POST /api/v1/protocols/theta-gamma/demo/pac`); it sends only the frequencies and the coupling drive, not a
+  synthetic signal through the route for real readings. `src/lib/pac-signal.ts` moved to the server with its parity
+  test, and the reading call is gone.
+- 2026-11-22: the `/evs` dashboard's demonstration runs on the server (`/api/v1/evs/demo/start`, `/demo/step`,
+  `/demo/stop`): it sends only the target, the chosen frequency and the step, and the server makes the synthetic
+  baseline and EEG. It no longer resets or feeds the account's own EVS scorer. The browser generator
+  (`src/lib/evs-signal.ts`) moved to the server with its parity test, and its eight client calls are gone.
+- 2026-11-22: the `/biometrics` simulation lab sends only its generator settings (coherence, step, brain
+  frequency); the server makes the synthetic R-R interval and EEG window (`POST /api/v1/biometrics/demo/step`), so no
+  synthetic values travel through the routes for real readings any more. The five client calls of those routes and
+  the unused coherence call are gone.
+- 2026-11-22: the server now refuses heart beats and ARSIS context values without the biometric choice. The resonance
+  test on `/calibration` answers that refusal by stopping the run, keeping the strap connected and linking to Privacy
+  and data, instead of showing a raw error; `/arsis` shows the same notice when supplied context is refused. The
+  resonance hint and the "not recorded" message now name the biometric choice as a condition of the test itself.
+- 2026-11-23: CI checks the app against backend `93d2731c`, the backend this release is deployed with (collective
+  sessions stages 0–3, the host's responses, synchrony, adaptation, history and deletion).
+- 2026-11-22: CI checks the app against backend `9488caa2`, the commit that carries the biometric refusal the new
+  real-runtime tests expect.
+- 2026-11-22: a downloaded render is again the response's own blob, now marked with the carrier its headers
+  name, instead of a copy (the copy doubled the audio in memory and, in the test environment, lost the bytes); the
+  browser harness serves `level-targeting` and `audio-interruption`.
+- 2026-11-22: CI checks the app against backend `6f22ae3f` instead of `274a0052`; the older backend refused the
+  experience bundle's claim classification. The modules the native fixtures render through are unchanged between the
+  two revisions.
+- On `/plans`, the active and upcoming scene display now reads from the alpha-tuned plan when passport alpha tuning is
+  enabled, matching the frequencies being played.
+- `package.json` declared no Node.js version although CI runs Node 24; it now declares `engines.node`
+  `>=24`.
+- `deploy.sh` wrote each release's `DEPLOYED_SHA` but its post-activation checks never read it back, so a
+  live origin still serving an earlier or cached release passed verification. It now requires the live
+  `/DEPLOYED_SHA` to name the commit just released and otherwise restores the previous release. Its verify-and-
+  restore branch had no test; `pnpm test:deploy-source` now runs the whole deployment against a disposable host (ssh,
+  rsync and a Caddy-like origin as local stand-ins) for both outcomes, and both new cases fail against the previous
+  script.
+- The real audio, learn-readings and visual-dose browser suites ran only by hand against a sibling `../FLUCTARA`
+  checkout, and two of them had broken unnoticed: learn-real expected an export built beforehand against its
+  loopback API, and visual-real's screening step matched the ambient background's "Remember background on this
+  device" box as well as the screening box. Their configurations now read `FLUCTARA_E2E_BACKEND_ROOT`, learn-real
+  builds its own export, visual-real names the screening checkbox, and CI runs all three on push against the backend
+  commit it pins, last in the product validation job because each rebuilds the export (9, 6 and 4 journeys pass).
+- The noise worklet's first-quantum digests for the five colours were constants in
+  `tests/studio-export-worklet-clock.node-test.mjs`, so a change in the backend noise stream did not fail app CI. They
+  now live in `tests/ambient/noise-digests.json`, which `tests/ambient/build-fixtures.py --noise-digests` renders from
+  the backend's Python stream (unchanged values at the backend commit CI pins) and `pnpm ambient:fixtures` checks; the
+  worklet test reads the file, and a changed digest fails both.
+- The vagal golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`), against which the vagal worklet is tested,
+  named a generator under the ignored `docs/internal/` that no longer existed, so nothing could reproduce them or
+  notice a change in the backend renderer. The generator is now `tests/ambient/build-fixtures.py --vagal-golden`
+  (the backend's `vagal_rhythm` and `deliver`, gate applied), which reproduces all 72 cases byte for byte at the
+  backend commit CI pins, and `pnpm ambient:fixtures` checks the file with the ambient fixtures; a changed sample
+  fails it. The fixture's samples are unchanged; it now names the tracked generator instead of a backend commit.
+- Nothing showed that the lint and type-check gates refuse anything: a configuration that silently disabled a rule
+  or the strict compiler would still pass. `pnpm tools:calibration:test` (static analysis job and preflight) lints
+  an explicit `any` with the repository's ESLint configuration and requires `@typescript-eslint/no-explicit-any`,
+  and type-checks a wrong-type assignment with `tsconfig.json`'s options and requires `strict` and error TS2322;
+  the same code written correctly must pass both.
+- `pnpm docs:check`, the changed-signature documentation gate, read `src/` only, so a changed exported function in
+  `scripts/` (the build, CI and release tooling) needed no JSDoc. It now reads `src/` and `scripts/` in TypeScript
+  and JavaScript modules, and an undocumented export added to `scripts/` fails it. The 11 exported script functions
+  that had no JSDoc (service-worker finalisation, live-header verification, the web baseline gate) are documented,
+  and the documentation ceiling is recalibrated to the measured 2,364 undocumented items (it allowed 2,425; no
+  file's ceiling rose).
+- The real-browser accessibility journeys (`tests/e2e/accessibility.spec.ts`) measured target size, accent contrast
+  and reflow but never showed that a measurement catches a violation. Each measurement is now one function used by
+  its check and by a negative control on the same page: a "Sign out" button shrunk to 20 px is reported as an
+  undersized target, accent text set to nearly its background's colour is reported in all four palettes, and a
+  1000 px element at 320 px width is reported as page overflow. All 18 journeys pass on desktop and mobile Chromium.
+- The ambient and vagal worklets (`public/ambient-worklet.js`, `public/vagal-worklet.js`) ran under unit tests, but
+  no suite measured their coverage: the main suite measures `src` only, and the vagal tests ran the source under a
+  relative file name that coverage cannot attribute. `pnpm test:cov:worklets`, part of `pnpm test:cov`, now holds
+  both at 100 % of lines, branches and functions. The one path no test reached, a processor refusing an arm whose
+  frame has already passed, is tested through the controller, which re-buffers and arms again. The vagal processor
+  no longer checks inside its render loop that the first output channel exists; the loop runs only when it does.
+- `pnpm test:tonal-clock` measured the tonal and noise worklets without a floor, so it passed at any coverage. It
+  now fails below 99 % of lines, 84 % of branches or 100 % of functions; CI run 44680060993 measured 224 of 225
+  lines, 73 of 86 branches and 13 of 13 functions. Node's test runner reads these thresholds as whole percentages
+  (it accepts 84.88 % against 84.9), so the floors are the measured totals rounded down to a whole percent. The
+  uncovered branches are defaults for options no caller sends.
+- The Studio export browser runtime no longer keeps its own copies of the backend's checks. It asks the backend's
+  real-browser harness (`tests/e2e/serve_audio_runtime.py probe`) for the native-stream and host-tool preflight,
+  with the audiovisual tools it enables, and for the scratch storage the production durability rule accepts; the
+  copied mount-table parser, device-number decoding and preflight snippet are gone (the snippet had already drifted:
+  it always required `ffprobe`). CI checks out backend `274a0052`, the first commit with that probe.
+- `pnpm preflight` now runs every CI gate a checkout can run. It lacked the suite runner and robots policy
+  calibrations and the REUSE and Python dependency audits that CI ran, and the live header verifier's calibration
+  (`pnpm web:headers:test`) ran nowhere; it now runs in the static analysis CI job and in preflight. The two Python
+  gates run through `pnpm reuse:lint` and `pnpm audit:python` in both places, and the documented security job command
+  is corrected to what CI runs. The real learn-readings browser suite gets its script, `pnpm test:e2e:learn-real`.
+- The optional ambient background's "Remember on this device" box is now a 44 px target, and its controls (window
+  buttons, texture selector, preview button, level row and the remember note) wrap on narrow screens and enlarged
+  text instead of widening the page.
+- The optional ambient background could show "Background preview could not load." for a preview that had already
+  ended normally, when its bed reported once more after the 8 s limit or Stop; stopping a preview now makes such late
+  reports stale. The functional-carrier and ambient modules are held at 100 % coverage by `test:cov:functional-audio`,
+  which is part of `test:cov`.
+- Calibrated visual-dose execution samples compiled segments at display frame centres on the vsync grid, re-aligns
+  audio-clock drift only by whole cycles at cycle boundaries with Schmitt hysteresis, quantises audiovisual phase
+  offsets to integer frame slots (`360° / framesPerCycle`), and disables the phase slider while output is running so
+  per-cycle ON-frame counts remain invariant under timestamp jitter and clock drift.
+- Cymatics local audio following forwards a callable `AudioClockReader` reference from `AudioPlayer` to
+  `QuadratureFieldCanvas` instead of invoking the reader as a React state updater at mount.
+- The single-neuron model view (`/neuron-model`) accepts the backend's new `plv_status: insufficient_cycles` for a run
+  or grid point shorter than one full input cycle and says so ("Unavailable: less than one full input cycle", Slovak
+  "Nedostupné: menej než jeden celý cyklus vstupu") instead of showing a phase-locking value; such points are left out
+  of the grid chart and their table cell names the reason. The response parser checks every point's status and
+  refuses a non-zero PLV marked unavailable.
+
+### Security
+
+- 2026-11-22: a `secret-scan` CI job scans the whole history with gitleaks v8.30.1 (installed from a pinned revision)
+  on every push (`pnpm secret-scan`, rules in `.gitleaks.toml`: the defaults, with only the generic high-entropy
+  heuristic muted in `tests/` and `*.test.*` files), and `pnpm secret-scan:control` proves on each run that planted
+  tokens inside and outside the test paths and a planted key under `src/` still fail it. Hosted secret scanning runs
+  only while the repository is public.
+- The security job installed `pip-audit==2.10.1` by version alone, so the auditor's own dependency tree (29 packages,
+  pip among them) was resolved from PyPI at run time. It now installs from `requirements-ci-audit.txt`
+  (`uv pip compile … --generate-hashes`) with `--require-hashes`, and `pnpm audit:python` audits that lock beside the
+  licence lock. CONTRIBUTING names the same install for preflight.

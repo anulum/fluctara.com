@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Contributing to the frontend
 -->
+
 # Contributing
 
 ## Set up
@@ -29,7 +30,8 @@ the production build (which type-checks), the web baseline gate and the end-to-e
 the list against the workflows; the browser suites that need the backend commit CI pins are recorded in
 `config/ci-command-parity.json` with their reasons. During development the narrower commands are `pnpm lint`,
 `pnpm test`, `pnpm test:cov` and `pnpm build`. `pre-commit install` enables the tracked hooks in
-`.pre-commit-config.yaml` (gitleaks and typos, at the releases CI runs); an existing local hook keeps running beside them.
+`.pre-commit-config.yaml` (gitleaks, typos, yamllint, pymarkdown and taplo, at the releases CI runs; taplo is the
+binary on your PATH); an existing local hook keeps running beside them.
 
 ## Quality contract
 

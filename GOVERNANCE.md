@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Frontend governance
 -->
+
 # Governance
 
 Fluctara is led by Miroslav Šotek, who decides scope, releases and licensing. Day-to-day engineering is carried out by

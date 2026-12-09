@@ -97,14 +97,21 @@ jobs:
         run: |
           . .venv/bin/activate
           maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
-          python -c "from fluctara_engine import RustSSGFEngine, RustStudioTonalStream, RustStudioNoiseStream; assert all(callable(cls) for cls in (RustSSGFEngine, RustStudioTonalStream, RustStudioNoiseStream))"
+          python - <<'PY'
+          from fluctara_engine import RustSSGFEngine, RustStudioTonalStream, RustStudioNoiseStream
+          assert all(callable(cls) for cls in (RustSSGFEngine, RustStudioTonalStream, RustStudioNoiseStream))
+          PY
 
       - name: Prepare a distinct Python-only geometry installation
         run: |
           python -m venv backend/.venv-ssgf-python-only
-          backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes -r backend/requirements-ci-py3.12.txt
+          backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes \
+            -r backend/requirements-ci-py3.12.txt
           backend/.venv-ssgf-python-only/bin/python -m pip install -e backend --no-deps
-          backend/.venv-ssgf-python-only/bin/python -c "from importlib.util import find_spec; assert find_spec('fluctara_engine') is None"
+          backend/.venv-ssgf-python-only/bin/python - <<'PY'
+          from importlib.util import find_spec
+          assert find_spec('fluctara_engine') is None
+          PY
 
       - name: Require the ambient fixtures to match the pinned backend's rendering
         env:
@@ -126,7 +133,10 @@ jobs:
           from pathlib import Path
 
           ansi = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-          route = re.compile(r"/api/v1/(?:membership/listening(?:/admissions/[0-9a-f]+/(?:started|cancel))?|stream/activate)$")
+          route = re.compile(
+              r"/api/v1/(?:membership/listening(?:/admissions/[0-9a-f]+/(?:started|cancel))?"
+              r"|stream/activate)$"
+          )
           records = []
           for log in sorted(Path("output/playwright").glob("cymatics-browser-*.json.log")):
               for line in log.read_text(errors="replace").splitlines():

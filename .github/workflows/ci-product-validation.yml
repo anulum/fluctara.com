@@ -138,9 +138,13 @@ jobs:
         if: github.event_name == 'push'
         run: |
           python -m venv neuron-backend/.venv-ssgf-python-only
-          neuron-backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes -r neuron-backend/requirements-ci-py3.12.txt
+          neuron-backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes \
+            -r neuron-backend/requirements-ci-py3.12.txt
           neuron-backend/.venv-ssgf-python-only/bin/python -m pip install -e neuron-backend --no-deps
-          neuron-backend/.venv-ssgf-python-only/bin/python -c "from importlib.util import find_spec; assert find_spec('fluctara_engine') is None"
+          neuron-backend/.venv-ssgf-python-only/bin/python - <<'PY'
+          from importlib.util import find_spec
+          assert find_spec('fluctara_engine') is None
+          PY
 
       - name: Qualify actual compiled geometry on desktop and mobile
         if: github.event_name == 'push'
@@ -268,7 +272,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /mnt/fluctara-studio-exports
           sudo chmod 0700 /mnt/fluctara-studio-exports
           mkdir -m 700 /mnt/fluctara-studio-exports/tmp
-          "$FLUCTARA_E2E_BACKEND_ROOT/.venv/bin/python" -c 'from fluctara_engine import RustStudioTonalStream, RustStudioNoiseStream; assert callable(RustStudioTonalStream) and callable(RustStudioNoiseStream)'
+          "$FLUCTARA_E2E_BACKEND_ROOT/.venv/bin/python" - <<'PY'
+          from fluctara_engine import RustStudioTonalStream, RustStudioNoiseStream
+          assert callable(RustStudioTonalStream) and callable(RustStudioNoiseStream)
+          PY
           pnpm test:e2e:studio-exports-real
           pnpm test:e2e:experience-bundles-real
 

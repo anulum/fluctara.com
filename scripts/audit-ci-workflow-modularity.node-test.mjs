@@ -75,7 +75,7 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
   assert.deepEqual(job.steps.filter((step) => /auditor/.test(step.name ?? "")).map((step) => step.run),
     ["python -m pip install --require-hashes -r requirements-ci-audit.txt"]);
   const manifest = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
-  assert.equal(manifest.scripts["audit:python"], "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt -r requirements-ci-audit.txt");
+  assert.equal(manifest.scripts["audit:python"], "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt -r requirements-ci-audit.txt -r requirements-ci-lint.txt");
   assert.deepEqual(manifest.scripts.preflight.split(" && ").slice(0, 2), ["pnpm audit", "pnpm audit:python"]);
   assert.ok(readFileSync(join(projectRoot, "pnpm-lock.yaml"), "utf8").length > 0);
   assert.deepEqual(auditWorkflows(), []);

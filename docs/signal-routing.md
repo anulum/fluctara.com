@@ -97,6 +97,7 @@ page; native tests separately exercise multi-page and capped-edge graphs.
 
 Rollback removes optional inspection and preview-route UI wiring while
 preserving the editor, saved revisions, player, listening admission and exports.
+
 ## Discrete multichannel and somatic tactile output
 
 When a listener plays audio on `/plans`, `/session`, `/studio`, or `/closedloop`,
