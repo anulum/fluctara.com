@@ -14,6 +14,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — the commit subject tests clean up after themselves)
+
+- `scripts/check-commit-subject.node-test.mjs` removes the per-test message directories it creates under the system temporary directory, so each run (local or in CI) leaves none behind.
+
 ### Fixed (2026-12-09 — the Markdown lint configuration carries its copyright, and CI pairs with the backend's licence fix)
 
 - `.pymarkdown` carries the full licence header, so `reuse lint` reports the project compliant again.

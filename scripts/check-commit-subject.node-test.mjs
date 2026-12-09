@@ -8,21 +8,29 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { SUBJECT_LIMIT, SUBJECT_TYPES, checkSubject, main } from "./check-commit-subject.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-commit-subject.mjs", import.meta.url));
 const BODY = "\n\nSeat: a123\nAuthored by Anulum Fortis & Arcane Sapience (protoscience@anulum.li)\n";
+const created = [];
 const messageFile = (text) => {
-  const path = join(mkdtempSync(join(tmpdir(), "subject-")), "COMMIT_EDITMSG");
+  const dir = mkdtempSync(join(tmpdir(), "subject-"));
+  created.push(dir);
+  const path = join(dir, "COMMIT_EDITMSG");
   writeFileSync(path, text);
   return path;
 };
+
+// The message files live in per-test directories under the system temporary directory; remove them.
+after(() => {
+  for (const dir of created) rmSync(dir, { recursive: true, force: true });
+});
 
 for (const subject of [
   "feat!: drop the legacy route",
