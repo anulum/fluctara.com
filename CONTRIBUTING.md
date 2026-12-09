@@ -28,7 +28,8 @@ checks, the runtime SBOM, the script calibrations, native documentation checks, 
 the production build (which type-checks), the web baseline gate and the end-to-end suite. `pnpm ci:commands` proves
 the list against the workflows; the browser suites that need the backend commit CI pins are recorded in
 `config/ci-command-parity.json` with their reasons. During development the narrower commands are `pnpm lint`,
-`pnpm test`, `pnpm test:cov` and `pnpm build`.
+`pnpm test`, `pnpm test:cov` and `pnpm build`. `pre-commit install` enables the tracked hooks in
+`.pre-commit-config.yaml` (gitleaks and typos, at the releases CI runs); an existing local hook keeps running beside them.
 
 ## Quality contract
 

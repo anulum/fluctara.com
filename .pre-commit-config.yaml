@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Local source quality hooks (pre-commit); the same releases as the backend's
+
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1, the revision CI installs
+    hooks:
+      # Scans the staged change with .gitleaks.toml before each commit.
+      - id: gitleaks
+  - repo: https://github.com/crate-ci/typos
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba  # frozen: v1.53.0, the release CI installs
+    hooks:
+      # Checks the staged files' spelling against .typos.toml; findings are reported, not rewritten.
+      - id: typos
+        args: [--force-exclude]

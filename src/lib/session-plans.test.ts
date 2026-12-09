@@ -104,8 +104,8 @@ describe("built-in plans (ported frequencies, not invented)", () => {
   });
   it("theta meditation descends 10→8→6 Hz and layers 528 Hz solfeggio", () => {
     const p = thetaMeditationPlan();
-    const solf = p.scenes.find((s) => s.body.type === "solfeggio");
-    expect(solf?.body).toMatchObject({ type: "solfeggio", frequencyHz: 528 });
+    const solfeggio = p.scenes.find((s) => s.body.type === "solfeggio");
+    expect(solfeggio?.body).toMatchObject({ type: "solfeggio", frequencyHz: 528 });
     expect(p.scenes[0].body).toMatchObject({ carrierHz: 180, beatHz: 10 });
     expect(p.scenes[2].body).toMatchObject({ beatHz: 6 });
   });

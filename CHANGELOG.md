@@ -13,6 +13,13 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-09 — spelling is checked before each commit and in CI)
+
+- **A spelling gate:** typos 1.53.0 runs in the static-analysis job (the release archive verified at its SHA-256), in `pnpm preflight` (`pnpm lint:spelling`), and in a new tracked `.pre-commit-config.yaml`. That config also runs gitleaks at the revision CI installs, the same releases as the backend's. `pnpm test:spelling` keeps the hook and CI on one release, checks that the archive is verified before it is unpacked, and checks that the vocabulary never rewrites a word.
+- **`.typos.toml`:** signed tokens and hex digests in test fixtures are matched as data. The vocabulary names the platform and science terms (`seeked`, the Muse HSI, Hunt–Pointer–Estévez, SwsPlas) and the Slovak words of the message tables.
+- **Fixes:** two terse test identifiers were renamed (the serial stream ids and a solfeggio scene).
+- **Result:** 147 findings on the previous tree, 0 now.
+
 ### Fixed (2026-12-09 — two mixer tests wait for the render request)
 
 - **Two mixer tests no longer fail at random under load.** The mixer fingerprints each render request asynchronously (`audioIntentFingerprint`) before it calls the generator. Two tests ("renders the stereo mix into the player" and "downloads the multichannel ZIP") asserted the generator call right after the click, so a slow digest made them fail; it happened once in CI. They now wait for the call with `vi.waitFor`, as the ZIP test already did for the download.

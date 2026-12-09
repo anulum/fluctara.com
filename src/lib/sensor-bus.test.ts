@@ -512,7 +512,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
 
   it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {
     const canonical = buildSignalFrame({
-      streamId: "ser.1",
+      streamId: "serial.1",
       sourceId: "u1",
       sourceKind: "serial",
       epochId: "ep",
@@ -533,7 +533,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
 
     const compact = parseSerialSensorLine(
       JSON.stringify({
-        stream_id: "ser.custom",
+        stream_id: "serial.custom",
         sample_rate_hz: 500,
         measure_id: "eeg.gamma",
         unit_ucum: "uV",
@@ -544,17 +544,17 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       }),
       { streamId: "d", sourceId: "s", epochId: "e", sequence: 4 },
     );
-    expect(compact.stream_id).toBe("ser.custom");
+    expect(compact.stream_id).toBe("serial.custom");
     expect(compact.sampling_rate.numerator_hz).toBe(500);
     expect(compact.channels).toHaveLength(2);
 
     const defaults = parseSerialSensorLine(JSON.stringify({ channels: [[5]] }), {
-      streamId: "ser.def",
+      streamId: "serial.def",
       sourceId: "s",
       epochId: "e",
       sequence: 5,
     });
-    expect(defaults.stream_id).toBe("ser.def");
+    expect(defaults.stream_id).toBe("serial.def");
     expect(defaults.sampling_rate.numerator_hz).toBe(250);
 
     expect(() =>
@@ -650,7 +650,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
     const readErrMsgs: string[] = [];
     const s2 = await connectSerialNdjsonSensor({
       serial: serialErrs,
-      streamId: "ser.2",
+      streamId: "serial.2",
       epochId: "ep-2",
       baudRate: 230_400,
       onFrame: () => {
