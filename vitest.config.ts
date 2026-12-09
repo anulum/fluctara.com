@@ -94,15 +94,15 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/app/layout.tsx"],
       // Ratchet (owner decisions 2026-11-18 and 2026-12-04): each floor is the total the
-      // last green CI measured, floored to two decimals (run 47447146622 at 0446977:
-      // 28983/30452 statements, 20339/21831 branches, 6134/6450 functions,
-      // 25017/25943 lines). Raise a floor whenever a run measures more; never lower it.
+      // last green CI measured, floored to two decimals (run 48173063961 at c4eefaf:
+      // 30529/31957 statements, 21547/23023 branches, 6337/6643 functions,
+      // 26413/27305 lines). Raise a floor whenever a run measures more; never lower it.
       // The goal is 100.
       thresholds: {
-        statements: 95.17,
-        branches: 93.16,
-        functions: 95.1,
-        lines: 96.43,
+        statements: 95.53,
+        branches: 93.58,
+        functions: 95.39,
+        lines: 96.73,
       },
     },
   },

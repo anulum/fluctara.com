@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-09 — the Vitest coverage floors rise to the last green measurement)
+
+- The main Vitest coverage thresholds rise from 95.17/93.16/95.1/96.43 to 95.53/93.58/95.39/96.73 (statements/branches/functions/lines). These are the totals the green CI run 48173063961 measured at `c4eefaf`, floored to two decimals, under the ratchet rule: raise a floor whenever a run measures more, never lower it.
+
 ### Fixed (2026-12-08 — the erasure receipt stays visible after the session ends)
 
 - **The receipt stays on /privacy.** After a completed account erasure, the page signs out and clears this browser. The sign-out ended the session, so the page's own redirect to `/login` unmounted the view before it could show the deletion receipt. A real person never saw the per-component result or the Finish button.
