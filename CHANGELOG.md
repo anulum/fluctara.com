@@ -14,6 +14,18 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Changed (2026-12-09 — the README introduces the app to every reader)
+
+- **What the README covers now.** It opens with what the app is, where it runs and how it pairs with the engine, and links to the app, the website, the engine repository, the system map, the workspace guide, the changelog and the security policy.
+  - **Workspaces.** A table lists every workspace with its route.
+  - **New sections:** who the app is for, how it fits with the engine, privacy, security and integrity, releases, support and governance, citation and a disclaimer.
+- **Detail moved into docs/.** The per-workspace guides move unchanged to `docs/workspaces.md`, and the verification notes move to `docs/development.md`; their links now resolve from the new location.
+  - **Getting started** uses pnpm and Node 26, as `package.json` requires.
+  - **Deployment** stays in the README as it was.
+- **Brand.**
+  - The README gains the shared header and the logo block with the PROTOSCIENCE and ANULUM marks from the brand kit, licensed as owner-supplied marks (`LicenseRef-Owner-Supplied-Emblem`).
+  - The Markdown lint allows the `p`, `a`, `div` and `br` elements the header and logo block need, as the backend does.
+
 ### Fixed (2026-12-09 — the commit subject tests clean up after themselves)
 
 - `scripts/check-commit-subject.node-test.mjs` removes the per-test message directories it creates under the system temporary directory, so each run (local or in CI) leaves none behind.

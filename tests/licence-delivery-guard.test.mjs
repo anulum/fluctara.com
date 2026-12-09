@@ -18,8 +18,9 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const AGPL3_SHA256 = '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0';
 
 test('LICENSES holds the verbatim licence text for SPDX resolution', () => {
-  const names = readdirSync(join(root, 'LICENSES'));
-  assert.deepEqual(names, ['AGPL-3.0-or-later.txt']);
+  const names = readdirSync(join(root, 'LICENSES')).sort();
+  // The owner-supplied brand marks of the README logo block carry their own identifier.
+  assert.deepEqual(names, ['AGPL-3.0-or-later.txt', 'LicenseRef-Owner-Supplied-Emblem.txt']);
   const text = readFileSync(join(root, 'LICENSES', 'AGPL-3.0-or-later.txt'));
   assert.equal(createHash('sha256').update(text).digest('hex'), AGPL3_SHA256);
 });

@@ -12,6 +12,9 @@
     // The changelog repeats "### Added" and "### Fixed" under every release;
     // duplicate headings only matter among siblings.
     "md024": {"siblings_only": true},
+    // The README centres its header image and logo block in raw HTML, as the backend does;
+    // "!--" keeps the licence header comments allowed.
+    "md033": {"allowed_elements": "!--,a,br,div,p"},
     // Code blocks are fenced, so each one can name its language.
     "md046": {"style": "fenced"},
   },
