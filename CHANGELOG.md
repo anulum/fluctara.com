@@ -13,6 +13,10 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — two mixer tests wait for the render request)
+
+- **Two mixer tests no longer fail at random under load.** The mixer fingerprints each render request asynchronously (`audioIntentFingerprint`) before it calls the generator. Two tests ("renders the stereo mix into the player" and "downloads the multichannel ZIP") asserted the generator call right after the click, so a slow digest made them fail; it happened once in CI. They now wait for the call with `vi.waitFor`, as the ZIP test already did for the download.
+
 ### Changed (2026-12-09 — the Vitest coverage floors rise to the last green measurement)
 
 - The main Vitest coverage thresholds rise from 95.17/93.16/95.1/96.43 to 95.53/93.58/95.39/96.73 (statements/branches/functions/lines). These are the totals the green CI run 48173063961 measured at `c4eefaf`, floored to two decimals, under the ratchet rule: raise a floor whenever a run measures more, never lower it.

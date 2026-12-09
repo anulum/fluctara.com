@@ -122,7 +122,9 @@ describe("MixerPage", () => {
     const user = userEvent.setup();
     render(<MixerPage />);
     await user.click(screen.getByRole("button", { name: "Render mix" }));
-    expect(genMock.generateAudio).toHaveBeenCalledTimes(1);
+    // The request is fingerprinted asynchronously before it is sent, so the call can
+    // land after the click resolves: wait for it rather than asserting at once.
+    await vi.waitFor(() => expect(genMock.generateAudio).toHaveBeenCalledTimes(1));
     const [endpoint, body] = genMock.generateAudio.mock.calls[0];
     expect(endpoint).toBe("mix");
     expect((body.carriers as unknown[]).length).toBe(2);
@@ -153,13 +155,15 @@ describe("MixerPage", () => {
     const user = userEvent.setup();
     render(<MixerPage />);
     await user.click(screen.getByRole("button", { name: "Render channels (ZIP)" }));
-    expect(genMock.generateAudio).toHaveBeenCalledWith(
-      "multichannel",
-      expect.objectContaining({ carriers: expect.any(Array) }),
-      expect.any(AbortSignal),
-      expect.any(String),
-      "1",
-      expect.any(Function),
+    await vi.waitFor(() =>
+      expect(genMock.generateAudio).toHaveBeenCalledWith(
+        "multichannel",
+        expect.objectContaining({ carriers: expect.any(Array) }),
+        expect.any(AbortSignal),
+        expect.any(String),
+        "1",
+        expect.any(Function),
+      ),
     );
     await vi.waitFor(() =>
       expect(mixerMock.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "multichannel.zip"),
