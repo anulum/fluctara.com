@@ -14,6 +14,11 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — the Markdown lint configuration carries its copyright, and CI pairs with the backend's licence fix)
+
+- `.pymarkdown` carries the full licence header, so `reuse lint` reports the project compliant again.
+- The CI backend pin moves to `8c57ad6d`, the backend's 0.3.3 release plus its own licence-listing fix.
+
 ## [0.3.3] — 2026-12-09
 
 A verification and repository-hygiene release. Account erasure keeps its receipt on screen after the session ends, and the deploy script checks the host prerequisites before any transfer. Spelling, YAML, Markdown and TOML are checked in CI, in preflight and before each commit, with a Conventional Commits check on new subjects; workflow and shell lint and OSV-Scanner join CI. Repository metadata (Zenodo, codemeta, Security Insights, maintainers) is added, the Vitest coverage floors rise to the last measurement, Next.js moves to 16.5.1 with telemetry disabled, and the CI pairs the app with the 0.3.3 backend.
