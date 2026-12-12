@@ -85,6 +85,54 @@ deployment, provider change, DNS change, payment operation, or publication.
    authentication, payment, or service-worker code changes. Any path, tree, or
    hash mismatch invalidates that review.
 
+## Reproduce and verify the same-origin archive
+
+Use two clean checkouts of the same commit on Linux x86-64 with Node
+26.14.0 and pnpm 12.26.0. In each checkout run
+`pnpm install --frozen-lockfile`, then
+`bash scripts/package-static-export.sh "$RUNNER_TEMP/static-release"`.
+Choose a separate temporary directory outside each checkout. A local review
+can use an identical staged tree in both checkouts. The tag workflow requires
+the unmodified commit. The archive contains the full export including both
+hidden CSP files. This command builds for a same-origin API.
+
+The build uses the Git tree as its Next.js build ID. Browser modules receive
+IDs in graph order so the checkout path cannot change their names. Archive
+timestamps follow the commit clock. Compare both `fluctara-app-static.tar.gz`
+files with `cmp`. Keep the two results and the commit ID with the release
+record. Check the archived files before extracting anything into a deployment
+directory.
+
+The public tag workflow compares both archives, verifies the tag against the
+version in `package.json` and retains `fluctara-signed-static` for 14 days.
+A manual build stops after comparison. Deployment remains a separate step.
+
+Verify the files from a signed run in a clean directory. Obtain `TAG` and
+`COMMIT` independently from the approved release record. Use the complete
+tag name including `v` and the full commit SHA. Retain the matching
+`.sigstore.json` files beside their subjects.
+
+```bash
+set -euo pipefail
+repo=anulum/fluctara.com
+workflow="$repo/.github/workflows/static-release.yml"
+ref="refs/tags/${TAG:?}"
+for file in SHA256SUMS fluctara-app-static.tar.gz; do
+  gh attestation verify "$file" --bundle provenance.jsonl --repo "$repo" \
+    --signer-workflow "$workflow" --source-ref "$ref" \
+    --source-digest "${COMMIT:?}" --deny-self-hosted-runners
+  python -m sigstore verify identity "$file" \
+    --cert-identity "https://github.com/$workflow@$ref" \
+    --cert-oidc-issuer https://token.actions.githubusercontent.com
+done
+sha256sum --strict --check SHA256SUMS
+```
+
+Reject a missing subject, a mismatched digest or a signature from another
+workflow or ref. A local rebuild establishes byte equality only. Assess
+SLSA Build Level 3 against the hosted run, the builder isolation and the
+verified provenance for that release.
+
 ## Atomic deployment
 
 The operator selects deployment paths appropriate to the host; do not paste

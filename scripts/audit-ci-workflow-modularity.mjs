@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,6 +68,57 @@ function checkPins(path, workflow, errors) {
   }
 }
 
+/** Keep the tag caller and the isolated signer separate from both read-only build jobs. */
+function checkStaticRelease(root, inventory, errors) {
+  const workflows = new Map();
+  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml"];
+  if (!isDeepStrictEqual(inventory.standalone_workflows.map((item) => item.workflow), expected)) {
+    errors.push("static release ownership is incomplete");
+    return;
+  }
+  for (const owner of inventory.standalone_workflows) {
+    const { text, workflow } = readWorkflow(root, owner.workflow);
+    checkPins(owner.workflow, workflow, errors);
+    if (text.split("\n").length > inventory.limits.reusable_max_lines || Buffer.byteLength(text) > inventory.limits.reusable_max_bytes) {
+      errors.push(`${owner.workflow}: release workflow size limit exceeded`);
+    }
+    if (!isDeepStrictEqual(workflow.on, owner.triggers) || !isDeepStrictEqual(Object.keys(workflow.jobs ?? {}), owner.jobs)) {
+      errors.push(`${owner.workflow}: unexpected release triggers or jobs`);
+      return;
+    }
+    if (!isDeepStrictEqual(workflow.permissions, { contents: "read" })) errors.push(`${owner.workflow}: release permission default must be read only`);
+    workflows.set(owner.workflow, workflow);
+  }
+  const builder = workflows.get(expected[0]);
+  const caller = workflows.get(expected[1]);
+  const jobs = builder.jobs;
+  const compare = jobs["compare-static"];
+  const signer = jobs["sign-static"];
+  const delegate = caller.jobs["static-provenance"];
+  const guard = "github.event_name == 'push' && github.ref_type == 'tag' && " +
+    "github.repository == 'anulum/fluctara.com' && github.event.repository.visibility == 'public'";
+  const permissions = { contents: "read", "id-token": "write", attestations: "write" };
+  if (!isDeepStrictEqual(caller.on, { push: { tags: ["v*.*.*"] } }) ||
+      !isDeepStrictEqual(delegate, { if: guard, permissions, uses: `./${expected[0]}` })) {
+    errors.push("only public version tags may call the static release signer");
+  }
+  if (!isDeepStrictEqual(builder.on, { workflow_call: null, workflow_dispatch: null }) ||
+      !isDeepStrictEqual(jobs["static-export"]?.strategy?.matrix, { build: ["candidate", "rebuild"] }) ||
+      [jobs["static-export"], compare].some((job) => Object.hasOwn(job, "permissions")) ||
+      compare.needs !== "static-export" || compare.outputs?.["artifact-id"] !== "${{ steps.verified.outputs.artifact-id }}") {
+    errors.push("static releases require two read-only builds followed by comparison");
+  }
+  if (signer?.needs !== "compare-static" || signer.if !== guard || !isDeepStrictEqual(signer.permissions, permissions)) {
+    errors.push("static signing must require a successful comparison and public version tag");
+    return;
+  }
+  const actions = (signer.steps ?? []).filter((step) => step.uses).map((step) => step.uses.split("@")[0]);
+  if (!isDeepStrictEqual(actions, ["step-security/harden-runner", "actions/download-artifact",
+    "sigstore/gh-action-sigstore-python", "actions/attest", "actions/upload-artifact"])) {
+    errors.push("static signing job has unexpected actions");
+  }
+}
+
 /**
  * Check the distributed CI workflows against the versioned inventory.
  *
@@ -96,7 +148,8 @@ export function auditWorkflows(root = projectRoot, inventory = loadInventory(roo
     }
   }
 
-  const expectedFiles = new Set([inventory.coordinator, ...categories.map((category) => category.workflow)]);
+  const expectedFiles = new Set([inventory.coordinator, ...categories.map((category) => category.workflow),
+    ...inventory.standalone_workflows.map((owner) => owner.workflow)]);
   const physicalFiles = new Set(
     readdirSync(join(root, ".github/workflows")).filter((name) => /\.ya?ml$/.test(name)).map((name) => `.github/workflows/${name}`),
   );
@@ -105,6 +158,7 @@ export function auditWorkflows(root = projectRoot, inventory = loadInventory(roo
     return errors;
   }
 
+  checkStaticRelease(root, inventory, errors);
   const coordinatorFile = readWorkflow(root, inventory.coordinator);
   const coordinator = coordinatorFile.workflow;
   if (coordinatorFile.text.split("\n").length > limits.coordinator_max_lines) errors.push("coordinator line limit exceeded");

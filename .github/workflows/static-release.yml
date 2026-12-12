@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Rebuild the same-origin web export on independent runners
+name: Static release
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [candidate, rebuild]
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+      - name: Install the pinned Linux pnpm executable
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.26.0.tgz' -o pnpm.tgz
+          digest=31988c493902f1bb87dc419f903a28b5cd96bc4ff9b54cd786b33a8557028035
+          digest+=92ed66d4ec079f8cb029ee1123070ef813cf095e0969eddf80d0149b46df75c8
+          echo "$digest  pnpm.tgz" | sha512sum --check
+          tar -xzf pnpm.tgz package/pnpm
+          chmod +x package/pnpm
+          echo "$RUNNER_TEMP/package" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - name: Build and qualify the complete web export
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code HEAD
+          bash scripts/package-static-export.sh "$RUNNER_TEMP/static-release"
+      - name: Retain static-${{ matrix.build }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: static-${{ matrix.build }}
+          path: ${{ runner.temp }}/static-release/
+          if-no-files-found: error
+          retention-days: 14
+
+  compare-static:
+    needs: static-export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.verified.outputs.artifact-id }}
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: static-*
+          path: inputs
+      - name: Require a matching source version and byte-identical archives
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" = tag ]]; then
+            version=$(jq -er '.version | select(length > 0)' package.json)
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          archive=fluctara-app-static.tar.gz
+          test -s "inputs/static-candidate/$archive"
+          cmp -- "inputs/static-candidate/$archive" "inputs/static-rebuild/$archive"
+          mkdir release
+          cp -- "inputs/static-candidate/$archive" release/
+          cd release
+          sha256sum -- "$archive" > SHA256SUMS
+      - name: Retain fluctara-verified-static
+        id: verified
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fluctara-verified-static
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  sign-static:
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.repository == 'anulum/fluctara.com' && github.event.repository.visibility == 'public'
+    needs: compare-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Require the comparison job to identify its output
+        env:
+          VERIFIED_ID: ${{ needs.compare-static.outputs.artifact-id }}
+        run: '[[ "$VERIFIED_ID" =~ ^[1-9][0-9]*$ ]]'
+      - name: Fetch only the verified artifact by ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compare-static.outputs.artifact-id }}
+          merge-multiple: true
+          path: release
+      - name: Check the downloaded release digests
+        run: |
+          cd release
+          sha256sum -- fluctara-app-static.tar.gz | cmp - SHA256SUMS
+      - name: Sign and verify each file with Sigstore
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          inputs: release/fluctara-app-static.tar.gz release/SHA256SUMS
+          verify: true
+          verify-cert-identity: >-
+            https://github.com/anulum/fluctara.com/.github/workflows/static-release.yml@${{ github.ref }}
+          verify-oidc-issuer: https://token.actions.githubusercontent.com
+          release-signing-artifacts: false
+      - name: Attest the compared files and checksum manifest
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/fluctara-app-static.tar.gz
+            release/SHA256SUMS
+      - name: Collect the provenance bundle and check each signature is present
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          test -s "$BUNDLE"
+          for file in release/fluctara-app-static.tar.gz release/SHA256SUMS; do
+            test -s "$file.sigstore.json"
+          done
+          cp -- "$BUNDLE" release/provenance.jsonl
+      - name: Retain fluctara-signed-static
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fluctara-signed-static
+          path: release/
+          if-no-files-found: error
+          retention-days: 14

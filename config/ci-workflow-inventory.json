@@ -12,6 +12,18 @@
     "reusable_max_bytes": 24576,
     "max_reusable_workflows": 11
   },
+  "standalone_workflows": [
+    {
+      "workflow": ".github/workflows/static-release.yml",
+      "triggers": {"workflow_call": null, "workflow_dispatch": null},
+      "jobs": ["static-export", "compare-static", "sign-static"]
+    },
+    {
+      "workflow": ".github/workflows/static-provenance.yml",
+      "triggers": {"push": {"tags": ["v*.*.*"]}},
+      "jobs": ["static-provenance"]
+    }
+  ],
   "categories": [
     {
       "id": "security",

@@ -72,7 +72,7 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
   assert.deepEqual(steps, [{ name: "Audit all locked dependencies", run: "pnpm audit" }]);
   assert.deepEqual(job.steps.filter((step) => step.name === "Audit the committed Python dependency locks"),
     [{ name: "Audit the committed Python dependency locks", run: "pnpm audit:python" }]);
-  assert.deepEqual(job.steps.filter((step) => /auditor/.test(step.name ?? "")).map((step) => step.run),
+  assert.deepEqual(job.steps.filter((step) => /auditor/.test(step.name)).map((step) => step.run),
     ["python -m pip install --require-hashes -r requirements-ci-audit.txt"]);
   const manifest = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
   assert.equal(manifest.scripts["audit:python"], "pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-licence.txt -r requirements-ci-audit.txt -r requirements-ci-lint.txt");
@@ -120,12 +120,40 @@ test("the unpatched advisory exceptions are specific, dated and removed when wit
   assert.equal(Object.hasOwn(policy.overrides, "typedoc>minimatch"), false, "typedoc fails with minimatch 11");
 });
 
-test("the repository and an unmodified copy satisfy the contract", (context) => {
+test("static release policy rejects changed ownership, triggers, elevated builds and signing without comparison", () => {
+  const builder = ".github/workflows/static-release.yml";
+  const caller = ".github/workflows/static-provenance.yml";
+  expectViolation((root) => inventoryEdit(root, (policy) => policy.standalone_workflows.reverse()), /release ownership/);
+  expectViolation((root) => inventoryEdit(root, (policy) => { policy.limits.reusable_max_lines = 100; }), /release workflow size/);
+  expectViolation((root) => inventoryEdit(root, (policy) => { policy.limits.reusable_max_bytes = 1024; }), /release workflow size/);
+  expectViolation((root) => edit(root, caller, "  push:", "  pull_request:"), /unexpected release triggers/);
+  expectViolation((root) => edit(root, builder, "jobs:", "disabled:"), /unexpected release triggers or jobs/);
+  expectViolation((root) => edit(root, builder, "permissions:\n  contents: read", "permissions:\n  contents: write"), /release permission default/);
+  expectViolation((root) => edit(root, caller, "github.ref_type == 'tag'", "github.ref_type == 'branch'"), /only public version tags/);
+  expectViolation((root) => edit(root, builder, "    needs: static-export", "    permissions: write-all\n    needs: static-export"), /two read-only builds/);
+  expectViolation((root) => edit(root, builder, "    needs: compare-static", "    needs: static-export"), /signing must require/);
+  expectViolation((root) => edit(root, builder, "sigstore/gh-action-sigstore-python@", "actions/checkout@"), /unexpected actions/);
+  expectViolation((root) => edit(root, builder, "      attestations: write\n    steps:", "      attestations: write\n    disabled:"), /unexpected actions/);
+});
+
+test("the static signer verifies the isolated handoff and attests the same files it signs", () => {
+  const workflow = parse(readFileSync(join(projectRoot, ".github/workflows/static-release.yml"), "utf8"));
+  const steps = workflow.jobs["sign-static"].steps;
+  const actions = Object.fromEntries(steps.filter((step) => step.uses).map((step) => [step.uses.split("@")[0], step.with]));
+  assert.equal(actions["actions/download-artifact"]["artifact-ids"], "${{ needs.compare-static.outputs.artifact-id }}");
+  const signing = actions["sigstore/gh-action-sigstore-python"];
+  assert.equal(signing["verify-cert-identity"], "https://github.com/anulum/fluctara.com/.github/workflows/static-release.yml@${{ github.ref }}");
+  assert.equal(signing["verify-oidc-issuer"], "https://token.actions.githubusercontent.com");
+  assert.equal(signing.verify, true);
+  assert.equal(signing["release-signing-artifacts"], false);
+  const subjects = ["release/fluctara-app-static.tar.gz", "release/SHA256SUMS"];
+  assert.deepEqual(signing.inputs.split(" "), subjects);
+  assert.deepEqual(actions["actions/attest"]["subject-path"].trim().split("\n"), subjects);
+});
+
+test("the repository and an unmodified copy satisfy the contract", () => {
   assert.deepEqual(auditWorkflows(), []);
-  const printed = context.mock.method(console, "log", () => undefined);
   assert.equal(main(), 0);
-  assert.match(String(printed.mock.calls[0].arguments[0]), /CI workflow modularity passed/);
-  printed.mock.restore();
   const root = candidate();
   try {
     assert.deepEqual(auditWorkflows(root), []);
@@ -230,7 +258,7 @@ test("a reusable job without steps is still audited for ownership", () => {
   try {
     edit(root, STATIC, "    runs-on: ubuntu-26.04\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
     const errors = auditWorkflows(root);
-    assert.ok(!errors.some((error) => /unpinned|invalid local/.test(error)), JSON.stringify(errors));
+    assert.deepEqual(errors, []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

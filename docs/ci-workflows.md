@@ -102,6 +102,19 @@ scripts too (`pnpm reuse:lint`, `pnpm audit:python`), so preflight needs those t
 (see CONTRIBUTING.md). `pnpm ci:commands:test` breaks each rule in a temporary copy and pins the
 audit at 100 % line, branch and function coverage.
 
+## Static release workflows
+
+The two standalone workflows have separate ownership from the five required
+CI categories. `static-provenance.yml` delegates public version tags to
+`static-release.yml`. The latter also supports manual rebuilds. Two
+`static-export` runners use independent checkouts and run the web gate.
+`compare-static` compares the complete archives and returns a single artifact
+ID. Only `sign-static` can use the delegated signing permissions. It verifies
+the downloaded checksum, signs the archive and manifest with Sigstore and
+attests those exact subjects without checking out project code. See the
+[web runbook](operations/WEB_RESILIENCE_RUNBOOK.md) for offline comparison
+and verification before deployment.
+
 ## Changing workflows
 
 `config/ci-workflow-inventory.json` is the versioned record of this ownership. Any change to
@@ -111,7 +124,8 @@ same commit. `pnpm ci:modularity` checks the workflows against it and fails when
 - a workflow file exists that the inventory does not name, or a named file is missing;
 - the coordinator gains steps, write permission, other triggers or policy beyond its surface;
 - a job is owned twice, depends on a job in another category, or appears in a different order;
-- a reusable workflow exposes anything other than `workflow_call` or write permission;
+- a reusable CI category exposes another trigger or gains write permission,
+- the static release jobs change ownership, bypass comparison or widen signing permissions,
 - an action is not pinned to a full commit SHA;
 - the required gate stops aggregating every category, loses `if: always()`, changes its
   check name, or no longer fails on any non-success result;

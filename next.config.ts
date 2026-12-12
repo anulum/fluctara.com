@@ -7,12 +7,26 @@
 // Fluctara — Next.js configuration
 import type { NextConfig } from "next";
 
+/** Read the full SHA-1 tree ID supplied by the release packager, if enabled. */
+function releaseTree(): string | undefined {
+  const id = process.env.FLUCTARA_STATIC_RELEASE_TREE;
+  if (id !== undefined && !/^[0-9a-f]{40}$/.test(id)) {
+    throw new Error("Invalid static release Git tree");
+  }
+  return id;
+}
+
 // The app is a pure client-side SPA (every page is "use client", all data comes
 // from the FastAPI backend over fetch/WebSocket), so it ships as static files
 // served by Caddy (operations/caddy/fluctara.caddy) behind the same origin as the API.
 // `output: "export"` makes `next build` emit a static `out/` directory.
 const nextConfig: NextConfig = {
   output: "export",
+  /** Keep the framework default for ordinary builds and identify release assets by tree. */
+  get generateBuildId() {
+    const id = releaseTree();
+    return id === undefined ? undefined : () => id;
+  },
   images: { unoptimized: true },
   // Tier 0 keeps agent instruction files in the monorepo.
   agentRules: false,
@@ -20,10 +34,19 @@ const nextConfig: NextConfig = {
   /**
    * Preserve complete native compiler options while avoiding invalid warmed disk-cache hashes.
    * @param configuration Actual compiler options supplied by Next.
-   * @returns The original options object with caching disabled.
+   * @param target Next.js compiler target.
+   * @returns Compiler options with persistent caching disabled and stable browser IDs on release builds.
    */
-  webpack(configuration: { cache?: boolean | object }) {
+  webpack(
+    configuration: { cache?: boolean | object; optimization: { moduleIds?: string } },
+    { isServer }: { isServer: boolean },
+  ) {
     configuration.cache = false;
+    // Next encodes absolute source paths in the client entry loader. Hashing those
+    // requests changes chunk names when the same tree is built in another directory.
+    if (!isServer && releaseTree() !== undefined) {
+      configuration.optimization.moduleIds = "natural";
+    }
     return configuration;
   },
 };
