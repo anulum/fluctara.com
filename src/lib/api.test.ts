@@ -1190,6 +1190,15 @@ describe("privacy authority client", () => {
       mockFetch({ status: 200, json: async () => ({ withdrawn: true }) });
       await api.withdrawPrivacyConsent("PUR-BIOMETRIC");
       expect(posted).toEqual(["PUR-BIOMETRIC"]);
+
+      mockFetch({ status: 200, json: async () => ({ purpose_id: "PUR-BIOMETRIC", state: "withdrawn" }) });
+      await api.recordPrivacyConsent({
+        purpose: "PUR-BIOMETRIC",
+        granted: false,
+        notice_version: "2026-07-30.1",
+        policy_region: "ch",
+      });
+      expect(posted).toEqual(["PUR-BIOMETRIC", "PUR-BIOMETRIC"]);
     } finally {
       vi.unstubAllGlobals();
     }

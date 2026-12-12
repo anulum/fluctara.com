@@ -71,17 +71,23 @@ describe("withdrawal announcements", () => {
   it("reach a listener in the same tab for the purpose it watches, and only that purpose", async () => {
     const biometric = vi.fn();
     const device = vi.fn();
-    onWithdrawal("PUR-BIOMETRIC", biometric);
-    onWithdrawal("PUR-DEVICE", device);
+    const stopBiometric = onWithdrawal("PUR-BIOMETRIC", biometric);
+    const stopDevice = onWithdrawal("PUR-DEVICE", device);
     announceWithdrawal("PUR-BIOMETRIC");
     await vi.waitFor(() => expect(biometric).toHaveBeenCalledTimes(1));
     expect(device).not.toHaveBeenCalled();
+    stopBiometric();
+    announceWithdrawal("PUR-BIOMETRIC");
+    announceWithdrawal("PUR-DEVICE");
+    await vi.waitFor(() => expect(device).toHaveBeenCalledTimes(1));
+    expect(biometric).toHaveBeenCalledTimes(1);
+    stopDevice();
   });
 
   it("do nothing where the browser has no BroadcastChannel", () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const listener = vi.fn();
-    expect(() => onWithdrawal("PUR-BIOMETRIC", listener)).not.toThrow();
+    expect(() => onWithdrawal("PUR-BIOMETRIC", listener)()).not.toThrow();
     expect(() => announceWithdrawal("PUR-BIOMETRIC")).not.toThrow();
     expect(listener).not.toHaveBeenCalled();
   });

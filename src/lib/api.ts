@@ -2510,12 +2510,15 @@ export const api = {
 
   privacyConsents: () => request<PrivacyDecision[]>("/api/v1/privacy/consent", {}, true),
 
-  recordPrivacyConsent: (body: PrivacyConsentInput) =>
-    request<PrivacyDecision>(
+  recordPrivacyConsent: async (body: PrivacyConsentInput) => {
+    const decision = await request<PrivacyDecision>(
       "/api/v1/privacy/consent",
       { method: "POST", body: JSON.stringify(body) },
       true,
-    ),
+    );
+    if (body.purpose === "PUR-BIOMETRIC" && !body.granted) announceWithdrawal(body.purpose);
+    return decision;
+  },
 
   /** Withdraw a choice, then tell every open tab so none keeps what the choice allowed. */
   withdrawPrivacyConsent: async (purpose: string) => {

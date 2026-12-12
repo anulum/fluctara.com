@@ -11,6 +11,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import {
@@ -173,11 +175,21 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/** Explain both ways to continue without changing a privacy choice on the user's behalf. */
+function CalibrationChoice() {
+  return (
+    <>
+      To use your frequencies, allow biometric processing in{" "}
+      <Link href="/privacy" className="underline">Privacy</Link>
+      {" "}or clear both fields and compile again.
+    </>
+  );
+}
+
 /** Interactive SCPN physics-core screen supporting classic UPDE and compiled Kuramoto v1. */
 export default function ScpnPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
-
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
@@ -205,7 +217,7 @@ function ScpnContent() {
   const [nSteps, setNSteps] = useState(50);
   const [view, setView] = useState<ScpnView | null>(null);
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<React.ReactNode>(null);
   const dtRef = useRef(dt);
   const fpRef = useRef(fieldPressure);
   const noiseRef = useRef(noiseAmplitude);
@@ -258,14 +270,26 @@ function ScpnContent() {
     setBusy(true);
     try {
       const seedDecimal = parseOptionalSeedDecimal(seedInput);
+      const iaf = parseOptionalNumber(iafInput);
+      const breathing = parseOptionalNumber(respiratoryInput);
+      if (iaf !== null || breathing !== null) {
+        const decisions = await api.privacyConsents();
+        if (opEpochRef.current !== epoch) return;
+        if (!decisions.some((choice) =>
+          choice.purpose_id === "PUR-BIOMETRIC" && choice.granted && choice.state === "granted"
+        )) {
+          setError(<CalibrationChoice />);
+          return;
+        }
+      }
       const compiled = await api.scpnCompile({
         objective: nextObjective,
         dt_s: compiledDt,
         ...(seedDecimal !== undefined ? { seed_decimal: seedDecimal } : {}),
         structural_gain: structuralGain,
         noise_sigma: noiseAmplitude,
-        iaf_hz: parseOptionalNumber(iafInput),
-        respiratory_resonance_hz: parseOptionalNumber(respiratoryInput),
+        iaf_hz: iaf,
+        respiratory_resonance_hz: breathing,
       });
       const [sec, topology, layersResp] = await Promise.all([
         readSec(),
@@ -299,7 +323,11 @@ function ScpnContent() {
       setError(null);
     } catch (e) {
       if (opEpochRef.current !== epoch) return;
-      setError(errorMessage(e, "Could not compile the SCPN program"));
+      setError(
+        refusedForChoice(e, "PUR-BIOMETRIC")
+          ? <CalibrationChoice />
+          : errorMessage(e, "Could not compile the SCPN program"),
+      );
     } finally {
       if (opEpochRef.current === epoch) setBusy(false);
     }
@@ -312,6 +340,21 @@ function ScpnContent() {
       opEpochRef.current += 1;
     };
   }, [initUpde]);
+
+  useEffect(
+    () => onWithdrawal("PUR-BIOMETRIC", () => {
+      setIafInput("");
+      setRespiratoryInput("");
+      if (mode === "compiled" || view?.mode === "compiled") {
+        setMode("upde");
+        setView(null);
+        setError(null);
+        setBusy(true);
+        void initUpde(++opEpochRef.current);
+      }
+    }),
+    [initUpde, mode, view?.mode],
+  );
 
   const switchMode = async (target: EngineMode) => {
     setMode(target);
@@ -385,7 +428,7 @@ function ScpnContent() {
         </div>
 
         {error && (
-          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
             {error}
           </p>
         )}
@@ -652,8 +695,9 @@ function ScpnContent() {
                     </label>
                   </div>
                   <p className="mt-2 text-[11px] text-muted">
-                    Typed frequency values act as user-entered model anchors only; server-verified
-                    calibration requires a recorded account Calibration Passport.
+                    Entering either frequency requires biometric consent. Leave both fields blank
+                    to use the available defaults. Only a recorded Calibration Passport can verify
+                    personal calibration.
                   </p>
                   <Slider
                     label="Structural gain"

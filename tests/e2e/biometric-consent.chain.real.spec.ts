@@ -296,4 +296,47 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     expect(storedFlightExports(sharedDb, subjectId)).toBe(0);
     expect(storedFlightExports(sharedDb, bystanderId)).toBe(1);
   });
+
+  test("SCPN keeps anchors local until allowed and forgets the programme on withdrawal", async ({ page }) => {
+    const state = readState();
+    await signIn(page, state.subject);
+    const submissions: Array<{ iaf_hz: number | null }> = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/scpn/compile") {
+        submissions.push(request.postDataJSON());
+      }
+    });
+    const mode = page.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" });
+    const anchor = page.getByLabel("User-entered IAF anchor (Hz)");
+    const compile = page.getByRole("button", { name: "Compile program" });
+    await page.goto("/scpn");
+    await mode.click();
+    await anchor.fill("9.5");
+    await compile.click();
+    await expect(page.getByRole("alert").filter({ hasText: "clear both fields" })).toBeVisible();
+    expect(submissions.map((body) => body.iaf_hz)).toEqual([null]);
+
+    await allowBiometrics(page);
+    await page.goto("/scpn");
+    await mode.click();
+    await anchor.fill("9.5");
+    const compiled = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/v1/scpn/compile" && response.request().method() === "POST"
+    );
+    await compile.click();
+    const reply = await compiled;
+    expect(reply.status()).toBe(200);
+    expect((await reply.json()).calibrated).toBe(false);
+    expect(submissions.map((body) => body.iaf_hz)).toEqual([null, null, 9.5]);
+    await expect(compile).toBeEnabled();
+    await withdrawInSecondTab(page);
+    await expect(mode).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByText(/sha256:/)).toHaveCount(0);
+    await mode.click();
+    await expect(anchor).toHaveValue("");
+    await anchor.fill("9.5");
+    await compile.click();
+    await expect(page.getByRole("alert").filter({ hasText: "clear both fields" })).toBeVisible();
+    expect(submissions.map((body) => body.iaf_hz)).toEqual([null, null, 9.5, null]);
+  });
 });

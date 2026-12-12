@@ -15,6 +15,7 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 const apiMock = vi.hoisted(() => ({
+  privacyConsents: vi.fn(),
   scpnInit: vi.fn(),
   scpnCompile: vi.fn(),
   scpnStep: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, api: apiMock };
 });
 
+import { announceWithdrawal, onWithdrawal } from "@/lib/privacy-choice";
 import ScpnPage from "./page";
 
 const THETA = Array.from({ length: 16 }, (_, i) => i * 0.3);
@@ -117,6 +119,9 @@ const COMPILED_RESPONSE = {
 };
 
 function primeHappyPath() {
+  apiMock.privacyConsents.mockResolvedValue([
+    { purpose_id: "PUR-BIOMETRIC", granted: true, state: "granted" },
+  ]);
   apiMock.scpnInit.mockResolvedValue({ status: "initialized", has_rust: true, backend: "rust" });
   apiMock.scpnCompile.mockResolvedValue(COMPILED_RESPONSE);
   apiMock.scpnStep.mockResolvedValue({ snapshot: { ...STATE, t: 0.5 }, audio_mapping: AUDIO });
@@ -291,6 +296,72 @@ describe("ScpnPage", () => {
     apiMock.scpnInit.mockClear();
     await user.click(screen.getByRole("button", { name: "Classic 16-layer UPDE" }));
     await waitFor(() => expect(apiMock.scpnInit).toHaveBeenCalled());
+  });
+
+  it("keeps typed anchors local until granted and handles a later refusal", async () => {
+    const user = userEvent.setup();
+    render(<ScpnPage />);
+    await screen.findByText("0.420");
+    await user.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    const field = await screen.findByLabelText("User-entered breathing anchor (Hz)");
+    const compile = screen.getByRole("button", { name: "Compile program" });
+    expect(apiMock.privacyConsents).not.toHaveBeenCalled();
+    await user.type(field, "0.12");
+    apiMock.privacyConsents.mockResolvedValueOnce([
+      { purpose_id: "PUR-PERSONALISE", granted: true, state: "granted" },
+      { purpose_id: "PUR-BIOMETRIC", granted: true, state: "expired" },
+    ]);
+    await user.click(compile);
+    expect(await screen.findByRole("alert")).toHaveTextContent("clear both fields");
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    expect(apiMock.scpnCompile).toHaveBeenCalledTimes(1);
+    apiMock.scpnCompile.mockRejectedValueOnce(
+      new Error(JSON.stringify({ code: "privacy_choice_required", purpose: "PUR-BIOMETRIC" })),
+    );
+    await user.click(compile);
+    expect(apiMock.scpnCompile).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("allow biometric processing");
+    await user.clear(field);
+    await user.click(compile);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(apiMock.scpnCompile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ iaf_hz: null, respiratory_resonance_hz: null }),
+    );
+  });
+
+  it("keeps a running UPDE simulation when biometric consent is withdrawn", async () => {
+    render(<ScpnPage />);
+    await screen.findByText("Rust UPDE engine");
+    const received = vi.fn();
+    const stop = onWithdrawal("PUR-BIOMETRIC", received);
+    try {
+      announceWithdrawal("PUR-BIOMETRIC");
+      await waitFor(() => expect(received).toHaveBeenCalledOnce());
+      expect(apiMock.scpnInit).toHaveBeenCalledOnce();
+      expect(screen.getByText("0.420")).toBeInTheDocument();
+    } finally {
+      stop();
+    }
+  });
+
+  it("forgets a compiled view and blocks a pending submission when another tab withdraws", async () => {
+    const user = userEvent.setup();
+    render(<ScpnPage />);
+    await screen.findByText("0.420");
+    const switchMode = () => user.click(screen.getByRole("button", { name: "Compiled Kuramoto-Sakaguchi-PRC" }));
+    await switchMode();
+    await user.type(await screen.findByLabelText("User-entered IAF anchor (Hz)"), "9.5");
+    let grant!: () => void;
+    apiMock.privacyConsents.mockImplementationOnce(() => new Promise((resolve) => {
+      grant = () => resolve([{ purpose_id: "PUR-BIOMETRIC", granted: true, state: "granted" }]);
+    }));
+    await user.click(screen.getByRole("button", { name: "Compile program" }));
+    announceWithdrawal("PUR-BIOMETRIC");
+    expect(await screen.findByText("Rust UPDE engine")).toBeInTheDocument();
+    await act(async () => grant());
+    expect(apiMock.scpnCompile).toHaveBeenCalledTimes(1);
+    await switchMode();
+    expect(await screen.findByLabelText("User-entered IAF anchor (Hz)")).toHaveValue("");
   });
 
   it("surfaces compile errors cleanly", async () => {

@@ -64,10 +64,12 @@ export function announceWithdrawal(purpose: string): void {
   channel.close();
 }
 
-/** Call ``listener`` whenever a tab of this origin, this one included, withdraws ``purpose``. */
-export function onWithdrawal(purpose: string, listener: () => void): void {
-  if (typeof BroadcastChannel === "undefined") return;
-  new BroadcastChannel(WITHDRAWALS).onmessage = (event) => {
+/** Listen for withdrawals across tabs and return a function to close this subscription. */
+export function onWithdrawal(purpose: string, listener: () => void): () => void {
+  if (typeof BroadcastChannel === "undefined") return () => undefined;
+  const channel = new BroadcastChannel(WITHDRAWALS);
+  channel.onmessage = (event) => {
     if (event.data === purpose) listener();
   };
+  return () => channel.close();
 }
