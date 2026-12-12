@@ -330,6 +330,7 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
       ticksNs: 1000,
     });
     expect(rrFrame.channels[0].measure_id).toBe("cardiac.rr");
+    expect(rrFrame.channels[0].unit_ucum).toBe("ms");
     expect(rrFrame.samples.values).toEqual([1000, 500]);
     expect(rrFrame.quality[0].severity).toBe("information");
 
@@ -344,6 +345,7 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
       sequence: 2,
     });
     expect(hrFrame.channels[0].measure_id).toBe("cardiac.hr");
+    expect(hrFrame.channels[0].unit_ucum).toBe("{beats}/min");
     expect(hrFrame.quality[0].severity).toBe("invalid");
 
     // Contact not supported -> empty quality annotations
@@ -510,6 +512,77 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
     expect(listSensorPlugins()).toHaveLength(13);
   });
 
+  describe("Web Serial heart rate units", () => {
+    const defaults = { streamId: "serial.hr", sourceId: "usb", epochId: "ep", sequence: 1 };
+    const canonical = buildSignalFrame({
+      ...defaults,
+      sourceKind: "serial",
+      numeratorHz: 1,
+      channels: [
+        { index: 0, channel_id: "rr", measure_id: "cardiac.rr", unit_ucum: "ms" },
+        { index: 1, channel_id: "hr", measure_id: "cardiac.hr", unit_ucum: "{beats}/min" },
+      ],
+      channelValues: [[800], [75]],
+    });
+
+    function parseBoth(unit: unknown) {
+      const hr = { measure_id: "cardiac.hr", unit_ucum: unit };
+      return [
+        () => parseSerialSensorLine(JSON.stringify({ ...hr, channels: [[75]] }), defaults),
+        () =>
+          parseSerialSensorLine(
+            JSON.stringify({
+              ...canonical,
+              channels: [canonical.channels[0], { ...canonical.channels[1], ...hr }],
+            }),
+            defaults,
+          ),
+      ];
+    }
+
+    it.each([undefined, "/min", "{beats}/min"])("accepts or supplies a rate for %s", (unit) => {
+      const [compact, full] = parseBoth(unit);
+      const expected = unit ?? "{beats}/min";
+      expect(compact().channels[0].unit_ucum).toBe(expected);
+      expect(full()).toEqual({
+        ...canonical,
+        channels: [canonical.channels[0], { ...canonical.channels[1], unit_ucum: expected }],
+      });
+    });
+
+    it.each(["Pa", "uV", "", null, 42])("rejects %s in compact and full frames", (unit) => {
+      for (const parse of parseBoth(unit)) {
+        expect(parse).toThrow(/cardiac\.hr/);
+      }
+    });
+  });
+
+  it("releases a pending serial read on disconnect without reporting a sensor error", async () => {
+    const pending = Promise.withResolvers<never>();
+    const events: string[] = [];
+    const session = await connectSerialNdjsonSensor({
+      serial: {
+        requestPort: async () => ({
+          open: async () => undefined,
+          close: async () => {
+            events.push("closed");
+          },
+          readable: {
+            getReader: () => ({
+              read: () => pending.promise,
+              cancel: async () => pending.reject(new Error("read cancelled")),
+              releaseLock: () => events.push("released"),
+            }),
+          },
+        }),
+      },
+      onFrame: () => events.push("frame"),
+      onError: () => events.push("error"),
+    });
+    await session.disconnect();
+    expect(events).toEqual(["released", "closed"]);
+  });
+
   it("parses both canonical SignalFrame JSON and compact serial JSON lines", () => {
     const canonical = buildSignalFrame({
       streamId: "serial.1",
@@ -556,6 +629,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
     });
     expect(defaults.stream_id).toBe("serial.def");
     expect(defaults.sampling_rate.numerator_hz).toBe(250);
+    expect(defaults.channels[0].unit_ucum).toBe("uV");
 
     expect(() =>
       parseSerialSensorLine(JSON.stringify({ channels: [] }), {
@@ -594,7 +668,12 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
     const encoder = new TextEncoder();
     const chunks: Array<{ value?: Uint8Array; done: boolean }> = [
       { value: undefined, done: false },
-      { value: encoder.encode('\n{"channels":[[1,2]]}\n{bad_json}\n'), done: false },
+      {
+        value: encoder.encode(
+          '\n{"measure_id":"cardiac.hr","unit_ucum":"Pa","channels":[[75]]}\n{"channels":[[1,2]]}\n{bad_json}\n',
+        ),
+        done: false,
+      },
       { done: true },
     ];
     let idx = 0;
@@ -624,7 +703,8 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
     });
     await vi.waitFor(() => expect(rx).toEqual(["serial.biosignal"]));
     await s1.disconnect();
-    expect(errs).toHaveLength(1);
+    expect(errs).toHaveLength(2);
+    expect(errs[0]).toMatch(/cardiac\.hr/);
 
     // Non-Error parse throw & non-Error read throw while active
     let readStep = 0;

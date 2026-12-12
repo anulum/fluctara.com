@@ -14,6 +14,12 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Fixed (2026-12-12 — Web Serial)
+
+- Compact and full serial frames now interpret a missing `cardiac.hr` unit as
+  `{beats}/min`, preserve explicit `{beats}/min` and `/min`, and reject other
+  units before forwarding the frame. Compact EEG still defaults to `uV`.
+
 ### Added (2026-12-10 — BrainFlow connections)
 
 - Local BrainFlow connections can assign the modality of shared ExG rows for the current session.

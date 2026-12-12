@@ -384,18 +384,36 @@ export async function connectBleHeartRateSensor(options: {
   };
 }
 
-/** Parse one newline-delimited JSON line from a Web Serial sensor into a SignalFrameV1. */
+/** Match the BLE and Polar heart rate units without relabelling an incompatible signal. */
+function serialHeartRateUnit(unit: unknown): string {
+  if (unit === undefined) return "{beats}/min";
+  if (unit === "{beats}/min" || unit === "/min") return unit;
+  throw new Error("Serial cardiac.hr requires {beats}/min or /min");
+}
+
+/** Parse a Web Serial line. A missing cardiac.hr unit means beats per minute in either format. */
 export function parseSerialSensorLine(
   line: string,
   defaults: { streamId: string; sourceId: string; epochId: string; sequence: number },
 ): SignalFrameV1 {
   const parsed = JSON.parse(line) as Record<string, unknown>;
   if (parsed.schema === SIGNAL_FRAME_SCHEMA_V1 && parsed.frame_type === "signal") {
-    return parsed as unknown as SignalFrameV1;
+    const frame = parsed as unknown as SignalFrameV1;
+    for (const channel of frame.channels) {
+      if (channel.measure_id === "cardiac.hr") {
+        channel.unit_ucum = serialHeartRateUnit(channel.unit_ucum);
+      }
+    }
+    return frame;
   }
   const sampleRateHz = Number(parsed.sample_rate_hz ?? 250);
   const measureId = typeof parsed.measure_id === "string" ? parsed.measure_id : "eeg.generic";
-  const unitUcum = typeof parsed.unit_ucum === "string" ? parsed.unit_ucum : "uV";
+  const unitUcum =
+    measureId === "cardiac.hr"
+      ? serialHeartRateUnit(parsed.unit_ucum)
+      : typeof parsed.unit_ucum === "string"
+        ? parsed.unit_ucum
+        : "uV";
   const rawChannels = parsed.channels;
   if (!Array.isArray(rawChannels) || rawChannels.length === 0) {
     throw new Error("Serial compact frame requires a non-empty channels array");
