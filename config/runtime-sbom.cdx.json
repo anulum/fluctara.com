@@ -6,6 +6,7 @@
     "component": {
       "type": "application",
       "bom-ref": "pkg:npm/fluctara-app@0.3.3",
+      "purl": "pkg:npm/fluctara-app@0.3.3",
       "name": "fluctara-app",
       "version": "0.3.3"
     },

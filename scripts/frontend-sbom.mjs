@@ -10,7 +10,7 @@
 // lockfile resolved them: name, version, purl and the lockfile's integrity hash, with the
 // dependency graph. A package reached only through optional dependencies (platform binaries,
 // optional peers) is scoped `optional`. Development dependencies are not part of what ships.
-// The document carries no timestamp or serial number, so the same lockfile always yields the
+// The document carries no timestamp or serial number, so the same manifest and lockfile always yield the
 // same bytes and a drift check can compare them.
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -136,6 +136,8 @@ export function buildSbom(lock, pkg) {
         type: "application",
         /** Package URL of the app, the root of the dependency graph. */
         "bom-ref": application,
+        /** Stable product identifier for lifecycle and advisory records. */
+        purl: application,
         /** Name from `package.json`. */
         name: pkg.name,
         /** Version from `package.json`. */

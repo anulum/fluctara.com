@@ -107,6 +107,9 @@ The public tag workflow compares both archives, verifies the tag against the
 version in `package.json` and retains `fluctara-signed-static` for 14 days.
 A manual build stops after comparison. Deployment remains a separate step.
 
+The comparison job records the SHA-256 digest of each source inventory
+in `SBOM.sha256` and appends the digest of that file to `SHA256SUMS`.
+Retain both manifests. Set `SOURCE` to the absolute path of the clean checkout at the verified commit.
 Verify the files from a signed run in a clean directory. Obtain `TAG` and
 `COMMIT` independently from the approved release record. Use the complete
 tag name including `v` and the full commit SHA. Retain the matching
@@ -117,7 +120,7 @@ set -euo pipefail
 repo=anulum/fluctara.com
 workflow="$repo/.github/workflows/static-release.yml"
 ref="refs/tags/${TAG:?}"
-for file in SHA256SUMS fluctara-app-static.tar.gz; do
+for file in SHA256SUMS SBOM.sha256 fluctara-app-static.tar.gz; do
   gh attestation verify "$file" --bundle provenance.jsonl --repo "$repo" \
     --signer-workflow "$workflow" --source-ref "$ref" \
     --source-digest "${COMMIT:?}" --deny-self-hosted-runners
@@ -126,7 +129,14 @@ for file in SHA256SUMS fluctara-app-static.tar.gz; do
     --cert-oidc-issuer https://token.actions.githubusercontent.com
 done
 sha256sum --strict --check SHA256SUMS
+manifest="$PWD/SBOM.sha256"
+(cd "${SOURCE:?}" && sha256sum --strict --check "$manifest")
 ```
+
+Retain the verified directory and checkout. Follow the backend repository's
+`docs/trust/release-evidence.md` with `PRODUCT=web` and this checkout as `SOURCE`.
+Use the web publication time and the web deployment record. Keep each reviewed
+CSAF advisory and its VEX together with the runtime inventory.
 
 Reject a missing subject, a mismatched digest or a signature from another
 workflow or ref. A local rebuild establishes byte equality only. Assess

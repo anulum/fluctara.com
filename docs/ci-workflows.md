@@ -55,9 +55,11 @@ requires the exact operations, at 100 % line, branch and function coverage.
 `config/runtime-sbom.cdx.json` is a CycloneDX 1.6 bill of materials of what the app ships: the
 production dependencies of `package.json` and everything they pull in, as `pnpm-lock.yaml`
 resolved them, with name, version, package URL, the lockfile's integrity hash and the dependency
-graph. A package reached only through optional dependencies (platform binaries, optional peers)
-is scoped `optional`; development dependencies are not listed. The document has no timestamp or
-serial number, so the same lockfile always gives the same bytes. `pnpm runtime-sbom` fails when
+graph. The application's package URL comes from its manifest name and version. It identifies
+both the product in `metadata.component.purl` and the root of the dependency graph. Every graph
+reference resolves to a package URL in the inventory. Packages reached only through optional
+dependencies are scoped `optional`. Development dependencies are excluded. With no timestamp or
+serial number, the same manifest and lockfile always produce the same bytes. `pnpm runtime-sbom` fails when
 the committed file differs from the lockfile, and `pnpm runtime-sbom --write` regenerates it in
 the same commit as the dependency change. A lockfile entry without an integrity hash, or with an
 algorithm the generator does not know, fails the check. `pnpm runtime-sbom:test` pins these

@@ -93,6 +93,13 @@ jobs:
           cp -- "inputs/static-candidate/$archive" release/
           cd release
           sha256sum -- "$archive" > SHA256SUMS
+      - name: Bind the source inventories to the compared release
+        run: |
+          export LC_ALL=C
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha256sum -- config/runtime-sbom.cdx.json > release/SBOM.sha256
+          cd release
+          sha256sum -- SBOM.sha256 >> SHA256SUMS
       - name: Retain fluctara-verified-static
         id: verified
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,11 +139,11 @@ jobs:
       - name: Check the downloaded release digests
         run: |
           cd release
-          sha256sum -- fluctara-app-static.tar.gz | cmp - SHA256SUMS
+          sha256sum -- fluctara-app-static.tar.gz SBOM.sha256 | cmp - SHA256SUMS
       - name: Sign and verify each file with Sigstore
         uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
         with:
-          inputs: release/fluctara-app-static.tar.gz release/SHA256SUMS
+          inputs: release/fluctara-app-static.tar.gz release/SBOM.sha256 release/SHA256SUMS
           verify: true
           verify-cert-identity: >-
             https://github.com/anulum/fluctara.com/.github/workflows/static-release.yml@${{ github.ref }}
@@ -148,13 +155,14 @@ jobs:
         with:
           subject-path: |
             release/fluctara-app-static.tar.gz
+            release/SBOM.sha256
             release/SHA256SUMS
       - name: Collect the provenance bundle and check each signature is present
         env:
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
           test -s "$BUNDLE"
-          for file in release/fluctara-app-static.tar.gz release/SHA256SUMS; do
+          for file in release/fluctara-app-static.tar.gz release/SBOM.sha256 release/SHA256SUMS; do
             test -s "$file.sigstore.json"
           done
           cp -- "$BUNDLE" release/provenance.jsonl

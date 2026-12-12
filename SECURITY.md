@@ -15,6 +15,11 @@ Fluctara — Frontend security policy
 Only the build currently deployed at [app.fluctara.com](https://app.fluctara.com) and the matching `main` branch
 receive security fixes. Earlier builds are replaced by the next release, never patched in place.
 
+[Release evidence](docs/operations/WEB_RESILIENCE_RUNBOOK.md) identifies the application as `pkg:npm/fluctara-app` with its release version.
+The lifecycle record distinguishes publication from the confirmed end of support for a previous deployment.
+A public advisory includes a paired CSAF VEX document for the same version.
+An empty advisory list makes no claim about product impact.
+
 ## Reporting a vulnerability
 
 E-mail **protoscience@anulum.li** with the subject `[security] fluctara.com`, a description, the affected page or

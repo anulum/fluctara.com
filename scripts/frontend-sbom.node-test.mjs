@@ -43,6 +43,22 @@ test("the committed runtime SBOM matches the lockfile", () => {
   assert.equal(main([], repository, (line) => lines.push(line)), 0, lines.join("\n"));
   const document = JSON.parse(readFileSync(join(repository, SBOM_PATH), "utf8"));
   assert.equal(document.specVersion, SPEC_VERSION);
+  const manifest = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
+  const root = document.metadata.component;
+  assert.equal(root.purl, `pkg:npm/${manifest.name}@${manifest.version}`);
+  assert.equal(root["bom-ref"], root.purl);
+  const products = new Set([root.purl]);
+  for (const component of document.components) {
+    const expected = `pkg:npm/${component.name.replace(/^@/, "%40")}@${component.version}`;
+    assert.equal(component.purl, expected);
+    assert.equal(component["bom-ref"], expected);
+    products.add(expected);
+  }
+  assert.equal(products.size, document.components.length + 1);
+  assert.deepEqual(new Set(document.dependencies.map(({ ref }) => ref)), products);
+  for (const { dependsOn } of document.dependencies) {
+    for (const dependency of dependsOn) assert.ok(products.has(dependency), dependency);
+  }
   const names = document.components.map((component) => component.name);
   for (const shipped of ["next", "react", "react-dom", "geist"]) assert.ok(names.includes(shipped), shipped);
   assert.ok(!names.includes("vitest"), "development dependencies are not part of the runtime SBOM");

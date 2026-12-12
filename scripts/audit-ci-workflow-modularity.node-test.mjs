@@ -146,7 +146,11 @@ test("the static signer verifies the isolated handoff and attests the same files
   assert.equal(signing["verify-oidc-issuer"], "https://token.actions.githubusercontent.com");
   assert.equal(signing.verify, true);
   assert.equal(signing["release-signing-artifacts"], false);
-  const subjects = ["release/fluctara-app-static.tar.gz", "release/SHA256SUMS"];
+  const binding = workflow.jobs["compare-static"].steps.at(-2).run;
+  assert.ok(binding.includes('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"'));
+  assert.ok(binding.includes("sha256sum -- config/runtime-sbom.cdx.json > release/SBOM.sha256"));
+  assert.ok(binding.includes("sha256sum -- SBOM.sha256 >> SHA256SUMS"));
+  const subjects = ["release/fluctara-app-static.tar.gz", "release/SBOM.sha256", "release/SHA256SUMS"];
   assert.deepEqual(signing.inputs.split(" "), subjects);
   assert.deepEqual(actions["actions/attest"]["subject-path"].trim().split("\n"), subjects);
 });
