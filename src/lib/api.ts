@@ -2510,7 +2510,10 @@ export const api = {
 
   /** Check the current processing decision without transmitting any journal values. */
   checkBiometricCollection: () =>
-    request<{ allowed: boolean }>(
+    request<{
+      /** Whether the current account may submit biometric readings now. */
+      allowed: boolean;
+    }>(
       "/api/v1/privacy/processing/check",
       { method: "POST", body: JSON.stringify({ purpose: "PUR-BIOMETRIC", action: "collect" }) },
       true,
