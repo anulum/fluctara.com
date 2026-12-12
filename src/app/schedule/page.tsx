@@ -7,7 +7,8 @@
 // Fluctara — Personal audio schedule
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { onWithdrawal } from "@/lib/privacy-choice";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -62,6 +63,17 @@ function adjacentMonday(monday: string, weeks: number): string {
 export default function SchedulePage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) return <div className="flex-1 p-8 text-muted">Loading…</div>;
+
+  return <ScheduleEditor key={user.id} />;
+}
+
+/** Keep preferences and derived calendar data within a single account. */
+function ScheduleEditor() {
   const [preferences, setPreferences] = useState<AudioSchedulePreferences>(defaultPreferences);
   const [saved, setSaved] = useState(false);
   const [week, setWeek] = useState<AudioScheduleWeek | null>(null);
@@ -70,15 +82,32 @@ export default function SchedulePage() {
   const [includeBrac, setIncludeBrac] = useState(true);
   const includeBracRef = useRef(true);
   const requestedWeekStartRef = useRef<string | null>(null);
-  const committedWeekStartRef = useRef<string | null>(null);
   const weekEpochRef = useRef(0);
 
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
+  const planRequestedRef = useRef<{ monday?: string } | null>(null);
+
+  /** Only the latest build may enable an export, even across a withdrawal in another tab. */
+  const build = useCallback(async (epoch: number, ...args: Parameters<typeof api.scheduleWeek>) => {
+    planRequestedRef.current = { monday: args[0] };
+    const loaded = await api.scheduleWeek(...args);
+    if (weekEpochRef.current !== epoch) return;
+    planRequestedRef.current = { monday: loaded.week_start };
+    requestedWeekStartRef.current = null;
+    setWeek(loaded);
+  }, []);
+
+  useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => {
+    if (!planRequestedRef.current) return;
+    const epoch = ++weekEpochRef.current;
+    setWeek(null);
+    setError(null);
+    const { monday } = planRequestedRef.current;
+    void build(epoch, monday, { includeBrac: includeBracRef.current }).catch(() => {
+      if (weekEpochRef.current === epoch) setError("Could not rebuild your week after withdrawal.");
+    });
+  }), [build]);
 
   useEffect(() => {
-    if (!user) return;
     const epoch = ++weekEpochRef.current;
     api.schedulePreferences()
       .then(async ({ preferences: existing }) => {
@@ -86,11 +115,7 @@ export default function SchedulePage() {
         if (existing) {
           setPreferences(existing);
           setSaved(true);
-          const loaded = await api.scheduleWeek();
-          if (weekEpochRef.current !== epoch) return;
-          requestedWeekStartRef.current = loaded.week_start;
-          committedWeekStartRef.current = loaded.week_start;
-          setWeek(loaded);
+          await build(epoch);
         }
       })
       .catch((cause: unknown) => {
@@ -101,8 +126,9 @@ export default function SchedulePage() {
     return () => {
       weekEpochRef.current += 1;
     };
-  }, [user]);
+  }, [build]);
 
+  /** Persist the new preferences before requesting a fresh plan. */
   async function save() {
     const hasLat = typeof preferences.latitude === "number" && Number.isFinite(preferences.latitude);
     const hasLon = typeof preferences.longitude === "number" && Number.isFinite(preferences.longitude);
@@ -112,6 +138,8 @@ export default function SchedulePage() {
     }
     const epoch = ++weekEpochRef.current;
     requestedWeekStartRef.current = null;
+    planRequestedRef.current = null;
+    setWeek(null);
     setBusy(true);
     setError(null);
     try {
@@ -119,13 +147,7 @@ export default function SchedulePage() {
       if (weekEpochRef.current !== epoch) return;
       setPreferences(updated);
       setSaved(true);
-      const built = includeBracRef.current
-        ? await api.scheduleWeek()
-        : await api.scheduleWeek(undefined, { includeBrac: false });
-      if (weekEpochRef.current !== epoch) return;
-      requestedWeekStartRef.current = built.week_start;
-      committedWeekStartRef.current = built.week_start;
-      setWeek(built);
+      await (includeBracRef.current ? build(epoch) : build(epoch, undefined, { includeBrac: false }));
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
         setError(cause instanceof Error ? cause.message : "Could not save schedule");
@@ -135,15 +157,17 @@ export default function SchedulePage() {
     }
   }
 
+  /** Retire the displayed plan when removing schedule preferences. */
   async function erase() {
     const epoch = ++weekEpochRef.current;
     requestedWeekStartRef.current = null;
+    planRequestedRef.current = null;
+    setWeek(null);
     setBusy(true);
     setError(null);
     try {
       await api.deleteSchedulePreferences();
       if (weekEpochRef.current !== epoch) return;
-      committedWeekStartRef.current = null;
       setSaved(false);
       setWeek(null);
       setPreferences(defaultPreferences());
@@ -156,60 +180,50 @@ export default function SchedulePage() {
     }
   }
 
-  async function changeWeek(offset: number) {
-    const baseWeekStart =
-      requestedWeekStartRef.current ?? committedWeekStartRef.current ?? week?.week_start;
-    if (!baseWeekStart) return;
+  /** Navigate relative to the latest request while another week may still be loading. */
+  async function changeWeek(displayed: string, offset: number) {
+    const baseWeekStart = requestedWeekStartRef.current ?? displayed;
     const epoch = ++weekEpochRef.current;
     const monday = adjacentMonday(baseWeekStart, offset);
     requestedWeekStartRef.current = monday;
     setError(null);
     try {
-      const next = includeBracRef.current
-        ? await api.scheduleWeek(monday)
-        : await api.scheduleWeek(monday, { includeBrac: false });
-      if (weekEpochRef.current !== epoch) return;
-      requestedWeekStartRef.current = next.week_start;
-      committedWeekStartRef.current = next.week_start;
-      setWeek(next);
+      await (includeBracRef.current ? build(epoch, monday) : build(epoch, monday, { includeBrac: false }));
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
-        requestedWeekStartRef.current = committedWeekStartRef.current;
+        requestedWeekStartRef.current = null;
+        planRequestedRef.current = { monday: displayed };
         setError(cause instanceof Error ? cause.message : "Could not load week");
       }
     }
   }
 
-  async function toggleBrac(nextEnabled: boolean) {
+  /** Rebuild the requested week with the chosen timing overlay. */
+  async function toggleBrac(displayed: string, nextEnabled: boolean) {
     includeBracRef.current = nextEnabled;
     setIncludeBrac(nextEnabled);
-    const targetWeekStart =
-      requestedWeekStartRef.current ?? committedWeekStartRef.current ?? week?.week_start;
-    if (!targetWeekStart) return;
+    const targetWeekStart = requestedWeekStartRef.current ?? displayed;
     const epoch = ++weekEpochRef.current;
     setError(null);
     try {
-      const reloaded = await api.scheduleWeek(targetWeekStart, { includeBrac: nextEnabled });
-      if (weekEpochRef.current !== epoch) return;
-      requestedWeekStartRef.current = reloaded.week_start;
-      committedWeekStartRef.current = reloaded.week_start;
-      setWeek(reloaded);
+      await build(epoch, targetWeekStart, { includeBrac: nextEnabled });
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
-        requestedWeekStartRef.current = committedWeekStartRef.current;
+        requestedWeekStartRef.current = null;
+        planRequestedRef.current = { monday: displayed };
         setError(cause instanceof Error ? cause.message : "Could not update BRAC rhythm");
       }
     }
   }
 
-  function exportCalendar() {
-    if (!week) return;
+  /** Export only the currently rendered plan. */
+  function exportCalendar(plan: AudioScheduleWeek) {
     try {
-      const blob = new Blob([weeklyCalendar(week)], { type: "text/calendar;charset=utf-8" });
+      const blob = new Blob([weeklyCalendar(plan)], { type: "text/calendar;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `fluctara-schedule-${week.week_start}.ics`;
+      link.download = `fluctara-schedule-${plan.week_start}.ics`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (cause) {
@@ -217,12 +231,10 @@ export default function SchedulePage() {
     }
   }
 
-  if (!hydrated || !user) return <div className="flex-1 p-8 text-muted">Loading…</div>;
-
   const editPreferences = (update: (current: AudioSchedulePreferences) => AudioSchedulePreferences) => {
     weekEpochRef.current += 1;
     requestedWeekStartRef.current = null;
-    committedWeekStartRef.current = null;
+    planRequestedRef.current = null;
     setPreferences(update);
     setWeek(null);
   };
@@ -337,8 +349,8 @@ export default function SchedulePage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold">Week of {week.week_start}</h2>
             <div className="flex gap-2">
-              <button type="button" onClick={() => void changeWeek(-1)} className="rounded border border-border px-3 py-1">Previous</button>
-              <button type="button" onClick={() => void changeWeek(1)} className="rounded border border-border px-3 py-1">Next</button>
+              <button type="button" onClick={() => void changeWeek(week.week_start, -1)} className="rounded border border-border px-3 py-1">Previous</button>
+              <button type="button" onClick={() => void changeWeek(week.week_start, 1)} className="rounded border border-border px-3 py-1">Next</button>
             </div>
           </div>
           <p className="mt-2 text-sm text-muted">{week.disclaimer}</p>
@@ -361,7 +373,7 @@ export default function SchedulePage() {
                 type="checkbox"
                 aria-label="Show 90-minute BRAC rhythm"
                 checked={includeBrac}
-                onChange={(event) => void toggleBrac(event.target.checked)}
+                onChange={(event) => void toggleBrac(week.week_start, event.target.checked)}
               />
               <span>Show 90-minute BRAC rhythm &amp; solar daylight timetable</span>
             </label>
@@ -382,7 +394,7 @@ export default function SchedulePage() {
             </ul>
           </details>
           <div className="mt-5 flex flex-wrap items-center gap-4 text-sm">
-            <button type="button" onClick={exportCalendar} disabled={week.slots.length === 0}
+            <button type="button" onClick={() => exportCalendar(week)} disabled={week.slots.length === 0}
               className="rounded-lg border border-border px-4 py-2 disabled:opacity-50">Export calendar reminders (.ics)</button>
             <Link href="/experiments" className="underline">Evaluate with a personal study</Link>
           </div>

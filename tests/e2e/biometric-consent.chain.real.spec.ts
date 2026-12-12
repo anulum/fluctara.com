@@ -386,4 +386,61 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     await expect(entry).toHaveCount(0);
     await withdrawInSecondTab(page);
   });
+
+  test("manual tracker entries and the weekly plan follow withdrawal across tabs", async ({ page }) => {
+    const state = readState();
+    await signIn(page, state.subject);
+    let writes = 0;
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/v1/health-data/observations" &&
+          request.method() === "POST") writes += 1;
+    });
+    await page.goto("/tracker");
+    const denied = page.getByText(/allow biometric processing in/);
+    const value = page.getByLabel("Value", { exact: true });
+    const note = page.getByLabel("Note", { exact: true });
+    const entry = page.getByText("you entered this", { exact: true });
+    await expect(denied).toBeVisible();
+    await expect(value).toHaveCount(0);
+    expect(writes).toBe(0);
+
+    await allowBiometrics(page);
+    await page.goto("/tracker");
+    await page.getByLabel("Observation type").selectOption("steps");
+    await value.fill("16000");
+    await note.fill("synthetic walk");
+    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await expect(entry).toBeVisible();
+    await expect(note).toHaveValue("");
+    await note.fill("unsaved draft");
+    const schedule = await page.context().newPage();
+    await guardLoopbackOnly(schedule);
+    try {
+      await schedule.goto("/schedule");
+      await schedule.getByRole("checkbox", { name: /high step-count day/ }).check();
+      await schedule.getByRole("button", { name: "Save and build week" }).click();
+      const shortened = schedule.getByText(/shortened by your enabled caution rule/);
+      await expect(shortened.first()).toBeVisible();
+      await withdrawInSecondTab(page);
+      await expect(denied).toBeVisible();
+      await expect(note).toHaveCount(0);
+      await expect(entry).toHaveCount(0);
+      await expect(shortened).toHaveCount(0);
+      await expect(schedule.getByRole("button", { name: /Export calendar/ })).toBeEnabled();
+      await expect(shortened).toHaveCount(0);
+      await schedule.getByRole("button", { name: "Delete my schedule" }).click();
+      await expect(schedule.getByText(/Week of/)).toHaveCount(0);
+    } finally {
+      await schedule.close();
+    }
+
+    await allowBiometrics(page);
+    await page.goto("/tracker");
+    await expect(value).toHaveValue("6");
+    await expect(note).toHaveValue("");
+    await expect(page.getByText("Today · 0", { exact: true })).toBeVisible();
+    await expect(entry).toHaveCount(0);
+    expect(writes).toBe(1);
+    await withdrawInSecondTab(page);
+  });
 });

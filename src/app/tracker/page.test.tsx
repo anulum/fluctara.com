@@ -19,6 +19,7 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 const apiMock = vi.hoisted(() => ({
+  checkBiometricCollection: vi.fn(),
   observationTypes: vi.fn(),
   recordObservation: vi.fn(),
   trackerToday: vi.fn(),
@@ -126,6 +127,7 @@ const TREND: ObservationTrend = {
 beforeEach(() => {
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
+  apiMock.checkBiometricCollection.mockReset().mockResolvedValue({ allowed: true });
   apiMock.observationTypes.mockResolvedValue({ types: TYPES, limits: {} });
   apiMock.trackerToday.mockResolvedValue(DAY);
   apiMock.observationTrend.mockResolvedValue(TREND);
@@ -139,6 +141,67 @@ afterEach(() => {
 });
 
 describe("Tracker", () => {
+  it("keeps imports available when the choice is missing or offline and retries explicitly", async () => {
+    apiMock.trackerToday.mockResolvedValue({ ...DAY, count: 1, by_type: { hrv_rmssd: [IMPORTED] } });
+    apiMock.checkBiometricCollection.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+    render(<TrackerPage />);
+    expect(await screen.findByText(/Recording is paused/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).toBeNull();
+    await userEvent.click(screen.getByText("Check again"));
+    expect(await screen.findByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByText("from a connected app")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Check again"));
+    expect(await screen.findByLabelText("Value")).toHaveValue(6);
+    expect(apiMock.recordObservation).not.toHaveBeenCalled();
+  });
+
+  it("checks again before transmission and discards both draft fields on denial", async () => {
+    render(<TrackerPage />);
+    await userEvent.type(await screen.findByLabelText("Note"), "private");
+    await userEvent.clear(screen.getByLabelText("Value"));
+    await userEvent.type(screen.getByLabelText("Value"), "9");
+    apiMock.checkBiometricCollection.mockResolvedValueOnce({ allowed: false });
+    await userEvent.click(screen.getByText("Record"));
+    expect(apiMock.recordObservation).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByText("Check again"));
+    expect(await screen.findByLabelText("Note")).toHaveValue("");
+    expect(screen.getByLabelText("Value")).toHaveValue(6);
+    apiMock.recordObservation.mockRejectedValueOnce(new Error(JSON.stringify({
+      code: "privacy_choice_required", purpose: "PUR-BIOMETRIC",
+    })));
+    await userEvent.click(screen.getByText("Record"));
+    expect(await screen.findByText(/allow biometric processing/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).toBeNull();
+  });
+
+  it.each(["allow", "offline", "saved", "failed"])(
+    "ignores a late %s answer after withdrawal",
+    async (outcome) => {
+      let finish!: () => void;
+      const pending = new Promise((resolve, reject) => {
+        finish = () => {
+          if (outcome === "offline" || outcome === "failed") reject(new Error("late"));
+          else resolve(outcome === "allow" ? { allowed: true } : ENTRY);
+        };
+      });
+      render(<TrackerPage />);
+      await screen.findByLabelText("Note");
+      const saving = outcome === "saved" || outcome === "failed";
+      if (saving) apiMock.recordObservation.mockReturnValueOnce(pending);
+      else apiMock.checkBiometricCollection.mockReturnValueOnce(pending);
+      await userEvent.click(screen.getByText("Record"));
+      expect(screen.getByText("Saving…")).toBeDisabled();
+      announceWithdrawal("PUR-BIOMETRIC");
+      await screen.findByText(/allow biometric processing/);
+      await act(async () => { finish(); });
+      expect(screen.queryByLabelText("Note")).toBeNull();
+      expect(screen.queryByText("late")).toBeNull();
+      expect(screen.getByText(/allow biometric processing/)).toBeInTheDocument();
+      expect(apiMock.recordObservation).toHaveBeenCalledTimes(saving ? 1 : 0);
+      expect(apiMock.trackerToday).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("renders a single projected event without a value when the optional schedule is unavailable", async () => {
     const schedule = apiMock.scheduleWeek;
     const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementationOnce(() => {
@@ -192,11 +255,13 @@ describe("Tracker", () => {
     apiMock.observationTrend.mockResolvedValueOnce({ ...TREND, projected_entries: 3 });
     render(<TrackerPage />);
     await screen.findByText(/3 from your mood journal/);
-    apiMock.trackerToday.mockResolvedValueOnce({ ...DAY, by_type: { mood: [ENTRY] } });
+    apiMock.trackerToday.mockResolvedValueOnce({ ...DAY, count: 1, by_type: { hrv_rmssd: [IMPORTED] } });
     announceWithdrawal("PUR-BIOMETRIC");
     await waitFor(() => expect(apiMock.trackerToday).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("you entered this")).toBeInTheDocument();
+    expect(await screen.findByText("from a connected app")).toBeInTheDocument();
+    expect(screen.queryByText("you entered this")).toBeNull();
     expect(screen.queryByText(/from your mood journal/)).toBeNull();
+    expect(screen.queryByLabelText("Value")).toBeNull();
   });
 
   it("offers only the types that carry a value", async () => {

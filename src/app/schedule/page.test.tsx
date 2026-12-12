@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Schedule screen behavior tests
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioSchedulePreferences, AudioScheduleWeek } from "@/lib/api";
@@ -70,6 +71,92 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("personal audio schedule", () => {
+  it("rebuilds when withdrawal precedes the first week and preserves a disabled rhythm", async () => {
+    let first!: (loaded: AudioScheduleWeek) => void;
+    apiMock.scheduleWeek.mockReturnValueOnce(new Promise((resolve) => { first = resolve; }));
+    render(<SchedulePage />);
+    await waitFor(() => expect(apiMock.scheduleWeek).toHaveBeenCalledOnce());
+    announceWithdrawal("PUR-BIOMETRIC");
+    await screen.findByText("Week of 2026-09-21");
+    expect(apiMock.scheduleWeek).toHaveBeenLastCalledWith(undefined, { includeBrac: true });
+    await act(async () => { first({ ...week, week_start: "2026-09-14" }); });
+    expect(screen.queryByText("Week of 2026-09-14")).toBeNull();
+    await userEvent.click(screen.getByLabelText("Show 90-minute BRAC rhythm"));
+    await userEvent.click(screen.getByText("Next"));
+    expect(apiMock.scheduleWeek).toHaveBeenLastCalledWith("2026-09-28", { includeBrac: false });
+    fireEvent.change(screen.getByLabelText("Latitude"), { target: { value: "47" } });
+    fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "8" } });
+    await userEvent.click(screen.getByText("Save and build week"));
+    expect(apiMock.scheduleWeek).toHaveBeenLastCalledWith(undefined, { includeBrac: false });
+  });
+
+  it("reports a failed overlay refresh only for the current week", async () => {
+    render(<SchedulePage />);
+    const toggle = await screen.findByLabelText("Show 90-minute BRAC rhythm");
+    apiMock.scheduleWeek.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce("lost");
+    await userEvent.click(toggle);
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
+    await userEvent.click(toggle);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not update BRAC rhythm");
+    let fail!: (reason: Error) => void;
+    apiMock.scheduleWeek.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await userEvent.click(toggle);
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(apiMock.scheduleWeek).toHaveBeenCalledTimes(5));
+    await act(async () => { fail(new Error("late")); });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("falls back to UTC for browsers returning an empty zone", async () => {
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    zone.mockReturnValueOnce({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "" });
+    apiMock.schedulePreferences.mockResolvedValueOnce({ preferences: null });
+    try {
+      await act(async () => { render(<SchedulePage />); });
+      expect(screen.getByLabelText("IANA time zone")).toHaveValue("UTC");
+    } finally {
+      zone.mockRestore();
+    }
+  });
+
+  it("retires the old export and any pending week before rebuilding on withdrawal", async () => {
+    let finish!: (loaded: AudioScheduleWeek) => void;
+    let rebuild!: (loaded: AudioScheduleWeek) => void;
+    apiMock.scheduleWeek.mockResolvedValueOnce(week)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { rebuild = resolve; }));
+    render(<SchedulePage />);
+    await userEvent.click(await screen.findByText("Next"));
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(apiMock.scheduleWeek).toHaveBeenCalledTimes(3));
+    expect(apiMock.scheduleWeek).toHaveBeenLastCalledWith("2026-09-28", { includeBrac: true });
+    await act(async () => { finish(week); });
+    expect(screen.queryByText(/Export calendar reminders/)).toBeNull();
+    await act(async () => { rebuild({ ...week, week_start: "2026-09-28" }); });
+    expect(screen.getByText("Week of 2026-09-28")).toBeInTheDocument();
+    apiMock.scheduleWeek.mockRejectedValueOnce(new Error("offline"));
+    announceWithdrawal("PUR-BIOMETRIC");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not rebuild your week after withdrawal.");
+    expect(screen.queryByText(/Export calendar reminders/)).toBeNull();
+  });
+
+  it("preserves unsaved preferences while discarding a stale refresh error", async () => {
+    let fail!: (reason: Error) => void;
+    apiMock.scheduleWeek.mockResolvedValueOnce(week)
+      .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    render(<SchedulePage />);
+    await screen.findByText("Week of 2026-09-21");
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(apiMock.scheduleWeek).toHaveBeenCalledTimes(2));
+    fireEvent.change(screen.getByLabelText("Usual wake time"), { target: { value: "06:30" } });
+    announceWithdrawal("PUR-BIOMETRIC");
+    await act(async () => { fail(new Error("late")); });
+    expect(screen.getByLabelText("Usual wake time")).toHaveValue("06:30");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Export calendar reminders/)).toBeNull();
+    expect(apiMock.scheduleWeek).toHaveBeenCalledTimes(2);
+  });
+
   it("shows the saved plan, evidence and calendar-delivery boundary", async () => {
     render(<SchedulePage />);
     expect(await screen.findByText("Week of 2026-09-21")).toBeInTheDocument();

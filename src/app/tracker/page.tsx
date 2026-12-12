@@ -10,7 +10,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { onWithdrawal } from "@/lib/privacy-choice";
+import Link from "next/link";
+import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -47,6 +48,7 @@ const TREND_LABEL: Record<string, string> = {
   insufficient_data: "not enough entries yet",
 };
 
+/** Resolve the browser’s day boundary, including minimal Intl environments. */
 function localTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -81,7 +83,9 @@ function Tracker() {
   const [trend, setTrend] = useState<ObservationTrend | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [scheduleWeek, setScheduleWeek] = useState<AudioScheduleWeek | null>(null);
+  const [access, setAccess] = useState<"checking" | "allowed" | "denied" | "offline">("checking");
+  const admissionRef = useRef(0);
+  const [scheduleWeek, setScheduleWeek] = useState<Pick<AudioScheduleWeek, "time_zone" | "ultradian_days"> | null>(null);
   const scheduleEpochRef = useRef(0);
   const typesEpochRef = useRef(0);
   const refreshEpochRef = useRef(0);
@@ -116,7 +120,9 @@ function Tracker() {
     const epoch = ++scheduleEpochRef.current;
     Promise.resolve(api.scheduleWeek(undefined, { includeBrac: true }))
       .then((loaded) => {
-        if (scheduleEpochRef.current === epoch && loaded) setScheduleWeek(loaded);
+        if (scheduleEpochRef.current === epoch && loaded) {
+          setScheduleWeek({ time_zone: loaded.time_zone, ultradian_days: loaded.ultradian_days });
+        }
       })
       .catch(() => {
         if (scheduleEpochRef.current === epoch) setScheduleWeek(null);
@@ -151,30 +157,74 @@ function Tracker() {
     };
   }, [selected, refresh]);
 
-  useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => {
+  /** Discard the draft and old projections before asking for the remaining imports. */
+  const clear = useCallback((reason: "offline" | "denied") => {
+    admissionRef.current += 1;
+    setAccess(reason);
+    setValue(6);
+    setNote("");
+    setBusy(false);
+    setError(null);
     setDay(null);
     setTrend(null);
     void refresh(selectedRef.current);
-  }), [refresh]);
+  }, [refresh]);
 
+  /** A decision contains no tracker input. Only a current affirmative answer permits a write. */
+  const permitted = useCallback(async (epoch: number) => {
+    try {
+      const result = await api.checkBiometricCollection();
+      if (epoch !== admissionRef.current) return false;
+      if (result.allowed === true) return true;
+      clear("denied");
+    } catch {
+      if (epoch === admissionRef.current) clear("offline");
+    }
+    return false;
+  }, [clear]);
+
+  /** Check on entry and let a returning user retry without navigating away. */
+  const checkAccess = useCallback(async (retry = false) => {
+    const epoch = ++admissionRef.current;
+    if (await permitted(epoch) && epoch === admissionRef.current) {
+      setAccess("allowed");
+      if (retry) void refresh(selectedRef.current);
+    }
+  }, [permitted, refresh]);
+
+  useEffect(() => {
+    const stop = onWithdrawal("PUR-BIOMETRIC", () => clear("denied"));
+    void checkAccess();
+    return () => {
+      stop();
+      admissionRef.current += 1;
+    };
+  }, [checkAccess, clear]);
+
+  /** Check again before transmission and ignore a late save from an earlier decision. */
   const record = useCallback(async () => {
+    const epoch = ++admissionRef.current;
     setError(null);
     setBusy(true);
     try {
+      if (!(await permitted(epoch)) || admissionRef.current !== epoch) return;
       await api.recordObservation({
         type: selected,
         started_at: new Date().toISOString(),
         value,
         note: note.trim(),
       });
+      if (admissionRef.current !== epoch) return;
       setNote("");
       await refresh(selectedRef.current);
     } catch (err) {
+      if (admissionRef.current !== epoch) return;
+      if (refusedForChoice(err, "PUR-BIOMETRIC")) return clear("denied");
       setError(err instanceof Error ? err.message : "Could not record that");
     } finally {
-      setBusy(false);
+      if (admissionRef.current === epoch) setBusy(false);
     }
-  }, [selected, value, note, refresh]);
+  }, [selected, value, note, refresh, clear, permitted]);
 
   const remove = useCallback(
     async (id: string) => {
@@ -228,47 +278,74 @@ function Tracker() {
             </select>
           </label>
 
-          <label className="mt-4 block text-sm">
-            <span className="flex justify-between text-muted">
-              <span>Value</span>
-              <span className="font-mono text-foreground">{value}</span>
-            </span>
-            <input
-              type="number"
-              value={value}
-              min={current?.minimum ?? undefined}
-              max={current?.maximum ?? undefined}
-              step="any"
-              onChange={(e) => setValue(Number(e.target.value))}
-              aria-label="Value"
-              className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-foreground"
-            />
-            {current && current.minimum !== null && current.maximum !== null && (
-              <span className="mt-1 block text-xs text-muted">
-                {current.minimum}–{current.maximum} {current.unit}
-              </span>
-            )}
-          </label>
+          {access !== "allowed" ? (
+            <div className="mt-4 text-sm">
+              <p role="status">
+                {access === "checking" && "Checking your privacy choice…"}
+                {access === "offline" && "Could not check your privacy choice. Recording is paused."}
+                {access === "denied" && (
+                  <>To record a value or note, allow biometric processing in{" "}
+                    <Link className="underline" href="/privacy">Privacy</Link>.
+                    Withdrawing permission deletes your manual entries. Imports have separate controls.</>
+                )}
+              </p>
+              {access !== "checking" && (
+                <button
+                  className="mt-3 underline"
+                  onClick={() => {
+                    setAccess("checking");
+                    void checkAccess(true);
+                  }}
+                >
+                  Check again
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <label className="mt-4 block text-sm">
+                <span className="flex justify-between text-muted">
+                  <span>Value</span>
+                  <span className="font-mono text-foreground">{value}</span>
+                </span>
+                <input
+                  type="number"
+                  value={value}
+                  min={current?.minimum ?? undefined}
+                  max={current?.maximum ?? undefined}
+                  step="any"
+                  onChange={(e) => setValue(Number(e.target.value))}
+                  aria-label="Value"
+                  className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-foreground"
+                />
+                {current && current.minimum !== null && current.maximum !== null && (
+                  <span className="mt-1 block text-xs text-muted">
+                    {current.minimum}–{current.maximum} {current.unit}
+                  </span>
+                )}
+              </label>
 
-          <label className="mt-4 block text-sm">
-            <span className="text-muted">Note (optional)</span>
-            <input
-              type="text"
-              value={note}
-              maxLength={500}
-              onChange={(e) => setNote(e.target.value)}
-              aria-label="Note"
-              className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
-            />
-          </label>
+              <label className="mt-4 block text-sm">
+                <span className="text-muted">Note (optional)</span>
+                <input
+                  type="text"
+                  value={note}
+                  maxLength={500}
+                  onChange={(e) => setNote(e.target.value)}
+                  aria-label="Note"
+                  className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
+                />
+              </label>
 
-          <button
-            onClick={() => void record()}
-            disabled={busy}
-            className="mt-5 rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {busy ? "Saving…" : "Record"}
-          </button>
+              <button
+                onClick={() => void record()}
+                disabled={busy}
+                className="mt-5 rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {busy ? "Saving…" : "Record"}
+              </button>
+            </>
+          )}
         </section>
 
         {trend && (
