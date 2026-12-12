@@ -68,10 +68,11 @@ function checkPins(path, workflow, errors) {
   }
 }
 
-/** Keep the tag caller and the isolated signer separate from both read-only build jobs. */
-function checkStaticRelease(root, inventory, errors) {
+/** Keep browser scheduling independent of the release builds, signer and tag caller. */
+function checkStandaloneWorkflows(root, inventory, errors) {
   const workflows = new Map();
-  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml"];
+  const nightly = ".github/workflows/nightly-browsers.yml";
+  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", nightly];
   if (!isDeepStrictEqual(inventory.standalone_workflows.map((item) => item.workflow), expected)) {
     errors.push("static release ownership is incomplete");
     return;
@@ -90,6 +91,16 @@ function checkStaticRelease(root, inventory, errors) {
     workflows.set(owner.workflow, workflow);
   }
   const builder = workflows.get(expected[0]);
+  const bootstrap = builder.jobs["static-export"].steps?.find((step) => step.name === "Install the pinned Linux pnpm executable");
+  const smoke = workflows.get(nightly);
+  const browser = smoke.jobs["browser-smoke"];
+  if (!isDeepStrictEqual(smoke.on, { schedule: [{ cron: "27 3 * * *" }], workflow_dispatch: null }) ||
+      !browser || Object.hasOwn(browser, "permissions") || Object.hasOwn(browser, "if") || !isDeepStrictEqual((browser.steps ?? []).map((step) => step.run).filter(Boolean), [
+        bootstrap?.run, "pnpm install --frozen-lockfile", "pnpm build",
+        "pnpm exec playwright install --with-deps firefox webkit", "pnpm test:e2e:nightly",
+      ])) {
+    errors.push("nightly browsers require a read-only scheduled build and both engines");
+  }
   const caller = workflows.get(expected[1]);
   const jobs = builder.jobs;
   const compare = jobs["compare-static"];
@@ -158,7 +169,7 @@ export function auditWorkflows(root = projectRoot, inventory = loadInventory(roo
     return errors;
   }
 
-  checkStaticRelease(root, inventory, errors);
+  checkStandaloneWorkflows(root, inventory, errors);
   const coordinatorFile = readWorkflow(root, inventory.coordinator);
   const coordinator = coordinatorFile.workflow;
   if (coordinatorFile.text.split("\n").length > limits.coordinator_max_lines) errors.push("coordinator line limit exceeded");

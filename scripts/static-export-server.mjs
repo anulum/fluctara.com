@@ -7,7 +7,9 @@
 // Fluctara — Production-like static export server for deterministic web gates.
 
 import { createReadStream, existsSync, globSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pipeline } from "node:stream";
@@ -51,10 +53,14 @@ function parseArgs(argv) {
     if (flag === "--host") values.host = argv[++index];
     else if (flag === "--port") values.port = Number(argv[++index]);
     else if (flag === "--root") values.root = resolve(argv[++index]);
+    else if (flag === "--https") values.https = true;
     else throw new Error(`Unknown option: ${flag}`);
   }
   if (!Number.isInteger(values.port) || values.port < 1 || values.port > 65535) {
     throw new Error("--port must be an integer from 1 through 65535");
+  }
+  if (values.https && values.host !== "127.0.0.1") {
+    throw new Error("--https is restricted to 127.0.0.1");
   }
   return values;
 }
@@ -107,11 +113,22 @@ function loadRouteCspMap(absoluteRoot) {
   return new Map(Object.entries(manifest.routes).map(([rel, entry]) => [rel, entry.header]));
 }
 
+/** Generate a one-day loopback identity in memory for the local browser suite. */
+function loopbackServer(listener) {
+  const pem = execFileSync("openssl", [
+    "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+    "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+    "-keyout", "-", "-out", "-",
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+  return createHttpsServer({ key: pem, cert: pem }, listener);
+}
+
 /** Serve public export files with cache/security headers and negotiated static text gzip. */
-export function createStaticServer({ root = defaultRoot, policy = defaultPolicy } = {}) {
+export function createStaticServer({ root = defaultRoot, policy = defaultPolicy, https = false } = {}) {
   const absoluteRoot = isAbsolute(root) ? root : resolve(root);
   const routeCspMap = loadRouteCspMap(absoluteRoot);
-  return createServer((request, response) => {
+  const serve = https ? loopbackServer : createServer;
+  return serve((request, response) => {
     let pathname;
     try {
       pathname = new URL(request.url, "http://static.invalid").pathname;
@@ -174,11 +191,11 @@ export function createStaticServer({ root = defaultRoot, policy = defaultPolicy 
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const options = parseArgs(process.argv.slice(2));
-  const server = createStaticServer({ root: options.root });
+  const server = createStaticServer(options);
   process.once("SIGTERM", () => server.close());
   server.listen(options.port, options.host, () => {
     process.stdout.write(
-      `Fluctara static export listening on http://${options.host}:${options.port} from ${relative(projectRoot, options.root)}\n`,
+      `Fluctara static export listening on ${options.https ? "https" : "http"}://${options.host}:${options.port} from ${relative(projectRoot, options.root)}\n`,
     );
   });
 }

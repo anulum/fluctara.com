@@ -136,6 +136,24 @@ test("static release policy rejects changed ownership, triggers, elevated builds
   expectViolation((root) => edit(root, builder, "      attestations: write\n    steps:", "      attestations: write\n    disabled:"), /unexpected actions/);
 });
 
+test("nightly smoke keeps its own schedule, read-only job and browser pair", () => {
+  const path = ".github/workflows/nightly-browsers.yml";
+  expectViolation((root) => edit(root, path, "    steps:", "    permissions: write-all\n    steps:"), /nightly browsers/);
+  expectViolation((root) => edit(root, path, "    steps:", "    if: false\n    steps:"), /nightly browsers/);
+  expectViolation((root) => edit(root, path, "sha512sum", "echo"), /nightly browsers/);
+  expectViolation((root) => edit(root, ".github/workflows/static-release.yml", "Install the pinned Linux pnpm executable", "No bootstrap"), /nightly browsers/);
+  expectViolation((root) => edit(root, path, "firefox webkit", "firefox"), /nightly browsers/);
+  expectViolation((root) => edit(root, path, "    steps:", "    disabled:"), /nightly browsers/);
+  expectViolation((root) => {
+    edit(root, path, "  browser-smoke:", "  replacement:");
+    inventoryEdit(root, (policy) => { policy.standalone_workflows[2].jobs = ["replacement"]; });
+  }, /nightly browsers/);
+  expectViolation((root) => {
+    edit(root, path, "27 3 * * *", "27 3 * * 1");
+    inventoryEdit(root, (policy) => { policy.standalone_workflows[2].triggers.schedule[0].cron = "27 3 * * 1"; });
+  }, /nightly browsers/);
+});
+
 test("the static signer verifies the isolated handoff and attests the same files it signs", () => {
   const workflow = parse(readFileSync(join(projectRoot, ".github/workflows/static-release.yml"), "utf8"));
   const steps = workflow.jobs["sign-static"].steps;

@@ -104,9 +104,31 @@ scripts too (`pnpm reuse:lint`, `pnpm audit:python`), so preflight needs those t
 (see CONTRIBUTING.md). `pnpm ci:commands:test` breaks each rule in a temporary copy and pins the
 audit at 100 % line, branch and function coverage.
 
+## Nightly browser smoke
+
+`nightly-browsers.yml` builds the static export at 03:27 UTC daily or on manual
+dispatch. It runs separately from pull requests and the required build gate.
+Firefox and WebKit open the sign-in screen, switch to registration and back,
+visit passkey recovery, select password reset and return to sign-in. The test
+checks that the page uses HTTPS and a secure browser context. It submits no
+forms and needs no backend or deployment key.
+
+To reproduce the job from an installed checkout with OpenSSL available, run
+
+```bash
+pnpm build
+pnpm exec playwright install --with-deps firefox webkit
+pnpm test:e2e:nightly
+```
+
+Playwright starts the export server on `https://127.0.0.1:3102` with a fresh
+self-signed certificate in memory. Only the nightly browser configuration
+accepts this certificate. The default suite excludes `*.nightly.spec.ts`.
+The existing three-engine isolation checks still run on pull requests.
+
 ## Static release workflows
 
-The two standalone workflows have separate ownership from the five required
+The two standalone release workflows have separate ownership from the five required
 CI categories. `static-provenance.yml` delegates public version tags to
 `static-release.yml`. The latter also supports manual rebuilds. Two
 `static-export` runners use independent checkouts and run the web gate.

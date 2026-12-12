@@ -11,6 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -132,20 +133,46 @@ test("resolves directory routes and rejects malformed or escaping requests over 
   assert.equal((await get(filesystemRootPort, join(directory, "opaque.bin"))).status, 200);
 });
 
-test("CLI rejects invalid options and serves the actual export from explicit options", async (t) => {
-  for (const args of [["--unknown"], ["--port", "0"], ["--port", "65536"], ["--port", "NaN"]]) {
-    const result = spawnSync(process.execPath, ["scripts/static-export-server.mjs", ...args], { encoding: "utf8" });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Unknown option|--port must be an integer/);
-  }
+/** Reserve a loopback port and stop the CLI even if startup fails. */
+async function startCli(t, args) {
   const reservation = createStaticServer();
   reservation.listen(0, "127.0.0.1");
   await once(reservation, "listening");
   const port = reservation.address().port;
   await new Promise((done) => reservation.close(done));
-  const child = spawn(process.execPath, ["scripts/static-export-server.mjs", "--host", "127.0.0.1", "--port", String(port), "--root", root], { stdio: ["ignore", "pipe", "pipe"] });
-  t.after(async () => { child.kill("SIGTERM"); await once(child, "exit"); });
-  await once(child.stdout, "data");
+  const child = spawn(process.execPath, ["scripts/static-export-server.mjs", "--port", String(port), ...args], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGTERM"); await exited; });
+  const [message] = await Promise.race([
+    once(child.stdout, "data", { signal: AbortSignal.timeout(15000) }),
+    exited.then(([code]) => { throw new Error(`Export server exited during startup (${code})`); }),
+  ]);
+  return { port, message };
+}
+
+test("CLI rejects invalid options and serves the actual export from explicit options", async (t) => {
+  for (const args of [["--unknown"], ["--port", "0"], ["--port", "65536"], ["--port", "NaN"], ["--https", "--host", "0.0.0.0"]]) {
+    const result = spawnSync(process.execPath, ["scripts/static-export-server.mjs", ...args], { encoding: "utf8" });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Unknown option|--port must be an integer|--https is restricted/);
+  }
+  const { port } = await startCli(t, ["--host", "127.0.0.1", "--root", root]);
   const result = await get(port, "/ssgf", { "Accept-Encoding": "gzip" });
   assert.deepEqual(gunzipSync(result.body), readFileSync(join(root, "ssgf.html")));
+});
+
+test("the HTTPS CLI serves the same exported login page on loopback", async (t) => {
+  const { port, message } = await startCli(t, ["--https"]);
+  assert.match(message.toString(), /listening on https:/);
+  const req = httpsRequest({ hostname: "127.0.0.1", port, path: "/login", rejectUnauthorized: false });
+  req.end();
+  const [response] = await once(req, "response");
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.socket.encrypted, true);
+  assert.ok(response.socket.getPeerCertificate().subjectaltname.includes("IP Address:127.0.0.1"));
+  const chunks = [];
+  for await (const chunk of response) chunks.push(chunk);
+  assert.deepEqual(Buffer.concat(chunks), readFileSync(join(root, "login.html")));
 });

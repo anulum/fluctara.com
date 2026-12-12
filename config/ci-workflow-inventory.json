@@ -22,6 +22,11 @@
       "workflow": ".github/workflows/static-provenance.yml",
       "triggers": {"push": {"tags": ["v*.*.*"]}},
       "jobs": ["static-provenance"]
+    },
+    {
+      "workflow": ".github/workflows/nightly-browsers.yml",
+      "triggers": {"schedule": [{"cron": "27 3 * * *"}], "workflow_dispatch": null},
+      "jobs": ["browser-smoke"]
     }
   ],
   "categories": [
