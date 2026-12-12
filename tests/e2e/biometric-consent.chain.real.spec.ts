@@ -339,4 +339,51 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     await expect(page.getByRole("alert").filter({ hasText: "clear both fields" })).toBeVisible();
     expect(submissions.map((body) => body.iaf_hz)).toEqual([null, null, 9.5, null]);
   });
+
+  test("mood journal and tracker forget a check-in on withdrawal", async ({ page }) => {
+    const state = readState();
+    await signIn(page, state.subject);
+    const requests: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/v1/therapy/mood/")) requests.push(path);
+    });
+    await page.goto("/mood");
+    const denied = page.getByText(/allow biometric processing in/);
+    await expect(denied).toBeVisible();
+    expect(requests).toEqual([]);
+
+    await allowBiometrics(page);
+    await page.goto("/mood");
+    await page.getByLabel("Sleep hours").fill("8");
+    await page.getByRole("button", { name: "Log mood" }).click();
+    const entry = page.getByText("mood 6 · energy 6 · anxiety 4 · 8h");
+    await expect(entry).toBeVisible();
+    expect(requests.filter(path => path.endsWith("/entry"))).toHaveLength(1);
+
+    const tracker = await page.context().newPage();
+    await guardLoopbackOnly(tracker);
+    try {
+      await tracker.goto("/tracker");
+      const projections = tracker.getByText("from your mood journal", { exact: true });
+      await expect(projections).toHaveCount(4);
+      await withdrawInSecondTab(page);
+      await expect(denied).toBeVisible();
+      await expect(entry).toHaveCount(0);
+      await expect(projections).toHaveCount(0);
+      await expect(tracker.getByText("Nothing recorded yet today.")).toBeVisible();
+    } finally {
+      await tracker.close();
+    }
+    await allowBiometrics(page);
+    const listed = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/v1/therapy/mood/entries" &&
+      response.request().method() === "GET"
+    );
+    await page.goto("/mood");
+    expect((await (await listed).json()).entries).toEqual([]);
+    await expect(page.getByLabel("Sleep hours")).toHaveValue("7.5");
+    await expect(entry).toHaveCount(0);
+    await withdrawInSecondTab(page);
+  });
 });

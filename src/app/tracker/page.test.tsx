@@ -8,6 +8,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import type { Observation, ObservationTrend, ObservationType, TrackerDay } from "@/lib/api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -138,6 +139,66 @@ afterEach(() => {
 });
 
 describe("Tracker", () => {
+  it("renders a single projected event without a value when the optional schedule is unavailable", async () => {
+    const schedule = apiMock.scheduleWeek;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementationOnce(() => {
+      throw new RangeError("Unavailable local time zone");
+    });
+    try {
+      Reflect.deleteProperty(apiMock, "scheduleWeek");
+      apiMock.trackerToday.mockResolvedValueOnce({
+        ...DAY, count: 1, by_type: { practice: [{
+          ...FROM_JOURNAL, type: "practice", value: null,
+          projected_from: { ...FROM_JOURNAL.projected_from, record: "practice_journal" },
+        }] },
+      });
+      apiMock.observationTrend.mockResolvedValueOnce({
+        ...TREND, trend: "pending", sample_size: 1, projected_entries: 1, change_pct: null,
+      });
+      render(<TrackerPage />);
+      expect(await screen.findByText("kept elsewhere")).toBeInTheDocument();
+      expect(screen.getByText(/1 entry, 1 from your mood journal/)).toBeInTheDocument();
+      expect(screen.getByText("pending")).toBeInTheDocument();
+      expect(apiMock.trackerToday).toHaveBeenCalledWith("UTC");
+      expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
+    } finally {
+      apiMock.scheduleWeek = schedule;
+      zone.mockRestore();
+    }
+  });
+
+  it("keeps diary projections independent from late schedule errors on account change", async () => {
+    let fail!: (error: Error) => void;
+    apiMock.scheduleWeek.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }))
+      .mockRejectedValueOnce(new Error("No schedule"));
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    zone.mockReturnValueOnce({ ...Intl.DateTimeFormat().resolvedOptions(), timeZone: "" });
+    try {
+      const { rerender } = render(<TrackerPage />);
+      await screen.findByText("from your mood journal");
+      expect(apiMock.trackerToday).toHaveBeenCalledWith("UTC");
+      authState.user = { id: "new", display_name: "Second", email: "two@example.org" };
+      apiMock.trackerToday.mockResolvedValueOnce({ ...DAY, count: 0, by_type: {} });
+      rerender(<TrackerPage />);
+      await act(async () => { fail(new Error("Old schedule")); });
+      expect(screen.queryByText("from your mood journal")).toBeNull();
+      expect(screen.getByText("Nothing recorded yet today.")).toBeInTheDocument();
+    } finally {
+      zone.mockRestore();
+    }
+  });
+
+  it("drops the journal and its trend immediately when another tab withdraws", async () => {
+    apiMock.observationTrend.mockResolvedValueOnce({ ...TREND, projected_entries: 3 });
+    render(<TrackerPage />);
+    await screen.findByText(/3 from your mood journal/);
+    apiMock.trackerToday.mockResolvedValueOnce({ ...DAY, by_type: { mood: [ENTRY] } });
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(apiMock.trackerToday).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("you entered this")).toBeInTheDocument();
+    expect(screen.queryByText(/from your mood journal/)).toBeNull();
+  });
+
   it("offers only the types that carry a value", async () => {
     render(<TrackerPage />);
     await waitFor(() => expect(apiMock.observationTypes).toHaveBeenCalled());

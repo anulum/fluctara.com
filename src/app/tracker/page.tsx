@@ -10,6 +10,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onWithdrawal } from "@/lib/privacy-choice";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -59,6 +60,19 @@ export default function TrackerPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
 
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return <Tracker key={user.id} />;
+}
+
+/** Keep projections and the associated trend scoped to the active account. */
+function Tracker() {
   const [types, setTypes] = useState<ObservationType[]>([]);
   const [selected, setSelected] = useState<string>("mood");
   const [value, setValue] = useState<number>(6);
@@ -80,10 +94,6 @@ export default function TrackerPage() {
     [measures, selected],
   );
 
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
   const refresh = useCallback(
     (type: string) => {
       const epoch = ++refreshEpochRef.current;
@@ -102,7 +112,7 @@ export default function TrackerPage() {
   );
 
   useEffect(() => {
-    if (!user || typeof api.scheduleWeek !== "function") return;
+    if (typeof api.scheduleWeek !== "function") return;
     const epoch = ++scheduleEpochRef.current;
     Promise.resolve(api.scheduleWeek(undefined, { includeBrac: true }))
       .then((loaded) => {
@@ -114,10 +124,9 @@ export default function TrackerPage() {
     return () => {
       scheduleEpochRef.current += 1;
     };
-  }, [user]);
+  }, []);
 
   useEffect(() => {
-    if (!user) return;
     const epoch = ++typesEpochRef.current;
     api
       .observationTypes()
@@ -132,16 +141,21 @@ export default function TrackerPage() {
     return () => {
       typesEpochRef.current += 1;
     };
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     selectedRef.current = selected;
-    if (!user) return;
     void refresh(selected);
     return () => {
       refreshEpochRef.current += 1;
     };
-  }, [user, selected, refresh]);
+  }, [selected, refresh]);
+
+  useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => {
+    setDay(null);
+    setTrend(null);
+    void refresh(selectedRef.current);
+  }), [refresh]);
 
   const record = useCallback(async () => {
     setError(null);
@@ -174,10 +188,6 @@ export default function TrackerPage() {
     },
     [refresh],
   );
-
-  if (!hydrated || !user) {
-    return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
-  }
 
   const todayEntries = day ? Object.values(day.by_type).flat() : [];
 

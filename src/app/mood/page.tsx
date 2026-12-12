@@ -10,6 +10,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -30,19 +32,57 @@ export default function MoodPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
 
-  const [entries, setEntries] = useState<MoodEntry[]>([]);
-  const [summary, setSummary] = useState<MoodSummary | null>(null);
-  const [draft, setDraft] = useState({ score: 6, energy: 6, anxiety: 4, sleep_hours: 7.5 });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const refreshEpochRef = useRef(0);
-
   useEffect(() => {
     if (hydrated && !user) router.replace("/login");
   }, [hydrated, user, router]);
 
-  const refresh = useCallback(() => {
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <Journal key={user.id} />;
+}
+
+const INITIAL = { score: 6, energy: 6, anxiety: 4, sleep_hours: 7.5 };
+
+/** Discard the entire form and its requests on an account change. */
+function Journal() {
+  const [access, setAccess] = useState<"checking" | "allowed" | "denied" | "offline">("checking");
+  const [entries, setEntries] = useState<MoodEntry[]>([]);
+  const [summary, setSummary] = useState<MoodSummary | null>(null);
+  const [draft, setDraft] = useState(INITIAL);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refreshEpochRef = useRef(0);
+
+  const clear = useCallback((reason: "denied" | "offline") => {
+    refreshEpochRef.current += 1;
+    setEntries([]);
+    setSummary(null);
+    setDraft(INITIAL);
+    setBusy(false);
+    setError(null);
+    setAccess(reason);
+  }, []);
+
+  const permitted = useCallback(async (epoch: number) => {
+    try {
+      const decision = await api.checkBiometricCollection();
+      if (epoch !== refreshEpochRef.current) return false;
+      if (decision.allowed === true) return true;
+      clear("denied");
+    } catch {
+      if (epoch === refreshEpochRef.current) clear("offline");
+    }
+    return false;
+  }, [clear]);
+
+  const refresh = useCallback(async () => {
     const epoch = ++refreshEpochRef.current;
+    if (!(await permitted(epoch)) || refreshEpochRef.current !== epoch) return;
+    setAccess("allowed");
     return Promise.all([api.moodEntries(30), api.moodSummary(7)])
       .then(([e, s]) => {
         if (refreshEpochRef.current !== epoch) return;
@@ -52,38 +92,59 @@ export default function MoodPage() {
       })
       .catch((err) => {
         if (refreshEpochRef.current !== epoch) return;
+        if (refusedForChoice(err, "PUR-BIOMETRIC")) return clear("denied");
         setError(err instanceof Error ? err.message : "Could not load mood");
       });
-  }, []);
+  }, [clear, permitted]);
 
   useEffect(() => {
-    if (!user) return;
+    const stop = onWithdrawal("PUR-BIOMETRIC", () => clear("denied"));
     void refresh();
     return () => {
+      stop();
       refreshEpochRef.current += 1;
     };
-  }, [user, refresh]);
+  }, [clear, refresh]);
 
   const logMood = useCallback(async () => {
     const epoch = ++refreshEpochRef.current;
     setError(null);
     setBusy(true);
     try {
+      if (!(await permitted(epoch)) || refreshEpochRef.current !== epoch) return;
       await api.logMood(draft);
       if (refreshEpochRef.current !== epoch) return;
       await refresh();
     } catch (e) {
       if (refreshEpochRef.current === epoch) {
+        if (refusedForChoice(e, "PUR-BIOMETRIC")) return clear("denied");
         setError(e instanceof Error ? e.message : "Could not log mood");
       }
     } finally {
       setBusy(false);
     }
-  }, [draft, refresh]);
+  }, [clear, draft, permitted, refresh]);
 
-  if (!hydrated || !user) {
+  if (access !== "allowed") {
     return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+      <div className="flex-1">
+        <AppHeader />
+        <main className="mx-auto max-w-2xl px-6 py-8">
+          <h2 className="text-xl font-semibold">Mood journal</h2>
+          <p role="status" className="mt-2 text-muted">
+            {access === "checking" && "Checking your privacy choice…"}
+            {access === "offline" && "Could not check your privacy choice. Try again to see your journal."}
+            {access === "denied" && (
+              <>To use your journal, allow biometric processing in{" "}
+                <Link className="underline" href="/privacy">Privacy</Link>.
+                Withdrawing consent deletes saved mood entries and questionnaire results.</>
+            )}
+          </p>
+          {access !== "checking" && (
+            <button className="mt-4 underline" onClick={() => void refresh()}>Check again</button>
+          )}
+        </main>
+      </div>
     );
   }
 

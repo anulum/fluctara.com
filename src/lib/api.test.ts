@@ -1140,6 +1140,15 @@ describe("privacy authority client", () => {
     expect(String(decisions.mock.calls[0][0])).toContain("/api/v1/privacy/consent");
   });
 
+  it("checks biometric collection without sending journal values", async () => {
+    const check = mockFetch({ status: 200, json: async () => ({ allowed: false }) });
+    expect(await api.checkBiometricCollection()).toEqual({ allowed: false });
+    const [url, init] = check.mock.calls[0];
+    expect(String(url)).toContain("/api/v1/privacy/processing/check");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ purpose: "PUR-BIOMETRIC", action: "collect" });
+  });
+
   it("records contextual choices and calls the withdrawal route", async () => {
     const record = mockFetch({
       status: 200,

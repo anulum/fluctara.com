@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import type { MoodEntry, MoodSummary } from "@/lib/api";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -18,6 +19,7 @@ const authState = vi.hoisted(() => ({
   hydrated: true,
 }));
 const apiMock = vi.hoisted(() => ({
+  checkBiometricCollection: vi.fn(),
   logMood: vi.fn(),
   moodEntries: vi.fn(),
   moodSummary: vi.fn(),
@@ -56,6 +58,7 @@ beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
   authState.hydrated = true;
+  apiMock.checkBiometricCollection.mockReset().mockResolvedValue({ allowed: true });
   apiMock.moodEntries.mockReset().mockResolvedValue({ entries: ENTRIES });
   apiMock.moodSummary.mockReset().mockResolvedValue(SUMMARY);
   apiMock.logMood.mockReset().mockResolvedValue(ENTRIES[0]);
@@ -63,6 +66,74 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MoodPage", () => {
+  it("keeps a denied diary local, including when retrying after a failed check", async () => {
+    apiMock.checkBiometricCollection.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ allowed: false });
+    const user = userEvent.setup();
+    render(<MoodPage />);
+    expect(await screen.findByText(/Could not check/)).toBeInTheDocument();
+    await user.click(screen.getByText("Check again"));
+    expect(await screen.findByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    expect(apiMock.moodEntries).not.toHaveBeenCalled();
+    expect(apiMock.moodSummary).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Mood")).toBeNull();
+    await user.click(screen.getByText("Check again"));
+    expect(await screen.findByLabelText("Mood")).toBeInTheDocument();
+  });
+
+  it("checks again before sending and resets a denied draft and history", async () => {
+    const user = userEvent.setup();
+    render(<MoodPage />);
+    await screen.findByText(/mood 7 ·/);
+    fireEvent.change(screen.getByLabelText("Energy"), { target: { value: "9" } });
+    apiMock.checkBiometricCollection.mockResolvedValueOnce({ allowed: false });
+    await user.click(screen.getByRole("button", { name: "Log mood" }));
+    await screen.findByText("Check again");
+    expect(apiMock.logMood).not.toHaveBeenCalled();
+    expect(screen.queryByText(/mood 7 ·/)).toBeNull();
+    await user.click(screen.getByText("Check again"));
+    expect(await screen.findByLabelText("Energy")).toHaveValue("6");
+  });
+
+  it("ignores an admission that resolves after another tab withdrew consent", async () => {
+    const user = userEvent.setup();
+    render(<MoodPage />);
+    await screen.findByText(/mood 7 ·/);
+    let admit!: (choice: { allowed: boolean }) => void;
+    apiMock.checkBiometricCollection.mockReturnValueOnce(new Promise(resolve => { admit = resolve; }));
+    await user.click(screen.getByRole("button", { name: "Log mood" }));
+    announceWithdrawal("PUR-BIOMETRIC");
+    await screen.findByText("Check again");
+    await act(async () => { admit({ allowed: true }); });
+    expect(apiMock.logMood).not.toHaveBeenCalled();
+    expect(screen.queryByText("6.5")).toBeNull();
+  });
+
+  it.each(["read", "write"])("clears the journal after a server-side %s refusal", async (op) => {
+    const refused = new Error(JSON.stringify({ code: "privacy_choice_required", purpose: "PUR-BIOMETRIC" }));
+    const user = userEvent.setup();
+    if (op === "read") apiMock.moodSummary.mockRejectedValueOnce(refused);
+    render(<MoodPage />);
+    if (op === "write") {
+      await screen.findByText(/mood 7 ·/);
+      apiMock.logMood.mockRejectedValueOnce(refused);
+      await user.click(screen.getByRole("button", { name: "Log mood" }));
+    }
+    expect(await screen.findByText("Check again")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Mood")).toBeNull();
+  });
+
+  it("discards a failed decision for the previous account", async () => {
+    let reject!: (error: Error) => void;
+    apiMock.checkBiometricCollection.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    const { rerender } = render(<MoodPage />);
+    authState.user = { id: "2", email: "b@c.d", display_name: "Second" };
+    rerender(<MoodPage />);
+    await screen.findByLabelText("Mood");
+    await act(async () => { reject(new Error("old account")); });
+    expect(screen.getByLabelText("Mood")).toBeInTheDocument();
+  });
+
   it("redirects to /login when there is no user", () => {
     authState.user = null;
     render(<MoodPage />);
@@ -178,6 +249,7 @@ describe("MoodPage", () => {
       .mockResolvedValueOnce({ entries: ENTRIES });
 
     const { rerender } = render(<MoodPage />);
+    await screen.findByLabelText("Mood");
     authState.user = { id: "2", email: "b@c.d", display_name: "Second" };
     rerender(<MoodPage />);
     expect(await screen.findByText(/mood 7 · energy 6 · anxiety 3 · 7.5h/)).toBeInTheDocument();
@@ -203,6 +275,7 @@ describe("MoodPage", () => {
     await user.click(screen.getByRole("button", { name: "Log mood" }));
     authState.user = { id: "2", email: "b@c.d", display_name: "Second" };
     rerender(<MoodPage />);
+    await screen.findByLabelText("Mood");
     const callsBeforeSettle = apiMock.moodEntries.mock.calls.length;
 
     await act(async () => {

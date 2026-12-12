@@ -2508,6 +2508,14 @@ export const api = {
 
   privacyRegistry: () => request<PrivacyRegistry>("/api/v1/privacy/registry"),
 
+  /** Check the current processing decision without transmitting any journal values. */
+  checkBiometricCollection: () =>
+    request<{ allowed: boolean }>(
+      "/api/v1/privacy/processing/check",
+      { method: "POST", body: JSON.stringify({ purpose: "PUR-BIOMETRIC", action: "collect" }) },
+      true,
+    ),
+
   privacyConsents: () => request<PrivacyDecision[]>("/api/v1/privacy/consent", {}, true),
 
   recordPrivacyConsent: async (body: PrivacyConsentInput) => {
