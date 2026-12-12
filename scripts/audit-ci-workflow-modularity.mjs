@@ -13,6 +13,8 @@ import { parse } from "yaml";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PINNED_ACTION = /^[^@\s]+@[0-9a-f]{40}$/;
+const RUNNER_AUDIT = "step-security/harden-runner@";
+const PUBLIC_EVENT = "toJSON(github.event.repository.private) == 'false'";
 const COORDINATOR_KEYS = new Set(["name", "on", "permissions", "concurrency", "jobs"]);
 const CALLER_KEYS = new Set(["uses", "needs", "with", "secrets", "if", "permissions"]);
 
@@ -38,10 +40,23 @@ function needsOf(job) {
   return typeof job.needs === "string" ? [job.needs] : job.needs;
 }
 
-/** Report every action reference that is neither local nor pinned to a full commit SHA. */
+/** Require public egress auditing and full commit SHAs for external actions. */
 function checkPins(path, workflow, errors) {
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    const references = [job.uses, ...(job.steps ?? []).map((step) => step.uses)].filter((value) => typeof value === "string");
+    const steps = job.steps ?? [];
+    if (job["runs-on"] !== undefined) {
+      const first = steps[0];
+      if (
+        typeof first?.uses !== "string" ||
+        !first.uses.startsWith(RUNNER_AUDIT) ||
+        first.if !== PUBLIC_EVENT ||
+        JSON.stringify(first.with) !== JSON.stringify({ "egress-policy": "audit" }) ||
+        Object.hasOwn(first, "continue-on-error")
+      ) {
+        errors.push(`${path}: job ${jobId} must start with public-only runner egress auditing`);
+      }
+    }
+    const references = [job.uses, ...steps.map((step) => step.uses)].filter((value) => typeof value === "string");
     for (const reference of references) {
       if (reference.startsWith("./")) {
         if (!reference.startsWith("./.github/workflows/")) errors.push(`${path}: job ${jobId} has invalid local reference ${reference}`);

@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
+import { BrainFlowMontageEditor } from "@/components/devices/BrainFlowMontageEditor";
 import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPanel";
 import { SensoryBodyMap } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
@@ -374,25 +375,41 @@ export default function DevicesPage() {
                     />
                   </label>
                 ))}
-              <button
-                onClick={() =>
-                  void connect(
-                    chosen
-                      ? {
-                          device_type: selectedEntry.device_type,
-                          discovery_device_id: chosen.descriptor_id,
-                          allow_unqualified_device: allowUnqualified,
-                        }
-                      : selectedEntry.category === "hr"
-                        ? { device_type: selectedEntry.device_type, hr_bpm: Number(bpm) }
-                        : { device_type: selectedEntry.device_type, eeg_frequency_hz: Number(freq) },
-                  )
-                }
-                disabled={busy}
-                className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
-              >
-                {busy ? "Connecting…" : `Connect ${selectedEntry.display_name}`}
-              </button>
+              {chosen && selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local") ? (
+                <BrainFlowMontageEditor
+                  key={`${user.id}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
+                  device={selectedEntry.display_name}
+                  busy={busy}
+                  onConnect={(montage) =>
+                    void connect({
+                      device_type: selectedEntry.device_type,
+                      discovery_device_id: chosen.descriptor_id,
+                      allow_unqualified_device: allowUnqualified,
+                      ...(montage && { brainflow_exg_montage: montage }),
+                    })
+                  }
+                />
+              ) : (
+                <button
+                  onClick={() =>
+                    void connect(
+                      chosen
+                        ? {
+                            device_type: selectedEntry.device_type,
+                            discovery_device_id: chosen.descriptor_id,
+                            allow_unqualified_device: allowUnqualified,
+                          }
+                        : selectedEntry.category === "hr"
+                          ? { device_type: selectedEntry.device_type, hr_bpm: Number(bpm) }
+                          : { device_type: selectedEntry.device_type, eeg_frequency_hz: Number(freq) },
+                    )
+                  }
+                  disabled={busy}
+                  className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {busy ? "Connecting…" : `Connect ${selectedEntry.display_name}`}
+                </button>
+              )}
             </div>
           )}
         </section>

@@ -14,6 +14,34 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+### Added (2026-12-10 — BrainFlow connections)
+
+- Local BrainFlow connections can assign the modality of shared ExG rows for the current session.
+
+### Fixed (2026-12-10 — live membership checkout)
+
+- Live membership checkout opens the hosted Polar session on the official checkout endpoint.
+
+### Fixed (2026-12-10 — built-in plan lookup)
+
+- The session planner resolves IDs from its own built-in catalogue.
+
+### Fixed (2026-12-10 — phase projection of device telemetry)
+
+- The browser signal engine skips automatic phase projection for device battery readings, electrode impedance and event markers.
+
+### Added (2026-12-10 — public CI runner egress auditing)
+
+- Public workflow events audit outbound connections from the start of each executable job.
+
+### Added (2026-12-10 — public CI security scans)
+
+- CodeQL and dependency review run on public GitHub events. Dependency review checks both pull requests and changes pushed to the default branch.
+
+### Changed (2026-12-10 — browser engine dependency refresh)
+
+- The browser engine and audio worklet ship with rebuilt WASM and matching provenance for the updated Rust lock.
+
 ### Added (2026-12-09 — the README shows the REUSE status)
 
 - The repository is registered with the REUSE API, which reports it compliant at the current `main`. The README badge links the API's evidence page for `github.com/anulum/fluctara.com`.

@@ -25,3 +25,9 @@ The `/devices` screen renders an interactive anatomical sensory body map (`Senso
 - **Closed-loop path overlay:** Users can step through the five documented measure → decide → act loops (`Server Macro`, `SWS PLAS`, `θ–γ PAC`, `0.1 Hz RSA`, `Breath Pacer`) drawn across both anterior and posterior anatomical views.
 - **Accessibility & strict CSP:** Every marker is keyboard reachable (`Tab`, `Enter`, `Space`), backed by an `aria-live="polite"` inspector panel and a collapsible plain-text reference table. Motion respects both `prefers-reduced-motion: reduce` and an explicit `Pause motion` toggle, removing pulse animations completely when reduced motion is active. No inline `style=` attributes or external network requests are used.
 - **Non-medical boundary:** Fluctara is not a medical device and no biosignal adapter is hardware-qualified yet.
+
+## Local BrainFlow connections
+
+When connecting a discovered device through BrainFlow, use **ExG montage** to assign a modality to a shared data row. Enter the preset and physical row number from the board descriptor, then choose EEG, EMG, ECG or EOG. Each preset and row pair can appear once. Leave the montage empty to use the board defaults.
+
+Assignments apply to the current connection. Connecting requires the device and optional biometric processing grants for the signed-in account. The server validates the assignments against its installed BrainFlow descriptor before opening the board.

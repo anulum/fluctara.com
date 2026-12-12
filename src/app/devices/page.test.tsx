@@ -200,6 +200,78 @@ describe("DevicesPage", () => {
     });
   });
 
+  it("submits a valid BrainFlow montage only for the selected connection", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({
+      devices: [{
+        device_type: "openbci_cyton", category: "eeg", display_name: "OpenBCI Cyton",
+        sample_rate: 250, eeg_channels: [1, 2], server_connectable: true,
+        paths: [{
+          transport: "brainflow_local", status: "adapter_implemented_unqualified",
+          requirement: "Local BrainFlow installation.",
+        }],
+      }],
+    });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("openbci_cyton", "present", "cyton_a"),
+      descriptor("openbci_cyton", "present", "cyton_b"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^OpenBCI Cyton/ }));
+    const connect = await screen.findByRole("button", { name: "Connect OpenBCI Cyton" });
+    await user.click(screen.getByRole("button", { name: "Add montage row" }));
+    expect(connect).toBeDisabled();
+    await user.type(screen.getByLabelText("Physical row 1"), "1");
+    await user.selectOptions(screen.getByLabelText("Modality 1"), "ecg");
+    await user.click(screen.getByRole("button", { name: "Add montage row" }));
+    await user.type(screen.getByLabelText("Physical row 2"), "1");
+    expect(connect).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Preset 2"), "1");
+    expect(connect).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Remove montage row 2" }));
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "openbci_cyton",
+      discovery_device_id: "cyton_a",
+      allow_unqualified_device: false,
+      brainflow_exg_montage: [{ preset: 0, row: 1, modality: "ecg" }],
+    });
+
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "cyton_b");
+    expect(screen.queryByLabelText("Physical row 1")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect OpenBCI Cyton" }));
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "openbci_cyton",
+      discovery_device_id: "cyton_b",
+      allow_unqualified_device: false,
+    });
+  });
+
+  it("keeps montage assignments out of a discovered LSL connection", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({
+      devices: [{
+        device_type: "lsl_stream", category: "eeg", display_name: "Lab Streaming Layer",
+        sample_rate: 250, eeg_channels: [], server_connectable: true,
+        paths: [{
+          transport: "lsl_local", status: "adapter_implemented_unqualified",
+          requirement: "Local stream inlet.",
+        }],
+      }],
+    });
+    apiMock.capabilities.mockResolvedValue([descriptor("lsl_stream", "present", "local_lsl")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Lab Streaming Layer/ }));
+    const connect = await screen.findByRole("button", { name: "Connect Lab Streaming Layer" });
+    expect(screen.queryByRole("group", { name: "ExG montage" })).not.toBeInTheDocument();
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: "lsl_stream",
+      discovery_device_id: "local_lsl",
+      allow_unqualified_device: false,
+    });
+  });
+
   it.each([new Error("Capability store offline"), "offline"])(
     "surfaces a discovered-device load failure: %s",
     async (failure) => {

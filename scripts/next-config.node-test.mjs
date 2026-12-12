@@ -7,10 +7,11 @@
 // Fluctara — Reported journal
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { resolve, join, posix } from "node:path";
 import { test } from "node:test";
 import nextConfig from "../next.config.ts";
 const require = createRequire(import.meta.url);
@@ -62,4 +63,23 @@ test("every package script that runs the Next.js CLI disables its telemetry", ()
   for (const [name, command] of nextScripts) {
     assert.match(command, /^NEXT_TELEMETRY_DISABLED=1 next /, name);
   }
+});
+
+test("Next development disables agent rules and upgrade instructions", () => {
+  assert.deepEqual(
+    [nextConfig.agentRules, nextConfig.experimental?.agentUpgrade],
+    [false, false],
+  );
+});
+
+test("the repository keeps agent instruction files out of its Git index", () => {
+  const paths = execFileSync("git", ["ls-files", "-z"], {
+    cwd: resolve(import.meta.dirname, ".."),
+    encoding: "utf8",
+  }).split("\0");
+  const agentFile = /^(?:agents\.md|claude\.md|gemini\.md|codex\.md|.*_(?:instructions|rules)\.md|\.cursorrules)$/i;
+  const forbidden = paths.filter(
+    (path) => agentFile.test(posix.basename(path)) || /(?:^|\/)\.github\/copilot-instructions\.md$/i.test(path),
+  );
+  assert.deepEqual(forbidden, []);
 });

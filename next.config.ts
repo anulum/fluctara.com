@@ -14,6 +14,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
+  // Tier 0 keeps agent instruction files in the monorepo.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   /**
    * Preserve complete native compiler options while avoiding invalid warmed disk-cache hashes.
    * @param configuration Actual compiler options supplied by Next.

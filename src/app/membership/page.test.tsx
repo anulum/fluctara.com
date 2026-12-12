@@ -238,11 +238,14 @@ describe("MembershipPage", () => {
     expect(screen.getByText("CHF 9.99")).toBeInTheDocument();
   });
 
-  it("redirects to the checkout url in live mode without completing", async () => {
+  it.each([
+    "https://polar.sh/checkout/polar_c_example",
+    "https://sandbox.polar.sh/checkout/polar_c_example",
+  ])("redirects to the Polar checkout %s in live mode without completing", async (checkoutUrl) => {
     apiMock.billingMode.mockResolvedValue({ live: true, mode: "live", provider: "polar" });
     apiMock.createCheckout.mockResolvedValue({
       session_id: "s1",
-      url: "https://buy.polar.sh/checkout",
+      url: checkoutUrl,
       amount_cents: 999,
       currency: "chf",
       tier: "PREMIUM",
@@ -255,10 +258,38 @@ describe("MembershipPage", () => {
       render(<MembershipPage />);
       await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
       expect(await screen.findByText("Live polar billing")).toBeInTheDocument();
-      expect(window.location.href).toBe("https://buy.polar.sh/checkout");
+      expect(window.location.href).toBe(checkoutUrl);
       expect(apiMock.completeCheckout).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+    } finally {
+      Object.defineProperty(window, "location", { value: original, writable: true });
+    }
+  });
+
+  it.each([
+    "https://example.invalid/checkout/polar_c_example",
+    "https://polar.sh/pricing",
+    "http://polar.sh/checkout/polar_c_example",
+  ])("rejects a live checkout outside the supported Polar session destinations", async (checkoutUrl) => {
+    apiMock.billingMode.mockResolvedValue({ live: true, mode: "live", provider: "polar" });
+    apiMock.createCheckout.mockResolvedValue({
+      session_id: "s1",
+      url: checkoutUrl,
+      amount_cents: 999,
+      currency: "chf",
+      tier: "PREMIUM",
+      interval: "monthly",
+    });
+    const original = window.location;
+    Object.defineProperty(window, "location", { value: { href: "" }, writable: true });
+    try {
+      const user = userEvent.setup();
+      render(<MembershipPage />);
+      await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
+      expect(await screen.findByText("Checkout returned an unexpected destination")).toBeInTheDocument();
+      expect(window.location.href).toBe("");
+      expect(apiMock.completeCheckout).not.toHaveBeenCalled();
     } finally {
       Object.defineProperty(window, "location", { value: original, writable: true });
     }

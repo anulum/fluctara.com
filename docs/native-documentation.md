@@ -13,7 +13,7 @@ Fluctara — Native documentation contract
 Public TypeScript contracts live beside their implementation as JSDoc. Broader
 context stays in the [frontend README](../README.md), the backend architecture,
 and production-path examples such as
-[`src/app/profiles/page.test.tsx`](../src/app/profiles/page.test.tsx). Native docs
+[`src/app/profiles/page.test.tsx`](https://github.com/anulum/fluctara.com/blob/main/src/app/profiles/page.test.tsx). Native docs
 link to those sources instead of duplicating architecture or product claims.
 
 Run the diff-aware gate against a base commit:
@@ -31,13 +31,13 @@ rejected. `scripts/check-native-docs.test.mjs` independently exercises the same
 positive, negative, and private-symbol boundaries.
 
 Useful documentation states input/output shapes, units, errors, state mutation,
-browser/platform behavior, compatibility, and safety/scientific limits where
-relevant. It describes implemented behavior; it cannot strengthen evidence or
+browser/platform behaviour, compatibility, and safety/scientific limits where
+relevant. It describes implemented behaviour; it cannot strengthen evidence or
 marketing claims.
 
-The frontend gate generates no publishable API bundle. The production build and
-documentation checks remain local/CI artifacts unless a separate reviewed
-publication workflow explicitly takes custody of them.
+The native gate checks API documentation beside the implementation.
+The separate `pnpm docs:build` command renders the public guides for local and CI review.
+Publication requires a reviewed release workflow.
 
 ## Calibration-first onboarding boundary
 

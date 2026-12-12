@@ -18,6 +18,11 @@ jobs:
     name: native-documentation
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +39,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Set up Python for the changelog preview
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+
+      - name: Install the locked changelog dependencies
+        run: pip install --require-hashes -r requirements-ci-changelog.txt
+
+      - name: Validate the dated changelog preview
+        run: pnpm changelog:check
+
       - name: Check changed TypeScript public contracts
         env:
           NATIVE_DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -47,3 +63,32 @@ jobs:
 
       - name: Calibrate native documentation ratchet
         run: pnpm docs:audit:test
+
+      - name: Install the pinned public documentation tools
+        run: pnpm docs:tools
+
+      - name: Build the public guides with strict link validation
+        run: pnpm docs:build
+
+      - name: Check public guide prose
+        run: pnpm docs:prose
+
+      - name: Check links and fragment destinations in the rendered guides
+        run: pnpm docs:links
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium chrome
+
+      - name: Check browser accessibility of the rendered guide site
+        run: pnpm docs:a11y
+
+      - name: Verify that new documentation archives retain existing versions
+        run: pnpm docs:archive:test
+
+      - name: Retain the guide accessibility report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-docs-accessibility
+          path: build/docs-accessibility.json
+          retention-days: 3

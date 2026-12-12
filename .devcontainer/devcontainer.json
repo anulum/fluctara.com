@@ -1,0 +1,16 @@
+{
+  "name": "Fluctara frontend",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
+  "init": true,
+  "remoteUser": "node",
+  "remoteEnv": {
+    "VIRTUAL_ENV": "${containerWorkspaceFolder}/.venv-devcontainer",
+    "PATH": "${containerWorkspaceFolder}/.venv-devcontainer/bin:${containerEnv:PATH}"
+  },
+  "postCreateCommand": ["bash", ".devcontainer/post-create.sh"],
+  "waitFor": "postCreateCommand",
+  "forwardPorts": [3000]
+}

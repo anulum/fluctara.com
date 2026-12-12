@@ -12,6 +12,16 @@ Fluctara — Contributing to the frontend
 
 ## Set up
 
+Open the repository with **Dev Containers: Reopen in Container** in VS Code,
+or run `devcontainer up --workspace-folder .` with Docker Engine and the
+[Development Containers CLI](https://github.com/devcontainers/cli). It
+installs the locked app dependencies with Node.js 26.14.0 and pnpm 12.26.0,
+and sets up Python 3.12.16 for the repository checks.
+
+Run `pnpm dev` from the container terminal. VS Code forwards port 3000.
+Use `NEXT_PUBLIC_API_BASE` when the frontend needs a backend on a separate
+origin. For a local setup outside the container, follow these steps.
+
 - Node.js 26 (the version CI uses) and pnpm 12.26.0 through Corepack (`corepack enable`); the `packageManager` field
   pins it.
 - `pnpm install --frozen-lockfile`
@@ -20,12 +30,34 @@ Fluctara — Contributing to the frontend
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
 
+## Changelog fragments
+
+Add one `changelog.d/YYYYMMDD_short-slug.md` file for each notable change.
+Use the usual file licence header, a level-one heading such as
+`# Fixed (2026-12-10 — a concise summary)`, and a Markdown list for the
+details. Use the same date in the filename and heading. Scriv renders
+it as a level-three Keep a Changelog heading under `[Unreleased]`.
+
+The development container includes Scriv. For local setup and a preview,
+run these commands from the repository root.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-changelog.txt
+pnpm changelog:check
+mkdir -p build
+python scripts/render_changelog.py > build/CHANGELOG.preview.md
+```
+
+The preview lists fragments newest first, in filename order for the same
+date. For a release, review the preview, apply the selected entries to
+`CHANGELOG.md`, and remove the corresponding fragments in the release commit.
+
 ## Before you open a pull request
 
 `pnpm preflight` runs every CI gate a checkout can run: the dependency audits (pnpm and the Python tool lock),
 ESLint and the calibration that proves ESLint and the type check refuse a known violation,
 the licence-delivery guard, REUSE compliance, the workflow modularity, command parity and API consumption
-checks, the runtime SBOM, the script calibrations, native documentation checks, every coverage suite with its floor,
+checks, the runtime SBOM, the script calibrations, documentation and changelog checks, every coverage suite with its floor,
 the production build (which type-checks), the web baseline gate and the end-to-end suite. `pnpm ci:commands` proves
 the list against the workflows; the browser suites that need the backend commit CI pins are recorded in
 `config/ci-command-parity.json` with their reasons. During development the narrower commands are `pnpm lint`,
@@ -33,6 +65,36 @@ the list against the workflows; the browser suites that need the backend commit 
 `.pre-commit-config.yaml` (gitleaks, typos, yamllint, pymarkdown and taplo, at the releases CI runs; taplo is the
 binary on your PATH); an existing local hook keeps running beside them. It also installs the `commit-msg` hook, which
 holds a new subject to Conventional Commits (`scripts/check-commit-subject.mjs`, the backend's rules).
+
+## Frontend guide site
+
+Use the selected guides in `typedoc.site.json` for the rendered documentation.
+The native JSDoc gate continues to check the exported contracts. To build and
+verify the guide site locally, install Chromium if needed and run the same
+checks as CI.
+
+```sh
+pnpm exec playwright install chromium
+pnpm docs:tools
+pnpm docs:build
+pnpm docs:prose
+pnpm docs:links
+pnpm docs:a11y
+pnpm docs:archive:test
+```
+
+Build a version archive from the release's checked-out guide sources.
+Use a new output directory and pass the previous archive to retain older
+versions. The result has links to each version and a copy of the latest guide.
+
+```sh
+pnpm docs:archive --version 0.3.3 --output build/docs-release-0.3.3
+pnpm docs:archive --version 0.3.4 --output build/docs-release-0.3.4 --previous build/docs-release-0.3.3
+```
+
+`pnpm docs:links:external` audits HTTP links using a one-day cache and writes
+`build/docs-external-links.json`. Private GitHub links require public visibility
+for that audit. The browser report is written to `build/docs-accessibility.json`.
 
 ## Quality contract
 

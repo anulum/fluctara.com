@@ -206,7 +206,7 @@ The production build disables Webpack caching after repeated warmed builds faile
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md); contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 - **Governance and maintainers:** [GOVERNANCE.md](GOVERNANCE.md) and [MAINTAINERS.md](MAINTAINERS.md).
 - **Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) and the [architecture decision records](docs/adr/).
+- **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) and the [repository boundary decision](docs/adr/0001-repository-boundary.md).
 
 ## License
 

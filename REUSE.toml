@@ -10,10 +10,12 @@ version = 1
 # JSON fixtures retain their exact bytes and digest contracts.
 [[annotations]]
 path = [
+    ".devcontainer/devcontainer.json",
     "config/documentation-ceiling.json",
     "tests/fixtures/ambient_carrier_headroom.json",
     "tsconfig.docs.json",
     "typedoc.json",
+    "typedoc.site.json",
 ]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
@@ -21,7 +23,17 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 # Repository manifests, dependency locks and tool configuration. A comment in a
 # lockfile or a strict-JSON config is either rejected or changes a digest.
 [[annotations]]
-path = [".gitignore", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json"]
+path = [
+    ".devcontainer/.dockerignore",
+    ".devcontainer/Dockerfile",
+    ".devcontainer/requirements-build-py3.12.txt",
+    ".gitignore",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "requirements-ci-changelog.txt",
+    "tsconfig.json",
+]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 

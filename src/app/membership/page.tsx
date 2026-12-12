@@ -16,11 +16,12 @@ import { AppHeader } from "@/components/AppHeader";
 import { useMembershipAccess } from "@/components/MembershipAccessProvider";
 import {
   api,
-  streamSrc,
   type Invoice,
   type MembershipTier,
   type Subscription,
 } from "@/lib/api";
+
+const POLAR_CHECKOUT_ORIGINS = new Set(["https://polar.sh", "https://sandbox.polar.sh"]);
 
 function limit(n: number | null): string {
   if (n === null) return "Unlimited";
@@ -132,7 +133,15 @@ function MembershipContent() {
         const session = await api.createCheckout(tierName.toUpperCase(), interval);
         if (!activeRef.current) return;
         if (live) {
-          window.location.href = streamSrc(session.url);
+          const destination = new URL(session.url);
+          if (
+            !POLAR_CHECKOUT_ORIGINS.has(destination.origin) ||
+            !destination.pathname.startsWith("/checkout/polar_c_") ||
+            destination.username || destination.password
+          ) {
+            throw new Error("Checkout returned an unexpected destination");
+          }
+          window.location.href = destination.href;
           redirecting = true;
           return;
         }

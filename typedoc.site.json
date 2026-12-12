@@ -1,0 +1,49 @@
+{
+  "entryPoints": [],
+  "projectDocuments": [
+    "docs/workspaces.md",
+    "docs/arsis-workspace.md",
+    "docs/cosmos-readings.md",
+    "docs/cymatics-workspace.md",
+    "docs/sensory-body-map.md",
+    "docs/signal-routing.md",
+    "docs/signal-visuals.md",
+    "docs/studio-experience-bundles.md",
+    "docs/studio-exports.md",
+    "docs/studio-timeline.md",
+    "docs/visual-gallery.md",
+    "docs/development.md",
+    "docs/native-documentation.md",
+    "docs/ci-workflows.md",
+    "docs/THREAT_MODEL.md",
+    "docs/adr/0001-repository-boundary.md"
+  ],
+  "tsconfig": "tsconfig.docs.json",
+  "readme": "README.md",
+  "name": "Fluctara app documentation",
+  "out": "build/docs-site",
+  "lang": "en",
+  "includeVersion": true,
+  "hideGenerator": true,
+  "treatWarningsAsErrors": true,
+  "validation": {
+    "invalidLink": true,
+    "invalidPath": true,
+    "rewrittenLink": true
+  },
+  "highlightLanguages": [
+    "bash",
+    "console",
+    "css",
+    "html",
+    "javascript",
+    "json",
+    "jsonc",
+    "json5",
+    "mermaid",
+    "yaml",
+    "tsx",
+    "typescript"
+  ],
+  "includeHierarchySummary": false
+}

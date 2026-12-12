@@ -278,6 +278,5 @@ export const PLAN_CATALOGUE = Object.values(BUILT_IN_PLANS).map((factory) => {
 
 /** Instantiate a built-in plan by id, or null when the id is unknown. */
 export function getBuiltInPlan(id: string): SessionPlan | null {
-  const factory = BUILT_IN_PLANS[id];
-  return factory ? factory() : null;
+  return Object.hasOwn(BUILT_IN_PLANS, id) ? BUILT_IN_PLANS[id]() : null;
 }

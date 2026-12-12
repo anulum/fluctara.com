@@ -24,6 +24,11 @@ jobs:
     # comparison fails) and drops BT.709 transfer tags; the renderer changes only with a re-release.
     runs-on: ubuntu-24.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -234,7 +239,6 @@ jobs:
         id: signal-routing-cost
         if: github.event_name == 'push'
         run: xvfb-run --auto-servernum pnpm bench:signal-routing "$RUNNER_TEMP/signal-routing-cost"
-
       - name: Retain native routing measurements
         if: ${{ !cancelled() && steps.signal-routing-cost.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -243,7 +247,6 @@ jobs:
           path: ${{ runner.temp }}/signal-routing-cost/results.json
           if-no-files-found: error
           retention-days: 14
-
       - name: Retain native signal visual measurements
         if: ${{ !cancelled() && steps.signal-visual-cost.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -252,7 +255,6 @@ jobs:
           path: ${{ runner.temp }}/signal-visual-cost/results.json
           if-no-files-found: error
           retention-days: 14
-
       - name: Qualify authenticated Studio exports against the compiled backend
         if: github.event_name == 'push'
         env:
@@ -285,13 +287,11 @@ jobs:
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:audio-real
-
       - name: Qualify real learn readings on desktop and mobile
         if: github.event_name == 'push'
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:learn-real
-
       - name: Qualify real visual dose against the backend
         if: github.event_name == 'push'
         env:

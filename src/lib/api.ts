@@ -1109,6 +1109,16 @@ export interface DeviceData {
   device_id?: string;
 }
 
+/** A modality assignment for a shared physical data row in a BrainFlow preset. */
+export interface BrainFlowExgChannel {
+  /** BrainFlow data preset: default, auxiliary, or ancillary. */
+  preset: 0 | 1 | 2;
+  /** Physical data row in the selected preset, before channel filtering. */
+  row: number;
+  /** Signal type advertised for this shared electrode row by the board descriptor. */
+  modality: "eeg" | "emg" | "ecg" | "eog";
+}
+
 /** Parameters for opening a device connection (synthetic sources accept a frequency/BPM). */
 export interface ConnectDeviceBody {
   device_type: string;
@@ -1120,6 +1130,8 @@ export interface ConnectDeviceBody {
   discovery_device_id?: string | null;
   /** Explicit consent to connect a device that has no hardware qualification record. */
   allow_unqualified_device?: boolean;
+  /** Optional assignments that apply only to this consented BrainFlow connection. */
+  brainflow_exg_montage?: BrainFlowExgChannel[];
 }
 
 /** A membership tier with its price points and per-tier limits. */

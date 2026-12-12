@@ -237,7 +237,7 @@ The paid subscription is displayed separately so its renewal and cancellation
 remain available when a higher grant supplies access. Completed billing actions
 refresh the shared projection; unavailable membership disables new purchases and
 provides retry. Plans already covered by effective membership are not offered as
-upgrades. Bought programme files retain their separate purchase authorization.
+upgrades. Bought programme files retain their separate purchase authorisation.
 
 ## Browser sessions and local data
 
@@ -262,7 +262,7 @@ refused logout triggers cookie verification. If the network fails before respons
 headers arrive, the UI reports an unconfirmed sign-out. An observed cookie
 response can still trigger verification when its body times out.
 
-History synchronization queues and device identities are keyed by authenticated
+History synchronisation queues and device identities are keyed by authenticated
 account. Switching accounts resets the mounted history panel; unowned legacy
 queues are not assigned to the new account. Privacy controls explicitly remove
 preferences, unsynced notes and the offline shell cache. They also remove the

@@ -81,6 +81,28 @@ test("all locked dependencies receive an unconditional blocking audit in CI and 
   assert.deepEqual(auditWorkflows(), []);
 });
 
+test("hosted code scanning and dependency review run only on public events", () => {
+  const coordinator = parse(readFileSync(join(projectRoot, CI), "utf8"));
+  const security = parse(readFileSync(join(projectRoot, ".github/workflows/ci-security.yml"), "utf8"));
+  const permissions = { contents: "read", "security-events": "write" };
+  assert.deepEqual(coordinator.jobs.security.permissions, permissions);
+  for (const name of ["codeql", "dependency-review"]) {
+    assert.equal(security.jobs[name].if, "toJSON(github.event.repository.private) == 'false'");
+    assert.equal(Object.hasOwn(security.jobs[name], "continue-on-error"), false);
+  }
+  assert.deepEqual(security.jobs.codeql.permissions, permissions);
+  assert.deepEqual(security.jobs["dependency-review"].permissions, { contents: "read" });
+  assert.deepEqual(security.jobs.codeql.strategy.matrix.include, [
+    { language: "javascript-typescript", "source-root": "." },
+    { language: "python", "source-root": "." },
+    { language: "actions", "source-root": "." },
+  ]);
+  const [, reviewPullRequest, reviewPush] = security.jobs["dependency-review"].steps;
+  assert.equal(reviewPullRequest.if, "github.event_name == 'pull_request'");
+  assert.equal(reviewPush.with["base-ref"], "${{ github.event.before }}");
+  assert.equal(reviewPush.with["head-ref"], "${{ github.sha }}");
+});
+
 test("the unpatched advisory exceptions are specific, dated and removed when withdrawn or fixed", () => {
   const source = readFileSync(join(projectRoot, "pnpm-workspace.yaml"), "utf8");
   const policy = parse(source);
@@ -109,7 +131,18 @@ test("the repository and an unmodified copy satisfy the contract", (context) => 
     assert.deepEqual(auditWorkflows(root), []);
     const lines = [];
     assert.equal(main(root, (line) => lines.push(line)), 0);
-    assert.match(lines[0], /5 reusable categories, 7 exclusively owned jobs, stable required gate "build"/);
+    assert.match(lines[0], /5 reusable categories, 9 exclusively owned jobs, stable required gate "build"/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the runner audit guard is required on the first step of executable jobs", () => {
+  const root = candidate();
+  try {
+    edit(root, CI, "        if: toJSON(github.event.repository.private) == 'false'\n", "");
+    assert.ok(auditWorkflows(root).some((error) =>
+      error.includes("job required-gate must start with public-only runner egress auditing")));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -156,7 +189,7 @@ test("the coordinator stays a caller with limits, triggers and read-only permiss
   expectViolation((root) => edit(root, CI, "  pull_request:\n    branches: [main]\n", ""), /coordinator triggers differ/);
   expectViolation((root) => edit(root, CI, "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\n", ""), /coordinator triggers differ/);
   expectViolation((root) => edit(root, CI, "  security:\n    uses: ./.github/workflows/ci-security.yml\n", "  audit:\n    uses: ./.github/workflows/ci-security.yml\n"), /coordinator jobs differ/);
-  expectViolation((root) => edit(root, CI, "  security:\n    uses: ./.github/workflows/ci-security.yml\n", ""), /missing the call for security/);
+  expectViolation((root) => edit(root, CI, "  security:\n    uses: ./.github/workflows/ci-security.yml\n    permissions:\n      contents: read\n      security-events: write\n", ""), /missing the call for security/);
   expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    uses: ./.github/workflows/ci-security.yml\n    runs-on: ubuntu-latest\n"), /call security contains executable steps/);
   expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    uses: ./.github/workflows/ci-unit-quality.yml\n"), /call security targets another workflow/);
   expectViolation((root) => edit(root, CI, "    uses: ./.github/workflows/ci-security.yml\n", "    needs: static-analysis\n    uses: ./.github/workflows/ci-security.yml\n"), /call security has incorrect dependencies/);
@@ -219,8 +252,8 @@ test("the required gate aggregates every category and fails closed under a stabl
 test("a gate that also checks out code still has its fail-closed step recognised", () => {
   const root = candidate();
   try {
-    edit(root, CI, "    steps:\n      - name: Require every CI category to succeed\n",
-      "    steps:\n      - name: Checkout\n        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0\n      - name: Require every CI category to succeed\n");
+    edit(root, CI, "      - name: Require every CI category to succeed\n",
+      "      - name: Checkout\n        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0\n      - name: Require every CI category to succeed\n");
     assert.deepEqual(auditWorkflows(root), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
