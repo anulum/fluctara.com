@@ -33,30 +33,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-
       - name: Enable Corepack
         run: corepack enable
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
       - name: Qualify actual compiler cache behaviour
         run: pnpm build:config:test
-
       - name: Build
         run: pnpm build
-
       - name: Enforce web baseline
         run: pnpm web:gate
-
       - name: Prove web baseline fails closed
         run: pnpm web:gate:self-test
-
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium chrome
 
@@ -64,12 +56,11 @@ jobs:
       # cross-origin isolated, and load nothing COEP refuses, in all three browser engines.
       - name: Install Firefox and WebKit
         run: pnpm exec playwright install --with-deps firefox webkit
-
       - name: Cross-origin isolation of every page
         run: pnpm test:e2e:isolation
-
       - name: Checkout pinned backend replay source
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: anulum/fluctara
@@ -77,32 +68,32 @@ jobs:
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
-
       - name: Setup backend Python
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-
       - name: Install backend replay runtime
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         run: |
           python -m venv backend/.venv
           backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-ci-py3.12.txt
           backend/.venv/bin/python -m pip install -e backend --no-deps
-
-      - name: Browser and visual regression on pull requests
-        if: github.event_name == 'pull_request'
+      - name: Browser and visual regression on fork or Dependabot pull requests
+        if: github.event_name == 'pull_request' &&
+          (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')
         run: pnpm test:e2e --grep-invert 'real EDF replay remains explicitly synthetic'
-
       - name: Browser and visual regression with real backend
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
         run: pnpm test:e2e
-
       - name: Checkout current model integration backend
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: anulum/fluctara
@@ -110,37 +101,37 @@ jobs:
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
-
       - name: Record and install model integration runtime
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         run: |
           git -C neuron-backend rev-parse HEAD
           python -m venv neuron-backend/.venv
           neuron-backend/.venv/bin/python -m pip install --require-hashes -r neuron-backend/requirements-ci-py3.12.txt
           neuron-backend/.venv/bin/python -m pip install -e neuron-backend --no-deps
-
       - name: Qualify real desktop and mobile model workspace
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:neuron-model-real
-
       - name: Setup native geometry toolchain
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.100.1
-
       - name: Compile the actual geometry extension
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         working-directory: neuron-backend
         run: |
           . .venv/bin/activate
           maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
           python -c "from fluctara_engine import RustSSGFEngine; assert callable(RustSSGFEngine)"
-
       - name: Prepare a distinct Python-only geometry installation
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         run: |
           python -m venv neuron-backend/.venv-ssgf-python-only
           neuron-backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes \
@@ -150,91 +141,89 @@ jobs:
           from importlib.util import find_spec
           assert find_spec('fluctara_engine') is None
           PY
-
       - name: Qualify actual compiled geometry on desktop and mobile
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:ssgf-real
-
       - name: Qualify actual Python-only geometry unavailability
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
           FLUCTARA_SSGF_RUNTIME_PYTHON: .venv-ssgf-python-only/bin/python
           FLUCTARA_SSGF_NATIVE_EXPECTED: "false"
         run: pnpm test:e2e:ssgf-real
-
       - name: Qualify real cymatics workspace and native hidden-tab lifecycle
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: xvfb-run --auto-servernum pnpm test:e2e:cymatics-real
-
       - name: Qualify real editorial listening workspace
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:arsis-real
-
       - name: Qualify real account-owned progress overview
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:progress-real
-
       - name: Qualify complete real account-owned finding lifecycle
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:findings-real
-
       - name: Qualify complete real account-owned sleep and dream journal
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:sleep-real
-
       - name: Qualify journal recording without the optional geometry extension
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
           FLUCTARA_TEST_RUNTIME_PYTHON: .venv-ssgf-python-only/bin/python
         run: pnpm test:e2e:sleep-real
-
       - name: Qualify complete real Studio timeline editing and playback
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:studio-timeline-real
-
       - name: Qualify real end-to-end action chains
         id: e2e-chains
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:chains-real
-
       - name: Qualify real signal visuals with the existing audio transport
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends xvfb xauth
           xvfb-run --auto-servernum pnpm test:e2e:signal-visuals-real
-
       - name: Qualify real Studio signal maps and normal edit routing
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: xvfb-run --auto-servernum pnpm test:e2e:signal-routing-real
-
       - name: Measure the complete native signal visual cost matrix
         id: signal-visual-cost
         if: github.event_name == 'push'
         run: xvfb-run --auto-servernum pnpm bench:signal-visuals "$RUNNER_TEMP/signal-visual-cost"
-
       - name: Measure real native routing setup, seek and bounded observation cost
         id: signal-routing-cost
         if: github.event_name == 'push'
@@ -256,7 +245,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Qualify authenticated Studio exports against the compiled backend
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
           FLUCTARA_STUDIO_EXPORT_ROOT: /mnt/fluctara-studio-exports/working
@@ -283,17 +273,20 @@ jobs:
 
       # These three rebuild out/ (two against their loopback APIs), so they stay last in the job.
       - name: Qualify real audio generation, resources, queue and protocol playback
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:audio-real
       - name: Qualify real learn readings on desktop and mobile
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:learn-real
       - name: Qualify real visual dose against the backend
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         env:
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/neuron-backend
         run: pnpm test:e2e:visual-real

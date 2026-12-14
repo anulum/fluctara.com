@@ -14,8 +14,16 @@ import { parse } from "yaml";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PINNED_ACTION = /^[^@\s]+@[0-9a-f]{40}$/;
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const RUNNER_AUDIT = "step-security/harden-runner@";
 const PUBLIC_EVENT = "toJSON(github.event.repository.private) == 'false'";
+const AUTHORISED_BACKEND_EVENT =
+  "github.event_name == 'push' || " +
+  "(github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')";
+const UNAUTHORISED_PULL_REQUEST_EVENT =
+  "github.event_name == 'pull_request' && " +
+  "(github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')";
+const BENCHMARK_STEP_IDS = new Set(["signal-visual-cost", "signal-routing-cost"]);
 const COORDINATOR_KEYS = new Set(["name", "on", "permissions", "concurrency", "jobs"]);
 const CALLER_KEYS = new Set(["uses", "needs", "with", "secrets", "if", "permissions"]);
 
@@ -130,6 +138,33 @@ function checkStandaloneWorkflows(root, inventory, errors) {
   }
 }
 
+/** Require one pinned backend SHA, real-backend runs on non-Dependabot same-repo PRs, and fallback on fork/Dependabot PRs. */
+function checkBackendQualification(categoryWorkflows, errors) {
+  const unitSteps = categoryWorkflows.get(".github/workflows/ci-unit-quality.yml").jobs["unit-coverage"].steps;
+  const productSteps = categoryWorkflows.get(".github/workflows/ci-product-validation.yml").jobs["build-and-browser"].steps;
+  const refs = [...unitSteps, ...productSteps]
+    .filter((step) => step.with !== undefined && step.with.repository === "anulum/fluctara")
+    .map((step) => String(step.with.ref));
+  if (refs.length !== 3 || refs.some((ref) => !COMMIT_SHA.test(ref)) || new Set(refs).size !== 1) {
+    errors.push("backend qualification checkouts must share one full 40-character commit SHA");
+  }
+  const fallback = productSteps.find((step) => typeof step.run === "string" && step.run.includes("--grep-invert"));
+  if (!fallback || fallback.if !== UNAUTHORISED_PULL_REQUEST_EVENT) {
+    errors.push(".github/workflows/ci-product-validation.yml: pull-request fallback must run only on fork and Dependabot pull requests");
+  }
+  const firstBackend = productSteps.findIndex((step) => step.with !== undefined && step.with.repository === "anulum/fluctara");
+  const start = firstBackend < 0 ? 0 : firstBackend;
+  const realSteps = productSteps.slice(start).filter(
+    (step) =>
+      step !== fallback &&
+      !BENCHMARK_STEP_IDS.has(step.id) &&
+      !(typeof step.uses === "string" && step.uses.startsWith("actions/upload-artifact@")),
+  );
+  if (realSteps.some((step) => step.if !== AUTHORISED_BACKEND_EVENT)) {
+    errors.push(".github/workflows/ci-product-validation.yml: real-backend browser steps must run on push and non-Dependabot same-repository pull requests");
+  }
+}
+
 /**
  * Check the distributed CI workflows against the versioned inventory.
  *
@@ -187,8 +222,10 @@ export function auditWorkflows(root = projectRoot, inventory = loadInventory(roo
   checkPins(inventory.coordinator, coordinator, errors);
 
   const owners = new Map();
+  const categoryWorkflows = new Map();
   for (const category of categories) {
     const { text, workflow } = readWorkflow(root, category.workflow);
+    categoryWorkflows.set(category.workflow, workflow);
     if (text.split("\n").length > limits.reusable_max_lines) errors.push(`${category.workflow}: line limit exceeded`);
     if (Buffer.byteLength(text) > limits.reusable_max_bytes) errors.push(`${category.workflow}: byte limit exceeded`);
     if (JSON.stringify(Object.keys(workflow.on ?? {})) !== JSON.stringify(["workflow_call"])) {
@@ -234,6 +271,7 @@ export function auditWorkflows(root = projectRoot, inventory = loadInventory(roo
       errors.push("required gate does not fail closed over every category result");
     }
   }
+  if (errors.length === 0) checkBackendQualification(categoryWorkflows, errors);
   return errors;
 }
 

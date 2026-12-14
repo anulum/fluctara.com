@@ -22,7 +22,7 @@ and succeeds only when all five categories report success.
 | Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | ambient fixture drift check, every coverage suite with its thresholds (`pnpm test:cov`) |
-| Product validation | `ci-product-validation.yml` | `build-and-browser` | build configuration proof, static build, web baseline gate and its self-test, Playwright suite, cross-origin isolation of every exported page in Chromium, Firefox and WebKit (`pnpm test:e2e:isolation`); on push also the real-backend suites and cost benchmarks |
+| Product validation | `ci-product-validation.yml` | `build-and-browser` | build configuration proof, static build, web baseline gate and its self-test, Playwright suite, cross-origin isolation of every exported page in Chromium, Firefox and WebKit (`pnpm test:e2e:isolation`); on push and non-Dependabot same-repository pull requests also the real-backend suites, and on push the cost benchmarks |
 
 The web baseline gate and the browser suite read the static export that the build step
 writes, so they share one job with it instead of passing an artefact between categories.
@@ -93,11 +93,12 @@ when:
   optionally after `xvfb-run --auto-servernum`, counts.
 
 Lines that do not invoke pnpm (package installation, virtual environments, native builds,
-storage mounts) prepare the runner and are not compared. The CI-only commands are the browser
-suites and benchmarks that run on push against the backend commit CI pins and installs, the
-pull-request run of the browser suite without the backend replay runtime, and the secret scan
-with its negative control, which need the gitleaks binary the job installs (hosted secret
-scanning covers the repository only while it is public). The manual scripts are
+storage mounts) prepare the runner and are not compared. The CI-only commands are the
+real-backend browser suites that run on push and non-Dependabot same-repository pull requests
+against the backend commit CI pins and installs, the cost benchmarks that run on push, the fork
+and Dependabot pull-request run of the browser suite without the backend replay runtime, and the
+secret scan with its negative control, which need the gitleaks binary the job installs (hosted
+secret scanning covers the repository only while it is public). The manual scripts are
 the development servers, the live header check after a deployment, the suites that need a
 sibling backend checkout and the on-demand benchmarks. The Python gates run through package
 scripts too (`pnpm reuse:lint`, `pnpm audit:python`), so preflight needs those tools installed
@@ -153,7 +154,11 @@ same commit. `pnpm ci:modularity` checks the workflows against it and fails when
 - an action is not pinned to a full commit SHA;
 - the required gate stops aggregating every category, loses `if: always()`, changes its
   check name, or no longer fails on any non-success result;
-- a file exceeds the recorded line or byte limits.
+- a file exceeds the recorded line or byte limits;
+- the three backend qualification checkouts diverge or stop pinning a full commit SHA, a
+  real-backend browser step in `ci-product-validation.yml` stops running on non-Dependabot
+  same-repository pull requests, or the synthetic browser fallback runs outside fork and
+  Dependabot pull requests.
 
 `pnpm ci:modularity:test` breaks each of these rules in a temporary copy and requires the audit
 to report it, including the former single-job workflow. A change to a step's commands must

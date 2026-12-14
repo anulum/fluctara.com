@@ -61,6 +61,7 @@ function expectViolation(breakCopy, expected) {
 
 const CI = ".github/workflows/ci.yml";
 const STATIC = ".github/workflows/ci-static-analysis.yml";
+const UNIT = ".github/workflows/ci-unit-quality.yml";
 const PRODUCT = ".github/workflows/ci-product-validation.yml";
 
 test("all locked dependencies receive an unconditional blocking audit in CI and preflight", () => {
@@ -308,6 +309,54 @@ test("a gate that also checks out code still has its fail-closed step recognised
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("backend qualification pins one commit SHA, excludes Dependabot from real suites, and routes fork and Dependabot pull requests to fallback", () => {
+  const unitText = readFileSync(join(projectRoot, UNIT), "utf8");
+  const pinnedRef = unitText.match(/repository: anulum\/fluctara\n\s+ref: ([0-9a-f]{40})\n/)?.[1];
+  assert.ok(pinnedRef, "ci-unit-quality.yml must pin a full 40-character backend commit SHA");
+  expectViolation((root) => {
+    for (const file of [UNIT, PRODUCT]) {
+      const full = join(root, file);
+      writeFileSync(full, readFileSync(full, "utf8").replaceAll("repository: anulum/fluctara", "repository: anulum/other"));
+    }
+  }, /share one full 40-character commit SHA/);
+  expectViolation((root) => edit(root, UNIT, `ref: ${pinnedRef}\n`, "ref: main\n"), /share one full 40-character commit SHA/);
+  expectViolation(
+    (root) => edit(root, UNIT, `ref: ${pinnedRef}\n`, `ref: ${"0".repeat(40)}\n`),
+    /share one full 40-character commit SHA/,
+  );
+  expectViolation(
+    (root) => edit(root, PRODUCT, "run: pnpm test:e2e --grep-invert 'real EDF replay remains explicitly synthetic'\n", "run: pnpm test:e2e\n"),
+    /only on fork and Dependabot pull requests/,
+  );
+  expectViolation(
+    (root) => edit(
+      root,
+      PRODUCT,
+      "        if: github.event_name == 'pull_request' &&\n          (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')\n",
+      "        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository\n",
+    ),
+    /only on fork and Dependabot pull requests/,
+  );
+  expectViolation(
+    (root) => edit(
+      root,
+      PRODUCT,
+      "        id: e2e-chains\n        if: github.event_name == 'push' ||\n          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')\n",
+      "        id: e2e-chains\n        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository\n",
+    ),
+    /non-Dependabot same-repository pull requests/,
+  );
+  expectViolation(
+    (root) => edit(
+      root,
+      PRODUCT,
+      "        id: e2e-chains\n        if: github.event_name == 'push' ||\n          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')\n",
+      "        id: e2e-chains\n        if: github.event_name == 'push'\n",
+    ),
+    /non-Dependabot same-repository pull requests/,
+  );
 });
 
 test("the inventory loader reads the committed inventory", () => {
