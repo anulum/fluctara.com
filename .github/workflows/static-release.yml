@@ -33,15 +33,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.14.0"
+          node-version: "26.15.0"
           package-manager-cache: false
       - name: Install the pinned Linux pnpm executable
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location --retry 3 \
-            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.26.0.tgz' -o pnpm.tgz
-          digest=31988c493902f1bb87dc419f903a28b5cd96bc4ff9b54cd786b33a8557028035
-          digest+=92ed66d4ec079f8cb029ee1123070ef813cf095e0969eddf80d0149b46df75c8
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.29.0.tgz' -o pnpm.tgz
+          digest=983aee2829ac194aa37dd3e7f14b84f1ffc0cb33a73388ce39c57e6e23255304
+          digest+=d9d899e6649db3d099f46acccdc5a322051ee7a7ca8abd4abe869fb31d86d341
           echo "$digest  pnpm.tgz" | sha512sum --check
           tar -xzf pnpm.tgz package/pnpm
           chmod +x package/pnpm

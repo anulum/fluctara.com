@@ -88,7 +88,7 @@ deployment, provider change, DNS change, payment operation, or publication.
 ## Reproduce and verify the same-origin archive
 
 Use two clean checkouts of the same commit on Linux x86-64 with Node
-26.14.0 and pnpm 12.26.0. In each checkout run
+26.15.0 and pnpm 12.29.0. In each checkout run
 `pnpm install --frozen-lockfile`, then
 `bash scripts/package-static-export.sh "$RUNNER_TEMP/static-release"`.
 Choose a separate temporary directory outside each checkout. A local review

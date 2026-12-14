@@ -8,19 +8,19 @@
 
 FROM python:3.12.16-trixie@sha256:b6c8b3cdda79aab46623f5a2c4a2262cc0f01d430dd5aab7f704c6f39d4bb1ba AS python
 
-FROM node:26.14.0-trixie@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a
+FROM node:26.15.0-trixie@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff
 COPY --from=python /usr/local/ /usr/local/
 
 RUN set -eu; \
     ldconfig; \
     case "$(dpkg --print-architecture)" in \
-        amd64) platform=linux-x64; checksum=31988c493902f1bb87dc419f903a28b5cd96bc4ff9b54cd786b33a855702803592ed66d4ec079f8cb029ee1123070ef813cf095e0969eddf80d0149b46df75c8 ;; \
-        arm64) platform=linux-arm64; checksum=52b2865e97139af9bb4bc9c43027099349d1abf1adb8953e6e161a5ed8d0ffd9ca4fd1c420d98c2c46497a58bdc1f81f82bf9c58fd61bf848f860640384457ff ;; \
+        amd64) platform=linux-x64; checksum=983aee2829ac194aa37dd3e7f14b84f1ffc0cb33a73388ce39c57e6e23255304d9d899e6649db3d099f46acccdc5a322051ee7a7ca8abd4abe869fb31d86d341 ;; \
+        arm64) platform=linux-arm64; checksum=b5e8e75edc23c064c8fef990539a17e62c642f4116b4b8741dd8b6a3e50b68c371307317e2762657a597388e1bb58c47a42d5bcf7bf1f57855978bab0e0e48de ;; \
         *) echo "The development container supports Linux amd64 and arm64." >&2; exit 1 ;; \
     esac; \
     temp_dir="$(mktemp -d)"; \
     curl --fail --silent --show-error --location --retry 3 \
-        "https://registry.npmjs.org/@pnpm/exe.${platform}/-/exe.${platform}-12.26.0.tgz" \
+        "https://registry.npmjs.org/@pnpm/exe.${platform}/-/exe.${platform}-12.29.0.tgz" \
         --output "${temp_dir}/pnpm.tgz"; \
     printf '%s  %s\n' "${checksum}" "${temp_dir}/pnpm.tgz" > "${temp_dir}/pnpm.sha512"; \
     sha512sum --check "${temp_dir}/pnpm.sha512"; \
