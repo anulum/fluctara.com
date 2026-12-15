@@ -17,6 +17,11 @@ const native = nativeDelivery(fixtures[0].source);
 const modules = HARNESS_MODULES;
 const integrity = moduleIntegrityManifest("public", { dev: true });
 const worklets = new Map(Object.entries(integrity.immutable).map(([source, path]) => [path, source]));
+// Fixed paths, so no part of a request ever reaches the file system call.
+const PLAIN_WORKLETS = new Map([
+  ["/ambient-worklet.js", "public/ambient-worklet.js"],
+  ["/tonal-worklet.js", "public/tonal-worklet.js"],
+]);
 const server = createServer(async (request, response) => {
   response.setHeader("Cache-Control", "no-store");
   if (request.url === "/") {
@@ -60,9 +65,9 @@ const server = createServer(async (request, response) => {
   } else if (worklets.has(request.url)) {
     response.setHeader("Content-Type", "text/javascript");
     response.end(readFileSync(`public${worklets.get(request.url)}`));
-  } else if (request.url === "/ambient-worklet.js" || request.url === "/tonal-worklet.js") {
+  } else if (PLAIN_WORKLETS.has(request.url)) {
     response.setHeader("Content-Type", "text/javascript");
-    response.end(readFileSync(`public${request.url}`));
+    response.end(readFileSync(PLAIN_WORKLETS.get(request.url)));
   } else if (modules.has(request.url)) {
     response.setHeader("Content-Type", "text/javascript");
     response.end(ts.transpileModule(readFileSync(modules.get(request.url), "utf8"), {
