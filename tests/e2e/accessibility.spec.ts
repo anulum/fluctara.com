@@ -90,7 +90,26 @@ async function installApiContract(page: Page) {
       return json(route, { goals: { focus: "focus_attention" } });
     }
     if (url.pathname === "/api/v1/privacy/registry") {
-      return json(route, { purpose_registry_version: "2026-07-30.1" });
+      return json(route, {
+        schema_version: "fluctara.rights.registry_projection.v1",
+        purpose_registry_version: "2026-07-30.1",
+        retention_registry_version: "2026-07-30.1",
+        manifest_version: "2026-07-30.1",
+        purposes: [
+          {
+            id: "PUR-PERSONALISE",
+            label: "Personalisation",
+            grant_mode: "explicit_opt_in",
+            allowed_actions: ["profile.write"],
+            withdrawal_effect: "stop_future_use",
+            retention_profile: "RET-ACCOUNT",
+            optional: true,
+            recipients: [],
+            notice_version: "2026-07-30.1",
+          },
+        ],
+        retention_profiles: [],
+      });
     }
     if (url.pathname === "/api/v1/privacy/sovereignty") {
       return json(route, {
