@@ -107,6 +107,7 @@ beforeEach(() => {
   });
   apiMock.privacyRegistry.mockReset().mockResolvedValue({
     purpose_registry_version: "2026-07-30.1",
+    purposes: [{ id: "PUR-PERSONALISE", notice_version: "2026-09-01.2" }],
   });
   apiMock.privacySovereignty.mockReset().mockResolvedValue(EMPTY_SOVEREIGNTY);
   apiMock.recordPrivacyConsent.mockReset().mockResolvedValue({ granted: true });
@@ -219,11 +220,15 @@ describe("OnboardingPage calibration journey", () => {
     expect(apiMock.recordPrivacyConsent).toHaveBeenCalledWith({
       purpose: "PUR-PERSONALISE",
       granted: true,
-      notice_version: "2026-07-30.1",
+      notice_version: "2026-09-01.2",
       policy_region: "unknown",
     });
     expect(apiMock.appendBodyProfileRevision).toHaveBeenCalledWith(
-      expect.objectContaining({ expected_revision: 0, purpose_id: "PUR-PERSONALISE" }),
+      expect.objectContaining({
+        expected_revision: 0,
+        purpose_id: "PUR-PERSONALISE",
+        notice_version: "2026-09-01.2",
+      }),
     );
 
     await user.click(screen.getByRole("button", { name: "Revoke & delete this calibration" }));

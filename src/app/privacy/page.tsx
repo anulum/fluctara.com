@@ -21,6 +21,7 @@ import {
   type SovereigntySnapshot,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { noticeVersionFor } from "@/lib/privacy-choice";
 import {
   clearAllBrowserData,
   clearFunctionalBrowserData,
@@ -339,7 +340,7 @@ function PrivacyContent({
           .filter((purpose) => {
             const decision = byPurpose.get(purpose);
             return !(
-              decision?.notice_version === nextRegistry.purpose_registry_version &&
+              decision?.notice_version === noticeVersionFor(nextRegistry, purpose) &&
               decision.decision_source === "browser.gpc" &&
               decision.state === "withdrawn"
             );
@@ -348,7 +349,7 @@ function PrivacyContent({
             api.recordPrivacyConsent({
               purpose,
               granted: false,
-              notice_version: nextRegistry.purpose_registry_version,
+              notice_version: noticeVersionFor(nextRegistry, purpose),
               policy_region: region,
               source: "browser.gpc",
             }),
@@ -420,7 +421,7 @@ function PrivacyContent({
         await api.recordPrivacyConsent({
           purpose,
           granted,
-          notice_version: registry.purpose_registry_version,
+          notice_version: noticeVersionFor(registry, purpose),
           policy_region: region,
         });
       }
@@ -487,7 +488,9 @@ function PrivacyContent({
         idempotency_key: requestKey(`correct-${field.field_id}`),
         expected_revision: latestProfile.revision,
         schema_version: latestProfile.schema_version,
-        notice_version: latestProfile.notice_version,
+        notice_version: registry
+          ? noticeVersionFor(registry, latestProfile.purpose_id)
+          : latestProfile.notice_version,
         purpose_id: latestProfile.purpose_id,
         fields: [
           {

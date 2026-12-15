@@ -198,6 +198,8 @@ export interface PrivacyPurpose {
   retention_profile: string;
   optional: boolean;
   recipients: string[];
+  /** Version of this purpose's own notice. A decision is current only under this version. */
+  notice_version: string;
 }
 export interface PrivacyRetentionProfile {
   id: string;
@@ -223,6 +225,8 @@ export interface PrivacyDecision {
   decision_source: string;
   expires_at: string | null;
   state: "missing" | "granted" | "withdrawn" | "expired";
+  /** Notice version the purpose carries now; differs from notice_version after a revision. */
+  current_notice_version: string;
   created_at: string;
 }
 export interface PrivacyConsentInput {

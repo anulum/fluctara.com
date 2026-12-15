@@ -6,6 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Recognise the server's refusal for a privacy choice that is not given
 
+import type { PrivacyRegistry } from "./api";
+
 /** The server refused body readings because the biometric choice is not given. */
 export class BiometricChoiceRequired extends Error {
   constructor() {
@@ -72,4 +74,18 @@ export function onWithdrawal(purpose: string, listener: () => void): () => void 
     if (event.data === purpose) listener();
   };
   return () => channel.close();
+}
+
+/**
+ * Notice version a decision for one purpose must carry.
+ *
+ * Each purpose has a version of its own, so revising one notice leaves the other choices in
+ * force. A registry that does not list the purpose answers with its registry version.
+ */
+export function noticeVersionFor(
+  registry: Pick<PrivacyRegistry, "purpose_registry_version" | "purposes">,
+  purposeId: string,
+): string {
+  const purpose = registry.purposes.find((candidate) => candidate.id === purposeId);
+  return purpose?.notice_version ?? registry.purpose_registry_version;
 }

@@ -60,6 +60,7 @@ const DEVICE_PURPOSE = {
   retention_profile: "RET-DEVICE",
   optional: true,
   recipients: ["fluctara_service", "selected_connected_device_providers"],
+  notice_version: "2026-07-30.1",
 };
 const REGISTRY = {
   schema_version: "fluctara.rights.registry_projection.v1",
@@ -242,6 +243,22 @@ describe("PrivacyPage", () => {
         notice_version: "2026-07-30.1",
         policy_region: "ch",
       }),
+    );
+  });
+
+  it("records a choice under the purpose's own notice version, not the registry's", async () => {
+    apiMock.privacyRegistry.mockResolvedValue({
+      ...REGISTRY,
+      purpose_registry_version: "2026-12-15.1",
+      purposes: [{ ...DEVICE_PURPOSE, notice_version: "2026-09-01.2" }],
+    });
+    const user = userEvent.setup();
+    render(<PrivacyPage />);
+    await user.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() =>
+      expect(apiMock.recordPrivacyConsent).toHaveBeenCalledWith(
+        expect.objectContaining({ purpose: "PUR-DEVICE", notice_version: "2026-09-01.2" }),
+      ),
     );
   });
 

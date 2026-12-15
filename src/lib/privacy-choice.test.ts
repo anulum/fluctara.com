@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BiometricChoiceRequired,
   announceWithdrawal,
+  noticeVersionFor,
   onWithdrawal,
   refusedForChoice,
   rethrowBiometricRefusal,
@@ -90,5 +91,24 @@ describe("withdrawal announcements", () => {
     expect(() => onWithdrawal("PUR-BIOMETRIC", listener)()).not.toThrow();
     expect(() => announceWithdrawal("PUR-BIOMETRIC")).not.toThrow();
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("the notice version of a purpose", () => {
+  const registry = {
+    purpose_registry_version: "2026-12-15.1",
+    purposes: [
+      { id: "PUR-BIOMETRIC", notice_version: "2026-12-15.1" },
+      { id: "PUR-PERSONALISE", notice_version: "2026-07-30.1" },
+    ],
+  } as Parameters<typeof noticeVersionFor>[0];
+
+  it("is the purpose's own, so a revised notice elsewhere changes nothing for it", () => {
+    expect(noticeVersionFor(registry, "PUR-PERSONALISE")).toBe("2026-07-30.1");
+    expect(noticeVersionFor(registry, "PUR-BIOMETRIC")).toBe("2026-12-15.1");
+  });
+
+  it("falls back to the registry version for a purpose the registry does not list", () => {
+    expect(noticeVersionFor(registry, "PUR-DEVICE")).toBe("2026-12-15.1");
   });
 });

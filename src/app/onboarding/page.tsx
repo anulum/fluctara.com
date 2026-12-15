@@ -16,6 +16,7 @@ import {
   readAccessibilityPreferences,
 } from "@/lib/accessibility";
 import { api, type SovereigntyProfileField } from "@/lib/api";
+import { noticeVersionFor } from "@/lib/privacy-choice";
 import { useAuth } from "@/lib/auth";
 import {
   ONBOARDING_STEPS,
@@ -401,7 +402,7 @@ function OnboardingContent({
         if (!activeRef.current) return;
         setDraft(initialDraft);
         setGoals(goalResult.goals);
-        setNoticeVersion(registry.purpose_registry_version);
+        setNoticeVersion(noticeVersionFor(registry, "PUR-PERSONALISE"));
         const profile = sovereignty.body_and_sensory_profile;
         if (profile) {
           setPreviousRevision(profile.current_revision);

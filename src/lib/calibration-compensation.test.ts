@@ -21,7 +21,8 @@ function hearing(thresholds: HearingComponent["thresholds"]): HearingComponent {
 function decision(over: Partial<PrivacyDecision>): PrivacyDecision {
   return {
     purpose_id: "PUR-PERSONALISE", notice_version: "1", granted: true, decision_code: "granted", policy_region: "eea",
-    decision_source: "user.explicit_choice", expires_at: null, state: "granted", created_at: AT, ...over,
+    decision_source: "user.explicit_choice", expires_at: null, state: "granted", current_notice_version: "1",
+    created_at: AT, ...over,
   };
 }
 
