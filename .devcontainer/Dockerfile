@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Frontend development container
 
-FROM python:3.12.16-trixie@sha256:b6c8b3cdda79aab46623f5a2c4a2262cc0f01d430dd5aab7f704c6f39d4bb1ba AS python
+FROM python:3.14.10-trixie@sha256:3c38ffc2e3964fa70b617e37f659fbfe6efc6bc6cebf3d5124afb6a7415d9163 AS python
 
 FROM node:26.15.0-trixie@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff
 COPY --from=python /usr/local/ /usr/local/

@@ -16,10 +16,6 @@ python3 -m venv .venv-devcontainer
 venv_python=.venv-devcontainer/bin/python
 
 "${venv_python}" -m pip install --require-hashes --only-binary=:all: \
-    -r .devcontainer/requirements-build-py3.12.txt
-# REUSE 6.2.0 provides a source distribution for Python 3.12.
-"${venv_python}" -m pip install --require-hashes --no-build-isolation \
-    --only-binary=:all: --no-binary=reuse \
     -r requirements-ci-changelog.txt -r requirements-ci-audit.txt \
     -r requirements-ci-licence.txt -r requirements-ci-lint.txt
 "${venv_python}" -m pip check

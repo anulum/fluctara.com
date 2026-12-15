@@ -26,7 +26,6 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
     ".devcontainer/.dockerignore",
     ".devcontainer/Dockerfile",
-    ".devcontainer/requirements-build-py3.12.txt",
     ".gitignore",
     "package.json",
     "pnpm-lock.yaml",

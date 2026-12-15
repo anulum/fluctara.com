@@ -16,7 +16,7 @@ Open the repository with **Dev Containers: Reopen in Container** in VS Code,
 or run `devcontainer up --workspace-folder .` with Docker Engine and the
 [Development Containers CLI](https://github.com/devcontainers/cli). It
 installs the locked app dependencies with Node.js 26.15.0 and pnpm 12.29.0,
-and sets up Python 3.12.16 for the repository checks.
+and sets up Python 3.14.10 for the repository checks.
 
 Run `pnpm dev` from the container terminal. VS Code forwards port 3000.
 Use `NEXT_PUBLIC_API_BASE` when the frontend needs a backend on a separate
@@ -25,7 +25,7 @@ origin. For a local setup outside the container, follow these steps.
 - Node.js 26 (the version CI uses) and pnpm 12.29.0 through Corepack (`corepack enable`); the `packageManager` field
   pins it.
 - `pnpm install --frozen-lockfile`
-- For the Python gates in preflight: Python 3.12 with `pip install --require-hashes -r requirements-ci-licence.txt`
+- For the Python gates in preflight: Python 3.14 with `pip install --require-hashes -r requirements-ci-licence.txt`
   (REUSE) and `pip install --require-hashes -r requirements-ci-audit.txt` (the advisory auditor).
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
