@@ -21,7 +21,12 @@ const PUBLIC_DECLARATION =
 /** Return whether a declaration is immediately preceded by a JSDoc block. */
 function hasJsDoc(lines, declarationIndex) {
   const prefix = lines.slice(Math.max(0, declarationIndex - 24), declarationIndex).join("\n");
-  return /\/\*\*[\s\S]*?\*\/\s*(?:@[A-Za-z_$][^\n]*\s*)*$/.test(prefix);
+  const close = prefix.lastIndexOf("*/");
+  if (close < 0 || prefix.lastIndexOf("/**", close - 1) < 0) return false;
+  return prefix
+    .slice(close + 2)
+    .split("\n")
+    .every((line) => line.trim() === "" || /^@[A-Za-z_$]/.test(line.trim()));
 }
 
 /** Find changed exported TypeScript signatures without JSDoc. */
