@@ -171,7 +171,7 @@ export function createStaticServer({ root = defaultRoot, policy = defaultPolicy,
     const compressible = size >= 1024 && /^(?:text\/|application\/(?:json|manifest\+json)|image\/svg\+xml)/.test(headers["Content-Type"]);
     if (compressible) headers.Vary = "Accept-Encoding";
     const gzip = compressible && (request.headers["accept-encoding"] ?? "").split(",").some(
-      (value) => /^gzip\s*(?:;\s*q=(?:0\.\d*[1-9]\d*|1(?:\.0*)?))?$/i.test(value.trim()),
+      (value) => /^gzip\s*(?:;\s*q=(?:0\.0*[1-9]\d*|1(?:\.0*)?))?$/i.test(value.trim()),
     );
     if (gzip) {
       headers["Content-Encoding"] = "gzip";
