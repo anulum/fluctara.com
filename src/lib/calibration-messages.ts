@@ -203,6 +203,8 @@ const EN = {
   saving: "Saving…",
   /** Saved confirmation. */
   saved: "Saved to your passport.",
+  /** Separate consent for the alpha frequency in the saved revision. */
+  iafNeedsChoice: "Saving a passport with an individual alpha frequency requires biometric consent. Review your choices under Privacy and data.",
   /** Missing personalisation choice. */
   needsChoice: "Saving needs the personalisation choice. Turn it on under Privacy and data, then save again.",
   /** Link to the privacy page. */
@@ -314,6 +316,7 @@ const SK: CalibrationMessages = {
   remove: "Vymazať pas",
   saving: "Ukladá sa…",
   saved: "Uložené do vášho pasu.",
+  iafNeedsChoice: "Uloženie pasu s individuálnou alfa frekvenciou vyžaduje biometrický súhlas. Skontrolujte ho v časti Súkromie a údaje.",
   needsChoice: "Uloženie vyžaduje personalizačný súhlas. Zapnite ho v časti Súkromie a údaje a uložte znova.",
   privacyLink: "Otvoriť Súkromie a údaje",
   failed: "Tento krok sa nepodarilo dokončiť:",

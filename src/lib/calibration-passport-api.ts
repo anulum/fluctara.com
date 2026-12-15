@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Runtime-checked calibration passport API client
 
+import { refusedForChoice, rethrowBiometricRefusal } from "./privacy-choice";
 import { authenticatedJson } from "./api";
 import {
   parsePassport,
@@ -42,7 +43,8 @@ export const calibrationPassportApi = {
    *
    * Server-measured components must be passed back unchanged (the server refuses an
    * edited one); a refusal for a missing personalisation choice becomes
-   * {@link PersonalisationChoiceRequired}.
+   * {@link PersonalisationChoiceRequired}. A revision containing IAF can also
+   * require a separate biometric choice.
    */
   async save(
     current: CalibrationPassport | null,
@@ -57,10 +59,10 @@ export const calibrationPassportApi = {
     try {
       return parsePassport(await authenticatedJson<unknown>(PATH, { method: "POST", body, signal }));
     } catch (error) {
-      if (error instanceof Error && error.message.includes("privacy_choice_required")) {
+      if (refusedForChoice(error, "PUR-PERSONALISE")) {
         throw new PersonalisationChoiceRequired();
       }
-      throw error;
+      rethrowBiometricRefusal(error);
     }
   },
   /** Delete the caller's passport; ``false`` when there was none. */

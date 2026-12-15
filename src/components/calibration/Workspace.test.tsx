@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calibrationDisplaysApi, displayLink, parseDisplayProfiles } from "@/lib/calibration-displays";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
 import { emptyComponents, parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { calibrationMessages } from "@/lib/calibration-messages";
@@ -127,12 +128,14 @@ describe("Workspace", () => {
 
   it("points to the privacy choice when saving needs it and reports other failures", async () => {
     const { api, typed } = fakeApi(null);
-    api.save.mockRejectedValueOnce(new PersonalisationChoiceRequired()).mockRejectedValueOnce(new Error("revision conflict"));
+    api.save.mockRejectedValueOnce(new PersonalisationChoiceRequired()).mockRejectedValueOnce(new BiometricChoiceRequired()).mockRejectedValueOnce(new Error("revision conflict"));
     render(<Workspace messages={messages} dependencies={{ api: typed, displays: fakeDisplays().typed, resonance: idleResonance(), createProbe: () => fakeProbe().probe }} />);
     await screen.findByText(messages.empty);
     await press(region(messages.tinnitusTitle), messages.saveMatch);
     expect(screen.getByRole("alert").textContent).toContain(messages.needsChoice);
     expect(screen.getByRole("link", { name: messages.privacyLink }).getAttribute("href")).toBe("/privacy");
+    await press(region(messages.tinnitusTitle), messages.saveMatch);
+    expect(screen.getByRole("alert").textContent).toContain(messages.iafNeedsChoice);
     await press(region(messages.tinnitusTitle), messages.saveMatch);
     expect(screen.getByRole("alert").textContent).toBe(`${messages.failed} revision conflict`);
     expect(screen.queryByRole("link", { name: messages.privacyLink })).toBeNull();

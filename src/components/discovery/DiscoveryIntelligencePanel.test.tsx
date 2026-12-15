@@ -277,6 +277,31 @@ describe("DiscoveryIntelligencePanel", () => {
     }
   });
 
+  it("clears measured scores on refusal and resets the form across accounts", async () => {
+    vi.spyOn(discoveryClient, "loadDiscoveryOverview").mockResolvedValue(overview());
+    vi.spyOn(discoveryClient, "checkProtocolReproducibility")
+      .mockResolvedValueOnce({ coefficient: 0.9, level: "high", should_rotate: false })
+      .mockRejectedValueOnce(new Error(JSON.stringify({
+        code: "privacy_choice_required", purpose: "PUR-BIOMETRIC",
+      })));
+    const user = userEvent.setup();
+    const view = render(<DiscoveryIntelligencePanel account="first" />);
+    const field = await screen.findByPlaceholderText("e.g. 72, 68, 61");
+    const check = screen.getByRole("button", { name: "Check habituation" });
+    await user.type(field, "61, 65");
+    await user.click(check);
+    expect(await screen.findByText(/Consistency 0.90/)).toBeInTheDocument();
+    await user.click(check);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Checking EVS scores requires");
+    expect(screen.getByRole("link", { name: "Review privacy choices" })).toHaveAttribute("href", "/privacy");
+    expect(screen.queryByText(/Consistency 0.90/)).toBeNull();
+    expect(field).toHaveValue("");
+    await user.type(field, "62, 65");
+    view.rerender(<DiscoveryIntelligencePanel account="second" />);
+    expect(await screen.findByPlaceholderText("e.g. 72, 68, 61")).toHaveValue("");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("keeps to the current account when an earlier account's load settles late", async () => {
     const pending: Array<{ resolve: (v: DiscoveryOverview) => void; reject: (e: Error) => void; signal?: AbortSignal }> = [];
     vi.spyOn(discoveryClient, "loadDiscoveryOverview").mockImplementation(

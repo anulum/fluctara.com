@@ -91,11 +91,15 @@ function parsePositiveMeasurement(raw: string): number | null {
 
 /**
  * Account-scoped Discovery Intelligence panel surfacing dose-response status, washout
- * decay, habituation/rotation alerts, and strictly PUR-BIOMETRIC-gated polyvagal state.
+ * decay, and optional biometric checks for EVS and polyvagal state.
  * Displays explicit "Insufficient data" whenever measurements are absent rather than
  * fabricating readiness or autonomic scores.
  */
 export function DiscoveryIntelligencePanel({ account }: { account: string }) {
+  return <AccountDiscovery key={account} account={account} />;
+}
+
+function AccountDiscovery({ account }: { account: string }) {
   const [overview, setOverview] = useState<DiscoveryOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -103,6 +107,8 @@ export function DiscoveryIntelligencePanel({ account }: { account: string }) {
   // Reproducibility / habituation alert check from measured EVS scores
   const [evsInput, setEvsInput] = useState("");
   const [repro, setRepro] = useState<ReproducibilityResponse | null>(null);
+  const [reproChoiceNeeded, setReproChoiceNeeded] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [reproError, setReproError] = useState<string | null>(null);
 
   // Strictly opt-in PUR-BIOMETRIC polyvagal classification from measured HRV
@@ -141,18 +147,27 @@ export function DiscoveryIntelligencePanel({ account }: { account: string }) {
   }, [account]);
 
   async function handleReproducibilityCheck() {
+    setRepro(null);
+    setReproChoiceNeeded(false);
     setReproError(null);
     const parsed = parseMeasuredEvsScores(evsInput);
     if (parsed.scores === null) {
-      setRepro(null);
       setReproError(parsed.error);
       return;
     }
+    setChecking(true);
     try {
       const res = await checkProtocolReproducibility(parsed.scores);
       setRepro(res);
-    } catch {
-      setReproError("Could not evaluate protocol reproducibility.");
+    } catch (error) {
+      if (isBiometricConsentError(error)) {
+        setReproChoiceNeeded(true);
+        setEvsInput("");
+      } else {
+        setReproError("Could not evaluate protocol reproducibility.");
+      }
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -262,18 +277,30 @@ export function DiscoveryIntelligencePanel({ account }: { account: string }) {
             <input
               type="text"
               value={evsInput}
-              onChange={(e) => setEvsInput(e.target.value)}
+              disabled={checking}
+              onChange={(e) => {
+                setRepro(null);
+                setReproError(null);
+                setEvsInput(e.target.value);
+              }}
               placeholder="e.g. 72, 68, 61"
               className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground"
             />
           </label>
           <button
             type="button"
+            disabled={checking}
             onClick={() => void handleReproducibilityCheck()}
             className="rounded-full border border-border px-4 py-1.5 text-xs font-medium text-foreground hover:border-accent"
           >
             Check habituation
           </button>
+          {reproChoiceNeeded && (
+            <p role="alert" className="text-xs text-amber-300">
+              Checking EVS scores requires your consent to biometric processing.{" "}
+              <Link href="/privacy" className="underline">Review privacy choices</Link>
+            </p>
+          )}
           {reproError && <p role="status" className="text-xs text-amber-300">{reproError}</p>}
           {repro && (
             <p role="status" className="font-mono text-xs text-foreground">

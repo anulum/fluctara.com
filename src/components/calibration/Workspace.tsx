@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { createToneProbe, type ToneProbe } from "@/lib/calibration-audio";
 import { calibrationDisplaysApi, displayLink, type DisplayProfileOption } from "@/lib/calibration-displays";
 import { resonanceTestApi } from "@/lib/calibration-resonance";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
 import { emptyComponents, type CalibrationPassport, type PassportComponents } from "@/lib/calibration-passport-contracts";
 import type { CalibrationMessages } from "@/lib/calibration-messages";
@@ -102,9 +103,13 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
       setPassport(saved);
       setNotice({ kind: "saved", text: messages.saved });
     } catch (error) {
-      setNotice(error instanceof PersonalisationChoiceRequired
-        ? { kind: "choice", text: messages.needsChoice }
-        : { kind: "error", text: `${messages.failed} ${(error as Error).message}` });
+      if (error instanceof BiometricChoiceRequired) {
+        setNotice({ kind: "choice", text: messages.iafNeedsChoice });
+      } else if (error instanceof PersonalisationChoiceRequired) {
+        setNotice({ kind: "choice", text: messages.needsChoice });
+      } else {
+        setNotice({ kind: "error", text: `${messages.failed} ${(error as Error).message}` });
+      }
     } finally {
       setBusy(false);
     }

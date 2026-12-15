@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const authenticatedJson = vi.fn();
 vi.mock("./api", () => ({ authenticatedJson: (...args: unknown[]) => authenticatedJson(...args) }));
 
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "./calibration-passport-api";
 import { emptyComponents, parsePassport } from "./calibration-passport-contracts";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
@@ -56,6 +57,8 @@ describe("calibrationPassportApi", () => {
   it("turns a missing personalisation choice into its own error and passes others through", async () => {
     authenticatedJson.mockRejectedValueOnce(new Error('{"code":"privacy_choice_required","purpose":"PUR-PERSONALISE"}'));
     await expect(calibrationPassportApi.save(null, emptyComponents(), signal)).rejects.toBeInstanceOf(PersonalisationChoiceRequired);
+    authenticatedJson.mockRejectedValueOnce(new Error('{"code":"privacy_choice_required","purpose":"PUR-BIOMETRIC"}'));
+    await expect(calibrationPassportApi.save(null, emptyComponents(), signal)).rejects.toBeInstanceOf(BiometricChoiceRequired);
     authenticatedJson.mockRejectedValueOnce(new Error("expected revision 0, current revision is 1"));
     await expect(calibrationPassportApi.save(null, emptyComponents(), signal)).rejects.toThrow("expected revision 0");
     authenticatedJson.mockRejectedValueOnce("not an error");
