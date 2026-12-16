@@ -108,6 +108,35 @@ describe("StudyBuilder", () => {
     expect(onCreated).toHaveBeenCalledWith(created);
   });
 
+  it("freezes a double-blind beat versus sham design without programmes", async () => {
+    const user = userEvent.setup();
+    render(<StudyBuilder prerequisites={prerequisites} onCreated={vi.fn()} />);
+    await user.type(screen.getByLabelText("Study name"), "Beat versus sham");
+    await user.selectOptions(screen.getByLabelText("Comparison"), "blinded");
+    expect(screen.queryByLabelText("Programme A")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Carrier (Hz)"), { target: { value: "250.5" } });
+    fireEvent.change(screen.getByLabelText("Binaural beat (Hz)"), { target: { value: "6.5" } });
+    fireEvent.change(screen.getByLabelText("Session minutes"), { target: { value: "15" } });
+    expect(screen.getByText(/double-blind, within-person descriptive comparison/)).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Freeze and create study" }));
+    const body = api.createStudy.mock.calls[0][0];
+    expect(body).toEqual(
+      expect.objectContaining({
+        masking: "double_blind_active_sham",
+        audio: { carrier_hz: 250.5, beat_hz: 6.5, session_minutes: 15 },
+      }),
+    );
+    expect(body).not.toHaveProperty("programme_a");
+  });
+
+  it("offers only the double-blind design without two qualified programmes", () => {
+    render(<StudyBuilder prerequisites={{ ...prerequisites, programmes: [] }} onCreated={vi.fn()} />);
+    const comparison = screen.getByLabelText("Comparison") as HTMLSelectElement;
+    expect(comparison.value).toBe("blinded");
+    expect(screen.getByRole("option", { name: "Two programmes, open label" })).toBeDisabled();
+  });
+
   it("rejects selecting the same programme twice before an API call", async () => {
     const user = userEvent.setup();
     render(<StudyBuilder prerequisites={prerequisites} onCreated={vi.fn()} />);

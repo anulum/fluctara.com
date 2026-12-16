@@ -34,9 +34,19 @@ function selectedProgramme(value: string, options: ProgrammeOption[]) {
   };
 }
 
-/** Collect and freeze one eligible, limitations-acknowledged study design. */
+/**
+ * Collect and freeze one eligible, limitations-acknowledged study design.
+ *
+ * An open-label study compares two qualified programmes. A double-blind study compares an
+ * active binaural beat with its matched sham from one audio preset; it needs no programme.
+ */
 export function StudyBuilder({ prerequisites, onCreated }: Props) {
+  const programmesReady = prerequisites.programmes.length >= 2;
   const [title, setTitle] = useState("");
+  const [blinded, setBlinded] = useState(!programmesReady);
+  const [carrierHz, setCarrierHz] = useState(200);
+  const [beatHz, setBeatHz] = useState(10);
+  const [sessionMinutes, setSessionMinutes] = useState(20);
   const [programmeA, setProgrammeA] = useState(
     prerequisites.programmes[0] ? optionKey(prerequisites.programmes[0]) : "",
   );
@@ -74,19 +84,27 @@ export function StudyBuilder({ prerequisites, onCreated }: Props) {
     [prerequisites.registries],
   );
   const outcomeValue = outcome || outcomes[0]?.key || "";
-  const ready = prerequisites.programmes.length >= 2 && outcomes.length > 0;
+  const ready = outcomes.length > 0;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     setSaving(true);
     try {
-      if (programmeA === programmeB) throw new Error("Choose two different programme versions");
       const [registryId, outcomeId] = outcomeValue.split("\u0000");
+      if (!blinded && programmeA === programmeB) throw new Error("Choose two different programme versions");
+      const arms = blinded
+        ? {
+            masking: "double_blind_active_sham" as const,
+            audio: { carrier_hz: carrierHz, beat_hz: beatHz, session_minutes: sessionMinutes },
+          }
+        : {
+            programme_a: selectedProgramme(programmeA, prerequisites.programmes),
+            programme_b: selectedProgramme(programmeB, prerequisites.programmes),
+          };
       const created = await experimentStudioApi.createStudy({
         title,
-        programme_a: selectedProgramme(programmeA, prerequisites.programmes),
-        programme_b: selectedProgramme(programmeB, prerequisites.programmes),
+        ...arms,
         outcome_registry_id: registryId,
         primary_outcome_id: outcomeId,
         baseline_days: baselineDays,
@@ -110,8 +128,9 @@ export function StudyBuilder({ prerequisites, onCreated }: Props) {
       <section className="rounded-xl border border-amber-500/40 bg-surface p-5">
         <h3 className="font-semibold">Study prerequisites are incomplete</h3>
         <p className="mt-2 text-sm text-muted">
-          You need two active, qualified programme versions and an outcome registry with a
-          prespecified primary outcome. Nothing can be improvised after the study starts.
+          You need an outcome registry with a prespecified primary outcome, and for a programme
+          comparison two active, qualified programme versions. Nothing can be improvised after the
+          study starts.
         </p>
       </section>
     );
@@ -156,8 +175,32 @@ export function StudyBuilder({ prerequisites, onCreated }: Props) {
           <span className="text-muted">Study name</span>
           <input required value={title} onChange={(event) => setTitle(event.target.value)} className="min-h-11 rounded-lg border border-border bg-surface px-3" />
         </label>
-        {programmeSelect("Programme A", programmeA, setProgrammeA)}
-        {programmeSelect("Programme B", programmeB, setProgrammeB)}
+        <label className="grid gap-1 text-sm sm:col-span-2">
+          <span className="text-muted">Comparison</span>
+          <select value={blinded ? "blinded" : "open"} onChange={(event) => setBlinded(event.target.value === "blinded")} className="min-h-11 rounded-lg border border-border bg-surface px-3">
+            <option value="open" disabled={!programmesReady}>Two programmes, open label</option>
+            <option value="blinded">Binaural beat versus matched sham, double-blind</option>
+          </select>
+        </label>
+        {blinded ? (
+          <>
+            {[
+              ["Carrier (Hz)", carrierHz, setCarrierHz, 100, 1000, 0.5],
+              ["Binaural beat (Hz)", beatHz, setBeatHz, 1, 30, 0.5],
+              ["Session minutes", sessionMinutes, setSessionMinutes, 5, 60, 1],
+            ].map(([label, value, setter, min, max, step]) => (
+              <label key={String(label)} className="grid gap-1 text-sm">
+                <span className="text-muted">{String(label)}</span>
+                <input type="number" min={Number(min)} max={Number(max)} step={Number(step)} value={Number(value)} onChange={(event) => (setter as (next: number) => void)(Number(event.target.value))} className="min-h-11 rounded-lg border border-border bg-surface px-3" />
+              </label>
+            ))}
+          </>
+        ) : (
+          <>
+            {programmeSelect("Programme A", programmeA, setProgrammeA)}
+            {programmeSelect("Programme B", programmeB, setProgrammeB)}
+          </>
+        )}
         <label className="grid gap-1 text-sm sm:col-span-2">
           <span className="text-muted">Prespecified primary outcome</span>
           <select value={outcomeValue} onChange={(event) => setOutcome(event.target.value)} className="min-h-11 rounded-lg border border-border bg-surface px-3">
@@ -179,7 +222,12 @@ export function StudyBuilder({ prerequisites, onCreated }: Props) {
       </div>
       <label className="mt-5 flex gap-3 text-sm">
         <input type="checkbox" required checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} className="mt-1 h-4 w-4 accent-current" />
-        <span>I understand this is an open-label, within-person descriptive comparison. It does not establish causality, efficacy, diagnosis, or treatment benefit.</span>
+        <span>
+          {blinded
+            ? "I understand this is a double-blind, within-person descriptive comparison of a binaural beat with a matched sham; the arms are revealed when the study ends."
+            : "I understand this is an open-label, within-person descriptive comparison."}{" "}
+          It does not establish causality, efficacy, diagnosis, or treatment benefit.
+        </span>
       </label>
       <button disabled={saving || !acknowledged} className="mt-5 min-h-11 rounded-lg bg-accent px-5 font-medium text-white disabled:opacity-50">
         {saving ? "Freezing protocol…" : "Freeze and create study"}

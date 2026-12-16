@@ -10,7 +10,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
+import { BlindedPeriodPlayer } from "./BlindedPeriodPlayer";
 import {
+  allocationMatchesCommitment,
+  armNames,
   experimentStudioApi,
   type AssignmentEligibility,
   type StudyAnalysis,
@@ -41,6 +44,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [choiceNeeded, setChoiceNeeded] = useState(false);
+  const [allocationVerified, setAllocationVerified] = useState<boolean | null>(null);
 
   /** Show the biometric-choice notice for a refusal, the message of any other failure. */
   const reportFailure = (cause: unknown, fallback: string) => {
@@ -153,8 +157,34 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
     }
   };
 
+  useEffect(() => {
+    if (!study.allocation) return;
+    let current = true;
+    void allocationMatchesCommitment(study.protocol, study.allocation).then((matches) => {
+      if (current) setAllocationVerified(matches);
+    });
+    return () => {
+      current = false;
+    };
+  }, [study.allocation, study.protocol]);
+
+  /** Reload the study after today's playback is confirmed, which unlocks the period's record. */
+  const reload = () =>
+    void experimentStudioApi
+      .getStudy(study.protocol.study_id)
+      .then(onUpdated)
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not reload the study"));
+
   const unit = study.protocol.outcome_registry.unit;
   const observed = new Set(study.observations.map((item) => item.period_index));
+  const arms = armNames(study.protocol);
+  const confirmed = new Set((study.playbacks ?? []).map((item) => item.period_index));
+  const period = assignment?.eligible ? assignment.period : null;
+  const needsPlayback =
+    study.protocol.masking === "double_blind_active_sham" &&
+    period?.phase === "intervention" &&
+    !confirmed.has(period.period_index);
+  const interventions = study.protocol.schedule.filter((item) => item.phase === "intervention");
 
   return (
     <div className="space-y-6">
@@ -163,7 +193,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
           <button onClick={onBack} className="mb-3 min-h-11 text-sm text-muted hover:text-foreground">← All studies</button>
           <h2 className="text-2xl font-semibold">{study.protocol.title}</h2>
           <p className="mt-1 text-sm text-muted">
-            {study.protocol.programme_a.name} versus {study.protocol.programme_b.name} · {study.status}
+            {arms.a} versus {arms.b} · {study.status}
           </p>
         </div>
         <button onClick={() => void downloadExport()} className="min-h-11 rounded-lg border border-border px-4 text-sm">Export frozen record</button>
@@ -203,6 +233,10 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
       )}
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</p>}
 
+      {needsPlayback && period && (
+        <BlindedPeriodPlayer studyId={study.protocol.study_id} periodIndex={period.period_index} onConfirmed={reload} />
+      )}
+
       {assignment?.eligible && assignment.period ? (
         <form onSubmit={(event) => void submitObservation(event, assignment.period!.period_index)} className="rounded-xl border border-accent/50 bg-surface p-5">
           <h3 className="font-semibold">Next period: {assignment.period.phase}{assignment.period.condition && assignment.period.condition !== "baseline" ? ` ${assignment.period.condition}` : ""}</h3>
@@ -216,7 +250,8 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
               <label className="grid gap-1 text-sm sm:col-span-2"><span className="text-muted">{study.protocol.outcome_registry.primary_outcome_label} ({unit})</span><input required type="number" step="any" value={outcome} onChange={(event) => setOutcome(event.target.value)} className="min-h-11 rounded-lg border border-border bg-surface px-3" /></label>
             )}
           </div>
-          <button disabled={busy} className="mt-4 min-h-11 rounded-lg bg-accent px-5 font-medium text-white disabled:opacity-50">{busy ? "Recording…" : "Freeze period record"}</button>
+          {needsPlayback && <p className="mt-4 text-sm text-muted">Confirm today&apos;s session first.</p>}
+          <button disabled={busy || needsPlayback} className="mt-4 min-h-11 rounded-lg bg-accent px-5 font-medium text-white disabled:opacity-50">{busy ? "Recording…" : "Freeze period record"}</button>
         </form>
       ) : assignment ? (
         <section className="rounded-xl border border-amber-500/40 bg-surface p-5">
@@ -234,6 +269,26 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
         </div>
         <button disabled={busy} className="mt-4 min-h-11 rounded-lg border border-border px-5 disabled:opacity-50">Record event</button>
       </form>
+
+      {study.allocation && (
+        <section className="rounded-xl border border-border bg-surface p-5" aria-label="Revealed allocation">
+          <h3 className="font-semibold">Revealed allocation</h3>
+          <ol className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+            {interventions.map((item, ordinal) => (
+              <li key={item.period_index}>
+                Day {item.start_day + 1}–{item.end_day}: {study.allocation?.conditions[ordinal] === "A" ? "active beat" : "matched sham"}
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-sm text-muted">
+            {allocationVerified === null
+              ? "Checking the allocation against its commitment…"
+              : allocationVerified
+                ? "This allocation matches the commitment fixed when the study was created."
+                : "This allocation does not match the commitment fixed when the study was created."}
+          </p>
+        </section>
+      )}
 
       <section className="rounded-xl border border-border bg-surface p-5">
         <h3 className="font-semibold">Within-person descriptive analysis</h3>

@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Active personal study workspace tests
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { announceWithdrawal } from "@/lib/privacy-choice";
@@ -18,6 +18,9 @@ import type {
 
 const api = vi.hoisted(() => ({
   getStudy: vi.fn(),
+  playbackTicket: vi.fn(),
+  blindedAudio: vi.fn(),
+  confirmPlayback: vi.fn(),
   nextAssignment: vi.fn(),
   analysis: vi.fn(),
   recordObservation: vi.fn(),
@@ -147,7 +150,112 @@ const refusal = () =>
     JSON.stringify({ code: "privacy_choice_required", purpose: "PUR-BIOMETRIC", reason: "missing_grant" }),
   );
 
+/** A double-blind version of the fixture: one preset, concealed arms, no programmes. */
+function blindedStudy(extra: Partial<StudySnapshot> = {}): StudySnapshot {
+  const { programme_a: _a, programme_b: _b, ...rest } = study.protocol;
+  void _a;
+  void _b;
+  return {
+    ...study,
+    observations: [],
+    protocol: {
+      ...rest,
+      masking: "double_blind_active_sham",
+      audio: { carrier_hz: 200, beat_hz: 10, session_minutes: 20 } as StudySnapshot["protocol"]["audio"],
+      allocation_commitment_sha256: "e".repeat(64),
+      schedule: study.protocol.schedule.map((period) =>
+        period.phase === "intervention" ? { ...period, condition: "concealed" as const } : period,
+      ),
+    },
+    ...extra,
+  };
+}
+
 describe("StudyWorkspace", () => {
+  it("gates a blinded period's record behind today's session and reloads after it", async () => {
+    const blinded = blindedStudy();
+    const concealedPeriod = blinded.protocol.schedule[2];
+    api.nextAssignment.mockResolvedValue({ ...assignment, period: concealedPeriod });
+    api.getStudy.mockResolvedValueOnce(blinded);
+    const onUpdated = vi.fn();
+    render(<StudyWorkspace study={blinded} onUpdated={onUpdated} onBack={vi.fn()} />);
+    expect(screen.getByText(/Active 10 Hz beat on 200 Hz versus matched sham/)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Today's blinded session" })).toBeInTheDocument();
+    expect(screen.getByText("Confirm today's session first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Freeze period record" })).toBeDisabled();
+
+    api.playbackTicket.mockResolvedValueOnce({ ticket_id: "f".repeat(64), period_index: 2, study_day: 4, session_minutes: 20, expires_at: "x" });
+    api.blindedAudio.mockResolvedValueOnce(new Blob(["RIFF"]));
+    api.confirmPlayback.mockResolvedValueOnce({ ticket_id: "f".repeat(64), period_index: 2, listened_seconds: 30, confirmed_at: "x" });
+    URL.createObjectURL = vi.fn(() => "blob:s");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Load today's session" }));
+    const audio = (await screen.findByLabelText("Concealed session sound")) as HTMLAudioElement;
+    Object.defineProperty(audio, "currentTime", { configurable: true, value: 30 });
+    fireEvent.timeUpdate(audio);
+    await user.click(screen.getByRole("button", { name: "Confirm today's session" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(blinded));
+    expect(api.getStudy).toHaveBeenCalledWith("study-one");
+  });
+
+  it("opens a confirmed blinded period's record and reports a reload failure", async () => {
+    const confirmed = blindedStudy({
+      playbacks: [{ ticket_id: "f".repeat(64), period_index: 2, listened_seconds: 30, confirmed_at: "x" }],
+    });
+    api.nextAssignment.mockResolvedValue({ ...assignment, period: confirmed.protocol.schedule[2] });
+    render(<StudyWorkspace study={confirmed} onUpdated={vi.fn()} onBack={vi.fn()} />);
+    await screen.findByText(/Next period: intervention concealed/);
+    expect(screen.queryByRole("region", { name: "Today's blinded session" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Freeze period record" })).toBeEnabled();
+    cleanup();
+
+    const blinded = blindedStudy();
+    api.nextAssignment.mockResolvedValue({ ...assignment, period: blinded.protocol.schedule[2] });
+    api.playbackTicket.mockResolvedValueOnce({ ticket_id: "f".repeat(64), period_index: 2, study_day: 4, session_minutes: 20, expires_at: "x" });
+    api.blindedAudio.mockResolvedValueOnce(new Blob(["RIFF"]));
+    api.confirmPlayback.mockResolvedValue({ ticket_id: "f".repeat(64), period_index: 2, listened_seconds: 30, confirmed_at: "x" });
+    URL.createObjectURL = vi.fn(() => "blob:s");
+    const user = userEvent.setup();
+    for (const [cause, message] of [
+      [new Error("Study gone"), "Study gone"],
+      ["offline", "Could not reload the study"],
+    ] as const) {
+      api.getStudy.mockRejectedValueOnce(cause);
+      render(<StudyWorkspace study={blinded} onUpdated={vi.fn()} onBack={vi.fn()} />);
+      await user.click(await screen.findByRole("button", { name: "Load today's session" }));
+      const audio = (await screen.findByLabelText("Concealed session sound")) as HTMLAudioElement;
+      Object.defineProperty(audio, "currentTime", { configurable: true, value: 30 });
+      fireEvent.timeUpdate(audio);
+      await user.click(screen.getByRole("button", { name: "Confirm today's session" }));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      cleanup();
+      api.playbackTicket.mockResolvedValueOnce({ ticket_id: "f".repeat(64), period_index: 2, study_day: 4, session_minutes: 20, expires_at: "x" });
+      api.blindedAudio.mockResolvedValueOnce(new Blob(["RIFF"]));
+    }
+  });
+
+  it.each([
+    [["A"], "matches the commitment"],
+    [["B"], "does not match the commitment"],
+  ])("shows a revealed allocation and whether it matches its commitment", async (conditions, verdict) => {
+    const canonical = JSON.stringify({ conditions: ["A"], nonce: "c".repeat(64) });
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+    const commitment = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const ended = blindedStudy({
+      status: "stopped",
+      allocation: { conditions: conditions as ("A" | "B")[], nonce: "c".repeat(64) },
+    });
+    const revealed = {
+      ...ended,
+      protocol: { ...ended.protocol, allocation_commitment_sha256: commitment },
+    };
+    api.nextAssignment.mockResolvedValue({ ...assignment, eligible: false, period: null, veto_reasons: ["Study is stopped."] });
+    render(<StudyWorkspace study={revealed} onUpdated={vi.fn()} onBack={vi.fn()} />);
+    const panel = await screen.findByRole("region", { name: "Revealed allocation" });
+    expect(panel).toHaveTextContent(conditions[0] === "A" ? "active beat" : "matched sham");
+    expect(await screen.findByText(new RegExp(verdict))).toBeInTheDocument();
+  });
+
   it("asks for the biometric choice when a record is refused and clears it after a record", async () => {
     const user = userEvent.setup();
     await renderReady();
@@ -343,5 +451,14 @@ describe("StudyWorkspace", () => {
     render(<StudyWorkspace study={study} onUpdated={vi.fn()} onBack={vi.fn()} />);
     await waitFor(() => expect(screen.getByText(/B − A: Not available/)).toBeInTheDocument());
     expect(screen.getByText(/exact randomization p: not available/)).toBeInTheDocument();
+  });
+
+  it("ignores an allocation check that finishes after the workspace closed", async () => {
+    const ended = blindedStudy({ status: "stopped", allocation: { conditions: ["A"], nonce: "c".repeat(64) } });
+    api.nextAssignment.mockResolvedValue({ ...assignment, eligible: false, period: null, veto_reasons: [] });
+    const { unmount } = render(<StudyWorkspace study={ended} onUpdated={vi.fn()} onBack={vi.fn()} />);
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("region", { name: "Revealed allocation" })).toBeNull();
   });
 });

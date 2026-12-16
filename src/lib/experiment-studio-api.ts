@@ -6,14 +6,16 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed client for personal N-of-1 Experiment Studio
 
-import { authenticatedJson } from "@/lib/api";
+import { authenticatedFetch, authenticatedJson } from "@/lib/api";
 
 const STUDIES = "/api/v1/self-tracking-studies";
 
 /** Lifecycle state of a frozen personal study. */
 export type StudyStatus = "active" | "completed" | "stopped";
-/** Opaque condition labels used by the prespecified analysis. */
-export type ConditionCode = "baseline" | "A" | "B";
+/** Opaque condition labels used by the prespecified analysis; ``concealed`` in a double-blind study. */
+export type ConditionCode = "baseline" | "A" | "B" | "concealed";
+/** Open-label programme comparison, or double-blind active beat versus matched sham. */
+export type StudyMasking = "open_label_self_administered" | "double_blind_active_sham";
 /** Phase represented by one row of the frozen schedule. */
 export type PeriodPhase = "baseline" | "washout" | "intervention";
 
@@ -78,6 +80,48 @@ export interface FrozenProgramme {
   qualification_sha256: string;
 }
 
+/** Binaural beat a double-blind study plays: arm A active, arm B its matched sham. */
+export interface AudioPreset {
+  /** Carrier in Hz, 100 to 1000 in 0.5 Hz steps. */
+  carrier_hz: number;
+  /** Binaural beat in Hz, 1 to 30 in 0.5 Hz steps. */
+  beat_hz: number;
+  /** Minutes the player repeats the period's loop, 5 to 60. */
+  session_minutes: number;
+}
+
+/** An audio preset frozen into a protocol with the renderer that plays it. */
+export interface FrozenAudioPreset extends AudioPreset {
+  renderer: "active_sham_loop_v1";
+  sample_rate_hz: number;
+  loop_seconds: number;
+  target_lufs: number;
+  true_peak_ceiling_dbtp: number;
+}
+
+/** Today's opaque permission to fetch one double-blind period's sound. */
+export interface PlaybackTicket {
+  ticket_id: string;
+  period_index: number;
+  study_day: number;
+  session_minutes: number;
+  expires_at: string;
+}
+
+/** A stored confirmation that a double-blind period's session was played. */
+export interface PlaybackReceipt {
+  ticket_id: string;
+  listened_seconds: number;
+  period_index: number;
+  confirmed_at: string;
+}
+
+/** The arms of a completed or stopped double-blind study, with the nonce of its commitment. */
+export interface AllocationReveal {
+  conditions: ("A" | "B")[];
+  nonce: string;
+}
+
 /** One immutable baseline, washout, or intervention schedule row. */
 export interface PeriodPlan {
   period_index: number;
@@ -94,8 +138,12 @@ export interface StudyProtocol {
   study_id: string;
   title: string;
   authority: "general_self_tracking";
-  programme_a: FrozenProgramme;
-  programme_b: FrozenProgramme;
+  /** Present in an open-label study only. */
+  programme_a?: FrozenProgramme;
+  /** Present in an open-label study only. */
+  programme_b?: FrozenProgramme;
+  /** Present in a double-blind study only. */
+  audio?: FrozenAudioPreset;
   outcome_registry: {
     registry_id: string;
     revision: number;
@@ -110,7 +158,9 @@ export interface StudyProtocol {
   early_measurement_exclusion_days: number;
   cycles: number;
   minimum_adherence: number;
-  masking: "open_label_self_administered";
+  masking: StudyMasking;
+  /** SHA-256 of the concealed allocation and its nonce, in a double-blind study. */
+  allocation_commitment_sha256?: string;
   protocol_sha256: string;
   schedule: PeriodPlan[];
   created_at: string;
@@ -145,6 +195,10 @@ export interface StudySnapshot {
   events: StudyEvent[];
   stopped_reason: string | null;
   updated_at: string;
+  /** Confirmed playbacks of a double-blind study's periods. */
+  playbacks?: PlaybackReceipt[];
+  /** The revealed allocation, once a double-blind study is completed or stopped. */
+  allocation?: AllocationReveal;
 }
 
 /** Current fail-closed decision for the next incomplete period. */
@@ -171,16 +225,22 @@ export interface StudyAnalysis {
 /** User choices accepted once before the server freezes a protocol. */
 export interface StudyCreateInput {
   title: string;
-  programme_a: {
+  /** Omitted for an open-label study. */
+  masking?: StudyMasking;
+  /** Required for an open-label study, absent from a double-blind one. */
+  programme_a?: {
     programme_id: string;
     version: string;
     qualification_id: string;
   };
-  programme_b: {
+  /** Required for an open-label study, absent from a double-blind one. */
+  programme_b?: {
     programme_id: string;
     version: string;
     qualification_id: string;
   };
+  /** Required for a double-blind study. */
+  audio?: AudioPreset;
   outcome_registry_id: string;
   primary_outcome_id: string;
   baseline_days: number;
@@ -219,6 +279,51 @@ async function prerequisites(): Promise<ExperimentPrerequisites> {
       : [];
   });
   return { programmes: eligible, registries };
+}
+
+/** Names of a study's two arms: its programmes, or the active beat and its matched sham. */
+export function armNames(protocol: StudyProtocol): { a: string; b: string } {
+  if (protocol.audio) {
+    return {
+      a: `Active ${protocol.audio.beat_hz} Hz beat on ${protocol.audio.carrier_hz} Hz`,
+      b: "matched sham",
+    };
+  }
+  return { a: protocol.programme_a?.name ?? "Programme A", b: protocol.programme_b?.name ?? "Programme B" };
+}
+
+/**
+ * Whether a revealed allocation is the one the protocol committed to at creation.
+ *
+ * The server hashes the canonical JSON of the arms and the nonce with sorted keys and no spaces;
+ * ``JSON.stringify`` of ``{conditions, nonce}`` gives the same bytes.
+ */
+export async function allocationMatchesCommitment(
+  protocol: StudyProtocol,
+  allocation: AllocationReveal,
+): Promise<boolean> {
+  const canonical = JSON.stringify({ conditions: allocation.conditions, nonce: allocation.nonce });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex === protocol.allocation_commitment_sha256;
+}
+
+/** Fetch a double-blind period's concealed sound, a WAV loop that names no arm. */
+async function blindedAudio(studyId: string, periodIndex: number, ticketId: string): Promise<Blob> {
+  const response = await authenticatedFetch(
+    `${STUDIES}/${encodeURIComponent(studyId)}/periods/${periodIndex}/blinded-audio?ticket=${encodeURIComponent(ticketId)}`,
+  );
+  if (!response.ok) {
+    let detail = `The session sound could not be loaded (${response.status})`;
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // Keep the bounded status message for a non-JSON answer.
+    }
+    throw new Error(detail);
+  }
+  return response.blob();
 }
 
 /** Authenticated client for the complete personal-study lifecycle. */
@@ -272,5 +377,20 @@ export const experimentStudioApi = {
   exportStudy: (studyId: string) =>
     authenticatedJson<Record<string, unknown>>(
       `${STUDIES}/${encodeURIComponent(studyId)}/export`,
+    ),
+  playbackTicket: (studyId: string, periodIndex: number) =>
+    authenticatedJson<PlaybackTicket>(
+      `${STUDIES}/${encodeURIComponent(studyId)}/periods/${periodIndex}/playback-ticket`,
+      { method: "POST" },
+    ),
+  blindedAudio,
+  confirmPlayback: (
+    studyId: string,
+    periodIndex: number,
+    body: { ticket_id: string; listened_seconds: number },
+  ) =>
+    authenticatedJson<PlaybackReceipt>(
+      `${STUDIES}/${encodeURIComponent(studyId)}/periods/${periodIndex}/playback`,
+      { method: "POST", body: JSON.stringify(body) },
     ),
 };

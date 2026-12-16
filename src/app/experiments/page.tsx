@@ -14,6 +14,7 @@ import { StudyBuilder } from "@/components/experiment-studio/StudyBuilder";
 import { StudyWorkspace } from "@/components/experiment-studio/StudyWorkspace";
 import { useAuth } from "@/lib/auth";
 import {
+  armNames,
   experimentStudioApi,
   type ExperimentPrerequisites,
   type StudySnapshot,
@@ -135,7 +136,7 @@ export default function ExperimentsPage() {
                     <button key={study.protocol.study_id} onClick={() => setSelected(study)} className="min-h-32 rounded-xl border border-border bg-surface p-4 text-left transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                       <span className="text-xs uppercase tracking-wide text-muted">{study.status}</span>
                       <strong className="mt-2 block">{study.protocol.title}</strong>
-                      <span className="mt-2 block text-sm text-muted">{study.protocol.programme_a.name} vs {study.protocol.programme_b.name}</span>
+                      <span className="mt-2 block text-sm text-muted">{armNames(study.protocol).a} vs {armNames(study.protocol).b}</span>
                     </button>
                   ))}
                 </div>

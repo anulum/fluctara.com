@@ -9,11 +9,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api", () => ({ authenticatedJson: request }));
+const fetcher = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", () => ({ authenticatedJson: request, authenticatedFetch: fetcher }));
 
-import { experimentStudioApi, type StudyCreateInput } from "./experiment-studio-api";
+import { createHash } from "node:crypto";
+import {
+  allocationMatchesCommitment,
+  armNames,
+  experimentStudioApi,
+  type StudyCreateInput,
+  type StudyProtocol,
+} from "./experiment-studio-api";
 
-beforeEach(() => request.mockReset());
+beforeEach(() => {
+  request.mockReset();
+  fetcher.mockReset();
+});
 
 describe("experimentStudioApi", () => {
   it("loads only exact active versions with a qualified matching claim", async () => {
@@ -87,5 +98,65 @@ describe("experimentStudioApi", () => {
     expect(request.mock.calls[5][0]).toContain("/events");
     expect(request.mock.calls[6][0]).toContain("/analysis");
     expect(request.mock.calls[7][0]).toContain("/export");
+  });
+});
+
+describe("double-blind studies", () => {
+  const blinded = {
+    audio: { carrier_hz: 200, beat_hz: 10, session_minutes: 20 },
+    allocation_commitment_sha256: createHash("sha256")
+      .update(JSON.stringify({ conditions: ["B", "A"], nonce: "c".repeat(64) }))
+      .digest("hex"),
+  } as unknown as StudyProtocol;
+
+  it("issues today's ticket and confirms the playback", async () => {
+    request.mockResolvedValueOnce({ ticket_id: "t" }).mockResolvedValueOnce({ ticket_id: "t" });
+    await experimentStudioApi.playbackTicket("study/one", 3);
+    await experimentStudioApi.confirmPlayback("study/one", 3, { ticket_id: "t", listened_seconds: 90 });
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/self-tracking-studies/study%2Fone/periods/3/playback-ticket",
+      { method: "POST" },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/self-tracking-studies/study%2Fone/periods/3/playback",
+      { method: "POST", body: JSON.stringify({ ticket_id: "t", listened_seconds: 90 }) },
+    );
+  });
+
+  it("fetches the concealed sound and reports a refusal by its detail or status", async () => {
+    fetcher.mockResolvedValueOnce(new Response("RIFF", { status: 200 }));
+    const loaded = await experimentStudioApi.blindedAudio("study/one", 3, "t/x");
+    expect(await loaded.text()).toBe("RIFF");
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/self-tracking-studies/study%2Fone/periods/3/blinded-audio?ticket=t%2Fx",
+    );
+    fetcher.mockResolvedValueOnce(
+      Response.json({ detail: "the ticket does not open this period today" }, { status: 409 }),
+    );
+    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow(
+      "the ticket does not open this period today",
+    );
+    fetcher.mockResolvedValueOnce(new Response("down", { status: 503 }));
+    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow("could not be loaded (503)");
+    fetcher.mockResolvedValueOnce(Response.json({ detail: 7 }, { status: 500 }));
+    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow("could not be loaded (500)");
+  });
+
+  it("names the arms of either design", () => {
+    expect(armNames(blinded)).toEqual({ a: "Active 10 Hz beat on 200 Hz", b: "matched sham" });
+    const open = { programme_a: { name: "Calm" }, programme_b: { name: "Focus" } } as unknown as StudyProtocol;
+    expect(armNames(open)).toEqual({ a: "Calm", b: "Focus" });
+    expect(armNames({} as StudyProtocol)).toEqual({ a: "Programme A", b: "Programme B" });
+  });
+
+  it("checks a revealed allocation against the commitment fixed at creation", async () => {
+    await expect(
+      allocationMatchesCommitment(blinded, { conditions: ["B", "A"], nonce: "c".repeat(64) }),
+    ).resolves.toBe(true);
+    await expect(
+      allocationMatchesCommitment(blinded, { conditions: ["A", "B"], nonce: "c".repeat(64) }),
+    ).resolves.toBe(false);
   });
 });
