@@ -9,6 +9,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import type {
   AssignmentEligibility,
   StudyAnalysis,
@@ -16,6 +17,7 @@ import type {
 } from "@/lib/experiment-studio-api";
 
 const api = vi.hoisted(() => ({
+  getStudy: vi.fn(),
   nextAssignment: vi.fn(),
   analysis: vi.fn(),
   recordObservation: vi.fn(),
@@ -140,7 +142,58 @@ async function renderReady(props?: Partial<React.ComponentProps<typeof StudyWork
   return { onUpdated, onBack };
 }
 
+const refusal = () =>
+  new Error(
+    JSON.stringify({ code: "privacy_choice_required", purpose: "PUR-BIOMETRIC", reason: "missing_grant" }),
+  );
+
 describe("StudyWorkspace", () => {
+  it("asks for the biometric choice when a record is refused and clears it after a record", async () => {
+    const user = userEvent.setup();
+    await renderReady();
+    api.recordObservation.mockRejectedValueOnce(refusal());
+    await user.type(screen.getByLabelText("Focus ({score})"), "5");
+    await user.click(screen.getByRole("button", { name: "Freeze period record" }));
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent("allow biometric processing in Privacy");
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.type(screen.getByLabelText("Focus ({score})"), "5");
+    await user.click(screen.getByRole("button", { name: "Freeze period record" }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("asks for the biometric choice when an event is refused", async () => {
+    const user = userEvent.setup();
+    await renderReady();
+    api.addEvent.mockRejectedValueOnce(refusal());
+    await user.type(screen.getByLabelText("What happened?"), "Skipped");
+    await user.click(screen.getByRole("button", { name: "Record event" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("A stop is recorded without it");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reloads the study when another tab withdraws the biometric choice", async () => {
+    const reloaded = { ...study, observations: [] };
+    api.getStudy.mockResolvedValueOnce(reloaded);
+    const { onUpdated } = await renderReady();
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(reloaded));
+    expect(api.getStudy).toHaveBeenCalledWith("study-one");
+    expect(screen.getByRole("status")).toHaveTextContent("Withdrawing permission deletes these records");
+  });
+
+  it.each([
+    [new Error("Study unavailable"), "Study unavailable"],
+    ["offline", "Could not reload the study"],
+  ])("reports a reload failure after a withdrawal", async (cause, message) => {
+    api.getStudy.mockRejectedValueOnce(cause);
+    await renderReady();
+    announceWithdrawal("PUR-BIOMETRIC");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
   it("renders frozen schedule and descriptive results", async () => {
     const { onBack } = await renderReady();
     expect(screen.getByText("Recorded")).toBeInTheDocument();

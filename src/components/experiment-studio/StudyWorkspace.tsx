@@ -8,6 +8,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
 import {
   experimentStudioApi,
   type AssignmentEligibility,
@@ -38,6 +40,27 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
   const [eventDescription, setEventDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [choiceNeeded, setChoiceNeeded] = useState(false);
+
+  /** Show the biometric-choice notice for a refusal, the message of any other failure. */
+  const reportFailure = (cause: unknown, fallback: string) => {
+    if (refusedForChoice(cause, "PUR-BIOMETRIC")) return setChoiceNeeded(true);
+    setError(cause instanceof Error ? cause.message : fallback);
+  };
+
+  useEffect(
+    () =>
+      onWithdrawal("PUR-BIOMETRIC", () => {
+        setChoiceNeeded(true);
+        void experimentStudioApi
+          .getStudy(study.protocol.study_id)
+          .then(onUpdated)
+          .catch((cause) =>
+            setError(cause instanceof Error ? cause.message : "Could not reload the study"),
+          );
+      }),
+    [study.protocol.study_id, onUpdated],
+  );
 
   const refresh = useCallback(async () => {
     const [next, result] = await Promise.all([
@@ -83,9 +106,10 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
       setOutcome("");
       setMissingReason("");
       setMissing(false);
+      setChoiceNeeded(false);
       onUpdated(updated);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not record the period");
+      reportFailure(cause, "Could not record the period");
     } finally {
       setBusy(false);
     }
@@ -106,7 +130,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
       setEventDescription("");
       onUpdated(updated);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not record the event");
+      reportFailure(cause, "Could not record the event");
     } finally {
       setBusy(false);
     }
@@ -170,6 +194,13 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
         </ol>
       </section>
 
+      {choiceNeeded && (
+        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+          To record a period, a deviation or the details of an adverse event, allow biometric processing in{" "}
+          <Link className="underline" href="/privacy">Privacy</Link>.
+          A stop is recorded without it, as a fixed note. Withdrawing permission deletes these records; the study stays.
+        </p>
+      )}
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</p>}
 
       {assignment?.eligible && assignment.period ? (
