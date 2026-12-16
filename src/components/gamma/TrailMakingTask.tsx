@@ -12,8 +12,11 @@ import { trailLayout, type Random } from "./tasks";
 
 /** Completion time in seconds and wrong taps, as the server scores version A. */
 export interface TrailOutcome {
+  /** Seconds from the first tap to the last number. */
   time_s: number;
+  /** Taps on a number out of order. */
   errors: number;
+  /** Trail-making version: numbers only. */
   version: "A";
 }
 

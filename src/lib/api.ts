@@ -1765,14 +1765,19 @@ export type GenusTask = "n-back" | "stroop" | "trail-making";
 
 /** One scored GENUS task, kept by the server only under ``PUR-COGNITIVE``. */
 export interface GenusResult {
+  /** Identifier of the kept result. */
   result_id: string;
+  /** The task that was scored, in the server's naming. */
   test_type: string;
+  /** Score in the task's own units. */
   raw_score: number;
+  /** Score on the battery's common scale, to one decimal. */
   normalized_score: number;
   /** The first result of the same test; ``null`` on the first one. */
   baseline_score: number | null;
   /** Change from the baseline in percent; ``null`` without a usable baseline. */
   change_pct: number | null;
+  /** The server's plain-language note on the result. */
   interpretation: string;
 }
 

@@ -12,8 +12,11 @@ import { STROOP_COLOURS, stroopBlock, type Random } from "./tasks";
 
 /** Block times in seconds and wrong answers, as the server scores the interference. */
 export interface StroopOutcome {
+  /** Seconds for the block where word and ink agree. */
   congruent_time_s: number;
+  /** Seconds for the block where they never agree. */
   incongruent_time_s: number;
+  /** Wrong colours chosen over both blocks. */
   errors: number;
 }
 

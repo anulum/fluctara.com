@@ -92,33 +92,49 @@ export interface AudioPreset {
 
 /** An audio preset frozen into a protocol with the renderer that plays it. */
 export interface FrozenAudioPreset extends AudioPreset {
+  /** Renderer that plays both arms. */
   renderer: "active_sham_loop_v1";
+  /** Sample rate of the rendered loop in Hz. */
   sample_rate_hz: number;
+  /** Length of the seamless loop the player repeats, in seconds. */
   loop_seconds: number;
+  /** Integrated loudness both arms are scaled to, in LUFS. */
   target_lufs: number;
+  /** True-peak ceiling both arms stay below, in dBTP. */
   true_peak_ceiling_dbtp: number;
 }
 
 /** Today's opaque permission to fetch one double-blind period's sound. */
 export interface PlaybackTicket {
+  /** Opaque HMAC that names no arm. */
   ticket_id: string;
+  /** The intervention period the ticket opens. */
   period_index: number;
+  /** The study day the ticket is valid on. */
   study_day: number;
+  /** Minutes the player repeats the loop for. */
   session_minutes: number;
+  /** When the ticket stops being accepted (end of the study day). */
   expires_at: string;
 }
 
 /** A stored confirmation that a double-blind period's session was played. */
 export interface PlaybackReceipt {
+  /** The ticket the session was played with. */
   ticket_id: string;
+  /** Seconds actually played, as the player counted them. */
   listened_seconds: number;
+  /** The period the confirmation unlocks. */
   period_index: number;
+  /** When the server stored the confirmation. */
   confirmed_at: string;
 }
 
 /** The arms of a completed or stopped double-blind study, with the nonce of its commitment. */
 export interface AllocationReveal {
+  /** Arm of each intervention period in schedule order: ``A`` active, ``B`` sham. */
   conditions: ("A" | "B")[];
+  /** Secret drawn with the allocation; with the arms it reproduces the commitment. */
   nonce: string;
 }
 
@@ -378,12 +394,15 @@ export const experimentStudioApi = {
     authenticatedJson<Record<string, unknown>>(
       `${STUDIES}/${encodeURIComponent(studyId)}/export`,
     ),
+  /** Issue today's opaque ticket for a double-blind study's current intervention period. */
   playbackTicket: (studyId: string, periodIndex: number) =>
     authenticatedJson<PlaybackTicket>(
       `${STUDIES}/${encodeURIComponent(studyId)}/periods/${periodIndex}/playback-ticket`,
       { method: "POST" },
     ),
+  /** Fetch a double-blind period's concealed sound with today's ticket. */
   blindedAudio,
+  /** Confirm today's session of a double-blind period, which unlocks its record. */
   confirmPlayback: (
     studyId: string,
     periodIndex: number,

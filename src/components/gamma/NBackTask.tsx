@@ -12,10 +12,15 @@ import { nBackSequence, type Random } from "./tasks";
 
 /** Counts the server scores by d-prime: every trial, including the first two, is counted. */
 export interface NBackOutcome {
+  /** Matches answered on a letter equal to the one two before. */
   hits: number;
+  /** Such matches left unanswered. */
   misses: number;
+  /** Answers on a letter that did not match. */
   false_alarms: number;
+  /** Every trial shown, including the first two, which cannot match. */
   total: number;
+  /** The task's n: two letters back. */
   n_level: 2;
 }
 

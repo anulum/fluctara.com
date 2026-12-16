@@ -52,7 +52,9 @@ export const STROOP_COLOURS = ["red", "green", "blue", "yellow"] as const;
 
 /** One Stroop item: the word shown and the ink it is printed in. */
 export interface StroopItem {
+  /** The colour word shown. */
   word: (typeof STROOP_COLOURS)[number];
+  /** The ink it is printed in, which is the right answer. */
   ink: (typeof STROOP_COLOURS)[number];
 }
 
