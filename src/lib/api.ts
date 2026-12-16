@@ -1760,6 +1760,22 @@ export interface GenusProtocol {
   research_refs: string[];
 }
 
+/** Cognitive tasks the GENUS runner scores in the browser. */
+export type GenusTask = "n-back" | "stroop" | "trail-making";
+
+/** One scored GENUS task, kept by the server only under ``PUR-COGNITIVE``. */
+export interface GenusResult {
+  result_id: string;
+  test_type: string;
+  raw_score: number;
+  normalized_score: number;
+  /** The first result of the same test; ``null`` on the first one. */
+  baseline_score: number | null;
+  /** Change from the baseline in percent; ``null`` without a usable baseline. */
+  change_pct: number | null;
+  interpretation: string;
+}
+
 /** Relative band powers (fraction of total) across the five EEG bands. */
 export interface EVSBandPowers {
   delta: number;
@@ -3536,6 +3552,14 @@ export const api = {
   /** The cognitive test battery used to measure gamma-protocol effects. */
   genusTests: () =>
     request<{ tests: string[] }>("/api/v1/genus/tests", {}, true),
+
+  /** Score one browser-run cognitive task; the server keeps it only under ``PUR-COGNITIVE``. */
+  genusScore: (task: GenusTask, body: Record<string, number | string>) =>
+    request<GenusResult>(
+      `/api/v1/genus/score/${task}`,
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
 
   /**
    * Start an EVS demonstration session; the server makes the synthetic resting baseline.

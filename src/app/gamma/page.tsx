@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { CognitiveBatteryRunner } from "@/components/gamma/CognitiveBatteryRunner";
 import { api, type GenusProtocol } from "@/lib/api";
 
 function titleCase(s: string): string {
@@ -118,6 +119,10 @@ function GammaContent() {
               </div>
             </section>
 
+            <div className="mt-6">
+              <CognitiveBatteryRunner />
+            </div>
+
             {protocol.research_refs.length > 0 && (
               <section className="mt-6">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
@@ -138,7 +143,7 @@ function GammaContent() {
 }
 
 /**
- * Render the 40 Hz gamma (GENUS) protocol, contraindications and cognitive battery screen.
+ * Render the 40 Hz gamma (GENUS) protocol, contraindications and the interactive cognitive tasks.
  *
  * @returns The authenticated gamma specification view keyed per user account, or a loading placeholder while redirecting.
  */
