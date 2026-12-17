@@ -132,7 +132,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -147,7 +147,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.1",
     "jsdom": "^31.3.0",
-    "playwright": "1.66.0",
+    "playwright": "1.65.2",
     "tailwindcss": "^4.3.5",
     "typedoc": "0.28.20",
     "typescript": "^6.0.3",

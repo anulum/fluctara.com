@@ -26,6 +26,16 @@ updates:
       # 0.28.20, which the documentation audit runs. Review when both support it.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # Playwright 1.66 enables Chromium focus emulation on every page it attaches to, even through
+      # connectOverCDP with noDefaults, and that keeps each attached page visible. The native
+      # background-tab checks (tests/signal-visual-browser-provider.ts, tests/e2e/cymatics.real.spec.ts)
+      # then never see a hidden tab. Review with the next minor release.
+      - dependency-name: "playwright"
+        versions: ["1.66.x"]
+      - dependency-name: "playwright-core"
+        versions: ["1.66.x"]
+      - dependency-name: "@playwright/test"
+        versions: ["1.66.x"]
     groups:
       # vitest pins its vite peer exactly (vitest 5.1.2 needs vite 8.3.8), so the two update together.
       vite-and-vitest:
