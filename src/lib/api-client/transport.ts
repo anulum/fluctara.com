@@ -148,11 +148,6 @@ export async function requestResponse(
   if (changesSession(path, init.method) && !sessionLocked) {
     return withSessionLock((publish) => requestResponse(path, init, auth, true, publish));
   }
-  if (init.signal?.aborted) {
-    const abortErr = new Error("Request aborted");
-    abortErr.name = "AbortError";
-    throw abortErr;
-  }
   const method = (init.method ?? "GET").toUpperCase();
   const mutating = method !== "GET" && method !== "HEAD";
   const build = (): Record<string, string> => {
