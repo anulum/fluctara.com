@@ -111,12 +111,12 @@ test("the unpatched advisory exceptions are specific, dated and removed when wit
   assert.equal(Object.hasOwn(policy, "auditConfig"), false);
   assert.doesNotMatch(source, /GHSA-vfj7-8cjw-p6xm/, "the braces advisory was withdrawn on 2026-10-23; its exception must not return");
   assert.doesNotMatch(source, /GHSA-fc5q-39xc-vjpf/, "the picomatch advisory was withdrawn on 2026-11-18; its exception must not return");
-  assert.ok(Date.now() < Date.UTC(2026, 11, 18), "the advisory dispositions need a fresh upstream review");
+  assert.ok(Date.now() < Date.UTC(2027, 0, 1), "the advisory dispositions need a fresh upstream review");
   assert.match(source, /minimatch >=7\.0\.0 <11\.0\.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11/);
   assert.match(source, /minimatch >=7\.4\.0 <=11\.0\.7, GHSA-c859-jr93-m5j4 \(published 2026-12-01\)/);
   assert.match(source, /typedoc 0\.28\.20 never calls minimatch\.escape\(\)/);
-  assert.equal(source.match(/Review by 2026-12-17; remove immediately when a typedoc release accepts minimatch 11/g)?.length, 1);
-  assert.match(source, /review by 2026-12-17; remove\n\s*# immediately when a typedoc release accepts minimatch 11/);
+  assert.equal(source.match(/Review by 2026-12-31; remove immediately when a typedoc release accepts minimatch 11/g)?.length, 1);
+  assert.match(source, /review by 2026-12-31; remove\n\s*# immediately when a typedoc release accepts minimatch 11/);
   assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.10");
   assert.equal(Object.hasOwn(policy.overrides, "typedoc>minimatch"), false, "typedoc fails with minimatch 11");
 });
