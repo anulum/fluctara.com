@@ -50,6 +50,9 @@ async function refusedInlineSamples(context: BrowserContext, policy: string, htm
 }
 
 test("shared script corpus lists exactly the inline scripts Chromium checks against script-src", async ({ context }) => {
+  // Two fresh pages per corpus entry (100 page loads for 50 entries) take 12-16 s on a hosted
+  // runner and have reached 30 s on a slow one, so the default timeout is too tight for the loop.
+  test.setTimeout(120_000);
   for (const { name, html, bodies } of CSP_PARSER_CORPUS) {
     // With neither hash nor nonce for them, Chromium refuses and reports every inline script it checks,
     // sampling the first 40 characters of its trimmed text.
