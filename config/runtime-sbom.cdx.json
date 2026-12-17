@@ -1002,15 +1002,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40playwright/test@1.65.2",
+      "bom-ref": "pkg:npm/%40playwright/test@1.66.0",
       "name": "@playwright/test",
-      "version": "1.65.2",
+      "version": "1.66.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40playwright/test@1.65.2",
+      "purl": "pkg:npm/%40playwright/test@1.66.0",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "6023624c73d708bed5dd23977e3016dbb59c9b086ab489efb126f3f1bcb59d1299ee7ebf1868197d7b44c7600b2ecfb252988ca6d3c5093f55e07b244d5c3c4e"
+          "content": "3fe1166ff64d5087158b9a213c011968d935b9d57b43e696f80b90e0fd9028a3ab53dd001a304be13574cd928d4ce37b2a4117ea2ece4098ac83022a7e8cdb03"
         }
       ]
     },
@@ -1338,29 +1338,29 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/playwright-core@1.65.2",
+      "bom-ref": "pkg:npm/playwright-core@1.66.0",
       "name": "playwright-core",
-      "version": "1.65.2",
+      "version": "1.66.0",
       "scope": "optional",
-      "purl": "pkg:npm/playwright-core@1.65.2",
+      "purl": "pkg:npm/playwright-core@1.66.0",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "687bbd178e8cc7985af62881f952d931452d7b1dcf070e1a9bd307a6d734217689873fbee985ec1fde9e1324e1c02c0c90852207c4dd65cc17aa76f7c4a0f398"
+          "content": "56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/playwright@1.65.2",
+      "bom-ref": "pkg:npm/playwright@1.66.0",
       "name": "playwright",
-      "version": "1.65.2",
+      "version": "1.66.0",
       "scope": "optional",
-      "purl": "pkg:npm/playwright@1.65.2",
+      "purl": "pkg:npm/playwright@1.66.0",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "05f83d95f527aa49c5ce35abbf3d8631c925eb9e93598c031e247e4fc3102b557e4a9d43f8e0eec6972c9cc437d41607f8b0622acea45d13089deb2a3bc178d7"
+          "content": "186d7d8dfb6679e7d08b5e1efa8befe3140ff99499b9ba95ed931cb33bcfdbbbc4f4a7b6497fd1970993a07beaf885824d99e2747b845a0746de3f2daa0c137e"
         }
       ]
     },
@@ -1961,9 +1961,9 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40playwright/test@1.65.2",
+      "ref": "pkg:npm/%40playwright/test@1.66.0",
       "dependsOn": [
-        "pkg:npm/playwright@1.65.2"
+        "pkg:npm/playwright@1.66.0"
       ]
     },
     {
@@ -2074,7 +2074,7 @@
         "pkg:npm/%40next/swc-linux-x64-musl@16.5.1",
         "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.1",
         "pkg:npm/%40next/swc-win32-x64-msvc@16.5.1",
-        "pkg:npm/%40playwright/test@1.65.2",
+        "pkg:npm/%40playwright/test@1.66.0",
         "pkg:npm/%40swc/helpers@0.5.24",
         "pkg:npm/baseline-browser-mapping@2.11.44",
         "pkg:npm/caniuse-lite@1.0.30001833",
@@ -2094,13 +2094,13 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/playwright-core@1.65.2",
+      "ref": "pkg:npm/playwright-core@1.66.0",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/playwright@1.65.2",
+      "ref": "pkg:npm/playwright@1.66.0",
       "dependsOn": [
-        "pkg:npm/playwright-core@1.65.2"
+        "pkg:npm/playwright-core@1.66.0"
       ]
     },
     {

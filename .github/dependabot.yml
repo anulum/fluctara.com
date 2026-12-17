@@ -30,6 +30,9 @@ updates:
       # vitest pins its vite peer exactly (vitest 5.1.2 needs vite 8.3.8), so the two update together.
       vite-and-vitest:
         patterns: ["vite", "vitest", "@vitest/*"]
+      # The runner and its test library share one browser protocol and one set of types.
+      playwright:
+        patterns: ["playwright", "playwright-core", "@playwright/test"]
 
   # Every action is pinned to a full SHA (required by the repository setting); updates keep them pinned.
   - package-ecosystem: "github-actions"
