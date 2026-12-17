@@ -680,56 +680,56 @@
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/bodies",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/body/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/galactic-position",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/metronome",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/provenance/records",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/provenance/sources",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/statistics",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/zodiac",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {

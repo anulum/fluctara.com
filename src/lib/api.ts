@@ -45,10 +45,12 @@ import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
+import { cosmicApi } from "./api-client/cosmic";
 
 export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
+export type * from "./api-client/cosmic";
 
 export { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
 
@@ -1975,156 +1977,6 @@ export {
   type ScpnTopologySummary,
 };
 
-/** Equatorial (RA/dec) coordinates of a catalogued cosmic body. */
-export interface CosmicEquatorial {
-  ra_hours: number;
-  ra_degrees: number;
-  dec_degrees: number;
-}
-
-/**
- * One body from the extended cosmic catalogue. The ecliptic longitude, zodiac
- * sign and degree-in-sign are computed by the backend from the J2000 equatorial
- * coordinates (the Rust-accelerated transform), not tabulated constants.
- */
-export interface CosmicBody {
-  key: string;
-  name: string;
-  type: string;
-  scale: string;
-  equatorial: CosmicEquatorial;
-  ecliptic_longitude: number;
-  ecliptic_latitude: number;
-  zodiac_sign: string;
-  degree_in_sign: number;
-  distance_ly: number | null;
-  magnitude: number | null;
-  frequency_hz: number | null;
-  description: string;
-  properties: Record<string, unknown>;
-  provenance_record_refs?: Partial<Record<CosmicDataLayer, string>>;
-  legacy_mixed_fields?: Record<string, string>;
-}
-
-/** Evidence classes that may be selected independently in the COSMIC observatory. */
-export type CosmicDataLayer =
-  | "measured_astronomy"
-  | "space_weather_measurement"
-  | "astronomical_catalogue"
-  | "computed_ephemeris"
-  | "user_annotation"
-  | "synthetic"
-  | "cultural_interpretation"
-  | "speculative_hypothesis"
-  | "speculative_mapping";
-
-/** Custody metadata for a versioned COSMIC data source. */
-export interface CosmicSource {
-  schema_id: "fluctara.cosmic-source.v1";
-  source_id: string;
-  layer: CosmicDataLayer;
-  kind: string;
-  label: string;
-  version: string;
-  source_uri: string | null;
-  licence: string;
-  attribution: string;
-  provenance_status: "verified" | "declared" | "unverified";
-  retrieved_at: string | null;
-  offline_snapshot: boolean;
-  notes: string | null;
-}
-
-/** Frame-qualified angular value returned by a COSMIC provenance record. */
-export interface CosmicCoordinate {
-  frame: string;
-  kind: "equatorial" | "longitude_latitude" | "ecliptic_longitude";
-  epoch: string;
-  right_ascension_hours: number | null;
-  declination_degrees: number | null;
-  longitude_degrees: number | null;
-  latitude_degrees: number | null;
-  observer: {
-    latitude_degrees: number;
-    longitude_degrees: number;
-    elevation_metres: number;
-  } | null;
-  uncertainty_status: "known" | "unknown" | "not_applicable";
-  uncertainty_arcsec: number | null;
-}
-
-/** Freshness and fallback state attached to every COSMIC record. */
-export interface CosmicFreshness {
-  generated_at: string;
-  valid_until: string | null;
-  cache_status: "immutable_snapshot" | "fresh" | "stale";
-  availability: "available" | "cached_offline" | "stale" | "unavailable" | "simulated";
-  offline_available: boolean;
-  availability_reason: string | null;
-  fallback_used: boolean;
-  fallback_reason: string | null;
-}
-
-/** One versioned COSMIC record; physical and interpretive payloads are exclusive. */
-export interface CosmicRecord {
-  schema_id: "fluctara.cosmic-record.v1";
-  record_id: string;
-  subject_id: string;
-  layer: CosmicDataLayer;
-  source_id: string;
-  time: {
-    epoch: string;
-    time_scale: string;
-    observed_at: string | null;
-    valid_from: string | null;
-    valid_until: string | null;
-  };
-  coordinates: CosmicCoordinate[];
-  transformations: Array<{
-    algorithm: string;
-    version: string;
-    input_frame: string;
-    output_frame: string;
-    parameters: Record<string, unknown>;
-  }>;
-  astronomical_data: Record<string, unknown> | null;
-  interpretive_data: Record<string, unknown> | null;
-  freshness: CosmicFreshness;
-  provenance_note: string;
-}
-
-/** One body as it appears binned under a zodiac sign. */
-export interface ZodiacBody {
-  key: string;
-  name: string;
-  type: string;
-  degree: number;
-  magnitude: number | null;
-}
-
-/** Catalogue counts by body type and structural scale. */
-export interface CosmicStatistics {
-  total_bodies: number;
-  by_type: Record<string, number>;
-  by_scale: Record<string, number>;
-  pulsars: number;
-  frequency_mappings: number;
-  royal_stars: number;
-}
-
-/** The Sun's approximate position within the galaxy. */
-export interface GalacticPosition {
-  distance_from_center_ly: number;
-  galactic_longitude: number;
-  galactic_latitude: number;
-  spiral_arm: string;
-  local_environment: string;
-  velocity_around_center_kms: number;
-  orbital_period_my: number;
-  position_in_supercluster: string;
-  movement_toward: string;
-}
-
 
 /** Signed-in account observed from the cookies, with the browser session generation it was read in. */
 export interface SessionSnapshot {
@@ -3489,78 +3341,5 @@ export const api = {
       true,
     ).then(validateScpnLayersResponse),
 
-  /**
-   * The extended cosmic catalogue, optionally filtered by body type and/or
-   * scale. Ecliptic positions are computed from each body's J2000 coordinates.
-   */
-  cosmicBodies: (bodyType?: string, scale?: string) => {
-    const params = new URLSearchParams();
-    if (bodyType) params.set("body_type", bodyType);
-    if (scale) params.set("scale", scale);
-    const query = params.toString();
-    return request<{ count: number; bodies: CosmicBody[]; disclaimer: string }>(
-      `/api/v1/cosmic/catalogue/bodies${query ? `?${query}` : ""}`,
-      {},
-      true,
-    );
-  },
-
-  /** A single catalogue body by key, with its computed ecliptic position. */
-  cosmicBody: (key: string) =>
-    request<CosmicBody>(
-      `/api/v1/cosmic/catalogue/body/${encodeURIComponent(key)}`,
-      {},
-      true,
-    ),
-
-  /** Catalogue bodies binned by zodiac sign from their computed longitudes. */
-  cosmicZodiac: () =>
-    request<{ positions: Record<string, ZodiacBody[]>; disclaimer: string }>(
-      "/api/v1/cosmic/catalogue/zodiac",
-      {},
-      true,
-    ),
-
-  /** Pulsar rotation frequencies and harmonics inside the 0.5–100 Hz band. */
-  cosmicMetronome: () =>
-    request<{ frequencies: number[] }>(
-      "/api/v1/cosmic/catalogue/metronome",
-      {},
-      true,
-    ),
-
-  /** Catalogue counts by body type and structural scale. */
-  cosmicStatistics: () =>
-    request<CosmicStatistics>("/api/v1/cosmic/catalogue/statistics", {}, true),
-
-  /** The Sun's approximate position within the galaxy. */
-  cosmicGalacticPosition: () =>
-    request<GalacticPosition>(
-      "/api/v1/cosmic/catalogue/galactic-position",
-      {},
-      true,
-    ),
-
-  /** Versioned COSMIC source custody, licence, and availability declarations. */
-  cosmicProvenanceSources: (layer?: CosmicDataLayer) => {
-    const query = layer ? `?layer=${encodeURIComponent(layer)}` : "";
-    return request<{ count: number; sources: CosmicSource[] }>(
-      `/api/v1/cosmic/catalogue/provenance/sources${query}`,
-      {},
-      true,
-    );
-  },
-
-  /** Typed COSMIC records, optionally filtered by evidence layer and subject. */
-  cosmicProvenanceRecords: (layer?: CosmicDataLayer, subjectId?: string) => {
-    const params = new URLSearchParams();
-    if (layer) params.set("layer", layer);
-    if (subjectId) params.set("subject_id", subjectId);
-    const query = params.toString();
-    return request<{ count: number; records: CosmicRecord[] }>(
-      `/api/v1/cosmic/catalogue/provenance/records${query ? `?${query}` : ""}`,
-      {},
-      true,
-    );
-  },
+  ...cosmicApi,
 };
