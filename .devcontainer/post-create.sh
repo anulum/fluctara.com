@@ -17,5 +17,6 @@ venv_python=.venv-devcontainer/bin/python
 
 "${venv_python}" -m pip install --require-hashes --only-binary=:all: \
     -r requirements-ci-changelog.txt -r requirements-ci-audit.txt \
-    -r requirements-ci-licence.txt -r requirements-ci-lint.txt
+    -r requirements-ci-licence.txt -r requirements-ci-lint.txt \
+    -r requirements-ci-bandit.txt
 "${venv_python}" -m pip check

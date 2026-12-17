@@ -113,6 +113,15 @@ jobs:
         # yamllint and pymarkdownlnt, hash-locked at the releases the pre-commit hooks freeze.
         run: pip install --require-hashes -r requirements-ci-lint.txt
 
+      - name: Install the Python security linter
+        # Bandit, hash-locked at the backend's fleet-standard release; its shared dependencies
+        # take the versions of the lint and audit sets.
+        run: pip install --require-hashes -r requirements-ci-bandit.txt
+
+      - name: Lint the Python tooling for security issues
+        # Every tracked Python file, at the medium severity the backend gate uses.
+        run: pnpm lint:python-security
+
       - name: Install taplo 0.10.0 at its pinned checksum
         # The release publishes no digest; the SHA-256 is the one recorded at first download,
         # the same binary every development machine runs.

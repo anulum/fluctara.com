@@ -53,5 +53,21 @@ test("each lint script takes every tracked file of its type", () => {
   assert.match(scripts["lint:markdown"], /^git ls-files -z '\*\.md' .*\| xargs -0 .*pymarkdown scan$/);
   assert.match(scripts["lint:toml"], /^git ls-files -z '\*\.toml' \| xargs -0 taplo fmt --check$/);
   assert.match(scripts["lint:shell"], /^git ls-files -z '\*\.sh' \| xargs -0 shellcheck$/);
+  assert.match(scripts["lint:python-security"], /^git ls-files -z '\*\.py' \| xargs -0 bandit -q --severity-level medium$/);
   assert.ok(scripts["audit:python"].includes("-r requirements-ci-lint.txt"));
+});
+
+test("Bandit is hash-locked, audited on its own and shares its dependencies' versions", () => {
+  const { scripts } = JSON.parse(read("package.json"));
+  assert.ok(scripts["audit:python"].endsWith("pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-bandit.txt"));
+  assert.ok(read(".github/workflows/ci-static-analysis.yml").includes("pip install --require-hashes -r requirements-ci-bandit.txt"));
+  assert.ok(read(".devcontainer/post-create.sh").includes("-r requirements-ci-bandit.txt"));
+  const pins = (path) => new Map([...read(path).matchAll(/^([a-z0-9_.-]+)==([^ ]+) \\$/gm)].map((m) => [m[1], m[2]]));
+  const bandit = pins("requirements-ci-bandit.txt");
+  assert.equal(bandit.get("bandit"), "1.9.4");
+  for (const path of ["requirements-ci-audit.txt", "requirements-ci-lint.txt"]) {
+    for (const [name, version] of pins(path)) {
+      if (bandit.has(name)) assert.equal(bandit.get(name), version, `${name} in ${path}`);
+    }
+  }
 });

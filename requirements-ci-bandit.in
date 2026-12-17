@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Python security lint (Bandit), at the backend's fleet-standard release
+# Shared dependencies take the versions of the sets installed beside this one.
+-c requirements-ci-audit.txt
+-c requirements-ci-lint.txt
+bandit==1.9.4

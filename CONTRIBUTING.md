@@ -31,7 +31,8 @@ origin. For a local setup outside the container, follow these steps.
   pins it.
 - `pnpm install --frozen-lockfile`
 - For the Python gates in preflight: Python 3.14 with `pip install --require-hashes -r requirements-ci-licence.txt`
-  (REUSE) and `pip install --require-hashes -r requirements-ci-audit.txt` (the advisory auditor).
+  (REUSE), `pip install --require-hashes -r requirements-ci-audit.txt` (the advisory auditor) and
+  `pip install --require-hashes -r requirements-ci-bandit.txt` (Bandit).
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
 
