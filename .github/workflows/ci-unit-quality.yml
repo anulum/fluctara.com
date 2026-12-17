@@ -196,3 +196,41 @@ jobs:
           if mountpoint -q "$volume"; then
             sudo umount "$volume"
           fi
+
+  # The development container the repository ships, built and used as an editor would:
+  # the post-create command installs the locked environment as the container user over
+  # this checkout, then the environment check CONTRIBUTING.md names runs inside it.
+  development-container:
+    name: development-container
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the development container from its pinned base images
+        run: docker build --pull --tag fluctara-app-devcontainer .devcontainer
+
+      - name: Give the checkout to the container user
+        # devcontainer.json names the image's node user, uid 1000.
+        run: sudo chown -R 1000:1000 "$GITHUB_WORKSPACE"
+
+      - name: Run the post-create command as the container user
+        run: >-
+          docker run --rm --init --user 1000:1000
+          --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace
+          fluctara-app-devcontainer bash .devcontainer/post-create.sh
+
+      - name: Run the environment check CONTRIBUTING.md names
+        run: >-
+          docker run --rm --init --user 1000:1000
+          --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace
+          --env PATH=/workspace/.venv-devcontainer/bin:/usr/local/bin:/usr/bin:/bin
+          fluctara-app-devcontainer bash .devcontainer/check-environment.sh

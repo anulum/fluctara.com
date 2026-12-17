@@ -52,5 +52,6 @@ test("each lint script takes every tracked file of its type", () => {
   assert.match(scripts["lint:yaml"], /^git ls-files -z '\*\.yml' '\*\.yaml' \| xargs -0 yamllint --strict$/);
   assert.match(scripts["lint:markdown"], /^git ls-files -z '\*\.md' .*\| xargs -0 .*pymarkdown scan$/);
   assert.match(scripts["lint:toml"], /^git ls-files -z '\*\.toml' \| xargs -0 taplo fmt --check$/);
+  assert.match(scripts["lint:shell"], /^git ls-files -z '\*\.sh' \| xargs -0 shellcheck$/);
   assert.ok(scripts["audit:python"].includes("-r requirements-ci-lint.txt"));
 });

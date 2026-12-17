@@ -18,6 +18,11 @@ or run `devcontainer up --workspace-folder .` with Docker Engine and the
 installs the locked app dependencies with Node.js 26.15.0 and pnpm 12.29.0,
 and sets up Python 3.14.10 for the repository checks.
 
+To check the environment, run `bash .devcontainer/check-environment.sh` in a container terminal:
+it prints the Node.js, pnpm and Python versions, checks the changelog preview and type-checks
+the app. CI builds this container on every push, runs its post-create command as the
+development user and then runs the same check (job `development-container`).
+
 Run `pnpm dev` from the container terminal. VS Code forwards port 3000.
 Use `NEXT_PUBLIC_API_BASE` when the frontend needs a backend on a separate
 origin. For a local setup outside the container, follow these steps.
