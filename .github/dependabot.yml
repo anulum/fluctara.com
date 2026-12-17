@@ -37,7 +37,7 @@ updates:
       - dependency-name: "@playwright/test"
         versions: ["1.66.x"]
     groups:
-      # vitest pins its vite peer exactly (vitest 5.1.2 needs vite 8.3.8), so the two update together.
+      # vitest runs on vite, so the two update in one pull request and are tested together.
       vite-and-vitest:
         patterns: ["vite", "vitest", "@vitest/*"]
       # The runner and its test library share one browser protocol and one set of types.
