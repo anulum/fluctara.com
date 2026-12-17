@@ -38,28 +38,47 @@ export type AnswerState<T extends string> = T | "prefer_not_to_say";
 
 /** Versioned local calibration state before owner submission. */
 export interface OnboardingDraft {
+  /** Draft format version; a stored draft in any other version is ignored, not migrated. */
   version: 1;
+  /** Draft identifier, reused as the idempotency key of the profile submission. */
   id: string;
+  /** Index into {@link ONBOARDING_STEPS} of the step the owner is on. */
   step: number;
+  /** Comfort with binaural and other audio stimulation; becomes profile field FLD-AUD-BINAURAL. */
   audioComfort: AnswerState<"unknown" | "avoid" | "low" | "medium" | "high">;
+  /** Motion preference for visuals; becomes profile field FLD-VIS-MOTION. */
   visualMotion: AnswerState<"system" | "reduce" | "standard">;
+  /** Tactile output choice; becomes FLD-TACTILE-ENABLED unless this device has no tactile output. */
   tactile: AnswerState<"unsupported" | "enabled" | "disabled">;
+  /** Audio output the owner listens through; kept in the draft only and never submitted to the profile. */
   audioDevice: AnswerState<"none" | "headphones" | "speakers">;
+  /** Screen-reader use; becomes profile field FLD-ACCESS-SCREEN. */
   screenReader: AnswerState<"system" | "enabled" | "disabled">;
+  /** Keyboard-only operation; becomes profile field FLD-ACCESS-KEYBOARD. */
   keyboard: AnswerState<"enabled" | "disabled">;
+  /** Caption preference; becomes profile field FLD-ACCESS-CAPTIONS. */
   captions: AnswerState<"always" | "when_available" | "off">;
+  /** Touch-target size preference; becomes profile field FLD-ACCESS-TOUCH. */
   touchTargets: AnswerState<"standard" | "enlarged">;
+  /** Preferred alternative presentation; becomes profile field FLD-ACCESS-ALTERNATIVE. */
   alternative: AnswerState<"none" | "audio" | "bone_conduction" | "monaural" | "visual" | "tactile" | "text" | "gentle">;
+  /** Prior experience with entrainment sessions; becomes profile field FLD-PREF-EXPERIENCE. */
   experience: AnswerState<"new" | "familiar" | "experienced">;
+  /** Selected goal identifiers, at most 16; the first picks the recommended preset. */
   goals: string[];
+  /** Whether the owner chose to save these personalisation choices; submission waits for it. */
   consent: boolean;
 }
 
 /** Human-readable change between stored and proposed profile fields. */
 export interface ProfileDiffEntry {
+  /** Profile field identifier, for example FLD-VIS-MOTION. */
   fieldId: string;
+  /** Owner-facing name of the field, or its path when no label is defined. */
   label: string;
+  /** Displayed value before the change, or "Not stored" for a new field. */
   before: string;
+  /** Displayed value the submission would store. */
   after: string;
 }
 

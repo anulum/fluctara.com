@@ -8,39 +8,70 @@
 
 /** Summary measurements for one decoded PCM channel. */
 export interface ChannelObservation {
+  /** Channel label from the caller's channel order; by default left and right for stereo, otherwise channel_0, channel_1 and so on. */
   label: string;
+  /** Mean sample value (DC offset), in full-scale units. */
   dcOffset: number;
+  /** Root-mean-square level over the whole channel, in full-scale units. */
   rms: number;
+  /** Largest absolute sample value; a sample peak, not a true (inter-sample) peak. */
   samplePeak: number;
+  /** Number of samples at or beyond full scale (absolute value 1 or more). */
   fullScaleSamples: number;
 }
 
 /** Discontinuity measurements around one authored audio seam. */
 export interface SeamObservation {
+  /** Frame index of the first sample after the seam. */
   boundaryFrame: number;
+  /** Step between the last sample before and the first sample after the seam. */
   sampleJump: number;
+  /** Change of the first difference across the seam (a slope discontinuity). */
   slopeJump: number;
+  /** Absolute step divided by the RMS of the first differences within ±20 ms of the seam. */
   jumpOverDerivativeRms: number;
+  /** Share of Hann-windowed spectral power at or above 2 kHz within ±20 ms of the seam. */
   highBandFraction: number;
+  /** RMS level within ±5 ms of the seam. */
   edgeRms: number;
+  /** RMS level of the shoulders 10 to 15 ms either side of the seam. */
   shoulderRms: number;
+  /** Edge RMS divided by shoulder RMS; well above 1 marks energy concentrated at the seam. */
   edgeToShoulderRms: number;
 }
 
 /** Versioned diagnostic report for a decoded WAVE asset. */
 export interface WavQualityReport {
+  /** Report format identifier. */
   schemaVersion: "fluctara.audio-quality-report.v1";
+  /** What the report may be used for: an objective sample-domain diagnostic, not an audibility or efficacy claim. */
   authority: string;
+  /** WAVE format tag from the fmt chunk: 1 for integer PCM (16 or 24 bit), 3 for 32-bit IEEE float. */
   audioFormat: number;
+  /** Sample rate in hertz. */
   sampleRate: number;
+  /** Bits per sample. */
   bitDepth: number;
+  /** Number of interleaved channels. */
   channelCount: number;
+  /** One unique label per channel, in file order. */
   channelOrder: string[];
+  /** Number of sample frames per channel. */
   frames: number;
+  /** Duration in seconds (frames divided by the sample rate). */
   durationS: number;
+  /** Whole-channel measurements, in file order. */
   channels: ChannelObservation[];
-  seams: Array<{ boundaryFrame: number; channels: SeamObservation[] }>;
+  /** Measurements at each requested seam, one entry per channel. */
+  seams: Array<{
+    /** Frame index of the first sample after the seam. */
+    boundaryFrame: number;
+    /** The seam's measurements, one per channel in file order. */
+    channels: SeamObservation[];
+  }>;
+  /** True-peak level; always null because the oversampled measurement is not implemented. */
   truePeakDbtp: null;
+  /** Why the true peak is absent: it needs ITU-R BS.1770-5 oversampling. */
   truePeakStatus: "not_implemented_requires_itu_r_bs_1770_5_oversampling";
 }
 
