@@ -92,34 +92,60 @@ export interface FlashTimelineAssessment {
 
 /** Conservative visual-executor decision for one exact compiled setup. */
 export interface VisualDoseAssessment {
+  /**
+   * The decision: no visual channel (inactive), screening still to confirm, a static alternative
+   * for reduced motion (substitution), refused (blocked), or cleared to run (ready).
+   */
   kind: "inactive" | "screening_required" | "substitution" | "blocked" | "ready";
+  /** Short owner-facing heading for the decision. */
   title: string;
+  /** Owner-facing explanation of the decision. */
   detail: string;
+  /** The compiled visual channels the decision covers. */
   channels: VisualIrChannel[];
+  /** The calibration profile that cleared the display, or `null` when none applies. */
   profile: VisualCalibrationProfile | null;
+  /** Display refresh rate the route needs, in hertz, or `null` when no flicker will run. */
   requiredRefreshHz: number | null;
   /** Repetitive flash frequency above 3 Hz detected in the compiled channel, or `null`. */
   flashFrequencyHz: number | null;
+  /** Whether the visual output is investigational; only a route with no visual channel is not. */
   investigational: boolean;
 }
 
 /** Browser-observed timing and bound optical context written to delivery metadata. */
 export interface VisualDoseEvidence {
+  /** SHA-256 digest of the display calibration profile used. */
   profile_sha256: string;
+  /** Identifier of the calibration run the profile came from. */
   calibration_id: string;
+  /** Refresh rate in hertz, from the median animation-frame interval. */
   observed_refresh_hz: number;
+  /** Number of animation frames observed (one more than the intervals measured). */
   frame_count: number;
+  /** Frames presumed dropped: each interval counts as its multiple of the median interval, less one. */
   dropped_frames: number;
+  /** Whether the longest interval exceeded the shortest by more than 15 %, suggesting variable refresh. */
   variable_refresh_observed: boolean;
+  /** Longest observed animation-frame interval, in milliseconds. */
   maximum_frame_interval_ms: number;
+  /** Viewing distance from the calibration geometry, in metres. */
   viewing_distance_m: number;
+  /** Horizontal visual angle of the display from the calibration geometry, in degrees. */
   horizontal_field_deg: number;
+  /** Vertical visual angle of the display from the calibration geometry, in degrees. */
   vertical_field_deg: number;
+  /** Ambient illuminance recorded with the calibration, in lux. */
   ambient_illuminance_lx: number;
+  /** Calibrated luminance uncertainty, in percent. */
   luminance_uncertainty_percent: number;
+  /** Calibrated timing uncertainty, in milliseconds. */
   timing_uncertainty_ms: number;
+  /** Marks that the display output was measured with an instrument during calibration. */
   physical_output_instrument_measured: true;
+  /** Marks that frame timing was observed by the browser host, not by an instrument. */
   browser_timing_host_observed: true;
+  /** Marks that no efficacy claim follows from this evidence. */
   efficacy_unverified: true;
 }
 

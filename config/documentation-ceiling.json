@@ -463,7 +463,7 @@
     "src/lib/tonal-stream.ts": 0,
     "src/lib/vagal-rhythm.ts": 0,
     "src/lib/visual-catalogue.ts": 0,
-    "src/lib/visual-dose.ts": 23,
+    "src/lib/visual-dose.ts": 0,
     "src/lib/visuals/canvas-render.ts": 0,
     "src/lib/visuals/scene-state.ts": 0,
     "src/lib/visuals/signal-metrics.ts": 0,
@@ -482,8 +482,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "c08ac1c2ea5c2cae5480cd3874baf82933d809fd",
-    "sourceManifestSha256": "954dda4a229ad6937dd86240823ff50f73a5d37b90fc7d13868d3db3e758adbf",
+    "sourceRevision": "a35f01a86055140027f531117dedc76e940395c1",
+    "sourceManifestSha256": "db852fb9c872f2e0812f3eb8fbdc28867002cb8e3bf2aa52d87a2c66add1b414",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }
