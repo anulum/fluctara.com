@@ -16,6 +16,7 @@
 // screen, and muted immediately when tactile output is switched off or the page is hidden.
 
 import type { DiscreteMultichannelHost } from "./audio-graph";
+import { verifiedModuleBytes, verifyRuntimeModule, type IntegrityFetcher } from "./module-integrity";
 import { isTactileOutputAllowed } from "./sensory-axes";
 import {
   validateDiscreteMultichannelRoute,
@@ -41,6 +42,782 @@ export const TACTILE_CEILING_DBFS = -12;
 
 /** Linear peak gain corresponding to {@link TACTILE_CEILING_DBFS} (`10^(-12/20) ≈ 0.251189`). */
 export const TACTILE_CEILING_GAIN = Math.pow(10, TACTILE_CEILING_DBFS / 20);
+
+/** Passive resonance-damping notch attenuation in decibels (`-3 dB`, strictly attenuating). */
+export const RESONANCE_DAMPING_GAIN_DB = -3;
+
+/** Quality factor of the passive resonance-damping peaking filter (`2.0`). */
+export const RESONANCE_DAMPING_Q = 2;
+
+/** Eight-hour daily reference duration in seconds (`28,800 s`) for `A(8)` exposure calculations. */
+export const VIBRATION_EIGHT_HOUR_SECONDS = 28_800;
+
+/** ISO 2631-1:1997 / EU Directive 2002/44/EC whole-body daily exposure action value `A(8)` (`m/s²`). */
+export const ISO_2631_EAV_A8_M_S2 = 0.5;
+
+/** ISO 2631-1:1997 / EU Directive 2002/44/EC whole-body daily exposure limit value `A(8)` (`m/s²`). */
+export const ISO_2631_ELV_A8_M_S2 = 1.15;
+
+/** ISO 2631-1:1997 / EU Directive 2002/44/EC whole-body daily VDV action threshold (`m/s^1.75`). */
+export const ISO_2631_EAV_VDV_M_S175 = 9.1;
+
+/** ISO 2631-1:1997 / EU Directive 2002/44/EC whole-body daily VDV limit threshold (`m/s^1.75`). */
+export const ISO_2631_ELV_VDV_M_S175 = 21.0;
+
+/** ISO 5349-1:2001 / EU Directive 2002/44/EC hand-arm daily exposure action value `A(8)` (`m/s²`). */
+export const ISO_5349_EAV_A8_M_S2 = 2.5;
+
+/** ISO 5349-1:2001 / EU Directive 2002/44/EC hand-arm daily exposure limit value `A(8)` (`m/s²`). */
+export const ISO_5349_ELV_A8_M_S2 = 5.0;
+
+/** Conservative uncalibrated digital-domain `A(8)` proxy action threshold in full-scale RMS units. */
+export const DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS = 0.05;
+
+/** Conservative uncalibrated digital-domain `A(8)` proxy limit threshold in full-scale RMS units. */
+export const DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS = 0.115;
+
+/** Maximum caller-calibrated bone-conduction delay compensation in milliseconds (`20 ms`). */
+export const MAX_BONE_CONDUCTION_DELAY_MS = 20;
+
+/** Minimum passive bone-conduction trim attenuation in decibels (`-24 dB`). */
+export const MIN_BONE_CONDUCTION_TRIM_DB = -24;
+
+/** Explicit authority label for uncalibrated ISO 2631-1 digital vibration-dose proxies. */
+export const ISO_2631_PROXY_AUTHORITY =
+  "digital_iso2631_weighted_proxy_not_calibrated_vibrometer" as const;
+
+/** Explicit authority label for uncalibrated ISO 5349-1 digital vibration-dose proxies. */
+export const ISO_5349_PROXY_AUTHORITY =
+  "digital_iso5349_weighted_proxy_not_calibrated_vibrometer" as const;
+
+/** Explicit authority label for accelerometer-calibrated ISO 2631-1 vibration-dose readouts. */
+export const ISO_2631_CALIBRATED_AUTHORITY = "calibrated_transducer_iso2631_dose" as const;
+
+/** Explicit authority label for accelerometer-calibrated ISO 5349-1 vibration-dose readouts. */
+export const ISO_5349_CALIBRATED_AUTHORITY = "calibrated_transducer_iso5349_dose" as const;
+
+/** Provenance classification for a transducer hardware specification scalar. */
+export type TactileValueProvenance =
+  | "manufacturer_published"
+  | "normative_standard"
+  | "fluctara_safety_envelope"
+  | "unknown";
+
+/** Physical specification scalar paired with explicit provenance and primary-source citation. */
+export interface TactileProvenanceScalar {
+  /** Numeric value when published, or `null` when unpublished by the manufacturer. */
+  readonly value: number | null;
+  /** Canonical physical unit string (`Hz`, `ohm`, `W`, `dB`, `mm`, `m/s2/FS`, `ms`, `count`, `ratio`). */
+  readonly unit: string;
+  /** Provenance class (`"unknown"` whenever `value` is `null`). */
+  readonly provenance: TactileValueProvenance;
+  /** Primary-source citation string, or `"unpublished_by_manufacturer"` when unknown. */
+  readonly source: string;
+}
+
+/** Normative human-vibration frequency-weighting curve identifier. */
+export type TactileVibrationWeighting = "iso_2631_wk" | "iso_2631_wd" | "iso_5349_wh";
+
+/** Canonical identifier for each zero-SDK vibroacoustic transducer calibration profile. */
+export type TactileTransducerProfileId =
+  | "generic_bounded_25_80hz"
+  | "woojer_strap_4"
+  | "woojer_vest_4"
+  | "woojer_mat"
+  | "subpac_x1"
+  | "dayton_bst_1"
+  | "dayton_tt25_8"
+  | "dayton_tt25_16"
+  | "clark_tst209"
+  | "clark_tst239"
+  | "clark_tst429"
+  | "buttkicker_lfe"
+  | "buttkicker_mini_lfe"
+  | "buttkicker_gamer_plus"
+  | "sensiks_pod"
+  | "razer_freyja"
+  | "shokz_openrun_pro_2";
+
+/** Complete primary-source calibration specification for one vibroacoustic transducer. */
+export interface TactileTransducerProfile {
+  /** Stable canonical profile identifier matching Rust and Python registries. */
+  readonly profileId: TactileTransducerProfileId;
+  /** Manufacturer name. */
+  readonly manufacturer: string;
+  /** Commercial transducer model name. */
+  readonly model: string;
+  /** Actuation modality identifier from Fluctara's v1 actuation contract vocabulary. */
+  readonly modalityId:
+    | "tactile_local"
+    | "vibration_whole_body"
+    | "vibration_hand_arm"
+    | "audio_bone";
+  /** Default normative vibration frequency-weighting curve. */
+  readonly defaultWeighting: TactileVibrationWeighting;
+  /** Whether this profile supports air+bone phase-alignment routing. */
+  readonly supportsAirBoneRouting: boolean;
+  /** Manufacturer-published lower frequency bound in hertz (or unknown). */
+  readonly publishedMinHz: TactileProvenanceScalar;
+  /** Manufacturer-published upper frequency bound in hertz (or unknown). */
+  readonly publishedMaxHz: TactileProvenanceScalar;
+  /** Manufacturer-published transducer resonance frequency `Fs` in hertz (or unknown). */
+  readonly resonanceHz: TactileProvenanceScalar;
+  /** Manufacturer-published resonance quality factor `Q` (or unknown). */
+  readonly resonanceQ: TactileProvenanceScalar;
+  /** Manufacturer-published nominal electrical impedance in ohms (or unknown). */
+  readonly impedanceOhm: TactileProvenanceScalar;
+  /** Manufacturer-published continuous/RMS power rating in watts (or unknown). */
+  readonly continuousPowerW: TactileProvenanceScalar;
+  /** Manufacturer-published actuator/transducer element count (or unknown). */
+  readonly transducerCount: TactileProvenanceScalar;
+  /** Manufacturer-published mechanical excursion limit in millimetres (or unknown). */
+  readonly excursionLimitMm: TactileProvenanceScalar;
+  /** Calibrated acceleration sensitivity in `m/s²/FS` (`unknown` until externally measured). */
+  readonly sensitivityMS2PerFs: TactileProvenanceScalar;
+  /** Published air-conduction acoustic sensitivity in dB (Shokz DualPitch only). */
+  readonly airSensitivityDb: TactileProvenanceScalar;
+  /** Published bone-conduction sensitivity in dB (Shokz DualPitch only). */
+  readonly boneSensitivityDb: TactileProvenanceScalar;
+  /** Published air-versus-bone group delay delta in milliseconds (`unknown` when unpublished). */
+  readonly airBoneDelayDeltaMs: TactileProvenanceScalar;
+  /** Effective lower crossover cutoff in hertz (`>= 25 Hz`, clamped strictly to `[25, 80] Hz`). */
+  readonly effectiveMinHz: number;
+  /** Effective upper LR4 crossover cutoff in hertz (`<= 80 Hz`, clamped strictly to `[25, 80] Hz`). */
+  readonly effectiveMaxHz: number;
+  /** Passive resonance-damping notch centre in hertz when `Fs` is published in-band, else `null`. */
+  readonly resonanceNotchHz: number | null;
+  /** Passive resonance-damping notch gain in decibels (`<= 0 dB`, never boosting). */
+  readonly resonanceNotchGainDb: number;
+  /** Passive resonance-damping notch quality factor (`2.0`). */
+  readonly resonanceNotchQ: number;
+  /** Hard output amplitude ceiling in dBFS (`<= -12 dBFS`). */
+  readonly ceilingDbfs: number;
+  /** Hard linear amplitude ceiling (`10^(ceilingDbfs / 20)`). */
+  readonly ceilingGain: number;
+  /** Primary-source datasheet or standard citation for this hardware profile. */
+  readonly primarySource: string;
+}
+
+const SOURCE_UNPUBLISHED = "unpublished_by_manufacturer";
+const SOURCE_FLUCTARA_SAFETY =
+  "Fluctara published safety envelope (25–80 Hz passband, -12 dBFS hard ceiling)";
+const SOURCE_WOOJER_STRAP_4 = "Woojer official technical specifications (woojer.com, Strap 4)";
+const SOURCE_WOOJER_VEST_4 = "Woojer official technical specifications (woojer.com, Vest 4)";
+const SOURCE_WOOJER_MAT = "Woojer official technical specifications (woojer.com, Woojer Mat)";
+const SOURCE_SUBPAC_X1 = "SUBPAC official technical specifications (subpac.com, X1)";
+const SOURCE_DAYTON_BST1 =
+  "Dayton Audio BST-1 official datasheet (daytonaudio.com, High Power Pro Tactile Bass Shaker)";
+const SOURCE_DAYTON_TT25_8 =
+  "Dayton Audio TT25-8 official datasheet (daytonaudio.com, Puck Tactile Transducer Mini Bass Shaker 8 Ohm)";
+const SOURCE_DAYTON_TT25_16 =
+  "Dayton Audio TT25-16 official datasheet (daytonaudio.com, Puck Tactile Transducer Mini Bass Shaker 16 Ohm)";
+const SOURCE_CLARK_TST209 =
+  "Clark Synthesis TST209 official specification sheet (clarksynthesis.com)";
+const SOURCE_CLARK_TST239 =
+  "Clark Synthesis TST239 Silver official specification sheet (clarksynthesis.com)";
+const SOURCE_CLARK_TST429 =
+  "Clark Synthesis TST429 Platinum official specification sheet (clarksynthesis.com)";
+const SOURCE_BUTTKICKER_LFE =
+  "ButtKicker LFE official product manual and specifications (thebuttkicker.com)";
+const SOURCE_BUTTKICKER_MINI_LFE =
+  "ButtKicker Mini LFE official technical specifications (thebuttkicker.com)";
+const SOURCE_BUTTKICKER_GAMER_PLUS =
+  "ButtKicker Gamer PLUS official technical specifications (thebuttkicker.com)";
+const SOURCE_SENSIKS_POD =
+  "Sensiks Sensory Reality Pod official documentation (sensiks.com; electroacoustic parameters unpublished)";
+const SOURCE_RAZER_FREYJA =
+  "Razer Freyja HD Haptic Gaming Cushion official technical specifications (razer.com)";
+const SOURCE_SHOKZ_OPENRUN_PRO_2 =
+  "Shokz OpenRun Pro 2 official technical specifications (shokz.com, DualPitch bone + air conduction)";
+
+function publishedScalar(value: number, unit: string, source: string): TactileProvenanceScalar {
+  return Object.freeze({ value, unit, provenance: "manufacturer_published", source });
+}
+
+function safetyEnvelopeScalar(value: number, unit: string): TactileProvenanceScalar {
+  return Object.freeze({
+    value,
+    unit,
+    provenance: "fluctara_safety_envelope",
+    source: SOURCE_FLUCTARA_SAFETY,
+  });
+}
+
+function unknownScalar(unit: string): TactileProvenanceScalar {
+  return Object.freeze({ value: null, unit, provenance: "unknown", source: SOURCE_UNPUBLISHED });
+}
+
+/**
+ * Intersect a transducer's published usable band with Fluctara's hard `[25, 80] Hz` safety band.
+ *
+ * @param publishedMinHz Manufacturer-published lower cutoff in hertz, or `null` when unpublished.
+ * @param publishedMaxHz Manufacturer-published upper cutoff in hertz, or `null` when unpublished.
+ * @returns Effective `[minHz, maxHz]` tuple strictly contained in `[25, 80] Hz`.
+ */
+export function computeEffectiveTactileBand(
+  publishedMinHz: number | null,
+  publishedMaxHz: number | null,
+): readonly [number, number] {
+  const effectiveMinHz =
+    publishedMinHz !== null && publishedMinHz > TACTILE_MIN_HZ && publishedMinHz < TACTILE_MAX_HZ
+      ? publishedMinHz
+      : TACTILE_MIN_HZ;
+  const effectiveMaxHz =
+    publishedMaxHz !== null && publishedMaxHz < TACTILE_MAX_HZ && publishedMaxHz > effectiveMinHz
+      ? publishedMaxHz
+      : TACTILE_MAX_HZ;
+  return [effectiveMinHz, effectiveMaxHz] as const;
+}
+
+function makeProfile(init: {
+  readonly profileId: TactileTransducerProfileId;
+  readonly manufacturer: string;
+  readonly model: string;
+  readonly modalityId: TactileTransducerProfile["modalityId"];
+  readonly defaultWeighting: TactileVibrationWeighting;
+  readonly primarySource: string;
+  readonly publishedMinHz: TactileProvenanceScalar;
+  readonly publishedMaxHz: TactileProvenanceScalar;
+  readonly resonanceHz?: TactileProvenanceScalar;
+  readonly impedanceOhm?: TactileProvenanceScalar;
+  readonly continuousPowerW?: TactileProvenanceScalar;
+  readonly transducerCount?: TactileProvenanceScalar;
+  readonly supportsAirBoneRouting?: boolean;
+  readonly airSensitivityDb?: TactileProvenanceScalar;
+  readonly boneSensitivityDb?: TactileProvenanceScalar;
+}): TactileTransducerProfile {
+  const resonanceHz = init.resonanceHz ?? unknownScalar("Hz");
+  const [effectiveMinHz, effectiveMaxHz] = computeEffectiveTactileBand(
+    init.publishedMinHz.value,
+    init.publishedMaxHz.value,
+  );
+  const resonanceNotchHz =
+    resonanceHz.provenance === "manufacturer_published" &&
+    resonanceHz.value !== null &&
+    resonanceHz.value >= effectiveMinHz &&
+    resonanceHz.value <= effectiveMaxHz
+      ? resonanceHz.value
+      : null;
+
+  return Object.freeze({
+    profileId: init.profileId,
+    manufacturer: init.manufacturer,
+    model: init.model,
+    modalityId: init.modalityId,
+    defaultWeighting: init.defaultWeighting,
+    supportsAirBoneRouting: init.supportsAirBoneRouting ?? false,
+    publishedMinHz: init.publishedMinHz,
+    publishedMaxHz: init.publishedMaxHz,
+    resonanceHz,
+    resonanceQ: unknownScalar("ratio"),
+    impedanceOhm: init.impedanceOhm ?? unknownScalar("ohm"),
+    continuousPowerW: init.continuousPowerW ?? unknownScalar("W"),
+    transducerCount: init.transducerCount ?? unknownScalar("count"),
+    excursionLimitMm: unknownScalar("mm"),
+    sensitivityMS2PerFs: unknownScalar("m/s2/FS"),
+    airSensitivityDb: init.airSensitivityDb ?? unknownScalar("dB"),
+    boneSensitivityDb: init.boneSensitivityDb ?? unknownScalar("dB"),
+    airBoneDelayDeltaMs: unknownScalar("ms"),
+    effectiveMinHz,
+    effectiveMaxHz,
+    resonanceNotchHz,
+    resonanceNotchGainDb: resonanceNotchHz !== null ? RESONANCE_DAMPING_GAIN_DB : 0,
+    resonanceNotchQ: RESONANCE_DAMPING_Q,
+    ceilingDbfs: TACTILE_CEILING_DBFS,
+    ceilingGain: TACTILE_CEILING_GAIN,
+    primarySource: init.primarySource,
+  });
+}
+
+const PROFILE_LIST: readonly TactileTransducerProfile[] = Object.freeze([
+  makeProfile({
+    profileId: "generic_bounded_25_80hz",
+    manufacturer: "Generic",
+    model: "Bounded 25–80 Hz Tactile Transducer",
+    modalityId: "tactile_local",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_FLUCTARA_SAFETY,
+    publishedMinHz: safetyEnvelopeScalar(TACTILE_MIN_HZ, "Hz"),
+    publishedMaxHz: safetyEnvelopeScalar(TACTILE_MAX_HZ, "Hz"),
+  }),
+  makeProfile({
+    profileId: "woojer_strap_4",
+    manufacturer: "Woojer",
+    model: "Strap 4",
+    modalityId: "tactile_local",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_WOOJER_STRAP_4,
+    publishedMinHz: publishedScalar(1, "Hz", SOURCE_WOOJER_STRAP_4),
+    publishedMaxHz: publishedScalar(250, "Hz", SOURCE_WOOJER_STRAP_4),
+    transducerCount: publishedScalar(1, "count", SOURCE_WOOJER_STRAP_4),
+  }),
+  makeProfile({
+    profileId: "woojer_vest_4",
+    manufacturer: "Woojer",
+    model: "Vest 4",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_WOOJER_VEST_4,
+    publishedMinHz: publishedScalar(1, "Hz", SOURCE_WOOJER_VEST_4),
+    publishedMaxHz: publishedScalar(250, "Hz", SOURCE_WOOJER_VEST_4),
+    transducerCount: publishedScalar(6, "count", SOURCE_WOOJER_VEST_4),
+  }),
+  makeProfile({
+    profileId: "woojer_mat",
+    manufacturer: "Woojer",
+    model: "Mat",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_WOOJER_MAT,
+    publishedMinHz: publishedScalar(1, "Hz", SOURCE_WOOJER_MAT),
+    publishedMaxHz: publishedScalar(250, "Hz", SOURCE_WOOJER_MAT),
+    impedanceOhm: publishedScalar(11, "ohm", SOURCE_WOOJER_MAT),
+    transducerCount: publishedScalar(6, "count", SOURCE_WOOJER_MAT),
+  }),
+  makeProfile({
+    profileId: "subpac_x1",
+    manufacturer: "SUBPAC",
+    model: "X1",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_SUBPAC_X1,
+    publishedMinHz: publishedScalar(1, "Hz", SOURCE_SUBPAC_X1),
+    publishedMaxHz: publishedScalar(250, "Hz", SOURCE_SUBPAC_X1),
+  }),
+  makeProfile({
+    profileId: "dayton_bst_1",
+    manufacturer: "Dayton Audio",
+    model: "BST-1",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_DAYTON_BST1,
+    publishedMinHz: publishedScalar(10, "Hz", SOURCE_DAYTON_BST1),
+    publishedMaxHz: publishedScalar(80, "Hz", SOURCE_DAYTON_BST1),
+    resonanceHz: publishedScalar(30, "Hz", SOURCE_DAYTON_BST1),
+    impedanceOhm: publishedScalar(4, "ohm", SOURCE_DAYTON_BST1),
+    continuousPowerW: publishedScalar(50, "W", SOURCE_DAYTON_BST1),
+    transducerCount: publishedScalar(1, "count", SOURCE_DAYTON_BST1),
+  }),
+  makeProfile({
+    profileId: "dayton_tt25_8",
+    manufacturer: "Dayton Audio",
+    model: "TT25-8 Puck",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_DAYTON_TT25_8,
+    publishedMinHz: publishedScalar(20, "Hz", SOURCE_DAYTON_TT25_8),
+    publishedMaxHz: publishedScalar(80, "Hz", SOURCE_DAYTON_TT25_8),
+    resonanceHz: publishedScalar(40, "Hz", SOURCE_DAYTON_TT25_8),
+    impedanceOhm: publishedScalar(8, "ohm", SOURCE_DAYTON_TT25_8),
+    continuousPowerW: publishedScalar(15, "W", SOURCE_DAYTON_TT25_8),
+    transducerCount: publishedScalar(1, "count", SOURCE_DAYTON_TT25_8),
+  }),
+  makeProfile({
+    profileId: "dayton_tt25_16",
+    manufacturer: "Dayton Audio",
+    model: "TT25-16 Puck",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_DAYTON_TT25_16,
+    publishedMinHz: publishedScalar(20, "Hz", SOURCE_DAYTON_TT25_16),
+    publishedMaxHz: publishedScalar(80, "Hz", SOURCE_DAYTON_TT25_16),
+    resonanceHz: publishedScalar(40, "Hz", SOURCE_DAYTON_TT25_16),
+    impedanceOhm: publishedScalar(16, "ohm", SOURCE_DAYTON_TT25_16),
+    continuousPowerW: publishedScalar(15, "W", SOURCE_DAYTON_TT25_16),
+    transducerCount: publishedScalar(1, "count", SOURCE_DAYTON_TT25_16),
+  }),
+  makeProfile({
+    profileId: "clark_tst209",
+    manufacturer: "Clark Synthesis",
+    model: "TST209",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_CLARK_TST209,
+    publishedMinHz: publishedScalar(15, "Hz", SOURCE_CLARK_TST209),
+    publishedMaxHz: publishedScalar(800, "Hz", SOURCE_CLARK_TST209),
+    impedanceOhm: publishedScalar(4, "ohm", SOURCE_CLARK_TST209),
+    continuousPowerW: publishedScalar(100, "W", SOURCE_CLARK_TST209),
+    transducerCount: publishedScalar(1, "count", SOURCE_CLARK_TST209),
+  }),
+  makeProfile({
+    profileId: "clark_tst239",
+    manufacturer: "Clark Synthesis",
+    model: "TST239 Silver",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_CLARK_TST239,
+    publishedMinHz: publishedScalar(15, "Hz", SOURCE_CLARK_TST239),
+    publishedMaxHz: publishedScalar(17_000, "Hz", SOURCE_CLARK_TST239),
+    impedanceOhm: publishedScalar(4, "ohm", SOURCE_CLARK_TST239),
+    continuousPowerW: publishedScalar(100, "W", SOURCE_CLARK_TST239),
+    transducerCount: publishedScalar(1, "count", SOURCE_CLARK_TST239),
+  }),
+  makeProfile({
+    profileId: "clark_tst429",
+    manufacturer: "Clark Synthesis",
+    model: "TST429 Platinum",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_CLARK_TST429,
+    publishedMinHz: publishedScalar(5, "Hz", SOURCE_CLARK_TST429),
+    publishedMaxHz: publishedScalar(17_000, "Hz", SOURCE_CLARK_TST429),
+    impedanceOhm: publishedScalar(4, "ohm", SOURCE_CLARK_TST429),
+    continuousPowerW: publishedScalar(135, "W", SOURCE_CLARK_TST429),
+    transducerCount: publishedScalar(1, "count", SOURCE_CLARK_TST429),
+  }),
+  makeProfile({
+    profileId: "buttkicker_lfe",
+    manufacturer: "ButtKicker",
+    model: "LFE",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_BUTTKICKER_LFE,
+    publishedMinHz: publishedScalar(5, "Hz", SOURCE_BUTTKICKER_LFE),
+    publishedMaxHz: publishedScalar(200, "Hz", SOURCE_BUTTKICKER_LFE),
+    resonanceHz: publishedScalar(9, "Hz", SOURCE_BUTTKICKER_LFE),
+    impedanceOhm: publishedScalar(4, "ohm", SOURCE_BUTTKICKER_LFE),
+    continuousPowerW: publishedScalar(400, "W", SOURCE_BUTTKICKER_LFE),
+    transducerCount: publishedScalar(1, "count", SOURCE_BUTTKICKER_LFE),
+  }),
+  makeProfile({
+    profileId: "buttkicker_mini_lfe",
+    manufacturer: "ButtKicker",
+    model: "Mini LFE",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_BUTTKICKER_MINI_LFE,
+    publishedMinHz: publishedScalar(10, "Hz", SOURCE_BUTTKICKER_MINI_LFE),
+    publishedMaxHz: publishedScalar(200, "Hz", SOURCE_BUTTKICKER_MINI_LFE),
+    impedanceOhm: publishedScalar(4, "ohm", SOURCE_BUTTKICKER_MINI_LFE),
+    transducerCount: publishedScalar(1, "count", SOURCE_BUTTKICKER_MINI_LFE),
+  }),
+  makeProfile({
+    profileId: "buttkicker_gamer_plus",
+    manufacturer: "ButtKicker",
+    model: "Gamer PLUS",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_BUTTKICKER_GAMER_PLUS,
+    publishedMinHz: publishedScalar(5, "Hz", SOURCE_BUTTKICKER_GAMER_PLUS),
+    publishedMaxHz: publishedScalar(200, "Hz", SOURCE_BUTTKICKER_GAMER_PLUS),
+    impedanceOhm: publishedScalar(2, "ohm", SOURCE_BUTTKICKER_GAMER_PLUS),
+    transducerCount: publishedScalar(1, "count", SOURCE_BUTTKICKER_GAMER_PLUS),
+  }),
+  makeProfile({
+    profileId: "sensiks_pod",
+    manufacturer: "Sensiks",
+    model: "Sensory Reality Pod",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_SENSIKS_POD,
+    publishedMinHz: unknownScalar("Hz"),
+    publishedMaxHz: unknownScalar("Hz"),
+  }),
+  makeProfile({
+    profileId: "razer_freyja",
+    manufacturer: "Razer",
+    model: "Freyja HD Haptic Gaming Cushion",
+    modalityId: "vibration_whole_body",
+    defaultWeighting: "iso_2631_wk",
+    primarySource: SOURCE_RAZER_FREYJA,
+    publishedMinHz: unknownScalar("Hz"),
+    publishedMaxHz: unknownScalar("Hz"),
+    transducerCount: publishedScalar(6, "count", SOURCE_RAZER_FREYJA),
+  }),
+  makeProfile({
+    profileId: "shokz_openrun_pro_2",
+    manufacturer: "Shokz",
+    model: "OpenRun Pro 2",
+    modalityId: "audio_bone",
+    defaultWeighting: "iso_5349_wh",
+    primarySource: SOURCE_SHOKZ_OPENRUN_PRO_2,
+    publishedMinHz: publishedScalar(20, "Hz", SOURCE_SHOKZ_OPENRUN_PRO_2),
+    publishedMaxHz: publishedScalar(20_000, "Hz", SOURCE_SHOKZ_OPENRUN_PRO_2),
+    supportsAirBoneRouting: true,
+    airSensitivityDb: publishedScalar(96.0, "dB", SOURCE_SHOKZ_OPENRUN_PRO_2),
+    boneSensitivityDb: publishedScalar(101.3, "dB", SOURCE_SHOKZ_OPENRUN_PRO_2),
+  }),
+]);
+
+/** Immutable lookup map of all 17 primary-source vibroacoustic transducer calibration profiles. */
+export const TACTILE_TRANSDUCER_PROFILES: Readonly<
+  Record<TactileTransducerProfileId, TactileTransducerProfile>
+> = Object.freeze(
+  Object.fromEntries(PROFILE_LIST.map((profile) => [profile.profileId, profile])) as Record<
+    TactileTransducerProfileId,
+    TactileTransducerProfile
+  >,
+);
+
+/** Return all primary-source tactile transducer calibration profiles in canonical order. */
+export function listTactileTransducerProfiles(): readonly TactileTransducerProfile[] {
+  return PROFILE_LIST;
+}
+
+/**
+ * Look up one validated transducer calibration profile; unknown identifiers fail closed.
+ *
+ * @param profileId Canonical transducer profile identifier.
+ * @returns Immutable {@link TactileTransducerProfile}.
+ */
+export function getTactileTransducerProfile(profileId: string): TactileTransducerProfile {
+  const key = profileId.trim().toLowerCase() as TactileTransducerProfileId;
+  const profile = TACTILE_TRANSDUCER_PROFILES[key];
+  if (!profile) {
+    throw new Error(`Unknown tactile transducer profile "${profileId}".`);
+  }
+  return profile;
+}
+
+/** Air+bone phase-alignment options for hybrid bone-conduction headsets (e.g. Shokz OpenRun Pro 2). */
+export interface BoneConductionRouteOptions {
+  /** Explicit caller-calibrated bone-stem delay in `[0, 20] ms` (defaults to `0` uncalibrated). */
+  readonly boneDelayMs?: number;
+  /** Passive bone-stem trim in `[-24, 0] dB` (strictly attenuating, defaults to `0`). */
+  readonly boneTrimDb?: number;
+  /** Whether to invert polarity (`180°`) on the bone-conduction stem relative to air. */
+  readonly invertBonePolarity?: boolean;
+}
+
+interface ResolvedBoneConduction {
+  readonly delayMs: number;
+  readonly trimLinear: number;
+  readonly polaritySign: 1 | -1;
+}
+
+function resolveBoneConduction(
+  profile: TactileTransducerProfile,
+  options?: BoneConductionRouteOptions,
+): ResolvedBoneConduction {
+  if (!options) {
+    return { delayMs: 0, trimLinear: 1, polaritySign: 1 };
+  }
+  if (!profile.supportsAirBoneRouting) {
+    throw new Error(
+      `Transducer profile "${profile.profileId}" does not support air+bone phase routing.`,
+    );
+  }
+  const delayMs = options.boneDelayMs ?? 0;
+  const trimDb = options.boneTrimDb ?? 0;
+  if (!Number.isFinite(delayMs) || delayMs < 0 || delayMs > MAX_BONE_CONDUCTION_DELAY_MS) {
+    throw new Error(
+      `Bone-conduction delay must be finite within [0, ${MAX_BONE_CONDUCTION_DELAY_MS}] ms.`,
+    );
+  }
+  if (!Number.isFinite(trimDb) || trimDb > 0 || trimDb < MIN_BONE_CONDUCTION_TRIM_DB) {
+    throw new Error(
+      `Bone-conduction trim must be passive and finite within [${MIN_BONE_CONDUCTION_TRIM_DB}, 0] dB.`,
+    );
+  }
+  return {
+    delayMs,
+    trimLinear: Math.pow(10, trimDb / 20),
+    polaritySign: options.invertBonePolarity ? -1 : 1,
+  };
+}
+
+/** Advisory exposure tier for cumulative ISO vibration-dose tracking. */
+export type TactileVibrationDoseStatus = "nominal" | "tapering" | "limit_reached";
+
+/** Authority boundary attached to every ISO vibration-dose snapshot. */
+export type TactileVibrationDoseAuthority =
+  | typeof ISO_2631_PROXY_AUTHORITY
+  | typeof ISO_5349_PROXY_AUTHORITY
+  | typeof ISO_2631_CALIBRATED_AUTHORITY
+  | typeof ISO_5349_CALIBRATED_AUTHORITY;
+
+/** Path of the tactile vibration-dose `AudioWorklet` module. */
+export const TACTILE_DOSE_WORKLET_PATH = "/tactile-dose-worklet.js" as const;
+
+/** Path of the worklet engine whose Rust limiter the dose worklet runs. */
+export const TACTILE_DOSE_WASM_PATH = "/fluctara_worklet_wasm_bg.wasm" as const;
+
+/** Name the tactile vibration-dose processor registers under. */
+export const TACTILE_DOSE_PROCESSOR_NAME = "fluctara-tactile-dose-v1" as const;
+
+const DOSE_WEIGHTING_CODES: Readonly<Record<TactileVibrationWeighting, number>> = {
+  iso_2631_wk: 0,
+  iso_2631_wd: 1,
+  iso_5349_wh: 2,
+};
+
+/** The tactile stem's live vibration dose, as its limiter last reported it. */
+export interface TactileDoseReport {
+  /** Exposure tier. */
+  readonly status: TactileVibrationDoseStatus;
+  /** Dose taper in `[0, 1]`: it never rises and is `0` at the daily exposure limit value. */
+  readonly taper: number;
+  /** Frames counted until the stem fell silent. */
+  readonly framesCounted: number;
+  /** Frequency-weighted 8-hour equivalent digital RMS counted so far, an upper bound on delivery. */
+  readonly weightedA8Fs: number;
+  /** Calibrated `A(8)` in `m/s²`, or `null` for an uncalibrated transducer. */
+  readonly estimatedA8MS2: number | null;
+  /** Authority boundary: a digital proxy unless the transducer is calibrated. */
+  readonly authority: TactileVibrationDoseAuthority;
+}
+
+/**
+ * The sample-accurate vibration-dose limiter between the tactile ceiling and the transducer.
+ *
+ * It runs the Rust ISO 2631-1 / ISO 5349-1 limiter on the `AudioWorklet` thread: every sample,
+ * with the level, the safety scale and the ceiling applied, is counted and then scaled by a dose
+ * taper that never rises and reaches silence at the daily exposure limit value.
+ */
+export interface TactileDoseLimiter {
+  /** Node to connect after the ceiling and before the output. */
+  readonly node: AudioNode;
+  /** Weighting the limiter counts with. */
+  readonly weighting: TactileVibrationWeighting;
+  /** Measured sensitivity in `m/s²` per full scale, or `null` when uncalibrated. */
+  readonly calibrationMS2PerFs: number | null;
+  /** Cap the limiter's gain in `[0, 1]`; the dose taper still applies. */
+  setCap(cap: number): void;
+  /** Receive each dose report; a later listener replaces an earlier one. */
+  onReport(listener: (report: TactileDoseReport) => void): void;
+  /** Stop counting; the limiter renders silence from then on. */
+  stop(): void;
+}
+
+/** Digital proxy `A(8)` thresholds for an uncalibrated transducer, in full-scale RMS units. */
+export interface TactileDoseProxyLimits {
+  /** Exposure action value, where the taper begins. */
+  readonly proxyEavA8Fs: number;
+  /** Exposure limit value, where the stem falls silent. */
+  readonly proxyElvA8Fs: number;
+}
+
+/** Message the dose worklet posts. */
+interface TactileDoseWorkletMessage {
+  readonly type?: string;
+  readonly status?: TactileVibrationDoseStatus;
+  readonly taper?: number;
+  readonly framesCounted?: number;
+  readonly weightedA8Fs?: number;
+  readonly estimatedA8MS2?: number | null;
+}
+
+function doseAuthority(
+  weighting: TactileVibrationWeighting,
+  calibrated: boolean,
+): TactileVibrationDoseAuthority {
+  const handArm = weighting === "iso_5349_wh";
+  if (calibrated) return handArm ? ISO_5349_CALIBRATED_AUTHORITY : ISO_2631_CALIBRATED_AUTHORITY;
+  return handArm ? ISO_5349_PROXY_AUTHORITY : ISO_2631_PROXY_AUTHORITY;
+}
+
+function doseCalibration(profile: TactileTransducerProfile): number | null {
+  return profile.sensitivityMS2PerFs.value;
+}
+
+/** Refuse a profile switch that would change how the running limiter counts the dose. */
+function assertSameDoseCounting(limiter: TactileDoseLimiter, next: TactileTransducerProfile): void {
+  if (
+    next.defaultWeighting !== limiter.weighting ||
+    doseCalibration(next) !== limiter.calibrationMS2PerFs
+  ) {
+    throw new Error(
+      "This transducer counts vibration dose differently. Stop tactile output and start it again to switch.",
+    );
+  }
+}
+
+/**
+ * Start the vibration-dose limiter for `profile` on `context`.
+ *
+ * The dose worklet and the worklet engine are verified against the build's runtime module
+ * manifest before the worklet registers and the engine compiles. A browser without
+ * `AudioWorklet`, or a module that fails its check, is refused, and tactile output must not start.
+ *
+ * An uncalibrated transducer is judged against the digital proxy thresholds; `stricterLimits` may
+ * lower them (a personal limit, for example) but never raise them past the defaults.
+ *
+ * @param context Context the tactile stem renders on (live or offline).
+ * @param profile Transducer profile whose weighting and calibration the limiter counts with.
+ * @param env Optional fetch and `AudioWorkletNode` overrides.
+ * @param stricterLimits Optional proxy thresholds at or below the defaults.
+ * @returns The running limiter.
+ */
+export async function createTactileDoseLimiter(
+  context: BaseAudioContext,
+  profile: TactileTransducerProfile,
+  env: Pick<TactileStemEnvironment, "fetcher" | "audioWorkletNode"> = {},
+  stricterLimits?: TactileDoseProxyLimits,
+): Promise<TactileDoseLimiter> {
+  const limits = stricterLimits ?? {
+    proxyEavA8Fs: DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS,
+    proxyElvA8Fs: DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS,
+  };
+  if (
+    !(limits.proxyEavA8Fs > 0) ||
+    !(limits.proxyElvA8Fs > limits.proxyEavA8Fs) ||
+    !(limits.proxyEavA8Fs <= DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS) ||
+    !(limits.proxyElvA8Fs <= DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS)
+  ) {
+    throw new RangeError(
+      "Vibration-dose limits must satisfy 0 < action value < limit value, at or below the defaults.",
+    );
+  }
+  const NodeCtor = env.audioWorkletNode ?? globalThis.AudioWorkletNode;
+  if (!context.audioWorklet || typeof NodeCtor !== "function") {
+    throw new Error("This browser cannot run the tactile vibration-dose limiter.");
+  }
+  const moduleUrl = await verifyRuntimeModule(TACTILE_DOSE_WORKLET_PATH, env.fetcher);
+  await context.audioWorklet.addModule(moduleUrl);
+  const wasmModule = await WebAssembly.compile(
+    await verifiedModuleBytes(TACTILE_DOSE_WASM_PATH, env.fetcher),
+  );
+  const calibration = doseCalibration(profile);
+  const node = new NodeCtor(context, TACTILE_DOSE_PROCESSOR_NAME, {
+    numberOfInputs: 1,
+    numberOfOutputs: 1,
+    outputChannelCount: [1],
+    channelCount: 1,
+    channelCountMode: "explicit",
+    processorOptions: {
+      wasmModule,
+      weightingCode: DOSE_WEIGHTING_CODES[profile.defaultWeighting],
+      calibrationMS2PerFs: calibration ?? 0,
+      proxyEavA8Fs: limits.proxyEavA8Fs,
+      proxyElvA8Fs: limits.proxyElvA8Fs,
+    },
+  });
+  const authority = doseAuthority(profile.defaultWeighting, calibration !== null);
+  let listener: ((report: TactileDoseReport) => void) | null = null;
+  node.port.onmessage = (event: MessageEvent<TactileDoseWorkletMessage>) => {
+    const message = event.data;
+    const report: TactileDoseReport =
+      message.type === "dose"
+        ? {
+            status: message.status ?? "limit_reached",
+            taper: message.taper ?? 0,
+            framesCounted: message.framesCounted ?? 0,
+            weightedA8Fs: message.weightedA8Fs ?? 0,
+            estimatedA8MS2: message.estimatedA8MS2 ?? null,
+            authority,
+          }
+        : // A refused limiter renders silence; report it as the limit.
+          {
+            status: "limit_reached",
+            taper: 0,
+            framesCounted: 0,
+            weightedA8Fs: 0,
+            estimatedA8MS2: null,
+            authority,
+          };
+    listener?.(report);
+  };
+  return {
+    node,
+    weighting: profile.defaultWeighting,
+    calibrationMS2PerFs: calibration,
+    setCap: (cap: number) => node.port.postMessage({ type: "cap", value: clampUnit(cap) }),
+    onReport: (next) => {
+      listener = next;
+    },
+    stop: () => node.port.postMessage({ type: "stop" }),
+  };
+}
 
 /** Odd lookup-table length for the hard `-12 dBFS` `WaveShaperNode` ceiling curve. */
 export const TACTILE_CEILING_CURVE_SAMPLES = 8193;
@@ -161,6 +938,15 @@ export interface TactileStemEnvironment {
   window?: Window;
   /** Optional explicit override for hardware `AudioDestinationNode.maxChannelCount`. */
   maxChannelCount?: number;
+  /** Custom factory for the vibration-dose limiter (defaults to {@link createTactileDoseLimiter}). */
+  createDoseLimiter?: (
+    context: BaseAudioContext,
+    profile: TactileTransducerProfile,
+  ) => Promise<TactileDoseLimiter>;
+  /** Fetch used to verify the dose worklet and its engine against the runtime module manifest. */
+  fetcher?: IntegrityFetcher;
+  /** `AudioWorkletNode` constructor (defaults to the global one). */
+  audioWorkletNode?: typeof AudioWorkletNode;
 }
 
 function nativeAudioContextCtor(win?: Window): (new () => SinkCapableAudioContext) | undefined {
@@ -422,6 +1208,18 @@ export interface TactileStemStatus {
   readonly summary: string | null;
   /** Active tactile transport mode (`"secondary-sink"` or `"discrete-multichannel"`). */
   readonly routingMode?: TactileRoutingMode;
+  /** Active calibrated transducer profile identifier. */
+  readonly profileId?: TactileTransducerProfileId;
+  /** Current physiological-safety supervisor scale factor in `[0, 1]`. */
+  readonly safetyScale?: number;
+  /** Gain the vibration-dose limiter applies in `[0, 1]`: the lower of its cap and its dose taper. */
+  readonly doseTaperGain?: number;
+  /** The limiter's last dose report, or `null` before its first. */
+  readonly dose?: TactileDoseReport | null;
+  /** Effective lower crossover cutoff in hertz (`>= 25 Hz`). */
+  readonly effectiveMinHz?: number;
+  /** Effective upper LR4 crossover cutoff in hertz (`<= 80 Hz`). */
+  readonly effectiveMaxHz?: number;
 }
 
 /** Tactile output routing transport mode. */
@@ -433,6 +1231,24 @@ export interface TactileStemController {
   status(): TactileStemStatus;
   /** Update the listener's relative level in `[0, 1]` (`1.0` maps to `-12 dBFS`). */
   setLevel(level: number): void;
+  /**
+   * Update the single physiological-safety supervisor scale point in `[0, 1]`.
+   *
+   * Strictly scales tactile output downward through the single pre-limiter gain
+   * stage; `0` (stop) silences output and never adds vibration. Non-finite inputs
+   * fail closed to `0`.
+   */
+  setSafetyScale(scale: number): void;
+  /**
+   * Cap the vibration-dose limiter's gain in `[0, 1]`. The limiter's own dose taper still applies
+   * and never rises, so the cap can only lower output further.
+   */
+  setDoseTaperGain(taper: number): void;
+  /**
+   * Switch the active transducer calibration profile within `[25, 80] Hz`. Unknown IDs throw, and
+   * so does a profile that counts vibration dose differently: restart the stem to switch to it.
+   */
+  setProfile(profileId: TactileTransducerProfileId): void;
   /** Update the session rhythm driving the tactile stem without reopening the sink. */
   setRhythm(rhythm: TactileRhythmInput): void;
   /** Ramp output to `0` over `12 ms` and close the secondary `AudioContext`. */
@@ -449,6 +1265,14 @@ export interface StartTactileStemOptions {
   readonly rhythm: TactileRhythmInput;
   /** Initial relative level in `[0, 1]` (defaults to `0.7`, capped at `-12 dBFS`). */
   readonly level?: number;
+  /** Optional calibrated transducer profile (defaults to `"generic_bounded_25_80hz"`). */
+  readonly profileId?: TactileTransducerProfileId;
+  /** Initial physiological-safety supervisor scale factor in `[0, 1]` (defaults to `1`). */
+  readonly safetyScale?: number;
+  /** Initial cap on the vibration-dose limiter's gain in `[0, 1]` (defaults to `1`). */
+  readonly doseTaperGain?: number;
+  /** Optional air+bone phase-alignment routing (valid only for `supportsAirBoneRouting` profiles). */
+  readonly boneConduction?: BoneConductionRouteOptions;
   /** Optional status listener invoked whenever gain, mute state or rhythm changes. */
   readonly onStatus?: (status: TactileStemStatus) => void;
   /** Optional abort signal cancelling pending sink selection or resume before oscillators start. */
@@ -482,6 +1306,79 @@ function rampAudioParam(param: AudioParam, target: number, context: BaseAudioCon
   param.value = target;
 }
 
+interface TactileFilterChain {
+  readonly highpass: BiquadFilterNode;
+  readonly lowpassA: BiquadFilterNode;
+  readonly lowpassB: BiquadFilterNode;
+  readonly resonanceNotch: BiquadFilterNode | null;
+  readonly tailNode: AudioNode;
+}
+
+function buildTactileFilterChain(
+  context: BaseAudioContext,
+  profile: TactileTransducerProfile,
+  resolvedBone: ResolvedBoneConduction,
+): TactileFilterChain {
+  const highpass = context.createBiquadFilter();
+  highpass.type = "highpass";
+  highpass.frequency.value = profile.effectiveMinHz;
+  highpass.Q.value = BUTTERWORTH_Q;
+
+  const lowpassA = context.createBiquadFilter();
+  lowpassA.type = "lowpass";
+  lowpassA.frequency.value = profile.effectiveMaxHz;
+  lowpassA.Q.value = BUTTERWORTH_Q;
+
+  const lowpassB = context.createBiquadFilter();
+  lowpassB.type = "lowpass";
+  lowpassB.frequency.value = profile.effectiveMaxHz;
+  lowpassB.Q.value = BUTTERWORTH_Q;
+
+  highpass.connect(lowpassA);
+  lowpassA.connect(lowpassB);
+  let tailNode: AudioNode = lowpassB;
+
+  let resonanceNotch: BiquadFilterNode | null = null;
+  if (profile.resonanceNotchHz !== null) {
+    resonanceNotch = context.createBiquadFilter();
+    resonanceNotch.type = "peaking";
+    resonanceNotch.frequency.value = profile.resonanceNotchHz;
+    resonanceNotch.Q.value = profile.resonanceNotchQ;
+    if (resonanceNotch.gain) {
+      resonanceNotch.gain.value = profile.resonanceNotchGainDb;
+    }
+    tailNode.connect(resonanceNotch);
+    tailNode = resonanceNotch;
+  }
+
+  if (resolvedBone.delayMs > 0 && typeof context.createDelay === "function") {
+    const boneDelayNode = context.createDelay(0.025);
+    boneDelayNode.delayTime.value = resolvedBone.delayMs / 1000;
+    tailNode.connect(boneDelayNode);
+    tailNode = boneDelayNode;
+  }
+
+  return { highpass, lowpassA, lowpassB, resonanceNotch, tailNode };
+}
+
+function retuneTactileFilterChain(
+  chain: TactileFilterChain,
+  next: TactileTransducerProfile,
+  context: BaseAudioContext,
+): void {
+  rampAudioParam(chain.highpass.frequency, next.effectiveMinHz, context);
+  rampAudioParam(chain.lowpassA.frequency, next.effectiveMaxHz, context);
+  rampAudioParam(chain.lowpassB.frequency, next.effectiveMaxHz, context);
+  if (chain.resonanceNotch?.gain) {
+    if (next.resonanceNotchHz !== null) {
+      rampAudioParam(chain.resonanceNotch.frequency, next.resonanceNotchHz, context);
+      rampAudioParam(chain.resonanceNotch.gain, next.resonanceNotchGainDb, context);
+    } else {
+      rampAudioParam(chain.resonanceNotch.gain, 0, context);
+    }
+  }
+}
+
 async function safeCloseContext(context: Pick<SinkCapableAudioContext, "close">): Promise<void> {
   try {
     await context.close();
@@ -512,6 +1409,10 @@ export async function startTactileStem(
   if (!isConcreteSecondarySinkId(options.sinkId)) {
     throw new Error("Choose a dedicated secondary audio output device for the tactile stem.");
   }
+  let currentProfile = getTactileTransducerProfile(
+    options.profileId ?? "generic_bounded_25_80hz",
+  );
+  const resolvedBone = resolveBoneConduction(currentProfile, options.boneConduction);
   const makeAbortError = (): Error => {
     const err = new Error("Tactile stem startup cancelled.");
     err.name = "AbortError";
@@ -571,6 +1472,21 @@ export async function startTactileStem(
     options.signal?.removeEventListener("abort", onAbort);
   }
 
+  let doseLimiter: TactileDoseLimiter;
+  try {
+    doseLimiter = await (env.createDoseLimiter ?? ((ctx, profile) => createTactileDoseLimiter(ctx, profile, env)))(
+      context,
+      currentProfile,
+    );
+  } catch (cause) {
+    await safeCloseContext(context);
+    throw new Error(
+      cause instanceof Error && cause.message
+        ? `Tactile output needs its vibration-dose limiter, which could not start: ${cause.message}`
+        : "Tactile output needs its vibration-dose limiter, which could not start.",
+    );
+  }
+
   const carrierOsc = context.createOscillator();
   carrierOsc.type = "sine";
   const glideOsc = context.createOscillator();
@@ -593,20 +1509,7 @@ export async function startTactileStem(
   burstOsc.connect(burstDepth);
   burstDepth.connect(burstGain.gain);
 
-  const highpass = context.createBiquadFilter();
-  highpass.type = "highpass";
-  highpass.frequency.value = TACTILE_MIN_HZ;
-  highpass.Q.value = BUTTERWORTH_Q;
-
-  const lowpassA = context.createBiquadFilter();
-  lowpassA.type = "lowpass";
-  lowpassA.frequency.value = TACTILE_MAX_HZ;
-  lowpassA.Q.value = BUTTERWORTH_Q;
-
-  const lowpassB = context.createBiquadFilter();
-  lowpassB.type = "lowpass";
-  lowpassB.frequency.value = TACTILE_MAX_HZ;
-  lowpassB.Q.value = BUTTERWORTH_Q;
+  const filterChain = buildTactileFilterChain(context, currentProfile, resolvedBone);
 
   const outputGain = context.createGain();
   outputGain.gain.value = 0;
@@ -617,14 +1520,18 @@ export async function startTactileStem(
 
   carrierOsc.connect(modGain);
   modGain.connect(burstGain);
-  burstGain.connect(highpass);
-  highpass.connect(lowpassA);
-  lowpassA.connect(lowpassB);
-  lowpassB.connect(outputGain);
+  burstGain.connect(filterChain.highpass);
+  filterChain.tailNode.connect(outputGain);
   outputGain.connect(ceilingLimiter);
-  ceilingLimiter.connect(context.destination);
+  ceilingLimiter.connect(doseLimiter.node);
+  doseLimiter.node.connect(context.destination);
 
   let currentLevel = clampUnit(options.level ?? 0.7);
+  let currentSafetyScale = clampUnit(options.safetyScale ?? 1);
+  let currentDoseCap = clampUnit(options.doseTaperGain ?? 1);
+  let currentDose: TactileDoseReport | null = null;
+  doseLimiter.setCap(currentDoseCap);
+  const doseGain = () => Math.min(currentDoseCap, currentDose?.taper ?? 1);
   let currentSpec = deriveTactileStemSpec(options.rhythm);
   let stopped = false;
 
@@ -668,14 +1575,22 @@ export async function startTactileStem(
     targetGainLinear: 0,
     muteReason: currentMuteReason(),
     summary: currentSpec?.summary ?? null,
+    profileId: currentProfile.profileId,
+    safetyScale: currentSafetyScale,
+    doseTaperGain: doseGain(),
+    dose: currentDose,
+    effectiveMinHz: currentProfile.effectiveMinHz,
+    effectiveMaxHz: currentProfile.effectiveMaxHz,
   };
 
   const syncOutputGain = () => {
     if (stopped) return;
     const muteReason = currentMuteReason();
     const targetGainLinear =
-      muteReason === null ? currentLevel * TACTILE_CEILING_GAIN : 0;
-    rampAudioParam(outputGain.gain, targetGainLinear, context);
+      muteReason === null
+        ? currentLevel * currentSafetyScale * resolvedBone.trimLinear * TACTILE_CEILING_GAIN
+        : 0;
+    rampAudioParam(outputGain.gain, resolvedBone.polaritySign * targetGainLinear, context);
     snapshot = {
       active: true,
       sinkId: options.sinkId,
@@ -683,9 +1598,19 @@ export async function startTactileStem(
       targetGainLinear,
       muteReason,
       summary: currentSpec?.summary ?? null,
+      profileId: currentProfile.profileId,
+      safetyScale: currentSafetyScale,
+      doseTaperGain: doseGain(),
+      dose: currentDose,
+      effectiveMinHz: currentProfile.effectiveMinHz,
+      effectiveMaxHz: currentProfile.effectiveMaxHz,
     };
     options.onStatus?.(snapshot);
   };
+  doseLimiter.onReport((report) => {
+    currentDose = report;
+    syncOutputGain();
+  });
 
   applySpec(currentSpec);
   carrierOsc.start();
@@ -710,6 +1635,23 @@ export async function startTactileStem(
       currentLevel = clampUnit(nextLevel);
       syncOutputGain();
     },
+    setSafetyScale: (nextScale: number) => {
+      currentSafetyScale = clampUnit(nextScale);
+      syncOutputGain();
+    },
+    setDoseTaperGain: (nextTaper: number) => {
+      currentDoseCap = clampUnit(nextTaper);
+      doseLimiter.setCap(currentDoseCap);
+      syncOutputGain();
+    },
+    setProfile: (nextProfileId: TactileTransducerProfileId) => {
+      const next = getTactileTransducerProfile(nextProfileId);
+      assertSameDoseCounting(doseLimiter, next);
+      currentProfile = next;
+      if (stopped) return;
+      retuneTactileFilterChain(filterChain, next, context);
+      syncOutputGain();
+    },
     setRhythm: (nextRhythm: TactileRhythmInput) => {
       currentSpec = deriveTactileStemSpec(nextRhythm);
       applySpec(currentSpec);
@@ -728,6 +1670,12 @@ export async function startTactileStem(
         targetGainLinear: 0,
         muteReason: null,
         summary: null,
+        profileId: currentProfile.profileId,
+        safetyScale: 0,
+        doseTaperGain: doseGain(),
+        dose: currentDose,
+        effectiveMinHz: currentProfile.effectiveMinHz,
+        effectiveMaxHz: currentProfile.effectiveMaxHz,
       };
       options.onStatus?.(snapshot);
       const settleMs = context.state === "running" ? Math.ceil(TACTILE_RAMP_S * 1000) : 0;
@@ -737,6 +1685,7 @@ export async function startTactileStem(
           glideOsc.stop();
           modOsc.stop();
           burstOsc.stop();
+          doseLimiter.stop();
           void safeCloseContext(context).finally(resolve);
         }, settleMs);
       });
@@ -833,10 +1782,20 @@ export interface AttachDiscreteTactileOptions {
   readonly rhythm: TactileRhythmInput;
   /** Initial relative level in `[0, 1]` (defaults to `0.7`, capped at `-12 dBFS`). */
   readonly level?: number;
+  /** Optional calibrated transducer profile (defaults to `"generic_bounded_25_80hz"`). */
+  readonly profileId?: TactileTransducerProfileId;
+  /** Initial physiological-safety supervisor scale factor in `[0, 1]` (defaults to `1`). */
+  readonly safetyScale?: number;
+  /** Initial cap on the vibration-dose limiter's gain in `[0, 1]` (defaults to `1`). */
+  readonly doseTaperGain?: number;
+  /** Optional air+bone phase-alignment routing (valid only for `supportsAirBoneRouting` profiles). */
+  readonly boneConduction?: BoneConductionRouteOptions;
   /** Optional status listener invoked whenever gain, mute state or rhythm changes. */
   readonly onStatus?: (status: TactileStemStatus) => void;
   /** Optional live discrete multichannel host so merger rebuilds (e.g. seek) keep tactile output wired. */
   readonly host?: DiscreteMultichannelHost;
+  /** Running vibration-dose limiter on `context` (see {@link createTactileDoseLimiter}); required. */
+  readonly doseLimiter: TactileDoseLimiter;
   /** Optional injectable browser environment (e.g. custom `document`). */
   readonly env?: TactileStemEnvironment;
 }
@@ -860,8 +1819,16 @@ export function attachDiscreteMultichannelTactileStem(
   if (!isTactileScreenComplete(options.screen)) {
     throw new Error("Confirm all four somatic screening items before starting tactile output.");
   }
-  const { context, merger, route } = options;
+  const { context, merger, route, doseLimiter } = options;
   validateDiscreteMultichannelRoute(route, context.destination.maxChannelCount);
+  let currentProfile = getTactileTransducerProfile(
+    options.profileId ?? "generic_bounded_25_80hz",
+  );
+  if (!doseLimiter) {
+    throw new Error("Tactile output needs its vibration-dose limiter; create it before attaching.");
+  }
+  assertSameDoseCounting(doseLimiter, currentProfile);
+  const resolvedBone = resolveBoneConduction(currentProfile, options.boneConduction);
 
   const doc = options.env?.document ?? globalThis.document;
   const [tactileLeft, tactileRight] = route.tactileChannels;
@@ -889,20 +1856,7 @@ export function attachDiscreteMultichannelTactileStem(
   burstOsc.connect(burstDepth);
   burstDepth.connect(burstGain.gain);
 
-  const highpass = context.createBiquadFilter();
-  highpass.type = "highpass";
-  highpass.frequency.value = TACTILE_MIN_HZ;
-  highpass.Q.value = BUTTERWORTH_Q;
-
-  const lowpassA = context.createBiquadFilter();
-  lowpassA.type = "lowpass";
-  lowpassA.frequency.value = TACTILE_MAX_HZ;
-  lowpassA.Q.value = BUTTERWORTH_Q;
-
-  const lowpassB = context.createBiquadFilter();
-  lowpassB.type = "lowpass";
-  lowpassB.frequency.value = TACTILE_MAX_HZ;
-  lowpassB.Q.value = BUTTERWORTH_Q;
+  const filterChain = buildTactileFilterChain(context, currentProfile, resolvedBone);
 
   const outputGain = context.createGain();
   outputGain.gain.value = 0;
@@ -913,16 +1867,20 @@ export function attachDiscreteMultichannelTactileStem(
 
   carrierOsc.connect(modGain);
   modGain.connect(burstGain);
-  burstGain.connect(highpass);
-  highpass.connect(lowpassA);
-  lowpassA.connect(lowpassB);
-  lowpassB.connect(outputGain);
+  burstGain.connect(filterChain.highpass);
+  filterChain.tailNode.connect(outputGain);
   outputGain.connect(ceilingLimiter);
+  ceilingLimiter.connect(doseLimiter.node);
   let activeMerger: ChannelMergerNode = merger;
-  ceilingLimiter.connect(activeMerger, 0, tactileLeft);
-  ceilingLimiter.connect(activeMerger, 0, tactileRight);
+  doseLimiter.node.connect(activeMerger, 0, tactileLeft);
+  doseLimiter.node.connect(activeMerger, 0, tactileRight);
 
   let currentLevel = clampUnit(options.level ?? 0.7);
+  let currentSafetyScale = clampUnit(options.safetyScale ?? 1);
+  let currentDoseCap = clampUnit(options.doseTaperGain ?? 1);
+  let currentDose: TactileDoseReport | null = null;
+  doseLimiter.setCap(currentDoseCap);
+  const doseGain = () => Math.min(currentDoseCap, currentDose?.taper ?? 1);
   let currentSpec = deriveTactileStemSpec(options.rhythm);
   let stopped = false;
 
@@ -966,14 +1924,22 @@ export function attachDiscreteMultichannelTactileStem(
     muteReason: currentMuteReason(),
     summary: currentSpec?.summary ?? null,
     routingMode: "discrete-multichannel",
+    profileId: currentProfile.profileId,
+    safetyScale: currentSafetyScale,
+    doseTaperGain: doseGain(),
+    dose: currentDose,
+    effectiveMinHz: currentProfile.effectiveMinHz,
+    effectiveMaxHz: currentProfile.effectiveMaxHz,
   };
 
   const syncOutputGain = () => {
     if (stopped) return;
     const muteReason = currentMuteReason();
     const targetGainLinear =
-      muteReason === null ? currentLevel * TACTILE_CEILING_GAIN : 0;
-    rampAudioParam(outputGain.gain, targetGainLinear, context);
+      muteReason === null
+        ? currentLevel * currentSafetyScale * resolvedBone.trimLinear * TACTILE_CEILING_GAIN
+        : 0;
+    rampAudioParam(outputGain.gain, resolvedBone.polaritySign * targetGainLinear, context);
     snapshot = {
       active: true,
       sinkId: channelLabel,
@@ -982,9 +1948,19 @@ export function attachDiscreteMultichannelTactileStem(
       muteReason,
       summary: currentSpec?.summary ?? null,
       routingMode: "discrete-multichannel",
+      profileId: currentProfile.profileId,
+      safetyScale: currentSafetyScale,
+      doseTaperGain: doseGain(),
+      dose: currentDose,
+      effectiveMinHz: currentProfile.effectiveMinHz,
+      effectiveMaxHz: currentProfile.effectiveMaxHz,
     };
     options.onStatus?.(snapshot);
   };
+  doseLimiter.onReport((report) => {
+    currentDose = report;
+    syncOutputGain();
+  });
 
   applySpec(currentSpec);
   carrierOsc.start();
@@ -1003,13 +1979,13 @@ export function attachDiscreteMultichannelTactileStem(
   const unsubscribeReattach = options.host?.onDiscreteOutputReattached?.((nextOutput) => {
     if (stopped || nextOutput.merger === activeMerger) return;
     try {
-      ceilingLimiter.disconnect(activeMerger);
+      doseLimiter.node.disconnect(activeMerger);
     } catch {
       // Ignore already-disconnected merger.
     }
     activeMerger = nextOutput.merger;
-    ceilingLimiter.connect(activeMerger, 0, nextOutput.route.tactileChannels[0]);
-    ceilingLimiter.connect(activeMerger, 0, nextOutput.route.tactileChannels[1]);
+    doseLimiter.node.connect(activeMerger, 0, nextOutput.route.tactileChannels[0]);
+    doseLimiter.node.connect(activeMerger, 0, nextOutput.route.tactileChannels[1]);
   });
 
   let stopPromise: Promise<void> | null = null;
@@ -1018,6 +1994,23 @@ export function attachDiscreteMultichannelTactileStem(
     status: () => snapshot,
     setLevel: (nextLevel: number) => {
       currentLevel = clampUnit(nextLevel);
+      syncOutputGain();
+    },
+    setSafetyScale: (nextScale: number) => {
+      currentSafetyScale = clampUnit(nextScale);
+      syncOutputGain();
+    },
+    setDoseTaperGain: (nextTaper: number) => {
+      currentDoseCap = clampUnit(nextTaper);
+      doseLimiter.setCap(currentDoseCap);
+      syncOutputGain();
+    },
+    setProfile: (nextProfileId: TactileTransducerProfileId) => {
+      const next = getTactileTransducerProfile(nextProfileId);
+      assertSameDoseCounting(doseLimiter, next);
+      currentProfile = next;
+      if (stopped) return;
+      retuneTactileFilterChain(filterChain, next, context);
       syncOutputGain();
     },
     setRhythm: (nextRhythm: TactileRhythmInput) => {
@@ -1040,6 +2033,12 @@ export function attachDiscreteMultichannelTactileStem(
         muteReason: null,
         summary: null,
         routingMode: "discrete-multichannel",
+        profileId: currentProfile.profileId,
+        safetyScale: 0,
+        doseTaperGain: doseGain(),
+        dose: currentDose,
+        effectiveMinHz: currentProfile.effectiveMinHz,
+        effectiveMaxHz: currentProfile.effectiveMaxHz,
       };
       options.onStatus?.(snapshot);
       const settleMs = context.state === "running" ? Math.ceil(TACTILE_RAMP_S * 1000) : 0;
@@ -1058,6 +2057,12 @@ export function attachDiscreteMultichannelTactileStem(
           } catch {
             // Ignore already-disconnected limiter.
           }
+          try {
+            doseLimiter.node.disconnect();
+          } catch {
+            // Ignore an already-disconnected dose limiter.
+          }
+          doseLimiter.stop();
           resolve();
         }, settleMs);
       });

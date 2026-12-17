@@ -29,6 +29,7 @@ export const VERIFIED_MODULES = [
   "closedloop-worklet.js",
   "loopback-worklet.js",
   "noise-worklet.js",
+  "tactile-dose-worklet.js",
   "tonal-worklet.js",
   "vagal-worklet.js",
   "vocal-biofeedback-worklet.js",

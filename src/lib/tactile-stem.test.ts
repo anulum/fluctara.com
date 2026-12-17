@@ -6,6 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Unit tests for secondary-sink 25–80 Hz somatic tactile stem
 
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MULTICHANNEL_ROUTE_VERSION } from "./channel-route";
 import type { Scene } from "./session-plans";
@@ -13,10 +16,18 @@ import {
   buildTactileCeilingCurve,
   canRouteTactileStem,
   canSelectAudioOutput,
+  computeEffectiveTactileBand,
+  createTactileDoseLimiter,
   deriveTactileStemSpec,
   EMPTY_TACTILE_SCREEN,
+  getTactileTransducerProfile,
+  ISO_2631_CALIBRATED_AUTHORITY,
+  ISO_2631_PROXY_AUTHORITY,
+  ISO_5349_CALIBRATED_AUTHORITY,
+  ISO_5349_PROXY_AUTHORITY,
   isTactileScreenComplete,
   listTactileOutputSinks,
+  listTactileTransducerProfiles,
   promptTactileOutputSink,
   attachDiscreteMultichannelTactileStem,
   canRouteDiscreteMultichannel,
@@ -25,12 +36,18 @@ import {
   tactileRhythmFromStudioRequest,
   TACTILE_CEILING_CURVE_SAMPLES,
   TACTILE_CEILING_GAIN,
+  TACTILE_DOSE_PROCESSOR_NAME,
+  TACTILE_DOSE_WASM_PATH,
+  TACTILE_DOSE_WORKLET_PATH,
   TACTILE_MAX_HZ,
   TACTILE_MIN_HZ,
   TACTILE_RAMP_S,
   TACTILE_SUBBASS_CARRIER_HZ,
+  TACTILE_TRANSDUCER_PROFILES,
   tactileRhythmFromScene,
   type SinkCapableAudioContext,
+  type TactileDoseLimiter,
+  type TactileDoseReport,
   type TactileScreenConfirmation,
   type TactileStemStatus,
 } from "./tactile-stem";
@@ -41,6 +58,38 @@ const FULL_SCREEN: TactileScreenConfirmation = {
   notPregnant: true,
   intactContactSkin: true,
 };
+
+/** A dose limiter double whose node records its connections and whose reports the test drives. */
+function makeDoseLimiter(
+  options: { weighting?: "iso_2631_wk" | "iso_5349_wh"; calibrationMS2PerFs?: number | null } = {},
+) {
+  let listener: ((report: TactileDoseReport) => void) | null = null;
+  const node = { connect: vi.fn(), disconnect: vi.fn() };
+  const limiter = {
+    node: node as unknown as AudioNode,
+    weighting: options.weighting ?? "iso_2631_wk",
+    calibrationMS2PerFs: options.calibrationMS2PerFs ?? null,
+    setCap: vi.fn(),
+    onReport: (next: (report: TactileDoseReport) => void) => {
+      listener = next;
+    },
+    stop: vi.fn(),
+  } satisfies TactileDoseLimiter;
+  return {
+    limiter,
+    node,
+    report(taper: number): void {
+      listener?.({
+        status: taper >= 1 ? "nominal" : taper > 0 ? "tapering" : "limit_reached",
+        taper,
+        framesCounted: 4800,
+        weightedA8Fs: 0.01,
+        estimatedA8MS2: null,
+        authority: "digital_iso2631_weighted_proxy_not_calibrated_vibrometer",
+      });
+    },
+  };
+}
 
 interface FakeParam extends AudioParam {
   readonly ramps: { value: number; endTime: number }[];
@@ -432,13 +481,14 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
       })),
     } as unknown as Window;
 
+    const dose = makeDoseLimiter();
     const controller = await startTactileStem({
       sinkId: "usb-tactile-1",
       screen: FULL_SCREEN,
       rhythm: { kind: "vagal", mode: "anti_inflammatory" },
       level: 1.5, // clamped to 1.0 -> TACTILE_CEILING_GAIN (-12 dBFS)
       onStatus: (s) => statuses.push(s),
-      env: { createContext: () => context, window: fakeWin, document },
+      env: { createContext: () => context, window: fakeWin, document, createDoseLimiter: async () => dose.limiter },
     });
 
     expect(context.setSinkId).toHaveBeenCalledWith("usb-tactile-1");
@@ -458,7 +508,9 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
     expect(limiter.curve).toBeInstanceOf(Float32Array);
     expect(limiter.curve!.length).toBe(TACTILE_CEILING_CURVE_SAMPLES);
     expect(outputGain.connect).toHaveBeenCalledWith(limiter);
-    expect(limiter.connect).toHaveBeenCalledWith(context.destination);
+    expect(limiter.connect).toHaveBeenCalledWith(dose.node);
+    expect(dose.node.connect).toHaveBeenCalledWith(context.destination);
+    expect(limiter.connect).not.toHaveBeenCalledWith(context.destination);
 
     // Verify the WaveShaper transfer curve enforces |y| <= TACTILE_CEILING_GAIN across AM + LR4 overshoot transients:
     const customEvenRequested = buildTactileCeilingCurve(1024);
@@ -549,6 +601,7 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
     await stop1;
     expect(oscillators.every((o) => o.stop.mock.calls.length === 1)).toBe(true);
     expect(context.close).toHaveBeenCalledOnce();
+    expect(dose.limiter.stop).toHaveBeenCalledOnce();
     expect(statuses.at(-1)?.active).toBe(false);
   });
 
@@ -593,6 +646,7 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
       sinkId: "sink-global",
       screen: FULL_SCREEN,
       rhythm: { kind: "steady", rhythmHz: 50 },
+      env: { createDoseLimiter: async () => makeDoseLimiter().limiter },
     });
     expect(fallbackCtx.gains.at(-1)!.gain.cancels.length).toBeGreaterThan(0);
     // Simulate context closed externally before stop() and close() rejecting so safeCloseContext catch runs.
@@ -609,6 +663,7 @@ describe("startTactileStem WebAudio topology, ceiling, ramps and environmental m
       rhythm: { kind: "steady", rhythmHz: 40 },
       env: {
         createContext: () => headlessCtx.context,
+        createDoseLimiter: async () => makeDoseLimiter().limiter,
         document: {
           visibilityState: "visible",
           addEventListener: vi.fn(),
@@ -665,6 +720,7 @@ describe("discrete multichannel tactile stem, hardware probe and studio rhythm e
     // Unchecked screen refuses fail-closed.
     expect(() =>
       attachDiscreteMultichannelTactileStem({
+        doseLimiter: makeDoseLimiter().limiter,
         context: fake.context,
         merger,
         route,
@@ -676,6 +732,7 @@ describe("discrete multichannel tactile stem, hardware probe and studio rhythm e
     // Overlapping channels refuse fail-closed.
     expect(() =>
       attachDiscreteMultichannelTactileStem({
+        doseLimiter: makeDoseLimiter().limiter,
         context: fake.context,
         merger,
         route: { ...route, tactileChannels: [1, 3] },
@@ -688,7 +745,9 @@ describe("discrete multichannel tactile stem, hardware probe and studio rhythm e
     document.documentElement.dataset.reduceMotion = "true";
     document.documentElement.dataset.tactileOutput = "on";
 
+    const dose = makeDoseLimiter();
     const ctrl = attachDiscreteMultichannelTactileStem({
+      doseLimiter: dose.limiter,
       context: fake.context,
       merger,
       route,
@@ -702,12 +761,14 @@ describe("discrete multichannel tactile stem, hardware probe and studio rhythm e
     expect(ctrl.status().sinkId).toBe("channels:5-6");
     expect(ctrl.status().routingMode).toBe("discrete-multichannel");
     expect(ctrl.status().muteReason).toBeNull();
-    // WaveShaper ceiling node connected exclusively to channels 4 and 5 (never 0 or 1).
+    // The ceiling feeds the dose limiter, which alone feeds channels 4 and 5 (never 0 or 1).
     const shaper = fake.waveShapers[0];
-    expect(shaper.connect).toHaveBeenCalledWith(merger, 0, 4);
-    expect(shaper.connect).toHaveBeenCalledWith(merger, 0, 5);
-    expect(shaper.connect).not.toHaveBeenCalledWith(merger, 0, 0);
-    expect(shaper.connect).not.toHaveBeenCalledWith(merger, 0, 1);
+    expect(shaper.connect).toHaveBeenCalledWith(dose.node);
+    expect(shaper.connect).not.toHaveBeenCalledWith(merger, 0, 4);
+    expect(dose.node.connect).toHaveBeenCalledWith(merger, 0, 4);
+    expect(dose.node.connect).toHaveBeenCalledWith(merger, 0, 5);
+    expect(dose.node.connect).not.toHaveBeenCalledWith(merger, 0, 0);
+    expect(dose.node.connect).not.toHaveBeenCalledWith(merger, 0, 1);
 
     // Live updates across level, direct rhythm, and silent null rhythm.
     ctrl.setLevel(0.5);
@@ -731,6 +792,8 @@ describe("discrete multichannel tactile stem, hardware probe and studio rhythm e
     await ctrl.stop(); // idempotent
     expect(ctrl.status().active).toBe(false);
     expect(fake.context.close).not.toHaveBeenCalled();
+    expect(dose.node.disconnect).toHaveBeenCalled();
+    expect(dose.limiter.stop).toHaveBeenCalledOnce();
     expect(statuses.length).toBeGreaterThan(2);
     document.documentElement.removeAttribute("data-reduce-motion");
     document.documentElement.removeAttribute("data-tactile-output");
@@ -774,5 +837,464 @@ describe("discrete multichannel tactile stem, hardware probe and studio rhythm e
     await expect(startPromise).rejects.toMatchObject({ name: "AbortError" });
     expect(createOscillator).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
+  });
+});
+
+describe("calibrated transducer profiles, single physiological-safety scale point, ISO vibration dose and Shokz air+bone routing", () => {
+  it("publishes all 17 primary-source profiles with explicit unknown provenance and [25, 80] Hz / -12 dBFS bounds", () => {
+    const profiles = listTactileTransducerProfiles();
+    expect(profiles).toHaveLength(17);
+    expect(Object.keys(TACTILE_TRANSDUCER_PROFILES)).toHaveLength(17);
+
+    const independentCeiling = Math.pow(10, -12 / 20);
+    for (const p of profiles) {
+      expect(getTactileTransducerProfile(p.profileId.toUpperCase())).toBe(p);
+      expect(p.effectiveMinHz).toBeGreaterThanOrEqual(25);
+      expect(p.effectiveMaxHz).toBeLessThanOrEqual(80);
+      expect(p.effectiveMinHz).toBeLessThan(p.effectiveMaxHz);
+      expect(p.ceilingDbfs).toBeLessThanOrEqual(-12);
+      expect(p.ceilingGain).toBeCloseTo(independentCeiling, 12);
+      expect(p.resonanceNotchGainDb).toBeLessThanOrEqual(0);
+      expect(p.primarySource.length).toBeGreaterThan(0);
+
+      for (const scalar of [
+        p.publishedMinHz,
+        p.publishedMaxHz,
+        p.resonanceHz,
+        p.resonanceQ,
+        p.impedanceOhm,
+        p.continuousPowerW,
+        p.transducerCount,
+        p.excursionLimitMm,
+        p.sensitivityMS2PerFs,
+        p.airSensitivityDb,
+        p.boneSensitivityDb,
+        p.airBoneDelayDeltaMs,
+      ]) {
+        if (scalar.provenance === "unknown") {
+          expect(scalar.value).toBeNull();
+          expect(scalar.source).toBe("unpublished_by_manufacturer");
+        } else {
+          expect(scalar.value).not.toBeNull();
+          expect(scalar.source).not.toBe("unpublished_by_manufacturer");
+        }
+      }
+    }
+
+    // Explicitly unpublished vendors keep null/unknown fields and safe [25, 80] Hz envelope.
+    const sensiks = getTactileTransducerProfile("sensiks_pod");
+    expect(sensiks.publishedMinHz.provenance).toBe("unknown");
+    expect(sensiks.publishedMinHz.value).toBeNull();
+    expect(sensiks.effectiveMinHz).toBe(25);
+    expect(sensiks.effectiveMaxHz).toBe(80);
+
+    const freyja = getTactileTransducerProfile("razer_freyja");
+    expect(freyja.transducerCount.value).toBe(6);
+    expect(freyja.publishedMinHz.provenance).toBe("unknown");
+    expect(freyja.resonanceHz.provenance).toBe("unknown");
+
+    // Published in-band resonances get passive -3 dB notches; ButtKicker LFE 9 Hz is below 25 Hz.
+    expect(getTactileTransducerProfile("dayton_bst_1").resonanceNotchHz).toBe(30);
+    expect(getTactileTransducerProfile("dayton_bst_1").resonanceNotchGainDb).toBe(-3);
+    expect(getTactileTransducerProfile("dayton_tt25_8").resonanceNotchHz).toBe(40);
+    expect(getTactileTransducerProfile("buttkicker_lfe").resonanceHz.value).toBe(9);
+    expect(getTactileTransducerProfile("buttkicker_lfe").resonanceNotchHz).toBeNull();
+
+    // Shokz OpenRun Pro 2 publishes dual sensitivities but not air-vs-bone delay delta.
+    const shokz = getTactileTransducerProfile("shokz_openrun_pro_2");
+    expect(shokz.supportsAirBoneRouting).toBe(true);
+    expect(shokz.airSensitivityDb.value).toBe(96);
+    expect(shokz.boneSensitivityDb.value).toBe(101.3);
+    expect(shokz.airBoneDelayDeltaMs.provenance).toBe("unknown");
+
+    expect(computeEffectiveTactileBand(null, null)).toEqual([25, 80]);
+    expect(computeEffectiveTactileBand(35, 70)).toEqual([35, 70]);
+    expect(() => getTactileTransducerProfile("unknown_shaker")).toThrow(/Unknown tactile transducer/);
+  });
+
+  it("scales monotonically downward through the single physiological-safety scale point and validates Shokz air+bone routing", async () => {
+    const fake = makeFakeSinkContext();
+    const delays: { delayTime: FakeParam; connect: ReturnType<typeof vi.fn> }[] = [];
+    const origCreateBiquad = fake.context.createBiquadFilter;
+    (fake.context as unknown as Record<string, unknown>).createBiquadFilter = vi.fn(() => {
+      const f = origCreateBiquad() as unknown as Record<string, unknown>;
+      f.gain = makeParam(0, true);
+      return f;
+    });
+    (fake.context as unknown as Record<string, unknown>).createDelay = vi.fn(() => {
+      const d = { delayTime: makeParam(0, true), connect: vi.fn() };
+      delays.push(d);
+      return d;
+    });
+
+    // Reject air+bone routing on non-bone profile and out-of-range bone params.
+    await expect(
+      startTactileStem({
+        sinkId: "usb-1",
+        screen: FULL_SCREEN,
+        rhythm: { kind: "steady", rhythmHz: 40 },
+        profileId: "dayton_bst_1",
+        boneConduction: { boneDelayMs: 2 },
+        env: { createContext: () => fake.context, createDoseLimiter: async () => makeDoseLimiter().limiter },
+      }),
+    ).rejects.toThrow(/air\+bone/);
+
+    await expect(
+      startTactileStem({
+        sinkId: "usb-1",
+        screen: FULL_SCREEN,
+        rhythm: { kind: "steady", rhythmHz: 40 },
+        profileId: "shokz_openrun_pro_2",
+        boneConduction: { boneDelayMs: 25 },
+        env: { createContext: () => fake.context, createDoseLimiter: async () => makeDoseLimiter().limiter },
+      }),
+    ).rejects.toThrow(/delay/);
+
+    await expect(
+      startTactileStem({
+        sinkId: "usb-1",
+        screen: FULL_SCREEN,
+        rhythm: { kind: "steady", rhythmHz: 40 },
+        profileId: "shokz_openrun_pro_2",
+        boneConduction: { boneTrimDb: 2 },
+        env: { createContext: () => fake.context, createDoseLimiter: async () => makeDoseLimiter().limiter },
+      }),
+    ).rejects.toThrow(/trim/);
+
+    // Start Dayton BST-1: builds passive 30 Hz peaking notch BEFORE single outputGain -> ceilingLimiter.
+    const bstDose = makeDoseLimiter();
+    const bstCtrl = await startTactileStem({
+      sinkId: "usb-bst1",
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady", rhythmHz: 30 },
+      level: 1.0,
+      profileId: "dayton_bst_1",
+      safetyScale: 0.8,
+      doseTaperGain: 0.9,
+      env: { createContext: () => fake.context, createDoseLimiter: async () => bstDose.limiter },
+    });
+    expect(fake.filters).toHaveLength(4);
+    expect(fake.filters[3].type).toBe("peaking");
+    expect(fake.filters[3].frequency.value).toBe(30);
+    expect(fake.waveShapers).toHaveLength(1);
+
+    const independentCeiling = Math.pow(10, -12 / 20);
+    // The dose cap goes to the limiter; the output gain carries level, safety scale and ceiling.
+    expect(bstCtrl.status().targetGainLinear).toBeCloseTo(0.8 * independentCeiling, 8);
+    expect(bstCtrl.status().safetyScale).toBe(0.8);
+    expect(bstCtrl.status().doseTaperGain).toBe(0.9);
+    expect(bstDose.limiter.setCap).toHaveBeenLastCalledWith(0.9);
+
+    // Monotonic downward safety scaling; 0 and NaN strictly silence (never add vibration).
+    bstCtrl.setSafetyScale(0.4);
+    expect(bstCtrl.status().targetGainLinear).toBeCloseTo(0.4 * independentCeiling, 8);
+    bstCtrl.setDoseTaperGain(0.5);
+    expect(bstDose.limiter.setCap).toHaveBeenLastCalledWith(0.5);
+    expect(bstCtrl.status().doseTaperGain).toBe(0.5);
+    expect(bstCtrl.status().targetGainLinear).toBeCloseTo(0.4 * independentCeiling, 8);
+    bstCtrl.setSafetyScale(0);
+    expect(bstCtrl.status().targetGainLinear).toBe(0);
+    bstCtrl.setSafetyScale(Number.NaN);
+    expect(bstCtrl.status().targetGainLinear).toBe(0);
+    bstCtrl.setSafetyScale(1.0);
+    bstCtrl.setProfile("woojer_vest_4");
+    expect(bstCtrl.status().profileId).toBe("woojer_vest_4");
+    bstCtrl.setProfile("dayton_tt25_8");
+    expect(bstCtrl.status().profileId).toBe("dayton_tt25_8");
+    await bstCtrl.stop();
+    expect(bstCtrl.status().safetyScale).toBe(0);
+    bstCtrl.setProfile("woojer_mat");
+
+    const shokzSecCtrl = await startTactileStem({
+      sinkId: "usb-shokz",
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady", rhythmHz: 40 },
+      profileId: "shokz_openrun_pro_2",
+      boneConduction: { boneDelayMs: 1.5, boneTrimDb: -3, invertBonePolarity: false },
+      env: { createContext: () => fake.context, createDoseLimiter: async () => makeDoseLimiter().limiter },
+    });
+    expect(delays).toHaveLength(1);
+    await shokzSecCtrl.stop();
+
+    // Discrete multichannel Shokz OpenRun Pro 2 with bounded delay + passive trim + polarity inversion.
+    const discreteFake = makeFakeSinkContext();
+    (discreteFake.context as unknown as { destination: { maxChannelCount: number } }).destination = {
+      maxChannelCount: 4,
+    };
+    const discreteDelays: { delayTime: FakeParam; connect: ReturnType<typeof vi.fn> }[] = [];
+    (discreteFake.context as unknown as Record<string, unknown>).createDelay = vi.fn(() => {
+      const d = { delayTime: makeParam(0, true), connect: vi.fn() };
+      discreteDelays.push(d);
+      return d;
+    });
+    const merger = { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode;
+    const shokzDose = makeDoseLimiter({ weighting: "iso_5349_wh" });
+    const shokzCtrl = attachDiscreteMultichannelTactileStem({
+      doseLimiter: shokzDose.limiter,
+      context: discreteFake.context,
+      merger,
+      route: {
+        version: MULTICHANNEL_ROUTE_VERSION,
+        totalChannels: 4,
+        headphoneChannels: [0, 1],
+        tactileChannels: [2, 3],
+        pan: 0,
+      },
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady", rhythmHz: 40 },
+      level: 1.0,
+      profileId: "shokz_openrun_pro_2",
+      boneConduction: { boneDelayMs: 2.5, boneTrimDb: -6, invertBonePolarity: true },
+    });
+    expect(discreteDelays).toHaveLength(1);
+    expect(discreteDelays[0].delayTime.value).toBeCloseTo(0.0025, 6);
+    const outGain = discreteFake.gains.at(-1)!;
+    const expectedMag = Math.pow(10, -6 / 20) * independentCeiling;
+    expect(shokzCtrl.status().targetGainLinear).toBeCloseTo(expectedMag, 8);
+    expect(outGain.gain.ramps.at(-1)!.value).toBeCloseTo(-expectedMag, 8);
+    shokzCtrl.setSafetyScale(0.25);
+    expect(shokzCtrl.status().targetGainLinear).toBeCloseTo(0.25 * expectedMag, 8);
+    shokzCtrl.setDoseTaperGain(0.5);
+    expect(shokzDose.limiter.setCap).toHaveBeenLastCalledWith(0.5);
+    expect(shokzCtrl.status().targetGainLinear).toBeCloseTo(0.25 * expectedMag, 8);
+    // A whole-body profile counts dose with another weighting, so it needs a restart.
+    expect(() => shokzCtrl.setProfile("woojer_strap_4")).toThrow(/counts vibration dose differently/);
+    expect(shokzCtrl.status().profileId).toBe("shokz_openrun_pro_2");
+    await shokzCtrl.stop();
+    shokzCtrl.setProfile("shokz_openrun_pro_2");
+  });
+});
+
+const doseWorkletBytes = new Uint8Array(readFileSync(resolve(process.cwd(), "public/tactile-dose-worklet.js")));
+const doseWasmBytes = new Uint8Array(readFileSync(resolve(process.cwd(), "public/fluctara_worklet_wasm_bg.wasm")));
+const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const doseWorkletUrl = `/_next/static/worklets/tactile-dose-worklet.${sha(doseWorkletBytes).slice(0, 16)}.js`;
+const doseWasmUrl = `/_next/static/worklets/fluctara_worklet_wasm_bg.${sha(doseWasmBytes).slice(0, 16)}.wasm`;
+
+/** Serve the build manifest and the shipped dose worklet and engine, as the integrity check reads them. */
+function doseModuleFetcher() {
+  const manifest = {
+    schema: "fluctara.module-integrity.v2",
+    build: "0123456789abcdef",
+    modules: { [TACTILE_DOSE_WORKLET_PATH]: sha(doseWorkletBytes), [TACTILE_DOSE_WASM_PATH]: sha(doseWasmBytes) },
+    immutable: { [TACTILE_DOSE_WORKLET_PATH]: doseWorkletUrl, [TACTILE_DOSE_WASM_PATH]: doseWasmUrl },
+  };
+  const served: Record<string, Uint8Array> = { [doseWorkletUrl]: doseWorkletBytes, [doseWasmUrl]: doseWasmBytes };
+  return async (url: string) => {
+    const bytes = url === "/runtime-module-integrity.json" ? new TextEncoder().encode(JSON.stringify(manifest)) : served[url];
+    return {
+      ok: bytes !== undefined,
+      status: bytes === undefined ? 404 : 200,
+      json: async () => manifest,
+      text: async () => new TextDecoder().decode(bytes),
+      arrayBuffer: async () => bytes!.slice().buffer,
+    };
+  };
+}
+
+/** An `AudioWorkletNode` stand-in that records how the limiter constructs it and what it posts. */
+function makeWorkletNodeClass() {
+  const created: { name: string; options: AudioWorkletNodeOptions; node: { port: { postMessage: ReturnType<typeof vi.fn>; onmessage: ((event: MessageEvent) => void) | null } } }[] = [];
+  class FakeWorkletNode {
+    readonly port = { postMessage: vi.fn(), onmessage: null as ((event: MessageEvent) => void) | null };
+    constructor(_context: BaseAudioContext, name: string, options: AudioWorkletNodeOptions) {
+      created.push({ name, options, node: this });
+    }
+  }
+  return { NodeClass: FakeWorkletNode as unknown as typeof AudioWorkletNode, created };
+}
+
+describe("sample-accurate vibration-dose limiter on the active tactile output", () => {
+  it("verifies, registers and configures the limiter, and maps its reports, caps and stop", async () => {
+    const addModule = vi.fn(async () => undefined);
+    const context = { audioWorklet: { addModule } } as unknown as BaseAudioContext;
+    const { NodeClass, created } = makeWorkletNodeClass();
+    const limiter = await createTactileDoseLimiter(context, getTactileTransducerProfile("woojer_vest_4"), {
+      fetcher: doseModuleFetcher(),
+      audioWorkletNode: NodeClass,
+    });
+    expect(addModule).toHaveBeenCalledWith(doseWorkletUrl);
+    expect(created).toHaveLength(1);
+    const [{ name, options, node }] = created;
+    expect(name).toBe(TACTILE_DOSE_PROCESSOR_NAME);
+    expect(options).toMatchObject({ numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1 });
+    const processorOptions = options.processorOptions as Record<string, unknown>;
+    expect(processorOptions.wasmModule).toBeInstanceOf(WebAssembly.Module);
+    expect(processorOptions).toMatchObject({ weightingCode: 0, calibrationMS2PerFs: 0, proxyEavA8Fs: 0.05, proxyElvA8Fs: 0.115 });
+    expect(limiter.weighting).toBe("iso_2631_wk");
+    expect(limiter.calibrationMS2PerFs).toBeNull();
+    expect(limiter.node).toBe(node);
+
+    // A report before a listener is dropped; later reports reach the listener.
+    node.port.onmessage!({ data: { type: "dose", status: "nominal", taper: 1, framesCounted: 128, weightedA8Fs: 0.001, estimatedA8MS2: null } } as MessageEvent);
+    const reports: TactileDoseReport[] = [];
+    limiter.onReport((report) => reports.push(report));
+    node.port.onmessage!({ data: { type: "dose", status: "tapering", taper: 0.5, framesCounted: 4800, weightedA8Fs: 0.07, estimatedA8MS2: null } } as MessageEvent);
+    node.port.onmessage!({ data: { type: "dose" } } as MessageEvent);
+    node.port.onmessage!({ data: { type: "refused" } } as MessageEvent);
+    expect(reports).toEqual([
+      { status: "tapering", taper: 0.5, framesCounted: 4800, weightedA8Fs: 0.07, estimatedA8MS2: null, authority: ISO_2631_PROXY_AUTHORITY },
+      { status: "limit_reached", taper: 0, framesCounted: 0, weightedA8Fs: 0, estimatedA8MS2: null, authority: ISO_2631_PROXY_AUTHORITY },
+      { status: "limit_reached", taper: 0, framesCounted: 0, weightedA8Fs: 0, estimatedA8MS2: null, authority: ISO_2631_PROXY_AUTHORITY },
+    ]);
+    limiter.setCap(2);
+    limiter.setCap(Number.NaN);
+    limiter.stop();
+    expect(node.port.postMessage.mock.calls).toEqual([[{ type: "cap", value: 1 }], [{ type: "cap", value: 0 }], [{ type: "stop" }]]);
+  });
+
+  it("counts a hand-arm profile with W_h and a calibrated transducer as measured acceleration", async () => {
+    const context = { audioWorklet: { addModule: vi.fn(async () => undefined) } } as unknown as BaseAudioContext;
+    const { NodeClass, created } = makeWorkletNodeClass();
+    const shokz = await createTactileDoseLimiter(context, getTactileTransducerProfile("shokz_openrun_pro_2"), {
+      fetcher: doseModuleFetcher(),
+      audioWorkletNode: NodeClass,
+    });
+    const generic = getTactileTransducerProfile("generic_bounded_25_80hz");
+    const measured = { ...generic, sensitivityMS2PerFs: { ...generic.sensitivityMS2PerFs, value: 3 } };
+    const calibrated = await createTactileDoseLimiter(context, measured, { fetcher: doseModuleFetcher(), audioWorkletNode: NodeClass });
+    const handArmMeasured = await createTactileDoseLimiter(
+      context,
+      { ...measured, defaultWeighting: "iso_5349_wh" },
+      { fetcher: doseModuleFetcher(), audioWorkletNode: NodeClass },
+    );
+    expect((created[0].options.processorOptions as Record<string, unknown>).weightingCode).toBe(2);
+    expect((created[1].options.processorOptions as Record<string, unknown>).calibrationMS2PerFs).toBe(3);
+    expect(shokz.weighting).toBe("iso_5349_wh");
+    expect(calibrated.calibrationMS2PerFs).toBe(3);
+    const authorities: string[] = [];
+    for (const [limiter, index] of [[shokz, 0], [calibrated, 1], [handArmMeasured, 2]] as const) {
+      limiter.onReport((report) => authorities.push(report.authority));
+      created[index].node.port.onmessage!({ data: { type: "dose", status: "nominal", taper: 1, framesCounted: 1, weightedA8Fs: 0, estimatedA8MS2: 0.01 } } as MessageEvent);
+    }
+    expect(authorities).toEqual([ISO_5349_PROXY_AUTHORITY, ISO_2631_CALIBRATED_AUTHORITY, ISO_5349_CALIBRATED_AUTHORITY]);
+  });
+
+  it("accepts proxy limits at or below the defaults and refuses looser or malformed ones", async () => {
+    const profile = getTactileTransducerProfile("generic_bounded_25_80hz");
+    const context = { audioWorklet: { addModule: vi.fn(async () => undefined) } } as unknown as BaseAudioContext;
+    const { NodeClass, created } = makeWorkletNodeClass();
+    await createTactileDoseLimiter(context, profile, { fetcher: doseModuleFetcher(), audioWorkletNode: NodeClass }, { proxyEavA8Fs: 0.001, proxyElvA8Fs: 0.002 });
+    expect(created[0].options.processorOptions).toMatchObject({ proxyEavA8Fs: 0.001, proxyElvA8Fs: 0.002 });
+    for (const limits of [
+      { proxyEavA8Fs: 0, proxyElvA8Fs: 0.1 },
+      { proxyEavA8Fs: 0.01, proxyElvA8Fs: 0.01 },
+      { proxyEavA8Fs: 0.06, proxyElvA8Fs: 0.1 },
+      { proxyEavA8Fs: 0.01, proxyElvA8Fs: 0.2 },
+      { proxyEavA8Fs: Number.NaN, proxyElvA8Fs: 0.1 },
+    ]) {
+      await expect(createTactileDoseLimiter(context, profile, { audioWorkletNode: NodeClass }, limits)).rejects.toThrow(RangeError);
+    }
+    expect(created).toHaveLength(1);
+  });
+
+  it("refuses a browser without AudioWorklet and a module that fails its integrity check", async () => {
+    const profile = getTactileTransducerProfile("generic_bounded_25_80hz");
+    const { NodeClass } = makeWorkletNodeClass();
+    await expect(createTactileDoseLimiter({} as BaseAudioContext, profile, { audioWorkletNode: NodeClass })).rejects.toThrow(/cannot run the tactile vibration-dose limiter/);
+    const withWorklet = { audioWorklet: { addModule: vi.fn(async () => undefined) } } as unknown as BaseAudioContext;
+    await expect(createTactileDoseLimiter(withWorklet, profile)).rejects.toThrow(/cannot run/);
+    const tampered = async (url: string) => {
+      const response = await doseModuleFetcher()(url);
+      return url === doseWorkletUrl ? { ...response, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } : response;
+    };
+    await expect(createTactileDoseLimiter(withWorklet, profile, { fetcher: tampered, audioWorkletNode: NodeClass })).rejects.toThrow(/integrity check/);
+  });
+
+  it("starts no tactile output when the limiter cannot start, and closes the context", async () => {
+    const noWorklet = makeFakeSinkContext();
+    await expect(
+      startTactileStem({ sinkId: "usb-tactile-1", screen: FULL_SCREEN, rhythm: { kind: "steady", rhythmHz: 40 }, env: { createContext: () => noWorklet.context } }),
+    ).rejects.toThrow(/vibration-dose limiter, which could not start: This browser cannot run/);
+    expect(noWorklet.oscillators).toHaveLength(0);
+    expect(noWorklet.context.close).toHaveBeenCalledOnce();
+    const silent = makeFakeSinkContext();
+    await expect(
+      startTactileStem({
+        sinkId: "usb-tactile-1",
+        screen: FULL_SCREEN,
+        rhythm: { kind: "steady", rhythmHz: 40 },
+        env: { createContext: () => silent.context, createDoseLimiter: () => Promise.reject("no reason") },
+      }),
+    ).rejects.toThrow(/^Tactile output needs its vibration-dose limiter, which could not start\.$/);
+    expect(silent.oscillators).toHaveLength(0);
+  });
+
+  it("follows the limiter's reports, sends caps and refuses a profile that counts dose differently", async () => {
+    const fake = makeFakeSinkContext();
+    const dose = makeDoseLimiter();
+    const statuses: TactileStemStatus[] = [];
+    const ctrl = await startTactileStem({
+      sinkId: "usb-tactile-1",
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady", rhythmHz: 40 },
+      onStatus: (status) => statuses.push(status),
+      env: { createContext: () => fake.context, createDoseLimiter: async () => dose.limiter },
+    });
+    expect(dose.limiter.setCap).toHaveBeenCalledWith(1);
+    expect(ctrl.status().dose).toBeNull();
+    expect(ctrl.status().doseTaperGain).toBe(1);
+    dose.report(0.6);
+    expect(ctrl.status().dose?.status).toBe("tapering");
+    expect(ctrl.status().doseTaperGain).toBe(0.6);
+    expect(statuses.at(-1)?.doseTaperGain).toBe(0.6);
+    ctrl.setDoseTaperGain(0.3);
+    expect(dose.limiter.setCap).toHaveBeenLastCalledWith(0.3);
+    expect(ctrl.status().doseTaperGain).toBe(0.3);
+    dose.report(0);
+    expect(ctrl.status().doseTaperGain).toBe(0);
+    expect(ctrl.status().dose?.status).toBe("limit_reached");
+    expect(() => ctrl.setProfile("shokz_openrun_pro_2")).toThrow(/counts vibration dose differently/);
+    const calibrated = makeDoseLimiter({ calibrationMS2PerFs: 3 });
+    const calibratedCtrl = await startTactileStem({
+      sinkId: "usb-tactile-1",
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady", rhythmHz: 40 },
+      env: { createContext: () => makeFakeSinkContext().context, createDoseLimiter: async () => calibrated.limiter },
+    });
+    expect(() => calibratedCtrl.setProfile("woojer_vest_4")).toThrow(/counts vibration dose differently/);
+    await calibratedCtrl.stop();
+    await ctrl.stop();
+    expect(ctrl.status().dose?.taper).toBe(0);
+    expect(dose.limiter.stop).toHaveBeenCalledOnce();
+  });
+
+  it("follows the limiter's reports and switches between profiles that count dose alike on discrete channels", async () => {
+    const fake = makeFakeSinkContext();
+    (fake.context as unknown as { destination: { maxChannelCount: number } }).destination = { maxChannelCount: 4 };
+    const dose = makeDoseLimiter();
+    const ctrl = attachDiscreteMultichannelTactileStem({
+      doseLimiter: dose.limiter,
+      context: fake.context,
+      merger: { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode,
+      route: { version: MULTICHANNEL_ROUTE_VERSION, totalChannels: 4, headphoneChannels: [0, 1], tactileChannels: [2, 3], pan: 0 },
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady", rhythmHz: 40 },
+      doseTaperGain: 0.8,
+    });
+    expect(dose.limiter.setCap).toHaveBeenCalledWith(0.8);
+    dose.report(0.5);
+    expect(ctrl.status().doseTaperGain).toBe(0.5);
+    expect(ctrl.status().dose?.status).toBe("tapering");
+    ctrl.setProfile("woojer_vest_4");
+    expect(ctrl.status().profileId).toBe("woojer_vest_4");
+    expect(ctrl.status().effectiveMaxHz).toBe(getTactileTransducerProfile("woojer_vest_4").effectiveMaxHz);
+    await ctrl.stop();
+    expect(ctrl.status().dose?.taper).toBe(0.5);
+  });
+
+  it("refuses to attach a discrete stem without its limiter or with one counting another way", () => {
+    const fake = makeFakeSinkContext();
+    (fake.context as unknown as { destination: { maxChannelCount: number } }).destination = { maxChannelCount: 4 };
+    const base = {
+      context: fake.context,
+      merger: { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode,
+      route: { version: MULTICHANNEL_ROUTE_VERSION, totalChannels: 4, headphoneChannels: [0, 1] as const, tactileChannels: [2, 3] as const, pan: 0 },
+      screen: FULL_SCREEN,
+      rhythm: { kind: "steady" as const, rhythmHz: 40 },
+    };
+    expect(() => attachDiscreteMultichannelTactileStem({ ...base } as unknown as Parameters<typeof attachDiscreteMultichannelTactileStem>[0])).toThrow(/create it before attaching/);
+    expect(() => attachDiscreteMultichannelTactileStem({ ...base, doseLimiter: makeDoseLimiter({ weighting: "iso_5349_wh" }).limiter })).toThrow(/counts vibration dose differently/);
+    expect(fake.oscillators).toHaveLength(0);
   });
 });

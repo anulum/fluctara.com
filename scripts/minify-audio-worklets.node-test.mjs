@@ -20,7 +20,7 @@ import { writeModuleIntegrity } from "./write-module-integrity.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(project, "scripts/minify-audio-worklets.mjs");
-const names = ["ambient-worklet.js", "breath-mic-worklet.js", "closedloop-worklet.js", "loopback-worklet.js", "noise-worklet.js", "tonal-worklet.js", "vagal-worklet.js", "vocal-biofeedback-worklet.js"];
+const names = ["ambient-worklet.js", "breath-mic-worklet.js", "closedloop-worklet.js", "loopback-worklet.js", "noise-worklet.js", "tactile-dose-worklet.js", "tonal-worklet.js", "vagal-worklet.js", "vocal-biofeedback-worklet.js"];
 const originals = new Map(names.map((name) => [name, readFileSync(join(project, "public", name), "utf8")]));
 const closedLoopWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_worklet_wasm_bg.wasm")));
 const mainWasmModule = new WebAssembly.Module(readFileSync(join(project, "public/fluctara_wasm_bg.wasm")));
@@ -37,7 +37,7 @@ function fixture(t) {
 test("compacts actual worklets deterministically, retaining notices and source files", async (t) => {
   const { root } = fixture(t);
   const metrics = await minifyAudioWorklets(root);
-  assert.equal(metrics.length, 8);
+  assert.equal(metrics.length, 9);
   let saved = 0;
   for (const { name, beforeBytes, afterBytes } of metrics) {
     const source = originals.get(name);
@@ -79,7 +79,7 @@ test("service-worker content identity includes the final compacted bytes", async
   cpSync(template, join(root, "sw.js"));
   const after = finalizeServiceWorker(root);
   assert.notEqual(after.buildId, before.buildId);
-  assert.equal(after.assets, 10);
+  assert.equal(after.assets, 11);
   const manifest = readFileSync(join(root, "sw.js"), "utf8");
   for (const name of names) assert.ok(manifest.includes(`"${integrity.immutable[`/${name}`]}"`));
   const commands = JSON.parse(readFileSync(join(project, "package.json"), "utf8")).scripts;
@@ -108,7 +108,7 @@ test("real CLI handles explicit and default export paths; import performs no wri
     const { root, directory } = fixture(t);
     const args = explicit ? [script, root] : [script];
     const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
-    assert.equal(result.length, 8);
+    assert.equal(result.length, 9);
     assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
   }
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
@@ -245,6 +245,20 @@ test("shipped and original processors produce identical PCM, messages and stop b
     }
   }
   assert.equal(cases, 52);
+
+  // Verify original-vs-shipped parity for tactile-dose-worklet.js: same limited PCM and reports.
+  for (const rate of [44100, 48000]) {
+    const options = { wasmModule: closedLoopWasmModule, weightingCode: 0, proxyEavA8Fs: 0.001, proxyElvA8Fs: 0.002 };
+    const stem = Float32Array.from({ length: 4096 }, (_, i) => 0.25 * Math.sin((2 * Math.PI * 40 * i) / rate));
+    const pair = [host(originals.get("tactile-dose-worklet.js"), rate, options), host(readFileSync(join(root, "tactile-dose-worklet.js"), "utf8"), rate, options)];
+    assert.equal(pair[0].registration, pair[1].registration);
+    const capture = pair.map((processor) => processor.render(stem.length, stem));
+    assert.deepEqual(capture[0], capture[1]);
+    assert.ok(capture[0].output[0].some((sample) => sample !== 0));
+    assert.deepEqual(pair[0].reports, pair[1].reports);
+    for (const processor of pair) processor.send({ type: "stop" });
+    assert.deepEqual(pair[0].render(256), pair[1].render(256));
+  }
 
   // Verify original-vs-shipped dual-channel capture parity for loopback-worklet.js.
   for (const rate of [44100, 48000]) {

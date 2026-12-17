@@ -13,6 +13,18 @@ import { TactileStemPanel } from "./TactileStemPanel";
 import type { AudioGraph } from "@/lib/audio-graph";
 import type { SinkCapableAudioContext, TactileStemEnvironment } from "@/lib/tactile-stem";
 
+/** A dose limiter double; the panel only connects its node and stops it. */
+async function fakeDoseLimiter() {
+  return {
+    node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+    weighting: "iso_2631_wk" as const,
+    calibrationMS2PerFs: null,
+    setCap: vi.fn(),
+    onReport: vi.fn(),
+    stop: vi.fn(),
+  };
+}
+
 function makePanelEnv(options: {
   devices?: { kind: string; deviceId: string; label: string }[];
   enumerateError?: boolean;
@@ -39,6 +51,7 @@ function makePanelEnv(options: {
   });
   const env: TactileStemEnvironment = {
     supportsSetSinkId: true,
+    createDoseLimiter: fakeDoseLimiter,
     mediaDevices: {
       enumerateDevices: options.enumerateError
         ? async () => {
@@ -621,7 +634,7 @@ describe("TactileStemPanel", () => {
         sessionPlaying={true}
         rhythm={{ kind: "steady", rhythmHz: 40 }}
         audioGraph={host as unknown as NonNullable<Parameters<typeof TactileStemPanel>[0]["audioGraph"]>}
-        environment={{ maxChannelCount: 6 }}
+        environment={{ maxChannelCount: 6, createDoseLimiter: fakeDoseLimiter }}
       />,
     );
     for (const box of screen.getAllByRole("checkbox")) {
@@ -768,7 +781,7 @@ describe("TactileStemPanel", () => {
         sessionPlaying={true}
         rhythm={{ kind: "steady", rhythmHz: 40 }}
         audioGraph={host as unknown as NonNullable<Parameters<typeof TactileStemPanel>[0]["audioGraph"]>}
-        environment={{ maxChannelCount: 6 }}
+        environment={{ maxChannelCount: 6, createDoseLimiter: fakeDoseLimiter }}
       />,
     );
     for (const box of screen.getAllByRole("checkbox")) {
@@ -865,5 +878,77 @@ describe("TactileStemPanel", () => {
     expect(createOscillator).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Stop tactile stem" })).not.toBeInTheDocument();
+  });
+
+  it("refuses discrete routing when the dose limiter cannot start, and releases the route", async () => {
+    for (const [limiterFactory, message] of [
+      [() => Promise.reject(new Error("integrity check failed")), "integrity check failed"],
+      [undefined, "This browser cannot run the tactile vibration-dose limiter."],
+    ] as const) {
+      const fake = makePanelEnv({ devices: [{ kind: "audiooutput", deviceId: "shaker-1", label: "USB Bass Shaker" }] });
+      const ctx = fake.env.createContext!();
+      (ctx as unknown as { destination: { maxChannelCount: number } }).destination = { maxChannelCount: 6 };
+      let activeRoute: unknown = null;
+      const audioGraph = {
+        maxChannelCount: 6,
+        setDiscreteMultichannelRoute: vi.fn((r: unknown) => {
+          activeRoute = r;
+          return null;
+        }),
+        getDiscreteMultichannelRoute: () => activeRoute,
+        getDiscreteMultichannelOutput: () =>
+          activeRoute ? { context: ctx, merger: { connect: vi.fn() }, route: activeRoute, disconnect: vi.fn() } : null,
+      } as unknown as AudioGraph;
+      const env = { ...fake.env, createDoseLimiter: limiterFactory };
+      const { unmount } = render(
+        <TactileStemPanel sessionPlaying={true} rhythm={{ kind: "steady", rhythmHz: 40 }} audioGraph={audioGraph} environment={env} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Discrete multichannel/i }));
+      for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+      fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+      await waitFor(() => expect(screen.getByText(message)).toBeInTheDocument());
+      expect(audioGraph.setDiscreteMultichannelRoute).toHaveBeenLastCalledWith(null, expect.anything());
+      expect(screen.queryByRole("button", { name: "Stop tactile stem" })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("drops a dose limiter that arrives after the session ended, without attaching or reporting", async () => {
+    const fake = makePanelEnv({ devices: [{ kind: "audiooutput", deviceId: "shaker-1", label: "USB Bass Shaker" }] });
+    const ctx = fake.env.createContext!();
+    (ctx as unknown as { destination: { maxChannelCount: number } }).destination = { maxChannelCount: 6 };
+    let activeRoute: unknown = null;
+    const merger = { connect: vi.fn() };
+    const audioGraph = {
+      maxChannelCount: 6,
+      setDiscreteMultichannelRoute: vi.fn((r: unknown) => {
+        activeRoute = r;
+        return null;
+      }),
+      getDiscreteMultichannelRoute: () => activeRoute,
+      getDiscreteMultichannelOutput: () =>
+        activeRoute ? { context: ctx, merger, route: activeRoute, disconnect: vi.fn() } : null,
+    } as unknown as AudioGraph;
+    let deliver!: (limiter: Awaited<ReturnType<typeof fakeDoseLimiter>>) => void;
+    const env = {
+      ...fake.env,
+      createDoseLimiter: () => new Promise<Awaited<ReturnType<typeof fakeDoseLimiter>>>((resolve) => (deliver = resolve)),
+    };
+    const { rerender } = render(
+      <TactileStemPanel sessionPlaying={true} rhythm={{ kind: "steady", rhythmHz: 40 }} audioGraph={audioGraph} environment={env} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Discrete multichannel/i }));
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Start tactile stem" }));
+    await waitFor(() => expect(audioGraph.setDiscreteMultichannelRoute).toHaveBeenCalledTimes(1));
+    rerender(
+      <TactileStemPanel sessionPlaying={false} rhythm={{ kind: "steady", rhythmHz: 40 }} audioGraph={audioGraph} environment={env} />,
+    );
+    const limiter = await fakeDoseLimiter();
+    await act(async () => deliver(limiter));
+    expect(limiter.stop).toHaveBeenCalledOnce();
+    expect(limiter.node.connect).not.toHaveBeenCalled();
+    expect(audioGraph.setDiscreteMultichannelRoute).toHaveBeenLastCalledWith(null, expect.anything());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

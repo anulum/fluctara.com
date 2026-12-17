@@ -16,9 +16,11 @@ import {
 } from "@/lib/channel-route";
 import {
   attachDiscreteMultichannelTactileStem,
+  createTactileDoseLimiter,
   canRouteTactileStem,
   canSelectAudioOutput,
   deriveTactileStemSpec,
+  getTactileTransducerProfile,
   EMPTY_TACTILE_SCREEN,
   isTactileScreenComplete,
   listTactileOutputSinks,
@@ -406,11 +408,22 @@ export function TactileStemPanel({
         }
         installedHost = audioGraph;
         installedOwnerToken = ownerToken;
+        const profile = getTactileTransducerProfile("generic_bounded_25_80hz");
+        const doseLimiter = await (environment?.createDoseLimiter
+          ? environment.createDoseLimiter(discreteOut.context, profile)
+          : createTactileDoseLimiter(discreteOut.context, profile, environment));
+        if (abortController.signal.aborted || startEpochRef.current !== epoch || !mountedRef.current) {
+          doseLimiter.stop();
+          const cancelled = new Error("Tactile stem startup cancelled.");
+          cancelled.name = "AbortError";
+          throw cancelled;
+        }
         let createdController: TactileStemController | null = null;
         const controller = attachDiscreteMultichannelTactileStem({
           context: discreteOut.context,
           merger: discreteOut.merger,
           route,
+          doseLimiter,
           screen,
           rhythm,
           level,

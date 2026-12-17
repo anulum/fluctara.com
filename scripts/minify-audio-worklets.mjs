@@ -17,6 +17,7 @@ const worklets = [
   "closedloop-worklet.js",
   "loopback-worklet.js",
   "noise-worklet.js",
+  "tactile-dose-worklet.js",
   "tonal-worklet.js",
   "vagal-worklet.js",
   "vocal-biofeedback-worklet.js",
@@ -31,7 +32,7 @@ const worklets = [
 
 /**
  * Compact exported worklets before the service-worker content digest is made.
- * @param {string} root Static export directory containing the eight worklets.
+ * @param {string} root Static export directory containing the nine worklets.
  * @returns {Promise<MinifiedWorkletSummary[]>}
  * Per-file byte counts. Source modules and their seven-line notices are preserved;
  * syntax optimisation, identifier mangling and bundling are disabled. Refuse

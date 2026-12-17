@@ -126,3 +126,43 @@ That receipt certifies the configured graph topology and expected attenuation
 matrix; it does **not** claim physical acoustic measurement. Measured digital
 channel separation and rendered gain parity are established separately by real
 Chromium `OfflineAudioContext` PCM tests in `tests/e2e/multichannel-tactile.spec.ts`.
+
+### Calibrated transducer profiles, single physiological-safety scale point and ISO vibration dose
+
+`src/lib/tactile-stem.ts` ships 17 primary-source vibroacoustic transducer
+calibration profiles (`generic_bounded_25_80hz`, Woojer `Strap 4` / `Vest 4` /
+`Mat`, SUBPAC `X1`, Dayton Audio `BST-1` / `TT25-8` / `TT25-16`, Clark
+Synthesis `TST209` / `TST239` / `TST429`, ButtKicker `LFE` / `Mini LFE` /
+`Gamer PLUS`, Sensiks Sensory Reality Pod, Razer `Freyja`, and Shokz `OpenRun
+Pro 2` air+bone phase routing). Every manufacturer figure cites its primary
+specification sheet; unpublished vendor figures remain explicitly `null` with
+`provenance: "unknown"` and are never estimated.
+
+Every profile shapes the signal strictly inside `[25, 80] Hz` (with an optional
+passive `-3 dB` resonance-damping notch only for manufacturer-published in-band
+resonances) strictly ahead of the single `outputGain` physiological-safety
+scale point (`setSafetyScale`) and the hard `-12 dBFS` `WaveShaperNode`
+ceiling. Reducing `safetyScale` or stopping (`0`) strictly scales vibration
+downward and never adds vibration; no second actuation path is created.
+
+The vibration dose is limited on the output itself. The ceiling feeds the
+`fluctara-tactile-dose-v1` `AudioWorklet` (`public/tactile-dose-worklet.js`),
+and only that node feeds the transducer: the secondary sink's destination, or
+the tactile channels of the discrete merger. The worklet runs the Rust limiter
+of the worklet engine (`fluctara_worklet_wasm_bg.wasm`). Each sample, with the
+level, the safety scale and the ceiling applied, is weighted by ISO 2631-1
+(`W_k`, `W_d`) or ISO 5349-1 (`W_h`) and counted. It is then scaled by a
+monotonic cosine taper that never rises and reaches exact silence at the daily
+exposure limit value. Because the count is taken before the taper, it is an
+upper bound on the delivered dose, and counting stops once the stem is silent.
+
+`createTactileDoseLimiter` verifies the worklet and the engine against the
+runtime module manifest before it registers and compiles them. Tactile output
+refuses to start without a running limiter. The discrete multichannel attach
+requires one, created on the shared context. `setDoseTaperGain` caps the
+limiter's gain and can only lower it further. An uncalibrated transducer is
+judged against the digital proxy thresholds, which a caller may lower but
+never raise. The authority label separates a digital proxy from a calibrated
+transducer. The controller's status carries the limiter's last report, and a
+profile switch that would count dose differently, such as Shokz `W_h` against
+a whole-body `W_k` profile, needs a restart.

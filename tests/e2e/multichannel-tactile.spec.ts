@@ -20,7 +20,9 @@ test.beforeAll(async () => {
         export { buildDiscreteMultichannelOutput } from "./src/lib/audio-graph";
         export {
           attachDiscreteMultichannelTactileStem,
+          createTactileDoseLimiter,
           EMPTY_TACTILE_SCREEN,
+          getTactileTransducerProfile,
           TACTILE_CEILING_GAIN,
         } from "./src/lib/tactile-stem";
         export { MULTICHANNEL_ROUTE_VERSION, discreteMultichannelRouteReceipt } from "./src/lib/channel-route";
@@ -79,6 +81,13 @@ test("4-channel OfflineAudioContext preserves bit-exact dichotic headphone PCM w
     const attachTactile = api.attachDiscreteMultichannelTactileStem as (
       opts: Record<string, unknown>,
     ) => { stop: () => Promise<void> };
+    const createLimiter = api.createTactileDoseLimiter as (
+      ctx: BaseAudioContext,
+      profile: unknown,
+      env?: unknown,
+      limits?: unknown,
+    ) => Promise<unknown>;
+    const profileOf = api.getTactileTransducerProfile as (id: string) => unknown;
     const ceilingGain = api.TACTILE_CEILING_GAIN as number;
     const version = api.MULTICHANNEL_ROUTE_VERSION as string;
 
@@ -132,6 +141,7 @@ test("4-channel OfflineAudioContext preserves bit-exact dichotic headphone PCM w
     };
     const discreteOut = buildDiscrete(ctx4, gL, gR, route);
     attachTactile({
+      doseLimiter: await createLimiter(ctx4, profileOf("generic_bounded_25_80hz")),
       context: ctx4,
       merger: discreteOut.merger,
       route,
@@ -205,6 +215,13 @@ test("6-channel OfflineAudioContext isolates headphones [0,1], leaves unused [2,
     const attachTactile = api.attachDiscreteMultichannelTactileStem as (
       opts: Record<string, unknown>,
     ) => { stop: () => Promise<void> };
+    const createLimiter = api.createTactileDoseLimiter as (
+      ctx: BaseAudioContext,
+      profile: unknown,
+      env?: unknown,
+      limits?: unknown,
+    ) => Promise<unknown>;
+    const profileOf = api.getTactileTransducerProfile as (id: string) => unknown;
     const emptyScreen = api.EMPTY_TACTILE_SCREEN as Record<string, boolean>;
     const ceilingGain = api.TACTILE_CEILING_GAIN as number;
     const version = api.MULTICHANNEL_ROUTE_VERSION as string;
@@ -243,6 +260,7 @@ test("6-channel OfflineAudioContext isolates headphones [0,1], leaves unused [2,
     }
 
     attachTactile({
+      doseLimiter: await createLimiter(ctx6, profileOf("generic_bounded_25_80hz")),
       context: ctx6,
       merger: out6.merger,
       route,
@@ -281,6 +299,7 @@ test("6-channel OfflineAudioContext isolates headphones [0,1], leaves unused [2,
     oR2.frequency.value = 186;
     const outOff = buildDiscrete(ctxOff, oL2, oR2, route);
     attachTactile({
+      doseLimiter: await createLimiter(ctxOff, profileOf("generic_bounded_25_80hz")),
       context: ctxOff,
       merger: outOff.merger,
       route,
@@ -990,4 +1009,296 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   ).toBe(true);
   await page.getByRole("button", { name: "Stop tactile stem" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.getByRole("button", { name: "Stop tactile stem" }).click();
+});
+
+test("real-Chromium OfflineAudioContext verifies transducer calibration profiles, Dayton BST-1 30 Hz passive notch, monotonic safety/dose taper, Shokz air+bone routing, zero Ch 1-2 bleed, and 4-item somatic screen", async ({
+  page,
+}) => {
+  await loadProductionBundle(page);
+
+  const report = await page.evaluate(async () => {
+    const api = (window as unknown as { FluctaraMultichannel: Record<string, unknown> })
+      .FluctaraMultichannel;
+    const buildDiscrete = api.buildDiscreteMultichannelOutput as (
+      ctx: BaseAudioContext,
+      l: AudioNode,
+      r: AudioNode,
+      route: Record<string, unknown>,
+    ) => { merger: ChannelMergerNode };
+    const attachTactile = api.attachDiscreteMultichannelTactileStem as (
+      opts: Record<string, unknown>,
+    ) => {
+      setSafetyScale: (scale: number) => void;
+      setDoseTaperGain: (taper: number) => void;
+      status: () => { dose?: { status: string; estimatedA8MS2: number | null; authority: string } | null };
+      stop: () => Promise<void>;
+    };
+    const createLimiter = api.createTactileDoseLimiter as (
+      ctx: BaseAudioContext,
+      profile: unknown,
+      env?: unknown,
+      limits?: unknown,
+    ) => Promise<unknown>;
+    const profileOf = api.getTactileTransducerProfile as (id: string) => unknown;
+    const version = api.MULTICHANNEL_ROUTE_VERSION as string;
+
+    document.documentElement.dataset.tactileOutput = "on";
+    const sampleRate = 48_000;
+    // 3 s: steady state for the filters, and long enough for strict dose limits to reach the limit.
+    const frames = 144_000;
+    const fullScreen = {
+      noPacemakerOrImplant: true,
+      noAcuteThrombosis: true,
+      notPregnant: true,
+      intactContactSkin: true,
+    };
+    const route = {
+      version,
+      totalChannels: 4,
+      headphoneChannels: [0, 1],
+      tactileChannels: [2, 3],
+      pan: 0,
+    };
+
+    // Reference stereo-only headphone PCM (200 Hz L, 210 Hz R) for bit-exact zero-bleed oracle.
+    const refCtx = new OfflineAudioContext(2, frames, sampleRate);
+    refCtx.destination.channelCountMode = "explicit";
+    refCtx.destination.channelInterpretation = "discrete";
+    const refL = refCtx.createOscillator();
+    const refR = refCtx.createOscillator();
+    refL.frequency.value = 200;
+    refR.frequency.value = 210;
+    const refGL = refCtx.createGain();
+    const refGR = refCtx.createGain();
+    refGL.gain.value = 0.4;
+    refGR.gain.value = 0.4;
+    const refMerger = refCtx.createChannelMerger(2);
+    refMerger.channelCountMode = "explicit";
+    refMerger.channelInterpretation = "discrete";
+    refL.connect(refGL).connect(refMerger, 0, 0);
+    refR.connect(refGR).connect(refMerger, 0, 1);
+    refMerger.connect(refCtx.destination);
+    refL.start(0);
+    refR.start(0);
+    const refBuf = await refCtx.startRendering();
+    const ref0 = refBuf.getChannelData(0);
+    const ref1 = refBuf.getChannelData(1);
+
+    async function renderCase(opts: {
+      profileId: string;
+      rhythmHz: number;
+      level?: number;
+      safetyScale?: number;
+      doseTaperGain?: number;
+      boneConduction?: Record<string, unknown>;
+      limits?: { proxyEavA8Fs: number; proxyElvA8Fs: number };
+    }) {
+      const ctx = new OfflineAudioContext(4, frames, sampleRate);
+      const oL = ctx.createOscillator();
+      const oR = ctx.createOscillator();
+      oL.frequency.value = 200;
+      oR.frequency.value = 210;
+      const gL = ctx.createGain();
+      const gR = ctx.createGain();
+      gL.gain.value = 0.4;
+      gR.gain.value = 0.4;
+      oL.connect(gL);
+      oR.connect(gR);
+      const out = buildDiscrete(ctx, gL, gR, route);
+      const controller = attachTactile({
+        doseLimiter: await createLimiter(ctx, profileOf(opts.profileId), undefined, opts.limits),
+        context: ctx,
+        merger: out.merger,
+        route,
+        screen: fullScreen,
+        rhythm: { kind: "steady", rhythmHz: opts.rhythmHz },
+        level: opts.level ?? 1.0,
+        profileId: opts.profileId,
+        safetyScale: opts.safetyScale ?? 1.0,
+        doseTaperGain: opts.doseTaperGain ?? 1.0,
+        ...(opts.boneConduction ? { boneConduction: opts.boneConduction } : {}),
+      });
+      oL.start(0);
+      oR.start(0);
+      const buf = await ctx.startRendering();
+      // The limiter's reports cross from the audio thread as messages; let the last ones arrive.
+      await new Promise((settle) => setTimeout(settle, 200));
+      const dose = controller.status().dose ?? null;
+      const ch0 = buf.getChannelData(0);
+      const ch1 = buf.getChannelData(1);
+      const ch2 = buf.getChannelData(2);
+      const ch3 = buf.getChannelData(3);
+      let maxDiffL = 0;
+      let maxDiffR = 0;
+      let peakTactile = 0;
+      let sumSqSteady = 0;
+      const steadyStart = frames / 2;
+      for (let i = 0; i < frames; i += 1) {
+        maxDiffL = Math.max(maxDiffL, Math.abs(ch0[i] - ref0[i]));
+        maxDiffR = Math.max(maxDiffR, Math.abs(ch1[i] - ref1[i]));
+        peakTactile = Math.max(peakTactile, Math.abs(ch2[i]), Math.abs(ch3[i]));
+        if (i >= steadyStart) {
+          sumSqSteady += ch2[i] * ch2[i];
+        }
+      }
+      return {
+        maxDiffL,
+        maxDiffR,
+        peakTactile,
+        steadyRms: Math.sqrt(sumSqSteady / (frames - steadyStart)),
+        ch2: new Float32Array(ch2),
+        dose,
+      };
+    }
+
+    // 1. Verify EVERY single missing somatic screen item fails closed before attaching oscillators.
+    const screenKeys = [
+      "noPacemakerOrImplant",
+      "noAcuteThrombosis",
+      "notPregnant",
+      "intactContactSkin",
+    ] as const;
+    const screenRefusals: boolean[] = [];
+    for (const missingKey of screenKeys) {
+      const probeCtx = new OfflineAudioContext(4, 256, sampleRate);
+      const probeMerger = probeCtx.createChannelMerger(4);
+      let refused = false;
+      try {
+        attachTactile({
+          context: probeCtx,
+          merger: probeMerger,
+          route,
+          screen: { ...fullScreen, [missingKey]: false },
+          rhythm: { kind: "steady", rhythmHz: 40 },
+          profileId: "woojer_vest_4",
+        });
+      } catch {
+        refused = true;
+      }
+      screenRefusals.push(refused);
+    }
+
+    // 2. Compare Generic vs Dayton BST-1 at 30 Hz in the unclipped linear region (level 0.5) so we measure the exact passive -3 dB notch.
+    const gen30 = await renderCase({ profileId: "generic_bounded_25_80hz", rhythmHz: 30, level: 0.5 });
+    const bst30 = await renderCase({ profileId: "dayton_bst_1", rhythmHz: 30, level: 0.5 });
+    const bstNotchDb = 20 * Math.log10(bst30.steadyRms / gen30.steadyRms);
+
+    // 3. Unpublished vendor (Sensiks Pod) & Woojer Vest 4 keep 0 bleed and <= -12 dBFS.
+    const sensiks40 = await renderCase({ profileId: "sensiks_pod", rhythmHz: 40 });
+    const woojer40 = await renderCase({ profileId: "woojer_vest_4", rhythmHz: 40 });
+
+    // 4. Single physiological-safety scale point in linear region (level 0.6): strictly proportional downward, 0 -> exact silence.
+    const scaleFull = await renderCase({
+      profileId: "woojer_vest_4",
+      rhythmHz: 40,
+      level: 0.6,
+      safetyScale: 1.0,
+    });
+    const scaleHalf = await renderCase({
+      profileId: "woojer_vest_4",
+      rhythmHz: 40,
+      level: 0.6,
+      safetyScale: 0.5,
+    });
+    const scaleStop = await renderCase({
+      profileId: "woojer_vest_4",
+      rhythmHz: 40,
+      level: 0.6,
+      safetyScale: 0.0,
+    });
+
+    // 5. The production limiter drives the same active output. The same stem rendered with strict
+    //    proxy limits and with the defaults (never reached in 3 s): their per-10 ms RMS ratio is the
+    //    gain the limiter applied, which must start at 1, never rise, and end in exact silence.
+    const strict = await renderCase({
+      profileId: "woojer_vest_4",
+      rhythmHz: 40,
+      limits: { proxyEavA8Fs: 0.00015, proxyElvA8Fs: 0.00035 },
+    });
+    const block = 480;
+    const limiterGains: number[] = [];
+    for (let start = 2400; start + block <= frames; start += block) {
+      let strictSq = 0;
+      let freeSq = 0;
+      for (let i = start; i < start + block; i += 1) {
+        strictSq += strict.ch2[i] * strict.ch2[i];
+        freeSq += woojer40.ch2[i] * woojer40.ch2[i];
+      }
+      limiterGains.push(Math.sqrt(strictSq / freeSq));
+    }
+    const silentTail = strict.ch2.subarray(frames - 4800).every((sample) => sample === 0);
+
+    // 6. Shokz OpenRun Pro 2 air+bone phase routing in unclipped linear region (level 0.5): 0 bleed into Ch 1-2, -6 dB passive trim, inverted polarity, bounded delay.
+    const shokzPlain = await renderCase({ profileId: "shokz_openrun_pro_2", rhythmHz: 40, level: 0.5 });
+    const shokzRouted = await renderCase({
+      profileId: "shokz_openrun_pro_2",
+      rhythmHz: 40,
+      level: 0.5,
+      boneConduction: { boneDelayMs: 2.0, boneTrimDb: -6, invertBonePolarity: true },
+    });
+    const shokzTrimDb = 20 * Math.log10(shokzRouted.steadyRms / shokzPlain.steadyRms);
+
+    return {
+      screenRefusals,
+      maxBleed: Math.max(
+        gen30.maxDiffL,
+        gen30.maxDiffR,
+        bst30.maxDiffL,
+        bst30.maxDiffR,
+        sensiks40.maxDiffL,
+        sensiks40.maxDiffR,
+        woojer40.maxDiffL,
+        woojer40.maxDiffR,
+        shokzPlain.maxDiffL,
+        shokzPlain.maxDiffR,
+        shokzRouted.maxDiffL,
+        shokzRouted.maxDiffR,
+        strict.maxDiffL,
+        strict.maxDiffR,
+      ),
+      maxPeak: Math.max(
+        gen30.peakTactile,
+        bst30.peakTactile,
+        sensiks40.peakTactile,
+        woojer40.peakTactile,
+        scaleFull.peakTactile,
+        shokzPlain.peakTactile,
+        shokzRouted.peakTactile,
+      ),
+      bstNotchDb,
+      scaleRms: [scaleFull.steadyRms, scaleHalf.steadyRms, scaleStop.steadyRms],
+      limiterGains,
+      silentTail,
+      strictDose: strict.dose,
+      freeDose: woojer40.dose,
+      shokzTrimDb,
+    };
+  });
+
+  // Independent -12 dBFS literal oracle.
+  const ceilingOracle = Math.pow(10, -12 / 20);
+  expect(report.screenRefusals).toEqual([true, true, true, true]);
+  expect(report.maxBleed).toBe(0);
+  expect(report.maxPeak).toBeLessThanOrEqual(ceilingOracle + 1e-6);
+  expect(report.bstNotchDb).toBeLessThan(-2.2);
+  expect(report.bstNotchDb).toBeGreaterThan(-3.8);
+  expect(report.scaleRms[0]).toBeGreaterThan(0.1);
+  expect(report.scaleRms[1]).toBeLessThan(report.scaleRms[0] * 0.6);
+  expect(report.scaleRms[1]).toBeGreaterThan(report.scaleRms[0] * 0.4);
+  expect(report.scaleRms[2]).toBe(0);
+  expect(report.limiterGains[0]).toBeCloseTo(1, 6);
+  for (let i = 1; i < report.limiterGains.length; i += 1) {
+    expect(report.limiterGains[i]).toBeLessThanOrEqual(report.limiterGains[i - 1] + 1e-6);
+  }
+  expect(report.limiterGains.some((gain) => gain > 0.05 && gain < 0.95)).toBe(true);
+  expect(report.limiterGains.at(-1)).toBe(0);
+  expect(report.silentTail).toBe(true);
+  expect(report.strictDose).toMatchObject({
+    status: "limit_reached",
+    estimatedA8MS2: null,
+    authority: "digital_iso2631_weighted_proxy_not_calibrated_vibrometer",
+  });
+  expect(report.freeDose).toMatchObject({ status: "nominal" });
+  expect(report.shokzTrimDb).toBeLessThan(-5.5);
+  expect(report.shokzTrimDb).toBeGreaterThan(-6.5);
 });
