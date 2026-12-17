@@ -1254,9 +1254,15 @@ describe("sample-accurate vibration-dose limiter on the active tactile output", 
     });
     expect(() => calibratedCtrl.setProfile("woojer_vest_4")).toThrow(/counts vibration dose differently/);
     await calibratedCtrl.stop();
+    const gainEvents = fake.gains.at(-1)!.gain.ramps.length;
+    dose.report(0);
+    expect(fake.gains.at(-1)!.gain.ramps.length).toBe(gainEvents);
     await ctrl.stop();
     expect(ctrl.status().dose?.taper).toBe(0);
     expect(dose.limiter.stop).toHaveBeenCalledOnce();
+    const stoppedStatus = ctrl.status();
+    dose.report(0.4);
+    expect(ctrl.status()).toBe(stoppedStatus);
   });
 
   it("follows the limiter's reports and switches between profiles that count dose alike on discrete channels", async () => {
@@ -1281,6 +1287,9 @@ describe("sample-accurate vibration-dose limiter on the active tactile output", 
     expect(ctrl.status().effectiveMaxHz).toBe(getTactileTransducerProfile("woojer_vest_4").effectiveMaxHz);
     await ctrl.stop();
     expect(ctrl.status().dose?.taper).toBe(0.5);
+    const stoppedStatus = ctrl.status();
+    dose.report(0.2);
+    expect(ctrl.status()).toBe(stoppedStatus);
   });
 
   it("refuses to attach a discrete stem without its limiter or with one counting another way", () => {

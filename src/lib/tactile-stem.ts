@@ -1607,9 +1607,13 @@ export async function startTactileStem(
     };
     options.onStatus?.(snapshot);
   };
+  // A report only updates the status: the limiter applies the taper on the audio thread, so the
+  // main thread never reschedules the output gain because of it.
   doseLimiter.onReport((report) => {
     currentDose = report;
-    syncOutputGain();
+    if (stopped) return;
+    snapshot = { ...snapshot, doseTaperGain: doseGain(), dose: currentDose };
+    options.onStatus?.(snapshot);
   });
 
   applySpec(currentSpec);
@@ -1957,9 +1961,13 @@ export function attachDiscreteMultichannelTactileStem(
     };
     options.onStatus?.(snapshot);
   };
+  // A report only updates the status: the limiter applies the taper on the audio thread, so the
+  // main thread never reschedules the output gain because of it.
   doseLimiter.onReport((report) => {
     currentDose = report;
-    syncOutputGain();
+    if (stopped) return;
+    snapshot = { ...snapshot, doseTaperGain: doseGain(), dose: currentDose };
+    options.onStatus?.(snapshot);
   });
 
   applySpec(currentSpec);
