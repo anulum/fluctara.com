@@ -10,8 +10,7 @@
  * Types and client methods for the privacy surface: the purpose and retention registry,
  * per-purpose choices and their withdrawal, the owner's view of the body and sensory profile
  * and the transient context with lineage and deletion limits, field redaction, profile
- * corrections, the personal-data export, account erasure, and the context readiness
- * evaluation, which states availability and never a health score.
+ * corrections, the personal-data export and account erasure.
  *
  * @module
  */
@@ -491,30 +490,6 @@ export interface RightsOperationResponse {
   artifacts: Record<string, unknown>;
 }
 
-/** Transparent live context decision without an opaque health score. */
-export interface ReadinessInputs {
-  /** Context identifier. */
-  context_id: string;
-  /** Context revision evaluated. */
-  revision: number;
-  /** `blocked` by a safety input, `insufficient`, `caution` or `available`. */
-  state: "blocked" | "insufficient" | "caution" | "available";
-  /** Why the state was reached. */
-  reasons: string[];
-  /** The context observations evaluated, without the sovereignty view's explanations. */
-  fields: ContextObservation[];
-  /** Required fields without an observation. */
-  missing_field_ids: string[];
-  /** Fields whose observation has expired. */
-  expired_field_ids: string[];
-  /** Whether a user stop dominated the decision. */
-  user_stop_active: boolean;
-  /** Contraindications considered. */
-  contraindication_refs: string[];
-  /** Always `null`: no health or efficacy score is computed. */
-  score: null;
-}
-
 /** Whether biometric readings may be submitted now. */
 export interface BiometricCollectionCheck {
   /** Whether the current account may submit biometric readings now. */
@@ -599,18 +574,4 @@ export const privacyApi = {
       true,
     ),
 
-  /** Evaluate one context revision into a transparent readiness state, never a score. */
-  readinessInputs: (contextRevision: number, userStopActive = false) =>
-    request<ReadinessInputs>(
-      "/api/v1/context-profile/readiness-inputs",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          context_revision: contextRevision,
-          user_stop_active: userStopActive,
-          contraindication_refs: [],
-        }),
-      },
-      true,
-    ),
 };

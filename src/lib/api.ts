@@ -20,6 +20,7 @@ import { authApi } from "./api-client/auth";
 import { biometricsApi } from "./api-client/biometrics";
 import { breathApi } from "./api-client/breath";
 import { capabilitiesApi } from "./api-client/capabilities";
+import { contextProfileApi } from "./api-client/context-profile";
 import { cosmicApi } from "./api-client/cosmic";
 import { deliveryApi } from "./api-client/delivery";
 import { devicesApi } from "./api-client/devices";
@@ -70,6 +71,7 @@ export type * from "./api-client/auth";
 export type * from "./api-client/biometrics";
 export type * from "./api-client/breath";
 export type * from "./api-client/capabilities";
+export type * from "./api-client/context-profile";
 export type * from "./api-client/cosmic";
 export type * from "./api-client/delivery";
 export type * from "./api-client/devices";
@@ -104,6 +106,7 @@ export const api = {
   ...biometricsApi,
   ...breathApi,
   ...capabilitiesApi,
+  ...contextProfileApi,
   ...cosmicApi,
   ...deliveryApi,
   ...devicesApi,
