@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { mailApi } from "./api-client/mail";
 import { genusApi } from "./api-client/genus";
 import { spaceWeatherApi } from "./api-client/space-weather";
 import { sessionsApi } from "./api-client/sessions";
@@ -61,6 +62,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/mail";
 export type * from "./api-client/genus";
 export type * from "./api-client/space-weather";
 export type * from "./api-client/sessions";
@@ -145,31 +147,6 @@ export interface PasswordResetRequestResponse {
 }
 export interface PasswordResetConfirmResponse {
   password_reset: true;
-}
-export type OptionalMailPurpose = "digest" | "research" | "marketing";
-export interface OptionalMailConsents {
-  digest: boolean;
-  research: boolean;
-  marketing: boolean;
-}
-export interface MailPreferences {
-  user_id: string;
-  security_enabled: boolean;
-  account_enabled: boolean;
-  billing_enabled: boolean;
-  product_notice_enabled: boolean;
-  digest_enabled: boolean;
-  research_enabled: boolean;
-  marketing_enabled: boolean;
-  preferred_locale: string;
-  updated_at: string | null;
-  consents: OptionalMailConsents;
-}
-export interface MailPreferencesPatch {
-  digest_enabled?: boolean;
-  research_enabled?: boolean;
-  marketing_enabled?: boolean;
-  preferred_locale?: string;
 }
 export type PrivacyRegion = "unknown" | "ch" | "eea" | "uk" | "us-ca" | "other";
 export type PrivacyDecisionSource = "user.explicit_choice" | "browser.gpc";
@@ -391,15 +368,6 @@ export interface RightsOperationResponse {
     components: RightsComponentReceipt[];
   };
   artifacts: Record<string, unknown>;
-}
-export interface MailUnsubscribeResponse {
-  unsubscribed: true;
-  purpose: OptionalMailPurpose;
-  preferences: MailPreferences;
-}
-export interface PublicMailUnsubscribeResponse {
-  unsubscribed: true;
-  purpose: OptionalMailPurpose;
 }
 /** Login returns this instead of a session when the account has TOTP enabled. */
 export interface MFARequired {
@@ -1272,15 +1240,6 @@ export const api = {
       body: JSON.stringify({ email, token, password }),
     }),
 
-  getMailPreferences: () => request<MailPreferences>("/api/v1/mail/preferences", {}, true),
-
-  updateMailPreferences: (patch: MailPreferencesPatch) =>
-    request<MailPreferences>(
-      "/api/v1/mail/preferences",
-      { method: "PATCH", body: JSON.stringify(patch) },
-      true,
-    ),
-
   /** Merge account preferences (for example the IANA `time_zone`); a bad zone is a 422. */
   updateAccountPreferences: (
     preferences: Record<string, unknown>,
@@ -1400,19 +1359,6 @@ export const api = {
       { method: "DELETE" },
       true,
     ),
-
-  unsubscribeMail: (purpose: OptionalMailPurpose) =>
-    request<MailUnsubscribeResponse>(
-      "/api/v1/mail/unsubscribe",
-      { method: "POST", body: JSON.stringify({ purpose }) },
-      true,
-    ),
-
-  confirmPublicMailUnsubscribe: (token: string) =>
-    request<PublicMailUnsubscribeResponse>("/api/v1/mail/unsubscribe/confirm", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    }),
 
   /** The current user from the session cookie (used to rehydrate on load). */
   /** Observe the account after any cookie operation already queued by another tab. */
@@ -2130,4 +2076,6 @@ export const api = {
   ...spaceWeatherApi,
 
   ...genusApi,
+
+  ...mailApi,
 };

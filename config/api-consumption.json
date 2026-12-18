@@ -1375,28 +1375,28 @@
       "method": "GET",
       "path": "/api/v1/mail/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
       "method": "PATCH",
       "path": "/api/v1/mail/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/mail/unsubscribe",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/mail/unsubscribe/confirm",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
