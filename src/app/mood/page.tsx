@@ -205,7 +205,7 @@ function Journal() {
           </button>
         </section>
 
-        {summary && summary.entries > 0 && (
+        {summary && "avg_score" in summary && (
           <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
               { label: "Mood", value: summary.avg_score },

@@ -271,7 +271,7 @@
     "src/lib/api-client/membership.ts": 0,
     "src/lib/api-client/transport.ts": 0,
     "src/lib/api-request-deadline.ts": 0,
-    "src/lib/api.ts": 1010,
+    "src/lib/api.ts": 1004,
     "src/lib/arsis/admission.ts": 0,
     "src/lib/arsis/client.ts": 0,
     "src/lib/arsis/contracts.ts": 0,
@@ -486,8 +486,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "316527ef3c0d024ddb704704a971d4adcb162814",
-    "sourceManifestSha256": "fb86fe860d0f771f1b3fba5663d5410367f75f5b39709440036ba50ee6a04a64",
+    "sourceRevision": "35ab0c87f6fb73bca9ac632cd6327a382b447c09",
+    "sourceManifestSha256": "825faff27cf87ad79428e1098a5efd786a0f60b32a4bf4369e0c91b1b73393a9",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

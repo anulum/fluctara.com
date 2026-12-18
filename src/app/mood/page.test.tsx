@@ -48,10 +48,6 @@ const SUMMARY: MoodSummary = {
 const EMPTY_SUMMARY: MoodSummary = {
   period_days: 7,
   entries: 0,
-  avg_score: 0,
-  avg_energy: 0,
-  avg_anxiety: 0,
-  avg_sleep_hours: 0,
 };
 
 beforeEach(() => {

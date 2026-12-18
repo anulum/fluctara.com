@@ -1603,15 +1603,32 @@ export interface MoodEntry {
   timestamp: string;
 }
 
-/** A rolling summary of recent mood entries. */
-export interface MoodSummary {
+/** A mood summary for a period without entries: the server sends no averages. */
+export interface MoodSummaryEmpty {
+  /** Length of the period in days, as requested. */
   period_days: number;
+  /** No entries fell inside the period. */
+  entries: 0;
+}
+
+/** A mood summary with the averages of the period's entries. */
+export interface MoodSummaryAverages {
+  /** Length of the period in days, as requested. */
+  period_days: number;
+  /** Number of entries inside the period, at least 1. */
   entries: number;
+  /** Mean mood score, 1–10, to 2 decimals. */
   avg_score: number;
+  /** Mean energy, 1–10, to 2 decimals. */
   avg_energy: number;
+  /** Mean anxiety, 1–10, to 2 decimals. */
   avg_anxiety: number;
+  /** Mean hours of sleep, to 2 decimals. */
   avg_sleep_hours: number;
 }
+
+/** A rolling summary of recent mood entries; test `"avg_score" in summary` before reading averages. */
+export type MoodSummary = MoodSummaryEmpty | MoodSummaryAverages;
 
 /** What a new mood entry records. */
 export interface MoodEntryBody {
@@ -2958,7 +2975,7 @@ export const api = {
       true,
     ),
 
-  /** The caller's recent mood entries, newest first. */
+  /** The caller's latest `limit` mood entries, oldest first. */
   moodEntries: (limit = 30) =>
     request<{ entries: MoodEntry[] }>(
       `/api/v1/therapy/mood/entries?limit=${limit}`,
