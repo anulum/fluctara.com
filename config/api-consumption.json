@@ -1697,21 +1697,21 @@
       "method": "GET",
       "path": "/api/v1/protocols/templates",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocols.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/protocols/theta-gamma/demo/pac",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocols.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/protocols/theta-gamma/modes",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocols.ts"
       ]
     },
     {

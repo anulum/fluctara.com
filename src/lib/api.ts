@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { protocolsApi } from "./api-client/protocols";
 import { i18nApi } from "./api-client/i18n";
 import { onboardingApi } from "./api-client/onboarding";
 import { presetsApi } from "./api-client/presets";
@@ -65,6 +66,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/protocols";
 export type * from "./api-client/i18n";
 export type * from "./api-client/onboarding";
 export type * from "./api-client/presets";
@@ -400,40 +402,6 @@ export interface MFAEnableResult {
   notification_queued?: boolean;
   /** Delivery state reported for the security notice. */
   security_notice_status?: "sent" | "queued";
-}
-/** Per-phase synthesis parameters as defined by the backend protocol catalogue. */
-export interface PhaseFrequencies {
-  carrier_hz: number;
-  beat_hz: number;
-  modulation_depth: number;
-  pan_frequency: number;
-  volume: number;
-}
-
-/** One phase of a multi-phase entrainment protocol. */
-export interface ProtocolPhase {
-  name: string;
-  phase_type: string;
-  duration_minutes: number;
-  description: string;
-  frequencies: PhaseFrequencies;
-  transition_time_seconds: number;
-}
-
-/**
- * A full protocol template from `/api/v1/protocols/templates` — the real
- * catalogue whose phases drive audio synthesis (replaces the old per-category
- * frequency guess).
- */
-export interface Protocol {
-  id: string;
-  template_sha256?: string;
-  name: string;
-  category: string;
-  difficulty: string;
-  total_duration_minutes: number;
-  phases: ProtocolPhase[];
-  popularity_score: number;
 }
 
 /** Render quality the backend honours (sample rate in Hz, bit depth in bits). */
@@ -1065,26 +1033,6 @@ export interface EEGBandPowers {
   dominant: string;
 }
 
-/** A theta–gamma phase-amplitude-coupling measurement. */
-export interface PACResult {
-  modulation_index: number;
-  preferred_phase: number;
-  coupling_strength: number;
-  theta_power: number;
-  gamma_power: number;
-  /** Unnormalised mean vector length when the backend supplies it. */
-  raw_mvl?: number;
-}
-
-/** A named theta–gamma coupling protocol (memory encoding, attention, …). */
-export interface ThetaGammaMode {
-  theta_hz: number;
-  gamma_hz: number;
-  strength: number;
-  carrier_hz: number;
-  duration_min: number;
-}
-
 export {
   isScpnAudio,
   isScpnSec,
@@ -1489,13 +1437,6 @@ export const api = {
       true,
     ),
 
-  protocols: () =>
-    request<{ protocols: Protocol[]; total: number }>(
-      "/api/v1/protocols/templates",
-      {},
-      true,
-    ),
-
   constraintCandidates: () =>
     request<ConstraintCandidateSummary[]>(
       "/api/v1/personalization/constraint-candidates",
@@ -1849,26 +1790,6 @@ export const api = {
       true,
     ),
 
-  /**
-   * Measure theta–gamma coupling of a synthetic signal the server makes from the settings.
-   *
-   * Only the two frequencies and the coupling strength are sent; no reading.
-   */
-  measureDemoPac: (theta_hz: number, gamma_hz: number, coupling: number) =>
-    request<PACResult & { source: "synthetic" }>(
-      "/api/v1/protocols/theta-gamma/demo/pac",
-      { method: "POST", body: JSON.stringify({ theta_hz, gamma_hz, coupling }) },
-      true,
-    ),
-
-  /** The named theta–gamma coupling modes (memory encoding, attention, …). */
-  thetaGammaModes: () =>
-    request<{ modes: Record<string, ThetaGammaMode> }>(
-      "/api/v1/protocols/theta-gamma/modes",
-      {},
-      true,
-    ),
-
   /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
   scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
     request<unknown>(
@@ -1950,4 +1871,6 @@ export const api = {
   ...onboardingApi,
 
   ...i18nApi,
+
+  ...protocolsApi,
 };
