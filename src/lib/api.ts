@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { evsApi } from "./api-client/evs";
 import { healthDataApi } from "./api-client/health-data";
 import { scheduleApi } from "./api-client/schedule";
 import { devicesApi } from "./api-client/devices";
@@ -57,6 +58,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/evs";
 export type * from "./api-client/health-data";
 export type * from "./api-client/schedule";
 export type * from "./api-client/devices";
@@ -1187,51 +1189,6 @@ export interface GenusResult {
   interpretation: string;
 }
 
-/** Relative band powers (fraction of total) across the five EEG bands. */
-export interface EVSBandPowers {
-  delta: number;
-  theta: number;
-  alpha: number;
-  beta: number;
-  gamma: number;
-}
-
-/**
- * One Entrainment Verification Score reading: a composite of target-band power against the
- * baseline, peak alignment, band dominance and score stability. `evs_score` is 0–100 and
- * `is_verified` means a score of at least 50 with confidence of at least 0.6; neither is
- * evidence that the brain tracks the target frequency.
- */
-export interface EVSSnapshot {
-  target_hz: number;
-  target_band: string;
-  target_band_power: number;
-  baseline_band_power: number;
-  relative_increase: number;
-  spectral_peak_hz: number;
-  peak_alignment: number;
-  band_dominance: number;
-  temporal_consistency: number;
-  evs_score: number;
-  confidence: number;
-  is_verified: boolean;
-  signal_quality: number;
-  band_powers_relative: EVSBandPowers;
-}
-
-/** The end-of-session EVS roll-up, including the A–F verification grade. */
-export interface EVSSessionSummary {
-  total_duration_s: number;
-  avg_evs_score: number;
-  peak_evs_score: number;
-  time_verified_pct: number;
-  avg_confidence: number;
-  total_snapshots: number;
-  verified_snapshots: number;
-  artifact_count: number;
-  verification_grade: string;
-}
-
 /** Time- and frequency-domain HRV metrics from the buffered R-R intervals. */
 export interface HRVMetrics {
   mean_rr_ms: number;
@@ -2200,46 +2157,6 @@ export const api = {
     ),
 
   /**
-   * Start an EVS demonstration session; the server makes the synthetic resting baseline.
-   *
-   * The demonstration has a scorer of its own, so the account's scorer and history are untouched.
-   */
-  evsDemoStart: (target_hz: number) =>
-    request<{ source: "synthetic"; target_hz: number; baseline: EVSBandPowers | null; status: string }>(
-      "/api/v1/evs/demo/start",
-      { method: "POST", body: JSON.stringify({ target_hz }) },
-      true,
-    ),
-
-  /** Score one synthetic second at `actual_hz`; step `n` continues the server's waveform. */
-  evsDemoStep: (actual_hz: number, step: number) =>
-    request<{ source: "synthetic"; snapshot: EVSSnapshot | null }>(
-      "/api/v1/evs/demo/step",
-      { method: "POST", body: JSON.stringify({ actual_hz, step }) },
-      true,
-    ),
-
-  /** The most recent EVS snapshot (null before enough samples). */
-  evsSnapshot: () =>
-    request<{ snapshot: EVSSnapshot | null }>("/api/v1/evs/snapshot", {}, true),
-
-  /** The recent snapshot history for the live trace. */
-  evsHistory: (n = 60) =>
-    request<{ history: EVSSnapshot[]; count: number }>(
-      `/api/v1/evs/history?n=${n}`,
-      {},
-      true,
-    ),
-
-  /** Stop the demonstration session and return its graded summary. */
-  evsDemoStop: () =>
-    request<{ source: "synthetic"; summary: EVSSessionSummary }>(
-      "/api/v1/evs/demo/stop",
-      { method: "POST" },
-      true,
-    ),
-
-  /**
    * Run one step of the synthetic demonstration lab.
    *
    * Only generator settings are sent; the server makes the R-R interval and the EEG window,
@@ -2357,4 +2274,6 @@ export const api = {
   ...scheduleApi,
 
   ...healthDataApi,
+
+  ...evsApi,
 };
