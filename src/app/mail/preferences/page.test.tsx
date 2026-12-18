@@ -216,6 +216,10 @@ describe("MailPreferencesPage", () => {
     for (const name of OPTIONAL_LABELS) {
       expect(screen.getByRole("checkbox", { name })).toBeDisabled();
     }
+    // Digest is ticked, so only the in-flight lock keeps its Unsubscribe button disabled.
+    for (const name of UNSUBSCRIBE_LABELS) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
 
     finish({
       ...DEFAULT_PREFS,
@@ -226,6 +230,50 @@ describe("MailPreferencesPage", () => {
     expect(await screen.findByText("Mail preferences saved.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save mail preferences" })).toBeEnabled();
     expect(screen.getByRole("checkbox", { name: "Digest summaries" })).toBeChecked();
+  });
+
+  it("locks the form while an unsubscribe is in flight", async () => {
+    apiMock.getMailPreferences.mockResolvedValue({
+      ...DEFAULT_PREFS,
+      digest_enabled: true,
+      marketing_enabled: true,
+      consents: { digest: true, research: false, marketing: true },
+    });
+    let finish: (result: unknown) => void = () => {};
+    apiMock.unsubscribeMail.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    await renderLoaded();
+
+    await user.click(screen.getByRole("button", { name: "Unsubscribe from product marketing" }));
+
+    // Digest is still ticked, so its Unsubscribe button is held only by the in-flight lock.
+    for (const name of UNSUBSCRIBE_LABELS) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    for (const name of OPTIONAL_LABELS) {
+      expect(screen.getByRole("checkbox", { name })).toBeDisabled();
+    }
+    expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+    expect(screen.getByLabelText("Preferred language for email")).toBeDisabled();
+
+    finish({
+      unsubscribed: true,
+      purpose: "marketing",
+      preferences: {
+        ...DEFAULT_PREFS,
+        digest_enabled: true,
+        consents: { digest: true, research: false, marketing: false },
+      },
+    });
+
+    expect(await screen.findByText("Product marketing unsubscribed.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unsubscribe from digest summaries" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Unsubscribe from product marketing" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save mail preferences" })).toBeEnabled();
   });
 
   it("surfaces save and unsubscribe failures", async () => {
