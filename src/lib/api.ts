@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { genusApi } from "./api-client/genus";
 import { spaceWeatherApi } from "./api-client/space-weather";
 import { sessionsApi } from "./api-client/sessions";
 import { evsApi } from "./api-client/evs";
@@ -60,6 +61,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/genus";
 export type * from "./api-client/space-weather";
 export type * from "./api-client/sessions";
 export type * from "./api-client/evs";
@@ -1116,39 +1118,6 @@ export interface PreferenceProfile {
   presentation_lens?: "contemplative" | "instrumentation";
 }
 
-/** The 40 Hz GENUS gamma-entrainment protocol specification. */
-export interface GenusProtocol {
-  id: string;
-  name: string;
-  frequency_hz: number;
-  duration_min: number;
-  modality: string;
-  description: string;
-  contraindications: string[];
-  research_refs: string[];
-}
-
-/** Cognitive tasks the GENUS runner scores in the browser. */
-export type GenusTask = "n-back" | "stroop" | "trail-making";
-
-/** One scored GENUS task, kept by the server only under ``PUR-COGNITIVE``. */
-export interface GenusResult {
-  /** Identifier of the kept result. */
-  result_id: string;
-  /** The task that was scored, in the server's naming. */
-  test_type: string;
-  /** Score in the task's own units. */
-  raw_score: number;
-  /** Score on the battery's common scale, to one decimal. */
-  normalized_score: number;
-  /** The first result of the same test; ``null`` on the first one. */
-  baseline_score: number | null;
-  /** Change from the baseline in percent; ``null`` without a usable baseline. */
-  change_pct: number | null;
-  /** The server's plain-language note on the result. */
-  interpretation: string;
-}
-
 /** Time- and frequency-domain HRV metrics from the buffered R-R intervals. */
 export interface HRVMetrics {
   mean_rr_ms: number;
@@ -2055,22 +2024,6 @@ export const api = {
   bioObservationReplay: async (): Promise<ObservationReplay> =>
     parseObservationReplay(await request<unknown>("/api/v1/biometrics/observation/replay", {}, true)),
 
-  /** The 40 Hz GENUS gamma protocol specification. */
-  genusProtocol: () =>
-    request<GenusProtocol>("/api/v1/genus/protocol", {}, true),
-
-  /** The cognitive test battery used to measure gamma-protocol effects. */
-  genusTests: () =>
-    request<{ tests: string[] }>("/api/v1/genus/tests", {}, true),
-
-  /** Score one browser-run cognitive task; the server keeps it only under ``PUR-COGNITIVE``. */
-  genusScore: (task: GenusTask, body: Record<string, number | string>) =>
-    request<GenusResult>(
-      `/api/v1/genus/score/${task}`,
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
   /**
    * Run one step of the synthetic demonstration lab.
    *
@@ -2175,4 +2128,6 @@ export const api = {
   ...sessionsApi,
 
   ...spaceWeatherApi,
+
+  ...genusApi,
 };
