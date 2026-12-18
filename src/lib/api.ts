@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { sessionsApi } from "./api-client/sessions";
 import { evsApi } from "./api-client/evs";
 import { healthDataApi } from "./api-client/health-data";
 import { scheduleApi } from "./api-client/schedule";
@@ -58,6 +59,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/sessions";
 export type * from "./api-client/evs";
 export type * from "./api-client/health-data";
 export type * from "./api-client/schedule";
@@ -1254,47 +1256,6 @@ export interface ThetaGammaMode {
   duration_min: number;
 }
 
-/** One past entrainment session as stored in the durable session store. */
-export interface SessionSummary {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  protocol_id: string | null;
-  duration_s: number;
-  evs_grade: string | null;
-  evs_avg: number | null;
-  evs_peak: number | null;
-  state: Record<string, unknown>;
-}
-
-/** One telemetry frame from a recorded session (biometrics + entrainment state). */
-export interface RecordingSample {
-  t_s: number;
-  evs_score: number | null;
-  evs_verified: boolean;
-  phase_name: string | null;
-  target_hz: number | null;
-  carrier_hz: number | null;
-  intensity: number | null;
-  hrv_rmssd: number | null;
-  hrv_coherence: number | null;
-  heart_rate: number | null;
-  eeg_delta: number | null;
-  eeg_theta: number | null;
-  eeg_alpha: number | null;
-  eeg_beta: number | null;
-  eeg_gamma: number | null;
-  extra: Record<string, unknown>;
-}
-
-/** A session's full recorded timeline for replay. */
-export interface SessionRecording {
-  session_id: string;
-  sample_count: number;
-  duration_s: number;
-  samples: RecordingSample[];
-}
-
 export {
   isScpnAudio,
   isScpnSec,
@@ -2189,26 +2150,6 @@ export const api = {
       true,
     ),
 
-  /** The caller's own past sessions, newest first (owner-scoped server-side). */
-  listSessions: (limit = 50) =>
-    request<SessionSummary[]>(`/api/v1/sessions?limit=${limit}`, {}, true),
-
-  /** The full recorded timeline for one of the caller's sessions, for replay. */
-  sessionRecording: (sessionId: string) =>
-    request<SessionRecording>(
-      `/api/v1/sessions/${encodeURIComponent(sessionId)}/recording`,
-      {},
-      true,
-    ),
-
-  /** Permanently delete one of the caller's sessions and its recording. */
-  deleteSession: (sessionId: string) =>
-    request<{ status: string }>(
-      `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
-      { method: "DELETE" },
-      true,
-    ),
-
   /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
   scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
     request<unknown>(
@@ -2276,4 +2217,6 @@ export const api = {
   ...healthDataApi,
 
   ...evsApi,
+
+  ...sessionsApi,
 };
