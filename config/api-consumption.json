@@ -862,21 +862,21 @@
       "method": "POST",
       "path": "/api/v1/delivery/receipts",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/delivery.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/delivery/receipts/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/delivery.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/delivery/receipts/{}/events",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/delivery.ts"
       ]
     },
     {

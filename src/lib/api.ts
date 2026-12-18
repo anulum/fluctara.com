@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { deliveryApi } from "./api-client/delivery";
 import { protocolgenApi } from "./api-client/protocolgen";
 import { protocolsApi } from "./api-client/protocols";
 import { i18nApi } from "./api-client/i18n";
@@ -67,6 +68,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/delivery";
 export type * from "./api-client/protocolgen";
 export type * from "./api-client/protocols";
 export type * from "./api-client/i18n";
@@ -750,61 +752,6 @@ export interface PersonalConstraintResult {
   };
 }
 
-/** Browser wall-clock observation shaped for the delivery evidence contract. */
-export interface DeliveryTimePoint {
-  schema: "fluctara.scientific-time.v1";
-  role: "utc_wall";
-  origin: "wall_clock_observed";
-  domain_id: "browser.wall-clock.ms";
-  epoch_id: "unix";
-  ticks: number;
-  sequence: null;
-  uncertainty_ns: number;
-}
-
-/** One compiler or local-executor checkpoint appended to a delivery receipt. */
-export interface DeliveryEventInput {
-  event_id: string;
-  idempotency_key: string;
-  channel_id: string;
-  device_ref: string | null;
-  checkpoint: "compiled" | "delivered" | "stopped";
-  availability: "declared" | "observed";
-  observation_layer: "compiler" | "executor";
-  observed_at: DeliveryTimePoint;
-  clock_alignment: {
-    state: "unaligned";
-    correction_ref: null;
-    residual_uncertainty_ns: number;
-  };
-  reason_code: string | null;
-  delivery_fraction: number | null;
-  metadata: Record<string, boolean | number | string>;
-}
-
-/** Owner-scoped delivery receipt with server-side reconciliation state. */
-export interface DeliveryReceipt {
-  receipt_id: string;
-  ir_id: string;
-  ir_digest: string;
-  expected_channel_ids: string[];
-  event_count: number;
-  /** Stored events; `received_at` is the server's acceptance time, null on events stored before it existed. */
-  events: Array<DeliveryEventInput & { sequence: number; received_at: string | null }>;
-  reconciliation: {
-    status: "complete" | "partial";
-    channels: Array<{
-      channel_id: string;
-      latest_observed_checkpoint: string | null;
-      latest_declared_checkpoint: string | null;
-      delivered_observed: boolean;
-      stopped_observed: boolean;
-      unavailable_checkpoints: string[];
-      complete: boolean;
-    }>;
-  };
-}
-
 /** User-authored observation retained as an append-only session-history revision. */
 export interface SessionHistoryAnnotation {
   annotation_id: string;
@@ -1464,32 +1411,6 @@ export const api = {
       true,
     ),
 
-  createDeliveryReceipt: (body: {
-    idempotency_key: string;
-    ir_id: string;
-    ir_digest: string;
-    expected_channel_ids: string[];
-  }) =>
-    request<DeliveryReceipt>(
-      "/api/v1/delivery/receipts",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  appendDeliveryEvent: (receiptId: string, event: DeliveryEventInput) =>
-    request<DeliveryReceipt>(
-      `/api/v1/delivery/receipts/${encodeURIComponent(receiptId)}/events`,
-      { method: "POST", body: JSON.stringify(event) },
-      true,
-    ),
-
-  deliveryReceipt: (receiptId: string) =>
-    request<DeliveryReceipt>(
-      `/api/v1/delivery/receipts/${encodeURIComponent(receiptId)}`,
-      {},
-      true,
-    ),
-
   /** Persist one server-reconstructed original after compiler receipt checkpoints exist. */
   createSessionHistory: (body: {
     idempotency_key: string;
@@ -1841,4 +1762,6 @@ export const api = {
   ...protocolsApi,
 
   ...protocolgenApi,
+
+  ...deliveryApi,
 };
