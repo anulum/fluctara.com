@@ -1028,7 +1028,7 @@ export interface Language {
 
 /** The caller's saved accessibility profile (flat AccessibilityProfile fields). */
 export interface PreferenceProfile {
-  language?: string;
+  language?: string | null;
   high_contrast?: boolean;
   reduced_motion?: boolean;
   dyslexia_friendly?: boolean;
@@ -1854,7 +1854,7 @@ export const api = {
   i18nLanguages: () =>
     request<{ languages: Language[] }>("/api/v1/i18n/languages", {}, true),
 
-  /** The caller's saved language + accessibility profile (404 if never set). */
+  /** The caller's saved language and accessibility profile, or the defaults when none is saved. */
   getPreferenceProfile: () =>
     request<PreferenceProfile>("/api/v1/i18n/profiles", {}, true),
 
