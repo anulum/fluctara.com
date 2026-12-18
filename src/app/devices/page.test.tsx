@@ -383,7 +383,7 @@ describe("DevicesPage", () => {
     apiMock.deviceStatus.mockResolvedValue({ connections: { abc: CONN } });
     apiMock.deviceData.mockResolvedValue({
       timestamp: 1,
-      eeg_channels: [0.1, 0.2, 0.3, 0.4],
+      eeg_channels: [[0.1], [0.2], [0.3], [0.4]],
       sample_rate: 256,
       device_id: "abc",
     });
@@ -587,7 +587,7 @@ describe("DevicesPage", () => {
     apiMock.deviceData.mockResolvedValue({
       device_id: "abc",
       timestamp: 10,
-      eeg_channels: [1, 2, 3, 4],
+      eeg_channels: [[1], [2], [3], [4]],
     });
     const user = userEvent.setup();
     render(<DevicesPage />);

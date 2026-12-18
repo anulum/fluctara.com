@@ -1074,12 +1074,22 @@ export interface DeviceConnection {
   connected_at: number;
 }
 
-/** The most recent sample frame from the active device. */
+/** The most recent sample frame from the caller's devices. */
 export interface DeviceData {
+  /** Time of the frame in seconds since the Unix epoch, or `null` before the first sample. */
   timestamp: number | null;
-  eeg_channels: number[] | null;
-  hr_rr_ms?: number[] | null;
+  /**
+   * The frame's EEG samples in microvolts, one array per channel, or `null` before the first
+   * sample; absent from frames of a device that sends no EEG.
+   */
+  eeg_channels?: number[][] | null;
+  /** The latest inter-beat (RR) interval in milliseconds, when the frame carries heartbeats. */
+  hr_rr_ms?: number | null;
+  /** Every inter-beat interval in the frame, in milliseconds, when it carries several. */
+  rr_intervals_ms?: number[];
+  /** Sampling rate of the EEG channels in hertz. */
   sample_rate?: number;
+  /** The connection that produced the frame. */
   device_id?: string;
 }
 

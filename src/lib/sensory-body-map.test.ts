@@ -271,7 +271,7 @@ describe("sensory body map data and pure state derivation", () => {
     const derived = deriveSensorySiteStates(
       baseInput({
         connections,
-        deviceData: { device_id: "sim1", timestamp: 10, eeg_channels: [1.1, 2.2, 3.3, 4.4] },
+        deviceData: { device_id: "sim1", timestamp: 10, eeg_channels: [[1.1], [2.2], [3.3], [4.4]] },
       }),
     );
     const scalp = derived.find((s) => s.spec.id === "scalp-eeg")!;
