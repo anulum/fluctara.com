@@ -483,42 +483,42 @@
       "method": "POST",
       "path": "/api/v1/billing/checkout/complete/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/checkout/session",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/billing/invoices",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/billing/mode",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/billing/subscription",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/cancel",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
@@ -1403,7 +1403,7 @@
       "method": "GET",
       "path": "/api/v1/membership/capabilities",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
@@ -1445,7 +1445,7 @@
       "method": "GET",
       "path": "/api/v1/membership/tiers",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {

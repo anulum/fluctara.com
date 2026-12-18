@@ -7,7 +7,6 @@
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
-import { parseCapabilityProjection } from "./capability-policy";
 import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
 import { parseEvidenceInspection, type EvidenceInspection } from "./inspection/evidence";
 import { announceWithdrawal } from "./privacy-choice";
@@ -46,12 +45,14 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { membershipApi } from "./api-client/membership";
 import { analyticsApi } from "./api-client/analytics";
 
 export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/membership";
 export type * from "./api-client/analytics";
 
 export { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
@@ -1101,55 +1102,6 @@ export interface ConnectDeviceBody {
   allow_unqualified_device?: boolean;
   /** Optional assignments that apply only to this consented BrainFlow connection. */
   brainflow_exg_montage?: BrainFlowExgChannel[];
-}
-
-/** A membership tier with its price points and per-tier limits. */
-export interface MembershipTier {
-  tier: string;
-  level: number;
-  monthly: number;
-  yearly: number;
-  /** ISO 4217 currency for both major-unit prices; absent on older servers. */
-  currency?: string;
-  limits: {
-    /** Null means no commercial cap; missing data is not unlimited. */
-    sessions_per_week: number | null;
-    max_duration_min: number;
-    device_integrations: number | null;
-    /** Visible history window, not a data-retention or deletion policy. */
-    history_days: number | null;
-    expert_mode: boolean;
-  };
-}
-
-/** The caller's current subscription. */
-export interface Subscription {
-  tier: string;
-  status: string;
-  interval?: string;
-  current_period_end?: string | null;
-  subscription_id?: string;
-  source?: string;
-  metadata?: Record<string, unknown>;
-}
-
-/** A checkout session opened for an upgrade (demo mode returns a local success URL). */
-export interface CheckoutSession {
-  session_id: string;
-  url: string;
-  amount_cents: number;
-  currency?: string;
-  tier: string;
-  interval: string;
-}
-
-/** A past invoice. */
-export interface Invoice {
-  invoice_id: string;
-  amount_cents: number;
-  currency: string;
-  status: string;
-  period_end: string;
 }
 
 /** The caller's gamification standing. */
@@ -2733,53 +2685,6 @@ export const api = {
       true,
     ),
 
-  /** The membership tier catalogue with prices and limits. */
-  membershipTiers: () =>
-    request<{ tiers: MembershipTier[] }>("/api/v1/membership/tiers", {}, true),
-
-  /** Whether billing is wired to a live payment provider or running in demo mode. */
-  billingMode: () =>
-    request<{ live: boolean; mode: string; provider?: string; granted_access_enabled?: boolean }>(
-      "/api/v1/billing/mode",
-      {},
-      true,
-    ),
-
-  /** Resolve the authenticated caller's current membership catalogue eligibility. */
-  membershipAccess: () =>
-    request<unknown>("/api/v1/membership/capabilities", { cache: "no-store" }, true).then(parseCapabilityProjection),
-  /** The caller's current subscription record, which may differ from effective grant rights. */
-  billingSubscription: () =>
-    request<Subscription>("/api/v1/billing/subscription", {}, true),
-
-  /** Open a checkout session for an upgrade. */
-  createCheckout: (tier: string, interval: string) =>
-    request<CheckoutSession>(
-      "/api/v1/billing/checkout/session",
-      { method: "POST", body: JSON.stringify({ tier, interval }) },
-      true,
-    ),
-
-  /** Complete a checkout session (demo mode activates the subscription directly). */
-  completeCheckout: (sessionId: string) =>
-    request<Subscription>(
-      `/api/v1/billing/checkout/complete/${sessionId}`,
-      { method: "POST" },
-      true,
-    ),
-
-  /** Cancel the caller's active subscription. */
-  cancelSubscription: () =>
-    request<Subscription>(
-      "/api/v1/billing/subscription/cancel",
-      { method: "POST" },
-      true,
-    ),
-
-  /** The caller's past invoices. */
-  billingInvoices: () =>
-    request<{ invoices: Invoice[] }>("/api/v1/billing/invoices", {}, true),
-
   /** Award the caller for the server-measured time of one of its session-history records. */
   awardSession: (historyId: string) =>
     request<SessionAward>(
@@ -3231,4 +3136,6 @@ export const api = {
   ...cosmicApi,
 
   ...analyticsApi,
+
+  ...membershipApi,
 };
