@@ -44,6 +44,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { capabilitiesApi } from "./api-client/capabilities";
 import { biometricsApi } from "./api-client/biometrics";
 import { deliveryApi } from "./api-client/delivery";
 import { protocolgenApi } from "./api-client/protocolgen";
@@ -68,6 +69,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/capabilities";
 export type * from "./api-client/biometrics";
 export type * from "./api-client/delivery";
 export type * from "./api-client/protocolgen";
@@ -438,171 +440,6 @@ export interface ConstraintCandidateSummary {
   playback_template_id: string | null;
   playback_template_sha256: string | null;
   created_at: string;
-}
-
-/** Runtime availability states emitted by capability discovery. */
-export type CapabilityState =
-  | "present"
-  | "degraded"
-  | "permission_lost"
-  | "firmware_drift"
-  | "disconnected"
-  | "unavailable";
-
-/** Runtime device facts used by the cockpit preflight. */
-export interface CapabilityDescriptor {
-  descriptor_id: string;
-  revision: number;
-  observed_at_ns: number;
-  identity: {
-    runtime_device_id: string;
-    manufacturer: string | null;
-    model_name: string | null;
-    firmware_version: string | null;
-    /** Catalogue adapter type the discovery layer matched, if any. */
-    catalogue_type?: string | null;
-    unknown_device: boolean;
-  };
-  state: CapabilityState;
-  authority: string;
-  permissions: Array<{
-    permission_id: string;
-    state: "granted" | "denied" | "prompt_required" | "unavailable";
-    scope: string;
-    observed_at_ns: number;
-  }>;
-  channels: Array<{
-    channel_id: string;
-    role: "sensor" | "actuator";
-    modality_id: string;
-    site_ids: string[];
-    qualification_state: string;
-    calibration: {
-      state: "current" | "expired" | "missing" | "not_applicable" | "unknown";
-      calibration_id: string | null;
-      expires_at_ns: number | null;
-    };
-    telemetry: Array<{
-      telemetry_id: string;
-      quantity: string;
-      available: boolean;
-      authority: string;
-    }>;
-    degraded_mode_ids: string[];
-  }>;
-  degraded_modes: Array<{
-    mode_id: string;
-    reason: string;
-    disabled_channel_ids: string[];
-  }>;
-}
-
-/** One instrument-measured browser-drive point for an exact display setup. */
-export interface VisualTransferPoint {
-  drive: number;
-  luminance_cd_m2: number;
-  cie_x: number;
-  cie_y: number;
-}
-
-/** Immutable optical-metrology revision accepted only for a qualified display. */
-export interface VisualCalibrationProfile {
-  schema: "fluctara.visual-calibration-profile.v1";
-  revision: number;
-  profile_sha256: string;
-  input: {
-    idempotency_key: string;
-    profile_id: string;
-    expected_revision: number;
-    display_id: string;
-    display_fingerprint: string;
-    capability_revision: number;
-    qualification_id: string;
-    qualification_version: number;
-    calibration_id: string;
-    instrument_id: string;
-    instrument_calibration_ref: string;
-    measured_at: string;
-    expires_at: string;
-    transfer: VisualTransferPoint[];
-    geometry: {
-      viewing_distance_m: number;
-      horizontal_field_deg: number;
-      vertical_field_deg: number;
-      ambient_illuminance_lx: number;
-    };
-    refresh: {
-      minimum_hz: number;
-      maximum_hz: number;
-      variable_refresh: boolean;
-    };
-    uncertainty: {
-      luminance_percent: number;
-      chromaticity_xy: number;
-      timing_ms: number;
-      coverage_factor: number;
-    };
-  };
-}
-
-/** Privacy-minimised runtime facts for one current consumer-audio route. */
-export interface ConsumerOutputObservation {
-  observation_id: string;
-  route_fingerprint: string;
-  build_id: string;
-  observed_at_ms: number;
-  route_state: "active" | "disconnected" | "unknown";
-  permission: "granted" | "denied" | "prompt_required" | "unavailable";
-  route_kind: "headphones" | "speakers" | "bluetooth" | "dac" | "browser" | "other" | "unknown";
-  route_kind_authority: "measured" | "platform_reported" | "user_reported" | "unavailable";
-  sample_rate_hz: number | null;
-  max_channel_count: number | null;
-  output_latency_s: number | null;
-  platform_family: string | null;
-  browser_family: string | null;
-}
-
-/** Server-validated render limits for one exact consumer-output observation. */
-export interface ConsumerOutputProfile {
-  schema_version: "fluctara.consumer-output-profile.v1";
-  profile_id: string;
-  revision: number;
-  observation: ConsumerOutputObservation;
-  adaptation_state: "adapted" | "conservative" | "blocked";
-  playback_allowed: boolean;
-  binaural_eligible: boolean;
-  render_sample_rate_hz: number | null;
-  render_bit_depth: 16 | 24 | 32 | null;
-  render_channel_count: 1 | 2 | null;
-  reason_codes: string[];
-  retest_after_ms: number;
-  physical_output_unverified: true;
-  user_amplification_uncontrolled: true;
-}
-
-/** Voluntary tester report linked to an exact build and output-profile revision. */
-export interface ConsumerOutputFeedbackInput {
-  schema_version: "fluctara.consumer-output-feedback.v1";
-  idempotency_key: string;
-  profile_id: string;
-  profile_revision: number;
-  build_id: string;
-  tested_at_ms: number;
-  outcome: "compatible" | "degraded" | "incompatible" | "adverse" | "unknown";
-  stage: "discovery" | "render" | "playback" | "route_change";
-  voluntary_consent: true;
-  summary: string | null;
-}
-
-/** Owner-visible report with retained user corrections. */
-export interface ConsumerOutputFeedback {
-  feedback_id: string;
-  current_revision: number;
-  revisions: Array<{
-    revision: number;
-    corrected_at_ms: number;
-    feedback: ConsumerOutputFeedbackInput;
-  }>;
 }
 
 /** Latest evidence-backed qualification for one exact setup tuple. */
@@ -1325,16 +1162,6 @@ export const api = {
       true,
     ),
 
-  capabilities: () =>
-    request<CapabilityDescriptor[]>("/api/v1/capabilities/devices", {}, true),
-
-  visualCalibrations: () =>
-    request<VisualCalibrationProfile[]>(
-      "/api/v1/capabilities/visual-calibrations",
-      {},
-      true,
-    ),
-
   /** Read-only visual vocabulary; no playback or export operation is implied. */
   visualCatalogue: async (): Promise<VisualCatalogue> =>
     parseVisualCatalogue(await request<unknown>("/api/v1/visual/catalogue", {}, true)),
@@ -1549,65 +1376,6 @@ export const api = {
       true,
     ),
 
-  /** Validate and version one current browser audio-output observation. */
-  recordConsumerOutput: (body: ConsumerOutputObservation) =>
-    request<ConsumerOutputProfile>(
-      "/api/v1/capabilities/consumer-output/profiles",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** Store one explicitly voluntary compatibility or adverse report. */
-  createConsumerOutputFeedback: (body: ConsumerOutputFeedbackInput) =>
-    request<ConsumerOutputFeedback>(
-      "/api/v1/capabilities/consumer-output/feedback",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** Correct a report under optimistic revision control without hiding history. */
-  correctConsumerOutputFeedback: (
-    feedbackId: string,
-    expectedRevision: number,
-    idempotencyKey: string,
-    replacement: ConsumerOutputFeedbackInput,
-  ) =>
-    request<ConsumerOutputFeedback>(
-      `/api/v1/capabilities/consumer-output/feedback/${encodeURIComponent(feedbackId)}/corrections`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          idempotency_key: idempotencyKey,
-          expected_revision: expectedRevision,
-          replacement,
-        }),
-      },
-      true,
-    ),
-
-  /** Erase owner feedback content, leaving only a value-free server tombstone. */
-  deleteConsumerOutputFeedback: (
-    feedbackId: string,
-    expectedRevision: number,
-    idempotencyKey: string,
-  ) =>
-    request<{
-      feedback_id: string;
-      deleted: true;
-      deleted_revision: number;
-      deleted_at_ms: number;
-    }>(
-      `/api/v1/capabilities/consumer-output/feedback/${encodeURIComponent(feedbackId)}`,
-      {
-        method: "DELETE",
-        body: JSON.stringify({
-          idempotency_key: idempotencyKey,
-          expected_revision: expectedRevision,
-        }),
-      },
-      true,
-    ),
-
   /** The paced-breathing pattern catalogue, keyed by pattern id. */
   breathPatterns: () =>
     request<{ patterns: Record<string, BreathPattern> }>(
@@ -1705,4 +1473,6 @@ export const api = {
   ...deliveryApi,
 
   ...biometricsApi,
+
+  ...capabilitiesApi,
 };

@@ -567,42 +567,42 @@
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/feedback",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/capabilities/consumer-output/feedback/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/feedback/{}/corrections",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/profiles",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/capabilities/devices",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/capabilities/visual-calibrations",
       "sources": [
-        "src/lib/api.ts",
+        "src/lib/api-client/capabilities.ts",
         "src/lib/calibration-displays.ts"
       ]
     },
