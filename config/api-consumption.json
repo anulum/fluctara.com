@@ -1277,21 +1277,21 @@
       "method": "GET",
       "path": "/api/v1/i18n/languages",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/i18n.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/i18n/profiles",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/i18n.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/i18n/profiles",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/i18n.ts"
       ]
     },
     {

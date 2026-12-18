@@ -273,6 +273,7 @@
     "src/lib/api-client/gamification.ts": 0,
     "src/lib/api-client/genus.ts": 0,
     "src/lib/api-client/health-data.ts": 0,
+    "src/lib/api-client/i18n.ts": 0,
     "src/lib/api-client/mail.ts": 0,
     "src/lib/api-client/membership.ts": 0,
     "src/lib/api-client/onboarding.ts": 0,
@@ -283,7 +284,7 @@
     "src/lib/api-client/therapy.ts": 0,
     "src/lib/api-client/transport.ts": 0,
     "src/lib/api-request-deadline.ts": 0,
-    "src/lib/api.ts": 789,
+    "src/lib/api.ts": 778,
     "src/lib/arsis/admission.ts": 0,
     "src/lib/arsis/client.ts": 0,
     "src/lib/arsis/contracts.ts": 0,
@@ -498,8 +499,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "31db23dffd0d084bb610db02d3901752556f2bdf",
-    "sourceManifestSha256": "6be2a04e1d854607f677b3b182c04d64263decf15fbf63307e364538c88b996e",
+    "sourceRevision": "1629c25ed8b445ea1695bf5aa5b2bb4847e3afd4",
+    "sourceManifestSha256": "ef0bc973bbe0a0002720bc3bca837b91a44e1e47ad0af8c0cdc816e440666cdb",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

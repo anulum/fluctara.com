@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { i18nApi } from "./api-client/i18n";
 import { onboardingApi } from "./api-client/onboarding";
 import { presetsApi } from "./api-client/presets";
 import { mailApi } from "./api-client/mail";
@@ -64,6 +65,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/i18n";
 export type * from "./api-client/onboarding";
 export type * from "./api-client/presets";
 export type * from "./api-client/mail";
@@ -1018,26 +1020,6 @@ export interface Blueprint {
   stages: BlueprintStage[];
 }
 
-/** A supported interface language. */
-export interface Language {
-  code: string;
-  name: string;
-  native: string;
-  dir: string;
-}
-
-/** The caller's saved accessibility profile (flat AccessibilityProfile fields). */
-export interface PreferenceProfile {
-  language?: string | null;
-  high_contrast?: boolean;
-  reduced_motion?: boolean;
-  dyslexia_friendly?: boolean;
-  screen_reader?: boolean;
-  font_scale?: number;
-  /** Account preference for the active presentation lens. */
-  presentation_lens?: "contemplative" | "instrumentation";
-}
-
 /** Time- and frequency-domain HRV metrics from the buffered R-R intervals. */
 export interface HRVMetrics {
   mean_rr_ms: number;
@@ -1850,22 +1832,6 @@ export const api = {
       true,
     ),
 
-  /** The supported interface languages. */
-  i18nLanguages: () =>
-    request<{ languages: Language[] }>("/api/v1/i18n/languages", {}, true),
-
-  /** The caller's saved language and accessibility profile, or the defaults when none is saved. */
-  getPreferenceProfile: () =>
-    request<PreferenceProfile>("/api/v1/i18n/profiles", {}, true),
-
-  /** Persist the caller's language + accessibility settings. */
-  setPreferenceProfile: (settings: Record<string, unknown>) =>
-    request<PreferenceProfile>(
-      "/api/v1/i18n/profiles",
-      { method: "POST", body: JSON.stringify({ settings }) },
-      true,
-    ),
-
   /** Read a fixed, non-human EDF replay through the server acquisition adapter. */
   bioObservationReplay: async (): Promise<ObservationReplay> =>
     parseObservationReplay(await request<unknown>("/api/v1/biometrics/observation/replay", {}, true)),
@@ -1982,4 +1948,6 @@ export const api = {
   ...presetsApi,
 
   ...onboardingApi,
+
+  ...i18nApi,
 };
