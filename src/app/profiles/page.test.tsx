@@ -206,7 +206,8 @@ describe("SoundPresetsPage", () => {
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
     expect(await screen.findByTestId("player")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
-    expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+    // The second preview renders asynchronously; the first URL is revoked once it replaces it.
+    await waitFor(() => expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview"));
     unmount();
     expect(global.URL.revokeObjectURL).toHaveBeenCalledTimes(2);
   });
