@@ -36,6 +36,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { breathApi } from "./api-client/breath";
 import { streamApi } from "./api-client/stream";
 import { qualificationApi } from "./api-client/qualification";
 import { visualApi } from "./api-client/visual";
@@ -65,6 +66,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/breath";
 export type * from "./api-client/stream";
 export type * from "./api-client/qualification";
 export type * from "./api-client/visual";
@@ -649,27 +651,6 @@ export interface SessionHistoryExport {
   limitations: string[];
 }
 
-/** A paced-breathing pattern with its four phase durations (seconds). */
-export interface BreathPattern {
-  id: string;
-  name: string;
-  description: string;
-  inhale: number;
-  hold_in: number;
-  /** A second inhale that tops the lungs up before the exhale (cyclic sighing). */
-  inhale2?: number;
-  exhale: number;
-  hold_out: number;
-  frequency_hz: number;
-  breaths_per_min: number;
-  benefits: string[];
-  recommended_for: string[];
-  /** The published source of the pattern's timing. */
-  citation?: string;
-  /** `specified` when the source gives the seconds; `self_paced` when the seconds are the app's default pace. */
-  timing_source?: "specified" | "self_paced";
-}
-
 export {
   isScpnAudio,
   isScpnSec,
@@ -1203,14 +1184,6 @@ export const api = {
   exportSessionHistory: () =>
     request<SessionHistoryExport>("/api/v1/session-history/export", {}, true),
 
-  /** The paced-breathing pattern catalogue, keyed by pattern id. */
-  breathPatterns: () =>
-    request<{ patterns: Record<string, BreathPattern> }>(
-      "/api/v2/breath-pacer/patterns",
-      {},
-      true,
-    ),
-
   /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
   scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
     request<unknown>(
@@ -1310,4 +1283,6 @@ export const api = {
   ...qualificationApi,
 
   ...streamApi,
+
+  ...breathApi,
 };

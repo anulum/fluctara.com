@@ -2404,7 +2404,7 @@
       "method": "GET",
       "path": "/api/v2/breath-pacer/patterns",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/breath.ts"
       ]
     },
     {
