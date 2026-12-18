@@ -36,6 +36,8 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { personalizationApi } from "./api-client/personalization";
+import type { PersonalConstraintResult, RegisteredConstraintCompileInput } from "./api-client/personalization";
 import { breathApi } from "./api-client/breath";
 import { streamApi } from "./api-client/stream";
 import { qualificationApi } from "./api-client/qualification";
@@ -66,6 +68,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/personalization";
 export type * from "./api-client/breath";
 export type * from "./api-client/stream";
 export type * from "./api-client/qualification";
@@ -413,23 +416,6 @@ export interface MFAEnableResult {
   security_notice_status?: "sent" | "queued";
 }
 
-/** Package-free compiler option registered under the authenticated owner. */
-export interface ConstraintCandidateSummary {
-  candidate_id: string;
-  display_name: string;
-  programme_id: string;
-  programme_version: string;
-  qualification_id: string;
-  package_id: string;
-  package_version: string;
-  package_sha256: string;
-  device_id: string;
-  modality_ids: string[];
-  playback_template_id: string | null;
-  playback_template_sha256: string | null;
-  created_at: string;
-}
-
 /** Transparent live context decision without an opaque health score. */
 export interface ReadinessInputs {
   context_id: string;
@@ -442,115 +428,6 @@ export interface ReadinessInputs {
   user_stop_active: boolean;
   contraindication_refs: string[];
   score: null;
-}
-
-/** Identity-only compiler request; protocol package bodies stay server-side. */
-export interface RegisteredConstraintCompileInput {
-  programme_id: string;
-  programme_version: string;
-  expected_profile_revision: number;
-  context_revision: number;
-  device_id: string;
-  compile_at: string;
-  user_stop_active: boolean;
-  contraindication_refs: string[];
-  candidate_ids: string[];
-}
-
-/** Deterministic compiled route and IR digest returned by personalization. */
-/** Canonical adaptation envelope emitted by the Personal Constraint Compiler. */
-export interface PersonalConstraintScalarEnvelope {
-  /** Stable identifier of the admitted adaptation rule. */
-  adaptation_id: string;
-  /** Controlled physical or normalised quantity identifier (e.g. `master_gain`, `carrier_hz`). */
-  quantity_id: string;
-  /** UCUM unit identifier (e.g. `1`, `Hz`). */
-  unit_ucum: string;
-  /** Inclusive lower bound admitted by the compiler. */
-  minimum: number;
-  /** Applied nominal value chosen by the compiler. */
-  applied: number;
-  /** Inclusive upper bound admitted by the compiler. */
-  maximum: number;
-}
-
-/** Versioned result of selecting a candidate against a personal constraint profile. */
-export interface PersonalConstraintResult {
-  schema: "fluctara.personal-constraint-result.v1";
-  selected_candidate_id: string;
-  programme_id: string;
-  programme_version: string;
-  profile_revision: number;
-  context_revision: number;
-  capability_id: string;
-  capability_revision: number;
-  qualification_id: string;
-  qualification_version: number;
-  compile_at: string;
-  constraint_sha256: string;
-  modalities: string[];
-  routes: Array<{
-    channel_id: string;
-    modality_id: string;
-    site_id: string;
-    actuator_id: string | null;
-    physical_channel_ids: string[];
-  }>;
-  /** Per-adaptation scalar bounds admitted by the Personal Constraint Compiler. */
-  scalar_envelopes?: PersonalConstraintScalarEnvelope[];
-  duration_ns: number;
-  substitutions: string[];
-  calibration_requirements: string[];
-  warnings: string[];
-  explanation: Array<{ code: string; source: string; detail: string }>;
-  compilation: {
-    package_sha256: string;
-    inputs_sha256: string;
-    ir_sha256: string;
-    ir: {
-      ir_id: string;
-      timing: { duration_ns: number };
-      channels: Array<{
-        channel_id: string;
-        modality_id: string;
-        emitted_energy_modality_id: string | null;
-        site: { site_id: string };
-        delivery_mode: "live_output" | "non_actuating_artifact";
-        qualification_state:
-          | "qualified_output"
-          | "constrained_output"
-          | "unqualified_output"
-          | "passive_read_only";
-        route: {
-          device_profile_id: string;
-          setup_profile_id: string;
-          actuator_id: string;
-          physical_channel_ids: string[];
-          calibration_ref: string;
-        } | null;
-        command_ttl_ns: number | null;
-        stop_group_id: string;
-        safety_policy_ref_ids: string[];
-        limits: Array<{
-          limit_id: string;
-          quantity_id: string;
-          unit_ucum: string;
-          minimum: number | null;
-          maximum: number | null;
-          certainty: string;
-          policy_ref_id: string;
-          source_refs: string[];
-        }>;
-        segments: Array<{
-          segment_id: string;
-          offset_ns: number;
-          duration_ns: number;
-          quantity_id: string;
-          target: { value: number; unit_ucum: string };
-        }>;
-      }>;
-    };
-  };
 }
 
 /** User-authored observation retained as an append-only session-history revision. */
@@ -1055,13 +932,6 @@ export const api = {
       true,
     ),
 
-  constraintCandidates: () =>
-    request<ConstraintCandidateSummary[]>(
-      "/api/v1/personalization/constraint-candidates",
-      {},
-      true,
-    ),
-
   readinessInputs: (contextRevision: number, userStopActive = false) =>
     request<ReadinessInputs>(
       "/api/v1/context-profile/readiness-inputs",
@@ -1073,13 +943,6 @@ export const api = {
           contraindication_refs: [],
         }),
       },
-      true,
-    ),
-
-  compileRegisteredConstraints: (body: RegisteredConstraintCompileInput) =>
-    request<PersonalConstraintResult>(
-      "/api/v1/personalization/constraint-compile/registered",
-      { method: "POST", body: JSON.stringify(body) },
       true,
     ),
 
@@ -1285,4 +1148,6 @@ export const api = {
   ...streamApi,
 
   ...breathApi,
+
+  ...personalizationApi,
 };

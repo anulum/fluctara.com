@@ -1515,14 +1515,14 @@
       "method": "GET",
       "path": "/api/v1/personalization/constraint-candidates",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/personalization.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/personalization/constraint-compile/registered",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/personalization.ts"
       ]
     },
     {
