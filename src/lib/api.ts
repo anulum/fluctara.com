@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { onboardingApi } from "./api-client/onboarding";
 import { presetsApi } from "./api-client/presets";
 import { mailApi } from "./api-client/mail";
 import { genusApi } from "./api-client/genus";
@@ -63,6 +64,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/onboarding";
 export type * from "./api-client/presets";
 export type * from "./api-client/mail";
 export type * from "./api-client/genus";
@@ -971,32 +973,6 @@ export interface EvidenceGraphEnvelope {
   };
 }
 
-/** What the first-run onboarding flow submits (the acting user comes from the token). */
-export interface OnboardingSubmit {
-  goals: string[];
-  experience: string;
-  contraindications: string[];
-  uses_headphones: boolean;
-  accepts_terms: boolean;
-  age?: number | null;
-}
-
-/** The personalised result the backend returns from onboarding. */
-export interface OnboardingResult {
-  completed: boolean;
-  recommended_preset: string;
-  warnings: string[];
-  profile: {
-    user_id: string;
-    goals: string[];
-    experience: string;
-    contraindications: string[];
-    uses_headphones: boolean;
-    accepts_terms: boolean;
-    age: number | null;
-  };
-}
-
 /** A paced-breathing pattern with its four phase durations (seconds). */
 export interface BreathPattern {
   id: string;
@@ -1795,38 +1771,6 @@ export const api = {
       true,
     ),
 
-  /** The goal catalogue (goal id → recommended built-in preset id). */
-  onboardingGoals: () =>
-    request<{ goals: Record<string, string> }>(
-      "/api/v1/onboarding/goals",
-      {},
-      true,
-    ),
-
-  /** The accepted experience levels. */
-  onboardingExperienceLevels: () =>
-    request<{ levels: string[] }>(
-      "/api/v1/onboarding/experience-levels",
-      {},
-      true,
-    ),
-
-  /** The contraindications a user may flag (each gates or swaps protocols). */
-  onboardingContraindications: () =>
-    request<{ contraindications: string[] }>(
-      "/api/v1/onboarding/contraindications",
-      {},
-      true,
-    ),
-
-  /** Run the onboarding workflow for the authenticated user and persist it. */
-  submitOnboarding: (body: OnboardingSubmit) =>
-    request<OnboardingResult>(
-      "/api/v1/onboarding/process",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
   /** Validate and version one current browser audio-output observation. */
   recordConsumerOutput: (body: ConsumerOutputObservation) =>
     request<ConsumerOutputProfile>(
@@ -2036,4 +1980,6 @@ export const api = {
   ...mailApi,
 
   ...presetsApi,
+
+  ...onboardingApi,
 };

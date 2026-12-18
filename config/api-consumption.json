@@ -1452,28 +1452,28 @@
       "method": "GET",
       "path": "/api/v1/onboarding/contraindications",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/onboarding/experience-levels",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/onboarding/goals",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/onboarding/process",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
