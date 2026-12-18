@@ -572,7 +572,7 @@ export interface ConsumerOutputProfile {
   playback_allowed: boolean;
   binaural_eligible: boolean;
   render_sample_rate_hz: number | null;
-  render_bit_depth: 16 | 24 | null;
+  render_bit_depth: 16 | 24 | 32 | null;
   render_channel_count: 1 | 2 | null;
   reason_codes: string[];
   retest_after_ms: number;
