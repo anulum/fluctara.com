@@ -525,14 +525,14 @@
       "method": "POST",
       "path": "/api/v1/biometrics/demo/step",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/biometrics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/biometrics/observation/replay",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/biometrics.ts"
       ]
     },
     {

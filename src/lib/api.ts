@@ -16,7 +16,6 @@ import {
   type EvidenceComparison,
   type EvidenceComparisonExport,
 } from "./inspection/comparison";
-import { parseObservationReplay, type ObservationReplay } from "./inspection/observation";
 import {
   encodeScpnCompileRequest,
   isScpnAudio,
@@ -45,6 +44,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { biometricsApi } from "./api-client/biometrics";
 import { deliveryApi } from "./api-client/delivery";
 import { protocolgenApi } from "./api-client/protocolgen";
 import { protocolsApi } from "./api-client/protocols";
@@ -68,6 +68,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/biometrics";
 export type * from "./api-client/delivery";
 export type * from "./api-client/protocolgen";
 export type * from "./api-client/protocols";
@@ -913,51 +914,6 @@ export interface BreathPattern {
   timing_source?: "specified" | "self_paced";
 }
 
-/** Time- and frequency-domain HRV metrics from the buffered R-R intervals. */
-export interface HRVMetrics {
-  mean_rr_ms: number;
-  mean_hr_bpm: number;
-  sdnn_ms: number;
-  rmssd_ms: number;
-  pnn50: number;
-  lf_power: number;
-  hf_power: number;
-  lf_hf_ratio: number;
-  stress_index: number;
-  recovery_index: number;
-  coherence_score: number;
-  state: string;
-}
-
-/** Generator settings for one step of the synthetic demonstration lab. */
-export interface BioDemoSettings {
-  /** Demonstration coherence, 0–1. */ coherence: number;
-  /** Step number, from 1. */ step: number;
-  /** Dominant rhythm of the synthetic EEG, in Hz. */ brain_hz: number;
-  /** Empty the demonstration buffer first. */ restart: boolean;
-}
-
-/** The server's analysis of one synthetic step; nothing in it was measured. */
-export interface BioDemoStep {
-  /** Always `synthetic`. */ source: "synthetic";
-  /** The interval the server made, in ms. */ rr_ms: number;
-  /** Intervals in the demonstration buffer. */ buffer_len: number;
-  /** HRV metrics, or `null` while the buffer is too short. */ hrv: HRVMetrics | null;
-  /** Band powers of the step's EEG window. */ band_powers: EEGBandPowers;
-  /** Dominant frequency of the window, or `null`. */ peak_hz: number | null;
-  /** Whether the window was flagged as an artifact. */ has_artifact: boolean;
-}
-
-/** Absolute EEG band powers plus the dominant band label. */
-export interface EEGBandPowers {
-  delta: number;
-  theta: number;
-  alpha: number;
-  beta: number;
-  gamma: number;
-  dominant: string;
-}
-
 export {
   isScpnAudio,
   isScpnSec,
@@ -1660,23 +1616,6 @@ export const api = {
       true,
     ),
 
-  /** Read a fixed, non-human EDF replay through the server acquisition adapter. */
-  bioObservationReplay: async (): Promise<ObservationReplay> =>
-    parseObservationReplay(await request<unknown>("/api/v1/biometrics/observation/replay", {}, true)),
-
-  /**
-   * Run one step of the synthetic demonstration lab.
-   *
-   * Only generator settings are sent; the server makes the R-R interval and the EEG window,
-   * analyses them in a demonstration buffer apart from the account's own, and needs no choice.
-   */
-  bioDemoStep: (settings: BioDemoSettings) =>
-    request<BioDemoStep>(
-      "/api/v1/biometrics/demo/step",
-      { method: "POST", body: JSON.stringify(settings) },
-      true,
-    ),
-
   /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
   scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
     request<unknown>(
@@ -1764,4 +1703,6 @@ export const api = {
   ...protocolgenApi,
 
   ...deliveryApi,
+
+  ...biometricsApi,
 };

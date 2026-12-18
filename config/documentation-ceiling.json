@@ -267,6 +267,7 @@
     "src/lib/ambient/source.ts": 0,
     "src/lib/ambient/stream.ts": 0,
     "src/lib/api-client/analytics.ts": 0,
+    "src/lib/api-client/biometrics.ts": 0,
     "src/lib/api-client/cosmic.ts": 0,
     "src/lib/api-client/delivery.ts": 0,
     "src/lib/api-client/devices.ts": 0,
@@ -287,7 +288,7 @@
     "src/lib/api-client/therapy.ts": 0,
     "src/lib/api-client/transport.ts": 0,
     "src/lib/api-request-deadline.ts": 0,
-    "src/lib/api.ts": 677,
+    "src/lib/api.ts": 659,
     "src/lib/arsis/admission.ts": 0,
     "src/lib/arsis/client.ts": 0,
     "src/lib/arsis/contracts.ts": 0,
@@ -502,8 +503,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "eecef295f0202c9753643514eb507bee1a0987da",
-    "sourceManifestSha256": "8a2cf9285fd7c40676bb4ae2ed29ab494f46899d305c2ef3b4ba40a253088638",
+    "sourceRevision": "a888e0928e1ef9290d594462b598e086d562cf74",
+    "sourceManifestSha256": "074a863e417d01cd9ced8133cc908d99f47d22ce7808f218f96a8a98fd8b2146",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }
