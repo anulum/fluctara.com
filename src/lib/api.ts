@@ -46,11 +46,13 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { analyticsApi } from "./api-client/analytics";
 
 export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/analytics";
 
 export { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
 
@@ -1854,74 +1856,6 @@ export interface ThetaGammaMode {
   duration_min: number;
 }
 
-/** Aggregate practice metrics over a time range, from the persisted session store. */
-export interface AnalyticsMetrics {
-  user_id: string;
-  time_range: string;
-  total_sessions: number;
-  completed_sessions: number;
-  total_duration_min: number;
-  avg_duration_min: number;
-  completion_rate: number;
-}
-
-/** The half-over-half direction a metric is moving, with the sample size behind it. */
-export interface AnalyticsTrend {
-  metric: string;
-  direction: "improving" | "declining" | "stable";
-  data_points: number;
-}
-
-/** A practice goal with its progress toward a target. */
-export interface AnalyticsGoal {
-  goal_id: string;
-  user_id: string;
-  goal_type: string;
-  target_value: number;
-  current_value: number;
-  unit: string;
-  start_date: string;
-  target_date: string;
-  achieved: boolean;
-}
-
-/** A personalised insight generated from the caller's own session history. */
-export interface AnalyticsInsight {
-  insight_id: string;
-  user_id: string;
-  insight_type: string;
-  title: string;
-  description: string;
-  priority: string;
-  action_items: string[];
-  created_at: string;
-  dismissed: boolean;
-}
-
-/** One named series within a chart payload. */
-export interface ChartDataset {
-  label: string;
-  data: number[];
-}
-
-/** Time-bucketed chart data aggregated from the persisted sessions. */
-export interface AnalyticsChart {
-  chart_type: string;
-  title: string;
-  labels: string[];
-  datasets: ChartDataset[];
-  options: Record<string, unknown>;
-}
-
-/** What a chart plots — matches the backend's supported metric set. */
-export type ChartMetric =
-  | "session_count"
-  | "total_duration"
-  | "avg_duration"
-  | "completion_rate";
-/** The window a chart covers — the backend's restricted chart range set. */
-export type ChartRange = "today" | "week" | "month" | "all";
-
 /** One past entrainment session as stored in the durable session store. */
 export interface SessionSummary {
   id: string;
@@ -3224,53 +3158,6 @@ export const api = {
       true,
     ),
 
-  /** Aggregate practice metrics over a time range (real, ORM-backed). */
-  analyticsMetrics: (timeRange: string) =>
-    request<AnalyticsMetrics>(
-      `/api/v1/analytics/metrics?time_range=${encodeURIComponent(timeRange)}`,
-      {},
-      true,
-    ),
-
-  /** The half-over-half trend direction for a metric (duration | completion). */
-  analyticsTrend: (metric: "duration" | "completion") =>
-    request<AnalyticsTrend>(`/api/v1/analytics/trends?metric=${metric}`, {}, true),
-
-  /** The caller's practice goals with progress toward each target. */
-  analyticsGoals: () =>
-    request<{ goals: AnalyticsGoal[] }>("/api/v1/analytics/goals", {}, true),
-
-  /** The caller's personalised insights (generated from their own sessions). */
-  analyticsInsights: (limit = 10) =>
-    request<{ insights: AnalyticsInsight[] }>(
-      `/api/v1/analytics/insights?limit=${limit}`,
-      {},
-      true,
-    ),
-
-  /** Dismiss an insight so it no longer surfaces. */
-  dismissInsight: (insightId: string) =>
-    request<{ dismissed: boolean }>(
-      `/api/v1/analytics/insights/${encodeURIComponent(insightId)}/dismiss`,
-      { method: "POST" },
-      true,
-    ),
-
-  /** Time-bucketed chart data for the dashboard (line | bar | area). */
-  analyticsChart: (
-    metric: ChartMetric,
-    timeRange: ChartRange,
-    chartType: "line" | "bar" | "area" = "bar",
-  ) =>
-    request<AnalyticsChart>(
-      "/api/v1/analytics/charts",
-      {
-        method: "POST",
-        body: JSON.stringify({ chart_type: chartType, metric, time_range: timeRange }),
-      },
-      true,
-    ),
-
   /** The caller's own past sessions, newest first (owner-scoped server-side). */
   listSessions: (limit = 50) =>
     request<SessionSummary[]>(`/api/v1/sessions?limit=${limit}`, {}, true),
@@ -3342,4 +3229,6 @@ export const api = {
     ).then(validateScpnLayersResponse),
 
   ...cosmicApi,
+
+  ...analyticsApi,
 };

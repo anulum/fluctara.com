@@ -6,42 +6,42 @@
       "method": "POST",
       "path": "/api/v1/analytics/charts",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/goals",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/insights",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/analytics/insights/{}/dismiss",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/metrics",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/trends",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
