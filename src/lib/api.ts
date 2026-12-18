@@ -36,6 +36,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { streamApi } from "./api-client/stream";
 import { qualificationApi } from "./api-client/qualification";
 import { visualApi } from "./api-client/visual";
 import { evidenceGraphsApi } from "./api-client/evidence-graphs";
@@ -64,6 +65,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/stream";
 export type * from "./api-client/qualification";
 export type * from "./api-client/visual";
 export type * from "./api-client/evidence-graphs";
@@ -407,20 +409,6 @@ export interface MFAEnableResult {
   notification_queued?: boolean;
   /** Delivery state reported for the security notice. */
   security_notice_status?: "sent" | "queued";
-}
-
-/** Render quality the backend honours (sample rate in Hz, bit depth in bits). */
-export interface AudioQuality {
-  sample_rate: number;
-  bit_depth: number;
-}
-
-/** A signed, short-lived URL the <audio> element can stream + seek directly. */
-export interface StreamToken {
-  token: string;
-  url: string;
-  expires_in: number;
-  content_type: string;
 }
 
 /** Package-free compiler option registered under the authenticated owner. */
@@ -1215,33 +1203,6 @@ export const api = {
   exportSessionHistory: () =>
     request<SessionHistoryExport>("/api/v1/session-history/export", {}, true),
 
-  /**
-   * Request a signed URL for a full multi-phase protocol session. The later
-   * audio GET synthesises every phase at its own carrier/beat across
-   * `duration_s`; a shorter duration is a time-compressed session, not a
-   * different protocol. The optional signal cancels token preparation before
-   * the URL reaches the player.
-   */
-  getStreamToken: (
-    protocolId: string,
-    duration_s: number,
-    quality?: AudioQuality,
-    signal?: AbortSignal,
-  ) =>
-    request<StreamToken>(
-      "/api/v1/stream/tokens",
-      {
-        method: "POST",
-        signal,
-        body: JSON.stringify({
-          protocol_id: protocolId,
-          duration_s,
-          ...(quality ?? {}),
-        }),
-      },
-      true,
-    ),
-
   /** The paced-breathing pattern catalogue, keyed by pattern id. */
   breathPatterns: () =>
     request<{ patterns: Record<string, BreathPattern> }>(
@@ -1347,4 +1308,6 @@ export const api = {
   ...visualApi,
 
   ...qualificationApi,
+
+  ...streamApi,
 };
