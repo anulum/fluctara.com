@@ -4,179 +4,54 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
-// client is generated from the FastAPI OpenAPI schema in a follow-up step).
-import { sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
-import { withRequestDeadline } from "./api-request-deadline";
-import type {
-  AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
-} from "./webauthn";
-import { discardBody, endSession, request, requestResponse, StaleSessionError } from "./api-client/transport";
-import { cosmicApi } from "./api-client/cosmic";
-import { privacyApi } from "./api-client/privacy";
-import { scpnApi } from "./api-client/scpn";
-import { sessionHistoryApi } from "./api-client/session-history";
-import { personalizationApi } from "./api-client/personalization";
-import { breathApi } from "./api-client/breath";
-import { streamApi } from "./api-client/stream";
-import { qualificationApi } from "./api-client/qualification";
-import { visualApi } from "./api-client/visual";
-import { evidenceGraphsApi } from "./api-client/evidence-graphs";
-import { capabilitiesApi } from "./api-client/capabilities";
+// Fluctara — Backend client index: the shared api object and the client's public types
+
+/**
+ * The backend client as the app imports it. Each backend domain lives in its own module under
+ * `./api-client/`, with its types and methods built on the transport in
+ * `./api-client/transport`. This module composes the domain method groups into the one `api`
+ * object and re-exports every module's types, the transport helpers, the request timeout and
+ * the SCPN contracts, so callers keep importing from `@/lib/api`.
+ *
+ * @module
+ */
+import { analyticsApi } from "./api-client/analytics";
+import { authApi } from "./api-client/auth";
 import { biometricsApi } from "./api-client/biometrics";
+import { breathApi } from "./api-client/breath";
+import { capabilitiesApi } from "./api-client/capabilities";
+import { cosmicApi } from "./api-client/cosmic";
 import { deliveryApi } from "./api-client/delivery";
+import { devicesApi } from "./api-client/devices";
+import { evidenceGraphsApi } from "./api-client/evidence-graphs";
+import { evsApi } from "./api-client/evs";
+import { gamificationApi } from "./api-client/gamification";
+import { genusApi } from "./api-client/genus";
+import { healthDataApi } from "./api-client/health-data";
+import { i18nApi } from "./api-client/i18n";
+import { mailApi } from "./api-client/mail";
+import { membershipApi } from "./api-client/membership";
+import { onboardingApi } from "./api-client/onboarding";
+import { personalizationApi } from "./api-client/personalization";
+import { presetsApi } from "./api-client/presets";
+import { privacyApi } from "./api-client/privacy";
 import { protocolgenApi } from "./api-client/protocolgen";
 import { protocolsApi } from "./api-client/protocols";
-import { i18nApi } from "./api-client/i18n";
-import { onboardingApi } from "./api-client/onboarding";
-import { presetsApi } from "./api-client/presets";
-import { mailApi } from "./api-client/mail";
-import { genusApi } from "./api-client/genus";
-import { spaceWeatherApi } from "./api-client/space-weather";
-import { sessionsApi } from "./api-client/sessions";
-import { evsApi } from "./api-client/evs";
-import { healthDataApi } from "./api-client/health-data";
+import { qualificationApi } from "./api-client/qualification";
 import { scheduleApi } from "./api-client/schedule";
-import { devicesApi } from "./api-client/devices";
-import { gamificationApi } from "./api-client/gamification";
+import { scpnApi } from "./api-client/scpn";
+import { sessionHistoryApi } from "./api-client/session-history";
+import { sessionsApi } from "./api-client/sessions";
+import { spaceWeatherApi } from "./api-client/space-weather";
+import { streamApi } from "./api-client/stream";
 import { therapyApi } from "./api-client/therapy";
-import { membershipApi } from "./api-client/membership";
-import { analyticsApi } from "./api-client/analytics";
+import { visualApi } from "./api-client/visual";
 
 export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
-export type * from "./api-client/cosmic";
-export type * from "./api-client/privacy";
-export type * from "./api-client/scpn";
-export type * from "./api-client/session-history";
-export type * from "./api-client/personalization";
-export type * from "./api-client/breath";
-export type * from "./api-client/stream";
-export type * from "./api-client/qualification";
-export type * from "./api-client/visual";
-export type * from "./api-client/evidence-graphs";
-export type * from "./api-client/capabilities";
-export type * from "./api-client/biometrics";
-export type * from "./api-client/delivery";
-export type * from "./api-client/protocolgen";
-export type * from "./api-client/protocols";
-export type * from "./api-client/i18n";
-export type * from "./api-client/onboarding";
-export type * from "./api-client/presets";
-export type * from "./api-client/mail";
-export type * from "./api-client/genus";
-export type * from "./api-client/space-weather";
-export type * from "./api-client/sessions";
-export type * from "./api-client/evs";
-export type * from "./api-client/health-data";
-export type * from "./api-client/schedule";
-export type * from "./api-client/devices";
-export type * from "./api-client/gamification";
-export type * from "./api-client/therapy";
-export type * from "./api-client/membership";
-export type * from "./api-client/analytics";
-
+export { isMfaRequired } from "./api-client/auth";
 export { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
-
-export interface User {
-  id: string;
-  email: string;
-  display_name: string;
-  created_at?: string;
-  email_verified_at?: string | null;
-  preferences?: Record<string, unknown>;
-  /** Whether the account has a password besides its passkeys; when absent the app assumes it has one. */
-  has_password?: boolean;
-}
-export interface AuthResponse {
-  token: string;
-  csrf: string;
-  user: User;
-}
-/** Privacy-preserving acceptance of an email-change request. */
-export interface EmailChangeRequestResponse {
-  /** Same result regardless of whether the requested address is available. */
-  status: "confirmation_if_available";
-}
-/** Server confirmation that an address changed and its direct authorities were held. */
-export interface EmailChangeConfirmationResponse {
-  /** The verified account address was replaced. */
-  email_changed: true;
-  /** A lifetime product grant cannot move without separate approval. */
-  grant_suspended: true;
-  /** An operator role cannot move without separate approval. */
-  operator_suspended: true;
-}
-/** One registered passkey, as the account portal lists it. */
-export interface PasskeySummary {
-  credential_id: string;
-  label: string;
-  device_type: string;
-  backed_up: boolean;
-  transports: string[];
-  created_at: string;
-  last_used_at: string | null;
-  /** Authenticator model identifier (AAGUID) the passkey reported at enrolment, when known. */
-  aaguid?: string;
-  /** Whether the server verified the authenticator's attestation against its metadata. */
-  attestation_verified?: boolean;
-}
-/** Fresh possession proof accepted before adding a new passkey. */
-export type PasskeyRegistrationProof =
-  | string
-  | {
-      /** The account password, for an account that has one. */
-      password?: string;
-      /** One-shot token of the re-authentication ceremony the server issued. */
-      reauth_ceremony_token?: string;
-      /** The existing passkey's assertion that answers that ceremony. */
-      reauth_credential?: CredentialJson;
-    };
-
-/** A server-issued ceremony: its one-shot token and the browser's options. */
-export interface PasskeyCeremony<TOptions> {
-  ceremony_token: string;
-  options: TOptions;
-}
-
-export interface RegistrationResponse {
-  verification_required: true;
-  user: User;
-}
-export interface PasswordResetRequestResponse {
-  status: "reset_if_needed";
-}
-export interface PasswordResetConfirmResponse {
-  password_reset: true;
-}
-/** Login returns this instead of a session when the account has TOTP enabled. */
-export interface MFARequired {
-  mfa_required: true;
-}
-/** Narrow a login response to the second-factor challenge. */
-export function isMfaRequired(r: AuthResponse | MFARequired): r is MFARequired {
-  return (r as MFARequired).mfa_required === true;
-}
-/** TOTP enrollment material (the client renders the QR from the URI). */
-export interface MFAEnroll {
-  secret: string;
-  provisioning_uri: string;
-  /** Identifier used to confirm this enrolment challenge. */
-  enrollment_id?: string;
-}
-/** Result of enabling TOTP — the one-time recovery codes, shown once. */
-export interface MFAEnableResult {
-  enabled: boolean;
-  recovery_codes: string[];
-  /** Whether the server recovered a previously completed enrolment. */
-  recovered?: boolean;
-  /** Whether the security notice was queued for delivery. */
-  notification_queued?: boolean;
-  /** Delivery state reported for the security notice. */
-  security_notice_status?: "sent" | "queued";
-}
-
 export {
   isScpnAudio,
   isScpnSec,
@@ -190,389 +65,69 @@ export {
   type ScpnState,
   type ScpnTopologySummary,
 } from "./scpn-contracts";
+export type * from "./api-client/analytics";
+export type * from "./api-client/auth";
+export type * from "./api-client/biometrics";
+export type * from "./api-client/breath";
+export type * from "./api-client/capabilities";
+export type * from "./api-client/cosmic";
+export type * from "./api-client/delivery";
+export type * from "./api-client/devices";
+export type * from "./api-client/evidence-graphs";
+export type * from "./api-client/evs";
+export type * from "./api-client/gamification";
+export type * from "./api-client/genus";
+export type * from "./api-client/health-data";
+export type * from "./api-client/i18n";
+export type * from "./api-client/mail";
+export type * from "./api-client/membership";
+export type * from "./api-client/onboarding";
+export type * from "./api-client/personalization";
+export type * from "./api-client/presets";
+export type * from "./api-client/privacy";
+export type * from "./api-client/protocolgen";
+export type * from "./api-client/protocols";
+export type * from "./api-client/qualification";
+export type * from "./api-client/schedule";
+export type * from "./api-client/scpn";
+export type * from "./api-client/session-history";
+export type * from "./api-client/sessions";
+export type * from "./api-client/space-weather";
+export type * from "./api-client/stream";
+export type * from "./api-client/therapy";
+export type * from "./api-client/visual";
 
-
-/** Signed-in account observed from the cookies, with the browser session generation it was read in. */
-export interface SessionSnapshot {
-  /** The account, or `null` when the cookies carry no valid session. */
-  user: User | null;
-  /** Session generation at the time of reading; a later transition makes the snapshot stale. */
-  epoch: string;
-}
-
+/** Every backend client method, composed from the domain modules; no two modules share a name. */
 export const api = {
-  /** Observe actual cookies after transitions without starting another rotation. */
-  sessionSnapshot: () => withRequestDeadline(undefined, (signal) =>
-    withSessionLock(async (): Promise<SessionSnapshot> => {
-      const response = await requestResponse("/api/v1/auth/me", { signal }, false, true);
-      if (!response.ok) {
-        discardBody(response);
-        if (response.status === 401) return { user: null, epoch: sessionEpoch() };
-        throw new Error("Session could not be verified. Retry when connected.");
-      }
-      return { user: await response.json() as User, epoch: sessionEpoch() };
-    })),
-
-  register: (email: string, password: string, display_name: string) =>
-    request<RegistrationResponse>("/api/v1/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ email, password, display_name }),
-    }),
-
-  login: (email: string, password: string, signal?: AbortSignal) =>
-    request<AuthResponse | MFARequired>("/api/v1/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-      ...(signal ? { signal } : {}),
-    }),
-
-  verifyEmail: (email: string, token: string) =>
-    request<{ email_verified: true }>("/api/v1/auth/email/verify", {
-      method: "POST",
-      body: JSON.stringify({ email, token }),
-    }),
-
-  resendVerification: (email: string) =>
-    request<{ status: "verification_if_needed" }>("/api/v1/auth/email/resend-verification", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
-
-  /** Request a new-address proof with a fresh password and full signed-in session. */
-  requestEmailChange: (newEmail: string, password: string) =>
-    request<EmailChangeRequestResponse>(
-      "/api/v1/auth/email/change/request",
-      { method: "POST", body: JSON.stringify({ new_email: newEmail, password }) },
-      true,
-    ),
-
-  /** Confirm the new inbox; the server revokes all old sessions and suspends direct authorities. */
-  confirmEmailChange: (newEmail: string, token: string) =>
-    request<EmailChangeConfirmationResponse>(
-      "/api/v1/auth/email/change/confirm",
-      { method: "POST", body: JSON.stringify({ new_email: newEmail, token }) },
-      true,
-    ),
-
-  requestPasswordReset: (email: string) =>
-    request<PasswordResetRequestResponse>("/api/v1/auth/password-reset/request", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
-
-  confirmPasswordReset: (email: string, token: string, password: string) =>
-    request<PasswordResetConfirmResponse>("/api/v1/auth/password-reset/confirm", {
-      method: "POST",
-      body: JSON.stringify({ email, token, password }),
-    }),
-
-  /** Merge account preferences (for example the IANA `time_zone`); a bad zone is a 422. */
-  updateAccountPreferences: (
-    preferences: Record<string, unknown>,
-    options?: {
-      setIfMissing?: boolean;
-      expectedSessionEpoch?: string;
-      expectedUserId?: string | null;
-      isOwnerActive?: () => boolean;
-    },
-  ) => {
-    const payload = options?.setIfMissing
-      ? { preferences, set_if_missing: true }
-      : { preferences };
-    const send = (locked: boolean, publishLockedRefresh?: PublishSessionTransition) =>
-      request<{
-        /** Account preferences after merging the accepted update. */
-        preferences: Record<string, unknown>;
-      }>(
-        "/api/v1/auth/preferences",
-        { method: "PATCH", body: JSON.stringify(payload) },
-        true,
-        locked,
-        undefined,
-        publishLockedRefresh,
-      );
-    const expectedEpoch = options?.expectedSessionEpoch;
-    if (!expectedEpoch) return send(false);
-    const checkActive = (): void => {
-      if (
-        !sameSessionLineage(expectedEpoch, sessionEpoch()) ||
-        (options?.isOwnerActive && !options.isOwnerActive())
-      ) {
-        throw new StaleSessionError("Account session changed before preference save dispatched");
-      }
-    };
-    checkActive();
-    const guarded = async (publishLockedRefresh?: PublishSessionTransition) => {
-      checkActive();
-      if (options?.expectedUserId) {
-        const account = await request<User>(
-          "/api/v1/auth/me", {}, true, true, undefined, publishLockedRefresh,
-        );
-        if (account.id !== options.expectedUserId) {
-          throw new StaleSessionError("Account session changed before preference save dispatched");
-        }
-        checkActive();
-      }
-      return send(true, publishLockedRefresh);
-    };
-    if (typeof navigator !== "undefined" && navigator.locks) {
-      return withSessionLock((publish) => guarded(publish));
-    }
-    return guarded();
-  },
-
-  /** The current user from the session cookie (used to rehydrate on load). */
-  /** Observe the account after any cookie operation already queued by another tab. */
-  me: () => {
-    if (typeof navigator !== "undefined" && navigator.locks) {
-      return withSessionLock((publish) =>
-        request<User>("/api/v1/auth/me", {}, true, true, undefined, publish),
-      );
-    }
-    return request<User>("/api/v1/auth/me", {}, true);
-  },
-
-  /** Revoke this session's refresh token and clear the cookies. */
-  logout: () => endSession(false),
-
-  /** Revoke every refresh session for the current account and clear this browser. */
-  logoutAll: () => endSession(true),
-
-  /** Whether the caller has TOTP enabled. */
-  mfaStatus: () => request<{ enabled: boolean }>("/api/v1/auth/mfa/status", {}, true),
-
-  /**
-   * Begin TOTP enrollment. The password is a fresh proof of possession
-   * required by the server before a new second factor may be provisioned.
-   */
-  mfaEnroll: (password: string) =>
-    request<MFAEnroll>(
-      "/api/v1/auth/mfa/enroll",
-      { method: "POST", body: JSON.stringify({ password }) },
-      true,
-    ),
-
-  /** Confirm enrollment with a TOTP code; returns one-time recovery codes. */
-  mfaEnable: (code: string, enrollmentId?: string) =>
-    request<MFAEnableResult>(
-      "/api/v1/auth/mfa/enable",
-      {
-        method: "POST",
-        body: JSON.stringify(
-          enrollmentId ? { code, enrollment_id: enrollmentId } : { code },
-        ),
-      },
-      true,
-    ),
-
-  /** Complete a second-factor login challenge with a TOTP or recovery code. */
-  mfaVerify: (code: string, signal?: AbortSignal) =>
-    request<AuthResponse>("/api/v1/auth/mfa/verify", {
-      method: "POST",
-      body: JSON.stringify({ code }),
-      ...(signal ? { signal } : {}),
-    }),
-
-  /** List the caller's passkeys. No public-key material is returned. */
-  passkeys: () => request<{ passkeys: PasskeySummary[] }>("/api/v1/auth/passkeys", {}, true),
-
-  /** Begin passwordless account signup with a resident passkey. */
-  passkeySignupOptions: (email: string, display_name: string) =>
-    request<PasskeyCeremony<RegistrationOptionsJson>>("/api/v1/auth/passkeys/signup/options", {
-      method: "POST",
-      body: JSON.stringify({ email, display_name }),
-    }),
-
-  /** Complete passwordless signup and queue email verification. */
-  passkeySignupVerify: (
-    ceremony_token: string,
-    credential: CredentialJson,
-    label: string,
-  ) =>
-    request<{ verification_required: boolean; registered: boolean; credential_id: string; user: User }>(
-      "/api/v1/auth/passkeys/signup/verify",
-      { method: "POST", body: JSON.stringify({ ceremony_token, credential, label }) },
-    ),
-
-  /** Begin fresh passkey re-authentication before enrolling a backup passkey. */
-  passkeyReauthenticationOptions: () =>
-    request<PasskeyCeremony<AuthenticationOptionsJson>>(
-      "/api/v1/auth/passkeys/reauthentication/options",
-      { method: "POST", body: JSON.stringify({}) },
-      true,
-    ),
-
-  /** Begin registering a passkey using a fresh password or passkey re-auth proof. */
-  passkeyRegistrationOptions: (proof: PasskeyRegistrationProof) =>
-    request<PasskeyCeremony<RegistrationOptionsJson>>(
-      "/api/v1/auth/passkeys/registration/options",
-      {
-        method: "POST",
-        body: JSON.stringify(typeof proof === "string" ? { password: proof } : proof),
-      },
-      true,
-    ),
-
-  /** Hand the authenticator's attestation back with the token that authorised it. */
-  passkeyRegistrationVerify: (
-    ceremony_token: string,
-    credential: CredentialJson,
-    label: string,
-  ) =>
-    request<{ registered: boolean; credential_id: string }>(
-      "/api/v1/auth/passkeys/registration/verify",
-      { method: "POST", body: JSON.stringify({ ceremony_token, credential, label }) },
-      true,
-    ),
-
-  /** Begin discoverable, conditional-mediation, or email-hinted passkey sign-in. */
-  passkeyAuthenticationOptions: (email?: string, signal?: AbortSignal) =>
-    request<PasskeyCeremony<AuthenticationOptionsJson>>(
-      "/api/v1/auth/passkeys/authentication/options",
-      {
-        method: "POST",
-        body: JSON.stringify(email ? { email } : {}),
-        ...(signal ? { signal } : {}),
-      },
-    ),
-
-  /** Hand the assertion back; a valid one issues the ordinary session. */
-  passkeyAuthenticationVerify: (
-    ceremony_token: string,
-    credential: CredentialJson,
-    signal?: AbortSignal,
-  ) =>
-    request<AuthResponse>("/api/v1/auth/passkeys/authentication/verify", {
-      method: "POST",
-      body: JSON.stringify({ ceremony_token, credential }),
-      ...(signal ? { signal } : {}),
-    }),
-
-  /** Queue a verified-email passkey recovery link (non-enumerating). */
-  passkeyRecoveryRequest: (email: string) =>
-    request<{ status: string }>("/api/v1/auth/passkeys/recovery/request", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
-
-  /** Exchange a verified-email recovery proof for replacement passkey options. */
-  passkeyRecoveryOptions: (email: string, token: string) =>
-    request<PasskeyCeremony<RegistrationOptionsJson>>("/api/v1/auth/passkeys/recovery/options", {
-      method: "POST",
-      body: JSON.stringify({ email, token }),
-    }),
-
-  /** Enrol a replacement passkey via verified-email recovery and rotate sessions. */
-  passkeyRecoveryVerify: (
-    email: string,
-    token: string,
-    ceremony_token: string,
-    credential: CredentialJson,
-    label: string,
-  ) =>
-    request<{ recovered: boolean; credential_id: string }>("/api/v1/auth/passkeys/recovery/verify", {
-      method: "POST",
-      body: JSON.stringify({ email, token, ceremony_token, credential, label }),
-    }),
-
-  /** Remove one of the caller's own passkeys after fresh password or passkey reauthentication proof. */
-  passkeyDelete: (
-    credentialId: string,
-    proof: string | { reauth_ceremony_token: string; reauth_credential: CredentialJson },
-  ) =>
-    request<{
-      deleted: boolean;
-      /** Whether the passkey removal notice was queued for delivery. */
-      notification_queued?: boolean;
-      /** Delivery state reported for the passkey removal notice. */
-      security_notice_status?: "sent" | "queued";
-    }>(
-      `/api/v1/auth/passkeys/${encodeURIComponent(credentialId)}`,
-      {
-        method: "DELETE",
-        body: JSON.stringify(typeof proof === "string" ? { password: proof } : proof),
-      },
-      true,
-    ),
-
-  /** Turn TOTP off (requires a current code). */
-  mfaDisable: (code: string) =>
-    request<{
-      enabled: boolean;
-      /** Whether the MFA change notice was queued for delivery. */
-      notification_queued?: boolean;
-      /** Delivery state reported for the MFA change notice. */
-      security_notice_status?: "sent" | "queued";
-    }>(
-      "/api/v1/auth/mfa/disable",
-      { method: "POST", body: JSON.stringify({ code }) },
-      true,
-    ),
-  /** Replace one-time MFA recovery codes after password and live TOTP verification. */
-  mfaRegenerateRecoveryCodes: (password: string, code: string) =>
-    request<MFAEnableResult>(
-      "/api/v1/auth/mfa/recovery-codes/regenerate",
-      { method: "POST", body: JSON.stringify({ password, code }) },
-      true,
-    ),
-
-  ...cosmicApi,
-
   ...analyticsApi,
-
-  ...membershipApi,
-
-  ...therapyApi,
-
-  ...gamificationApi,
-
-  ...devicesApi,
-
-  ...scheduleApi,
-
-  ...healthDataApi,
-
-  ...evsApi,
-
-  ...sessionsApi,
-
-  ...spaceWeatherApi,
-
-  ...genusApi,
-
-  ...mailApi,
-
-  ...presetsApi,
-
-  ...onboardingApi,
-
-  ...i18nApi,
-
-  ...protocolsApi,
-
-  ...protocolgenApi,
-
-  ...deliveryApi,
-
+  ...authApi,
   ...biometricsApi,
-
-  ...capabilitiesApi,
-
-  ...evidenceGraphsApi,
-
-  ...visualApi,
-
-  ...qualificationApi,
-
-  ...streamApi,
-
   ...breathApi,
-
+  ...capabilitiesApi,
+  ...cosmicApi,
+  ...deliveryApi,
+  ...devicesApi,
+  ...evidenceGraphsApi,
+  ...evsApi,
+  ...gamificationApi,
+  ...genusApi,
+  ...healthDataApi,
+  ...i18nApi,
+  ...mailApi,
+  ...membershipApi,
+  ...onboardingApi,
   ...personalizationApi,
-
-  ...sessionHistoryApi,
-
-  ...scpnApi,
-
+  ...presetsApi,
   ...privacyApi,
+  ...protocolgenApi,
+  ...protocolsApi,
+  ...qualificationApi,
+  ...scheduleApi,
+  ...scpnApi,
+  ...sessionHistoryApi,
+  ...sessionsApi,
+  ...spaceWeatherApi,
+  ...streamApi,
+  ...therapyApi,
+  ...visualApi,
 };
