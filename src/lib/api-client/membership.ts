@@ -98,6 +98,15 @@ export interface CheckoutSession {
   interval: string;
 }
 
+/** The outcome of a cancellation request. */
+export interface SubscriptionCancellation {
+  /**
+   * Whether a subscription was cancelled. Depending on the provider, paid access ends at once
+   * or at the end of the paid period; read the subscription again for the resulting state.
+   */
+  ok: boolean;
+}
+
 /** A past invoice. */
 export interface Invoice {
   /** Invoice identifier. */
@@ -157,7 +166,7 @@ export const membershipApi = {
 
   /** Cancel the caller's active subscription. */
   cancelSubscription: () =>
-    request<Subscription>(
+    request<SubscriptionCancellation>(
       "/api/v1/billing/subscription/cancel",
       { method: "POST" },
       true,

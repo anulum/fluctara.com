@@ -103,7 +103,7 @@ beforeEach(() => {
     interval: "monthly",
   });
   apiMock.completeCheckout.mockReset().mockResolvedValue(ACTIVE);
-  apiMock.cancelSubscription.mockReset().mockResolvedValue({ tier: "FREE", status: "canceled" });
+  apiMock.cancelSubscription.mockReset().mockResolvedValue({ ok: true });
 });
 afterEach(() => cleanup());
 
