@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { therapyApi } from "./api-client/therapy";
 import { membershipApi } from "./api-client/membership";
 import { analyticsApi } from "./api-client/analytics";
 
@@ -52,6 +53,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/therapy";
 export type * from "./api-client/membership";
 export type * from "./api-client/analytics";
 
@@ -1213,78 +1215,6 @@ export interface LeaderboardParticipation {
   joined_at: string | null;
 }
 
-/** A guided exercise drawn from a therapeutic approach (CBT, DBT, ACT and others). */
-export interface TherapyExercise {
-  id: string;
-  name: string;
-  description: string;
-  framework: string;
-  category: string;
-  steps: string[];
-  duration_minutes: number;
-}
-
-/** A standardised self-report questionnaire (e.g. PHQ-9, GAD-7). */
-export interface AssessmentMeasure {
-  id: string;
-  name: string;
-  full_name: string;
-  /** What the questionnaire measures, e.g. "depression". */
-  construct: string;
-  min: number;
-  max: number;
-  /** Whether a higher total means more severe or better. */
-  direction: "more_severe" | "better";
-  /** Whether Fluctara may present and score it. */
-  available: boolean;
-  /** Why it is not offered (a licence or permission Fluctara does not hold), or `null`. */
-  unavailable_reason: string | null;
-}
-
-/** A crisis helpline or emergency number, checked at its source. */
-export interface CrisisContact {
-  /** ISO 3166-1 alpha-2 region, or `EU` for the European emergency number. */
-  region: string;
-  /** Service name. */
-  name: string;
-  /** Number or other way to reach the service. */
-  contact: string;
-  /** Availability as the service states it. */
-  hours: string;
-  /** Price as the service states it. */
-  cost: string;
-  /** Page the details were checked at. */
-  source: string;
-}
-
-/** The international directory of helplines. */
-export interface HelplineDirectory {
-  /** Directory name. */
-  name: string;
-  /** Directory address. */
-  url: string;
-  /** What the directory offers. */
-  description: string;
-  /** Page that recommends the directory. */
-  source: string;
-}
-
-/** Crisis helplines, emergency numbers and the international helpline directory. */
-export interface CrisisSupport {
-  /** The region the contacts were selected for, or `null` for every listed region. */
-  region: string | null;
-  /** Helplines to talk to someone. */
-  helplines: CrisisContact[];
-  /** Emergency numbers. */
-  emergency: CrisisContact[];
-  /** Directory of helplines in other countries. */
-  directory: HelplineDirectory;
-  /** Date the contacts were last checked. */
-  verified_on: string;
-  /** What to do in immediate danger. */
-  note: string;
-}
-
 /** A paced-breathing pattern with its four phase durations (seconds). */
 export interface BreathPattern {
   id: string;
@@ -1591,51 +1521,6 @@ export interface HealthDataConsent {
   revoked_at: string | null;
   /** Account-visible explanation attached to the consent. */
   note: string;
-}
-
-/** A single mood-journal entry. */
-export interface MoodEntry {
-  id: string;
-  score: number;
-  energy: number;
-  anxiety: number;
-  sleep_hours: number;
-  timestamp: string;
-}
-
-/** A mood summary for a period without entries: the server sends no averages. */
-export interface MoodSummaryEmpty {
-  /** Length of the period in days, as requested. */
-  period_days: number;
-  /** No entries fell inside the period. */
-  entries: 0;
-}
-
-/** A mood summary with the averages of the period's entries. */
-export interface MoodSummaryAverages {
-  /** Length of the period in days, as requested. */
-  period_days: number;
-  /** Number of entries inside the period, at least 1. */
-  entries: number;
-  /** Mean mood score, 1–10, to 2 decimals. */
-  avg_score: number;
-  /** Mean energy, 1–10, to 2 decimals. */
-  avg_energy: number;
-  /** Mean anxiety, 1–10, to 2 decimals. */
-  avg_anxiety: number;
-  /** Mean hours of sleep, to 2 decimals. */
-  avg_sleep_hours: number;
-}
-
-/** A rolling summary of recent mood entries; test `"avg_score" in summary` before reading averages. */
-export type MoodSummary = MoodSummaryEmpty | MoodSummaryAverages;
-
-/** What a new mood entry records. */
-export interface MoodEntryBody {
-  score: number;
-  energy: number;
-  anxiety: number;
-  sleep_hours: number;
 }
 
 /** Estimated planetary Kp measured by NOAA SWPC. */
@@ -2766,22 +2651,6 @@ export const api = {
       true,
     ),
 
-  /** The catalogue of guided therapeutic exercises. */
-  therapyExercises: () =>
-    request<{ exercises: TherapyExercise[] }>("/api/v1/therapy/exercises", {}, true),
-
-  /** The exercise category list. */
-  therapyCategories: () =>
-    request<{ categories: string[] }>("/api/v1/therapy/exercises/categories", {}, true),
-
-  /** The standardised questionnaires with their availability. */
-  therapyAssessments: () =>
-    request<{ measures: AssessmentMeasure[] }>("/api/v1/therapy/assessments", {}, true),
-
-  /** Verified crisis helplines, emergency numbers and the helpline directory. */
-  therapyCrisisResources: () =>
-    request<CrisisSupport>("/api/v1/therapy/crisis-resources", {}, true),
-
   /** The paced-breathing pattern catalogue, keyed by pattern id. */
   breathPatterns: () =>
     request<{ patterns: Record<string, BreathPattern> }>(
@@ -2967,26 +2836,6 @@ export const api = {
       true,
     ),
 
-  /** Record a mood-journal entry for the authenticated user. */
-  logMood: (body: MoodEntryBody) =>
-    request<MoodEntry>(
-      "/api/v1/therapy/mood/entry",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** The caller's latest `limit` mood entries, oldest first. */
-  moodEntries: (limit = 30) =>
-    request<{ entries: MoodEntry[] }>(
-      `/api/v1/therapy/mood/entries?limit=${limit}`,
-      {},
-      true,
-    ),
-
-  /** A rolling summary of the caller's mood over the last `days` days. */
-  moodSummary: (days = 7) =>
-    request<MoodSummary>(`/api/v1/therapy/mood/summary?days=${days}`, {}, true),
-
   /** Live space-weather conditions plus the derived entrainment recommendation. */
   spaceWeatherCurrent: () =>
     request<SpaceWeather>("/api/v1/spaceweather/current", {}, true),
@@ -3155,4 +3004,6 @@ export const api = {
   ...analyticsApi,
 
   ...membershipApi,
+
+  ...therapyApi,
 };

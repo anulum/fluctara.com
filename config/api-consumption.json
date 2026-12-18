@@ -2327,49 +2327,49 @@
       "method": "GET",
       "path": "/api/v1/therapy/assessments",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/crisis-resources",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/exercises",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/exercises/categories",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/mood/entries",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/therapy/mood/entry",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/mood/summary",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
