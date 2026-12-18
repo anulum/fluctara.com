@@ -15,7 +15,7 @@ import {
   persistAccessibilityPreferences,
   readAccessibilityPreferences,
 } from "@/lib/accessibility";
-import { api, type SovereigntyProfileField } from "@/lib/api";
+import { api, type ProfileFieldValue } from "@/lib/api";
 import { noticeVersionFor } from "@/lib/privacy-choice";
 import { useAuth } from "@/lib/auth";
 import {
@@ -383,7 +383,7 @@ function OnboardingContent({
   const router = useRouter();
   const [draft, setDraft] = useState<OnboardingDraft | null>(null);
   const [goals, setGoals] = useState<Record<string, string>>({});
-  const [previousFields, setPreviousFields] = useState<SovereigntyProfileField[]>([]);
+  const [previousFields, setPreviousFields] = useState<ProfileFieldValue[]>([]);
   const [previousRevision, setPreviousRevision] = useState(0);
   const [noticeVersion, setNoticeVersion] = useState("");
   const [completion, setCompletion] = useState<Completion | null>(null);

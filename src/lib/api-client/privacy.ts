@@ -121,8 +121,8 @@ export interface PrivacyConsentInput {
 /** Storage state for a personal field, kept distinct from its optional value. */
 export type PersonalValueState = "value" | "unknown" | "prefer_not_to_say" | "cleared";
 
-/** One owner-visible body or sensory field with provenance and minimisation rules. */
-export interface SovereigntyProfileField {
+/** One body or sensory field as a profile revision stores it. */
+export interface ProfileFieldValue {
   /** Field identifier. */
   field_id: string;
   /** Path of the field in the profile. */
@@ -143,6 +143,10 @@ export interface SovereigntyProfileField {
   expires_at: string | null;
   /** The revision this value corrects, or `null`. */
   correction_of_revision: number | null;
+}
+
+/** One owner-visible body or sensory field with its catalogue and minimisation rules. */
+export interface SovereigntyProfileField extends ProfileFieldValue {
   /** Catalogue category of the field. */
   category: string;
   /** Why the field is collected. */
@@ -155,7 +159,29 @@ export interface SovereigntyProfileField {
   max_freshness_hours: number;
 }
 
-/** Immutable body or sensory profile revision in the retained digest chain. */
+/** Immutable body or sensory profile revision, as appending one returns it. */
+export interface BodyProfileRevision {
+  /** Profile identifier. */
+  profile_id: string;
+  /** Revision number. */
+  revision: number;
+  /** Version of the profile schema. */
+  schema_version: string;
+  /** Notice version the revision was made under. */
+  notice_version: string;
+  /** The purpose the profile serves. */
+  purpose_id: string;
+  /** The revision's fields, without catalogue explanations. */
+  fields: ProfileFieldValue[];
+  /** When the revision was created. */
+  created_at: string;
+  /** Digest of the previous revision, or `null` for the first. */
+  previous_digest: string | null;
+  /** Digest of this revision. */
+  digest: string;
+}
+
+/** Immutable body or sensory profile revision in the owner's sovereignty view. */
 export interface SovereigntyProfileRevision {
   /** Profile identifier. */
   profile_id: string;
@@ -177,8 +203,8 @@ export interface SovereigntyProfileRevision {
   digest: string;
 }
 
-/** One transient context field with source, freshness, quality, and uncertainty. */
-export interface SovereigntyContextField {
+/** One transient context observation with source, freshness, quality, and uncertainty. */
+export interface ContextObservation {
   /** Field identifier. */
   field_id: string;
   /** Path of the field in the context. */
@@ -203,6 +229,10 @@ export interface SovereigntyContextField {
   method: string | null;
   /** Coordinate or reference frame, or `null`. */
   frame_id: string | null;
+}
+
+/** One context observation in the owner's sovereignty view, with its policy explained. */
+export interface SovereigntyContextField extends ContextObservation {
   /** Why the field is used and how long it stays fresh. */
   explanation: string;
   /** Whether readiness needs this field. */
@@ -471,8 +501,8 @@ export interface ReadinessInputs {
   state: "blocked" | "insufficient" | "caution" | "available";
   /** Why the state was reached. */
   reasons: string[];
-  /** The context fields evaluated. */
-  fields: SovereigntyContextField[];
+  /** The context observations evaluated, without the sovereignty view's explanations. */
+  fields: ContextObservation[];
   /** Required fields without an observation. */
   missing_field_ids: string[];
   /** Fields whose observation has expired. */
@@ -549,7 +579,7 @@ export const privacyApi = {
 
   /** Append a corrected body or sensory profile revision under optimistic revision control. */
   appendBodyProfileRevision: (body: ProfileRevisionInput) =>
-    request<SovereigntyProfileRevision>(
+    request<BodyProfileRevision>(
       "/api/v1/body-profile/revisions",
       { method: "POST", body: JSON.stringify(body) },
       true,

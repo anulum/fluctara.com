@@ -55,8 +55,6 @@ const readiness: ReadinessInputs = {
       uncertainty: 0.1,
       method: "local",
       frame_id: "frame.1",
-      explanation: "Current sensor quality",
-      required_for_readiness: true,
     },
   ],
   missing_field_ids: [],

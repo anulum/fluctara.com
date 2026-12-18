@@ -8,8 +8,8 @@
 
 import type {
   PersonalValueState,
+  ProfileFieldValue,
   ProfileRevisionInput,
-  SovereigntyProfileField,
 } from "./api";
 
 /** Legacy unscoped browser-storage key removed on first load for account isolation. */
@@ -250,7 +250,7 @@ function projections(draft: OnboardingDraft): FieldProjection[] {
 /** Project a reviewed calibration draft into a versioned profile revision. */
 export function buildProfileRevision(
   draft: OnboardingDraft,
-  previous: readonly SovereigntyProfileField[],
+  previous: readonly ProfileFieldValue[],
   expectedRevision: number,
   noticeVersion: string,
   effectiveAt: string,
@@ -279,7 +279,7 @@ export function buildProfileRevision(
   };
 }
 
-function displayField(field: Pick<SovereigntyProfileField, "state" | "value"> | undefined): string {
+function displayField(field: Pick<ProfileFieldValue, "state" | "value"> | undefined): string {
   if (field === undefined) return "Not stored";
   if (field.state === "prefer_not_to_say") return "Prefer not to answer";
   if (field.state === "unknown") return "Unknown";
@@ -289,8 +289,8 @@ function displayField(field: Pick<SovereigntyProfileField, "state" | "value"> | 
 
 /** Describe only profile fields whose displayed owner-visible value changed. */
 export function profileDiff(
-  before: readonly SovereigntyProfileField[],
-  after: readonly SovereigntyProfileField[],
+  before: readonly ProfileFieldValue[],
+  after: readonly ProfileFieldValue[],
 ): ProfileDiffEntry[] {
   const prior = new Map(before.map((field) => [field.field_id, field]));
   return after
