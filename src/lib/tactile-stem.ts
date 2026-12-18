@@ -14,7 +14,6 @@
 // + 4th-order Linkwitz-Riley 80 Hz low-pass, hard <= -12 dBFS excursion ceiling, 12 ms
 // click-free AudioParam ramps), gated per session by the four-item somatic contraindication
 // screen, and muted immediately when tactile output is switched off or the page is hidden.
-
 import type { DiscreteMultichannelHost } from "./audio-graph";
 import { verifiedModuleBytes, verifyRuntimeModule, type IntegrityFetcher } from "./module-integrity";
 import { isTactileOutputAllowed } from "./sensory-axes";
@@ -24,30 +23,34 @@ import {
 } from "./channel-route";
 import type { Scene } from "./session-plans";
 import type { VagalMode } from "./vagal-rhythm";
-
-/** Lower cutoff of the tactile transducer passband in hertz (infrasonic excursion guard). */
-export const TACTILE_MIN_HZ = 25;
-
-/** Upper cutoff of the 4th-order Linkwitz-Riley low-pass filter in hertz. */
-export const TACTILE_MAX_HZ = 80;
-
-/**
- * Centre carrier in hertz for sub-25 Hz rhythms so raised-cosine AM sidebands
- * `52.5 ± rhythmHz` remain strictly inside `(27.5, 77.5) Hz ⊂ [25, 80] Hz`.
- */
-export const TACTILE_SUBBASS_CARRIER_HZ = 52.5;
-
-/** Hard tactile amplitude ceiling in dBFS (`-12 dBFS`). */
-export const TACTILE_CEILING_DBFS = -12;
-
-/** Linear peak gain corresponding to {@link TACTILE_CEILING_DBFS} (`10^(-12/20) ≈ 0.251189`). */
-export const TACTILE_CEILING_GAIN = Math.pow(10, TACTILE_CEILING_DBFS / 20);
-
-/** Passive resonance-damping notch attenuation in decibels (`-3 dB`, strictly attenuating). */
-export const RESONANCE_DAMPING_GAIN_DB = -3;
-
-/** Quality factor of the passive resonance-damping peaking filter (`2.0`). */
-export const RESONANCE_DAMPING_Q = 2;
+import {
+  clampUnit,
+  MAX_BONE_CONDUCTION_DELAY_MS,
+  MIN_BONE_CONDUCTION_TRIM_DB,
+  RESONANCE_DAMPING_GAIN_DB,
+  RESONANCE_DAMPING_Q,
+  TACTILE_CEILING_CURVE,
+  TACTILE_CEILING_DBFS,
+  TACTILE_CEILING_GAIN,
+  TACTILE_MAX_HZ,
+  TACTILE_MIN_HZ,
+  TACTILE_RAMP_S,
+  TACTILE_SUBBASS_CARRIER_HZ,
+} from "./tactile/signal-bounds";
+export {
+  MAX_BONE_CONDUCTION_DELAY_MS,
+  MIN_BONE_CONDUCTION_TRIM_DB,
+  RESONANCE_DAMPING_GAIN_DB,
+  RESONANCE_DAMPING_Q,
+  TACTILE_CEILING_CURVE_SAMPLES,
+  TACTILE_CEILING_DBFS,
+  TACTILE_CEILING_GAIN,
+  TACTILE_MAX_HZ,
+  TACTILE_MIN_HZ,
+  TACTILE_RAMP_S,
+  TACTILE_SUBBASS_CARRIER_HZ,
+  buildTactileCeilingCurve,
+} from "./tactile/signal-bounds";
 
 /** Eight-hour daily reference duration in seconds (`28,800 s`) for `A(8)` exposure calculations. */
 export const VIBRATION_EIGHT_HOUR_SECONDS = 28_800;
@@ -75,12 +78,6 @@ export const DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS = 0.05;
 
 /** Conservative uncalibrated digital-domain `A(8)` proxy limit threshold in full-scale RMS units. */
 export const DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS = 0.115;
-
-/** Maximum caller-calibrated bone-conduction delay compensation in milliseconds (`20 ms`). */
-export const MAX_BONE_CONDUCTION_DELAY_MS = 20;
-
-/** Minimum passive bone-conduction trim attenuation in decibels (`-24 dB`). */
-export const MIN_BONE_CONDUCTION_TRIM_DB = -24;
 
 /** Explicit authority label for uncalibrated ISO 2631-1 digital vibration-dose proxies. */
 export const ISO_2631_PROXY_AUTHORITY =
@@ -819,42 +816,6 @@ export async function createTactileDoseLimiter(
   };
 }
 
-/** Odd lookup-table length for the hard `-12 dBFS` `WaveShaperNode` ceiling curve. */
-export const TACTILE_CEILING_CURVE_SAMPLES = 8193;
-
-/**
- * Build an odd-symmetric `WaveShaperNode` transfer curve that passes `[-c, +c]` linearly and
- * hard-clips every sample outside `[-c, +c]` to `±TACTILE_CEILING_GAIN` (`-12 dBFS`).
- *
- * Web Audio maps input `x ∈ [-1, 1]` linearly across `curve[0 .. N-1]` and clamps `|x| > 1` to
- * the endpoints, so `curve[i] = max(-c, min(c, x_i))` with `oversample = "none"` guarantees
- * `|y[n]| <= TACTILE_CEILING_GAIN` regardless of AM envelope products, FM glides or LR4
- * biquad step-response overshoot.
- *
- * @param samples Odd sample count (`>= 3`, defaults to `8193`) so `x = 0` maps to an exact `0` entry.
- * @returns `Float32Array` transfer curve bounded by `±TACTILE_CEILING_GAIN`.
- */
-export function buildTactileCeilingCurve(
-  samples: number = TACTILE_CEILING_CURVE_SAMPLES,
-): Float32Array<ArrayBuffer> {
-  const count = Math.max(3, Math.floor(samples) | 1);
-  const ceiling = Math.fround(TACTILE_CEILING_GAIN);
-  const curve = new Float32Array(new ArrayBuffer(count * Float32Array.BYTES_PER_ELEMENT));
-  const half = (count - 1) / 2;
-  for (let i = 0; i < count; i += 1) {
-    const x = (i - half) / half;
-    if (x <= -ceiling) curve[i] = -ceiling;
-    else if (x >= ceiling) curve[i] = ceiling;
-    else curve[i] = Math.fround(x);
-  }
-  return curve;
-}
-
-const TACTILE_CEILING_CURVE = buildTactileCeilingCurve();
-
-/** Click-free AudioParam ramp duration in seconds (`12 ms`). */
-export const TACTILE_RAMP_S = 0.012;
-
 /** Butterworth second-order quality factor (`1 / sqrt(2)`), cascaded twice for LR4. */
 const BUTTERWORTH_Q = Math.SQRT1_2;
 
@@ -1281,11 +1242,6 @@ export interface StartTactileStemOptions {
   readonly env?: TactileStemEnvironment;
 }
 
-function clampUnit(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(1, Math.max(0, value));
-}
-
 function rampAudioParam(param: AudioParam, target: number, context: BaseAudioContext): void {
   if (
     context.state === "running" &&
@@ -1697,7 +1653,6 @@ export async function startTactileStem(
     },
   };
 }
-
 
 /**
  * Probe the hardware destination maximum channel count without leaving an open `AudioContext`.
