@@ -36,8 +36,8 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { sessionHistoryApi } from "./api-client/session-history";
 import { personalizationApi } from "./api-client/personalization";
-import type { PersonalConstraintResult, RegisteredConstraintCompileInput } from "./api-client/personalization";
 import { breathApi } from "./api-client/breath";
 import { streamApi } from "./api-client/stream";
 import { qualificationApi } from "./api-client/qualification";
@@ -68,6 +68,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/session-history";
 export type * from "./api-client/personalization";
 export type * from "./api-client/breath";
 export type * from "./api-client/stream";
@@ -428,104 +429,6 @@ export interface ReadinessInputs {
   user_stop_active: boolean;
   contraindication_refs: string[];
   score: null;
-}
-
-/** User-authored observation retained as an append-only session-history revision. */
-export interface SessionHistoryAnnotation {
-  annotation_id: string;
-  kind: "outcome" | "adverse" | "note";
-  summary: string;
-  observed_at: string;
-  outcome_value: number | null;
-  outcome_unit: string | null;
-  severity: "mild" | "moderate" | "severe" | null;
-  correction_of: string | null;
-  corrected_by: string | null;
-  created_at: string;
-}
-
-/** Privacy-minimised original compiled-session record and current replay decision. */
-export interface SessionHistoryEntry {
-  history_id: string;
-  revision: number;
-  data_label: "original";
-  programme_id: string;
-  programme_version: string;
-  profile_revision: number;
-  context_revision: number;
-  candidate_id: string;
-  device_id: string;
-  capability_revision: number;
-  qualification_id: string;
-  qualification_version: number;
-  receipt_id: string;
-  receipt_status: "complete" | "partial";
-  constraint_sha256: string;
-  ir_sha256: string;
-  compile_at: string;
-  created_at: string;
-  updated_at: string;
-  annotations: SessionHistoryAnnotation[];
-  annotation_history: SessionHistoryAnnotation[];
-  replay: { eligible: boolean; reasons: string[] };
-  association_boundary: "retrospective_association_not_efficacy_proof";
-}
-
-/** Opaque-cursor page; absence of a cursor means no older retained rows. */
-export interface SessionHistoryPage {
-  items: SessionHistoryEntry[];
-  next_cursor: string | null;
-}
-
-/** Value-free comparison between two owned original records. */
-export interface SessionHistoryComparison {
-  left_history_id: string;
-  right_history_id: string;
-  differences: Array<{ field: string; left: string | number; right: string | number }>;
-  shared_annotations: number;
-  conclusion: "comparison_only_no_causal_inference";
-}
-
-/** Reconstructed compiler output; the endpoint never starts physical delivery. */
-export interface SessionHistoryReplay {
-  source_history_id: string;
-  data_label: "reconstructed";
-  result: PersonalConstraintResult;
-  exact_match: true;
-  execution_started: false;
-}
-
-/** Validated annotation input for direct or offline-synchronised mutation. */
-export interface SessionHistoryAnnotationInput {
-  idempotency_key: string;
-  kind: "outcome" | "adverse" | "note";
-  summary: string;
-  observed_at: string;
-  outcome_value?: number;
-  outcome_unit?: string;
-  severity?: "mild" | "moderate" | "severe";
-  correction_of?: string;
-}
-
-/** Ordered offline mutation and its durable server acknowledgement. */
-export interface SessionHistorySyncResult {
-  acknowledgements: Array<{
-    operation_id: string;
-    status: "applied" | "replayed" | "conflict" | "not_found";
-    history_id: string;
-    revision: number | null;
-    detail: string;
-  }>;
-  page: SessionHistoryPage;
-}
-
-/** Owner export with active records and value-free deletion tombstones. */
-export interface SessionHistoryExport {
-  schema_id: "fluctara.session-history-export.v1";
-  exported_at: string;
-  entries: SessionHistoryEntry[];
-  tombstones: Array<{ history_id: string; revision: number; deleted_at: string }>;
-  limitations: string[];
 }
 
 export {
@@ -946,107 +849,6 @@ export const api = {
       true,
     ),
 
-  /** Persist one server-reconstructed original after compiler receipt checkpoints exist. */
-  createSessionHistory: (body: {
-    idempotency_key: string;
-    receipt_id: string;
-    command: RegisteredConstraintCompileInput;
-    expected_constraint_sha256: string;
-    expected_ir_sha256: string;
-  }) =>
-    request<SessionHistoryEntry>(
-      "/api/v1/session-history",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** List retained original records with an owner-bound opaque cursor. */
-  sessionHistory: (cursor?: string | null, limit = 20) => {
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (cursor) params.set("cursor", cursor);
-    return request<SessionHistoryPage>(
-      `/api/v1/session-history?${params.toString()}`,
-      {},
-      true,
-    );
-  },
-
-  /** Compare two owned records without deriving a causal conclusion. */
-  compareSessionHistory: (left: string, right: string) => {
-    const params = new URLSearchParams({ left, right });
-    return request<SessionHistoryComparison>(
-      `/api/v1/session-history/compare?${params.toString()}`,
-      {},
-      true,
-    );
-  },
-
-  /** Reconstruct one exact setup; no playback or device actuation is started. */
-  replaySessionHistory: (historyId: string) =>
-    request<SessionHistoryReplay>(
-      `/api/v1/session-history/${encodeURIComponent(historyId)}/replay`,
-      { method: "POST" },
-      true,
-    ),
-
-  /** Append an observation or correction under optimistic revision control. */
-  annotateSessionHistory: (
-    historyId: string,
-    expectedRevision: number,
-    body: SessionHistoryAnnotationInput,
-  ) =>
-    request<SessionHistoryEntry>(
-      `/api/v1/session-history/${encodeURIComponent(historyId)}/annotations?expected_revision=${expectedRevision}`,
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** Redact one history snapshot and its notes while retaining a value-free tombstone. */
-  deleteSessionHistory: (
-    historyId: string,
-    expectedRevision: number,
-    idempotencyKey: string,
-  ) =>
-    request<{
-      history_id: string;
-      deleted: true;
-      revision: number;
-      deleted_annotations: number;
-      deleted_at: string;
-      retained_boundaries: string[];
-    }>(
-      `/api/v1/session-history/${encodeURIComponent(historyId)}`,
-      {
-        method: "DELETE",
-        body: JSON.stringify({
-          idempotency_key: idempotencyKey,
-          expected_revision: expectedRevision,
-        }),
-      },
-      true,
-    ),
-
-  /** Apply queued offline mutations and return durable per-operation receipts. */
-  syncSessionHistory: (body: {
-    device_id: string;
-    operations: Array<{
-      operation_id: string;
-      history_id: string;
-      action: "add_annotation" | "delete_history";
-      expected_revision: number;
-      annotation?: SessionHistoryAnnotationInput;
-    }>;
-  }) =>
-    request<SessionHistorySyncResult>(
-      "/api/v1/session-history/sync",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** Export current records, correction chains and deletion tombstones. */
-  exportSessionHistory: () =>
-    request<SessionHistoryExport>("/api/v1/session-history/export", {}, true),
-
   /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
   scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
     request<unknown>(
@@ -1150,4 +952,6 @@ export const api = {
   ...breathApi,
 
   ...personalizationApi,
+
+  ...sessionHistoryApi,
 };
