@@ -639,6 +639,49 @@ describe("error handling", () => {
     await expect(api.login("x", "y")).rejects.toThrow(/msg/);
   });
 
+  // The backend's constraint compiler refuses with 422 {detail: {code, message}}
+  // (api/v1/personal_constraint_compiler.py); the person sees the message, not the JSON.
+  const REFUSED_COMPILE = {
+    programme_id: "programme.focus",
+    programme_version: "1.0.0",
+    expected_profile_revision: 2,
+    context_revision: 3,
+    device_id: "device.audio.1",
+    compile_at: "2026-08-11T12:00:00Z",
+    user_stop_active: false,
+    contraindication_refs: [],
+    candidate_ids: ["candidate.audio"],
+  };
+  const NO_SAFE_CANDIDATE =
+    "no candidate satisfied the current personal, runtime, and safety constraints";
+
+  it("throws the message of a coded detail object", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: { code: "no_safe_candidate", message: NO_SAFE_CANDIDATE } }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ) as unknown as typeof fetch;
+    await expect(api.compileRegisteredConstraints(REFUSED_COMPILE)).rejects.toHaveProperty(
+      "message",
+      NO_SAFE_CANDIDATE,
+    );
+  });
+
+  it("stringifies a detail object whose message is not text", async () => {
+    const detail = { code: "no_safe_candidate", message: 422 };
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ) as unknown as typeof fetch;
+    await expect(api.compileRegisteredConstraints(REFUSED_COMPILE)).rejects.toHaveProperty(
+      "message",
+      JSON.stringify(detail),
+    );
+  });
+
   it("falls back to a generic message when the body is not JSON", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,
