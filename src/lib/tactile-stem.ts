@@ -22,8 +22,6 @@ import {
 } from "./channel-route";
 import {
   clampUnit,
-  MAX_BONE_CONDUCTION_DELAY_MS,
-  MIN_BONE_CONDUCTION_TRIM_DB,
   TACTILE_CEILING_CURVE,
   TACTILE_CEILING_GAIN,
   TACTILE_RAMP_S,
@@ -44,7 +42,6 @@ export {
 } from "./tactile/signal-bounds";
 import {
   getTactileTransducerProfile,
-  type TactileTransducerProfile,
   type TactileTransducerProfileId,
 } from "./tactile/transducer-profiles";
 export {
@@ -146,56 +143,14 @@ export type {
   TactileStemController,
   TactileStemStatus,
 } from "./tactile/stem-controller";
-
-/** Air+bone phase-alignment options for hybrid bone-conduction headsets (e.g. Shokz OpenRun Pro 2). */
-export interface BoneConductionRouteOptions {
-  /** Explicit caller-calibrated bone-stem delay in `[0, 20] ms` (defaults to `0` uncalibrated). */
-  readonly boneDelayMs?: number;
-  /** Passive bone-stem trim in `[-24, 0] dB` (strictly attenuating, defaults to `0`). */
-  readonly boneTrimDb?: number;
-  /** Whether to invert polarity (`180°`) on the bone-conduction stem relative to air. */
-  readonly invertBonePolarity?: boolean;
-}
-
-interface ResolvedBoneConduction {
-  readonly delayMs: number;
-  readonly trimLinear: number;
-  readonly polaritySign: 1 | -1;
-}
-
-function resolveBoneConduction(
-  profile: TactileTransducerProfile,
-  options?: BoneConductionRouteOptions,
-): ResolvedBoneConduction {
-  if (!options) {
-    return { delayMs: 0, trimLinear: 1, polaritySign: 1 };
-  }
-  if (!profile.supportsAirBoneRouting) {
-    throw new Error(
-      `Transducer profile "${profile.profileId}" does not support air+bone phase routing.`,
-    );
-  }
-  const delayMs = options.boneDelayMs ?? 0;
-  const trimDb = options.boneTrimDb ?? 0;
-  if (!Number.isFinite(delayMs) || delayMs < 0 || delayMs > MAX_BONE_CONDUCTION_DELAY_MS) {
-    throw new Error(
-      `Bone-conduction delay must be finite within [0, ${MAX_BONE_CONDUCTION_DELAY_MS}] ms.`,
-    );
-  }
-  if (!Number.isFinite(trimDb) || trimDb > 0 || trimDb < MIN_BONE_CONDUCTION_TRIM_DB) {
-    throw new Error(
-      `Bone-conduction trim must be passive and finite within [${MIN_BONE_CONDUCTION_TRIM_DB}, 0] dB.`,
-    );
-  }
-  return {
-    delayMs,
-    trimLinear: Math.pow(10, trimDb / 20),
-    polaritySign: options.invertBonePolarity ? -1 : 1,
-  };
-}
-
-/** Butterworth second-order quality factor (`1 / sqrt(2)`), cascaded twice for LR4. */
-const BUTTERWORTH_Q = Math.SQRT1_2;
+import {
+  type BoneConductionRouteOptions,
+  buildTactileFilterChain,
+  rampAudioParam,
+  resolveBoneConduction,
+  retuneTactileFilterChain,
+} from "./tactile/filter-chain";
+export type { BoneConductionRouteOptions } from "./tactile/filter-chain";
 
 /** Parameters required to start a secondary-sink tactile stem. */
 export interface StartTactileStemOptions {
@@ -221,99 +176,6 @@ export interface StartTactileStemOptions {
   readonly signal?: AbortSignal;
   /** Optional injectable browser environment. */
   readonly env?: TactileStemEnvironment;
-}
-
-function rampAudioParam(param: AudioParam, target: number, context: BaseAudioContext): void {
-  if (
-    context.state === "running" &&
-    typeof context.currentTime === "number" &&
-    typeof param.setValueAtTime === "function" &&
-    typeof param.linearRampToValueAtTime === "function"
-  ) {
-    const now = context.currentTime;
-    if (typeof param.cancelAndHoldAtTime === "function") {
-      param.cancelAndHoldAtTime(now);
-    } else {
-      param.cancelScheduledValues(now);
-      param.setValueAtTime(param.value, now);
-    }
-    param.linearRampToValueAtTime(target, now + TACTILE_RAMP_S);
-    return;
-  }
-  param.value = target;
-}
-
-interface TactileFilterChain {
-  readonly highpass: BiquadFilterNode;
-  readonly lowpassA: BiquadFilterNode;
-  readonly lowpassB: BiquadFilterNode;
-  readonly resonanceNotch: BiquadFilterNode | null;
-  readonly tailNode: AudioNode;
-}
-
-function buildTactileFilterChain(
-  context: BaseAudioContext,
-  profile: TactileTransducerProfile,
-  resolvedBone: ResolvedBoneConduction,
-): TactileFilterChain {
-  const highpass = context.createBiquadFilter();
-  highpass.type = "highpass";
-  highpass.frequency.value = profile.effectiveMinHz;
-  highpass.Q.value = BUTTERWORTH_Q;
-
-  const lowpassA = context.createBiquadFilter();
-  lowpassA.type = "lowpass";
-  lowpassA.frequency.value = profile.effectiveMaxHz;
-  lowpassA.Q.value = BUTTERWORTH_Q;
-
-  const lowpassB = context.createBiquadFilter();
-  lowpassB.type = "lowpass";
-  lowpassB.frequency.value = profile.effectiveMaxHz;
-  lowpassB.Q.value = BUTTERWORTH_Q;
-
-  highpass.connect(lowpassA);
-  lowpassA.connect(lowpassB);
-  let tailNode: AudioNode = lowpassB;
-
-  let resonanceNotch: BiquadFilterNode | null = null;
-  if (profile.resonanceNotchHz !== null) {
-    resonanceNotch = context.createBiquadFilter();
-    resonanceNotch.type = "peaking";
-    resonanceNotch.frequency.value = profile.resonanceNotchHz;
-    resonanceNotch.Q.value = profile.resonanceNotchQ;
-    if (resonanceNotch.gain) {
-      resonanceNotch.gain.value = profile.resonanceNotchGainDb;
-    }
-    tailNode.connect(resonanceNotch);
-    tailNode = resonanceNotch;
-  }
-
-  if (resolvedBone.delayMs > 0 && typeof context.createDelay === "function") {
-    const boneDelayNode = context.createDelay(0.025);
-    boneDelayNode.delayTime.value = resolvedBone.delayMs / 1000;
-    tailNode.connect(boneDelayNode);
-    tailNode = boneDelayNode;
-  }
-
-  return { highpass, lowpassA, lowpassB, resonanceNotch, tailNode };
-}
-
-function retuneTactileFilterChain(
-  chain: TactileFilterChain,
-  next: TactileTransducerProfile,
-  context: BaseAudioContext,
-): void {
-  rampAudioParam(chain.highpass.frequency, next.effectiveMinHz, context);
-  rampAudioParam(chain.lowpassA.frequency, next.effectiveMaxHz, context);
-  rampAudioParam(chain.lowpassB.frequency, next.effectiveMaxHz, context);
-  if (chain.resonanceNotch?.gain) {
-    if (next.resonanceNotchHz !== null) {
-      rampAudioParam(chain.resonanceNotch.frequency, next.resonanceNotchHz, context);
-      rampAudioParam(chain.resonanceNotch.gain, next.resonanceNotchGainDb, context);
-    } else {
-      rampAudioParam(chain.resonanceNotch.gain, 0, context);
-    }
-  }
 }
 
 /**

@@ -485,6 +485,7 @@
     "src/lib/studio-request.ts": 0,
     "src/lib/studio-timeline.ts": 0,
     "src/lib/tactile-stem.ts": 0,
+    "src/lib/tactile/filter-chain.ts": 0,
     "src/lib/tactile/output-devices.ts": 0,
     "src/lib/tactile/signal-bounds.ts": 0,
     "src/lib/tactile/stem-controller.ts": 0,
@@ -521,8 +522,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "96165b30b7542ba4ebd2ee17c0bf1388e179f8ca",
-    "sourceManifestSha256": "f47f3a6b4b14a779f45f554895458086e8c932e151e2fa5ebd090b469ed93dfb",
+    "sourceRevision": "b7a7b4febf1a94fc7f4b433e1804a413207d006a",
+    "sourceManifestSha256": "18e3395025e884b6362c3af041ca038f28a42b69fc24deade15a5f9128d1a1ff",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }
