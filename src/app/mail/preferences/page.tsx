@@ -210,6 +210,7 @@ export default function MailPreferencesPage() {
                   setPrefs((current) => ({ ...current, preferred_locale: event.target.value }))
                 }
                 aria-label="Preferred language for email"
+                disabled={busy || !loaded}
                 className="mt-1 block rounded-md border border-border bg-surface-2 px-3 py-2 text-foreground"
               >
                 <option value="en">English</option>
@@ -232,6 +233,7 @@ export default function MailPreferencesPage() {
                       checked={checked}
                       onChange={(event) => updateOptional(toggle.field, event.target.checked)}
                       aria-label={toggle.label}
+                      disabled={busy || !loaded}
                       className="mt-1 accent-accent"
                     />
                     <span>
@@ -245,7 +247,7 @@ export default function MailPreferencesPage() {
                   </label>
                   <button
                     type="button"
-                    disabled={busy || !checked}
+                    disabled={busy || !loaded || !checked}
                     onClick={() => void unsubscribe(toggle)}
                     className="rounded-md border border-border px-3 py-2 text-sm text-muted transition-colors hover:text-foreground disabled:opacity-45"
                   >
