@@ -487,6 +487,7 @@
     "src/lib/tactile-stem.ts": 0,
     "src/lib/tactile/output-devices.ts": 0,
     "src/lib/tactile/signal-bounds.ts": 0,
+    "src/lib/tactile/stem-controller.ts": 0,
     "src/lib/tactile/stem-spec.ts": 0,
     "src/lib/tactile/transducer-profiles.ts": 0,
     "src/lib/tactile/vibration-dose.ts": 0,
@@ -520,8 +521,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "d83966b11d2bfa7156d7a67ce318965f3e389e52",
-    "sourceManifestSha256": "76149fd4aec9c7128ef6948cea16c855c57507138f41ff6b6b9188a9094aae14",
+    "sourceRevision": "96165b30b7542ba4ebd2ee17c0bf1388e179f8ca",
+    "sourceManifestSha256": "f47f3a6b4b14a779f45f554895458086e8c932e151e2fa5ebd090b469ed93dfb",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }
