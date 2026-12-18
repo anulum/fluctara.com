@@ -272,6 +272,7 @@
     "src/lib/api-client/cosmic.ts": 0,
     "src/lib/api-client/delivery.ts": 0,
     "src/lib/api-client/devices.ts": 0,
+    "src/lib/api-client/evidence-graphs.ts": 0,
     "src/lib/api-client/evs.ts": 0,
     "src/lib/api-client/gamification.ts": 0,
     "src/lib/api-client/genus.ts": 0,
@@ -289,7 +290,7 @@
     "src/lib/api-client/therapy.ts": 0,
     "src/lib/api-client/transport.ts": 0,
     "src/lib/api-request-deadline.ts": 0,
-    "src/lib/api.ts": 538,
+    "src/lib/api.ts": 501,
     "src/lib/arsis/admission.ts": 0,
     "src/lib/arsis/client.ts": 0,
     "src/lib/arsis/contracts.ts": 0,
@@ -504,8 +505,8 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "node": "v26.15.0",
-    "sourceRevision": "95e68393ee9887e484e92b667d00013369342113",
-    "sourceManifestSha256": "db5af229b17aedaabf2cdb5d1f9184a18fc01695efb3792bc5582f2cfe09481d",
+    "sourceRevision": "9fc6fa3f226046b67e4ee157c674aaa471585201",
+    "sourceManifestSha256": "926f7fac2952ef470ae50473638da10f7a6ef8c04b95a734e51763a500457461",
     "configurationSha256": "c73876361acd9ec31bb75aadd65702fd4dc377260f489a96eea5a25f7033e2c6",
     "command": "node scripts/documentation-audit.mjs --update"
   }

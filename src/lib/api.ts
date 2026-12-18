@@ -8,14 +8,7 @@
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
 import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
-import { parseEvidenceInspection, type EvidenceInspection } from "./inspection/evidence";
 import { announceWithdrawal } from "./privacy-choice";
-import {
-  parseEvidenceComparison,
-  parseEvidenceComparisonExport,
-  type EvidenceComparison,
-  type EvidenceComparisonExport,
-} from "./inspection/comparison";
 import {
   encodeScpnCompileRequest,
   isScpnAudio,
@@ -44,6 +37,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { evidenceGraphsApi } from "./api-client/evidence-graphs";
 import { capabilitiesApi } from "./api-client/capabilities";
 import { biometricsApi } from "./api-client/biometrics";
 import { deliveryApi } from "./api-client/delivery";
@@ -69,6 +63,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/evidence-graphs";
 export type * from "./api-client/capabilities";
 export type * from "./api-client/biometrics";
 export type * from "./api-client/delivery";
@@ -688,48 +683,6 @@ export interface SessionHistoryExport {
   limitations: string[];
 }
 
-/** Privacy-bounded state of one exact evidence object. */
-export type EvidenceObjectState = "present" | "missing" | "withdrawn";
-
-/** Latest owner-scoped evidence graph revision returned by the backend. */
-export interface EvidenceGraphEnvelope {
-  graph: {
-    schema: "fluctara.evidence-graph.v1";
-    graph_id: string;
-    revision: number;
-    subject_ref: string;
-    purpose_id: string;
-    recorded_at: string;
-    previous_revision_digest: string | null;
-    correction_reason: string | null;
-    causal_conclusion: "not_inferred";
-    objects: Array<{
-      object_id: string;
-      kind: string;
-      version: string;
-      state: EvidenceObjectState;
-      digest: string | null;
-      recorded_at: string;
-      metadata: Record<string, boolean | number | string>;
-    }>;
-    relations: Array<{
-      relation_id: string;
-      source_object_id: string;
-      target_object_id: string;
-      relation_type: string;
-    }>;
-  };
-  revision_digest: string;
-  summary: {
-    graph_id: string;
-    revision: number;
-    causal_conclusion: "not_inferred";
-    missing_object_ids: string[];
-    withdrawn_object_ids: string[];
-    contradictory_claim_ids: string[];
-  };
-}
-
 /** A paced-breathing pattern with its four phase durations (seconds). */
 export interface BreathPattern {
   id: string;
@@ -1295,60 +1248,6 @@ export const api = {
   exportSessionHistory: () =>
     request<SessionHistoryExport>("/api/v1/session-history/export", {}, true),
 
-  /** Query latest owned evidence graphs that explicitly reference one receipt. */
-  evidenceGraphsForDelivery: (receiptId: string) => {
-    const params = new URLSearchParams({
-      object_kind: "delivery_receipt",
-      object_id: receiptId,
-      limit: "20",
-    });
-    return request<EvidenceGraphEnvelope[]>(
-      `/api/v1/evidence-graphs?${params.toString()}`,
-      {},
-      true,
-    );
-  },
-
-  /** List only latest revisions owned by the current account. */
-  evidenceGraphsForInspection: () =>
-    request<EvidenceGraphEnvelope[]>("/api/v1/evidence-graphs?limit=100", {}, true),
-
-  /** Resolve one owned graph's current revision before requesting its inspector. */
-  evidenceGraphForInspection: (graphId: string) =>
-    request<EvidenceGraphEnvelope>(`/api/v1/evidence-graphs/${encodeURIComponent(graphId)}`, {}, true),
-
-  /** Read a redacted projection of the exact latest owned revision. */
-  inspectEvidenceGraph: async (graphId: string, expectedRevision: number): Promise<EvidenceInspection> => {
-    const path = `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/inspection?expected_revision=${expectedRevision}`;
-    return parseEvidenceInspection(await request<unknown>(path, {}, true));
-  },
-
-  /** Read a current-head-bound historical diff without source-store inference. */
-  compareEvidenceGraph: async (
-    graphId: string, baseRevision: number, targetRevision: number, expectedCurrentRevision: number,
-  ): Promise<EvidenceComparison> => {
-    const params = new URLSearchParams({
-      base_revision: String(baseRevision), target_revision: String(targetRevision),
-      expected_current_revision: String(expectedCurrentRevision),
-    });
-    return parseEvidenceComparison(await request<unknown>(
-      `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/comparison?${params}`, {}, true,
-    ));
-  },
-
-  /** Fetch a redacted digest-bound machine-readable diff for explicit download. */
-  exportEvidenceComparison: async (
-    graphId: string, baseRevision: number, targetRevision: number, expectedCurrentRevision: number,
-  ): Promise<EvidenceComparisonExport> => {
-    const params = new URLSearchParams({
-      base_revision: String(baseRevision), target_revision: String(targetRevision),
-      expected_current_revision: String(expectedCurrentRevision),
-    });
-    return parseEvidenceComparisonExport(await request<unknown>(
-      `/api/v1/evidence-graphs/${encodeURIComponent(graphId)}/comparison/export?${params}`, {}, true,
-    ));
-  },
-
   /**
    * Request a signed URL for a full multi-phase protocol session. The later
    * audio GET synthesises every phase at its own carrier/beat across
@@ -1475,4 +1374,6 @@ export const api = {
   ...biometricsApi,
 
   ...capabilitiesApi,
+
+  ...evidenceGraphsApi,
 };
