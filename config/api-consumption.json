@@ -1529,21 +1529,21 @@
       "method": "GET",
       "path": "/api/v1/presets/",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/presets.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/presets/",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/presets.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/presets/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/presets.ts"
       ]
     },
     {

@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { presetsApi } from "./api-client/presets";
 import { mailApi } from "./api-client/mail";
 import { genusApi } from "./api-client/genus";
 import { spaceWeatherApi } from "./api-client/space-weather";
@@ -62,6 +63,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/presets";
 export type * from "./api-client/mail";
 export type * from "./api-client/genus";
 export type * from "./api-client/space-weather";
@@ -969,32 +971,6 @@ export interface EvidenceGraphEnvelope {
   };
 }
 
-/** A saved single-tone sound preset as returned by the backend. */
-export interface Preset {
-  preset_id: string;
-  name: string;
-  description: string;
-  category: string;
-  beat_frequency: number;
-  carrier_frequency: number;
-  duration_min: number;
-  modulation_depth: number;
-  tags: string[];
-  created_by: string;
-}
-
-/** The fields needed to save a new sound preset. */
-export interface CreatePresetBody {
-  name: string;
-  beat_frequency: number;
-  carrier_frequency: number;
-  duration_min: number;
-  category?: string;
-  description?: string;
-  modulation_depth?: number;
-  tags?: string[];
-}
-
 /** What the first-run onboarding flow submits (the acting user comes from the token). */
 export interface OnboardingSubmit {
   goals: string[];
@@ -1819,26 +1795,6 @@ export const api = {
       true,
     ),
 
-  /** List the caller's saved sound presets plus the built-in catalogue. */
-  listPresets: () =>
-    request<{ presets: Preset[] }>("/api/v1/presets/", {}, true),
-
-  /** Persist a new sound preset for the authenticated user. */
-  createPreset: (body: CreatePresetBody) =>
-    request<Preset>(
-      "/api/v1/presets/",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** Delete one of the caller's saved sound presets. */
-  deletePreset: (presetId: string) =>
-    request<{ status: string }>(
-      `/api/v1/presets/${presetId}`,
-      { method: "DELETE" },
-      true,
-    ),
-
   /** The goal catalogue (goal id → recommended built-in preset id). */
   onboardingGoals: () =>
     request<{ goals: Record<string, string> }>(
@@ -2078,4 +2034,6 @@ export const api = {
   ...genusApi,
 
   ...mailApi,
+
+  ...presetsApi,
 };
