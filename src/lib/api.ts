@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { protocolgenApi } from "./api-client/protocolgen";
 import { protocolsApi } from "./api-client/protocols";
 import { i18nApi } from "./api-client/i18n";
 import { onboardingApi } from "./api-client/onboarding";
@@ -66,6 +67,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/protocolgen";
 export type * from "./api-client/protocols";
 export type * from "./api-client/i18n";
 export type * from "./api-client/onboarding";
@@ -964,30 +966,6 @@ export interface BreathPattern {
   timing_source?: "specified" | "self_paced";
 }
 
-/** A protocol-generator goal with its stage count. */
-export interface ProtocolGoal {
-  goal: string;
-  stages: number;
-}
-
-/** One stage of a generated protocol blueprint. */
-export interface BlueprintStage {
-  stage: string;
-  duration_seconds: number;
-  target_hz: number;
-  intensity: number;
-  carrier_hz: number;
-  modulation: string;
-}
-
-/** A generated multi-stage protocol blueprint. */
-export interface Blueprint {
-  blueprint_id: string;
-  goal: string;
-  status: string;
-  stages: BlueprintStage[];
-}
-
 /** Time- and frequency-domain HRV metrics from the buffered R-R intervals. */
 export interface HRVMetrics {
   mean_rr_ms: number;
@@ -1761,18 +1739,6 @@ export const api = {
       true,
     ),
 
-  /** The protocol-generator goal catalogue. */
-  protocolGoals: () =>
-    request<{ goals: ProtocolGoal[] }>("/api/v1/protocolgen/goals", {}, true),
-
-  /** Generate a multi-stage protocol blueprint for a goal and duration. */
-  generateBlueprint: (goal: string, durationSeconds: number) =>
-    request<Blueprint>(
-      "/api/v1/protocolgen/blueprints",
-      { method: "POST", body: JSON.stringify({ goal, duration_seconds: durationSeconds }) },
-      true,
-    ),
-
   /** Read a fixed, non-human EDF replay through the server acquisition adapter. */
   bioObservationReplay: async (): Promise<ObservationReplay> =>
     parseObservationReplay(await request<unknown>("/api/v1/biometrics/observation/replay", {}, true)),
@@ -1873,4 +1839,6 @@ export const api = {
   ...i18nApi,
 
   ...protocolsApi,
+
+  ...protocolgenApi,
 };
