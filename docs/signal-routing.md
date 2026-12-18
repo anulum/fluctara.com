@@ -129,7 +129,8 @@ Chromium `OfflineAudioContext` PCM tests in `tests/e2e/multichannel-tactile.spec
 
 ### Calibrated transducer profiles, single physiological-safety scale point and ISO vibration dose
 
-`src/lib/tactile-stem.ts` ships 17 primary-source vibroacoustic transducer
+`src/lib/tactile/transducer-profiles.ts` (re-exported by
+`src/lib/tactile-stem.ts`) ships 17 primary-source vibroacoustic transducer
 calibration profiles (`generic_bounded_25_80hz`, Woojer `Strap 4` / `Vest 4` /
 `Mat`, SUBPAC `X1`, Dayton Audio `BST-1` / `TT25-8` / `TT25-16`, Clark
 Synthesis `TST209` / `TST239` / `TST429`, ButtKicker `LFE` / `Mini LFE` /
