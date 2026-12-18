@@ -36,6 +36,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { qualificationApi } from "./api-client/qualification";
 import { visualApi } from "./api-client/visual";
 import { evidenceGraphsApi } from "./api-client/evidence-graphs";
 import { capabilitiesApi } from "./api-client/capabilities";
@@ -63,6 +64,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/qualification";
 export type * from "./api-client/visual";
 export type * from "./api-client/evidence-graphs";
 export type * from "./api-client/capabilities";
@@ -436,31 +438,6 @@ export interface ConstraintCandidateSummary {
   playback_template_id: string | null;
   playback_template_sha256: string | null;
   created_at: string;
-}
-
-/** Latest evidence-backed qualification for one exact setup tuple. */
-export interface QualificationClaim {
-  qualification_id: string;
-  version: number;
-  status:
-    | "draft"
-    | "under_review"
-    | "qualified"
-    | "limited"
-    | "suspended"
-    | "rejected"
-    | "revoked"
-    | "expired";
-  limitations: string[];
-  expires_at: string | null;
-  target: {
-    device_id: string;
-    site_ids: string[];
-    protocol_id: string;
-    protocol_version: string;
-    measure_ids: string[];
-    actuator_ids: string[];
-  };
 }
 
 /** Transparent live context decision without an opaque health score. */
@@ -1116,13 +1093,6 @@ export const api = {
       true,
     ),
 
-  qualification: (qualificationId: string) =>
-    request<QualificationClaim>(
-      `/api/v1/qualification/claims/${encodeURIComponent(qualificationId)}`,
-      {},
-      true,
-    ),
-
   readinessInputs: (contextRevision: number, userStopActive = false) =>
     request<ReadinessInputs>(
       "/api/v1/context-profile/readiness-inputs",
@@ -1375,4 +1345,6 @@ export const api = {
   ...evidenceGraphsApi,
 
   ...visualApi,
+
+  ...qualificationApi,
 };
