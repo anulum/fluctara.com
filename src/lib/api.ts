@@ -7,7 +7,6 @@
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
-import { parseVisualCatalogue, type VisualCatalogue } from "./visual-catalogue";
 import { announceWithdrawal } from "./privacy-choice";
 import {
   encodeScpnCompileRequest,
@@ -37,6 +36,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { visualApi } from "./api-client/visual";
 import { evidenceGraphsApi } from "./api-client/evidence-graphs";
 import { capabilitiesApi } from "./api-client/capabilities";
 import { biometricsApi } from "./api-client/biometrics";
@@ -63,6 +63,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/visual";
 export type * from "./api-client/evidence-graphs";
 export type * from "./api-client/capabilities";
 export type * from "./api-client/biometrics";
@@ -1115,10 +1116,6 @@ export const api = {
       true,
     ),
 
-  /** Read-only visual vocabulary; no playback or export operation is implied. */
-  visualCatalogue: async (): Promise<VisualCatalogue> =>
-    parseVisualCatalogue(await request<unknown>("/api/v1/visual/catalogue", {}, true)),
-
   qualification: (qualificationId: string) =>
     request<QualificationClaim>(
       `/api/v1/qualification/claims/${encodeURIComponent(qualificationId)}`,
@@ -1376,4 +1373,6 @@ export const api = {
   ...capabilitiesApi,
 
   ...evidenceGraphsApi,
+
+  ...visualApi,
 };
