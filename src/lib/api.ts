@@ -8,34 +8,13 @@
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
 import { announceWithdrawal } from "./privacy-choice";
-import {
-  encodeScpnCompileRequest,
-  isScpnAudio,
-  isScpnSec,
-  validateScpnAudioOrError,
-  validateScpnCompiledResponse,
-  validateScpnInfo,
-  validateScpnLayersResponse,
-  validateScpnSecOrError,
-  validateScpnState,
-  validateScpnStepResponse,
-  validateScpnTopology,
-  type ScpnAudio,
-  type ScpnCompiledObjective,
-  type ScpnCompiledResponse,
-  type ScpnCompileParams,
-  type ScpnInfo,
-  type ScpnLayer,
-  type ScpnSec,
-  type ScpnState,
-  type ScpnTopologySummary,
-} from "./scpn-contracts";
 import { withRequestDeadline } from "./api-request-deadline";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { scpnApi } from "./api-client/scpn";
 import { sessionHistoryApi } from "./api-client/session-history";
 import { personalizationApi } from "./api-client/personalization";
 import { breathApi } from "./api-client/breath";
@@ -68,6 +47,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/scpn";
 export type * from "./api-client/session-history";
 export type * from "./api-client/personalization";
 export type * from "./api-client/breath";
@@ -443,7 +423,7 @@ export {
   type ScpnSec,
   type ScpnState,
   type ScpnTopologySummary,
-};
+} from "./scpn-contracts";
 
 
 /** Signed-in account observed from the cookies, with the browser session generation it was read in. */
@@ -849,56 +829,6 @@ export const api = {
       true,
     ),
 
-  /** (Re)initialise the live SCPN UPDE engine; reports the active backend. */
-  scpnInit: (dt: number, fieldPressure: number, noiseAmplitude: number) =>
-    request<unknown>(
-      `/api/v1/scpn/init?dt=${dt}&field_pressure=${fieldPressure}&noise_amplitude=${noiseAmplitude}`,
-      { method: "POST" },
-      true,
-    ).then(validateScpnInfo),
-
-  /** Compile and activate a SHA-256-attested Kuramoto-Sakaguchi-PRC program. */
-  scpnCompile: (params: ScpnCompileParams = {}) =>
-    request<unknown>(
-      "/api/v1/scpn/compile",
-      { method: "POST", body: encodeScpnCompileRequest(params) },
-      true,
-    ).then(validateScpnCompiledResponse),
-
-  /** Advance the UPDE or compiled Kuramoto solver by n steps. */
-  scpnStep: (nSteps: number) =>
-    request<unknown>(
-      `/api/v1/scpn/step?n_steps=${nSteps}`,
-      { method: "POST" },
-      true,
-    ).then(validateScpnStepResponse),
-
-  /** Read the current UPDE or compiled phase state without advancing it. */
-  scpnState: () =>
-    request<unknown>("/api/v1/scpn/state", {}, true).then(validateScpnState),
-
-  /** The audio mapping of the current coherence (or an unavailability marker). */
-  scpnAudio: () =>
-    request<unknown>("/api/v1/scpn/audio", {}, true).then(validateScpnAudioOrError),
-
-  /** The SEC Lyapunov reading (Rust engine only; 501 on the Python fallback). */
-  scpnSec: (dt = 0.01) =>
-    request<unknown>(`/api/v1/scpn/sec?dt=${dt}`, {}, true).then(validateScpnSecOrError),
-
-  /** Time-budgeted Vietoris-Rips H0/H1 persistence barcode and `phi_e` summary. */
-  scpnTopology: () =>
-    request<unknown>("/api/v1/scpn/topology", {}, true).then(validateScpnTopology),
-
-  /** The 16 SCPN or compiled-prior nodes with their intrinsic frequency and brainwave band. */
-  scpnLayers: (mode: "upde" | "compiled" = "upde") =>
-    request<unknown>(
-      mode === "compiled"
-        ? "/api/v1/scpn/layers/frequency-band?mode=compiled"
-        : "/api/v1/scpn/layers/frequency-band",
-      {},
-      true,
-    ).then(validateScpnLayersResponse),
-
   ...cosmicApi,
 
   ...analyticsApi,
@@ -954,4 +884,6 @@ export const api = {
   ...personalizationApi,
 
   ...sessionHistoryApi,
+
+  ...scpnApi,
 };

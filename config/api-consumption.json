@@ -1774,56 +1774,56 @@
       "method": "GET",
       "path": "/api/v1/scpn/audio",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/scpn/compile",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/scpn/init",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/layers/frequency-band",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/sec",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/state",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/scpn/step",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/topology",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
