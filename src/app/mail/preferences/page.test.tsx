@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for authenticated mail preference management
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +30,21 @@ vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
 
 import MailPreferencesPage from "./page";
+
+/** Render the page and wait until the saved preferences have unlocked the form. */
+async function renderLoaded() {
+  render(<MailPreferencesPage />);
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save mail preferences" })).toBeEnabled(),
+  );
+}
+
+const OPTIONAL_LABELS = ["Digest summaries", "Research participation", "Product marketing"];
+const UNSUBSCRIBE_LABELS = [
+  "Unsubscribe from digest summaries",
+  "Unsubscribe from research participation",
+  "Unsubscribe from product marketing",
+];
 
 const DEFAULT_PREFS = {
   user_id: "1",
@@ -93,8 +108,7 @@ describe("MailPreferencesPage", () => {
 
   it("saves optional preferences through the backend API", async () => {
     const user = userEvent.setup();
-    render(<MailPreferencesPage />);
-    await screen.findByRole("heading", { name: "Mail preferences" });
+    await renderLoaded();
 
     await user.click(screen.getByRole("checkbox", { name: "Digest summaries" }));
     await user.click(screen.getByRole("checkbox", { name: "Product marketing" }));
@@ -117,8 +131,7 @@ describe("MailPreferencesPage", () => {
       consents: { digest: false, research: false, marketing: true },
     });
     const user = userEvent.setup();
-    render(<MailPreferencesPage />);
-    await screen.findByRole("heading", { name: "Mail preferences" });
+    await renderLoaded();
 
     await user.click(screen.getByRole("button", { name: "Unsubscribe from product marketing" }));
 
@@ -126,17 +139,99 @@ describe("MailPreferencesPage", () => {
     expect(await screen.findByText("Product marketing unsubscribed.")).toBeInTheDocument();
   });
 
-  it("surfaces load, save, and unsubscribe failures", async () => {
-    apiMock.getMailPreferences.mockRejectedValueOnce(new Error("preferences unavailable"));
-    const { unmount } = render(<MailPreferencesPage />);
-    expect(await screen.findByText("preferences unavailable")).toBeInTheDocument();
-    unmount();
-
-    apiMock.getMailPreferences.mockResolvedValue(DEFAULT_PREFS);
-    apiMock.updateMailPreferences.mockRejectedValueOnce("write failed");
-    const user = userEvent.setup();
+  it("keeps every control disabled until the saved preferences arrive", async () => {
+    let release: (prefs: typeof DEFAULT_PREFS) => void = () => {};
+    apiMock.getMailPreferences.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
     render(<MailPreferencesPage />);
     await screen.findByRole("heading", { name: "Mail preferences" });
+
+    const controls = () => [
+      screen.getByLabelText("Preferred language for email"),
+      ...OPTIONAL_LABELS.map((name) => screen.getByRole("checkbox", { name })),
+      ...UNSUBSCRIBE_LABELS.map((name) => screen.getByRole("button", { name })),
+      screen.getByRole("button", { name: "Save mail preferences" }),
+    ];
+    for (const control of controls()) expect(control).toBeDisabled();
+
+    release({
+      ...DEFAULT_PREFS,
+      marketing_enabled: true,
+      consents: { digest: false, research: false, marketing: true },
+    });
+
+    expect(await screen.findByRole("checkbox", { name: "Product marketing" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Save mail preferences" })).toBeEnabled();
+    expect(screen.getByLabelText("Preferred language for email")).toBeEnabled();
+    for (const name of OPTIONAL_LABELS) {
+      expect(screen.getByRole("checkbox", { name })).toBeEnabled();
+    }
+    expect(screen.getByRole("button", { name: "Unsubscribe from product marketing" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Unsubscribe from digest summaries" })).toBeDisabled();
+  });
+
+  it("keeps the form locked after a failed load and loads again on retry", async () => {
+    apiMock.getMailPreferences.mockRejectedValueOnce(new Error("upstream detail that must not show"));
+    const user = userEvent.setup();
+    render(<MailPreferencesPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load your mail preferences. Nothing was changed. Retry to load them before editing.",
+    );
+    expect(screen.queryByText(/upstream detail/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save mail preferences" })).toBeDisabled();
+    for (const name of OPTIONAL_LABELS) {
+      expect(screen.getByRole("checkbox", { name })).toBeDisabled();
+    }
+    expect(apiMock.updateMailPreferences).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Retry loading mail preferences" }));
+
+    expect(await screen.findByRole("button", { name: "Save mail preferences" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry loading mail preferences" }),
+    ).not.toBeInTheDocument();
+    expect(apiMock.getMailPreferences).toHaveBeenCalledTimes(2);
+  });
+
+  it("locks the form while a save is in flight", async () => {
+    let finish: (prefs: typeof DEFAULT_PREFS) => void = () => {};
+    apiMock.updateMailPreferences.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    await renderLoaded();
+
+    await user.click(screen.getByRole("checkbox", { name: "Digest summaries" }));
+    await user.click(screen.getByRole("button", { name: "Save mail preferences" }));
+
+    expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+    expect(screen.getByLabelText("Preferred language for email")).toBeDisabled();
+    for (const name of OPTIONAL_LABELS) {
+      expect(screen.getByRole("checkbox", { name })).toBeDisabled();
+    }
+
+    finish({
+      ...DEFAULT_PREFS,
+      digest_enabled: true,
+      consents: { digest: true, research: false, marketing: false },
+    });
+
+    expect(await screen.findByText("Mail preferences saved.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save mail preferences" })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: "Digest summaries" })).toBeChecked();
+  });
+
+  it("surfaces save and unsubscribe failures", async () => {
+    apiMock.updateMailPreferences.mockRejectedValueOnce("write failed");
+    const user = userEvent.setup();
+    await renderLoaded();
     await user.click(screen.getByRole("button", { name: "Save mail preferences" }));
     expect(await screen.findByText("Could not save mail preferences")).toBeInTheDocument();
     cleanup();
@@ -147,8 +242,7 @@ describe("MailPreferencesPage", () => {
       consents: { digest: false, research: false, marketing: true },
     });
     apiMock.unsubscribeMail.mockRejectedValueOnce("unsubscribe failed");
-    render(<MailPreferencesPage />);
-    await screen.findByRole("heading", { name: "Mail preferences" });
+    await renderLoaded();
     await user.click(screen.getByRole("button", { name: "Unsubscribe from product marketing" }));
     expect(await screen.findByText("Could not unsubscribe")).toBeInTheDocument();
   });

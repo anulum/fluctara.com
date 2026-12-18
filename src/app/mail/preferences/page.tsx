@@ -56,6 +56,12 @@ const REQUIRED_ROWS = [
   ["Product notices", "Required product and service-operation notices."],
 ] as const;
 
+/** Shown when the saved choices cannot be read; the form stays locked so nothing is overwritten. */
+const LOAD_FAILED_MESSAGE =
+  "Could not load your mail preferences. Nothing was changed. Retry to load them before editing.";
+
+type LoadState = "loading" | "ready" | "failed";
+
 const EMPTY_PREFS: MailPreferences = {
   user_id: "",
   security_enabled: true,
@@ -74,7 +80,8 @@ export default function MailPreferencesPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
   const [prefs, setPrefs] = useState<MailPreferences>(EMPTY_PREFS);
-  const [loaded, setLoaded] = useState(false);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,19 +98,28 @@ export default function MailPreferencesPage() {
       .then((next) => {
         if (active) {
           setPrefs(next);
-          setLoaded(true);
+          setLoadState("ready");
         }
       })
-      .catch((err: unknown) => {
+      .catch(() => {
+        // The form stays locked: saving over defaults would overwrite choices nobody read.
         if (active) {
-          setError(err instanceof Error ? err.message : "Could not load mail preferences");
-          setLoaded(true);
+          setError(LOAD_FAILED_MESSAGE);
+          setLoadState("failed");
         }
       });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, loadAttempt]);
+
+  const retryLoad = useCallback(() => {
+    setError(null);
+    setLoadState("loading");
+    setLoadAttempt((attempt) => attempt + 1);
+  }, []);
+
+  const locked = busy || loadState !== "ready";
 
   const updateOptional = useCallback(
     (field: OptionalToggle["field"], checked: boolean) => {
@@ -163,9 +179,21 @@ export default function MailPreferencesPage() {
         </p>
 
         {error && (
-          <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">
+          <p
+            role="alert"
+            className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300"
+          >
             {error}
           </p>
+        )}
+        {loadState === "failed" && (
+          <button
+            type="button"
+            onClick={retryLoad}
+            className="mt-3 rounded-md border border-border px-4 py-2 text-sm text-muted transition-colors hover:text-foreground"
+          >
+            Retry loading mail preferences
+          </button>
         )}
         {message && (
           <p className="mt-4 rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-sm text-accent">
@@ -210,7 +238,7 @@ export default function MailPreferencesPage() {
                   setPrefs((current) => ({ ...current, preferred_locale: event.target.value }))
                 }
                 aria-label="Preferred language for email"
-                disabled={busy || !loaded}
+                disabled={locked}
                 className="mt-1 block rounded-md border border-border bg-surface-2 px-3 py-2 text-foreground"
               >
                 <option value="en">English</option>
@@ -233,7 +261,7 @@ export default function MailPreferencesPage() {
                       checked={checked}
                       onChange={(event) => updateOptional(toggle.field, event.target.checked)}
                       aria-label={toggle.label}
-                      disabled={busy || !loaded}
+                      disabled={locked}
                       className="mt-1 accent-accent"
                     />
                     <span>
@@ -247,7 +275,7 @@ export default function MailPreferencesPage() {
                   </label>
                   <button
                     type="button"
-                    disabled={busy || !loaded || !checked}
+                    disabled={locked || !checked}
                     onClick={() => void unsubscribe(toggle)}
                     className="rounded-md border border-border px-3 py-2 text-sm text-muted transition-colors hover:text-foreground disabled:opacity-45"
                   >
@@ -263,7 +291,7 @@ export default function MailPreferencesPage() {
           <button
             type="button"
             onClick={() => void save()}
-            disabled={busy || !loaded}
+            disabled={locked}
             className="rounded-md bg-gradient-to-r from-accent to-accent-2 px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy ? "Saving..." : "Save mail preferences"}
