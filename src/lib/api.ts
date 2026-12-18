@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { spaceWeatherApi } from "./api-client/space-weather";
 import { sessionsApi } from "./api-client/sessions";
 import { evsApi } from "./api-client/evs";
 import { healthDataApi } from "./api-client/health-data";
@@ -59,6 +60,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/space-weather";
 export type * from "./api-client/sessions";
 export type * from "./api-client/evs";
 export type * from "./api-client/health-data";
@@ -1114,50 +1116,6 @@ export interface PreferenceProfile {
   presentation_lens?: "contemplative" | "instrumentation";
 }
 
-/** Estimated planetary Kp measured by NOAA SWPC. */
-export interface SpaceWeatherKp {
-  /** Estimated Kp, 0–9. */
-  value: number;
-  /** UTC epoch seconds of the observation. */
-  timestamp: number;
-  /** NOAA geomagnetic storm level G1–G5, or `null` below Kp 5. */
-  storm_level: string | null;
-  /** NOAA product and field the value comes from. */
-  product: string;
-}
-
-/** Solar wind from the spacecraft NOAA marks as operational. */
-export interface SpaceWeatherSolarWind {
-  /** Proton speed in km/s. */
-  speed_km_s: number;
-  /** Proton density per cm³. */
-  density_cm3: number;
-  /** Proton temperature in kelvin. */
-  temperature_k: number;
-  /** UTC epoch seconds of the observation. */
-  timestamp: number;
-  /** Spacecraft that measured it. */
-  spacecraft: string;
-}
-
-/** Measured space weather, or the reason no measurement is available. */
-export interface SpaceWeather {
-  /** `noaa_swpc` for a measurement, `unavailable` otherwise. */
-  data_source: "noaa_swpc" | "unavailable";
-  /** The Kp measurement, or `null` without one. */
-  kp: SpaceWeatherKp | null;
-  /** The solar-wind measurement, or `null` without one. */
-  solar_wind: SpaceWeatherSolarWind | null;
-  /** `quiet`, `unsettled`, `active` or `storm`, or `null` without a measurement. */
-  geomagnetic_activity: string | null;
-  /** Why there is no measurement, or `null` when there is one. */
-  unavailable_reason: string | null;
-  /** Quantities the server does not measure, with the reason. */
-  not_measured: Record<string, string>;
-  /** What the values are and what they are not evidence of. */
-  basis: string;
-}
-
 /** The 40 Hz GENUS gamma-entrainment protocol specification. */
 export interface GenusProtocol {
   id: string;
@@ -2097,10 +2055,6 @@ export const api = {
   bioObservationReplay: async (): Promise<ObservationReplay> =>
     parseObservationReplay(await request<unknown>("/api/v1/biometrics/observation/replay", {}, true)),
 
-  /** Live space-weather conditions plus the derived entrainment recommendation. */
-  spaceWeatherCurrent: () =>
-    request<SpaceWeather>("/api/v1/spaceweather/current", {}, true),
-
   /** The 40 Hz GENUS gamma protocol specification. */
   genusProtocol: () =>
     request<GenusProtocol>("/api/v1/genus/protocol", {}, true),
@@ -2219,4 +2173,6 @@ export const api = {
   ...evsApi,
 
   ...sessionsApi,
+
+  ...spaceWeatherApi,
 };

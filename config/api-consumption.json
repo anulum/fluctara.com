@@ -2201,7 +2201,7 @@
       "method": "GET",
       "path": "/api/v1/spaceweather/current",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/space-weather.ts"
       ]
     },
     {
