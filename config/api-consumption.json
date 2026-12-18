@@ -1221,56 +1221,56 @@
       "method": "GET",
       "path": "/api/v1/health-data/consents",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/health-data/consents/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/observations",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/health-data/observations",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/health-data/observations/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/today",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/trends/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/types",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
