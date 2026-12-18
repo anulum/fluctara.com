@@ -37,7 +37,7 @@ export const HARNESS_MODULES = new Map([
   ["/src/lib/inspection/observation", "src/lib/inspection/observation.ts"],
   ["/src/lib/inspection/comparison", "src/lib/inspection/comparison.ts"],
   ["/src/lib/session-transition", "src/lib/session-transition.ts"],
-  ...["transport", "cosmic", "analytics", "membership", "therapy", "gamification", "devices", "schedule", "health-data", "evs", "sessions", "space-weather", "genus", "mail", "presets", "onboarding", "i18n", "protocols", "protocolgen", "delivery", "biometrics", "capabilities", "evidence-graphs", "visual", "qualification", "stream", "breath", "personalization", "session-history", "scpn"].map((name) => [`/src/lib/api-client/${name}`, `src/lib/api-client/${name}.ts`]),
+  ...["transport", "cosmic", "analytics", "membership", "therapy", "gamification", "devices", "schedule", "health-data", "evs", "sessions", "space-weather", "genus", "mail", "presets", "onboarding", "i18n", "protocols", "protocolgen", "delivery", "biometrics", "capabilities", "evidence-graphs", "visual", "qualification", "stream", "breath", "personalization", "session-history", "scpn", "privacy"].map((name) => [`/src/lib/api-client/${name}`, `src/lib/api-client/${name}.ts`]),
   ...["audio-render-queue", "audio-resources", "capability-policy", "membership-access", "scpn-contracts"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
   ...["level-targeting", "audio-interruption"].map((name) => [`/src/lib/${name}`, `src/lib/${name}.ts`]),
 ]);

@@ -7,13 +7,13 @@
 // Fluctara — Typed backend client (hand-typed for the MVP vertical; the full
 // client is generated from the FastAPI OpenAPI schema in a follow-up step).
 import { sameSessionLineage, sessionEpoch, withSessionLock, type PublishSessionTransition } from "./session-transition";
-import { announceWithdrawal } from "./privacy-choice";
 import { withRequestDeadline } from "./api-request-deadline";
 import type {
   AuthenticationOptionsJson, CredentialJson, RegistrationOptionsJson,
 } from "./webauthn";
-import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
+import { discardBody, endSession, request, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { privacyApi } from "./api-client/privacy";
 import { scpnApi } from "./api-client/scpn";
 import { sessionHistoryApi } from "./api-client/session-history";
 import { personalizationApi } from "./api-client/personalization";
@@ -47,6 +47,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/privacy";
 export type * from "./api-client/scpn";
 export type * from "./api-client/session-history";
 export type * from "./api-client/personalization";
@@ -149,227 +150,6 @@ export interface PasswordResetRequestResponse {
 export interface PasswordResetConfirmResponse {
   password_reset: true;
 }
-export type PrivacyRegion = "unknown" | "ch" | "eea" | "uk" | "us-ca" | "other";
-export type PrivacyDecisionSource = "user.explicit_choice" | "browser.gpc";
-export interface PrivacyPurpose {
-  id: string;
-  label: string;
-  grant_mode: string;
-  allowed_actions: string[];
-  withdrawal_effect: string;
-  retention_profile: string;
-  optional: boolean;
-  recipients: string[];
-  /** Version of this purpose's own notice. A decision is current only under this version. */
-  notice_version: string;
-}
-export interface PrivacyRetentionProfile {
-  id: string;
-  trigger: string;
-  action: string;
-  period: string;
-  approved: boolean;
-}
-export interface PrivacyRegistry {
-  schema_version: string;
-  purpose_registry_version: string;
-  retention_registry_version: string;
-  manifest_version: string;
-  purposes: PrivacyPurpose[];
-  retention_profiles: PrivacyRetentionProfile[];
-}
-export interface PrivacyDecision {
-  purpose_id: string;
-  notice_version: string;
-  granted: boolean;
-  decision_code: string;
-  policy_region: PrivacyRegion;
-  decision_source: string;
-  expires_at: string | null;
-  state: "missing" | "granted" | "withdrawn" | "expired";
-  /** Notice version the purpose carries now; differs from notice_version after a revision. */
-  current_notice_version: string;
-  created_at: string;
-}
-export interface PrivacyConsentInput {
-  purpose: string;
-  granted: boolean;
-  notice_version: string;
-  policy_region: PrivacyRegion;
-  source?: PrivacyDecisionSource;
-  duration_days?: number;
-}
-/** Storage state for a personal field, kept distinct from its optional value. */
-export type PersonalValueState = "value" | "unknown" | "prefer_not_to_say" | "cleared";
-/** One owner-visible body or sensory field with provenance and minimisation rules. */
-export interface SovereigntyProfileField {
-  field_id: string;
-  path: string;
-  state: PersonalValueState;
-  value: unknown | null;
-  provenance: string;
-  measurement_method: string | null;
-  confidence: string;
-  effective_at: string;
-  expires_at: string | null;
-  correction_of_revision: number | null;
-  category: string;
-  explanation: string;
-  minimisation: string;
-  allowed_values: unknown[];
-  max_freshness_hours: number;
-}
-/** Immutable body or sensory profile revision in the retained digest chain. */
-export interface SovereigntyProfileRevision {
-  profile_id: string;
-  revision: number;
-  schema_version: string;
-  notice_version: string;
-  purpose_id: string;
-  fields: SovereigntyProfileField[];
-  created_at: string;
-  previous_digest: string | null;
-  digest: string;
-}
-/** One transient context field with source, freshness, quality, and uncertainty. */
-export interface SovereigntyContextField {
-  field_id: string;
-  path: string;
-  purpose_id: string;
-  state: PersonalValueState | "unavailable";
-  value: unknown | null;
-  source: string;
-  quality: string;
-  observed_at: string;
-  expires_at: string;
-  uncertainty: number | null;
-  method: string | null;
-  frame_id: string | null;
-  explanation: string;
-  required_for_readiness: boolean;
-}
-/** Immutable transient-context event in the retained digest chain. */
-export interface SovereigntyContextEvent {
-  context_id: string;
-  event_id: string;
-  revision: number;
-  schema_version: string;
-  notice_version: string;
-  fields: SovereigntyContextField[];
-  created_at: string;
-  expires_at: string;
-  previous_digest: string | null;
-  digest: string;
-}
-/** Value-free evidence that selected fields were redacted from retained records. */
-export interface FieldDeletionTombstone {
-  tombstone_id: string;
-  domain: "body_profile" | "context_profile";
-  field_ids: string[];
-  redacted_records: number;
-  previous_revision: number;
-  resulting_revision: number;
-  prior_digest: string;
-  resulting_digest: string;
-  created_at: string;
-}
-/** Owner-visible projection of personal stores, lineage, consent, and deletion limits. */
-export interface SovereigntySnapshot {
-  schema_version: string;
-  body_and_sensory_profile: {
-    profile_id: string;
-    current_revision: number;
-    revisions: SovereigntyProfileRevision[];
-  } | null;
-  context_profile: {
-    context_id: string;
-    current_revision: number;
-    events: SovereigntyContextEvent[];
-    snapshot: {
-      context_id: string;
-      revision: number;
-      as_of: string;
-      fields: SovereigntyContextField[];
-      missing_field_ids: string[];
-      expired_field_ids: string[];
-    };
-  } | null;
-  field_deletion_tombstones: FieldDeletionTombstone[];
-  consent_decisions: PrivacyDecision[];
-  derived_data_lineage: Array<{
-    consumer: string;
-    sources: Array<{ domain: string; revision: number | null }>;
-    persistence: string;
-    reset_consequence: string;
-    external_copy_boundary: string;
-  }>;
-  deletion_boundaries: Array<{ surface: string; effect: string }>;
-}
-/** Optimistic-concurrency input for appending a corrected profile revision. */
-export interface ProfileRevisionInput {
-  idempotency_key: string;
-  expected_revision: number;
-  schema_version: string;
-  notice_version: string;
-  purpose_id: string;
-  fields: Array<{
-    field_id: string;
-    state: PersonalValueState;
-    value?: unknown;
-    provenance: string;
-    measurement_method?: string | null;
-    confidence: string;
-    effective_at: string;
-    expires_at?: string | null;
-    correction_of_revision?: number | null;
-  }>;
-}
-/** Owner-scoped request to redact selected profile or context fields. */
-export interface FieldDeletionInput {
-  domain: "body_profile" | "context_profile";
-  idempotency_key: string;
-  expected_revision: number;
-  field_ids: string[];
-}
-/** Field-redaction result and the resulting compiler-reset obligation. */
-export interface FieldDeletionResponse {
-  deletion: {
-    tombstone_id: string;
-    deleted_field_ids: string[];
-    redacted_revisions?: number;
-    redacted_events?: number;
-    previous_revision: number;
-    revision: number;
-    prior_digest: string;
-    digest: string;
-    created_at: string;
-  };
-  compiler_reset: {
-    required: true;
-    reason: string;
-    consequence: string;
-    external_copy_boundary: string;
-  };
-}
-/** Value-free status for one component of a privacy-rights operation. */
-export interface RightsComponentReceipt {
-  component_id: string;
-  component_status: "completed" | "retained" | "delayed" | "failed" | "not_applicable";
-  action_code: string;
-  record_count: number;
-  next_review_at?: string | null;
-  exception_code?: string | null;
-}
-/** Durable privacy-rights job result, component receipt, and bounded artefacts. */
-export interface RightsOperationResponse {
-  job: { job_id: string; operation: string; status: string };
-  receipt: {
-    status: string;
-    receipt_digest: string;
-    components: RightsComponentReceipt[];
-  };
-  artifacts: Record<string, unknown>;
-}
 /** Login returns this instead of a session when the account has TOTP enabled. */
 export interface MFARequired {
   mfa_required: true;
@@ -395,20 +175,6 @@ export interface MFAEnableResult {
   notification_queued?: boolean;
   /** Delivery state reported for the security notice. */
   security_notice_status?: "sent" | "queued";
-}
-
-/** Transparent live context decision without an opaque health score. */
-export interface ReadinessInputs {
-  context_id: string;
-  revision: number;
-  state: "blocked" | "insufficient" | "caution" | "available";
-  reasons: string[];
-  fields: SovereigntyContextField[];
-  missing_field_ids: string[];
-  expired_field_ids: string[];
-  user_stop_active: boolean;
-  contraindication_refs: string[];
-  score: null;
 }
 
 export {
@@ -554,71 +320,6 @@ export const api = {
     }
     return guarded();
   },
-
-  privacyRegistry: () => request<PrivacyRegistry>("/api/v1/privacy/registry"),
-
-  /** Check the current processing decision without transmitting any journal values. */
-  checkBiometricCollection: () =>
-    request<{
-      /** Whether the current account may submit biometric readings now. */
-      allowed: boolean;
-    }>(
-      "/api/v1/privacy/processing/check",
-      { method: "POST", body: JSON.stringify({ purpose: "PUR-BIOMETRIC", action: "collect" }) },
-      true,
-    ),
-
-  privacyConsents: () => request<PrivacyDecision[]>("/api/v1/privacy/consent", {}, true),
-
-  recordPrivacyConsent: async (body: PrivacyConsentInput) => {
-    const decision = await request<PrivacyDecision>(
-      "/api/v1/privacy/consent",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    );
-    if (body.purpose === "PUR-BIOMETRIC" && !body.granted) announceWithdrawal(body.purpose);
-    return decision;
-  },
-
-  /** Withdraw a choice, then tell every open tab so none keeps what the choice allowed. */
-  withdrawPrivacyConsent: async (purpose: string) => {
-    const answer = await request<{ withdrawn: boolean }>(
-      `/api/v1/privacy/consent/withdraw/${encodeURIComponent(purpose)}`,
-      { method: "POST" },
-      true,
-    );
-    announceWithdrawal(purpose);
-    return answer;
-  },
-
-  privacySovereignty: () =>
-    request<SovereigntySnapshot>("/api/v1/privacy/sovereignty", {}, true),
-
-  deletePrivacyFields: (body: FieldDeletionInput) =>
-    request<FieldDeletionResponse>(
-      "/api/v1/privacy/sovereignty/field-deletions",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  appendBodyProfileRevision: (body: ProfileRevisionInput) =>
-    request<SovereigntyProfileRevision>(
-      "/api/v1/body-profile/revisions",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  downloadPrivacyExport: (format: "machine" | "human") =>
-    requestBlob(
-      `/api/v1/privacy/sovereignty/export?format=${format}&idempotency_key=web-${format}-${Date.now()}`,
-    ),
-
-  deletePrivacyAccount: (idempotencyKey: string) =>
-    request<RightsOperationResponse>(
-      `/api/v1/privacy/data?idempotency_key=${encodeURIComponent(idempotencyKey)}`,
-      { method: "DELETE" },
-      true,
-    ),
 
   /** The current user from the session cookie (used to rehydrate on load). */
   /** Observe the account after any cookie operation already queued by another tab. */
@@ -815,20 +516,6 @@ export const api = {
       true,
     ),
 
-  readinessInputs: (contextRevision: number, userStopActive = false) =>
-    request<ReadinessInputs>(
-      "/api/v1/context-profile/readiness-inputs",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          context_revision: contextRevision,
-          user_stop_active: userStopActive,
-          contraindication_refs: [],
-        }),
-      },
-      true,
-    ),
-
   ...cosmicApi,
 
   ...analyticsApi,
@@ -886,4 +573,6 @@ export const api = {
   ...sessionHistoryApi,
 
   ...scpnApi,
+
+  ...privacyApi,
 };

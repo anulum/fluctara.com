@@ -539,7 +539,7 @@
       "method": "POST",
       "path": "/api/v1/body-profile/revisions",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
@@ -673,7 +673,7 @@
       "method": "POST",
       "path": "/api/v1/context-profile/readiness-inputs",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
@@ -1550,63 +1550,63 @@
       "method": "GET",
       "path": "/api/v1/privacy/consent",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/consent",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/consent/withdraw/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/privacy/data",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/processing/check",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/registry",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/sovereignty",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/sovereignty/export",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/sovereignty/field-deletions",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
