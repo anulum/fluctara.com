@@ -45,6 +45,7 @@ import type {
 } from "./webauthn";
 import { discardBody, endSession, request, requestBlob, requestResponse, StaleSessionError } from "./api-client/transport";
 import { cosmicApi } from "./api-client/cosmic";
+import { devicesApi } from "./api-client/devices";
 import { gamificationApi } from "./api-client/gamification";
 import { therapyApi } from "./api-client/therapy";
 import { membershipApi } from "./api-client/membership";
@@ -54,6 +55,7 @@ export {
   authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
 } from "./api-client/transport";
 export type * from "./api-client/cosmic";
+export type * from "./api-client/devices";
 export type * from "./api-client/gamification";
 export type * from "./api-client/therapy";
 export type * from "./api-client/membership";
@@ -1037,85 +1039,6 @@ export interface OnboardingResult {
     accepts_terms: boolean;
     age: number | null;
   };
-}
-
-/** What exists for one way a device's data could reach FLUCTARA. */
-export interface DevicePathEntry {
-  /** Route the data would take, such as a local serial link or a provider cloud. */
-  transport: string;
-  /** What is implemented for this route; none is hardware-qualified. */
-  status: "simulated_unqualified" | "adapter_implemented_unqualified" | "operator_access_required" | "not_integrated";
-  /** What this route still needs before data can flow. */
-  requirement: string;
-}
-
-/** A biosignal device the backend can talk to (real hardware or a synthetic source). */
-export interface DeviceCatalogEntry {
-  device_type: string;
-  category: string;
-  display_name: string;
-  sample_rate: number;
-  eeg_channels: number[];
-  /** Strongest path status; no catalogue device is hardware-qualified. */
-  integration?: DevicePathEntry["status"];
-  /** Whether the API server has an adapter that can reach the device. */
-  server_connectable?: boolean;
-  /** Every route the catalogue knows for the device, with its status and requirement. */
-  paths?: DevicePathEntry[];
-}
-
-/** A live connection as reported by the device manager. */
-export interface DeviceConnection {
-  device_type: string;
-  category: string;
-  display_name: string;
-  samples_received: number;
-  last_sample_time: number | null;
-  connected_at: number;
-}
-
-/** The most recent sample frame from the caller's devices. */
-export interface DeviceData {
-  /** Time of the frame in seconds since the Unix epoch, or `null` before the first sample. */
-  timestamp: number | null;
-  /**
-   * The frame's EEG samples in microvolts, one array per channel, or `null` before the first
-   * sample; absent from frames of a device that sends no EEG.
-   */
-  eeg_channels?: number[][] | null;
-  /** The latest inter-beat (RR) interval in milliseconds, when the frame carries heartbeats. */
-  hr_rr_ms?: number | null;
-  /** Every inter-beat interval in the frame, in milliseconds, when it carries several. */
-  rr_intervals_ms?: number[];
-  /** Sampling rate of the EEG channels in hertz. */
-  sample_rate?: number;
-  /** The connection that produced the frame. */
-  device_id?: string;
-}
-
-/** A modality assignment for a shared physical data row in a BrainFlow preset. */
-export interface BrainFlowExgChannel {
-  /** BrainFlow data preset: default, auxiliary, or ancillary. */
-  preset: 0 | 1 | 2;
-  /** Physical data row in the selected preset, before channel filtering. */
-  row: number;
-  /** Signal type advertised for this shared electrode row by the board descriptor. */
-  modality: "eeg" | "emg" | "ecg" | "eog";
-}
-
-/** Parameters for opening a device connection (synthetic sources accept a frequency/BPM). */
-export interface ConnectDeviceBody {
-  device_type: string;
-  serial_port?: string | null;
-  mac_address?: string | null;
-  eeg_frequency_hz?: number | null;
-  hr_bpm?: number | null;
-  /** Discovered capability descriptor; required for every physical device. */
-  discovery_device_id?: string | null;
-  /** Explicit consent to connect a device that has no hardware qualification record. */
-  allow_unqualified_device?: boolean;
-  /** Optional assignments that apply only to this consented BrainFlow connection. */
-  brainflow_exg_montage?: BrainFlowExgChannel[];
 }
 
 /** A paced-breathing pattern with its four phase durations (seconds). */
@@ -2396,41 +2319,6 @@ export const api = {
       true,
     ),
 
-  /** The catalogue of supported biosignal devices (real and synthetic). */
-  deviceCatalog: () =>
-    request<{ devices: DeviceCatalogEntry[] }>(
-      "/api/v1/devices/catalog",
-      {},
-      true,
-    ),
-
-  /** Open a connection to a device; synthetic sources accept a frequency/BPM. */
-  connectDevice: (body: ConnectDeviceBody) =>
-    request<{ device_id: string; device_type: string; status: string }>(
-      "/api/v1/devices/connect",
-      { method: "POST", body: JSON.stringify(body) },
-      true,
-    ),
-
-  /** The currently connected devices keyed by device id. */
-  deviceStatus: () =>
-    request<{ connections: Record<string, DeviceConnection> }>(
-      "/api/v1/devices/status",
-      {},
-      true,
-    ),
-
-  /** The most recent sample frame from the active device. */
-  deviceData: () => request<DeviceData>("/api/v1/devices/data", {}, true),
-
-  /** Close a device connection. */
-  disconnectDevice: (deviceId: string) =>
-    request<{ status: string }>(
-      "/api/v1/devices/disconnect",
-      { method: "POST", body: JSON.stringify({ device_id: deviceId }) },
-      true,
-    ),
-
   /** Validate and version one current browser audio-output observation. */
   recordConsumerOutput: (body: ConsumerOutputObservation) =>
     request<ConsumerOutputProfile>(
@@ -2847,4 +2735,6 @@ export const api = {
   ...therapyApi,
 
   ...gamificationApi,
+
+  ...devicesApi,
 };

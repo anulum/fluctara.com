@@ -883,35 +883,35 @@
       "method": "GET",
       "path": "/api/v1/devices/catalog",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/connect",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/devices/data",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/disconnect",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/devices/status",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
