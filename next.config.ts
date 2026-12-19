@@ -38,10 +38,16 @@ const nextConfig: NextConfig = {
    * @returns Compiler options with persistent caching disabled and stable browser IDs on release builds.
    */
   webpack(
-    configuration: { cache?: boolean | object; optimization: { moduleIds?: string } },
+    configuration: { cache?: boolean | object; optimization: { moduleIds?: string; splitChunks?: false | { minSize?: number } } },
     { isServer }: { isServer: boolean },
   ) {
     configuration.cache = false;
+    // Share medium-sized modules across browser routes without changing
+    // Next's cache groups, request limits or server chunking.
+    const split = configuration.optimization.splitChunks;
+    if (!isServer && split && typeof split.minSize === "number") {
+      split.minSize = Math.min(split.minSize, 12000);
+    }
     // Next encodes absolute source paths in the client entry loader. Hashing those
     // requests changes chunk names when the same tree is built in another directory.
     if (!isServer && releaseTree() !== undefined) {

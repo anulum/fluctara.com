@@ -5,7 +5,11 @@
 /* ORCID: 0009-0009-3560-0851 */
 /* Contact: www.anulum.li | protoscience@anulum.li */
 /* Fluctara — Global styles */
-@import "tailwindcss";
+/* Utility classes live in view files. Avoid interpreting test IDs, documentation
+   and signal-processing terms such as blur and invert as CSS utilities. */
+@import "tailwindcss" source(none);
+@source "../**/*.{jsx,tsx}";
+@source not "../**/*.test.{jsx,tsx}";
 
 :root {
   --background: #05090b;

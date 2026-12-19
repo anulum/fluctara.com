@@ -71,8 +71,7 @@
     margin-inline: 0;
   }
 
-  .atlas .filters,
-  .atlas .loops {
+  .atlas :is(.filters, .loops) {
     overflow-x: auto;
     flex-wrap: nowrap;
     scroll-snap-type: x proximity;

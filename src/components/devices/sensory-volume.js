@@ -611,6 +611,7 @@ export function mountVolume(root, select, fallback) {
 	document.addEventListener('visibilitychange', refresh);
 	canvas.addEventListener('webglcontextlost', fallback);
 	return {
+		/** Refresh the selected route, admission state and camera without reallocating the volume. */
 		update(next) {
 			const resetPose = !model || model.back !== next.back;
 			const sitesChanged =
@@ -632,6 +633,7 @@ export function mountVolume(root, select, fallback) {
 			if (resetPose) home();
 			refresh();
 		},
+		/** Stop drawing, disconnect visibility and resize listeners, and free the GPU resources. */
 		dispose() {
 			disposed = true;
 			clearTimeout(settle);

@@ -8,7 +8,7 @@
 import { useId } from "react";
 import type { BodyView, FeedbackLoopSpec } from "@/lib/sensory-body-map-data";
 import type { DerivedSensorySite } from "@/lib/sensory-body-map";
-import styles from "./SensoryBodyMap.module.css";
+import styles from "./Atlas.module.css";
 
 /** Show a schematic of the organs beneath the sensor anchors, independent of telemetry. */
 export function SensoryRelief({

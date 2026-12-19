@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { SensoryVolume } from "./SensoryVolume";
 import { SensoryPathway, SensoryRelief } from "./SensoryPathway";
-import styles from "./SensoryBodyMap.module.css";
+import styles from "./Atlas.module.css";
 import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api";
 import {
   ANATOMY_SVG_PATHS,

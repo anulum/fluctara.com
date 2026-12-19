@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join, posix } from "node:path";
 import { test } from "node:test";
@@ -108,4 +108,38 @@ test("the repository keeps agent instruction files out of its Git index", () => 
     (path) => agentFile.test(posix.basename(path)) || /(?:^|\/)\.github\/copilot-instructions\.md$/i.test(path),
   );
   assert.deepEqual(forbidden, []);
+});
+
+test("browser routes share a medium module without changing server or stricter split settings", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "fluctara-shared-route-"));
+  try {
+    const payload = "shared-route-data".repeat(900);
+    writeFileSync(join(directory, "shared.js"), `export default "${payload}";`);
+    for (const page of ["first", "second"]) {
+      writeFileSync(join(directory, page + ".js"),
+        `import data from "./shared.js"; window.${page} = data;`);
+    }
+    const splitChunks = { chunks: "all", minSize: 20000, maxInitialRequests: 25 };
+    const options = {
+      mode: "production", context: directory, entry: { first: "./first.js", second: "./second.js" },
+      plugins: [new ProfilingPlugin({ runWebpackSpan: trace("fluctara-route-sharing"), rootDir: directory })],
+      optimization: { splitChunks, minimizer: [new MinifyPlugin({})] }, output: { path: join(directory, "dist") },
+    };
+    nextConfig.webpack(options, { isServer: true });
+    assert.equal(splitChunks.minSize, 20000);
+    const configured = nextConfig.webpack(options, { isServer: false });
+    assert.equal(splitChunks.maxInitialRequests, 25);
+    await compile(webpack(configured));
+    const bundles = readdirSync(options.output.path).filter((file) => file.endsWith(".js"));
+    const copies = bundles.flatMap((file) =>
+      readFileSync(join(options.output.path, file), "utf8").split(payload).slice(1));
+    assert.equal(copies.length, 1);
+    for (const setting of [false, { minSize: 8000 }, { minSize: { javascript: 20000 } }]) {
+      const original = structuredClone(setting);
+      nextConfig.webpack({ optimization: { splitChunks: setting } }, { isServer: false });
+      assert.deepEqual(setting, original);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
