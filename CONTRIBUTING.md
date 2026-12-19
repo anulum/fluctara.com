@@ -36,6 +36,25 @@ origin. For a local setup outside the container, follow these steps.
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
 
+## Python tooling and backend contracts
+
+Run `pnpm test:python-types` from the app checkout to check every Git-tracked
+`.py` file with `mypy --strict`. This includes the changelog renderer and the
+ambient fixture generator. The latter imports the backend's audio contracts,
+so use the same backend as `pnpm ambient:fixtures`. The default is `../FLUCTARA`.
+Set `FLUCTARA_E2E_BACKEND_ROOT` to select another checkout.
+
+To reproduce CI, use the backend revision pinned in `ci-unit-quality.yml`.
+In that checkout, create `.venv` with Python 3.14.10, install
+`requirements-ci-py3.14.txt` with `--require-hashes` (includes mypy 2.4.1)
+and install the backend with `.venv/bin/python -m pip install -e . --no-deps`.
+The checker reads the backend's `pyproject.toml` and source tree directly.
+The native extension is needed for audio rendering only.
+
+Preflight and the specialised unit shard also run `pnpm test:python-types:control`.
+It adds a new Python file to a temporary Git index and requires both a type
+mismatch and a missing function annotation to be reported.
+
 ## Dockerfile checks
 
 With Hadolint 2.16.1 on `PATH`, run `pnpm lint:dockerfiles` from the repository root.

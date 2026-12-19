@@ -121,6 +121,7 @@
         "actions/checkout",
         "actions/setup-python",
         "shell Record and install model integration runtime",
+        "pnpm test:python-types + test:python-types:control",
         "dtolnay/rust-toolchain",
         "shell Compile the actual geometry extension",
         "shell Prepare a distinct Python-only geometry installation",

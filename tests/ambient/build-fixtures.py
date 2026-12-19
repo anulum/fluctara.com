@@ -15,12 +15,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
-
 from fluctara.audio.ambient_chunks import render_ambient_chunk
 from fluctara.audio.rhythm_delivery import deliver
 from fluctara.contracts.ambient_playback import AmbientChunkRequest
 from fluctara.protocols.protocol_generator_audio import vagal_rhythm
-from fluctara.studio.export_streams import NoiseConfiguration, NoiseStream
+from fluctara.studio.export_streams import NoiseColour, NoiseConfiguration, NoiseStream
 
 #: What the vagal golden samples are: the server renderer's raw delivery, before fades and normalisation.
 VAGAL_SOURCE = (
@@ -96,14 +95,22 @@ def write_vagal_golden(path: Path) -> None:
     """
     cases = []
     modes = ("ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory")
-    combinations = [(mode, 432) for mode in modes] + [("anti_stress", 100), ("anti_stress", 600)]
+    combinations = [(mode, 432) for mode in modes] + [
+        ("anti_stress", 100),
+        ("anti_stress", 600),
+    ]
     for rate in (44100, 48000):
         for start in (2 * rate, 30 * rate, 9_999_872):
             for mode, carrier in combinations:
                 for delivery in ("amplitude_modulation", "binaural"):
                     t = (start + np.arange(16, dtype=np.float64)) / rate
                     phase, gate = vagal_rhythm(mode, t)
-                    samples = deliver(t, carrier_hz=float(carrier), rhythm_phase=phase, delivery=delivery)
+                    samples = deliver(
+                        t,
+                        carrier_hz=float(carrier),
+                        rhythm_phase=phase,
+                        delivery=delivery,
+                    )
                     if gate is not None:
                         samples = samples * gate
                     cases.append(
@@ -117,7 +124,11 @@ def write_vagal_golden(path: Path) -> None:
                             "right": samples[-1].tolist(),
                         }
                     )
-    golden = {"source": VAGAL_SOURCE, "generator": "tests/ambient/build-fixtures.py --vagal-golden", "cases": cases}
+    golden = {
+        "source": VAGAL_SOURCE,
+        "generator": "tests/ambient/build-fixtures.py --vagal-golden",
+        "cases": cases,
+    }
     path.write_text(json.dumps(golden, separators=(",", ":")), encoding="utf-8")
 
 
@@ -128,7 +139,7 @@ def write_noise_digests(path: Path) -> None:
     harness) and 44.1 kHz (the Kellet reference rate); its own parity tests hold the compiled
     stream to the same samples, and the browser noise worklet must produce identical bytes.
     """
-    colors = ("white", "pink", "brown", "blue", "violet")
+    colors: tuple[NoiseColour, ...] = ("white", "pink", "brown", "blue", "violet")
     digests_48k = {}
     digests_44k1 = {}
     for color in colors:
@@ -136,12 +147,16 @@ def write_noise_digests(path: Path) -> None:
             NoiseConfiguration(seed=42, color=color, amplitude=0.25, sample_rate=48000),
             backend="python",
         )
-        digests_48k[color] = hashlib.sha256(stream_48k.generate(128).astype("<f4").tobytes()).hexdigest()
+        digests_48k[color] = hashlib.sha256(
+            stream_48k.generate(128).astype("<f4").tobytes()
+        ).hexdigest()
         stream_44k1 = NoiseStream(
             NoiseConfiguration(seed=42, color=color, amplitude=0.25, sample_rate=44100),
             backend="python",
         )
-        digests_44k1[color] = hashlib.sha256(stream_44k1.generate(128).astype("<f4").tobytes()).hexdigest()
+        digests_44k1[color] = hashlib.sha256(
+            stream_44k1.generate(128).astype("<f4").tobytes()
+        ).hexdigest()
     record = {
         "source": "FLUCTARA backend fluctara.studio.export_streams.NoiseStream (Python), seed 42, amplitude 0.25",
         "generator": "tests/ambient/build-fixtures.py --noise-digests",

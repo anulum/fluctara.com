@@ -311,6 +311,21 @@ test("a gate that also checks out code still has its fail-closed step recognised
   }
 });
 
+test("the specialised shard checks frontend Python against the installed backend exactly once", () => {
+  const unit = parse(readFileSync(join(projectRoot, UNIT), "utf8"));
+  const { steps } = unit.jobs["unit-coverage"];
+  const install = steps.findIndex((step) => step.run?.includes("pip install -e backend --no-deps"));
+  const checks = steps.filter((step) => step.run?.includes("pnpm test:python-types"));
+  assert.equal(checks.length, 1);
+  assert.ok(install >= 0 && steps.indexOf(checks[0]) > install);
+  assert.equal(checks[0].if, "matrix.shard == 'specialised'");
+  assert.equal(checks[0].env.FLUCTARA_E2E_BACKEND_ROOT, "${{ github.workspace }}/backend");
+  assert.equal(checks[0].run.trim(), "pnpm test:python-types\npnpm test:python-types:control");
+  assert.equal(Object.hasOwn(checks[0], "continue-on-error"), false);
+  expectViolation((root) => edit(root, UNIT, "          pnpm test:python-types:control\n", ""),
+    /unit-quality\/unit-coverage: step ownership differs from category 4/);
+});
+
 test("backend qualification pins one commit SHA, excludes Dependabot from real suites, and routes fork and Dependabot pull requests to fallback", () => {
   const unitText = readFileSync(join(projectRoot, UNIT), "utf8");
   const pinnedRef = unitText.match(/repository: anulum\/fluctara\n\s+ref: ([0-9a-f]{40})\n/)?.[1];
