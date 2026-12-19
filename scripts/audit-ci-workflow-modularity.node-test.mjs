@@ -182,7 +182,7 @@ test("the repository and an unmodified copy satisfy the contract", () => {
     assert.deepEqual(auditWorkflows(root), []);
     const lines = [];
     assert.equal(main(root, (line) => lines.push(line)), 0);
-    assert.match(lines[0], /5 reusable categories, 12 exclusively owned jobs, stable required gate "build"/);
+    assert.match(lines[0], /5 reusable categories, 14 exclusively owned jobs, stable required gate "build"/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -276,12 +276,12 @@ test("reusable workflows expose only their call surface and own their jobs", () 
   }, /unpinned action actions\/setup-node@v4/);
 });
 
-test("a reusable job without steps is still audited for ownership", () => {
+test("substituting a reusable call cannot hide the owned executable steps", () => {
   const root = candidate();
   try {
     edit(root, STATIC, "    runs-on: ubuntu-26.04\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
     const errors = auditWorkflows(root);
-    assert.deepEqual(errors, []);
+    assert.ok(errors.some((error) => error.includes("static-analysis/static-analysis: step ownership")));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -394,4 +394,19 @@ test("shard assignments reject omission, duplication, skipped tests and unchecke
   ]) {
     expectViolation((root) => edit(root, file, before, after), message);
   }
+});
+
+test("checks cannot move between categories even with unchanged display names and global command counts", () => {
+  const security = ".github/workflows/ci-security.yml";
+  const documentation = ".github/workflows/ci-documentation.yml";
+  for (const [file, command] of [[security, "runtime-sbom"], [documentation, "test:licence"]]) {
+    expectViolation((root) => {
+      edit(root, STATIC, "run: pnpm lint\n", `run: pnpm ${command}\n`);
+      edit(root, file, `run: pnpm ${command}\n`, "run: pnpm lint\n");
+    }, /static-analysis\/static-analysis: step ownership/);
+  }
+  expectViolation((root) => edit(root, STATIC, "          pnpm lint:toml", "          pnpm lint:toml\n          pnpm reuse:lint"), /step ownership/);
+  expectViolation((root) => inventoryEdit(root, (value) => { delete value.step_owners; }), /step inventory/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.step_owners[8].retired = []; }), /step inventory/);
+  expectViolation((root) => inventoryEdit(root, (value) => { value.categories[1].taxonomy_category = 8; }), /step ownership/);
 });

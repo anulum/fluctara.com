@@ -35,7 +35,7 @@
       "taxonomy_category": 8,
       "workflow": ".github/workflows/ci-security.yml",
       "caller_needs": [],
-      "jobs": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review"]
+      "jobs": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "supply-chain"]
     },
     {
       "id": "static-analysis",
@@ -49,7 +49,7 @@
       "taxonomy_category": 9,
       "workflow": ".github/workflows/ci-documentation.yml",
       "caller_needs": [],
-      "jobs": ["native-documentation"]
+      "jobs": ["native-documentation", "licence-and-metadata"]
     },
     {
       "id": "unit-quality",
@@ -66,7 +66,240 @@
       "jobs": ["web-export", "browser-regression", "browser-native"]
     }
   ],
-  "job_order": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "static-analysis", "native-documentation", "unit-coverage", "development-container", "web-export", "browser-regression", "browser-native"],
+  "job_order": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "supply-chain", "static-analysis", "native-documentation", "licence-and-metadata", "unit-coverage", "development-container", "web-export", "browser-regression", "browser-native"],
+  "step_owners": {
+    "2": {
+      "static-analysis": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "pnpm lint",
+        "shell Install immutable Actionlint revision",
+        "pnpm lint:workflows",
+        "shell Install typos 1.53.0 at its release digest",
+        "pnpm lint:spelling",
+        "pnpm test:spelling",
+        "pnpm lint:shell",
+        "pnpm tools:calibration:test",
+        "actions/setup-python",
+        "pip install --require-hashes -r requirements-ci-lint.txt",
+        "shell Install taplo 0.10.0 at its pinned checksum",
+        "pnpm lint:yaml + lint:markdown + lint:toml",
+        "pnpm test:config-lint",
+        "pnpm test:devcontainer-job",
+        "pnpm commit:subject:test",
+        "pnpm ci:modularity",
+        "pnpm ci:modularity:test",
+        "pnpm ci:commands",
+        "pnpm ci:commands:test",
+        "pnpm api:consumption",
+        "pnpm api:consumption:test",
+        "pnpm evidence:contract",
+        "pnpm evidence:contract:test",
+        "pnpm ambient:fixtures:test",
+        "pnpm suites:test",
+        "pnpm model-runtime:test",
+        "pnpm web:headers:test",
+        "pnpm non-compliant-files:test"
+      ]
+    },
+    "4": {
+      "unit-coverage": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "pnpm exec playwright install --with-deps chromium chrome",
+        "shell Provision bounded private Studio qualification storage and codecs",
+        "shell Require authorised real backend qualification",
+        "actions/checkout",
+        "actions/setup-python",
+        "shell Record and install model integration runtime",
+        "dtolnay/rust-toolchain",
+        "shell Compile the actual geometry extension",
+        "shell Prepare a distinct Python-only geometry installation",
+        "pnpm ambient:fixtures",
+        "pnpm test:cov",
+        "shell Collect credential-free listening request diagnostics",
+        "actions/upload-artifact",
+        "actions/upload-artifact",
+        "actions/upload-artifact",
+        "shell Unmount owned Studio qualification storage"
+      ],
+      "development-container": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "docker build --pull --tag fluctara-app-devcontainer .devcontainer",
+        "sudo chown -R 1000:1000 \"$GITHUB_WORKSPACE\"",
+        "docker run --rm --init --user 1000:1000 --volume \"$GITHUB_WORKSPACE:/workspace\" --workdir /workspace fluctara-app-devcontainer bash .devcontainer/post-create.sh",
+        "docker run --rm --init --user 1000:1000 --volume \"$GITHUB_WORKSPACE:/workspace\" --workdir /workspace --env PATH=/workspace/.venv-devcontainer/bin:/usr/local/bin:/usr/bin:/bin fluctara-app-devcontainer bash .devcontainer/check-environment.sh"
+      ]
+    },
+    "8": {
+      "dependency-audit": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "pnpm audit",
+        "actions/setup-python",
+        "python -m pip install --require-hashes -r requirements-ci-audit.txt",
+        "pnpm audit:python"
+      ],
+      "osv-scan": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "shell Install immutable OSV-Scanner revision",
+        "pnpm osv-scan"
+      ],
+      "secret-scan": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "shell Install immutable gitleaks revision",
+        "pnpm secret-scan",
+        "pnpm secret-scan:control"
+      ],
+      "codeql": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "github/codeql-action/init",
+        "github/codeql-action/analyze"
+      ],
+      "dependency-review": [
+        "step-security/harden-runner",
+        "actions/dependency-review-action",
+        "actions/dependency-review-action"
+      ],
+      "supply-chain": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "pnpm test:osv",
+        "actions/setup-python",
+        "pip install --require-hashes -r requirements-ci-bandit.txt",
+        "pnpm lint:python-security",
+        "pnpm runtime-sbom",
+        "pnpm runtime-sbom:test"
+      ]
+    },
+    "9": {
+      "native-documentation": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "actions/setup-python",
+        "pip install --require-hashes -r requirements-ci-changelog.txt",
+        "pnpm changelog:check",
+        "pnpm docs:check",
+        "pnpm docs:check --self-test",
+        "pnpm docs:audit",
+        "pnpm docs:audit:test",
+        "pnpm docs:tools",
+        "pnpm docs:build",
+        "pnpm docs:prose",
+        "pnpm docs:links",
+        "pnpm exec playwright install --with-deps chromium chrome",
+        "pnpm docs:a11y",
+        "pnpm docs:archive:test",
+        "actions/upload-artifact"
+      ],
+      "licence-and-metadata": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "pnpm test:licence",
+        "pnpm test:metadata",
+        "actions/setup-python",
+        "pip install --require-hashes -r requirements-ci-licence.txt",
+        "pnpm reuse:lint",
+        "pnpm vitest:ignore:test",
+        "pnpm robots:test"
+      ]
+    },
+    "10": {
+      "web-export": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "pnpm build:config:test",
+        "pnpm build",
+        "pnpm web:gate",
+        "pnpm web:gate:self-test",
+        "shell Package the gated export including the hidden CSP manifest",
+        "actions/upload-artifact"
+      ],
+      "browser-regression": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "actions/download-artifact",
+        "shell Verify and extract the static site",
+        "pnpm exec playwright install --with-deps chromium chrome",
+        "pnpm exec playwright install --with-deps firefox webkit",
+        "pnpm test:e2e:isolation",
+        "actions/checkout",
+        "actions/setup-python",
+        "shell Install backend replay runtime",
+        "pnpm test:e2e --grep-invert 'real EDF replay remains explicitly synthetic'",
+        "pnpm test:e2e"
+      ],
+      "browser-native": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm install --frozen-lockfile",
+        "actions/download-artifact",
+        "shell Verify and extract the static site",
+        "pnpm exec playwright install --with-deps chromium chrome",
+        "actions/setup-python",
+        "actions/checkout",
+        "shell Record and install model integration runtime",
+        "pnpm test:e2e:neuron-model-real",
+        "dtolnay/rust-toolchain",
+        "shell Compile the actual geometry extension",
+        "shell Prepare a distinct Python-only geometry installation",
+        "pnpm test:e2e:ssgf-real",
+        "pnpm test:e2e:ssgf-real",
+        "pnpm test:e2e:cymatics-real",
+        "pnpm test:e2e:arsis-real",
+        "pnpm test:e2e:progress-real",
+        "pnpm test:e2e:findings-real",
+        "pnpm test:e2e:sleep-real",
+        "pnpm test:e2e:sleep-real",
+        "pnpm test:e2e:studio-timeline-real",
+        "pnpm test:e2e:chains-real",
+        "pnpm test:e2e:signal-visuals-real",
+        "pnpm test:e2e:signal-routing-real",
+        "pnpm bench:signal-visuals \"$RUNNER_TEMP/signal-visual-cost\"",
+        "pnpm bench:signal-routing \"$RUNNER_TEMP/signal-routing-cost\"",
+        "actions/upload-artifact",
+        "actions/upload-artifact",
+        "pnpm test:e2e:studio-exports-real + test:e2e:experience-bundles-real",
+        "pnpm test:e2e:audio-real",
+        "pnpm test:e2e:learn-real",
+        "pnpm test:e2e:visual-real"
+      ]
+    }
+  },
   "notes": {
     "browser-native": "Native scenarios use isolated runners and the same verified export as browser regression."
   }

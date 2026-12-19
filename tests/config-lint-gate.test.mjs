@@ -60,7 +60,7 @@ test("each lint script takes every tracked file of its type", () => {
 test("Bandit is hash-locked, audited on its own and shares its dependencies' versions", () => {
   const { scripts } = JSON.parse(read("package.json"));
   assert.ok(scripts["audit:python"].endsWith("pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-bandit.txt"));
-  assert.ok(read(".github/workflows/ci-static-analysis.yml").includes("pip install --require-hashes -r requirements-ci-bandit.txt"));
+  assert.ok(read(".github/workflows/ci-security.yml").includes("pip install --require-hashes -r requirements-ci-bandit.txt"));
   assert.ok(read(".devcontainer/post-create.sh").includes("-r requirements-ci-bandit.txt"));
   const pins = (path) => new Map([...read(path).matchAll(/^([a-z0-9_.-]+)==([^ ]+) \\$/gm)].map((m) => [m[1], m[2]]));
   const bandit = pins("requirements-ci-bandit.txt");

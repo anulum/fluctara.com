@@ -19,7 +19,9 @@ and succeeds only when all five categories report success.
 |---|---|---|---|
 | Security | `ci-security.yml` | `dependency-audit` | `pnpm audit` over every locked dependency, `pnpm audit:python` over the Python tool lock |
 | Security | `ci-security.yml` | `secret-scan` | `pnpm secret-scan`: gitleaks v8.30.1 (installed from a pinned revision) over the whole history with `.gitleaks.toml`; `pnpm secret-scan:control`: planted tokens inside and outside the test paths and a planted key under `src/` must fail it |
-| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
+| Security | `ci-security.yml` | `supply-chain` | OSV exception policy, Bandit on tracked Python tooling and the runtime SBOM comparison and negative controls |
+| Documentation | `ci-documentation.yml` | `licence-and-metadata` | licence delivery, repository metadata, REUSE, screenshot exclusions and robots policy |
+| Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), workflow modularity audit, command parity audit and API consumption snapshot, each with its calibration; ambient fixture and suite runner calibrations, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | fixture check and two parallel coverage jobs, each with the original suite thresholds |
 | Product validation | `ci-product-validation.yml` | `web-export` | compiler configuration, production build, web baseline and its negative control |
@@ -163,6 +165,15 @@ attests those exact subjects without checking out project code. See the
 and verification before deployment.
 
 ## Changing workflows
+
+Each executable job in the five required categories has an ordered list in
+`config/ci-workflow-inventory.json` under `step_owners`, keyed by category number and job.
+Review the owning category when adding, removing or moving a step. The audit compares
+action families independently of version pins, records package commands in execution
+order and identifies other steps by their command or multiline shell step name. Keep
+multiline shell names descriptive and review their bodies with the workflow diff.
+For example, swapping a licence check and a lint command fails even though both commands
+still run in CI. Run `pnpm ci:modularity:test` and `pnpm ci:commands:test` after edits.
 
 `config/ci-workflow-inventory.json` is the versioned record of this ownership. Any change to
 a workflow file, job name, category, dependency or limit must update the inventory in the

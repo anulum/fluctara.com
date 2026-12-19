@@ -86,41 +86,14 @@ jobs:
       - name: Calibrate the lint and type-check gates
         run: pnpm tools:calibration:test
 
-      - name: Verify licence delivery
-        # The root LICENSE must open with the verbatim licence document and carry
-        # no retired public claim. Proven to fail on the previous stub.
-        run: pnpm test:licence
-
-      - name: Verify the repository metadata records
-        # CITATION.cff, .zenodo.json and codemeta.json name the package version and the citation
-        # identity; SECURITY-INSIGHTS.yml and MAINTAINERS.md say only what the repository does.
-        run: pnpm test:metadata
-
-      - name: Verify the accepted OSV findings
-        # osv-scanner.toml and pnpm-workspace.yaml audit.ignore name the same reviewed exceptions,
-        # each with a reason and a review date at most 183 days ahead.
-        run: pnpm test:osv
-
-      - name: Setup Python for the licence compliance gate
+      - name: Setup Python for configuration linters
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.10"
 
-      - name: Install the licence compliance gate
-        run: pip install --require-hashes -r requirements-ci-licence.txt
-
       - name: Install the configuration linters
         # yamllint and pymarkdownlnt, hash-locked at the releases the pre-commit hooks freeze.
         run: pip install --require-hashes -r requirements-ci-lint.txt
-
-      - name: Install the Python security linter
-        # Bandit, hash-locked at the backend's fleet-standard release; its shared dependencies
-        # take the versions of the lint and audit sets.
-        run: pip install --require-hashes -r requirements-ci-bandit.txt
-
-      - name: Lint the Python tooling for security issues
-        # Every tracked Python file, at the medium severity the backend gate uses.
-        run: pnpm lint:python-security
 
       - name: Install taplo 0.10.0 at its pinned checksum
         # The release publishes no digest; the SHA-256 is the one recorded at first download,
@@ -155,14 +128,6 @@ jobs:
         # The commit-msg hook's Conventional Commits check, at 100 % line, branch and function coverage.
         run: pnpm commit:subject:test
 
-      - name: REUSE compliance
-        # Every file must carry copyright and a licence the repository actually
-        # ships. Fail closed; never narrow this to a subset of the tree.
-        run: pnpm reuse:lint
-
-      - name: Prove Vitest failure screenshots stay out of REUSE
-        run: pnpm vitest:ignore:test
-
       - name: Enforce CI workflow modularity
         run: pnpm ci:modularity
 
@@ -187,20 +152,11 @@ jobs:
       - name: Prove the evidence contract verifier fails closed
         run: pnpm evidence:contract:test
 
-      - name: Check the runtime SBOM against the lockfile
-        run: pnpm runtime-sbom
-
-      - name: Prove the runtime SBOM generator
-        run: pnpm runtime-sbom:test
-
       - name: Prove the ambient fixture drift check
         run: pnpm ambient:fixtures:test
 
       - name: Prove the coverage suite runner reports every failure
         run: pnpm suites:test
-
-      - name: Check robots.txt keeps the AI training reservation
-        run: pnpm robots:test
 
       - name: Prove the model browser server refuses an export without its CSP manifest
         run: pnpm model-runtime:test

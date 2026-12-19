@@ -188,3 +188,53 @@ jobs:
           head-ref: ${{ github.sha }}
           fail-on-scopes: runtime, development, unknown
           show-openssf-scorecard: false
+
+  supply-chain:
+    name: supply-chain
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify the accepted OSV findings
+        # osv-scanner.toml and pnpm-workspace.yaml audit.ignore name the same reviewed exceptions,
+        # each with a reason and a review date at most 183 days ahead.
+        run: pnpm test:osv
+
+      - name: Setup Python for security checks
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+
+      - name: Install the Python security linter
+        # Bandit, hash-locked at the backend's fleet-standard release; its shared dependencies
+        # take the versions of the lint and audit sets.
+        run: pip install --require-hashes -r requirements-ci-bandit.txt
+
+      - name: Lint the Python tooling for security issues
+        # Every tracked Python file, at the medium severity the backend gate uses.
+        run: pnpm lint:python-security
+
+      - name: Check the runtime SBOM against the lockfile
+        run: pnpm runtime-sbom
+
+      - name: Prove the runtime SBOM generator
+        run: pnpm runtime-sbom:test

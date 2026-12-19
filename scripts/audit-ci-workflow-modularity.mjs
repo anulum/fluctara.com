@@ -54,6 +54,30 @@ function needsOf(job) {
   return typeof job.needs === "string" ? [job.needs] : job.needs;
 }
 
+/** Identify action families independently of their pinned versions and bind shell steps to their package commands. */
+function stepKey(step) {
+  if (step.uses) return step.uses.split("@")[0];
+  const commands = [...step.run.matchAll(/\bpnpm[ \t]+(.+)/g)].map(([, command]) => command);
+  if (commands.length) return "pnpm " + commands.join(" + ");
+  return step.run.trim().includes("\n") ? "shell " + step.name : step.run.trim();
+}
+
+/** Compare all runner steps with the reviewed ownership map, including missing or retired jobs. */
+function checkStepOwnership(inventory, workflows, errors) {
+  const actual = {};
+  for (const category of inventory.categories) {
+    const jobs = workflows.get(category.workflow).jobs;
+    const owners = actual[category.taxonomy_category] ??= {};
+    for (const [name, job] of Object.entries(jobs)) {
+      owners[name] = (job.steps ?? []).map(stepKey);
+      if (!isDeepStrictEqual(owners[name], inventory.step_owners?.[category.taxonomy_category]?.[name])) {
+        errors.push(`${category.id}/${name}: step ownership differs from category ${category.taxonomy_category}`);
+      }
+    }
+  }
+  if (!isDeepStrictEqual(actual, inventory.step_owners)) errors.push("step inventory is incomplete or stale");
+}
+
 /** Require public egress auditing and full commit SHAs for external actions. */
 function checkPins(path, workflow, errors) {
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
@@ -308,7 +332,10 @@ export function auditWorkflows(root = projectRoot, inventory = loadInventory(roo
       errors.push("required gate does not fail closed over every category result");
     }
   }
-  if (errors.length === 0) checkBackendQualification(categoryWorkflows, errors);
+  if (errors.length === 0) {
+    checkBackendQualification(categoryWorkflows, errors);
+    checkStepOwnership(inventory, categoryWorkflows, errors);
+  }
   return errors;
 }
 

@@ -92,3 +92,57 @@ jobs:
           name: app-docs-accessibility
           path: build/docs-accessibility.json
           retention-days: 3
+
+  licence-and-metadata:
+    name: licence-and-metadata
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify licence delivery
+        # The root LICENSE must open with the verbatim licence document and carry
+        # no retired public claim. Proven to fail on the previous stub.
+        run: pnpm test:licence
+
+      - name: Verify the repository metadata records
+        # CITATION.cff, .zenodo.json and codemeta.json name the package version and the citation
+        # identity; SECURITY-INSIGHTS.yml and MAINTAINERS.md say only what the repository does.
+        run: pnpm test:metadata
+
+      - name: Setup Python for licence compliance gate
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+
+      - name: Install the licence compliance gate
+        run: pip install --require-hashes -r requirements-ci-licence.txt
+
+      - name: REUSE compliance
+        # Every file must carry copyright and a licence the repository actually
+        # ships. Fail closed; never narrow this to a subset of the tree.
+        run: pnpm reuse:lint
+
+      - name: Prove Vitest failure screenshots stay out of REUSE
+        run: pnpm vitest:ignore:test
+
+      - name: Check robots.txt keeps the AI training reservation
+        run: pnpm robots:test
