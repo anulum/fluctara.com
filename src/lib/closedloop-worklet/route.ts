@@ -119,8 +119,10 @@ function measureOutputLatency(input: AudioRouteProbeInput) {
  * @returns Route latency assessment with caller-safe refusal messaging.
  */
 export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRouteAssessment {
-  const { outputLatencyMs, latencyMeasured, calibratedLoopback, slowLoopback } =
+  const { outputLatencyMs, latencyMeasured: outputMeasured, calibratedLoopback, slowLoopback } =
     measureOutputLatency(input);
+  const latencyMeasured = outputMeasured &&
+    (input.sensorLatencyMs === undefined || isNonNegativeFinite(input.sensorLatencyMs));
   const sensorMs = nonNegativeFinite(input.sensorLatencyMs);
   const totalLatencyMs = outputLatencyMs + sensorMs;
 

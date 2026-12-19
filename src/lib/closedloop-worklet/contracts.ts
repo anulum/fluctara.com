@@ -150,9 +150,9 @@ export interface AudioRouteProbeInput {
   sinkLabel?: string | null;
   /** Optional explicit transport kind ("wired", "bluetooth_a2dp", "usb", "builtin"). */
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
-  /** Estimated upstream sensor transport latency in milliseconds. */
+  /** Upstream delay in ms. Omission adds zero, but a negative or non-finite value blocks admission. */
   sensorLatencyMs?: number;
-  /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
+  /** Positive acoustic round-trip delay in ms for the current sink only. Recalibrate after a change. */
   calibratedLoopbackMs?: number | null;
   /**
    * @deprecated Bare boolean loopback attestation cannot quantify the prediction horizon;
@@ -332,7 +332,7 @@ export interface ClosedLoopWorkletSessionOptions {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Optional output latency floor in ms. Cannot reduce measured latency or replace calibration. */
   outputLatencyOverrideMs?: number | null;
-  /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
+  /** Positive acoustic round-trip delay in ms for the current sink only. Recalibrate after a change. */
   calibratedLoopbackMs?: number | null;
   /**
    * @deprecated Bare boolean loopback attestation cannot quantify the prediction horizon;
@@ -376,7 +376,7 @@ export interface RouteProfileUpdateInput {
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
   /** Output latency floor in ms. Set to null to resume normal route assessment. */
   outputLatencyOverrideMs?: number | null;
-  /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
+  /** Positive acoustic round-trip delay in ms for the current sink only. Recalibrate after a change. */
   calibratedLoopbackMs?: number | null;
   /**
    * @deprecated Bare boolean loopback attestation cannot quantify the prediction horizon;

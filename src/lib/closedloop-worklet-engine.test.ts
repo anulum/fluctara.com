@@ -251,6 +251,7 @@ describe("closedloop-worklet-engine", () => {
       context: makeFakeContext({ baseLatency: 0, outputLatency: 0, withRamps: false }),
       WorkletNodeCtor: makeFakeWorkletCtor().Ctor,
       sinkId: "unavailable",
+      calibratedLoopbackMs: 14,
     });
     try {
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
@@ -904,6 +905,48 @@ describe("closedloop-worklet-engine", () => {
 });
 
 describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
+  it("requires fresh numeric calibration after changing or losing the output sink", async () => {
+    const harness = makeFakeWorkletCtor();
+    const events = new EventTarget();
+    const devices = new EventTarget();
+    vi.stubGlobal("navigator", { mediaDevices: Object.assign(devices, { enumerateDevices: async () => [] }) });
+    let sinkId = "first";
+    const session = await startClosedLoopWorkletSession({
+      context: {
+        ...makeFakeContext({ outputLatency: 0 }),
+        get sinkId() { return sinkId; },
+        setSinkId: async (id: string) => { sinkId = id; },
+        addEventListener: events.addEventListener.bind(events),
+        removeEventListener: events.removeEventListener.bind(events),
+      },
+      WorkletNodeCtor: harness.Ctor,
+      wasmModule: realWasmModule,
+      calibratedLoopbackMs: 14,
+      outputLatencyOverrideMs: 12,
+    });
+    try {
+      expect(session.routeAssessment().tier1Admissible).toBe(true);
+      sinkId = "second";
+      events.dispatchEvent(new Event("sinkchange"));
+      expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
+      expect(harness.sentMessages.at(-1)).toMatchObject({ type: "route", latencyMeasured: false });
+      sinkId = "first";
+      events.dispatchEvent(new Event("sinkchange"));
+      expect(session.routeAssessment().tier1Admissible).toBe(false);
+      expect(session.updateRouteProfile({ calibratedLoopbackMs: 15 }).tier1Admissible).toBe(true);
+      expect(session.updateRouteProfile({ sinkId: "third" }).tier1Admissible).toBe(false);
+      expect(session.updateRouteProfile({ calibratedLoopbackMs: 16 }).tier1Admissible).toBe(false);
+      await vi.waitFor(() => expect(harness.sentMessages.filter(
+        (message) => (message as { type: string }).type === "route",
+      )).toHaveLength(6));
+      expect(session.updateRouteProfile({ calibratedLoopbackMs: 16 }).tier1Admissible).toBe(true);
+      devices.dispatchEvent(new Event("devicechange"));
+      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false));
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("keeps measured latency on startup and reassessment despite a lower override and loopback", async () => {
     const harness = makeFakeWorkletCtor();
     const session = await startClosedLoopWorkletSession({

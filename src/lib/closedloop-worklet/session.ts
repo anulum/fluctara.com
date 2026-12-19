@@ -84,6 +84,8 @@ export async function startClosedLoopWorkletSession(
     throw err;
   }
 
+  let sinkRevision = 0;
+  let bindingPending = false;
   let activeSinkId: string | null = null;
   if (isConcreteAudioSinkId(options.sinkId)) {
     const binding = await bindContextOutputSink(context, options.sinkId);
@@ -98,7 +100,8 @@ export async function startClosedLoopWorkletSession(
   let transportKind = options.transportKind ?? null;
   let latencyOverrideMs = options.outputLatencyOverrideMs ?? null;
   const initialLoopbackMs = options.calibratedLoopbackMs ?? undefined;
-  let calibratedLoopbackMs: number | null = isPositiveFinite(initialLoopbackMs)
+  let calibratedLoopbackMs: number | null =
+    (!isConcreteAudioSinkId(options.sinkId) || activeSinkId !== null) && isPositiveFinite(initialLoopbackMs)
     ? initialLoopbackMs
     : null;
   let loopbackCalibration = options.loopbackCalibration ?? null;
@@ -110,6 +113,7 @@ export async function startClosedLoopWorkletSession(
             ? activeSinkId
             : null)
         : activeSinkId;
+    if (effectiveSinkId !== activeSinkId) calibratedLoopbackMs = null;
     const probed = assessAudioRouteLatency({
       baseLatencyS: context.baseLatency,
       outputLatencyS: context.outputLatency,
@@ -290,28 +294,35 @@ export async function startClosedLoopWorkletSession(
 
   const handleSinkChange = () => {
     if (disposed) return;
-    if (typeof context.sinkId === "string" && context.sinkId !== activeSinkId) {
-      activeSinkId = isConcreteAudioSinkId(context.sinkId) ? context.sinkId.trim() : null;
-    }
+    sinkRevision++;
+    bindingPending = false;
+    const nextSink = isConcreteAudioSinkId(context.sinkId) ? context.sinkId.trim() : null;
+    if (!nextSink || nextSink !== activeSinkId) calibratedLoopbackMs = null;
+    activeSinkId = nextSink;
     pushRouteReassessment();
   };
 
   const handleDeviceChange = () => {
-    if (disposed || !activeSinkId) return;
+    if (disposed) return;
+    const observedSink = activeSinkId;
+    const revision = sinkRevision;
+    const revoke = () => {
+      if (disposed || revision !== sinkRevision) return;
+      sinkRevision++;
+      activeSinkId = null;
+      calibratedLoopbackMs = null;
+      pushRouteReassessment();
+    };
+    if (!observedSink) {
+      // A default device can change without exposing a new ID.
+      if (calibratedLoopbackMs !== null) revoke();
+      return;
+    }
     void listAudioOutputSinks()
       .then((sinks) => {
-        if (disposed || !activeSinkId) return;
-        const stillPresent = sinks.some((s) => s.concrete && s.deviceId === activeSinkId);
-        if (!stillPresent) {
-          activeSinkId = null;
-          pushRouteReassessment();
-        }
+        if (!sinks.some((s) => s.concrete && s.deviceId === observedSink)) revoke();
       })
-      .catch(() => {
-        if (disposed) return;
-        activeSinkId = null;
-        pushRouteReassessment();
-      });
+      .catch(revoke);
   };
 
   context.addEventListener?.("sinkchange", handleSinkChange);
@@ -366,25 +377,39 @@ export async function startClosedLoopWorkletSession(
       node.port.postMessage({ type: "mode", mode });
     },
     updateRouteProfile(update): AudioRouteAssessment {
-      if (update.sinkId !== undefined) {
-        activeSinkId = isConcreteAudioSinkId(update.sinkId) ? update.sinkId.trim() : null;
-        if (activeSinkId && typeof context.setSinkId === "function") {
-          const requested = activeSinkId;
-          void bindContextOutputSink(context, requested).then((res) => {
-            if (disposed) return;
-            if (!res.bound || res.sinkId !== requested) {
-              activeSinkId = null;
-              pushRouteReassessment();
-            }
-          });
-        }
+      const requested = update.sinkId === undefined
+        ? activeSinkId
+        : isConcreteAudioSinkId(update.sinkId) ? update.sinkId.trim() : null;
+      const changingSink = update.sinkId !== undefined && (requested !== activeSinkId || bindingPending);
+      if (changingSink) {
+        sinkRevision++;
+        bindingPending = requested !== null;
+        activeSinkId = null;
+        calibratedLoopbackMs = null;
       }
-      if (update.sinkLabel !== undefined) sinkLabel = update.sinkLabel;
-      if (update.transportKind !== undefined) transportKind = update.transportKind;
+      if (requested && changingSink) {
+        const revision = sinkRevision;
+        void bindContextOutputSink(context, requested).then((res) => {
+          if (disposed || revision !== sinkRevision) return;
+          bindingPending = false;
+          if (!res.bound || res.sinkId !== requested || context.sinkId !== requested) return;
+          activeSinkId = requested;
+          calibratedLoopbackMs = null;
+          pushRouteReassessment();
+        });
+      }
+      if (update.sinkLabel !== undefined && update.sinkLabel !== sinkLabel) {
+        sinkLabel = update.sinkLabel;
+        calibratedLoopbackMs = null;
+      }
+      if (update.transportKind !== undefined && update.transportKind !== transportKind) {
+        transportKind = update.transportKind;
+        calibratedLoopbackMs = null;
+      }
       if (update.outputLatencyOverrideMs !== undefined) {
         latencyOverrideMs = update.outputLatencyOverrideMs;
       }
-      if (update.calibratedLoopbackMs !== undefined) {
+      if (!bindingPending && !changingSink && update.calibratedLoopbackMs !== undefined) {
         const nextLoopbackMs = update.calibratedLoopbackMs ?? undefined;
         calibratedLoopbackMs = isPositiveFinite(nextLoopbackMs) ? nextLoopbackMs : null;
       }

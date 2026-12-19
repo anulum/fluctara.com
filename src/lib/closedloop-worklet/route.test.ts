@@ -98,7 +98,7 @@ it("assesses audio output latency, unmeasured routes, Bluetooth A2DP sinks, cali
     sampleRateHz: 0, // fallback to 48k
     baseLatencyS: -1, // unmeasured browser baseLatency
     outputLatencyS: NaN, // unmeasured browser outputLatency (Safari/Firefox)
-    sensorLatencyMs: -5, // fallback to 0
+    sensorLatencyMs: 0,
     sinkLabel: "Wireless Low-Latency Dongle",
     calibratedLoopbackMs: 18.5,
   });
@@ -204,4 +204,15 @@ it("assesses audio output latency, unmeasured routes, Bluetooth A2DP sinks, cali
     nowMs: Date.parse("2026-11-28T08:00:00Z"),
   });
   expect(otherSinkMeasured.tier1Admissible).toBe(true);
+});
+
+it.each([-1, NaN, Infinity, -Infinity])("refuses invalid sensor latency %s even with calibration", (sensorLatencyMs) => {
+  const input = { sampleRateHz: 48_000, calibratedLoopbackMs: 14, sensorLatencyMs };
+  expect(assessAudioRouteLatency(input)).toMatchObject({
+    latencyMeasured: false,
+    tier1Admissible: false,
+    routeRefusal: "route_latency_unmeasured",
+  });
+  expect(assessAudioRouteLatency({ ...input, transportKind: "bluetooth_a2dp" }).routeRefusal)
+    .toBe("bluetooth_a2dp_refused");
 });
