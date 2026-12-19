@@ -94,11 +94,27 @@ export interface FeedbackLoopSpec {
   readonly decidesSummary: string;
   /** Short description of the actuated sensory stimulus. */
   readonly actsSummary: string;
-  /** SVG cubic-Bézier path connecting source and target on the anterior view. */
-  readonly anteriorPath: string;
-  /** SVG cubic-Bézier path connecting source and target on the posterior view. */
-  readonly posteriorPath: string;
+  /** Label of the controller in the illustrative signal path. */
+  readonly controller: string;
+  /** Optional second sensor or actuator participating in the pathway. */
+  readonly companionSiteId?: string;
 }
+
+// The sensor coordinates stay in a single reference frame as the user changes planes.
+const OUTLINE =
+  "M140 22C159 22 170 36 169 57Q174 54 170 68L165 72Q164 85 152 94L153 107" +
+  "Q155 113 184 118Q209 119 211 150L219 186Q229 200 228 218L231 255" +
+  "Q240 266 245 282L241 285L236 274L242 301L238 306L234 287L236 310L231 312" +
+  "L227 289L228 308L224 306L219 288L218 274L221 257Q201 224 204 208L189 167" +
+  "Q191 180 184 202Q179 216 186 243Q197 276 189 314L179 373Q186 395 178 424" +
+  "L170 464Q169 473 181 485L181 492Q170 496 157 493L157 474L159 463L152 410" +
+  "Q151 389 154 374L146 328Q144 297 140 290Q136 297 134 328L126 374" +
+  "Q129 389 128 410L121 463L123 474L123 493Q110 496 99 492L99 485" +
+  "Q111 473 110 464L102 424Q94 395 101 373L91 314Q83 276 94 243Q101 216 96 202" +
+  "Q89 180 91 167L76 208Q79 224 59 257L62 274L61 288L56 306L52 308L53 289" +
+  "L49 312L44 310L46 287L42 306L38 301L44 274L39 285L35 282Q40 266 49 255" +
+  "L52 218Q51 200 61 186L69 150Q71 119 96 118Q125 113 127 107L128 94" +
+  "Q116 85 115 72L110 68Q106 54 111 57C110 36 121 22 140 22Z";
 
 /** Static anatomical contour paths for anterior and posterior human figures (280 × 520 viewBox). */
 export interface AnatomySvgPaths {
@@ -111,15 +127,7 @@ export interface AnatomySvgPaths {
 /** Anatomical figure contours for front (anterior) and back (posterior) views. */
 export const ANATOMY_SVG_PATHS: Readonly<Record<BodyView, AnatomySvgPaths>> = {
   anterior: {
-    silhouette:
-      "M140 24 C159 24 171 39 171 61 C171 78 162 92 153 98 L155 113 " +
-      "C176 116 198 124 209 140 L226 218 L244 294 C247 306 239 315 231 312 " +
-      "C225 310 221 301 217 288 L200 220 L191 168 L187 224 C186 248 189 272 192 296 " +
-      "L184 402 L180 486 C179 496 164 497 161 486 L154 396 L146 314 L134 314 " +
-      "L126 396 L119 486 C116 497 101 496 100 486 L96 402 L88 296 " +
-      "C91 272 94 248 93 224 L89 168 L80 220 L63 288 C59 301 55 310 49 312 " +
-      "C41 315 33 306 36 294 L54 218 L71 140 C82 124 104 116 125 113 L127 98 " +
-      "C118 92 109 78 109 61 C109 39 121 24 140 24 Z",
+    silhouette: OUTLINE,
     guides: [
       "M118 54 Q140 42 162 54",
       "M140 124 L140 232",
@@ -128,15 +136,7 @@ export const ANATOMY_SVG_PATHS: Readonly<Record<BodyView, AnatomySvgPaths>> = {
     ],
   },
   posterior: {
-    silhouette:
-      "M140 24 C159 24 171 39 171 61 C171 78 162 92 153 98 L155 113 " +
-      "C176 116 198 124 209 140 L226 218 L244 294 C247 306 239 315 231 312 " +
-      "C225 310 221 301 217 288 L200 220 L191 168 L187 224 C186 248 189 272 192 296 " +
-      "L184 402 L180 486 C179 496 164 497 161 486 L154 396 L146 314 L134 314 " +
-      "L126 396 L119 486 C116 497 101 496 100 486 L96 402 L88 296 " +
-      "C91 272 94 248 93 224 L89 168 L80 220 L63 288 C59 301 55 310 49 312 " +
-      "C41 315 33 306 36 294 L54 218 L71 140 C82 124 104 116 125 113 L127 98 " +
-      "C118 92 109 78 109 61 C109 39 121 24 140 24 Z",
+    silhouette: OUTLINE,
     guides: [
       "M140 96 L140 286",
       "M112 136 L132 168 L110 186 Z",
@@ -458,8 +458,7 @@ export const FEEDBACK_LOOP_SPECS: readonly FeedbackLoopSpec[] = [
     measuresSummary: "Heart rhythm & HRV telemetry from chest ECG or BLE strap",
     decidesSummary: "Server closed-loop coordinator evaluates bounded macro adaptation rules",
     actsSummary: "Modulates dichotic beat frequency over headphones within safety ceilings",
-    anteriorPath: "M148 164 C112 142 96 106 108 66",
-    posteriorPath: "M140 186 C106 154 96 108 108 66",
+    controller: "Server",
   },
   {
     id: "sws-plas",
@@ -469,8 +468,7 @@ export const FEEDBACK_LOOP_SPECS: readonly FeedbackLoopSpec[] = [
     measuresSummary: "Scalp EEG slow-wave (0.5–1.5 Hz) up-state phase",
     decidesSummary: "Phase-locked acoustic stimulation detector gates verified up-state peaks",
     actsSummary: "Triggers brief, level-capped pink-noise bursts to headphones",
-    anteriorPath: "M140 34 C116 32 104 46 108 66",
-    posteriorPath: "M140 38 C116 36 104 48 108 66",
+    controller: "Slot 0",
   },
   {
     id: "theta-gamma-pac",
@@ -480,29 +478,28 @@ export const FEEDBACK_LOOP_SPECS: readonly FeedbackLoopSpec[] = [
     measuresSummary: "Scalp EEG theta-band (4–8 Hz) instantaneous phase",
     decidesSummary: "Sub-cycle phase-lock controller aligns gamma modulation to theta troughs/peaks",
     actsSummary: "Shapes gamma-rate amplitude envelope in the dichotic audio engine",
-    anteriorPath: "M140 34 C132 52 122 64 108 66",
-    posteriorPath: "M140 38 C132 54 122 64 108 66",
+    controller: "Slot 1",
   },
   {
     id: "rsa-01hz",
     label: "0.1 Hz RSA (R–R → Resonance Pacing)",
     sourceSiteId: "chest-ecg",
-    targetSiteId: "mouth-nose-breath",
+    targetSiteId: "torso-tactile",
+    companionSiteId: "ears-audio",
     measuresSummary: "Beat-to-beat R–R interval oscillation near 0.1 Hz",
     decidesSummary: "Resonance-frequency tracker locks breathing target to peak RSA coherence",
     actsSummary: "Guides inhalation/exhalation rhythm across acoustic and tactile pacer cues",
-    anteriorPath: "M148 164 C166 138 164 104 140 81",
-    posteriorPath: "M140 186 C158 148 158 106 140 66",
+    controller: "Slot 2",
   },
   {
     id: "breath-pacer",
     label: "Breath Pacer (Phase → Visual/Audio Cue)",
     sourceSiteId: "thorax-breath",
     targetSiteId: "eyes-visual",
+    companionSiteId: "mouth-nose-breath",
     measuresSummary: "Thoracic belt or acoustic microphone respiration phase",
     decidesSummary: "Breath-phase state machine tracks inhale, hold, and exhale transitions",
     actsSummary: "Drives isoluminant visual breath pacer and optional haptic/audio cues",
-    anteriorPath: "M140 204 C182 162 184 102 154 63",
-    posteriorPath: "M140 186 C178 148 178 96 140 66",
+    controller: "Slot 3",
   },
 ];

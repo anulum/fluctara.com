@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Commercial license available */
+/* © Concepts 1996–2026 Miroslav Šotek. All rights reserved. */
+/* © Code 2020–2026 Miroslav Šotek. All rights reserved. */
+/* ORCID: 0009-0009-3560-0851 */
+/* Contact: www.anulum.li | protoscience@anulum.li */
+/* Fluctara — Anatomy viewport and illustrative organ rhythms */
+
+.stage {
+  background:
+    radial-gradient(ellipse at 50% 35%, #14506370, transparent 64%),
+    linear-gradient(#7adbe50a 1px, transparent 1px),
+    linear-gradient(90deg, #7adbe50a 1px, transparent 1px), #08151d;
+  background-size:
+    auto,
+    24px 24px,
+    24px 24px,
+    auto;
+  border-radius: 12px;
+  width: 100%;
+  max-height: 640px;
+}
+
+.route {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.breath,
+.heart {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage[data-motion="play"] .breath {
+    animation: inhale 10s ease-in-out infinite;
+  }
+  .stage[data-motion="play"] .heart {
+    animation: beat 1s ease-out infinite;
+  }
+}
+
+@keyframes inhale {
+  50% {
+    transform: scale(1.055, 1.09);
+  }
+}
+
+@keyframes beat {
+  14% {
+    transform: scale(1.12);
+  }
+  32% {
+    transform: scale(1);
+  }
+}
+
+.atlas {
+  width: min(1120px, calc(100vw - 64px));
+  margin-inline: calc((100% - min(1120px, 100vw - 64px)) / 2);
+}
+
+.loops {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .atlas {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .atlas .filters,
+  .atlas .loops {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scroll-snap-type: x proximity;
+    padding-block: 4px;
+  }
+
+  .filters > div,
+  .loops > button,
+  .filters button {
+    flex: none;
+    flex-wrap: nowrap;
+    scroll-snap-align: start;
+  }
+}

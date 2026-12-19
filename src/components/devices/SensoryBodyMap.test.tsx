@@ -96,6 +96,11 @@ describe("SensoryBodyMap", () => {
     );
 
     expect(screen.getByRole("region", { name: "Sensory body map" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3D volume" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(document.querySelector(".volume-scene canvas")).toBeNull();
     expect(screen.getByText(/2 active · 0 gated/)).toBeInTheDocument();
     expect(screen.queryByText(/Device catalogue/)).not.toBeInTheDocument();
 
@@ -141,7 +146,9 @@ describe("SensoryBodyMap", () => {
 
     // Filter to a combination with zero visible sites (posterior + simulated_unqualified) to cover empty fallback.
     await user.click(screen.getByRole("button", { name: "Simulated" }));
-    expect(screen.getByText("No interfaces match the active filter combination.")).toBeInTheDocument();
+    expect(
+      screen.getByText("No interfaces match the active filter combination."),
+    ).toBeInTheDocument();
 
     // Filter back to all statuses and direction Acts.
     await user.click(screen.getByRole("button", { name: "All statuses" }));
@@ -151,7 +158,83 @@ describe("SensoryBodyMap", () => {
     // Click an SVG marker directly.
     const handsMarker = screen.getByRole("button", { name: /Handheld Controller Haptics/ });
     await user.click(handsMarker);
-    expect(screen.getByRole("heading", { name: "Handheld Controller Haptics" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Handheld Controller Haptics" }),
+    ).toBeInTheDocument();
+  });
+
+  it("walks every route, preserves manual steps and removes paths when an endpoint disappears", async () => {
+    stubMatchMedia(false);
+    const user = userEvent.setup();
+    const { container } = render(
+      <SensoryBodyMap
+        catalog={SAMPLE_CATALOG}
+        catalogState="loaded"
+        connections={{}}
+        deviceData={null}
+        busSnapshot={null}
+        audioPlaying={false}
+        audioArmed={false}
+      />,
+    );
+    const diagram = screen.getByRole("group", { name: /Anatomical anterior/ });
+    const anatomy = screen.getByRole("button", { name: "Anatomy" });
+    await user.click(anatomy);
+    expect(anatomy).toHaveAttribute("aria-pressed", "false");
+    await user.click(anatomy);
+    expect(anatomy).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Upper body" }));
+    expect(diagram).toHaveAttribute("viewBox", "0 12 280 294");
+    await user.click(screen.getByRole("button", { name: "Full body" }));
+    expect(diagram).toHaveAttribute("viewBox", "0 0 280 520");
+    for (const [name, inputs, outputs] of [
+      [/Server Macro/, 1, 1],
+      [/SWS PLAS/, 1, 1],
+      [/θ–γ PAC/, 1, 1],
+      [/0.1 Hz RSA/, 1, 2],
+      [/Breath Pacer/, 2, 1],
+    ] as const) {
+      await user.click(screen.getByRole("button", { name }));
+      expect(diagram.querySelectorAll('[data-direction="measures"]')).toHaveLength(inputs);
+      expect(diagram.querySelectorAll('[data-direction="acts"]')).toHaveLength(outputs);
+      expect(container.querySelectorAll("animateMotion")).toHaveLength(inputs);
+      await user.click(screen.getByRole("button", { name: "Pause" }));
+      expect(container.querySelector("animateMotion")).toBeNull();
+      for (const label of ["Measure", "Decide", "Act"]) {
+        const button = screen.getByRole("button", { name: label });
+        await user.click(button);
+        expect(button).toHaveAttribute("aria-pressed", "true");
+      }
+      await user.click(screen.getByRole("button", { name: "Play" }));
+      expect(container.querySelectorAll("animateMotion")).toHaveLength(outputs);
+    }
+    await user.click(screen.getByRole("button", { name: "posterior" }));
+    expect(screen.queryByTestId("active-loop-path")).toBeNull();
+    expect(screen.getByText(/Pathway hidden/)).toBeInTheDocument();
+  });
+
+  it("stops the diagram immediately when a sensor becomes gated", async () => {
+    stubMatchMedia(false);
+    const user = userEvent.setup();
+    const props = {
+      catalog: SAMPLE_CATALOG,
+      connections: {},
+      deviceData: null,
+      audioPlaying: false,
+      audioArmed: false,
+    };
+    const { container, rerender } = render(<SensoryBodyMap {...props} busSnapshot={null} />);
+    await user.click(screen.getByRole("button", { name: /SWS PLAS/ }));
+    expect(container.querySelector("animateMotion")).toBeInTheDocument();
+    rerender(
+      <SensoryBodyMap
+        {...props}
+        busSnapshot={{ sessions: [], projections: {}, busError: "Consent required" }}
+      />,
+    );
+    expect(screen.getByText(/Gated interface/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Act" })).toBeDisabled();
+    expect(container.querySelector("animateMotion")).toBeNull();
   });
 
   it("removes all pulse animations under OS prefers-reduced-motion and manual Pause motion", async () => {
@@ -226,7 +309,9 @@ describe("SensoryBodyMap", () => {
       screen.getByText(/Device catalogue loading — integration statuses remain unconfirmed/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Sensor bus gated: Biometric consent is required before streaming sensor frames/),
+      screen.getByText(
+        /Sensor bus gated: Biometric consent is required before streaming sensor frames/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/0 active · /)).toBeInTheDocument();
     const loadingScalp = screen.getByRole("button", {
@@ -254,4 +339,42 @@ describe("SensoryBodyMap", () => {
     });
     expect(errorScalp).toHaveAttribute("data-status", "catalog_unconfirmed");
   });
+});
+
+it("freezes automatic phase changes in hidden tabs and stops after clearing a route", () => {
+  stubMatchMedia(false);
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get");
+  try {
+    render(
+      <SensoryBodyMap
+        catalog={SAMPLE_CATALOG}
+        connections={{}}
+        deviceData={null}
+        busSnapshot={null}
+        audioPlaying={false}
+        audioArmed={false}
+      />,
+    );
+    const button = (name: string | RegExp) => screen.getByRole("button", { name });
+    fireEvent.click(button(/0.1 Hz RSA/));
+    hidden.mockReturnValue(true);
+    act(() => vi.advanceTimersByTime(3600));
+    expect(button("Measure")).toHaveAttribute("aria-pressed", "true");
+    hidden.mockReturnValue(false);
+    for (const phase of ["Decide", "Act", "Measure"]) {
+      act(() => vi.advanceTimersByTime(1800));
+      expect(button(phase)).toHaveAttribute("aria-pressed", "true");
+    }
+    fireEvent.click(button("Measures"));
+    expect(button("Act")).toBeDisabled();
+    fireEvent.click(button("No loop overlay"));
+    expect(screen.queryByRole("button", { name: "Act" })).toBeNull();
+    fireEvent.click(button("Loops"));
+    fireEvent.click(button("Needs operator access"));
+    expect(screen.getByRole("group", { name: /showing 0 interfaces/ })).toBeVisible();
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
 });

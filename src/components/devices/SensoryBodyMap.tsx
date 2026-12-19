@@ -8,6 +8,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { SensoryVolume } from "./SensoryVolume";
+import { SensoryPathway, SensoryRelief } from "./SensoryPathway";
+import styles from "./SensoryBodyMap.module.css";
 import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api";
 import {
   ANATOMY_SVG_PATHS,
@@ -82,7 +85,7 @@ function markerStrokeClass(liveState: SensoryLiveState, direction: SensoryDirect
   if (liveState === "refused") return "stroke-red-400";
   if (liveState === "live") return "stroke-emerald-400";
   if (liveState === "simulated") return "stroke-amber-400";
-  return direction === "measures" ? "stroke-cyan-400" : "stroke-violet-400";
+  return direction === "measures" ? "stroke-cyan-400" : "stroke-amber-300";
 }
 
 function markerFillClass(liveState: SensoryLiveState, status: SensoryStatus): string {
@@ -170,6 +173,37 @@ export function SensoryBodyMap({
     [activeLoopId],
   );
 
+  const [phase, setPhase] = useState(0);
+  const [stepping, setStepping] = useState(false);
+  const [internal, setInternal] = useState(true);
+  const [volume, setVolume] = useState<"off" | "on" | "failed">("off");
+  const [zoom, setZoom] = useState(false);
+  const routeSites = activeLoop
+    ? derivedSites.filter(({ spec }) =>
+        [activeLoop.sourceSiteId, activeLoop.targetSiteId, activeLoop.companionSiteId].includes(
+          spec.id,
+        ),
+      )
+    : [];
+  const gated = routeSites.some((site) => site.liveState === "refused");
+  const complete =
+    routeSites.length === (activeLoop?.companionSiteId ? 3 : 2) &&
+    routeSites.every((site) => visibleSites.includes(site));
+  const routeLabels = (direction: SensoryDirection) =>
+    routeSites
+      .filter(({ spec }) => spec.direction === direction)
+      .map(({ spec }) => spec.label)
+      .join(" / ");
+  const playing = Boolean(activeLoop && !reducedMotion && !gated && complete && !stepping);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setPhase((current) => (current + 1) % 3);
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [playing, activeLoopId]);
+
   const selectedSite: DerivedSensorySite | null = useMemo(() => {
     const inVisible = visibleSites.find((site) => site.spec.id === selectedSiteId);
     return inVisible ?? visibleSites[0] ?? null;
@@ -191,7 +225,7 @@ export function SensoryBodyMap({
   return (
     <section
       aria-label="Sensory body map"
-      className="mt-8 rounded-2xl border border-border bg-surface p-5"
+      className={`${styles.atlas} mt-8 rounded-2xl border border-border bg-surface p-3 sm:p-5`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -199,8 +233,7 @@ export function SensoryBodyMap({
             Sensory body map
           </h3>
           <p className="mt-1 text-sm text-muted">
-            Inspect where biosignal inputs measure the body, where outputs act, and how closed
-            loops connect them. Every interface displays its confirmed catalogue status; no hardware
+            Choose a sensor or trace a feedback loop. Organ motion is illustrative. No hardware
             adapter is clinically qualified yet.
           </p>
         </div>
@@ -210,7 +243,8 @@ export function SensoryBodyMap({
           </span>
           <button
             type="button"
-            aria-pressed={motionPaused}
+            aria-pressed={reducedMotion}
+            disabled={osReducedMotion}
             onClick={() => setMotionPaused((prev) => !prev)}
             className="rounded-full border border-border px-3 py-1 text-xs text-muted hover:text-foreground"
           >
@@ -239,7 +273,7 @@ export function SensoryBodyMap({
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-3 text-xs">
+      <div className={`${styles.filters} mt-4 flex flex-wrap gap-3 text-xs`}>
         <div role="group" aria-label="Body view" className="flex flex-wrap gap-1.5">
           {(["anterior", "posterior"] as const).map((plane) => (
             <button
@@ -295,7 +329,11 @@ export function SensoryBodyMap({
         </div>
       </div>
 
-      <div role="group" aria-label="Feedback loop overlay" className="mt-3 flex flex-wrap gap-1.5 text-xs">
+      <div
+        role="group"
+        aria-label="Feedback loop overlay"
+        className={`${styles.loops} mt-3 flex gap-1.5 text-xs`}
+      >
         <button
           type="button"
           aria-pressed={activeLoopId === null}
@@ -315,6 +353,11 @@ export function SensoryBodyMap({
             aria-pressed={activeLoopId === loop.id}
             onClick={() => {
               setActiveLoopId(loop.id);
+              setPhase(0);
+              setStepping(false);
+              setView("anterior");
+              setDirection("all");
+              setStatusFilter("all");
               setSelectedSiteId(loop.sourceSiteId);
             }}
             className={`rounded-full border px-3 py-1 transition-colors ${
@@ -328,98 +371,225 @@ export function SensoryBodyMap({
         ))}
       </div>
 
-      <div className="mt-5 grid gap-5 md:grid-cols-[260px_1fr]">
-        <div className="flex flex-col items-center rounded-xl border border-border bg-surface-2 p-3">
-          <svg
-            viewBox="0 0 280 520"
-            role="img"
-            aria-label={`Anatomical ${view} sensory body map showing ${visibleSites.length} interfaces`}
-            className="h-auto w-full max-w-[240px]"
-          >
-            <path
-              d={figurePaths.silhouette}
-              className="fill-surface stroke-border"
-              strokeWidth={1.6}
-            />
-            {figurePaths.guides.map((guidePath) => (
-              <path
-                key={guidePath}
-                d={guidePath}
-                className="fill-none stroke-border/70"
-                strokeWidth={1}
-                strokeDasharray="3 3"
-              />
-            ))}
-
-            {activeLoop && (
-              <path
-                data-testid="active-loop-path"
-                d={view === "anterior" ? activeLoop.anteriorPath : activeLoop.posteriorPath}
-                className={
-                  reducedMotion
-                    ? "fill-none stroke-accent"
-                    : "fill-none stroke-accent animate-pulse"
-                }
-                strokeWidth={2.5}
-                strokeDasharray="5 3"
-              />
-            )}
-
-            {visibleSites.map((site) => {
-              const point = site.spec.coords[view]!;
-              const isSelected = selectedSite?.spec.id === site.spec.id;
-              const isActive = site.liveState === "live" || site.liveState === "simulated";
-              const dashed = isDashedStatus(site.status);
-              const isLoopNode =
-                activeLoop !== null &&
-                (activeLoop.sourceSiteId === site.spec.id ||
-                  activeLoop.targetSiteId === site.spec.id);
-              const pulseActive = isActive && !reducedMotion;
-
-              return (
-                <g
-                  key={site.spec.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${site.spec.label} — ${site.spec.direction === "measures" ? "Measures" : "Acts"} — ${honestStatusLabel(site.status, site.catalogState)} — ${liveStateLabel(site.liveState)}`}
-                  aria-pressed={isSelected}
-                  data-site-id={site.spec.id}
-                  data-live-state={site.liveState}
-                  data-status={site.status}
-                  onClick={() => setSelectedSiteId(site.spec.id)}
-                  onKeyDown={(event) => handleMarkerKeyDown(event, site.spec.id)}
-                  className="cursor-pointer focus:outline-none"
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(290px,42%)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col items-center rounded-xl border border-border bg-surface-2 p-2 sm:p-3">
+          <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <button
+              type="button"
+              aria-pressed={volume === "on"}
+              className="rounded-full border border-accent px-3 py-2 text-accent"
+              onClick={() => setVolume(volume === "on" ? "off" : "on")}
+            >
+              {volume === "on" ? "2D atlas" : "3D volume"}
+            </button>
+            {volume !== "on" && (
+              <>
+                <button
+                  type="button"
+                  aria-pressed={internal}
+                  onClick={() => setInternal(!internal)}
+                  className="rounded-full border border-border px-3 py-2 aria-pressed:text-accent"
                 >
-                  {isActive && (
-                    <circle
-                      data-testid={`pulse-ring-${site.spec.id}`}
-                      cx={point.x}
-                      cy={point.y}
-                      r={13}
-                      className={
-                        pulseActive
-                          ? "fill-none stroke-emerald-400/70 animate-pulse"
-                          : "fill-none stroke-emerald-400/70"
+                  Anatomy
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={zoom}
+                  onClick={() => setZoom(!zoom)}
+                  className="rounded-full border border-border px-3 py-2 text-foreground"
+                >
+                  {zoom ? "Full body" : "Upper body"}
+                </button>
+              </>
+            )}
+            {volume === "failed" && (
+              <span role="status">3D unavailable. The 2D atlas is active.</span>
+            )}
+          </div>
+          {activeLoop && (
+            <div className="mb-3 w-full text-xs">
+              <p className="mb-2 text-muted" role="status">
+                {gated
+                  ? "Gated interface · pathway stopped"
+                  : !complete
+                    ? "Pathway hidden · show all interfaces in anterior view"
+                    : "Illustrative pathway · device states shown separately"}
+              </p>
+              <div role="group" aria-label="Pathway phase" className="flex flex-wrap gap-1">
+                {["Measure", "Decide", "Act"].map((label, index) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={gated || !complete}
+                    aria-pressed={complete && (gated ? index === 1 : phase === index)}
+                    className="rounded-md border border-border px-2 py-2 aria-pressed:border-accent aria-pressed:text-accent"
+                    onClick={() => {
+                      setStepping(true);
+                      setPhase(index);
+                      if (index !== 1) {
+                        setSelectedSiteId(
+                          index === 0 ? activeLoop.sourceSiteId : activeLoop.targetSiteId,
+                        );
                       }
-                      strokeWidth={1.5}
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {complete && !gated && !reducedMotion && (
+                  <button
+                    type="button"
+                    className="rounded-md border border-border px-2 py-2"
+                    onClick={() => setStepping(!stepping)}
+                  >
+                    {stepping ? "Play" : "Pause"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {activeLoop && complete && (
+            <p className="mb-2 text-center text-xs text-muted">
+              {routeLabels("measures")}
+              {" → "}
+              {activeLoop.controller}
+              {" → "}
+              {gated ? "Blocked" : routeLabels("acts")}
+            </p>
+          )}
+          {volume === "on" ? (
+            <SensoryVolume
+              connections={connections}
+              frame={busSnapshot?.busError ? null : deviceData}
+              sites={visibleSites}
+              route={complete ? routeSites : []}
+              selected={selectedSite?.spec.id}
+              controller={complete ? activeLoop?.controller : undefined}
+              view={view}
+              phase={phase}
+              playing={playing}
+              blocked={gated}
+              reduced={reducedMotion}
+              onSelect={setSelectedSiteId}
+              onUnavailable={() => setVolume("failed")}
+            />
+          ) : (
+            <>
+              <svg
+                viewBox={zoom ? "0 12 280 294" : "0 0 280 520"}
+                role="group"
+                aria-label={`Anatomical ${view} sensory body map showing ${visibleSites.length} interfaces`}
+                className={styles.stage}
+                data-motion={reducedMotion ? "pause" : "play"}
+              >
+                <SensoryRelief outline={figurePaths.silhouette} view={view} internal={internal} />
+                {internal &&
+                  figurePaths.guides.map((guidePath) => (
+                    <path
+                      key={guidePath}
+                      d={guidePath}
+                      fill="none"
+                      stroke="#a0d8ec"
+                      opacity=".45"
+                      strokeWidth={1}
+                      strokeDasharray="3 3"
                     />
-                  )}
-                  <circle
-                    cx={point.x}
-                    cy={point.y}
-                    r={isSelected || isLoopNode ? 9 : 7}
-                    className={`${markerFillClass(site.liveState, site.status)} ${markerStrokeClass(site.liveState, site.spec.direction)}`}
-                    strokeWidth={isSelected || isLoopNode ? 2.5 : 1.75}
-                    strokeDasharray={dashed ? "2 2" : undefined}
+                  ))}
+                {activeLoop && complete && (
+                  <SensoryPathway
+                    loop={activeLoop}
+                    sites={routeSites}
+                    view={view}
+                    phase={gated ? 1 : phase}
+                    playing={playing}
+                    gated={gated}
                   />
-                </g>
-              );
-            })}
-          </svg>
-          <p className="mt-2 text-center text-[11px] text-muted">
-            Solid ring: adapter / browser surface · Dashed ring: unconfirmed, operator-gated, or not
-            integrated · Highlight ring: live / simulated
-          </p>
+                )}
+
+                {visibleSites.map((site) => {
+                  const point = site.spec.coords[view]!;
+                  const isSelected = selectedSite?.spec.id === site.spec.id;
+                  const isActive = site.liveState === "live" || site.liveState === "simulated";
+                  const dashed = isDashedStatus(site.status);
+                  const isLoopNode = complete && routeSites.includes(site);
+                  const pulseActive = isActive && !reducedMotion;
+
+                  return (
+                    <g
+                      key={site.spec.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${site.spec.label} — ${site.spec.direction === "measures" ? "Measures" : "Acts"} — ${honestStatusLabel(site.status, site.catalogState)} — ${liveStateLabel(site.liveState)}`}
+                      aria-pressed={isSelected}
+                      opacity={
+                        activeLoop &&
+                        complete &&
+                        !isLoopNode &&
+                        !isSelected &&
+                        !isActive &&
+                        site.liveState !== "refused"
+                          ? 0.45
+                          : 1
+                      }
+                      data-site-id={site.spec.id}
+                      data-live-state={site.liveState}
+                      data-status={site.status}
+                      onClick={() => setSelectedSiteId(site.spec.id)}
+                      onKeyDown={(event) => handleMarkerKeyDown(event, site.spec.id)}
+                      className="cursor-pointer focus:opacity-100 focus:outline-accent"
+                    >
+                      <circle cx={point.x} cy={point.y} r={7} fill="#071724" />
+                      {isActive && (
+                        <circle
+                          data-testid={`pulse-ring-${site.spec.id}`}
+                          cx={point.x}
+                          cy={point.y}
+                          r={13}
+                          className={
+                            pulseActive
+                              ? "fill-none stroke-emerald-400/70 animate-pulse"
+                              : "fill-none stroke-emerald-400/70"
+                          }
+                          strokeWidth={1.5}
+                        />
+                      )}
+                      {isLoopNode && (
+                        <circle
+                          cx={point.x}
+                          cy={point.y}
+                          r={12}
+                          fill="none"
+                          stroke={site.spec.direction === "measures" ? "#69edff" : "#ffbd72"}
+                          strokeWidth={1.3}
+                          strokeDasharray={site.spec.direction === "acts" ? "3 2" : undefined}
+                        />
+                      )}
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r={isSelected || isLoopNode ? 9 : 7}
+                        className={`${markerFillClass(site.liveState, site.status)} ${markerStrokeClass(site.liveState, site.spec.direction)}`}
+                        strokeWidth={isSelected || isLoopNode ? 2.5 : 1.75}
+                        strokeDasharray={dashed ? "2 2" : undefined}
+                      />
+                      {site.spec.direction === "measures" ? (
+                        <circle cx={point.x} cy={point.y} r={2.8} fill="#69edff" />
+                      ) : (
+                        <path d={`M${point.x} ${point.y - 4}l4 4-4 4-4-4Z`} fill="#ffbd72" />
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+              <p className="mt-2 text-center text-xs text-muted">
+                Illustrative anatomy · ● Input · ◆ Output
+              </p>
+              <p className="mt-1 text-center text-[11px] text-muted">
+                Solid ring: adapter / browser surface · Dashed ring: unconfirmed, operator-gated, or
+                not integrated · Highlight ring: live / simulated
+              </p>
+            </>
+          )}
         </div>
 
         <div className="flex flex-col gap-4">
@@ -504,18 +674,18 @@ export function SensoryBodyMap({
           )}
 
           {activeLoop && (
-            <div className="rounded-xl border border-accent/40 bg-surface-2 p-4 text-xs">
+            <div className="order-first rounded-xl border border-accent/40 bg-surface-2 p-4 text-sm">
               <p className="font-semibold text-foreground">{activeLoop.label}</p>
               <ol className="mt-2 space-y-1 text-muted">
-                <li>
+                <li className={complete && !gated && phase === 0 ? "text-accent" : undefined}>
                   <span className="font-semibold text-foreground">1. Measure:</span>{" "}
                   {activeLoop.measuresSummary}
                 </li>
-                <li>
+                <li className={complete && !gated && phase === 1 ? "text-accent" : undefined}>
                   <span className="font-semibold text-foreground">2. Decide:</span>{" "}
                   {activeLoop.decidesSummary}
                 </li>
-                <li>
+                <li className={complete && !gated && phase === 2 ? "text-accent" : undefined}>
                   <span className="font-semibold text-foreground">3. Act:</span>{" "}
                   {activeLoop.actsSummary}
                 </li>

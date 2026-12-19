@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Vitest configuration
 import { fileURLToPath } from "node:url";
+import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 import { writeModuleIntegrity } from "./scripts/write-module-integrity.mjs";
 import { arsisBrowserCommands } from "./tests/arsis-browser-runtime";
@@ -70,6 +71,24 @@ export default defineConfig({
             provider: ssgfBrowserProvider(),
             instances: [{ browser: "chromium" }],
             commands: { ...arsisBrowserCommands, ...ssgfBrowserCommands },
+          },
+        },
+      },
+      {
+        extends: false,
+        resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+        oxc: reactOxc,
+        test: {
+          name: "sensory-browser",
+          include: ["src/components/devices/SensoryVolume.browser.test.tsx"],
+          sequence: { groupOrder: 4 },
+          setupFiles: ["./vitest.setup.ts"],
+          testTimeout: 15000,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ launchOptions: { channel: "chromium" } }),
+            instances: [{ browser: "chromium" }],
           },
         },
       },

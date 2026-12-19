@@ -277,6 +277,7 @@ export function filterSensorySites(
   for (const loop of loops) {
     loopParticipants.add(loop.sourceSiteId);
     loopParticipants.add(loop.targetSiteId);
+    if (loop.companionSiteId) loopParticipants.add(loop.companionSiteId);
   }
   return sites.filter((site) => {
     if (!site.spec.views.includes(filter.view)) {

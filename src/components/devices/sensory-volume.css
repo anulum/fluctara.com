@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Commercial license available */
+/* © Concepts 1996–2026 Miroslav Šotek. All rights reserved. */
+/* © Code 2020–2026 Miroslav Šotek. All rights reserved. */
+/* ORCID: 0009-0009-3560-0851 */
+/* Contact: www.anulum.li | protoscience@anulum.li */
+/* Fluctara — Volumetric sensory viewport */
+
+/* Local volumetric view. Keep the atlas available through context loss. */
+.sensory-volume {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  color: #e5f6fa;
+  border: 1px solid #2b4c58;
+  background: #091720;
+  font: 500 13px/1.45 system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.sensory-volume > div:not(.volume-scene) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px;
+}
+
+.sensory-volume :is(select, button) {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  font: inherit;
+  color: #b5f4ff;
+  border: 1px solid #376472;
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: #10252e;
+  cursor: pointer;
+}
+
+.sensory-volume label {
+  display: flex;
+  align-items: center;
+  flex: 1 1 175px;
+  gap: 10px;
+  padding-inline: 4px;
+}
+
+.sensory-volume input { min-width: 0; flex: 1; accent-color: #67dce7; }
+.sensory-volume :focus-visible { outline: 2px solid #70ecff; outline-offset: -2px; }
+.sensory-volume > p { color: #aac7cf; margin: 0; padding: 0 14px 12px; font-size: 12px; }
+.volume-scene {
+  position: relative;
+  height: clamp(410px, 64vh, 710px);
+  background:
+    radial-gradient(ellipse at 50% 35%, #18415b70, transparent 66%),
+    linear-gradient(#5398ba10 1px, transparent 1px),
+    linear-gradient(90deg, #5398ba10 1px, transparent 1px),
+    #040e17;
+  background-size: auto, 30px 30px, 30px 30px, auto;
+}
+.volume-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.volume-scene canvas:last-child { touch-action: none; cursor: grab; }
+.volume-scene canvas:last-child:active { cursor: grabbing; }

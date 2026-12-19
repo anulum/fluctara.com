@@ -400,6 +400,7 @@ describe("sensory body map data and pure state derivation", () => {
       "mouth-nose-breath",
       "scalp-eeg",
       "thorax-breath",
+      "torso-tactile",
     ]);
 
     const operatorGatedOnly = filterSensorySites(derived, {

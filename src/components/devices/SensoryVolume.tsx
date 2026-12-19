@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Device manager bridge to the on-demand sensory volume
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { DerivedSensorySite } from "@/lib/sensory-body-map";
+import type { DeviceConnection, DeviceData } from "@/lib/api";
+import type { BodyView } from "@/lib/sensory-body-map-data";
+import "./sensory-volume.css";
+
+type Viewer = ReturnType<typeof import("./sensory-volume.js").mountVolume>;
+
+interface VolumeProps {
+  connections: Readonly<Record<string, DeviceConnection>>;
+  frame: DeviceData | null;
+  sites: readonly DerivedSensorySite[];
+  route: readonly DerivedSensorySite[];
+  selected?: string;
+  view: BodyView;
+  controller?: string;
+  phase: number;
+  blocked: boolean;
+  playing: boolean;
+  reduced: boolean;
+  onSelect: (id: string) => void;
+  onUnavailable: () => void;
+}
+
+// Only a connected heart-rate source may pace the illustration. The renderer
+// checks freshness on every frame, including when polling stalls.
+function pulseSource({ frame, connections, blocked }: VolumeProps) {
+  if (blocked || !frame?.device_id || !frame.timestamp) return;
+  const connection = connections[frame.device_id];
+  const interval = frame.hr_rr_ms ?? frame.rr_intervals_ms?.at(-1);
+  if (
+    !connection ||
+    !["polar_h10", "ble_hr_generic", "synthetic_hr"].includes(connection.device_type) ||
+    frame.timestamp < connection.connected_at ||
+    !interval ||
+    !Number.isFinite(interval) ||
+    interval < 250 ||
+    interval > 3000
+  )
+    return;
+  return {
+    interval,
+    timestamp: frame.timestamp * 1000,
+    source: connection.device_type === "synthetic_hr" ? "Simulated" : connection.display_name,
+  };
+}
+
+function pushState(viewer: Viewer, props: VolumeProps) {
+  viewer.update({
+    sites: props.sites.map((site) => ({
+      id: site.spec.id,
+      label: site.spec.label,
+      output: site.spec.direction === "acts",
+      route: props.route.includes(site),
+      refused: site.liveState === "refused",
+    })),
+    selected: props.selected,
+    controller: props.controller,
+    phase: props.blocked ? 1 : props.phase,
+    blocked: props.blocked,
+    playing: props.playing,
+    reduced: props.reduced,
+    back: props.view === "posterior",
+    scale: 1,
+    bpm: 6,
+    rr: pulseSource(props),
+  });
+}
+
+/** Share the diagram selection and gate state while keeping GPU lifetime independent of polling. */
+export function SensoryVolume(props: VolumeProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const viewer = useRef<Viewer | null>(null);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+    if (viewer.current) pushState(viewer.current, props);
+  }, [props]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fail = () => {
+      if (!cancelled) latest.current.onUnavailable();
+    };
+    void import("./sensory-volume.js")
+      .then(({ mountVolume }) => {
+        if (!host.current || cancelled) return;
+        viewer.current = mountVolume(
+          host.current,
+          (id: string) => latest.current.onSelect(id),
+          fail,
+        );
+        pushState(viewer.current, latest.current);
+      })
+      .catch(fail);
+    return () => {
+      cancelled = true;
+      viewer.current?.dispose();
+      viewer.current = null;
+    };
+  }, []);
+
+  return <div className="w-full min-w-0" ref={host} />;
+}
