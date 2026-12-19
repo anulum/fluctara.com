@@ -36,6 +36,15 @@ origin. For a local setup outside the container, follow these steps.
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
   [README.md](README.md)).
 
+## Dockerfile checks
+
+With Hadolint 2.16.1 on `PATH`, run `pnpm lint:dockerfiles` from the repository root.
+CI verifies the Linux x86-64 release checksum before running the same check.
+Preflight and CI require `.devcontainer/Dockerfile` in Git and lint
+tracked `Dockerfile`, `Dockerfile.*` and `*.dockerfile` names at any depth, ignoring case.
+Even informational findings fail the check. Run `pnpm test:dockerfiles` to verify discovery
+and the failure threshold in a temporary Git repository.
+
 ## Changelog fragments
 
 Add one `changelog.d/YYYYMMDD_short-slug.md` file for each notable change.
