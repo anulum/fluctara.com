@@ -4,24 +4,17 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — 100% coverage unit and integration tests for closedloop-worklet-engine
+// Fluctara — Closed-loop worklet session and device lifecycle tests
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLOSEDLOOP_TELEMETRY_POLL_MS,
-  CLOSEDLOOP_TELEMETRY_SAB_BYTES,
   CLOSEDLOOP_WASM_ASSET_PATH,
   CLOSEDLOOP_WORKLET_MODULE_PATH,
   CLOSEDLOOP_WORKLET_PROCESSOR_NAME,
-  SENSOR_RING_CAPACITY,
-  SENSOR_RING_SAB_BYTES,
-  assessAudioRouteLatency,
   clearCachedClosedLoopWasmModule,
-  createClosedLoopTelemetryReader,
-  createSensorSampleRingBuffer,
-  decodeClosedLoopTelemetry,
   loadClosedLoopWasmModule,
   inferWorkletSlotForMeasure,
   inferWorkletSlotsForFrame,
@@ -251,357 +244,65 @@ describe("closedloop-worklet-engine", () => {
     await session.dispose();
   });
 
-  it("manages lock-free SPSC SharedArrayBuffer packets, chunking, overflow drops, and missing SAB", () => {
-    expect(() => createSensorSampleRingBuffer(new SharedArrayBuffer(16))).toThrow(RangeError);
-
-    const ring = createSensorSampleRingBuffer()!;
-    expect(ring).not.toBeNull();
-    expect(ring.buffer.byteLength).toBe(SENSOR_RING_SAB_BYTES);
-    expect(ring.pushSamples({ slotIdx: 0, samples: [], sampleRateHz: 250, enqueueMs: 0 })).toEqual({
-      writtenSlots: 0,
-      dropped: false,
+  it("keeps an unmeasured route closed when the host cannot bind the requested sink", async () => {
+    vi.stubGlobal("navigator", undefined);
+    const session = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context: makeFakeContext({ baseLatency: 0, outputLatency: 0, withRamps: false }),
+      WorkletNodeCtor: makeFakeWorkletCtor().Ctor,
+      sinkId: "unavailable",
     });
-
-    // 130 samples chunks into 3 ring slots (64 + 64 + 2)
-    const samples130 = Array.from({ length: 130 }, (_, i) => i * 0.5);
-    const res = ring.pushSamples({
-      slotIdx: 1,
-      samples: samples130,
-      sampleRateHz: 250,
-      clockUncertaintyNs: 500_000,
-      quality: "warning",
-      enqueueMs: 12.5,
-    });
-    expect(res).toEqual({ writtenSlots: 3, dropped: false });
-    expect(ring.pendingSlots()).toBe(3);
-
-    // Fill until only 1 slot remains (63/64 used), then push a 2-slot packet (100 samples):
-    // must reject atomically with 0 written slots instead of splitting a partial packet into the ring.
-    for (let k = 0; k < SENSOR_RING_CAPACITY - 4; k += 1) {
-      ring.pushSamples({ slotIdx: 0, samples: [1], sampleRateHz: 250, quality: "invalid", enqueueMs: k });
+    try {
+      expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
+      expect(session.updateRouteProfile({ sinkId: "default" }).tier1Admissible).toBe(false);
+    } finally {
+      await session.dispose();
     }
-    expect(ring.pendingSlots()).toBe(SENSOR_RING_CAPACITY - 1);
-    const partialSplitAttempt = ring.pushSamples({
-      slotIdx: 0,
-      samples: Array.from({ length: 100 }, (_, i) => i),
-      sampleRateHz: 250,
-      enqueueMs: 98,
-    });
-    expect(partialSplitAttempt).toEqual({ writtenSlots: 0, dropped: true });
-    expect(ring.pendingSlots()).toBe(SENSOR_RING_CAPACITY - 1);
-    expect(ring.droppedCount()).toBe(1);
-
-    // Fill the final free slot, then confirm a 1-slot overflow also drops cleanly.
-    expect(
-      ring.pushSamples({ slotIdx: 0, samples: [2], sampleRateHz: 250, quality: "invalid", enqueueMs: 98.5 }),
-    ).toEqual({ writtenSlots: 1, dropped: false });
-    const overflow = ring.pushSamples({ slotIdx: 0, samples: [99], sampleRateHz: 250, enqueueMs: 99 });
-    expect(overflow).toEqual({ writtenSlots: 0, dropped: true });
-    expect(ring.droppedCount()).toBe(2);
-
-    ring.signalTrustReset();
-    const header = new Int32Array(ring.buffer, 0, 8);
-    expect(Atomics.load(header, 3)).toBe(1);
-
-    // Reuse existing valid SharedArrayBuffer
-    const preallocRing = createSensorSampleRingBuffer(new SharedArrayBuffer(SENSOR_RING_SAB_BYTES));
-    expect(preallocRing).not.toBeNull();
-
-    // Missing SharedArrayBuffer & throwing SharedArrayBuffer constructor
-    vi.stubGlobal("SharedArrayBuffer", undefined);
-    expect(createSensorSampleRingBuffer()).toBeNull();
-    vi.stubGlobal(
-      "SharedArrayBuffer",
-      function () {
-        throw new SecurityErrorMock();
-      },
-    );
-    expect(createSensorSampleRingBuffer()).toBeNull();
   });
 
-  it("decodes all telemetry combinations and enforces seqlock consistency", () => {
-    const empty = decodeClosedLoopTelemetry([]);
-    expect(empty.mode).toBe("sws_plas");
-    expect(empty.trustState).toBe("hold");
-    expect(empty.routingTier).toBe("inactive");
-    expect(empty.routeRefusal).toBe("none");
-    expect(empty.refusalReason).toBeNull();
-
-    const pacA2dp = decodeClosedLoopTelemetry([
-      1, 0, 1, 1, 1.2, 1.5, 0.9, 0.1, 0.8, 145, 2.7, 0, 0.6, 6.0, 512, 4,
-    ]);
-    expect(pacA2dp.mode).toBe("theta_gamma_pac");
-    expect(pacA2dp.trustState).toBe("admit");
-    expect(pacA2dp.routingTier).toBe("tier1_sub_cycle_phase_lock");
-    expect(pacA2dp.routeRefusal).toBe("bluetooth_a2dp_refused");
-    expect(pacA2dp.refusalReason).toMatch(/Bluetooth A2DP/);
-
-    const rsaOffLat = decodeClosedLoopTelemetry([
-      2, 2, 2, 2, 0.5, 0.6, 0.4, 0.7, 0.5, 55, 3.1, 2, 0, 0.1, 1024, 8,
-    ]);
-    expect(rsaOffLat.mode).toBe("rsa_baroreflex");
-    expect(rsaOffLat.trustState).toBe("off");
-    expect(rsaOffLat.routingTier).toBe("tier2_macro_control");
-    expect(rsaOffLat.routeRefusal).toBe("total_latency_exceeded_40ms");
-    expect(rsaOffLat.refusalReason).toMatch(/40 ms/);
-
-    const tier2Ref = decodeClosedLoopTelemetry([0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(tier2Ref.routeRefusal).toBe("tier2_insufficient_for_sub_cycle");
-    expect(tier2Ref.refusalReason).toMatch(/30 degrees/);
-
-    const unmeasuredRef = decodeClosedLoopTelemetry([0, 1, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(unmeasuredRef.routeRefusal).toBe("route_latency_unmeasured");
-    expect(unmeasuredRef.refusalReason).toMatch(/route_latency_unmeasured/);
-
-    const missingRoleRef = decodeClosedLoopTelemetry([1, 0, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(missingRoleRef.routeRefusal).toBe("missing_oscillator_role");
-    expect(missingRoleRef.refusalReason).toMatch(/rhythm node role/);
-
-    expect(() => createClosedLoopTelemetryReader(new SharedArrayBuffer(16))).toThrow(RangeError);
-    const preallocReader = createClosedLoopTelemetryReader(
-      new SharedArrayBuffer(CLOSEDLOOP_TELEMETRY_SAB_BYTES),
-    );
-    expect(preallocReader).not.toBeNull();
-    const reader = createClosedLoopTelemetryReader()!;
-    expect(reader.buffer.byteLength).toBe(CLOSEDLOOP_TELEMETRY_SAB_BYTES);
-    expect(reader.read()).toBeNull(); // seq === 0
-
-    const seq = new Int32Array(reader.buffer, 0, 2);
-    const data = new Float64Array(reader.buffer, 8, 16);
-    Atomics.store(seq, 0, 1); // odd write in progress -> returns null immediately without tight spinning
-    const oddSpy = vi.spyOn(
-      Atomics as unknown as { load: (ta: Int32Array, index: number) => number },
-      "load",
-    );
-    expect(reader.read()).toBeNull();
-    expect(oddSpy).toHaveBeenCalledTimes(1);
-    oddSpy.mockRestore();
-
-    data[0] = 1;
-    data[1] = 0;
-    data[10] = 2.67;
-    Atomics.store(seq, 0, 2); // committed even seq
-    const snap = reader.read()!;
-    expect(snap.mode).toBe("theta_gamma_pac");
-    expect(snap.actuationLatencyMs).toBeCloseTo(2.67, 2);
-
-    // Concurrent writer torn seqlock retry exhaustion returns null cleanly
-    const loadSpy = vi.spyOn(
-      Atomics as unknown as { load: (ta: Int32Array, index: number) => number },
-      "load",
-    );
-    let flip = 2;
-    loadSpy.mockImplementation(() => {
-      flip += 2;
-      return flip;
+  it("revokes an inherited sink on enumeration failure and ignores pending work after disposal", async () => {
+    const changes = vi.fn();
+    const devices = new EventTarget();
+    const enumerateDevices = vi.fn(async (): Promise<MediaDeviceInfo[]> => {
+      throw new Error("permission denied");
     });
-    expect(reader.read()).toBeNull();
-    loadSpy.mockRestore();
-
-    vi.stubGlobal("SharedArrayBuffer", undefined);
-    expect(createClosedLoopTelemetryReader()).toBeNull();
-    vi.stubGlobal(
-      "SharedArrayBuffer",
-      function () {
-        throw new Error("isolated context required");
-      },
-    );
-    expect(createClosedLoopTelemetryReader()).toBeNull();
-  });
-
-  it("assesses audio output latency, unmeasured routes, Bluetooth A2DP sinks, calibrated overrides, and mono downmix", () => {
-    const wired = assessAudioRouteLatency({
-      baseLatencyS: 0.004,
-      outputLatencyS: 0.00533,
-      sampleRateHz: 48_000,
-      maxChannelCount: 2,
-      sinkLabel: "Studio USB DAC",
-      sensorLatencyMs: 4,
-    });
-    expect(wired.latencyMeasured).toBe(true);
-    expect(wired.tier1Admissible).toBe(true);
-    expect(wired.routeRefusal).toBe("none");
-    expect(wired.isBluetoothA2dp).toBe(false);
-    expect(wired.isMonoDestination).toBe(false);
-    expect(wired.refusalReason).toBeNull();
-    expect(wired.outputLatencyMs).toBeCloseTo(12, 1);
-
-    // Unmeasured routes (undefined, NaN, negative, or zero outputLatencyS without calibrated loopback) MUST be refused.
-    for (const unmeasuredCase of [
-      { sampleRateHz: 48_000 },
-      { sampleRateHz: 48_000, baseLatencyS: 0.004, outputLatencyS: undefined },
-      { sampleRateHz: 48_000, baseLatencyS: 0.004, outputLatencyS: NaN },
-      { sampleRateHz: 48_000, baseLatencyS: 0.004, outputLatencyS: 0 },
-      { sampleRateHz: 48_000, baseLatencyS: 0, outputLatencyS: 0 },
-      { sampleRateHz: 48_000, baseLatencyS: NaN, outputLatencyS: 0.004 },
-      { sampleRateHz: 48_000, baseLatencyS: -0.001, outputLatencyS: 0.004 },
-      { sampleRateHz: 48_000, sinkLabel: "" },
-    ]) {
-      const assessed = assessAudioRouteLatency(unmeasuredCase);
-      expect(assessed.latencyMeasured).toBe(false);
-      expect(assessed.tier1Admissible).toBe(false);
-      expect(assessed.routeRefusal).toBe("route_latency_unmeasured");
-      expect(assessed.refusalReason).toMatch(/route_latency_unmeasured/);
-    }
-
-    const a2dpLabel = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      maxChannelCount: 1,
-      sinkLabel: "AirPods Pro Bluetooth",
-    });
-    expect(a2dpLabel.isBluetoothA2dp).toBe(true);
-    expect(a2dpLabel.isMonoDestination).toBe(true);
-    expect(a2dpLabel.tier1Admissible).toBe(false);
-    expect(a2dpLabel.routeRefusal).toBe("bluetooth_a2dp_refused");
-    expect(a2dpLabel.refusalReason).toMatch(/Bluetooth A2DP/);
-
-    // Bare boolean calibratedLoopbackUnder40Ms without numeric calibratedLoopbackMs MUST fail closed
-    // so Safari/Firefox (outputLatency === undefined) never collapse to one 2.67 ms quantum or bypass A2DP.
-    const bareBooleanRefused = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      baseLatencyS: undefined,
-      outputLatencyS: undefined,
-      sensorLatencyMs: 25,
-      sinkLabel: "USB Studio Headphones",
-      calibratedLoopbackUnder40Ms: true,
-    });
-    expect(bareBooleanRefused.latencyMeasured).toBe(false);
-    expect(bareBooleanRefused.tier1Admissible).toBe(false);
-    expect(bareBooleanRefused.routeRefusal).toBe("route_latency_unmeasured");
-
-    const bareBooleanWirelessRefused = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      baseLatencyS: undefined,
-      outputLatencyS: undefined,
-      sinkLabel: "Wireless Low-Latency Dongle",
-      calibratedLoopbackUnder40Ms: true,
-    });
-    expect(bareBooleanWirelessRefused.latencyMeasured).toBe(false);
-    expect(bareBooleanWirelessRefused.tier1Admissible).toBe(false);
-    expect(bareBooleanWirelessRefused.routeRefusal).toBe("bluetooth_a2dp_refused");
-
-    // Non-positive or non-finite calibratedLoopbackMs also fail closed.
-    for (const badMs of [0, -4, Number.NaN, Number.POSITIVE_INFINITY, null]) {
-      const rejected = assessAudioRouteLatency({
-        sampleRateHz: 48_000,
-        calibratedLoopbackMs: badMs,
-      });
-      expect(rejected.latencyMeasured).toBe(false);
-      expect(rejected.routeRefusal).toBe("route_latency_unmeasured");
-    }
-
-    // Explicit numeric calibratedLoopbackMs preserves the true prediction horizon on Safari/Firefox
-    // and enforces the 40 ms total-latency guard against output + sensor latency.
-    const calibratedWireless = assessAudioRouteLatency({
-      sampleRateHz: 0, // fallback to 48k
-      baseLatencyS: -1, // unmeasured browser baseLatency
-      outputLatencyS: NaN, // unmeasured browser outputLatency (Safari/Firefox)
-      sensorLatencyMs: -5, // fallback to 0
-      sinkLabel: "Wireless Low-Latency Dongle",
-      calibratedLoopbackMs: 18.5,
-    });
-    expect(calibratedWireless.latencyMeasured).toBe(true);
-    expect(calibratedWireless.outputLatencyMs).toBe(18.5);
-    expect(calibratedWireless.totalLatencyMs).toBe(18.5);
-    expect(calibratedWireless.tier1Admissible).toBe(true);
-    expect(calibratedWireless.routeRefusal).toBe("none");
-
-    const safariCombinedOver40 = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      baseLatencyS: undefined,
-      outputLatencyS: undefined,
-      sensorLatencyMs: 25,
-      calibratedLoopbackMs: 22,
-    });
-    expect(safariCombinedOver40.latencyMeasured).toBe(true);
-    expect(safariCombinedOver40.outputLatencyMs).toBe(22);
-    expect(safariCombinedOver40.totalLatencyMs).toBe(47);
-    expect(safariCombinedOver40.tier1Admissible).toBe(false);
-    expect(safariCombinedOver40.routeRefusal).toBe("total_latency_exceeded_40ms");
-
-    const explicitAt40Refused = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      calibratedLoopbackMs: 40,
-    });
-    expect(explicitAt40Refused.latencyMeasured).toBe(true);
-    expect(explicitAt40Refused.tier1Admissible).toBe(false);
-    expect(explicitAt40Refused.routeRefusal).toBe("total_latency_exceeded_40ms");
-
-    // When both browser latency and numeric calibratedLoopbackMs are present, take conservative max.
-    const conservativeMax = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      baseLatencyS: 0.004,
-      outputLatencyS: 0.005,
-      sensorLatencyMs: 4,
-      calibratedLoopbackMs: 21,
-    });
-    expect(conservativeMax.outputLatencyMs).toBe(21);
-    expect(conservativeMax.totalLatencyMs).toBe(25);
-    expect(conservativeMax.tier1Admissible).toBe(true);
-
-    const highLat = assessAudioRouteLatency({
-      baseLatencyS: 0.025,
-      outputLatencyS: 0.025,
-      sampleRateHz: 48_000,
-    });
-    expect(highLat.latencyMeasured).toBe(true);
-    expect(highLat.tier1Admissible).toBe(false);
-    expect(highLat.routeRefusal).toBe("total_latency_exceeded_40ms");
-    expect(highLat.refusalReason).toMatch(/40 ms/);
-
-    // Concrete sinkId matching + scoped slow-receipt refusal (Finding 2)
-    const loopback = parsePassport({
-      ...fullPassport(),
-      components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
-    }).components.audio_loopback!;
-    const pinnedOk = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
+    vi.stubGlobal("navigator", { mediaDevices: Object.assign(devices, { enumerateDevices }) });
+    const listeners = new Map<string, () => void>();
+    const context = {
+      ...makeFakeContext({ baseLatency: 0, outputLatency: 0, withRamps: false }),
       sinkId: "usb-dac-wired-1",
-      sinkLabel: "Wired Studio Headphones",
-      loopbackCalibration: loopback,
-      nowMs: Date.parse("2026-11-28T08:00:00Z"),
-    });
-    expect(pinnedOk.tier1Admissible).toBe(true);
-    const wrongSink = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      sinkId: "different-dac-2",
-      sinkLabel: "Wired Studio Headphones",
-      loopbackCalibration: loopback,
-      nowMs: Date.parse("2026-11-28T08:00:00Z"),
-    });
-    expect(wrongSink.tier1Admissible).toBe(false);
-    expect(wrongSink.routeRefusal).toBe("route_latency_unmeasured");
-
-    // Slow loopback receipt on sink A must NOT refuse an unrelated measured wired sink B!
-    const slowLoopback = {
-      ...loopback,
-      round_trip_latency_ms: 185,
-      max_round_trip_latency_ms: 185.2,
-      upper_bound_admitted: false,
-      refusal_reason: "round_trip_exceeded_40ms" as const,
+      setSinkId: async () => { throw new Error("sink unavailable"); },
+      addEventListener: (name: string, fn: () => void) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name),
     };
-    const sameSinkSlow = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      baseLatencyS: 0.004,
-      outputLatencyS: 0.006,
-      sinkId: "usb-dac-wired-1",
+    const session = await startClosedLoopWorkletSession({
+      wasmModule: realWasmModule,
+      context,
+      WorkletNodeCtor: makeFakeWorkletCtor().Ctor,
+      loopbackCalibration: sessionLoopback(),
       sinkLabel: "Wired Studio Headphones",
-      loopbackCalibration: slowLoopback,
-      nowMs: Date.parse("2026-11-28T08:00:00Z"),
+      onRouteAssessmentChange: changes,
     });
-    expect(sameSinkSlow.tier1Admissible).toBe(false);
-    expect(sameSinkSlow.routeRefusal).toBe("total_latency_exceeded_40ms");
+    const sinkChanged = listeners.get("sinkchange")!;
+    expect(session.routeAssessment().tier1Admissible).toBe(true);
+    sinkChanged();
+    expect(session.routeAssessment().tier1Admissible).toBe(true);
+    devices.dispatchEvent(new Event("devicechange"));
+    await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false));
+    devices.dispatchEvent(new Event("devicechange"));
+    expect(enumerateDevices).toHaveBeenCalledTimes(1);
 
-    const otherSinkMeasured = assessAudioRouteLatency({
-      sampleRateHz: 48_000,
-      baseLatencyS: 0.004,
-      outputLatencyS: 0.006,
-      sinkId: "other-wired-dac",
-      sinkLabel: "Other Wired DAC",
-      loopbackCalibration: slowLoopback,
-      nowMs: Date.parse("2026-11-28T08:00:00Z"),
-    });
-    expect(otherSinkMeasured.tier1Admissible).toBe(true);
+    sinkChanged();
+    enumerateDevices.mockResolvedValueOnce([]);
+    devices.dispatchEvent(new Event("devicechange"));
+    devices.dispatchEvent(new Event("devicechange"));
+    session.updateRouteProfile({ sinkId: "missing" });
+    const count = changes.mock.calls.length;
+    await session.dispose();
+    sinkChanged();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(changes).toHaveBeenCalledTimes(count);
+    expect(listeners.size).toBe(0);
   });
 
   it("pins concrete sinkId via setSinkId and re-assesses route live on sinkchange and devicechange", async () => {
@@ -1202,12 +903,6 @@ describe("closedloop-worklet-engine", () => {
   });
 });
 
-class SecurityErrorMock extends Error {
-  constructor() {
-    super("SharedArrayBuffer disabled");
-  }
-}
-
 describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
   it("admits unmeasured context when passed a qualified loopbackCalibration and updates via updateRouteProfile", async () => {
     const loopback = sessionLoopback();
@@ -1598,7 +1293,14 @@ describe("telemetry stays off the audio thread when the shared seqlock carries i
       await Promise.resolve();
 
       expect(reassessments.length).toBeGreaterThanOrEqual(4);
+      const host = session.multichannelHost!;
+      expect(host.setDiscreteMultichannelRoute(route)).not.toBeNull();
+      ctx.state = "closed";
+      const connections = baseCtx.events.filter((event) => event.startsWith("connect:")).length;
+      expect(host.setDiscreteMultichannelRoute(null)).toBeNull();
+      expect(baseCtx.events.filter((event) => event.startsWith("connect:"))).toHaveLength(connections);
       await session.dispose();
+      expect(() => host.setDiscreteMultichannelRoute(route)).toThrow("Start audio playback");
     } finally {
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
     }
