@@ -113,6 +113,7 @@ test("the repository keeps agent instruction files out of its Git index", () => 
 test("browser routes share a medium module without changing server or stricter split settings", async () => {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-shared-route-"));
   try {
+    await loadBindings();
     // The large module saves export bytes. Extracting the smaller pair as well
     // adds an extra request to a cold visit to the second route.
     const payload = "shared-route-data".repeat(1100);
