@@ -158,16 +158,14 @@ export function applyLatencyOverride(
   calibratedLoopbackMs: number | null,
 ): AudioRouteAssessment {
   if (latencyOverrideMs !== null && Number.isFinite(latencyOverrideMs) && latencyOverrideMs >= 0) {
-    const effectiveOutputMs =
-      calibratedLoopbackMs !== null
-        ? Math.max(latencyOverrideMs, calibratedLoopbackMs)
-        : latencyOverrideMs;
+    // The probe already includes the numeric loopback and any matching passport.
+    // An override can add delay but cannot shorten a measured route.
+    const effectiveOutputMs = Math.max(latencyOverrideMs, probed.outputLatencyMs);
     const total = effectiveOutputMs + 4;
     const overrideMeasured = calibratedLoopbackMs !== null;
     const routeRefusal: WorkletRouteRefusal = probed.isBluetoothA2dp
       ? "bluetooth_a2dp_refused"
-      : total > TIER1_MAX_ROUTE_LATENCY_MS ||
-          (calibratedLoopbackMs !== null && calibratedLoopbackMs >= TIER1_MAX_ROUTE_LATENCY_MS)
+      : total > TIER1_MAX_ROUTE_LATENCY_MS
         ? "total_latency_exceeded_40ms"
         : !overrideMeasured
           ? "route_latency_unmeasured"

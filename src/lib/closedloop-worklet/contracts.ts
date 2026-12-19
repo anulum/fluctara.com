@@ -330,7 +330,7 @@ export interface ClosedLoopWorkletSessionOptions {
   onRouteAssessmentChange?: (assessment: AudioRouteAssessment) => void;
   /** Optional explicit transport classification. */
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
-  /** Optional override for output latency in milliseconds (used when simulating routes or calibrated). */
+  /** Optional output latency floor in ms. Cannot reduce measured latency or replace calibration. */
   outputLatencyOverrideMs?: number | null;
   /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
   calibratedLoopbackMs?: number | null;
@@ -374,7 +374,7 @@ export interface RouteProfileUpdateInput {
   sinkLabel?: string | null;
   /** Explicit transport kind. */
   transportKind?: "wired" | "bluetooth_a2dp" | "usb" | "builtin" | null;
-  /** Explicit output latency override in ms. */
+  /** Output latency floor in ms. Set to null to resume normal route assessment. */
   outputLatencyOverrideMs?: number | null;
   /** Explicit positive measured acoustic loopback round-trip latency in milliseconds (`> 0`). */
   calibratedLoopbackMs?: number | null;

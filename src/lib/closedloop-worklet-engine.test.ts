@@ -904,6 +904,39 @@ describe("closedloop-worklet-engine", () => {
 });
 
 describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
+  it("keeps measured latency on startup and reassessment despite a lower override and loopback", async () => {
+    const harness = makeFakeWorkletCtor();
+    const session = await startClosedLoopWorkletSession({
+      context: makeFakeContext({ baseLatency: 0.004, outputLatency: 0.076 }),
+      WorkletNodeCtor: harness.Ctor,
+      wasmModule: realWasmModule,
+      calibratedLoopbackMs: 14,
+      outputLatencyOverrideMs: 12,
+    });
+    try {
+      const measured = 80 + (128 / 48000) * 1000;
+      expect(session.routeAssessment()).toMatchObject({
+        outputLatencyMs: expect.closeTo(measured),
+        totalLatencyMs: expect.closeTo(measured + 4),
+        routeRefusal: "total_latency_exceeded_40ms",
+        tier1Admissible: false,
+      });
+      expect(harness.getLastOptions()?.outputLatencyMs).toBeCloseTo(measured);
+      expect(session.updateRouteProfile({ outputLatencyOverrideMs: 95 }).outputLatencyMs).toBe(95);
+      const lowered = session.updateRouteProfile({ outputLatencyOverrideMs: 0 });
+      expect(lowered.tier1Admissible).toBe(false);
+      expect(harness.sentMessages.at(-1)).toMatchObject({
+        type: "route",
+        outputLatencyMs: expect.closeTo(measured),
+        latencyMeasured: true,
+      });
+      expect(session.updateRouteProfile({ transportKind: "bluetooth_a2dp" }).routeRefusal)
+        .toBe("bluetooth_a2dp_refused");
+    } finally {
+      await session.dispose();
+    }
+  });
+
   it("admits unmeasured context when passed a qualified loopbackCalibration and updates via updateRouteProfile", async () => {
     const loopback = sessionLoopback();
 
