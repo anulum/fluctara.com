@@ -63,11 +63,11 @@
       "taxonomy_category": 10,
       "workflow": ".github/workflows/ci-product-validation.yml",
       "caller_needs": [],
-      "jobs": ["build-and-browser"]
+      "jobs": ["web-export", "browser-regression", "browser-native"]
     }
   ],
-  "job_order": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "static-analysis", "native-documentation", "unit-coverage", "development-container", "build-and-browser"],
+  "job_order": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "static-analysis", "native-documentation", "unit-coverage", "development-container", "web-export", "browser-regression", "browser-native"],
   "notes": {
-    "build-and-browser": "The web baseline gate, its self-test and the browser suite all read the static export produced by the build step, so they share one job instead of passing an artefact between categories."
+    "browser-native": "Native scenarios use isolated runners and the same verified export as browser regression."
   }
 }

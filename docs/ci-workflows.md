@@ -21,11 +21,33 @@ and succeeds only when all five categories report success.
 | Security | `ci-security.yml` | `secret-scan` | `pnpm secret-scan`: gitleaks v8.30.1 (installed from a pinned revision) over the whole history with `.gitleaks.toml`; `pnpm secret-scan:control`: planted tokens inside and outside the test paths and a planted key under `src/` must fail it |
 | Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), licence delivery guard, REUSE compliance, workflow modularity audit, command parity audit, API consumption snapshot and runtime SBOM, each with its calibration; ambient fixture and suite runner calibrations, robots policy, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
-| Unit quality | `ci-unit-quality.yml` | `unit-coverage` | ambient fixture drift check, every coverage suite with its thresholds (`pnpm test:cov`) |
-| Product validation | `ci-product-validation.yml` | `build-and-browser` | build configuration proof, static build, web baseline gate and its self-test, Playwright suite, cross-origin isolation of every exported page in Chromium, Firefox and WebKit (`pnpm test:e2e:isolation`); on push and non-Dependabot same-repository pull requests also the real-backend suites, and on push the cost benchmarks |
+| Unit quality | `ci-unit-quality.yml` | `unit-coverage` | fixture check and two parallel coverage jobs, each with the original suite thresholds |
+| Product validation | `ci-product-validation.yml` | `web-export` | compiler configuration, production build, web baseline and its negative control |
+| Product validation | `ci-product-validation.yml` | `browser-regression` | cross-origin isolation in Chromium, Firefox and WebKit and Playwright regression with the existing fork and Dependabot fallback |
+| Product validation | `ci-product-validation.yml` | `browser-native` | four parallel browser jobs on push and non-Dependabot same-repository pull requests |
 
-The web baseline gate and the browser suite read the static export that the build step
-writes, so they share one job with it instead of passing an artefact between categories.
+## Parallel qualification
+
+Run `pnpm test:cov` to exercise the full suite locally. CI sets `FLUCTARA_COVERAGE_SHARD`
+on that command alone. The `main` runner owns the entire main suite and its coverage summary.
+The `specialised` runner takes every other suite in package order. Both retain their own
+diagnostics. Suites on the same runner stay sequential because some use fixed ports.
+The two jobs have separate filesystems and backend processes. Coverage thresholds apply to
+each suite as before. No percentage averaging or report merging is needed.
+
+The build job archives the gated `out/` directory, including its hidden CSP manifest.
+Browser runners download the artifact by ID, verify its SHA-256 before extraction and check
+the manifest. Each has its own copy. The native matrix separates four workloads.
+
+- `sessions` covers the model, geometry, cymatics, accounts and end-to-end chains, including
+  the Python-only geometry and sleep cases.
+- `signals` runs the visual and routing tests and the push-only cost measurements.
+- `studio` exercises timeline editing, exports and experience bundles on a dedicated runner.
+- `playback` runs the audio, learning and visual dose scenarios that rebuild the site.
+
+A failing shard leaves its siblings running. The required `build` check still requires all
+five categories to succeed. Run `pnpm suites:test` and `pnpm ci:modularity:test` after
+changing the inventory, runner selection or artifact transfer.
 
 ## API consumption snapshot
 

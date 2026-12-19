@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { main, runSuites, summarise, unknownSuites } from "./run-suites.mjs";
+import { coverageShard, main, runSuites, summarise, unknownSuites } from "./run-suites.mjs";
 
 const runner = join(dirname(fileURLToPath(import.meta.url)), "run-suites.mjs");
 const SUITES = ["pass:first", "fail:second", "pass:third", "kill:fourth", "pass:fifth", "term:sixth", "pass:seventh"];
@@ -145,4 +145,18 @@ test("every coverage suite of test:cov writes its reports to a directory of its 
   assert.deepEqual([...owners].filter(([, suites]) => suites.length > 1), []);
   assert.deepEqual(owners.get("output/coverage/main"), ["test:cov:main"]);
   assert.ok(owners.size >= 15, `expected every coverage suite to be read, found ${owners.size}`);
+});
+
+test("the two CI runners execute the entire preflight inventory exactly once", () => {
+  const { scripts } = JSON.parse(readFileSync(join(dirname(runner), "../package.json"), "utf8"));
+  const names = scripts["test:cov"].split(/\s+/).slice(2);
+  const main = coverageShard(names, "main");
+  const rest = coverageShard(names, "specialised");
+  assert.deepEqual(main, ["test:cov:main"]);
+  assert.deepEqual([...main, ...rest], coverageShard(names, undefined));
+  assert.deepEqual(unknownSuites(join(dirname(runner), ".."), names), []);
+  for (const invalid of [[], rest, main, [...names, names[1]]]) {
+    assert.throws(() => coverageShard(invalid, "main"), /Invalid coverage shard/);
+  }
+  assert.throws(() => coverageShard(names, "missing"), /Invalid coverage shard/);
 });

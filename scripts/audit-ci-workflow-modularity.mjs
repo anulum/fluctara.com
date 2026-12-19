@@ -23,7 +23,12 @@ const AUTHORISED_BACKEND_EVENT =
 const UNAUTHORISED_PULL_REQUEST_EVENT =
   "github.event_name == 'pull_request' && " +
   "(github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')";
-const BENCHMARK_STEP_IDS = new Set(["signal-visual-cost", "signal-routing-cost"]);
+const NATIVE_SUITES = {
+  sessions: ["neuron-model", "ssgf", "ssgf", "cymatics", "arsis", "progress", "findings", "sleep", "sleep", "chains"],
+  signals: ["signal-visuals", "signal-routing"],
+  studio: ["studio-timeline", "studio-exports", "experience-bundles"],
+  playback: ["audio", "learn", "visual"],
+};
 const COORDINATOR_KEYS = new Set(["name", "on", "permissions", "concurrency", "jobs"]);
 const CALLER_KEYS = new Set(["uses", "needs", "with", "secrets", "if", "permissions"]);
 
@@ -140,8 +145,13 @@ function checkStandaloneWorkflows(root, inventory, errors) {
 
 /** Require one pinned backend SHA, real-backend runs on non-Dependabot same-repo PRs, and fallback on fork/Dependabot PRs. */
 function checkBackendQualification(categoryWorkflows, errors) {
-  const unitSteps = categoryWorkflows.get(".github/workflows/ci-unit-quality.yml").jobs["unit-coverage"].steps;
-  const productSteps = categoryWorkflows.get(".github/workflows/ci-product-validation.yml").jobs["build-and-browser"].steps;
+  const unit = categoryWorkflows.get(".github/workflows/ci-unit-quality.yml").jobs["unit-coverage"];
+  const product = categoryWorkflows.get(".github/workflows/ci-product-validation.yml").jobs;
+  const regression = product["browser-regression"];
+  const native = product["browser-native"];
+  checkShards(unit, product, errors);
+  const unitSteps = unit.steps;
+  const productSteps = [...regression.steps, ...native.steps];
   const refs = [...unitSteps, ...productSteps]
     .filter((step) => step.with !== undefined && step.with.repository === "anulum/fluctara")
     .map((step) => String(step.with.ref));
@@ -152,16 +162,43 @@ function checkBackendQualification(categoryWorkflows, errors) {
   if (!fallback || fallback.if !== UNAUTHORISED_PULL_REQUEST_EVENT) {
     errors.push(".github/workflows/ci-product-validation.yml: pull-request fallback must run only on fork and Dependabot pull requests");
   }
-  const firstBackend = productSteps.findIndex((step) => step.with !== undefined && step.with.repository === "anulum/fluctara");
-  const start = firstBackend < 0 ? 0 : firstBackend;
-  const realSteps = productSteps.slice(start).filter(
-    (step) =>
-      step !== fallback &&
-      !BENCHMARK_STEP_IDS.has(step.id) &&
-      !(typeof step.uses === "string" && step.uses.startsWith("actions/upload-artifact@")),
-  );
-  if (realSteps.some((step) => step.if !== AUTHORISED_BACKEND_EVENT)) {
-    errors.push(".github/workflows/ci-product-validation.yml: real-backend browser steps must run on push and non-Dependabot same-repository pull requests");
+  const firstBackend = regression.steps.findIndex((step) => step.with?.repository === "anulum/fluctara");
+  const realSteps = regression.steps.slice(firstBackend).filter((step) => step !== fallback);
+  if (native.if !== AUTHORISED_BACKEND_EVENT || realSteps.some((step) => step.if !== AUTHORISED_BACKEND_EVENT)) {
+    errors.push("real-backend browser steps must run on push and non-Dependabot same-repository pull requests");
+  }
+}
+
+/** Validate the two independent partitions and the single gated export used by both browser jobs. */
+function checkShards(unit, product, errors) {
+  const native = product["browser-native"];
+  for (const [job, shard] of [[unit, ["main", "specialised"]], [native, Object.keys(NATIVE_SUITES)]]) {
+    if (!isDeepStrictEqual(job.strategy, { "fail-fast": false, matrix: { shard } })) {
+      errors.push("shard matrix must preserve every runner and collect every failure");
+    }
+  }
+  const coverage = unit.steps.filter((step) => step.run === "xvfb-run --auto-servernum pnpm test:cov");
+  if (coverage.length !== 1 || coverage[0].env.FLUCTARA_COVERAGE_SHARD !== "${{ matrix.shard }}" ||
+      coverage[0].if !== undefined || unit.if !== undefined) {
+    errors.push("coverage shard must run unconditionally with its matrix selection");
+  }
+  for (const job of [product["browser-regression"], native]) {
+    const download = job.steps.findIndex((step) => step.with?.["artifact-ids"] === "${{ needs.web-export.outputs.archive }}");
+    const verify = job.steps.findIndex((step) => step.env?.DIGEST === "${{ needs.web-export.outputs.digest }}" &&
+      step.run.includes("sha256sum --check --strict"));
+    if (job.needs !== "web-export" || download < 0 || verify <= download) {
+      errors.push("browser runners must download and verify the gated export");
+    }
+  }
+  const actual = native.steps.flatMap((step) =>
+    [...String(step.run).matchAll(/pnpm (test:e2e:[\w-]+|bench:[\w-]+)/g)].map(([, command]) => [command, step.if]));
+  const expected = Object.entries(NATIVE_SUITES).flatMap(([name, suites]) =>
+    suites.map((suite) => [`test:e2e:${suite}-real`, `matrix.shard == '${name}'`]));
+  for (const measure of ["signal-visuals", "signal-routing"]) {
+    expected.push([`bench:${measure}`, "matrix.shard == 'signals' && github.event_name == 'push'"]);
+  }
+  if (!isDeepStrictEqual(actual.sort(), expected.sort())) {
+    errors.push("native suite inventory must match the assigned shards and push-only benchmarks");
   }
 }
 

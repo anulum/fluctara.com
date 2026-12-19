@@ -82,7 +82,7 @@ test("a Vitest failure screenshot is ignored and reuse lint stays green", () => 
 test("browser-failure-evidence uploads the default Vitest attachment directory", () => {
   const workflow = parse(readFileSync(join(root, ".github/workflows/ci-unit-quality.yml"), "utf8"));
   const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
-  const upload = steps.find((step) => step.with?.name === "browser-failure-evidence");
+  const upload = steps.find((step) => step.with?.name === "browser-failure-evidence-${{ matrix.shard }}");
   assert.ok(upload, "browser-failure-evidence upload");
   const paths = String(upload.with.path).split("\n").map((line) => line.trim()).filter(Boolean);
   assert.deepEqual(paths, [

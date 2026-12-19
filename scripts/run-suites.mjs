@@ -119,6 +119,25 @@ export function main(names, { root = process.cwd(), manager = "pnpm", write = co
   return failed.length > 0 || notRun.length > 0 ? 1 : 0;
 }
 
+/**
+ * Partition the complete package command before starting any children.
+ * Keep the main report intact and carry new specialised suites automatically.
+ * @param {string[]} names Ordered suite names from the test:cov script.
+ * @param {string | undefined} shard CI matrix value, absent in local preflight.
+ * @returns {string[]} Suites owned by this runner.
+ */
+export function coverageShard(names, shard) {
+  if (shard === undefined) return names;
+  const primary = "test:cov:main";
+  if (!["main", "specialised"].includes(shard) || !names.includes(primary) ||
+      names.length < 2 || new Set(names).size !== names.length) {
+    throw new Error("Invalid coverage shard or incomplete suite inventory");
+  }
+  return names.filter((name) => (name === primary) === (shard === "main"));
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.argv.slice(2));
+  const names = coverageShard(process.argv.slice(2), process.env.FLUCTARA_COVERAGE_SHARD);
+  delete process.env.FLUCTARA_COVERAGE_SHARD;
+  process.exitCode = main(names);
 }

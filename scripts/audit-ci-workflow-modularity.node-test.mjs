@@ -182,7 +182,7 @@ test("the repository and an unmodified copy satisfy the contract", () => {
     assert.deepEqual(auditWorkflows(root), []);
     const lines = [];
     assert.equal(main(root, (line) => lines.push(line)), 0);
-    assert.match(lines[0], /5 reusable categories, 10 exclusively owned jobs, stable required gate "build"/);
+    assert.match(lines[0], /5 reusable categories, 12 exclusively owned jobs, stable required gate "build"/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -262,8 +262,8 @@ test("reusable workflows expose only their call surface and own their jobs", () 
   expectViolation((root) => edit(root, STATIC, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n"), /must keep read-only contents permission/);
   expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  lint:\n    name: lint\n"), /job order or ownership differs/);
   expectViolation((root) => edit(root, STATIC, "  static-analysis:\n    name: static-analysis\n", "  unit-coverage:\n    name: unit-coverage\n"), /owned by more than one workflow/);
-  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-24.04\n", "    needs: unit-coverage\n    runs-on: ubuntu-24.04\n"), /depends across categories on unit-coverage/);
-  expectViolation((root) => edit(root, PRODUCT, "    runs-on: ubuntu-24.04\n", "    needs: [unit-coverage]\n    runs-on: ubuntu-24.04\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "  web-export:\n", "  web-export:\n    needs: unit-coverage\n"), /depends across categories on unit-coverage/);
+  expectViolation((root) => edit(root, PRODUCT, "  web-export:\n", "  web-export:\n    needs: [unit-coverage]\n"), /depends across categories on unit-coverage/);
   expectViolation((root) => {
     const text = readFileSync(join(root, STATIC), "utf8");
     writeFileSync(join(root, STATIC), text.slice(0, text.indexOf("jobs:")));
@@ -343,18 +343,14 @@ test("backend qualification pins one commit SHA, excludes Dependabot from real s
     (root) => edit(
       root,
       PRODUCT,
-      "        id: e2e-chains\n        if: github.event_name == 'push' ||\n          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')\n",
-      "        id: e2e-chains\n        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository\n",
+      "    if: github.event_name == 'push' ||\n      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')\n",
+      "    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository\n",
     ),
     /non-Dependabot same-repository pull requests/,
   );
   expectViolation(
-    (root) => edit(
-      root,
-      PRODUCT,
-      "        id: e2e-chains\n        if: github.event_name == 'push' ||\n          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')\n",
-      "        id: e2e-chains\n        if: github.event_name == 'push'\n",
-    ),
+    (root) => edit(root, PRODUCT, "        if: github.event_name == 'push' ||\n          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')\n        env:",
+      "        if: github.event_name == 'push'\n        env:"),
     /non-Dependabot same-repository pull requests/,
   );
 });
@@ -380,4 +376,22 @@ test("the CLI entry point audits the repository workflows and stays silent on im
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");
+});
+
+test("shard assignments reject omission, duplication, skipped tests and unchecked artifacts", () => {
+  for (const [file, before, after, message] of [
+    [UNIT, "[main, specialised]", "[main, main]", /shard matrix/],
+    [PRODUCT, "fail-fast: false", "fail-fast: true", /shard matrix/],
+    [UNIT, "FLUCTARA_COVERAGE_SHARD: ${{ matrix.shard }}", "FLUCTARA_COVERAGE_SHARD: main", /coverage shard/],
+    [UNIT, "run: xvfb-run --auto-servernum pnpm test:cov", "run: echo omitted", /coverage shard/],
+    [UNIT, "      - name: Test and measure branch coverage", "      - name: Test and measure branch coverage\n        if: false", /coverage shard/],
+    [UNIT, "  unit-coverage:\n", "  unit-coverage:\n    if: false\n", /coverage shard/],
+    [PRODUCT, "artifact-ids:", "name:", /gated export/],
+    [PRODUCT, "sha256sum --check --strict", "echo", /gated export/],
+    [PRODUCT, "  browser-native:\n    needs: web-export", "  browser-native:", /gated export/],
+    [PRODUCT, "pnpm test:e2e:audio-real", "pnpm test:e2e:learn-real", /native suite inventory/],
+    [PRODUCT, "pnpm test:e2e:chains-real", "echo missing", /native suite inventory/],
+  ]) {
+    expectViolation((root) => edit(root, file, before, after), message);
+  }
 });

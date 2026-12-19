@@ -18,7 +18,11 @@ permissions:
 
 jobs:
   unit-coverage:
-    name: unit-coverage
+    name: unit-coverage (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [main, specialised]
     # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): on newer
     # images FFmpeg 8 changes the 44.1 kHz Studio export PCM (the frozen-export player
     # comparison fails) and drops BT.709 transfer tags; the renderer changes only with a re-release.
@@ -125,6 +129,7 @@ jobs:
 
       - name: Test and measure branch coverage
         env:
+          FLUCTARA_COVERAGE_SHARD: ${{ matrix.shard }}
           FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
           FLUCTARA_SSGF_PYTHON_ONLY: .venv-ssgf-python-only/bin/python
         run: xvfb-run --auto-servernum pnpm test:cov
@@ -157,7 +162,7 @@ jobs:
 
       - name: Keep the main suite coverage summary
         # Every publication lists the files still short of 100 % from it (scripts/non-compliant-files.mjs).
-        if: ${{ !cancelled() && hashFiles('output/coverage/main/coverage-summary.json') != '' }}
+        if: ${{ !cancelled() && matrix.shard == 'main' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-main-summary-json
@@ -169,7 +174,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: listening-request-diagnostics
+          name: listening-request-diagnostics-${{ matrix.shard }}
           path: output/ci-listening-requests.json
           if-no-files-found: error
           retention-days: 14
@@ -181,7 +186,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-failure-evidence
+          name: browser-failure-evidence-${{ matrix.shard }}
           path: |
             output/playwright/**/failure-screenshots/**
             output/playwright/*.json.log
