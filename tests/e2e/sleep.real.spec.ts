@@ -158,6 +158,12 @@ test(BUDGET_TEST, async ({ page }, info) => {
     document.addEventListener("securitypolicyviolation", (event) => state.violations.push(event.violatedDirective + ":" + event.blockedURI));
   });
   await page.goto("/sleep"); await ready(page); await page.waitForTimeout(250);
+  // Chromium can publish the paint entry after the controls become interactive.
+  // Keep the original navigation clock, observation window and all budget checks.
+  await page.waitForFunction(
+    () => performance.getEntriesByName("first-contentful-paint", "paint").length > 0,
+    undefined, { timeout: policy.budgets.browser.firstContentfulPaintMs },
+  );
   const metrics = await page.evaluate(() => {
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
     const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];

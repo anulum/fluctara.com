@@ -43,10 +43,11 @@ const nextConfig: NextConfig = {
   ) {
     configuration.cache = false;
     // Share medium-sized modules across browser routes without changing
-    // Next's cache groups, request limits or server chunking.
+    // the existing cache groups, request limits or server chunking.
+    // Smaller splits add two requests to the cold sleep journal (27 vs 25).
     const split = configuration.optimization.splitChunks;
     if (!isServer && split && typeof split.minSize === "number") {
-      split.minSize = Math.min(split.minSize, 12000);
+      split.minSize = Math.min(split.minSize, 18000);
     }
     // Next encodes absolute source paths in the client entry loader. Hashing those
     // requests changes chunk names when the same tree is built in another directory.

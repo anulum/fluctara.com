@@ -113,15 +113,19 @@ test("the repository keeps agent instruction files out of its Git index", () => 
 test("browser routes share a medium module without changing server or stricter split settings", async () => {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-shared-route-"));
   try {
-    const payload = "shared-route-data".repeat(900);
+    // The large module saves export bytes. Extracting the smaller pair as well
+    // adds an extra request to a cold visit to the second route.
+    const payload = "shared-route-data".repeat(1100);
+    const small = "small-route-data".repeat(900);
+    writeFileSync(join(directory, "small.js"), `export default "${small}";`);
     writeFileSync(join(directory, "shared.js"), `export default "${payload}";`);
-    for (const page of ["first", "second"]) {
-      writeFileSync(join(directory, page + ".js"),
-        `import data from "./shared.js"; window.${page} = data;`);
-    }
+    writeFileSync(join(directory, "first.js"), 'import data from "./shared.js"; window.first = data;');
+    writeFileSync(join(directory, "second.js"),
+      'import data from "./shared.js"; import extra from "./small.js"; window.second = [data, extra];');
+    writeFileSync(join(directory, "third.js"), 'import extra from "./small.js"; window.third = extra;');
     const splitChunks = { chunks: "all", minSize: 20000, maxInitialRequests: 25 };
     const options = {
-      mode: "production", context: directory, entry: { first: "./first.js", second: "./second.js" },
+      mode: "production", context: directory, entry: { first: "./first.js", second: "./second.js", third: "./third.js" },
       plugins: [new ProfilingPlugin({ runWebpackSpan: trace("fluctara-route-sharing"), rootDir: directory })],
       optimization: { splitChunks, minimizer: [new MinifyPlugin({})] }, output: { path: join(directory, "dist") },
     };
@@ -131,9 +135,17 @@ test("browser routes share a medium module without changing server or stricter s
     assert.equal(splitChunks.maxInitialRequests, 25);
     await compile(webpack(configured));
     const bundles = readdirSync(options.output.path).filter((file) => file.endsWith(".js"));
+    const chunks = bundles.filter((file) => !["first.js", "second.js", "third.js"].includes(file));
+    assert.equal(chunks.length, 1);
     const copies = bundles.flatMap((file) =>
       readFileSync(join(options.output.path, file), "utf8").split(payload).slice(1));
     assert.equal(copies.length, 1);
+    assert.ok(readFileSync(join(options.output.path, chunks[0]), "utf8").includes(payload));
+    for (const entry of ["second.js", "third.js"]) {
+      const code = readFileSync(join(options.output.path, entry), "utf8");
+      assert.ok(code.includes(small));
+      assert.ok(!code.includes(payload));
+    }
     for (const setting of [false, { minSize: 8000 }, { minSize: { javascript: 20000 } }]) {
       const original = structuredClone(setting);
       nextConfig.webpack({ optimization: { splitChunks: setting } }, { isServer: false });
