@@ -164,7 +164,18 @@ function makeFakeWorkletCtor() {
   };
 }
 
+/** Start one millisecond before expiry without changing worklet scheduling. */
+function sessionLoopback() {
+  const loopback = parsePassport({
+    ...fullPassport(),
+    components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
+  }).components.audio_loopback!;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(loopback.timing_report.expires_at) - 1 });
+  return loopback;
+}
+
 afterEach(() => {
+  vi.useRealTimers();
   clearCachedClosedLoopWasmModule();
   vi.unstubAllGlobals();
 });
@@ -638,10 +649,7 @@ describe("closedloop-worklet-engine", () => {
 
     try {
       const harness = makeFakeWorkletCtor();
-      const loopback = parsePassport({
-        ...fullPassport(),
-        components: { ...(fullPassport().components as Record<string, unknown>), audio_loopback: audioLoopbackFixture() },
-      }).components.audio_loopback!;
+      const loopback = sessionLoopback();
       const updates: Array<{ tier1: boolean; refusal: string }> = [];
 
       const session = await startClosedLoopWorkletSession({
@@ -1202,16 +1210,7 @@ class SecurityErrorMock extends Error {
 
 describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
   it("admits unmeasured context when passed a qualified loopbackCalibration and updates via updateRouteProfile", async () => {
-    const futureExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19) + "Z";
-    const baseFixture = audioLoopbackFixture();
-    const report = baseFixture.timing_report as Record<string, unknown>;
-    const loopback = parsePassport({
-      ...fullPassport(),
-      components: {
-        ...(fullPassport().components as Record<string, unknown>),
-        audio_loopback: audioLoopbackFixture({ timing_report: { ...report, expires_at: futureExpiry } }),
-      },
-    }).components.audio_loopback!;
+    const loopback = sessionLoopback();
 
     const baseCtx = makeFakeContext({ baseLatency: 0, outputLatency: 0 });
     let boundSink = "";
@@ -1242,6 +1241,9 @@ describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
     expect(session.routeAssessment().tier1Admissible).toBe(true);
     const afterClear = session.updateRouteProfile({ loopbackCalibration: null });
     expect(afterClear.tier1Admissible).toBe(false);
+    expect(session.updateRouteProfile({ loopbackCalibration: loopback }).tier1Admissible).toBe(true);
+    vi.setSystemTime(Date.parse(loopback.timing_report.expires_at));
+    expect(session.updateRouteProfile({}).tier1Admissible).toBe(false);
     expect(afterClear.routeRefusal).toBe("route_latency_unmeasured");
     await session.dispose();
   });
