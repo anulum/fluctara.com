@@ -227,6 +227,7 @@ export function attachTelemetry(
   };
 
   return {
+    /** Prefer a consistent shared snapshot and otherwise return the last observed sample, if any. */
     readTelemetry(): ClosedLoopWorkletTelemetry | null {
       const fromSab = telemetryReader?.read() ?? null;
       if (fromSab) {
@@ -234,6 +235,7 @@ export function attachTelemetry(
       }
       return latestTelemetry;
     },
+    /** Stop periodic shared reads without disconnecting the worklet message port. */
     stopPolling(): void {
       if (telemetryPoll !== null) clearInterval(telemetryPoll);
     },
