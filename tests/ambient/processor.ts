@@ -27,6 +27,10 @@ export function processor(rate: number) {
   return {
     reports,
     send: (message: unknown) => instance.port.onmessage({ data: structuredClone(message) }),
+    /** Set the audio context clock independently of the samples already consumed. */
+    setContextFrame(frame: number) {
+      host.currentFrame = frame;
+    },
     render(frames: number) {
       const output = new Float32Array(frames);
       for (let offset = 0; offset < frames; offset += 128) {

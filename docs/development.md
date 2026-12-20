@@ -21,6 +21,12 @@ Node's test runner reads a coverage threshold as a whole percentage (it accepts
 84.88 % against `--test-coverage-branches=84.9`), so a `node --test` suite below
 100 % holds its measured total rounded down to a whole percent.
 
+Within one ambient playback generation, audio and progress advance by the
+actual block length even if the context clock repeats or moves backwards.
+Forward gaps still skip elapsed content. An arm request behind the render
+clock or pointing to consumed content reports `late`. A new generation
+resets the clock and progress schedule so playback can start elsewhere.
+
 The native ambient fixtures (`tests/ambient/native-packets.json`, `native-stream.bin`) are
 real packets the backend renders through `tests/ambient/build-fixtures.py`, and the vagal
 golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`) are the backend vagal renderer's
