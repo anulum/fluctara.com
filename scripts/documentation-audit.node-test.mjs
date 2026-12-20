@@ -81,8 +81,12 @@ test("the development worklet build cannot change the source audit", async (t) =
   const before = readFileSync(ceiling, "utf8");
   assert.equal(baseline.counts["public/new-worklet.js"], 0);
   assert.ok(!Object.keys(baseline.counts).some((name) => name.startsWith("public/worklets-dev/")));
+  // Exercise root normalisation while the absolute development-directory exclusion matters.
+  const relativeRoot = relative(process.cwd(), root);
+  assert.deepEqual(await auditDocumentation(relativeRoot, true), baseline);
+  assert.equal(readFileSync(ceiling, "utf8"), before);
   cleanDevModuleIntegrity(assets);
-  assert.deepEqual(await auditDocumentation(relative(process.cwd(), root), true), baseline);
+  assert.deepEqual(await auditDocumentation(relativeRoot, true), baseline);
   assert.equal(readFileSync(ceiling, "utf8"), before);
 
   writeFileSync(source, "export const gain = 1;\n");
