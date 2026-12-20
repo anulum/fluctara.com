@@ -170,9 +170,9 @@ export async function parsePortableStudioProject(value: unknown): Promise<Portab
 }
 
 /** Run one abortable request through the shared authenticated project transport. */
-async function request(path: string, method: string, signal: AbortSignal, body?: unknown): Promise<unknown> {
+async function request(path: `${typeof base}${string}`, method: "GET" | "PUT" | "POST" | "DELETE", signal: AbortSignal, body?: unknown): Promise<unknown> {
   signal.throwIfAborted();
-  const response = await authenticatedFetch(base + path, { method, signal,
+  const response = await authenticatedFetch(path, { method, signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   signal.throwIfAborted();
   if (!response.ok) throw new StudioProjectError(response.status);
@@ -185,34 +185,35 @@ async function request(path: string, method: string, signal: AbortSignal, body?:
 export const studioProjects = {
   /** Read one page of the account's projects, newest first, optionally before a project identifier. */
   list: async (signal: AbortSignal, before?: string): Promise<StudioProjectRevision<StudioDocument>[]> => {
-    const value = await request(before ? "?before=" + encodeURIComponent(before) : "", "GET", signal);
+    const value = await request(`${base}${before ? "?before=" + encodeURIComponent(before) : ""}`, "GET", signal);
     if (!Array.isArray(value)) throw new StudioProjectRefusal("Invalid project library.");
     return value.map(parseStudioProjectRevision);
   },
   /** Read the current revision of one project. */
   read: async (id: string, signal: AbortSignal): Promise<StudioProjectRevision<StudioDocument>> =>
-    parseStudioProjectRevision(await request("/" + encodeURIComponent(id), "GET", signal)),
+    parseStudioProjectRevision(await request(`${base}/${encodeURIComponent(id)}`, "GET", signal)),
   /** Create a project, or save a new revision of `previous` only if it is still the latest. */
   save: async <Content extends StudioDocument>(content: Content, key: string, previous: StudioProjectRevision<StudioDocument> | null,
     signal: AbortSignal): Promise<StudioProjectRevision<Content>> => {
-    const result = parseStudioProjectRevision(await request(
-      previous ? "/" + encodeURIComponent(previous.project_id) : "", previous ? "PUT" : "POST", signal,
-      { content, idempotency_key: key, ...(previous ? { expected_revision: previous.revision } : {}) }));
+    const body = { content, idempotency_key: key };
+    const result = parseStudioProjectRevision(previous
+      ? await request(`${base}/${encodeURIComponent(previous.project_id)}`, "PUT", signal, { ...body, expected_revision: previous.revision })
+      : await request(base, "POST", signal, body));
     if (result.content.schema_version !== content.schema_version) throw new StudioProjectRefusal("Saved project version changed unexpectedly.");
     return result as StudioProjectRevision<Content>;
   },
   /** Download the portable export of one committed revision. */
   export: async (revision: StudioProjectRevision<StudioDocument>, signal: AbortSignal): Promise<PortableStudioProject> => {
-    const portable = await parsePortableStudioProject(await request(`/${encodeURIComponent(revision.project_id)}/export?revision=${positive(revision.revision)}`, "GET", signal));
+    const portable = await parsePortableStudioProject(await request(`${base}/${encodeURIComponent(revision.project_id)}/export?revision=${positive(revision.revision)}`, "GET", signal));
     signal.throwIfAborted();
     return portable;
   },
   /** Create a project from a verified portable export under a caller-owned retry key. */
   import: async (portable: PortableStudioProject, key: string, signal: AbortSignal): Promise<StudioProjectRevision<StudioDocument>> =>
-    parseStudioProjectRevision(await request("/import", "POST", signal, { portable, idempotency_key: key })),
+    parseStudioProjectRevision(await request(`${base}/import`, "POST", signal, { portable, idempotency_key: key })),
   /** Delete a project and all its revisions if `revision` is still the latest. */
   delete: async (revision: StudioProjectRevision<StudioDocument>, key: string, signal: AbortSignal): Promise<void> => {
-    const value = object(await request("/" + encodeURIComponent(revision.project_id), "DELETE", signal,
+    const value = object(await request(`${base}/${encodeURIComponent(revision.project_id)}`, "DELETE", signal,
       { expected_revision: revision.revision, idempotency_key: key }));
     if (value.project_id !== revision.project_id || value.revision !== revision.revision) throw new StudioProjectRefusal("Unexpected project deletion acknowledgement.");
   },
