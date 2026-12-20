@@ -118,6 +118,22 @@ function metricCard(value: string, label: string) {
 export default function AnalyticsPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <AccountDashboard key={user.id} />;
+}
+
+/** Own all readings and pending actions for one uninterrupted signed-in account. */
+function AccountDashboard() {
   const [range, setRange] = useState<Range>("month");
   const [chartMetric, setChartMetric] = useState<ChartMetric>("session_count");
   // The metrics, both trends and the chart always arrive together, so they live
@@ -135,14 +151,10 @@ export default function AnalyticsPage() {
     chartMetricRef.current = chartMetric;
   }, [chartMetric]);
 
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
   // All setState happens inside the promise callbacks (never synchronously in
   // the effect body) so a range change cannot trigger a cascading render.
   // Monotonic request epochs discard stale responses and errors from superseded
-  // range switches, chart metric changes, account changes, or unmount.
+  // range switches, chart metric changes, or unmount.
   const load = useCallback((r: Range) => {
     const epoch = ++loadEpochRef.current;
     const chartEpoch = ++chartEpochRef.current;
@@ -185,13 +197,12 @@ export default function AnalyticsPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     void load(range);
     return () => {
       loadEpochRef.current += 1;
       chartEpochRef.current += 1;
     };
-  }, [user, range, load]);
+  }, [range, load]);
 
   const selectRange = (r: Range) => setRange(r);
 
@@ -208,12 +219,6 @@ export default function AnalyticsPage() {
       setError(e instanceof Error ? e.message : "Could not dismiss insight");
     }
   };
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   return (
     <div className="flex-1">
