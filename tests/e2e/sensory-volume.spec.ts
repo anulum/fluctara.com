@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
-async function openDevices(page: Page, devices: readonly object[] = []) {
+async function openDevices(page: Page, devices: readonly object[] = [], keyboard = false) {
   const owner = { id: "atlas", email: "atlas@fluctara.test", display_name: "Atlas" };
   await page.addInitScript(
     (user) => localStorage.setItem("fluctara_user", JSON.stringify(user)),
@@ -35,7 +35,13 @@ async function openDevices(page: Page, devices: readonly object[] = []) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/devices/");
   const map = page.getByRole("region", { name: "Sensory body map" });
-  await map.getByRole("button", { name: "3D volume" }).click();
+  const toggle = map.getByRole("button", { name: "3D volume" });
+  if (keyboard) {
+    await toggle.focus();
+    await toggle.press("Enter");
+  } else {
+    await toggle.click();
+  }
   const scene = map.locator(".volume-scene");
   await expect(scene).toBeVisible();
   return { map, scene };
@@ -957,4 +963,17 @@ test("expand the live anatomy without losing the camera, probe or sensor", async
   await stage.getByRole("button", { name: "Close view" }).click();
   await expect(expand).toBeFocused();
   await expect(map.locator(".volume-scene")).toHaveCount(1);
+});
+
+test("opening 3D reveals the complete inline scene and supports immediate keyboard rotation", async ({ page }) => {
+  const { map, scene } = await openDevices(page, [], true);
+  await expect(scene).toBeInViewport({ ratio: 0.99 });
+  await expect(scene.locator("canvas").last()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(map.getByText("Yaw 10° · Tilt 0°")).toBeVisible();
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await map.getByRole("button", { name: "3D volume" }).click();
+  await expect(scene).toBeInViewport({ ratio: 0.99 });
+  expect((await scene.boundingBox())?.height).toBeGreaterThan(200);
 });
