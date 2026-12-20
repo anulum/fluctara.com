@@ -108,6 +108,8 @@ path = [
     "tests/fixtures/sensory/female.bin",
     "tests/fixtures/sensory/male.bin",
 ]
+# The binary manifest includes a JSON-encoded SPDX label for the viewer.
+precedence = "override"
 SPDX-FileCopyrightText = "2026 Kristen Browne and Heidi Schlehlein, HuBMAP"
 SPDX-License-Identifier = "CC-BY-4.0"
 
@@ -119,10 +121,14 @@ path = [
     "tests/fixtures/sensory/body.bin",
     "tests/fixtures/sensory/thorax.bin",
 ]
+# The binary manifest includes a JSON-encoded SPDX label for the viewer.
+precedence = "override"
 SPDX-FileCopyrightText = "The Database Center for Life Science, BodyParts3D"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
 path = ["tests/fixtures/sensory/nerves.bin"]
+# The binary manifest includes a JSON-encoded SPDX label for the viewer.
+precedence = "override"
 SPDX-FileCopyrightText = "Z-Anatomy, Gauthier Kervyn, Kousaku Okubo and BodyParts3D, The Database Center for Life Science"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
