@@ -144,6 +144,8 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
     this._hopCount = 0;
     /** Number of samples at or beyond the clipping threshold in the current hop. */
     this._hopClipCount = 0;
+    /** Discard this whole hop if any microphone sample was nonfinite. */
+    this._hopInvalid = false;
     /** Single-pole low-pass filter state on the envelope (cutoff ~0.60 Hz). */
     this._envSmooth = 0;
     /** Smoothing coefficient for the envelope low-pass filter. */
@@ -185,6 +187,7 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
     this._hopSumSq = 0;
     this._hopCount = 0;
     this._hopClipCount = 0;
+    this._hopInvalid = false;
     this._envSmooth = 0;
   }
 
@@ -223,7 +226,7 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
 
     if (clipped) {
       reason = "input_clipped";
-    } else if (silent) {
+    } else if (n > 0 && silent) {
       reason = "low_signal_floor";
     } else if (n >= this._minLag + this._minCorrSamples) {
       const maxSearchLag = Math.min(this._maxLag, n - this._minCorrSamples);
@@ -372,7 +375,11 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
       let lz1 = this._lpfZ1;
       let lz2 = this._lpfZ2;
       for (let i = 0; i < blockLen; i++) {
-        const raw = channel[i];
+        let raw = channel[i];
+        if (!Number.isFinite(raw)) {
+          this._hopInvalid = true;
+          raw = 0;
+        }
         if (Math.abs(raw) >= CLIP_THRESHOLD) this._hopClipCount++;
         const hp = h.b0 * raw + hz1;
         hz1 = h.b1 * raw - h.a1 * hp + hz2;
@@ -384,6 +391,13 @@ class FluctaraBreathMicProcessor extends AudioWorkletProcessor {
         this._hopCount++;
         this._totalFrames++;
         if (this._hopCount >= this._hopSamples) {
+          if (this._hopInvalid) {
+            // Keep the frame clock, but let no part of the damaged hop enter the next estimate.
+            this._resetState();
+            hz1 = hz2 = lz1 = lz2 = 0;
+            this._emitTelemetry(0, 0);
+            continue;
+          }
           const rms = Math.sqrt(this._hopSumSq / this._hopCount);
           const clipFrac = this._hopClipCount / this._hopCount;
           this._envSmooth = this._ringCount === 0

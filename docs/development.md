@@ -51,6 +51,13 @@ browser configurations send their owned API process SIGTERM and wait up to
 temporary SQLite stores. Existing bootstrap paths are refused. SIGKILL and
 power loss cannot run cleanup; logs and browser traces remain test evidence.
 
+The microphone worklet discards the entire 50 ms envelope interval containing
+a nonfinite sample. It clears both filters and the periodicity history and
+reports zero RMS with `warming_up` and observational trust on the original
+frame clock. Only fresh input can establish another lock. The recovery tests
+run the shipped processor through the same audio host as the export checks
+and validate the resulting messages with the browser parser.
+
 The [native documentation contract](native-documentation.md) requires
 JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
