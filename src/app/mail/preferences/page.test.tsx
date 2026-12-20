@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for authenticated mail preference management
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -293,5 +293,60 @@ describe("MailPreferencesPage", () => {
     await renderLoaded();
     await user.click(screen.getByRole("button", { name: "Unsubscribe from product marketing" }));
     expect(await screen.findByText("Could not unsubscribe")).toBeInTheDocument();
+  });
+});
+
+describe("mail preference account lifetime", () => {
+  it("waits for authentication before reading the cached account's settings", async () => {
+    authState.hydrated = false;
+    const view = render(<MailPreferencesPage />);
+    expect(apiMock.getMailPreferences).not.toHaveBeenCalled();
+    authState.hydrated = true;
+    view.rerender(<MailPreferencesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Digest summaries")).toBeEnabled());
+    expect(apiMock.getMailPreferences).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves edits across a profile refresh and locks a different account until loaded", async () => {
+    const user = userEvent.setup();
+    const view = render(<MailPreferencesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Digest summaries")).toBeEnabled());
+    await user.click(screen.getByLabelText("Digest summaries"));
+    authState.user = { id: "1", email: "a@b.c", display_name: "Updated" };
+    view.rerender(<MailPreferencesPage />);
+    expect(apiMock.getMailPreferences).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Digest summaries")).toBeChecked();
+
+    authState.user = { id: "2", email: "second@example.org", display_name: "Second" };
+    apiMock.getMailPreferences.mockResolvedValueOnce({ ...DEFAULT_PREFS, user_id: "2" });
+    view.rerender(<MailPreferencesPage />);
+    expect(screen.getByLabelText("Digest summaries")).toBeDisabled();
+    expect(screen.getByLabelText("Digest summaries")).not.toBeChecked();
+    await waitFor(() => expect(screen.getByLabelText("Digest summaries")).toBeEnabled());
+    expect(apiMock.getMailPreferences).toHaveBeenCalledTimes(2);
+    expect(apiMock.updateMailPreferences).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late read from the previous account after the new one is editable", async () => {
+    let release!: (prefs: typeof DEFAULT_PREFS) => void;
+    const first = new Promise<typeof DEFAULT_PREFS>((resolve) => {
+      release = resolve;
+    });
+    apiMock.getMailPreferences.mockReturnValueOnce(first);
+    const view = render(<MailPreferencesPage />);
+    expect(screen.getByLabelText("Digest summaries")).toBeDisabled();
+    authState.user = { id: "2", email: "second@example.org", display_name: "Second" };
+    apiMock.getMailPreferences.mockResolvedValueOnce({
+      ...DEFAULT_PREFS, user_id: "2", preferred_locale: "sk",
+    });
+    view.rerender(<MailPreferencesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Digest summaries")).toBeEnabled());
+    await act(async () => {
+      release({ ...DEFAULT_PREFS, digest_enabled: true });
+      await first;
+    });
+    expect(screen.getByLabelText("Preferred language for email")).toHaveValue("sk");
+    expect(screen.getByLabelText("Digest summaries")).not.toBeChecked();
+    expect(apiMock.updateMailPreferences).not.toHaveBeenCalled();
   });
 });

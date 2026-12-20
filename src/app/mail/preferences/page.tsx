@@ -79,6 +79,19 @@ const EMPTY_PREFS: MailPreferences = {
 export default function MailPreferencesPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return <div className="flex-1 flex items-center justify-center text-muted">Loading...</div>;
+  }
+
+  return <MailPreferencesForm key={user.id} />;
+}
+
+/** Keep one editable draft per authenticated account across profile refreshes. */
+function MailPreferencesForm() {
   const [prefs, setPrefs] = useState<MailPreferences>(EMPTY_PREFS);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -87,11 +100,6 @@ export default function MailPreferencesPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
-  useEffect(() => {
-    if (!user) return;
     let active = true;
     api
       .getMailPreferences()
@@ -111,7 +119,7 @@ export default function MailPreferencesPage() {
     return () => {
       active = false;
     };
-  }, [user, loadAttempt]);
+  }, [loadAttempt]);
 
   const retryLoad = useCallback(() => {
     setError(null);
@@ -163,10 +171,6 @@ export default function MailPreferencesPage() {
       setBusy(false);
     }
   }, []);
-
-  if (!hydrated || !user) {
-    return <div className="flex-1 flex items-center justify-center text-muted">Loading...</div>;
-  }
 
   return (
     <div className="flex-1">
