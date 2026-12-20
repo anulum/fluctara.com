@@ -38,7 +38,7 @@ const nextConfig: NextConfig = {
    * @returns Compiler options with persistent caching disabled and stable browser IDs on release builds.
    */
   webpack(
-    configuration: { cache?: boolean | object; optimization: { moduleIds?: string; splitChunks?: false | { minSize?: number } } },
+    configuration: { cache?: boolean | object; optimization: { moduleIds?: string; splitChunks?: false | { minSize?: number; cacheGroups?: Record<string, unknown> } } },
     { isServer }: { isServer: boolean },
   ) {
     configuration.cache = false;
@@ -47,6 +47,27 @@ const nextConfig: NextConfig = {
     // Smaller splits add two requests to the cold sleep journal (27 vs 25).
     const split = configuration.optimization.splitChunks;
     if (!isServer && split && typeof split.minSize === "number") {
+      // Deduplicate shared features without adding requests to the sleep journal.
+      if (split.cacheGroups && split.minSize > 8000) {
+        split.cacheGroups.sharedFeatures = {
+          minChunks: 2,
+          minSize: 4800,
+          priority: -30,
+          reuseExistingChunk: true,
+          chunks: "all",
+          // Filter whole modules. Filtering their chunks would leave duplicate
+          // copies in the shell and sleep entries.
+          test(module: { resource?: string }, { chunkGraph }: {
+            chunkGraph: { getModuleChunksIterable(item: object): Iterable<{ name?: string }> };
+          }) {
+            if (!/[\\/]src[\\/](lib|components)[\\/]/.test(module.resource ?? "")) return false;
+            for (const chunk of chunkGraph.getModuleChunksIterable(module)) {
+              if (chunk.name?.startsWith("app/sleep") || chunk.name === "app/layout") return false;
+            }
+            return true;
+          },
+        };
+      }
       split.minSize = Math.min(split.minSize, 18000);
     }
     // Next encodes absolute source paths in the client entry loader. Hashing those

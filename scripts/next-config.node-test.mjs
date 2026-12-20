@@ -156,3 +156,23 @@ test("browser routes share a medium module without changing server or stricter s
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("share app features without extracting the shell, framework or sleep route", () => {
+  const cacheGroups = {};
+  const splitChunks = { minSize: 20000, cacheGroups };
+  nextConfig.webpack({ optimization: { splitChunks } }, { isServer: false });
+  const group = cacheGroups.sharedFeatures;
+  const accepts = (resource, ...names) => group.test({ resource }, {
+    chunkGraph: { getModuleChunksIterable: () => names.map((name) => ({ name })) },
+  });
+  const feature = "/app/src/components/devices/map.tsx";
+  assert.ok(accepts(feature, "app/devices/page", undefined));
+  assert.ok(accepts("C:\\app\\src\\lib\\frame.ts", "app/studio/page"));
+  assert.ok(!accepts("/app/node_modules/react/index.js"));
+  assert.ok(!accepts(undefined));
+  assert.ok(!accepts(feature, "app/devices/page", "app/sleep/page"));
+  assert.ok(!accepts(feature, "app/layout"));
+  const strict = { minSize: 4000, cacheGroups: {} };
+  nextConfig.webpack({ optimization: { splitChunks: strict } }, { isServer: false });
+  assert.deepEqual(strict, { minSize: 4000, cacheGroups: {} });
+});

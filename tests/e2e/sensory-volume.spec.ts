@@ -5,12 +5,9 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — GPU rendering and recovery in the device manager
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("rotate anatomy, follow pathways and retain the selected site after context loss", async ({
-  page,
-}) => {
-  test.slow();
+async function openDevices(page: Page) {
   const owner = { id: "atlas", email: "atlas@fluctara.test", display_name: "Atlas" };
   await page.addInitScript(
     (user) => localStorage.setItem("fluctara_user", JSON.stringify(user)),
@@ -18,6 +15,12 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   );
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    const pack = path.match(/^\/api\/v1\/catalogue\/anatomy\/(female|male|head|body|thorax)$/);
+    if (pack)
+      return route.fulfill({
+        path: "tests/fixtures/sensory/" + pack[1] + ".bin",
+        contentType: "application/octet-stream",
+      });
     if (path.endsWith("/auth/me")) return route.fulfill({ json: owner });
     if (path.endsWith("/devices/catalog")) return route.fulfill({ json: { devices: [] } });
     if (path.endsWith("/devices/status")) return route.fulfill({ json: { connections: {} } });
@@ -31,6 +34,14 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   await map.getByRole("button", { name: "3D volume" }).click();
   const scene = map.locator(".volume-scene");
   await expect(scene).toBeVisible();
+  return { map, scene };
+}
+
+test("rotate anatomy, follow pathways and retain the selected site after context loss", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
   const selector = map.getByLabel("Inspect sensory site");
   await selector.selectOption("chest-ecg");
   await map.getByLabel("Volume layers").selectOption("circulation");
@@ -42,12 +53,35 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   const initial = await signature();
   await overlay.press("ArrowRight");
   await expect.poll(async () => (await signature()) !== initial).toBe(true);
+  const atlas = map.getByRole("button", { name: "Thorax atlas" });
+  await atlas.click();
+  const structures = map.getByLabel("Thorax structures");
+  await expect(structures).toBeVisible();
+  await expect(map.getByRole("link", { name: "BodyParts3D" })).toBeVisible();
+  await structures.selectOption("heart");
+  await map.locator(".thorax-layers summary").click();
+  const toggles = map.locator('.thorax-layers input[type="checkbox"]');
+  await expect(toggles).toHaveCount(9);
+  await expect(toggles.first()).toBeDisabled();
+  await toggles.nth(1).check();
+  await expect(structures).toHaveValue("custom");
+  await map.getByLabel("Atlas zoom").press("End");
+  await map.getByRole("button", { name: "Reset view" }).click();
+  await expect(map.getByLabel("Atlas zoom")).toHaveValue("100");
+  await map.locator(".thorax-layers summary").click();
+  await structures.selectOption("all");
+  await atlas.click();
+  await expect(structures).toHaveCount(0);
+  await expect(selector).toHaveValue("chest-ecg");
+  await atlas.click();
+  await expect(structures).toBeVisible();
   const loops = map.locator('[aria-label="Feedback loop overlay"] button');
   await expect(loops).toHaveCount(6);
   for (let i = 1; i <= 5; i++) {
     await loops.nth(i).click();
     await expect(loops.nth(i)).toHaveAttribute("aria-pressed", "true");
     await expect(scene).toBeVisible();
+    await expect(atlas).toHaveAttribute("aria-pressed", "true");
   }
   await loops.first().click();
   await expect(selector).toHaveValue("thorax-breath");
@@ -66,4 +100,187 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   await expect(selector).toHaveValue("chest-ecg");
   await map.getByRole("button", { name: "2D atlas" }).click();
   await expect(scene).toHaveCount(0);
+});
+
+test("focus every device on the reference body and switch regions during feedback", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const atlas = map.getByRole("button", { name: "Body atlas" });
+  await atlas.click();
+  const structures = map.getByLabel("Body structures");
+  const region = map.getByLabel("Atlas region");
+  await expect(structures).toBeVisible({ timeout: 30000 });
+  await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(19);
+  await structures.selectOption("neural");
+  await expect(region).toHaveValue("head");
+  await map.getByLabel("Cut depth from the front").press("Home");
+  await region.selectOption("right");
+  await expect(structures).toHaveValue("all");
+  await expect(map.getByLabel("Cut depth from the front")).toHaveValue("24");
+  const selector = map.getByLabel("Inspect sensory site");
+  const ids = await selector
+    .locator("option")
+    .evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
+  expect(ids).toHaveLength(19);
+  for (const id of ids) {
+    await selector.selectOption(id);
+    await expect(selector).toHaveValue(id);
+    await expect(region).toHaveValue("selected");
+  }
+  const loops = map.locator('[aria-label="Feedback loop overlay"] button');
+  for (let i = 1; i <= 5; i++) {
+    await loops.nth(i).click();
+    await expect(loops.nth(i)).toHaveAttribute("aria-pressed", "true");
+    await structures.selectOption(i % 2 ? "ocular" : "flow");
+    await expect(atlas).toHaveAttribute("aria-pressed", "true");
+    await expect(region).toHaveValue(i % 2 ? "head" : "full");
+  }
+  await map.getByRole("button", { name: "Reset view" }).click();
+  await expect(region).toHaveValue("full");
+  await map.getByRole("button", { name: "Thorax atlas" }).click();
+  await expect(map.getByLabel("Thorax structures")).toBeVisible();
+  await expect(region).toHaveCount(0);
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await expect(scene).toHaveCount(0);
+});
+
+test("reference anatomy stays independent of selected devices and route", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  const sites = map.getByLabel("Inspect sensory site");
+  const route = map.locator('[aria-label="Feedback loop overlay"] button').nth(1);
+  await route.click();
+  const before = await sites.inputValue();
+  for (const [value, title, count] of [
+    ["female", "Female", 16],
+    ["male", "Male", 15],
+  ] as const) {
+    await ref.selectOption(value);
+    await expect(
+      map.getByRole("link", { name: new RegExp("Human Reference Atlas · " + title) }),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(map.locator(".thorax-layers input[type=checkbox]")).toHaveCount(count);
+    await expect(sites).toHaveValue(before);
+    await expect(route).toHaveAttribute("aria-pressed", "true");
+    await map.getByLabel("Body structures").selectOption("pelvic");
+    await expect(map.getByLabel("Atlas region")).toHaveValue("pelvis");
+    await expect(map.locator(".thorax-layers input:checked")).toHaveCount(
+      value === "female" ? 3 : 2,
+    );
+    await map.getByLabel("Body structures").selectOption("surface");
+    await map.getByLabel("Atlas region").selectOption("chest");
+    await map.getByRole("button", { name: "Inspect depth" }).click();
+    const report = map.locator(".atlas-depth");
+    await expect(report).toContainText("Skin");
+    const canvas = scene.locator("canvas").last();
+    await canvas.press("ArrowRight");
+    await canvas.press("Escape");
+    await expect(report).toBeHidden();
+    await expect(sites).toHaveValue(before);
+    expect(await map.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+});
+
+test("compare references without losing the cut, probe or device focus", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("female");
+  await map.getByLabel("Body structures").selectOption("pelvic");
+  const canvas = scene.locator("canvas").last();
+  await canvas.press("ArrowRight");
+  await map.locator(".thorax-layers summary").click();
+  await map.getByLabel("Atlas zoom").press("End");
+  const cut = map.getByLabel("Cut depth from the front");
+  await cut.press("ArrowLeft");
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  await canvas.press("Shift+ArrowLeft");
+  for (const id of ["male", "female"]) {
+    await map.getByRole("button", { name: "Compare " + id }).click();
+    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await expect(map.getByLabel("Body structures")).toHaveValue("pelvic");
+    await expect(map.getByLabel("Atlas region")).toHaveValue("pelvis");
+    await expect(map.getByLabel("Atlas zoom")).toBeVisible();
+    await expect(map.getByLabel("Atlas zoom")).toHaveValue("200");
+    await expect(cut).toHaveValue("23");
+    await expect(map.locator(".atlas-depth")).toBeVisible();
+    await expect(map.locator(".thorax-layers input:checked")).toHaveCount(id === "male" ? 2 : 3);
+  }
+  await canvas.press("Escape");
+  await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await map.getByRole("button", { name: "Compare male" }).click();
+  await expect(ref).toHaveValue("male");
+  await expect(map.getByLabel("Inspect sensory site")).toHaveValue("chest-ecg");
+  await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
+});
+
+test("isolate a probed structure, compare and drag away without changing devices", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("female");
+  const region = map.getByLabel("Atlas region");
+  await region.selectOption("chest");
+  const sites = map.getByLabel("Inspect sensory site");
+  const before = await sites.inputValue();
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  const isolate = map.getByLabel("Isolate probed layer");
+  await isolate.selectOption("skin");
+  await map.getByRole("button", { name: "Compare male" }).click();
+  await expect(ref).toHaveValue("male", { timeout: 20000 });
+  await expect(isolate).toHaveValue("skin");
+  await expect(map.getByLabel("Body structures")).toHaveValue("all");
+  const canvas = scene.locator("canvas").last();
+  await canvas.scrollIntoViewIfNeeded();
+  const rect = (await canvas.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 2, rect.y + 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(map.locator(".atlas-depth")).toContainText("No enabled structure");
+  await expect(isolate).toHaveValue("");
+  await expect(sites).toHaveValue(before);
+  await expect(region).toHaveValue("chest");
+  await canvas.press("Escape");
+  await expect(isolate).toBeHidden();
+});
+
+test("load only the requested anatomy, reject corruption and reuse verified data offline", async ({
+  page,
+}) => {
+  test.slow();
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/catalogue/anatomy/"))
+      requests.push(new URL(request.url()).pathname);
+  });
+  const { map } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  expect(requests).toEqual([]);
+  const female = "/api/v1/catalogue/anatomy/female";
+  await page.evaluate(async (url) => {
+    const store = await caches.open("fluctara-anatomy-v1");
+    await store.put(url, new Response("corrupt"));
+  }, female);
+  await ref.selectOption("female");
+  const credit = map.getByRole("link", { name: /Human Reference Atlas · Female/ });
+  await expect(credit).toBeVisible({ timeout: 20000 });
+  expect(requests).toEqual([female]);
+  await page.route("**/catalogue/anatomy/male?*", (route) => route.fulfill({ body: "damaged" }));
+  await ref.selectOption("male");
+  await expect(map.getByText(/Previous atlas retained/)).toBeVisible();
+  await expect(ref).toHaveValue("female");
+  await expect(credit).toBeVisible();
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await expect(credit).toHaveCount(0);
+  await page.context().setOffline(true);
+  await map.getByRole("button", { name: "3D volume" }).click();
+  await ref.selectOption("female");
+  await expect(credit).toBeVisible({ timeout: 20000 });
+  expect(requests).toEqual([female, "/api/v1/catalogue/anatomy/male"]);
 });

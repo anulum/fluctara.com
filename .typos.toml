@@ -29,3 +29,7 @@ autor = "autor"
 objekt = "objekt"
 parametre = "parametre"
 geometrie = "geometrie"
+
+[files]
+# Atlas responses start with a JSON line followed by raw compressed mesh bytes.
+extend-exclude = ["tests/fixtures/sensory/*.bin"]

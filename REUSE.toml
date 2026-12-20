@@ -65,7 +65,7 @@ path = [
     "tests/ambient/**",
     "tests/e2e/**/*.json",
     "tests/e2e/__screenshots__/**",
-    "tests/fixtures/**",
+    "tests/fixtures/*",
 ]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
@@ -102,3 +102,20 @@ path = ["docs/assets/brand/**", "docs/assets/protoscience_logo.png"]
 precedence = "override"
 SPDX-FileCopyrightText = "1998-2026 Miroslav Šotek <protoscience@anulum.li>"
 SPDX-License-Identifier = "LicenseRef-Owner-Supplied-Emblem"
+
+[[annotations]]
+path = [
+    "tests/fixtures/sensory/female.bin",
+    "tests/fixtures/sensory/male.bin",
+]
+SPDX-FileCopyrightText = "2026 Kristen Browne and Heidi Schlehlein, HuBMAP"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = [
+    "tests/fixtures/sensory/head.bin",
+    "tests/fixtures/sensory/body.bin",
+    "tests/fixtures/sensory/thorax.bin",
+]
+SPDX-FileCopyrightText = "The Database Center for Life Science, BodyParts3D"
+SPDX-License-Identifier = "CC-BY-4.0"

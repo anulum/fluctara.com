@@ -11,6 +11,9 @@
 @source "../**/*.{jsx,tsx}";
 @source not "../**/*.test.{jsx,tsx}";
 
+/* Shared utilities for the JS-created anatomy controls and layered canvases. */
+@source inline("rounded-xl overflow-hidden text-sm relative inset-0 w-full h-full flex flex-wrap items-center gap-1 p-3 grid overflow-y-auto underline cursor-pointer");
+
 :root {
   --background: #05090b;
   --surface: #0c171c;
