@@ -62,12 +62,34 @@ function stepRamp(ramp) {
   return ramp.current;
 }
 
+/**
+ * Consume a gap in constant time and sum the values stepRamp would emit.
+ * Step one is current + step. After the glide, every frame uses the target.
+ * @param {TonalParameterRamp} ramp Frequency or gain transition.
+ * @param {number} frames Missed sample count.
+ * @returns {number} Sum of parameter values over the missed samples.
+ */
+function skipRamp(ramp, frames) {
+  if (ramp.remaining === 0) return ramp.current * frames;
+  const steps = Math.min(frames, ramp.remaining);
+  const sum = steps * ramp.current + ramp.step * steps * (steps + 1) / 2;
+  ramp.remaining -= steps;
+  ramp.current = ramp.remaining === 0 ? ramp.target : ramp.current + ramp.step * steps;
+  return sum + (frames - steps) * ramp.target;
+}
+
 class FluctaraTonalStream extends AudioWorkletProcessor {
   /** Retain the authored start frame and independent stereo/pulse phase cursor. */
   constructor(options) {
     super();
     this.config = options.processorOptions?.config ?? {};
-    this.initialPhase = options.processorOptions?.initialPhase ?? {};
+    const { leftRad = 0, rightRad = 0, pulseRad = 0 } = options.processorOptions?.initialPhase ?? {};
+    for (const angle of [leftRad, rightRad, pulseRad]) {
+      if (!Number.isFinite(angle) || angle < 0 || angle >= TAU) {
+        throw new RangeError("Invalid tonal initial phase: expected radians in [0, 2π)");
+      }
+    }
+    this.initialPhase = { leftRad, rightRad, pulseRad };
     this.startFrame = Math.max(
       0,
       Math.trunc(Number(options.processorOptions?.startFrame) || 0),
@@ -157,9 +179,9 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
 
   /** Restore the initial phase at the authored sample-clock anchor. */
   reset() {
-    this.leftPhase = Number(this.initialPhase.leftRad) || 0;
-    this.rightPhase = Number(this.initialPhase.rightRad) || 0;
-    this.pulsePhase = Number(this.initialPhase.pulseRad) || 0;
+    this.leftPhase = this.initialPhase.leftRad;
+    this.rightPhase = this.initialPhase.rightRad;
+    this.pulsePhase = this.initialPhase.pulseRad;
     this.leftHz = makeRamp(this.leftHz.target);
     this.rightHz = makeRamp(this.rightHz.target);
     this.pulseHz = makeRamp(this.pulseHz.target);
@@ -186,11 +208,11 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     return 1;
   }
 
-  /** Advance across emitted or missed frames without restarting the authored oscillator. */
-  advance(frames = 1, leftHz = this.leftHz.current, rightHz = this.rightHz.current, pulseHz = this.pulseHz.current) {
-    this.leftPhase = (this.leftPhase + (TAU * leftHz * frames) / sampleRate) % TAU;
-    this.rightPhase = (this.rightPhase + (TAU * rightHz * frames) / sampleRate) % TAU;
-    this.pulsePhase = (this.pulsePhase + (TAU * pulseHz * frames) / sampleRate) % TAU;
+  /** Integrate the summed frequencies for one emitted sample or a skipped interval. */
+  advance(frames, leftSum, rightSum, pulseSum) {
+    this.leftPhase = (this.leftPhase + (TAU * leftSum) / sampleRate) % TAU;
+    this.rightPhase = (this.rightPhase + (TAU * rightSum) / sampleRate) % TAU;
+    this.pulsePhase = (this.pulsePhase + (TAU * pulseSum) / sampleRate) % TAU;
     this.nextFrame += frames;
   }
 
@@ -202,7 +224,11 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
     const quantumFrame = Math.max(currentFrame, this.expectedFrame);
     const channels = outputs[0] ?? [];
     const frames = channels[0]?.length ?? 0;
-    if (quantumFrame > this.nextFrame) this.advance(quantumFrame - this.nextFrame);
+    if (quantumFrame > this.nextFrame) {
+      const gap = quantumFrame - this.nextFrame;
+      skipRamp(this.amplitude, gap);
+      this.advance(gap, skipRamp(this.leftHz, gap), skipRamp(this.rightHz, gap), skipRamp(this.pulseHz, gap));
+    }
     for (let frame = 0; frame < frames; frame++) {
       if (quantumFrame + frame < this.startFrame) {
         for (const channel of channels) channel[frame] = 0;

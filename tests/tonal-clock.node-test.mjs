@@ -37,6 +37,27 @@ const config = { kind: "stereo-sine", leftHz: 220, rightHz: 230, pulseHz: 10,
   amplitude: 0.25, dutyCycle: 0.5, edgeSamples: 220 };
 const phase = { leftRad: 0.4, rightRad: 1.1, pulseRad: 0.3 };
 
+for (const component of ["leftRad", "rightRad", "pulseRad"]) {
+  test(`refuses invalid ${component} before starting either output channel`, () => {
+    for (const value of [NaN, Infinity, -Infinity, -0.01, 2 * Math.PI, "0", null]) {
+      assert.throws(() => processor(48000, { config, initialPhase: { ...phase, [component]: value } }),
+        /initial phase/, String(value));
+    }
+  });
+}
+
+test("omitted phases default to zero and a valid phase survives rearming", () => {
+  const zero = processor(48000, { config });
+  assert.equal(zero.render(0, 1).output[0][0], 0);
+  const initialPhase = { leftRad: 2 * Math.PI - 0.01, rightRad: 0, pulseRad: 0 };
+  const voice = processor(48000, { config, initialPhase });
+  const first = voice.render(0).output;
+  assert.ok(first.every(channel => channel.every(Number.isFinite)));
+  assert.equal(first[0][0], Math.fround(Math.sin(initialPhase.leftRad) * config.amplitude));
+  voice.send({ type: "arm", startFrame: 128 });
+  assert.deepEqual(voice.render(128).output, first);
+});
+
 test("realtime tonal changes ramp frequency and gain without resetting the authored phase", () => {
   const rate = 48_000;
   const rampFrames = 576;
@@ -240,4 +261,47 @@ test("staggered recovery stays silent until the second oscillator is legal, then
     assert.ok(Math.abs(output[0][k] - left[k]) < 1e-6, `left frame ${k}`);
     assert.ok(Math.abs(output[1][k] - right[k]) < 1e-6, `right frame ${k}`);
   }
+});
+
+for (const rate of [44100, 48000]) {
+  const ramp = Math.round(rate * 0.012);
+  for (const [kind, target] of [
+    ["stereo-sine", { amplitude: 0 }],
+    ["monaural", { leftHz: 330, rightHz: 340 }],
+    ["isochronic", { pulseHz: 43, amplitude: 0.6 }],
+    ["spatial_am", { leftHz: 180, rightHz: 510, pulseHz: 57, amplitude: 0.1 }],
+  ]) {
+    test(`${kind} update advances through missed frames at ${rate} Hz`, () => {
+      const options = { config: { ...config, kind, modulationDepth: 0.9, interauralPhaseOffsetRad: 1 },
+        initialPhase: phase };
+      for (const gap of [73, ramp - 128, 768]) {
+        const reference = processor(rate, options);
+        const resumed = processor(rate, options);
+        for (const voice of [reference, resumed]) {
+          voice.render(0);
+          voice.send({ type: "update", ...target });
+          voice.render(128);
+        }
+        reference.render(256, gap);
+        const expected = reference.render(256 + gap, ramp).output;
+        const actual = resumed.render(256 + gap, ramp).output;
+        for (const [channel, samples] of actual.entries()) {
+          for (const [index, sample] of samples.entries()) {
+            assert.ok(Math.abs(sample - expected[channel][index]) < 1e-7,
+              `gap ${gap}, channel ${channel}, sample ${index}`);
+          }
+          if (target.amplitude === 0 && gap >= ramp - 128) {
+            assert.ok(samples.every(sample => sample === 0));
+          }
+        }
+      }
+    });
+  }
+}
+
+test("a long gap settles a pending mute before the next sample", () => {
+  const voice = processor(48000, { config, initialPhase: phase });
+  voice.render(0);
+  voice.send({ type: "update", amplitude: 0 });
+  assert.ok(voice.render(48000 * 3600).output.every(channel => channel.every(sample => sample === 0)));
 });

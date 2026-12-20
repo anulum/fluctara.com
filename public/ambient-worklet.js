@@ -29,6 +29,8 @@ class AmbientProcessor extends AudioWorkletProcessor {
     this.gain = 0;
     this.underruns = 0;
     this.lastConsumed = -1;
+    /** Earliest context frame not yet rendered in this generation. */
+    this.expectedFrame = 0;
     this.reportAt = 0;
     this.stopped = false;
     this.starved = false;
@@ -49,6 +51,8 @@ class AmbientProcessor extends AudioWorkletProcessor {
       this.head = 0;
       this.count = 0;
       this.anchor = Infinity;
+      this.expectedFrame = 0;
+      this.reportAt = 0;
       this.origin = data.startFrame;
       this.next = data.startFrame;
       this.end = data.endFrame;
@@ -68,7 +72,8 @@ class AmbientProcessor extends AudioWorkletProcessor {
         Number.isSafeInteger(data.contentFrame) && data.contentFrame >= this.origin &&
         this.next - data.contentFrame >= Math.min(sampleRate * 4, this.end - data.contentFrame) &&
         data.contentFrame < this.end) {
-      if (data.contextFrame < currentFrame) {
+      if (data.contextFrame < Math.max(currentFrame, this.expectedFrame) ||
+          data.contentFrame <= this.lastConsumed) {
         this.port.postMessage({ type: "late", generation: this.generation });
       } else {
         this.anchor = data.contextFrame;
@@ -81,14 +86,17 @@ class AmbientProcessor extends AudioWorkletProcessor {
   process(_inputs, outputs) {
     const channels = outputs[0];
     const frames = channels[0].length;
+    // Preserve real forward gaps but never replay samples on a stale context clock.
+    const start = Math.max(currentFrame, this.expectedFrame);
+    this.expectedFrame = start + frames;
     for (let i = 0; i < frames; i++) {
-      const frame = this.origin + currentFrame + i - this.anchor;
+      const frame = this.origin + start + i - this.anchor;
       let value = 0;
       let supplied = false;
-      if (!this.stopped && this.starved && currentFrame + i >= this.anchor && frame < this.end) {
+      if (!this.stopped && this.starved && start + i >= this.anchor && frame < this.end) {
         this.underruns++;
       }
-      if (!this.stopped && !this.starved && currentFrame + i >= this.anchor && frame < this.end) {
+      if (!this.stopped && !this.starved && start + i >= this.anchor && frame < this.end) {
         while (this.count > 0 && frame >= this.blocks[this.head].startFrame + this.blocks[this.head].pcm.length) {
           this.blocks[this.head] = null;
           this.head = (this.head + 1) & 3;
@@ -120,11 +128,11 @@ class AmbientProcessor extends AudioWorkletProcessor {
         channels[c][i] = value;
       }
     }
-    if (currentFrame >= this.reportAt) {
-      const frame = this.anchor === Infinity ? this.origin : Math.min(this.end, Math.max(this.origin, this.origin + currentFrame + frames - this.anchor));
+    if (start >= this.reportAt) {
+      const frame = this.anchor === Infinity ? this.origin : Math.min(this.end, Math.max(this.origin, this.origin + this.expectedFrame - this.anchor));
       this.port.postMessage({ type: "progress", generation: this.generation, contentFrame: frame,
         lastConsumedFrame: this.lastConsumed, underrunFrames: this.underruns, ended: frame >= this.end });
-      this.reportAt = currentFrame + Math.round(sampleRate / 10);
+      this.reportAt = start + Math.round(sampleRate / 10);
     }
     return !this.stopped || this.fade > 0;
   }

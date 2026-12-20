@@ -21,6 +21,12 @@ Node's test runner reads a coverage threshold as a whole percentage (it accepts
 84.88 % against `--test-coverage-branches=84.9`), so a `node --test` suite below
 100 % holds its measured total rounded down to a whole percent.
 
+Within one ambient playback generation, audio and progress advance by the
+actual block length even if the context clock repeats or moves backwards.
+Forward gaps still skip elapsed content. An arm request behind the render
+clock or pointing to consumed content reports `late`. A new generation
+resets the clock and progress schedule so playback can start elsewhere.
+
 The native ambient fixtures (`tests/ambient/native-packets.json`, `native-stream.bin`) are
 real packets the backend renders through `tests/ambient/build-fixtures.py`, and the vagal
 golden samples (`src/lib/fixtures/vagal-rhythm-golden.json`) are the backend vagal renderer's
@@ -45,13 +51,26 @@ browser configurations send their owned API process SIGTERM and wait up to
 temporary SQLite stores. Existing bootstrap paths are refused. SIGKILL and
 power loss cannot run cleanup; logs and browser traces remain test evidence.
 
+The microphone worklet discards the entire 50 ms envelope interval containing
+a nonfinite sample. It clears both filters and the periodicity history and
+reports zero RMS with `warming_up` and observational trust on the original
+frame clock. Only fresh input can establish another lock. The recovery tests
+run the shipped processor through the same audio host as the export checks
+and validate the resulting messages with the browser parser.
+
 The [native documentation contract](native-documentation.md) requires
 JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
 
 ## Closed-loop worklet telemetry
 
-The processor sends exactly 16 finite numbers in a MessagePort array or writes
+At startup and on output changes, measured latency requires a finite, positive
+number accepted by the engine (at most 5000 ms) and an explicit true flag.
+Rejected evidence replaces the previous profile with an unmeasured route.
+If that also fails or the setter traps, the processor clears the shared
+sequence or sends a null port snapshot, reports a safety fault and stops.
+
+For each valid report the processor sends exactly 16 finite numbers in a MessagePort array or writes
 16 Float64 values after the eight-byte shared header. The first Int32 is the
 sequence number. Zero means no report and an odd value means a write is in
 progress. The reader accepts a copy only between identical nonzero even reads,
@@ -70,9 +89,23 @@ still receives fault and lifecycle events there.
 | 11–13 | Burst count, envelope gain and nonnegative rhythm frequency in Hz |
 | 14–15 | Rendered frame and ingested packet counts |
 
+For sensor input, the shared ring and MessagePort both pass the supplied rate
+to the WASM projector. A missing, nonfinite or out-of-range rate (outside
+1–4000 Hz) does not advance the ingested packet count. A rejected packet
+does not replace the last accepted sample. The next valid packet can be
+processed without resetting the worklet.
+
 Quality, R and gain range from zero to one. Counts are nonnegative safe
 integers. Unknown codes, fractional codes, malformed fields and torn reads
 return `null`. No telemetry callback fires for an invalid sample. The UI
 clears the previous reading on its next poll. A new valid report restores
 the display without resetting the processor trust gate or overriding a fault.
 Disposing the session stops polling and invalidates further reads.
+
+## Loopback capture timing
+
+From the block containing probe onset, the capture worklet expects the next
+block to start at the previous start plus the previous block length. A size
+change alone is valid. Missing or overlapping frames increase `frameGaps`
+and invalidate the calibration. The reference and microphone alignment
+checks still apply when this counter is zero.

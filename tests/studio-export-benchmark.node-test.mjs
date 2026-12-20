@@ -19,13 +19,20 @@ function run(args, cwd = repository) {
   return spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", timeout: 20000 });
 }
 
-test("actual benchmark records all nine shipped workloads and never overwrites a receipt", () => {
+test("actual benchmark records all nine continuous workloads and the interrupted glide and never overwrites a receipt", () => {
   const root = mkdtempSync(join(resolve(tmpdir()), "studio-export-benchmark-")), output = join(root, "receipt.json");
   const measured = run([output]);
   assert.equal(measured.status, 0, measured.stderr);
   const original = readFileSync(output), receipt = JSON.parse(original);
-  assert.equal(receipt.results.length, 9);
-  assert.equal(new Set(receipt.results.map(row => row.case)).size, 9);
+  assert.equal(receipt.results.length, 10);
+  assert.equal(new Set(receipt.results.map(row => row.case)).size, 10);
+  const interrupted = receipt.results.find(row => row.case === "retune-gap-48000");
+  assert.deepEqual(interrupted.transition, {
+    updateFrame: 128, gapFrame: 256, missedFrames: 768,
+    message: { type: "update", leftHz: 330, rightHz: 340, amplitude: 0.1 },
+  });
+  const steady = receipt.results.find(row => row.case === "binaural-48000");
+  assert.notEqual(interrupted.pcm_sha256, steady.pcm_sha256);
   for (const row of receipt.results) {
     assert.equal(row.frames, 48000); assert.equal(row.channels, 2);
     assert.equal(row.elapsed_ns.length, 5);
