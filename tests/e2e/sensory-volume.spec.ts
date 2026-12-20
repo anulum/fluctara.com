@@ -1041,6 +1041,22 @@ test("step through every feedback path inside expanded anatomy", async ({ page }
   }
 });
 
+test("keep the stock site marker separate from the section on the bundled body", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/body.html#hra1/female/4252");
+  await expect(page.locator("#woriginText")).toContainText("pink triangles");
+  const marker = () => page.locator("#wtrack").evaluate((strip: HTMLCanvasElement) =>
+    Array.from(strip.getContext("2d")!.getImageData(367, 91, 1, 1).data),
+  );
+  const pink = [255, 159, 207, 255];
+  await page.locator("#wl").press("End");
+  await expect(page.locator("#wi")).toHaveText("Section 112 / 112");
+  expect(await marker()).toEqual(pink);
+  await page.locator("#ws").selectOption("male");
+  expect(await marker()).not.toEqual(pink);
+  await page.locator("#wreturn").click();
+  expect(await marker()).toEqual(pink);
+});
+
 test("follow Sensory section history without reloading the atlas", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/body.html#hra1/female/4252");
   const height = page.locator("#wd");
