@@ -7,9 +7,10 @@
 // Fluctara — Audio studio: configure and render any engine generator
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { onWithdrawal } from "@/lib/privacy-choice";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { AudioResources } from "@/components/AudioResources";
@@ -24,14 +25,37 @@ import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 export default function StudioPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  useEffect(() => { if (hydrated && !user) router.replace("/login"); }, [hydrated, user, router]);
+  if (!hydrated || !user) return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  return <AccountStudio key={user.id} owner={user.id} />;
+}
+
+/** Scope the calibration and every workspace to a single verified account. */
+function AccountStudio({ owner }: { owner: string }) {
   const [view, setView] = useState<"quick" | "projects" | "functional">("quick");
   const [projectDirty, setProjectDirty] = useState(false);
   const [passport, setPassport] = useState<CalibrationPassport | null>(null);
   const iaf = useMemo(() => iafAnchor(passport), [passport]);
-  useEffect(() => { if (hydrated && !user) router.replace("/login"); }, [hydrated, user, router]);
-  if (!hydrated || !user) return <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>;
+  const [calibrationRevision, setCalibrationRevision] = useState(0);
+  const [renderRevision, setRenderRevision] = useState(0);
+  const applied = useRef(false);
+  useEffect(() => {
+    const forget = () => {
+      setPassport(null);
+      setCalibrationRevision((revision) => revision + 1);
+      if (applied.current) {
+        setRenderRevision((revision) => revision + 1);
+        applied.current = false;
+      }
+    };
+    const stopBiometric = onWithdrawal("PUR-BIOMETRIC", forget);
+    const stopPersonalisation = onWithdrawal("PUR-PERSONALISE", forget);
+    return () => { stopBiometric(); stopPersonalisation(); };
+  }, []);
   const switchFromProjects = (target: "quick" | "functional") => {
+    if (view === target) return;
     if (view !== "projects" || !projectDirty || window.confirm("Discard unsaved changes in this page?")) {
+      applied.current = false;
       setView(target);
     }
   };
@@ -40,19 +64,19 @@ export default function StudioPage() {
     <main className="mx-auto max-w-3xl px-6 py-8">
       <h2 className="text-xl font-semibold">Audio studio</h2>
       <p className="mt-2"><Link href="/studio/experience" className="underline">Open a portable experience file</Link></p>
-      <AudioResources key={`resources:${user.id}`} owner={user.id}/>
-      <CalibrationStatus key={`calibration:${user.id}`} onPassport={setPassport} />
+      <AudioResources owner={owner}/>
+      <CalibrationStatus key={calibrationRevision} onPassport={setPassport} />
       <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
       <div className="mt-4 flex flex-wrap gap-4" role="group" aria-label="Studio workspace">
         <button type="button" aria-pressed={view === "quick"} onClick={() => switchFromProjects("quick")} className="underline">Quick render</button>
-        <button type="button" aria-pressed={view === "projects"} onClick={() => setView("projects")} className="underline">Saved projects</button>
+        <button type="button" aria-pressed={view === "projects"} onClick={() => { applied.current = false; setView("projects"); }} className="underline">Saved projects</button>
         <button type="button" aria-pressed={view === "functional"} onClick={() => switchFromProjects("functional")} className="underline">Functional carriers</button>
       </div>
       {view === "projects"
-        ? <StudioProjectLibrary owner={user.id} key={`projects:${user.id}`} onDirty={setProjectDirty}/>
+        ? <StudioProjectLibrary owner={owner} onDirty={setProjectDirty}/>
         : view === "functional"
-          ? <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id}/>
-          : <StudioWorkspace owner={user.id} iaf={iaf} key={`workspace:${user.id}`} />}
+          ? <FunctionalCarrierPanel accountId={owner}/>
+          : <StudioWorkspace key={renderRevision} owner={owner} iaf={iaf} onApplyIaf={() => { applied.current = true; }} />}
     </main>
   </div>;
 }

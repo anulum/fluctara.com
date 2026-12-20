@@ -444,3 +444,75 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     await withdrawInSecondTab(page);
   });
 });
+
+/** Save an actual user-entered anchor with the account's personalisation choice. */
+async function openCalibratedStudio(page: Page) {
+  await page.goto("/privacy");
+  const card = page.locator("article").filter({
+    has: page.getByRole("heading", { name: "Optional personalisation", exact: true }),
+  });
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "fl_csrf");
+  const saved = await page.request.post("/api/v1/calibration/passport", {
+    headers: { "X-CSRF-Token": csrf?.value ?? "" },
+    data: {
+      expected_revision: 0, idempotency_key: "studio.iaf",
+      components: { iaf: { iaf_hz: 9.6, provenance: "user_entered", measured_at: new Date().toISOString() } },
+    },
+  });
+  expect(saved.status()).toBe(200);
+  await page.goto("/studio");
+  const offer = page.getByRole("button", { name: /Use my alpha frequency \(9\.60 Hz/ });
+  await offer.click();
+  await expect(page.getByLabel("Beat (Hz)")).toHaveValue("9.6");
+  return offer;
+}
+
+test.describe("Studio calibration privacy", () => {
+  test.beforeEach(async ({ page }) => {
+    await guardLoopbackOnly(page);
+  });
+
+  test("a failed Studio passport read cannot expose the previous account's alpha frequency", async ({ page }) => {
+    const { bystander, subject } = readState();
+    await signIn(page, bystander);
+    const offer = await openCalibratedStudio(page);
+    await page.route("**/api/v1/calibration/passport", (route) => route.abort());
+    const other = await page.context().newPage();
+    await guardLoopbackOnly(other);
+    try {
+      await signIn(other, subject);
+      await expect(page.getByText("Chain C3 Subject", { exact: true })).toBeAttached();
+      await expect(page.getByText(/passport cannot be read/)).toBeVisible();
+      await expect(offer).toHaveCount(0);
+      await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("Studio forgets both the offered and applied alpha frequency on withdrawal", async ({ page }) => {
+    await signIn(page, readState().subject);
+    await allowBiometrics(page);
+    const offer = await openCalibratedStudio(page);
+    // Reselecting the active view must not detach a draft from its biometric origin.
+    await page.getByRole("button", { name: "Quick render", exact: true }).click();
+    await expect(page.getByLabel("Beat (Hz)")).toHaveValue("9.6");
+    const manual = await page.context().newPage();
+    await guardLoopbackOnly(manual);
+    try {
+      await manual.goto("/studio");
+      await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toBeVisible();
+      const beat = manual.getByLabel("Beat (Hz)");
+      await beat.fill("8.7");
+      await withdrawInSecondTab(page);
+      await expect(offer).toHaveCount(0);
+      await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
+      await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toHaveCount(0);
+      await expect(beat).toHaveValue("8.7");
+    } finally {
+      await manual.close();
+    }
+  });
+});

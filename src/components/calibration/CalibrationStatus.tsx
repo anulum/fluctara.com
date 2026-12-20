@@ -49,6 +49,7 @@ export function CalibrationStatus({ read = readOwnPassport, onPassport = ignoreP
     const controller = new AbortController();
     read(controller.signal).then(
       (passport) => {
+        if (controller.signal.aborted) return;
         setLoaded(passport ? { kind: "ready", passport } : { kind: "none" });
         onPassport(passport);
       },

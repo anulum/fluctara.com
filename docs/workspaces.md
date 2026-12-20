@@ -227,7 +227,14 @@ passport holds an alpha frequency measured from EEG or entered by the listener,
 isochronic pulses from 8 to 13 Hz) to it; the option is off until ticked and
 nothing else in the plan changes. The studio's quick render offers the same value
 as the binaural beat or isochronic pulse, filled in only when you press the
-button.
+button. Changing accounts clears the studio and loads the new account’s
+passport. If that read fails, the studio offers no previous frequency.
+
+When Studio receives a biometric or personalisation withdrawal from another
+tab, it refreshes the passport and discards the quick render if you used the
+alpha button in that draft. This cancels pending rendering and releases the
+local result. A manual draft that never used the button and open project
+edits stay in place. Files already saved outside the app remain on the device.
 
 ```bash
 pnpm test:cov:calibration

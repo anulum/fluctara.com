@@ -8,7 +8,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calibrationPassportApi } from "@/lib/calibration-passport-api";
-import { parsePassport } from "@/lib/calibration-passport-contracts";
+import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { audioLoopbackFixture, fullPassport } from "./calibration-fixtures";
 import { calibrationSummary, CalibrationStatus } from "./CalibrationStatus";
 
@@ -99,6 +99,16 @@ describe("CalibrationStatus", () => {
     expect(await screen.findByText(/Not started/)).toBeTruthy();
     expect(read).toHaveBeenCalledWith(expect.any(AbortSignal));
     read.mockRestore();
+  });
+
+  it("does not deliver a passport that resolves after the owner leaves", async () => {
+    const received: CalibrationPassport[] = [];
+    const passport = parsePassport(fullPassport());
+    const view = render(<CalibrationStatus read={async () => passport}
+      onPassport={(value) => { if (value) received.push(value); }} />);
+    view.unmount();
+    await act(async () => {});
+    expect(received).toEqual([]);
   });
 
   it("ignores a failure that arrives after the page closed", async () => {

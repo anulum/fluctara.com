@@ -22,8 +22,10 @@ import { RenderResult } from "./RenderResult";
  * With the passport's alpha frequency, a button offers it as the beat or pulse rate; nothing
  * is filled in without that press.
  */
-export function StudioWorkspace({ owner, iaf = null }: {
+export function StudioWorkspace({ owner, iaf = null, onApplyIaf }: {
   /** Account whose draft and renders this is. */ owner?: string;
+  /** Mark this draft as using the passport so withdrawal can retire its renders. */
+  onApplyIaf?: () => void;
   /** The passport's alpha frequency, when one was measured or entered. */ iaf?: IafAnchor | null;
 } = {}) {
   const generation = useMemo(() => new AudioGeneration(owner), [owner]);
@@ -106,7 +108,10 @@ export function StudioWorkspace({ owner, iaf = null }: {
         onChange={(key, value) => setValues((previous) => ({ ...previous, [key]: value }))} />
       {iaf !== null && iafField !== null && (
         <button type="button" className="mt-3 inline-flex min-h-11 items-center text-sm text-accent underline"
-          onClick={() => setValues((previous) => ({ ...previous, [iafField]: iafStudioValue(iaf.hz) }))}>
+          onClick={() => {
+            onApplyIaf?.();
+            setValues((previous) => ({ ...previous, [iafField]: iafStudioValue(iaf.hz) }));
+          }}>
           Use my alpha frequency ({iaf.hz.toFixed(2)} Hz, {calibrationMessages("en").provenance[iaf.provenance]})
         </button>
       )}
