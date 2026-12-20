@@ -16,7 +16,7 @@ async function openDevices(page: Page) {
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const pack = path.match(
-      /^\/api\/v1\/catalogue\/anatomy\/(female|male|head|peripheral|body|thorax)$/,
+      /^\/api\/v1\/catalogue\/anatomy\/(female|male|head|limbs|body|thorax)$/,
     );
     if (pack)
       return route.fulfill({
@@ -114,11 +114,19 @@ test("focus every device on the reference body and switch regions during feedbac
   const structures = map.getByLabel("Body structures");
   const region = map.getByLabel("Atlas region");
   await expect(structures).toBeVisible({ timeout: 30000 });
-  await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(27);
+  await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(39);
   await structures.selectOption("peripheral");
   await expect(region).toHaveValue("arm");
   await expect(map.locator(".thorax-layers input:checked")).toHaveCount(8);
   await expect(map.locator(".thorax-layers")).toContainText("Left ulnar nerve");
+  for (const [id, count] of [
+    ["mirror", 6],
+    ["legs", 6],
+    ["limbs", 20],
+  ] as const) {
+    await structures.selectOption(id);
+    await expect(map.locator(".thorax-layers input:checked")).toHaveCount(count);
+  }
   await structures.selectOption("neural");
   await expect(region).toHaveValue("head");
   await map.getByLabel("Cut depth from the front").press("Home");
@@ -373,7 +381,7 @@ test("calibrate a skin site independently on each specimen", async ({ page }) =>
   await canvas.press("Shift+ArrowRight");
   const place = map.getByRole("button", { name: "Place on skin" });
   const reset = map.getByRole("button", { name: "Reset site" });
-  const info = map.locator(".atlas-calibration span");
+  const info = map.locator(".atlas-calibration");
   await expect(place).toBeEnabled();
   await place.click();
   await expect(info).toContainText("mm offset");
@@ -389,4 +397,43 @@ test("calibrate a skin site independently on each specimen", async ({ page }) =>
   await map.getByLabel("Cut depth from the front").press("Home");
   await canvas.scrollIntoViewIfNeeded();
   await expect(place).toBeDisabled();
+});
+
+test("local OBJ placement survives reopening via a matching calibration file", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const scan = map.getByLabel("Body scan OBJ");
+  const file = map.getByLabel("Calibration file");
+  const upload = (data: string) =>
+    scan.setInputFiles({ name: "surface.obj", mimeType: "text/plain", buffer: Buffer.from(data) });
+  const obj =
+    "v -330 415 140\nv 330 415 140\nv 330 -1305 140\nv -330 -1305 140\nv 0 0 -140\nf 1 2 3\nf 1 3 4\nf 3 4 5\n";
+  await upload(obj);
+  const ref = map.getByLabel("Reference anatomy");
+  await expect(ref).toHaveValue("scan");
+  const inspect = map.getByRole("button", { name: "Inspect depth" });
+  await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await inspect.click();
+  await scene.locator("canvas").last().press("Shift+ArrowRight");
+  await map.getByRole("button", { name: "Place on skin" }).click();
+  const info = map.locator(".atlas-calibration");
+  await expect(info).toContainText("mm offset");
+  const download = page.waitForEvent("download");
+  await map.getByRole("button", { name: "Save calibration" }).click();
+  const path = await (await download).path();
+  await upload("v nan 0 0");
+  await expect(map.getByText(/Cannot open scan/)).toBeVisible();
+  await expect(info).toContainText("mm offset");
+  await upload(obj + "# other scan\n");
+  await expect(info).toBeHidden();
+  await inspect.click();
+  await file.setInputFiles(path);
+  await expect(info).toContainText("No changes");
+  await upload(obj);
+  await expect(info).toBeHidden();
+  await inspect.click();
+  await file.setInputFiles(path);
+  await expect(info).toContainText("Restored sites");
+  await scene.scrollIntoViewIfNeeded();
+  await expect(info).toContainText("mm offset");
 });

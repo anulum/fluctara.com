@@ -109,7 +109,14 @@ Eight layers show 40 selected [BodyParts3D 4.3](https://lifesciencedb.jp/bp3d/?l
 objects, including the brachial plexus, median, ulnar and radial nerves and
 selected digital branches. Open **Anatomical layers** to add bones or skin.
 Use **Inspect depth** to isolate a structure under the crosshair. These meshes
-share the BodyParts3D coordinate frame. Coverage is partial and unilateral.
+share the BodyParts3D coordinate frame. Source coverage is partial and unilateral. **Right arm · mirrored** reflects
+the arm and cervical layers and restores triangle winding. **Leg nerves ·
+schematic** shows bilateral sciatic, tibial and fibular guides based on
+[lower limb branching anatomy](https://www.ncbi.nlm.nih.gov/books/NBK539725/).
+Both derived groups are off by default. The offline builder
+`scripts/build_sensory_limbs.py` checks the front and rear skin boundaries
+at each vertex. This does not establish clinical accuracy or check every
+triangle interior.
 The HRA specimens have independent geometry. The build script
 `scripts/build_sensory_peripheral.py` in FLUCTARA lists the source object
 IDs and checks the export before simplification.
@@ -126,7 +133,11 @@ crosshair by touch or arrow keys. **Place on skin** applies the preview to
 the nearest visible skin intersection. The displayed offset is straight-line
 distance from the original marker in reference millimetres. A 50 mm limit
 guards against accidental jumps. **Reset site** restores that marker.
-Positions stay in memory per site and specimen until leaving 3D. They affect
+Positions stay in memory per site and specimen until leaving 3D unless
+exported. **Save calibration** downloads a private JSON file of adjusted
+coordinates and a reference identifier. Keep the file private. **Load
+calibration** replaces that reference’s adjustments after checking every
+site. A scan profile requires the byte-identical OBJ. No mesh is exported. They affect
 the visual markers and feedback paths only. They do not register an individual
 scan, measure nerve positions or change device settings.
 
@@ -222,3 +233,15 @@ After a rebuild, save each API response verbatim in
 base64 SHA-256 digest in `src/components/devices/sensory-assets.js`. The five
 fixtures preserve the CC BY 4.0 credits in the first line and stay outside
 the app export.
+
+## Local surface scans
+
+In 3D, choose **Open body scan**. Use a full-body triangulated OBJ in
+millimetres with Y up, positive Z forward and positive X toward anatomical
+left. Stand with arms down. Use positive one-based face indices. Limits are
+24 MiB, 250,000 vertices and 500,000 triangles. Materials and textures are
+ignored. The browser keeps the original scale, centres the bounding box and
+estimates starting landmarks from its dimensions. Check the sites manually
+using **Inspect depth**. Replacing or closing the scan clears unsaved scan
+adjustments. The scan stays local. The viewer displays only the surface
+and illustrative device paths, without projecting internal reference organs.
