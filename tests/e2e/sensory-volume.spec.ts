@@ -533,4 +533,21 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#localSummary")).toContainText("4 prior visits");
   await page.locator("#localSite").selectOption({ index: 1 });
   await expect(page.locator("#visits")).toHaveValue("");
+  await page.getByRole("link", { name: "Motion across phases" }).click();
+  await expect(page.locator("#moSource")).toContainText("Synthetic example");
+  await expect(page.locator("#moPlot g")).toHaveCount(40);
+  await page.locator("#moPhase").selectOption("30");
+  const rigid = page.locator("#moStats tr").nth(2);
+  await expect(rigid.locator("td")).toHaveText(["0.000", "0.000", "0.000", "0.000"]);
+  await page.locator("#moZoom").check();
+  await expect(rigid.locator("td").last()).toHaveText("0.000");
+  await page.getByText("Compare a local series").click();
+  await page.locator("#moFile").setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"unit":"cm"}'),
+  });
+  await expect(page.locator("#moError")).toContainText("Invalid series");
+  await page.locator("#moClear").click();
+  await expect(page.locator("#moError")).toBeEmpty();
 });
