@@ -70,6 +70,12 @@ export default defineConfig({
         baseURL: "http://localhost:3121",
       },
     },
+    {
+      // Reuse C1's disposable operator account. This chain only reads the catalogue.
+      name: "c5-sensory-catalogue",
+      testMatch: "**/sensory-catalogue.chain.real.spec.ts",
+      use: { ...devices["Desktop Chrome"], channel: "chromium" },
+    },
   ],
   webServer: [
     {
