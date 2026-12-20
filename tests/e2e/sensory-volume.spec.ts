@@ -498,6 +498,14 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   await expect(info).toContainText("Place a sensor first");
 
   const original = JSON.parse(readFileSync(path, "utf8"));
+  const repeated = JSON.stringify(original).replace(
+    '"chest-ecg":', '"chest-\\u0065cg":[0,0,0],"chest-ecg":',
+  );
+  await file.setInputFiles({
+    name: "ambiguous.json", mimeType: "application/json", buffer: Buffer.from(repeated),
+  });
+  await expect(info).toContainText("No changes");
+  await expect(reset).toBeDisabled();
   await file.setInputFiles({
     name: "extended.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ ...original, patient_id: "unexpected" })),
@@ -778,6 +786,20 @@ test("review a landmark cohort", async ({ page }) => {
   await read(declared);
   await expect(page.locator("#protocol")).toContainText("Optical → MRI");
   await expect(page.locator("#source")).toContainText("1 of 2 pairs · 20");
+  await page.locator("#file").setInputFiles({
+    name: "ambiguous.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(declared).replace('"mean":2', '"me\\u0061n":0,"mean":2')),
+  });
+  await expect(page.locator("#message")).toContainText("Invalid cohort");
+  await expect(page.locator("#protocol")).toBeEmpty();
+  await read(declared);
+  await expect(page.locator("#protocol")).toContainText("Optical → MRI");
+  const distance = 37500 * Math.sqrt(3);
+  const extreme = { mean: distance, rms: distance, max: distance, p95: distance };
+  await read({ ...declared, cases: [{ points: 33, status: "ok", rigid: extreme, local: extreme }] });
+  await expect(page.locator("#blocked")).toContainText("Extreme residual");
+  await expect(page.locator("#rows tr")).toContainText("64951.905");
   await read({ ...declared, subject: 1 });
   await expect(page.locator("#message")).toContainText("Invalid cohort");
   await expect(page.locator("#protocol")).toBeEmpty();
