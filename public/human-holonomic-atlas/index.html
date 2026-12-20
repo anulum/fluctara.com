@@ -1,0 +1,255 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and Aydinalp et al., doi:10.3390/diagnostics11020338. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-7fGf+vPXGhmB8MjuQZuFqj5PznrgJV643oMnwGDd5bA='; script-src 'sha256-dqzSdAJT9Dxhh1B3uI0KrNhIiBi+Z+Z7wJsHqlTX9I8='; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Explore forearm conductivity estimates and measured animal tissue properties in separate frequency bands.">
+<title>Human Holonomic Atlas — Fluctara</title>
+<style>/* SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and Aydinalp et al., doi:10.3390/diagnostics11020338. */
+body{background:#07191f;color:#e5f4f4;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:1110px;margin:auto;padding:clamp(15px,4vw,48px)}h1{font-size:clamp(32px,5vw,58px);line-height:1.1;font-weight:500}a{color:#81e3d0}nav{display:flex;gap:16px;flex-wrap:wrap}#mat{border-top:1px solid #355860;padding-top:28px}#mtKey span:nth-child(1){color:#7de7d1}#mtKey span:nth-child(2){color:#b8acff}#mtKey span:nth-child(3){color:#ffca85}
+#human{margin:30px auto 54px;color:#e5f4f4;font:16px/1.55 system-ui,sans-serif;max-width:1110px}
+#human h2{font-size:clamp(23px,4vw,36px);line-height:1.2}
+#human p{color:#bed1d8}
+#human .cap,#human a,#human summary{color:#81e3d0}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.hcard{background:#0c252d;border:1px solid #355860;padding:20px;border-radius:18px;min-width:0}
+.hcard svg{width:100%;display:block;max-width:450px;margin:12px auto}
+#human select{background:#10313a;border:1px solid #355860;color:white;padding:10px;border-radius:9px;font:inherit;max-width:100%}
+#human input{width:100%;accent-color:#70ead1}
+#humanResults{margin:14px 0;font-variant-numeric:tabular-nums}
+#humanResults div:nth-child(1){color:#70ead1}
+#humanResults div:nth-child(2){color:#c1adff}
+#humanResults div:nth-child(3){color:#ffcb88}
+.hline{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;font-size:15px}
+.ramp{background:linear-gradient(90deg,#2d859e,#f3e063);height:10px;flex:1}
+#human table{width:100%;table-layout:fixed;min-width:0;border-collapse:collapse}
+#human th,#human td{padding:10px 4px;border-bottom:1px solid #355860;text-align:left;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:740px){.hgrid{grid-template-columns:1fr}#human table{font-size:14px}.hcard{padding:14px}}
+#mat{font:16px/1.55 system-ui,sans-serif;color:#e5f4f4;max-width:1110px;margin:auto;overflow-wrap:anywhere}
+#mat h2{font-size:clamp(24px,4vw,36px);line-height:1.15;margin:14px 0}
+#mat p{color:#bed1d8;margin:12px 0}
+#mat small,#mat a,#mat summary{color:#81e3d0}
+#mat select{min-width:0;max-width:100%;font:inherit;padding:9px 14px;border-radius:10px;border:1px solid #355860;background:#0d282e;color:#eff}
+#mat select,#mat summary{cursor:pointer}
+.mtcontrols{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}
+.mtlayout{display:grid;grid-template-columns:1.55fr 1fr;gap:22px;align-items:center}
+.mtcard{border:1px solid #305059;background:#0c252d;padding:20px;border-radius:16px}
+#mat h3{font-size:30px;color:white;margin:6px 0}
+#mtPlot{width:100%;display:block}
+#mtKey{text-align:center;font-size:14px}
+#mtKey span{margin:0 8px}
+#mat #mtError{color:#ffd291}
+#mat table{table-layout:fixed;width:100%;min-width:0;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:18px 0}
+#mat th,#mat td{background:transparent;text-align:right;padding:8px;white-space:normal;border-bottom:1px solid #214048;color:inherit}
+#mat tr.mtActive{background:#153a40}
+#mat .mtcredit,#mat #mtNote{font-size:14px}
+@media(max-width:760px){.mtlayout{grid-template-columns:minmax(0,1fr)}#mat th,#mat td{font-size:14px;padding:6px 3px}}
+</style>
+
+</head>
+<body><main>
+<nav aria-label="Research sections"><a href="/devices/">← FLUCTARA</a>　<a href="#human">Human estimates</a>　<a href="#mat">Animal measurements</a>　<a href="./index.html" download="Human-Holonomic-Atlas.html">Save offline</a></nav>
+<h1>Human Holonomic Atlas</h1>
+<p>Explore group research data. No device connection or personal measurements are used.</p>
+<noscript>Enable JavaScript for the plots. The human study summaries and sources are available below.</noscript>
+<section id="human">
+<p class="cap">01　/　HUMAN FOREARM · IN VIVO</p>
+<h2>Conductivity along and across muscle fibres</h2>
+<p>Explore estimates from ten volunteers. The study combined impedance measurements, imaging and individual forearm models. This diagram shows tissue classes, not a scan of your arm.</p>
+<div class="hgrid">
+<div class="hcard">
+<label for="hzHuman">Frequency　<output id="hzRead"></output></label>
+<input id="hzHuman" type="range" min="2" max="6" step="0.01" value="4">
+<div class="hline"><span>100 Hz</span><span>10 kHz</span><span>1 MHz</span></div>
+<svg viewBox="0 0 400 204" role="img" aria-label="Schematic cross-section of the forearm with uniform tissue classes and two bones. Longitudinal fibres run out of the plane.">
+<path id="fatMap" d="M21 88 Q33 22 130 16 Q240 5 319 48 Q395 95 354 148 Q314 201 187 187 Q-1 169 21 88Z" stroke="#d2baa2" stroke-width="4"/>
+<g id="muscleMap" stroke="#112b33" stroke-width="2">
+<path d="M44 88Q66 19 174 33L160 94Q102 117 44 88Z"/>
+<path d="M178 33Q309 32 340 107Q231 143 163 94Z"/>
+<path d="M43 92Q113 114 162 98L203 171Q51 158 43 92Z"/>
+<path d="M166 98Q244 134 342 110Q327 178 207 171Z"/>
+</g>
+<g fill="#e5ded1" stroke="#364956" stroke-width="5"><ellipse cx="121" cy="103" rx="21" ry="25"/><ellipse cx="260" cy="116" rx="24" ry="20"/></g>
+<g fill="#04151a" font-size="16" font-weight="bold"><text x="158" y="69">Muscle</text><text x="42" y="158">Fat</text></g>
+</svg>
+<div class="hline"><span>0 S/m</span><span class="ramp"></span><span>1 S/m</span></div>
+<p>Each tissue has a single fitted value. Bone is unmodelled here. Shape and colour do not encode local uncertainty.</p>
+</div>
+<div class="hcard">
+<label for="orientation">Muscle direction</label>
+<select id="orientation"><option>Across fibres</option><option>Along fibres</option></select>
+<div id="humanResults" aria-live="polite"></div>
+<svg id="hCurve" viewBox="0 0 410 210" role="img" aria-label="Fitted conductivity in S/m by log frequency in Hz"></svg>
+<small>Real conductivity · S/m　 /　 Log frequency · Hz</small>
+</div></div>
+<h3>How certain are the estimates?</h3>
+<p>Reported estimates and 95% credible intervals in S/m. These summaries are separate from the fitted curves above. No interval is inferred between reported frequencies.</p>
+<table><thead><tr><th>Forearm</th><th>Below 10 kHz¹</th><th>1 MHz</th></tr></thead><tbody>
+<tr><th>Across</th><td>0.13 [0.10–0.16]</td><td>0.65 [0.48–1.00]</td></tr>
+<tr><th>Along</th><td>0.56 [0.52–0.60]</td><td>0.78 [0.72–0.85]</td></tr>
+<tr><th>Fat¹</th><td>0.21 [0.12–0.31]</td><td>0.22 [0.07–0.37]</td></tr>
+</tbody></table>
+<p>¹ The first fat estimate is at 10 kHz. Temperature and hydration are not independent variables in this fit. Do not use it for personal sensor placement, stimulation settings or extrapolation beyond the study band.</p>
+<details><summary>Model and source</summary>
+<p>Real part of the Cole–Cole conductivity fit, equation 10 and table 3. The curves describe the study group. The angular frequency is 2πf. The reported intervals are from the abstract.</p>
+<a href="https://doi.org/10.1002/bem.22541" target="_blank" rel="noopener noreferrer">O. Kangasmaa, I. Laakso &amp; G. Schmid · Bioelectromagnetics (2025)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Calculations and diagram by FLUCTARA.
+</details>
+</section>
+<div id="mat">
+<small>02　/　RAT TISSUES · EX VIVO</small>
+<h2 id="mtTitle">Electrical properties of tissues</h2><p id="mtIntro"></p>
+<div class="mtcontrols"><select id="mtProperty"></select><select id="mtTissue"></select><select id="mtFreq"></select></div>
+<div class="mtlayout">
+<div><svg id="mtPlot" viewBox="0 0 520 300" role="img"></svg><div id="mtKey"></div></div>
+<div class="mtcard" aria-live="polite"><small id="mtCurrent"></small><h3 id="mtMeasured"></h3><p id="mtFit"></p><p id="mtError"></p><p id="mtSpread"></p></div>
+</div>
+<p id="mtNote"></p>
+<table><thead id="mtHead"></thead><tbody id="mtValues"></tbody></table>
+<details><summary id="mtMethod"></summary><p id="mtExplain"></p><p id="mtBounds"></p></details>
+<p class="mtcredit"><a href="https://doi.org/10.3390/diagnostics11020338" target="_blank" rel="noopener noreferrer">C. Aydinalp, S. Joof &amp; T. Yilmaz · Diagnostics 11, 338 (2021)</a> · <span id="mtCredit"></span> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
+</div>
+</main><script>/* SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and Aydinalp et al., doi:10.3390/diagnostics11020338. */
+(() => {
+  // Kangasmaa, Laakso & Schmid (2025), Table 3. DC, infinite limit, µs, alpha.
+  const models = [[0.107,0.711,0.901,0.198],[0.513,0.808,3.099,0.318],[0.194,0.209,38.367,0]];
+  function real([dc,limit,microseconds,alpha],hz) {
+    const amplitude=(2*Math.PI*hz*microseconds*1e-6)**(1-alpha);
+    const inPhase=1+amplitude*Math.cos((1-alpha)*Math.PI/2);
+    const quadrature=amplitude*Math.sin((1-alpha)*Math.PI/2);
+    return limit+(dc-limit)*inPhase/(inPhase**2+quadrature**2);
+  }
+  const get=id=>document.getElementById(id);
+  const slider=get('hzHuman'), direction=get('orientation'), graph=get('hCurve');
+  function shape(tag,attrs,label) {
+    const node=document.createElementNS(graph.namespaceURI,tag);
+    for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+    if(label)node.textContent=label;
+    graph.append(node);
+    return node;
+  }
+  const colours=['#70ead1','#c1adff','#ffcb88'];
+  const names=['Across fibres','Along fibres','Subcutaneous fat'];
+  for(let i=0;i<=4;i++){
+    const y=176-40*i;
+    shape('line',{x1:50,x2:385,y1:y,y2:y,stroke:'#32505a'});
+    shape('text',{x:2,y:y+5,fill:'#c3d6da'},String(i/4));
+    shape('text',{x:50+83.75*i,y:201,'text-anchor':'middle',fill:'#c3d6da'},['100','1k','10k','100k','1M'][i]);
+  }
+  const lines=models.map((model,j)=>shape('polyline',{
+    points:Array.from({length:201},(_,i)=>[50+335*i/200,176-160*real(model,10**(2+i/50))].join(',')).join(' '),
+    fill:'none',stroke:colours[j],'stroke-width':3,'stroke-dasharray':['none','8 3','3 4'][j]
+  }));
+  const cursor=shape('line',{y1:16,y2:176,stroke:'white'});
+  const dots=models.map((_,j)=>shape('circle',{r:5,fill:colours[j]}));
+  const paint=v=>'rgb('+[45+198*v,133+91*v,158-59*v].map(Math.round).join(',')+')';
+  function render(){
+    const hz=10**slider.value,x=50+335*(slider.value-2)/4;
+    const values=models.map(m=>real(m,hz));
+    get('hzRead').textContent=Number(hz.toPrecision(6)).toLocaleString('en-GB')+' Hz';
+    slider.setAttribute('aria-valuetext',get('hzRead').textContent);
+    for(const key of ['x1','x2'])cursor.setAttribute(key,x);
+    get('muscleMap').setAttribute('fill',paint(values[direction.selectedIndex]));
+    get('fatMap').setAttribute('fill',paint(values[2]));
+    const panel=get('humanResults'); panel.replaceChildren();
+    values.forEach((v,i)=>{
+      dots[i].setAttribute('cx',x);dots[i].setAttribute('cy',176-160*v);
+      lines[i].setAttribute('stroke-width',direction.selectedIndex===i?4:2);
+      const row=document.createElement('div');
+      row.className='hline';
+      const num=document.createElement('strong');num.textContent=v.toFixed(4)+' S/m';
+      row.append(names[i],num);panel.append(row);
+    });
+  }
+  slider.oninput=direction.onchange=render;
+  render();
+})();
+(()=>{
+const rows=[{"label": "Mlie\u010dna \u017e\u013eaza", "table": 4, "sd": [1.13, 5.84, 0.2, 5.73], "pts": [[0.5, 43.2, 0.72], [1.05, 40.8, 0.86], [2.04, 39.1, 1.3], [3.03, 38.0, 1.76], [6.0, 34.7, 3.83]]}, {"label": "Vlhk\u00e1 ko\u017ea", "table": 7, "sd": [1.97, 6.0, 0.3, 6.0], "pts": [[0.5, 30.5, 0.33], [1.05, 27.7, 0.49], [2.04, 25.5, 0.91], [3.03, 23.9, 1.3], [6.0, 20.4, 2.67]]}],sk=document.documentElement.lang.startsWith('sk');
+const tr=(a,b)=>sk?a:b,el=k=>document.getElementById('mt'+k),set=(k,v)=>el(k).textContent=v;
+const num=n=>n.toLocaleString(sk?'sk-SK':'en-GB',{maximumFractionDigits:4});
+const tissue=el('Tissue'),prop=el('Property'),freq=el('Freq');
+const names=sk?rows.map(r=>r.label):['Mammary tissue','Wet skin'];
+const properties=[tr('Relatívna permitivita','Relative permittivity'),tr('Vodivosť','Conductivity')];
+const colors=['#7de7d1','#b8acff'];
+set('Title',tr('Elektrické vlastnosti tkanív','Electrical properties of tissues'));
+set('Intro',tr('Potkan · ex vivo · 0,5 až 6 GHz. Vyber meranie a porovnaj ho s odhadom z dvoch susedných frekvencií.','Rat · ex vivo · 0.5 to 6 GHz. Compare a measurement with an estimate from its two neighbouring frequencies.'));
+set('Note',tr('Maximálna smerodajná odchýlka (SD) je z piatich meraní na vzorku v pásme so 101 frekvenciami. Nevyjadruje neistotu každého bodu ani rozdiely medzi jedincami.','Maximum standard deviation (SD) comes from five measurements per sample across 101 frequencies. It does not quantify uncertainty at every point or variation between animals.'));
+set('Method',tr('Ako vznikol odhad a kde sú jeho hranice?','How is the estimate calculated and what are its limits?'));
+set('Explain',tr('Vybraný bod vynecháme. Medzi jeho susedmi použijeme priamku podľa frekvencie v GHz. Koncové body nemajú dvoch susedov. Prerušovaná čiara ukazuje odhad, plné čiary iba spájajú merania.','We omit the selected point and draw a straight line between its neighbours on a linear GHz axis. Endpoints have no pair of neighbours. The dashed line shows the estimate. Solid lines only connect measurements.'));
+set('Bounds',tr('Ide o kontrolu interpolácie v jednej štúdii. Relatívna permitivita a vodivosť nie sú normalizovaná Debyeova strata. Nepoužívať na odhad vlastností človeka, prenos do THz ani na nastavenie stimulácie.','This checks interpolation within one study. Relative permittivity and conductivity differ from normalised Debye loss. Do not extrapolate to humans or THz frequencies, or use these values to set stimulation parameters.'));
+set('Credit',tr('Výber z tabuliek 3, 4 a 7. Preklad, graf a interpolácia FLUCTARA','Selected data from tables 3, 4 and 7. Chart and interpolation by FLUCTARA'));
+for(const [control,caption,opts] of [[prop,tr('Veličina','Property'),properties],[tissue,tr('Tkanivo','Tissue'),names],[freq,tr('Vynechaná frekvencia','Held-out frequency'),rows[0].pts.slice(1,4).map(p=>num(p[0])+' GHz')]]){
+ control.setAttribute('aria-label',caption);
+ opts.forEach((name,i)=>control.add(new Option(name,i)));
+ control.onchange=render;
+}
+freq.value='1';
+function render(){
+ const j=+prop.value+1,k=+tissue.value,i=+freq.value+1,r=rows[k],p=r.pts[i],a=r.pts[i-1],b=r.pts[i+1];
+ const est=a[j]+(b[j]-a[j])*(p[0]-a[0])/(b[0]-a[0]),err=Math.abs(est-p[j]);
+ const unit=j===1?'':' S/m',tag=j===1?'εᵣ':'σ (S/m)',sd=r.sd.slice(2*(j-1));
+ set('Current',names[k]+' · '+num(p[0])+' GHz · '+tag);
+ set('Measured',num(p[j])+unit);
+ set('Fit',tr('Lineárny odhad','Linear estimate')+'　'+num(est)+unit);
+ set('Error',tr('Absolútna chyba','Absolute error')+'　'+num(err)+unit+' ('+num(err/p[j]*100)+' %)');
+ set('Spread',tr('Maximum SD','Maximum SD')+'　'+num(sd[0])+unit+' · '+num(sd[1])+' GHz');
+ const svg=el('Plot'),max=j===1?50:4,x=f=>58+440*(f-.5)/5.5,y=v=>248-212*v/max;
+ svg.setAttribute('aria-label',properties[j]+' · '+names.join(' / '));svg.replaceChildren();
+ function draw(type,attrs,text){
+  const n=document.createElementNS(svg.namespaceURI,type);
+  for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+  if(text!==undefined)n.textContent=text;svg.append(n);
+ }
+ const ink={fill:'#c0d7db','font-size':17,'text-anchor':'middle'};
+ for(let h=0;h<=4;h++){
+  const v=max*h/4;
+  draw('line',{x1:58,x2:498,y1:y(v),y2:y(v),stroke:'#31505a'});
+  draw('text',{...ink,x:27,y:y(v)+5},num(v));
+ }
+ draw('text',{...ink,x:58,y:18},tag);
+ draw('text',{...ink,x:280,y:295},'GHz');
+ for(const [f] of r.pts)draw('text',{...ink,x:x(f),y:272},num(f));
+ el('Key').replaceChildren();
+ rows.forEach(({pts},idx)=>{
+  const color=colors[idx],label=document.createElement('span');
+  label.textContent=(idx?'■ ':'● ')+names[idx];el('Key').append(label);
+  draw('polyline',{points:pts.map(q=>x(q[0])+','+y(q[j])).join(' '),stroke:color,'stroke-width':idx===k?3:1.5,fill:'none'});
+  for(const q of pts)idx?draw('rect',{x:x(q[0])-5,y:y(q[j])-5,width:10,height:10,fill:color}):draw('circle',{cx:x(q[0]),cy:y(q[j]),r:5,fill:color});
+ });
+ draw('line',{x1:x(a[0]),x2:x(b[0]),y1:y(a[j]),y2:y(b[j]),stroke:'#ffca85','stroke-width':2,'stroke-dasharray':'6 5'});
+ draw('circle',{cx:x(p[0]),cy:y(est),r:9,fill:'none',stroke:'#ffca85','stroke-width':2});
+ const legend=document.createElement('span');legend.textContent='○ '+tr('Odhad','Estimate');el('Key').append(legend);
+ el('Head').replaceChildren();const head=el('Head').insertRow();
+ for(const title of ['GHz',...names.map(n=>n+' · '+tag)]){const th=document.createElement('th');th.textContent=title;head.append(th)}
+ el('Values').replaceChildren();
+ r.pts.forEach(([f],n)=>{
+  const line=el('Values').insertRow();if(n===i)line.className='mtActive';
+  for(const v of [f,...rows.map(row=>row.pts[n][j])])line.insertCell().textContent=num(v);
+ });
+}
+render();
+})();
+</script></body></html>

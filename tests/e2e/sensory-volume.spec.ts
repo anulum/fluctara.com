@@ -496,3 +496,16 @@ test("registered regional anatomy shares one frame without invented sensor sites
   await map.getByRole("button", { name: "Body atlas" }).click();
   await expect(map.getByLabel("Inspect sensory site")).toBeEnabled();
 });
+
+test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
+  const { map } = await openDevices(page);
+  await map.getByRole("link", { name: "Human Holonomic Atlas" }).click();
+  await expect(page.locator("#hzHuman")).toBeVisible();
+  await page.locator("#hzHuman").fill("6");
+  await expect(page.locator("#hzRead")).toHaveText("1,000,000 Hz");
+  await expect(page.locator("#mtValues tr")).toHaveCount(5);
+  await expect(page.getByRole("navigation").getByText("FLUCTARA")).toHaveAttribute(
+    "href",
+    "/devices/",
+  );
+});
