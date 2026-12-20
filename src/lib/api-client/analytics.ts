@@ -20,8 +20,8 @@ export interface AnalyticsMetrics {
   /** The caller's account identifier. */
   user_id: string;
   /**
-   * The requested range, echoed back. The server does not filter by it yet: the totals
-   * cover the caller's 100 most recent sessions.
+   * The rolling UTC window used for totals. The progress summary separately uses
+   * recent_records for its newest 100 records.
    */
   time_range: string;
   /** Number of sessions counted. */
@@ -123,7 +123,7 @@ export interface ChartDataset {
   data: number[];
 }
 
-/** Day-bucketed chart data from the caller's 500 most recent sessions within the range. */
+/** Day-bucketed data from all dated sessions within the requested window. */
 export interface AnalyticsChart {
   /** Chart style echoed from the request: `line`, `bar` or `area`. */
   chart_type: string;
@@ -146,13 +146,13 @@ export type ChartMetric =
   | "total_duration"
   | "avg_duration"
   | "completion_rate";
-/** The window a chart covers: the last 24 hours, 7 days or 30 days, or no time limit. */
-export type ChartRange = "today" | "week" | "month" | "all";
+/** Rolling 1, 7, 30, 90 or 365 days, or full history under either all-time spelling. */
+export type ChartRange = "today" | "week" | "month" | "quarter" | "year" | "all" | "all_time";
 
 /** Client methods for the analytics routes, merged into the shared `api` object. */
 export const analyticsApi = {
   /** Aggregate practice metrics over a time range (real, ORM-backed). */
-  analyticsMetrics: (timeRange: string) =>
+  analyticsMetrics: (timeRange: ChartRange) =>
     request<AnalyticsMetrics>(
       `/api/v1/analytics/metrics?time_range=${encodeURIComponent(timeRange)}`,
       {},

@@ -20,7 +20,6 @@ import {
   type AnalyticsMetrics,
   type AnalyticsTrend,
   type ChartMetric,
-  type ChartRange,
 } from "@/lib/api";
 import { AppHeader } from "@/components/AppHeader";
 
@@ -36,11 +35,6 @@ const CHART_METRICS: { key: ChartMetric; label: string }[] = [
 
 function rangeLabel(r: Range): string {
   return r === "all_time" ? "All time" : r.charAt(0).toUpperCase() + r.slice(1);
-}
-
-/** The metrics range has six steps; the chart endpoint only accepts four. */
-function toChartRange(r: Range): ChartRange {
-  return r === "today" || r === "week" || r === "month" ? r : "all";
 }
 
 function prettyGoalType(t: string): string {
@@ -158,7 +152,7 @@ export default function AnalyticsPage() {
       api.analyticsTrend("completion"),
       api.analyticsGoals(),
       api.analyticsInsights(8),
-      api.analyticsChart(chartMetricRef.current, toChartRange(r)),
+      api.analyticsChart(chartMetricRef.current, r),
     ])
       .then(([metrics, durationTrend, completionTrend, g, ins, chart]) => {
         if (epoch !== loadEpochRef.current) return;
@@ -181,7 +175,7 @@ export default function AnalyticsPage() {
   const loadChart = useCallback(async (r: Range, metric: ChartMetric) => {
     const chartEpoch = ++chartEpochRef.current;
     try {
-      const chart = await api.analyticsChart(metric, toChartRange(r));
+      const chart = await api.analyticsChart(metric, r);
       if (chartEpoch !== chartEpochRef.current) return;
       setDash((prev) => (prev ? { ...prev, chart } : prev));
     } catch (e) {

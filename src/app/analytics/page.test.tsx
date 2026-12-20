@@ -148,16 +148,21 @@ describe("AnalyticsPage", () => {
     expect(apiMock.analyticsMetrics).not.toHaveBeenCalled();
   });
 
-  it("maps a coarse range to the chart endpoint's restricted set", async () => {
+  it("requests the same window for charts and totals on every long range", async () => {
     const user = userEvent.setup();
     render(<AnalyticsPage />);
     await screen.findByText("12");
-    apiMock.analyticsChart.mockClear();
-    await user.click(screen.getByRole("button", { name: "Year" }));
-    // 'year' has no chart bucket — it folds to 'all'.
-    await waitFor(() =>
-      expect(apiMock.analyticsChart).toHaveBeenCalledWith("session_count", "all"),
-    );
+    for (const [label, range] of [
+      ["Quarter", "quarter"],
+      ["Year", "year"],
+      ["All time", "all_time"],
+    ] as const) {
+      await user.click(screen.getByRole("button", { name: label }));
+      await waitFor(() => {
+        expect(apiMock.analyticsMetrics).toHaveBeenLastCalledWith(range);
+        expect(apiMock.analyticsChart).toHaveBeenLastCalledWith("session_count", range);
+      });
+    }
   });
 
   it("dismisses an insight and removes it from the list", async () => {
