@@ -551,3 +551,36 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await page.locator("#moClear").click();
   await expect(page.locator("#moError")).toBeEmpty();
 });
+
+test("review a local surface report without replacing the selected device site", async ({ page }) => {
+  test.slow();
+  const { map } = await openDevices(page);
+  const selector = map.getByLabel("Inspect sensory site");
+  await selector.selectOption("chest-ecg");
+  const opened = page.context().waitForEvent("page");
+  await map.getByRole("button", { name: "Review CT surfaces" }).click();
+  const review = await opened;
+  await expect(review).toHaveURL(/\/human-holonomic-atlas\/review\.html$/);
+  expect(await review.evaluate(() => window.opener === null)).toBe(true);
+  const file = review.getByLabel("Surface map HTML");
+  const point = Buffer.alloc(10).toString("base64");
+  const data = {
+    basis: [[1,0,0],[0,1,0],[0,0,1]],
+    organs: { Heart: {
+      reference: point,
+      candidate: point,
+      metrics: { dice: 1, centroid_mm: 0, hd95_mm: 0, hausdorff_mm: 0 },
+    } },
+  };
+  const load = (html: string) =>
+    file.setInputFiles({ name: "review.html", mimeType: "text/html", buffer: Buffer.from(html) });
+  await load(`<script id="data" type="application/json">${JSON.stringify(data)}</script>`);
+  await expect(review.locator("#distance")).toHaveText("0.00 mm");
+  await review.getByRole("button", { name: "Clear map" }).click();
+  await expect(review.locator("#review")).toBeHidden();
+  await load("<script>document.title = 'untrusted'</script>");
+  await expect(review.locator("#message")).toContainText("Could not load");
+  await expect(review).toHaveTitle(/CT surface review/);
+  await review.close();
+  await expect(selector).toHaveValue("chest-ecg");
+});
