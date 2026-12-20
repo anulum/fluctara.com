@@ -990,6 +990,24 @@ test.describe("Chain C4 — Real purchase to download", () => {
     expect(bystanderExportJson.export.orders).toEqual([]);
     expect(bystanderExportJson.export.assets).toEqual([]);
 
+    // A second sign-in must retire the buyer's open library, including the secret input.
+    const phrase = page.getByRole("textbox", { name: "Offline vault passphrase" });
+    await expect(phrase).not.toHaveValue("");
+    await expect(page.getByRole("button", { name: "Decrypt and save" })).toBeEnabled();
+    const otherTab = await page.context().newPage();
+    try {
+      const otherRequests = await enforceLoopbackOnly(otherTab);
+      await signInViaUi(otherTab, state.bystander);
+      await expect(page.getByText("No active one-time purchase assets are available.")).toBeVisible();
+      await expect(page.getByText("No encrypted offline assets are stored here.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Decrypt and save" })).toHaveCount(0);
+      await expect(page.getByText(state.asset_id, { exact: true })).toHaveCount(0);
+      await expect.poll(async () => (await phrase.inputValue()).length).toBe(0);
+      expect(otherRequests).toEqual([]);
+    } finally {
+      await otherTab.close();
+    }
+
     expect(externalRequests).toEqual([]);
     expect(consoleErrors).toEqual([]);
     } finally {

@@ -168,6 +168,16 @@ beforeEach(() => {
     verified_at: "2026-08-09T02:00:00Z",
   });
   sealOfflineAsset.mockResolvedValue(record);
+  exportMock.mockResolvedValue({
+    export: {
+      schema_name: "fluctara.purchase-export.v1",
+      subject_user_id: "alice",
+      exported_at: "2026-08-09T02:00:00Z",
+      orders: [],
+      assets: [],
+    },
+    export_sha256: "b".repeat(64),
+  });
   openMock.mockResolvedValue({
     asset,
     bytes: new Uint8Array(24),
@@ -207,6 +217,45 @@ describe("PurchaseLibraryPage", () => {
     expect(screen.getByRole("progressbar")).toHaveValue(50);
   });
 
+  it.each(["ticket", "download", "encryption"])(
+    "retires a pending %s when the verified account changes",
+    async (stage) => {
+      const view = render(<PurchaseLibraryPage />);
+      const save = await screen.findByRole("button", { name: "Save encrypted offline" });
+      const phrase = () => screen.getByLabelText("Offline vault passphrase", { selector: "input" });
+      fireEvent.change(phrase(), { target: { value: "correct horse battery staple" } });
+      fireEvent.click(save);
+      // Stop at the selected boundary before its result reaches the next operation.
+      expect(issueMock).toHaveBeenCalledOnce();
+      if (stage !== "ticket") await issueMock.mock.results[0].value;
+      if (stage === "encryption") await downloadMock.mock.results[0].value;
+      authState.user = { id: "bob", display_name: "Bob" };
+      view.rerender(<PurchaseLibraryPage />);
+      await screen.findByRole("button", { name: "Save encrypted offline" });
+      expect(phrase()).toHaveValue("");
+      expect(downloadMock).toHaveBeenCalledTimes(stage === "ticket" ? 0 : 1);
+      expect(sealOfflineAsset).toHaveBeenCalledTimes(stage === "encryption" ? 1 : 0);
+      expect(vault.put).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not save a decrypted file or recovery export after leaving the library", async () => {
+    vault.list.mockResolvedValue([record]);
+    const view = render(<PurchaseLibraryPage />);
+    const decrypt = await screen.findByRole("button", { name: "Decrypt and save" });
+    fireEvent.change(screen.getByLabelText("Offline vault passphrase", { selector: "input" }), {
+      target: { value: "correct horse battery staple" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Export purchase record" }));
+    fireEvent.click(decrypt);
+    view.unmount();
+    expect(openMock).toHaveBeenCalledOnce();
+    expect(exportMock).toHaveBeenCalledOnce();
+    await Promise.all([openMock.mock.results[0].value, exportMock.mock.results[0].value]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  });
+
   it("retains an exact checkpoint and offers secure resume", async () => {
     downloadMock.mockRejectedValueOnce(
       new DownloadInterruptedError("offline", {
@@ -239,16 +288,6 @@ describe("PurchaseLibraryPage", () => {
 
   it("shows an honest empty state and verifies purchase export", async () => {
     listOrdersMock.mockResolvedValueOnce([]);
-    exportMock.mockResolvedValue({
-      export: {
-        schema_name: "fluctara.purchase-export.v1",
-        subject_user_id: "alice",
-        exported_at: "2026-08-09T02:00:00Z",
-        orders: [],
-        assets: [],
-      },
-      export_sha256: "b".repeat(64),
-    });
     URL.createObjectURL = vi.fn(() => "blob:export");
     URL.revokeObjectURL = vi.fn();
     render(<PurchaseLibraryPage />);

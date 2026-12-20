@@ -30,6 +30,13 @@ non-extractable AES-GCM key with PBKDF2-SHA-256, 250,000 iterations, a random
 16-byte salt, and a random 12-byte IV. IndexedDB receives only ciphertext and
 JSON-safe custody metadata. The app stores neither the passphrase nor plaintext.
 
+When another tab signs in as a different account, the open library discards
+its passphrase, download progress, resume checkpoints and purchase list.
+A pending operation that returns after the library unmounts cannot start the
+next download, encryption, vault write or browser save. Files already handed
+to the browser remain on the device. On shared devices, remove downloaded
+files and purchase exports before handing the device to someone else.
+
 Opening an offline record authenticates AES-GCM and then rechecks SHA-256. The
 record says when entitlement was last verified and always displays that offline
 access is not proof of current entitlement. Browser-side custody cannot enforce
