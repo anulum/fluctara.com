@@ -654,3 +654,35 @@ test("compare visible phase boundaries offline", async ({ page }) => {
   await expect(page.locator("#message")).toContainText("Invalid comparison");
   await expect(page.locator("#review")).toBeHidden();
 });
+
+test("review a landmark cohort", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/validation.html");
+  await page.getByRole("link", { name: "Compare CT pairs" }).click();
+  const rigid = { mean: 2, rms: 3, p95: 4, max: 5 };
+  const report = {
+    schema: "fluctara.motion.cohort.v1",
+    fit_count: 32,
+    unit: "mm",
+    cases: [
+      { points: 52, status: "ok", rigid, local: { ...rigid, mean: 1 } },
+      { points: 42, status: "bound", rigid, local: null },
+    ],
+  };
+  const read = () =>
+    page.locator("#file").setInputFiles({
+      name: "report.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(report)),
+    });
+  await read();
+  await expect(page.locator("#source")).toContainText("1 of 2 pairs · 20");
+  await expect(page.locator("#result")).toContainText("Lower in 1");
+  await page.locator("#metric").selectOption("max");
+  await expect(page.locator("#result")).toContainText("tied in 1");
+  await page.locator("#clear").click();
+  await expect(page.locator("#rows tr")).toHaveCount(0);
+  rigid.max = 1;
+  await read();
+  await expect(page.locator("#message")).toContainText("Invalid cohort");
+  await expect(page.locator("#review")).toBeHidden();
+});
