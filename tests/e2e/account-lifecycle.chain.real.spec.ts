@@ -13,6 +13,8 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type CDPSession, type Download, type Page, type Route } from "@playwright/test";
 
+import { installSyntheticHeartRateStrap, readSyntheticStrap } from "./synthetic-ble-heart-rate";
+
 interface SeededAccount {
   token: string;
   csrf: string;
@@ -1033,5 +1035,58 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
     const disconnect = page.getByRole("button", { name: "Disconnect", exact: true });
     await disconnect.click();
     await expect(disconnect).toHaveCount(0);
+  });
+
+  test("browser sensor bus stops on server refusal and cross-tab biometric withdrawal", async ({ page }) => {
+    const { operator } = readState();
+    await installSyntheticHeartRateStrap(page.context());
+    await page.goto("/login");
+    await page.getByPlaceholder("Email").fill(operator.user.email);
+    await page.getByPlaceholder("Password (min 8 characters)").fill(operator.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/session\/?$/);
+
+    let refused = false;
+    let admitted = false;
+    page.on("websocket", (socket) => {
+      if (new URL(socket.url()).pathname !== "/ws/devices") return;
+      socket.on("framereceived", ({ payload }) => {
+        const frame = JSON.parse(String(payload));
+        if (frame.code === "privacy_choice_required" && frame.purpose === "PUR-BIOMETRIC") refused = true;
+        if (frame.type === "frame_ingested" && frame.admitted) admitted = true;
+      });
+    });
+    await page.goto("/devices");
+    const bus = page.getByRole("region", { name: "Browser sensor bus" });
+    const pair = bus.getByRole("button", { name: /Pair BLE Heart Rate & RR/ });
+    const stopped = async () => {
+      const strap = await readSyntheticStrap(page);
+      return !strap.notifying && !strap.connected;
+    };
+    await pair.click();
+    await expect.poll(() => refused).toBe(true);
+    await expect.poll(stopped).toBe(true);
+    await expect(bus.getByText(/Biometric consent is required/)).toBeVisible();
+
+    const privacy = await page.context().newPage();
+    await guardLoopbackOnly(privacy);
+    try {
+      await privacy.goto("/privacy");
+      const card = privacy.locator("article").filter({
+        has: privacy.getByRole("heading", { name: "Optional biometric and sensor processing" }),
+      });
+      await card.getByRole("button", { name: "Allow", exact: true }).click();
+      await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+      await pair.click();
+      await expect.poll(() => admitted).toBe(true);
+      await expect(bus.getByRole("button", { name: "Unplug stream" })).toBeVisible();
+      await card.getByRole("button", { name: "Withdraw", exact: true }).click();
+      await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
+      await expect.poll(stopped).toBe(true);
+      await expect(bus.getByRole("button", { name: "Unplug stream" })).toHaveCount(0);
+      await expect(pair).toBeEnabled();
+    } finally {
+      await privacy.close();
+    }
   });
 });

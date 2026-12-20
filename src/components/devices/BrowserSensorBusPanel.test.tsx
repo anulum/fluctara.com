@@ -8,6 +8,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import { BrowserSensorBusPanel } from "./BrowserSensorBusPanel";
 import { MUSE_EEG_CHAR_UUIDS } from "@/lib/sensors/muse-ble";
 import { POLAR_PMD_DATA_UUID } from "@/lib/sensors/polar-pmd";
@@ -691,11 +692,15 @@ describe("BrowserSensorBusPanel", () => {
     }
   });
 
-  it("forwards Polar and Muse frames, surfaces their errors and contact loss, and retires a stream whose radio drops", async () => {
+  it.each(["active", "withdrawn"])("handles Polar and Muse errors, lost contact and radio drops while %s", async (state) => {
+    const ready = Promise.withResolvers<void>();
     const listeners = new Map<string, (ev: Event) => void>();
     const radioDrops = new Map<string, () => void>();
     const makeChar = (uuid: string) => ({
-      startNotifications: async function () { return this; },
+      startNotifications: async function () {
+        if (state === "withdrawn" && uuid === MUSE_EEG_CHAR_UUIDS.tp9) await ready.promise;
+        return this;
+      },
       stopNotifications: async function () { return this; },
       writeValue: vi.fn(async (buf: BufferSource) => {
         const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer);
@@ -721,7 +726,10 @@ describe("BrowserSensorBusPanel", () => {
             }),
             disconnect: vi.fn(),
           },
-          addEventListener: (_t: string, fn: () => void) => { radioDrops.set(kind, fn); },
+          addEventListener: (_t: string, fn: () => void) => {
+            radioDrops.set(kind, fn);
+            if (kind === "muse" && state === "withdrawn") fn();
+          },
           removeEventListener: vi.fn(),
         };
       }),
@@ -744,10 +752,26 @@ describe("BrowserSensorBusPanel", () => {
     expect(await screen.findByText(/Polar PMD/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: /Pair Muse 2 \/ S/i }));
-    expect(await screen.findByText(/Muse 2 \(ble\.muse\)/)).toBeVisible();
     // Twelve mid-scale samples read as 0 µV: a flat electrode.
     const flat = new Uint8Array(20);
     for (let i = 0; i < 6; i += 1) flat.set([0x80, 0x08, 0x00], 2 + i * 3);
+    if (state === "withdrawn") {
+      await waitFor(() => expect(listeners.has(MUSE_EEG_CHAR_UUIDS.tp9)).toBe(true));
+      announceWithdrawal("PUR-BIOMETRIC");
+      const refusal = await screen.findByText(/Biometric consent is required/);
+      const notify = listeners.get(MUSE_EEG_CHAR_UUIDS.tp9)!;
+      act(() => {
+        notify({ target: { value: new DataView(flat.buffer) } } as unknown as Event);
+        notify({ target: { value: new DataView(new ArrayBuffer(5)) } } as unknown as Event);
+      });
+      ready.resolve();
+      await waitFor(() => expect(radioDrops.has("muse")).toBe(true));
+      expect(refusal).toBeVisible();
+      expect(MockWs.instances).toHaveLength(1);
+      expect(ws.readyState).toBe(MockWs.CLOSED);
+      return;
+    }
+    expect(await screen.findByText(/Muse 2 \(ble\.muse\)/)).toBeVisible();
     act(() => listeners.get(MUSE_EEG_CHAR_UUIDS.tp9)?.({ target: { value: new DataView(flat.buffer) } } as unknown as Event));
     expect(await screen.findByText("Muse TP9 electrode contact lost (electrode flatline)")).toBeVisible();
     act(() => listeners.get(MUSE_EEG_CHAR_UUIDS.tp9)?.({ target: { value: new DataView(new ArrayBuffer(5)) } } as unknown as Event));
@@ -812,8 +836,10 @@ describe("BrowserSensorBusPanel", () => {
 
     await user.click(screen.getByRole("button", { name: /Pair Polar H10 PMD/i }));
     expect(await screen.findByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
+    const nextSocket = MockWs.instances[1];
+    act(() => nextSocket.triggerOpen());
     act(() =>
-      ws.onmessage?.({
+      nextSocket.onmessage?.({
         data: JSON.stringify({ type: "error", code: "biometric_choice_required", msg: "Choose how biometric data is processed first" }),
       }),
     );
@@ -973,56 +999,95 @@ describe("BrowserSensorBusPanel", () => {
     );
   });
 
-  it("notifies onSnapshotChange on session connect and clears sessions on biometric_choice_required", async () => {
-    const snapshots: Array<{ count: number; error: string | null }> = [];
-    const btMock = {
-      requestDevice: async () => ({
-        id: "polar-snap",
-        name: "Polar H10",
-        gatt: {
-          connected: true,
-          connect: async () => ({
-            getPrimaryService: async () => ({
-              getCharacteristic: async () => ({
-                startNotifications: async function () {
-                  return this;
-                },
-                stopNotifications: async function () {
-                  return this;
-                },
-                addEventListener: () => undefined,
-                removeEventListener: () => undefined,
+  // C1 covers a real server refusal and withdrawal. This fixture also holds the
+  // socket in CONNECTING until after a withdrawal or a delayed device selection.
+  it.each(["legacy", "refusal", "connecting", "pairing", "cancelled"])(
+    "retires the browser sensor and its queued writes on %s", async (scenario) => {
+      const snapshots: Array<{ count: number; error: string | null }> = [];
+      const ready = Promise.withResolvers<void>();
+      const disconnected = vi.fn();
+      const btMock = {
+        requestDevice: async () => ({
+          id: "polar-snap",
+          name: "Polar H10",
+          gatt: {
+            connected: true,
+            connect: async () => ({
+              getPrimaryService: async () => ({
+                getCharacteristic: async () => ({
+                  startNotifications: async function () {
+                    if (scenario === "pairing" || scenario === "cancelled") await ready.promise;
+                    return this;
+                  },
+                  stopNotifications: async function () {
+                    return this;
+                  },
+                  addEventListener: () => undefined,
+                  removeEventListener: () => undefined,
+                }),
               }),
             }),
-            disconnect: () => undefined,
-          }),
-        },
-      }),
-    };
-    vi.stubGlobal("navigator", { bluetooth: btMock });
-    const user = userEvent.setup();
+            disconnect: disconnected,
+          },
+        }),
+      };
+      vi.stubGlobal("navigator", { bluetooth: btMock });
+      const user = userEvent.setup();
 
-    render(
-      <BrowserSensorBusPanel
-        onSnapshotChange={(snap) =>
-          snapshots.push({ count: snap.sessions.length, error: snap.busError })
+      render(
+        <BrowserSensorBusPanel
+          onSnapshotChange={(snap) =>
+            snapshots.push({ count: snap.sessions.length, error: snap.busError })
+          }
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ }));
+      if (scenario === "pairing" || scenario === "cancelled") {
+        announceWithdrawal("PUR-BIOMETRIC");
+        await screen.findByText("Biometric consent is required before streaming sensor frames");
+        if (scenario === "cancelled") {
+          ready.reject(new Error("Device picker cancelled"));
+          await waitFor(() => expect(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ })).toBeEnabled());
+          expect(snapshots.at(-1)?.error).toMatch(/Biometric consent is required/);
+        } else {
+          ready.resolve();
+          await waitFor(() => expect(disconnected).toHaveBeenCalledOnce());
         }
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ }));
-    await waitFor(() => expect(snapshots.some((s) => s.count === 1)).toBe(true));
-
-    const ws = MockWs.instances[0]!;
-    act(() => ws.triggerOpen());
-    act(() => ws.onmessage?.({ data: JSON.stringify({ type: "biometric_choice_required" }) }));
-    await waitFor(() =>
-      expect(
-        snapshots.some(
-          (s) =>
-            s.count === 0 &&
-            s.error === "Biometric consent is required before streaming sensor frames",
-        ),
-      ).toBe(true),
-    );
-  });
+        expect(MockWs.instances).toHaveLength(0);
+      } else {
+        await waitFor(() => expect(snapshots.some((s) => s.count === 1)).toBe(true));
+        const ws = MockWs.instances[0]!;
+        if (scenario === "connecting") {
+          announceWithdrawal("PUR-BIOMETRIC");
+          await waitFor(() => expect(disconnected).toHaveBeenCalledOnce());
+          act(() => ws.triggerOpen());
+          expect(ws.sent).toEqual([]);
+        } else {
+          act(() => ws.triggerOpen());
+          const frame = { type: "error", code: "privacy_choice_required", purpose: "PUR-DEVICE" };
+          act(() => ws.onmessage?.({ data: JSON.stringify(frame) }));
+          expect(snapshots.at(-1)?.count).toBe(1);
+          if (scenario === "refusal") {
+            vi.spyOn(ws, "send").mockImplementationOnce(() => { throw new Error("Transport lost"); });
+            disconnected.mockImplementationOnce(() => { throw new Error("Radio lost"); });
+          }
+          const refusal = scenario === "legacy"
+            ? { type: "biometric_choice_required" }
+            : { ...frame, purpose: "PUR-BIOMETRIC", reason: "withdrawn" };
+          act(() => ws.onmessage?.({ data: JSON.stringify(refusal) }));
+          expect(ws.readyState).toBe(MockWs.CLOSED);
+          expect(ws.onmessage).toBeNull();
+        }
+      }
+      await waitFor(() =>
+        expect(
+          snapshots.some(
+            (s) =>
+              s.count === 0 &&
+              s.error === "Biometric consent is required before streaming sensor frames",
+          ),
+        ).toBe(true),
+      );
+    },
+  );
 });
