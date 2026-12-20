@@ -603,7 +603,16 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#wi")).toContainText("/ 112");
   await page.locator("#wdepth").click();
   await expect(page.locator("#wdepth")).toHaveAttribute("aria-pressed", "false");
+  const views = page.getByRole("group", { name: "Anatomical camera" });
+  const section = page.locator("#wx");
+  const pixels = await section.evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await page.locator("#wr").fill("90");
+  await expect(views.getByRole("button", { name: "Right" })).toHaveAttribute("aria-pressed", "true");
+  await views.getByRole("button", { name: "Left" }).click();
+  await expect(page.locator("#wr")).toHaveValue("-90");
+  await expect(page.locator("#wa")).toHaveText("Left · -90°");
+  await expect(page.locator("#wscale")).toHaveText("Scale bar · 100 mm");
+  expect(await section.evaluate((c: HTMLCanvasElement) => c.toDataURL())).toBe(pixels);
   await page.locator("#wreset").click();
   await expect(page.locator("#wr")).toHaveValue("0");
   await page.locator("#wo").selectOption("uterus");
