@@ -565,6 +565,16 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await page.locator("#wo").selectOption("prostate");
   await expect(page.locator("#wi")).toContainText("/ 123");
   await expect(page.locator("#wstatus")).toHaveText("Selected · Prostate");
+  await expect(page.locator("#wcount")).toHaveText("Prostate · 3 sections");
+  const track = page.getByRole("slider", { name: "Structure sections by physical position" });
+  await track.press("Home");
+  await expect(page.locator("#wi")).toHaveText("Section 61 / 123");
+  await expect(page.locator("#wearlier")).toBeDisabled();
+  await track.press("ArrowRight");
+  await expect(track).toHaveAttribute("aria-valuenow", "62");
+  await track.press("End");
+  await expect(page.locator("#wi")).toHaveText("Section 63 / 123");
+  await expect(page.locator("#wlater")).toBeDisabled();
   await page.getByRole("link", { name: "Forearm and tissue studies" }).click();
   await expect(page.locator("#voxel")).toContainText("Right flexor");
   await page.getByRole("link", { name: "Hydration and temperature" }).click();
