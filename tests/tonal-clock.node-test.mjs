@@ -241,3 +241,46 @@ test("staggered recovery stays silent until the second oscillator is legal, then
     assert.ok(Math.abs(output[1][k] - right[k]) < 1e-6, `right frame ${k}`);
   }
 });
+
+for (const rate of [44100, 48000]) {
+  const ramp = Math.round(rate * 0.012);
+  for (const [kind, target] of [
+    ["stereo-sine", { amplitude: 0 }],
+    ["monaural", { leftHz: 330, rightHz: 340 }],
+    ["isochronic", { pulseHz: 43, amplitude: 0.6 }],
+    ["spatial_am", { leftHz: 180, rightHz: 510, pulseHz: 57, amplitude: 0.1 }],
+  ]) {
+    test(`${kind} update advances through missed frames at ${rate} Hz`, () => {
+      const options = { config: { ...config, kind, modulationDepth: 0.9, interauralPhaseOffsetRad: 1 },
+        initialPhase: phase };
+      for (const gap of [73, ramp - 128, 768]) {
+        const reference = processor(rate, options);
+        const resumed = processor(rate, options);
+        for (const voice of [reference, resumed]) {
+          voice.render(0);
+          voice.send({ type: "update", ...target });
+          voice.render(128);
+        }
+        reference.render(256, gap);
+        const expected = reference.render(256 + gap, ramp).output;
+        const actual = resumed.render(256 + gap, ramp).output;
+        for (const [channel, samples] of actual.entries()) {
+          for (const [index, sample] of samples.entries()) {
+            assert.ok(Math.abs(sample - expected[channel][index]) < 1e-7,
+              `gap ${gap}, channel ${channel}, sample ${index}`);
+          }
+          if (target.amplitude === 0 && gap >= ramp - 128) {
+            assert.ok(samples.every(sample => sample === 0));
+          }
+        }
+      }
+    });
+  }
+}
+
+test("a long gap settles a pending mute before the next sample", () => {
+  const voice = processor(48000, { config, initialPhase: phase });
+  voice.render(0);
+  voice.send({ type: "update", amplitude: 0 });
+  assert.ok(voice.render(48000 * 3600).output.every(channel => channel.every(sample => sample === 0)));
+});

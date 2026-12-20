@@ -26,6 +26,15 @@ for (const color of ["white", "pink", "brown", "blue", "violet"]) {
   cases.push({ name: `noise-${color}`, rate: 48000, kind: "noise",
     options: { seed: 42, color, amplitude: 0.25 } });
 }
+// Keep the original continuous workloads comparable and measure one interrupted glide.
+cases.push({
+  ...cases.find(item => item.name === "binaural-48000"),
+  name: "retune-gap-48000",
+  transition: {
+    updateFrame: 128, gapFrame: 256, missedFrames: 768,
+    message: { type: "update", leftHz: 330, rightHz: 340, amplitude: 0.1 },
+  },
+});
 const records = [], sources = {};
 for (const item of cases) {
   const path = resolve(`public/${item.kind}-worklet.js`), source = readFileSync(path, "utf8");
@@ -40,7 +49,12 @@ for (const item of cases) {
   const generate = () => {
     const voice = new Constructor({ processorOptions: item.options }), result = new Float32Array(frames * 2);
     for (let frame = 0; frame < frames; frame += 128) {
-      context.currentFrame = frame;
+      const transition = item.transition;
+      if (transition && frame === transition.updateFrame) {
+        voice.port.onmessage({ data: transition.message });
+      }
+      context.currentFrame = transition && frame >= transition.gapFrame
+        ? frame + transition.missedFrames : frame;
       const count = Math.min(128, frames - frame), left = new Float32Array(count), right = new Float32Array(count);
       if (!voice.process([], [[left, right]])) throw new Error("Declared benchmark stream refused");
       for (let index = 0; index < count; index++) {
@@ -57,7 +71,7 @@ for (const item of cases) {
     times.push(Number(process.hrtime.bigint() - started));
   }
   const sorted = [...times].sort((a, b) => a - b);
-  records.push({ case: item.name, lane: "shipped-worklet-node-clock", configuration: item.options,
+  records.push({ case: item.name, lane: "shipped-worklet-node-clock", configuration: item.options, transition: item.transition,
     frames, channels: 2, elapsed_ns: times, median_ns: sorted[2], min_ns: sorted[0], max_ns: sorted.at(-1),
     pcm_sha256: createHash("sha256").update(new Uint8Array(samples.buffer)).digest("hex") });
 }

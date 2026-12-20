@@ -77,23 +77,44 @@ fresh-context repetitions. Append `--baseline-ref <exact-40-character-commit>`
 to compare the historical native owners with the current ones. A baseline
 without a graph API records its read costs and connection counts as unavailable.
 
-On the shared Samsung Intel i5-11600K host, Chrome 154.0.8037.57 produced these
-row medians on 2026-10-08. Start includes native module loading and preparation;
-the read column measures a batch of 100 reads rather than an individual read.
+On 2026-12-20 Chrome 159.0.8154.58 ran the same workloads on a shared
+Intel i5-11600K before and after the tonal clock correction, then in reverse
+order. Each cell shows the two run medians in milliseconds, in chronological
+order for that version. Start includes native module loading. A read batch
+contains 100 graph reads.
 
-| Rate | Scenes | Start | Paused seek | 100 reads | Nodes after seek |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 44100 Hz | 1 | 9.3 ms | 0.5 ms | 2.3 ms | 12 |
-| 44100 Hz | 64 | 42.5 ms | 12.1 ms | 24.9 ms | 108 |
-| 48000 Hz | 1 | 20.8 ms | 0.7 ms | 3.0 ms | 12 |
-| 48000 Hz | 64 | 35.9 ms | 10.9 ms | 19.0 ms | 108 |
+| Rate (Hz) | Scenes | Version | Start | Paused seek | Read batch | Nodes after seek |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 44100 | 1 | 3eed2dd | 9.3 / 24.7 | 0.7 / 1.1 | 2.4 / 4.7 | 12 |
+| 44100 | 1 | Corrected | 43.8 / 31.1 | 0.9 / 0.7 | 9.5 / 4.6 | 12 |
+| 44100 | 64 | 3eed2dd | 29.9 / 73.0 | 9.1 / 16.4 | 21.1 / 37.9 | 108 |
+| 44100 | 64 | Corrected | 101.5 / 23.6 | 19.2 / 8.3 | 36.9 / 20.8 | 108 |
+| 48000 | 1 | 3eed2dd | 12.5 / 35.4 | 0.7 / 0.8 | 2.2 / 3.5 | 12 |
+| 48000 | 1 | Corrected | 45.0 / 44.7 | 0.8 / 0.7 | 3.9 / 4.3 | 12 |
+| 48000 | 64 | 3eed2dd | 28.0 / 25.1 | 8.7 / 7.2 | 22.2 / 17.7 | 108 |
+| 48000 | 64 | Corrected | 58.0 / 52.6 | 16.0 / 11.7 | 25.1 / 25.4 | 108 |
 
-Against commit `0ec788dc727461c0a2178fa97f8486919def0ca6`, start median differences
-were +2.4, +15.7, +4.0 and +12.3 ms in table order; seek differences were +0.1,
-+4.7, +0.2 and +3.9 ms. Both source versions used the same browser and native
-workloads. Sequential shared-host observations do not isolate source overhead
-or establish a production budget. These post-seek workloads each had one graph
-page; native tests separately exercise multi-page and capped-edge graphs.
+Single-scene starts were slower in both corrected runs. At 64 scenes the
+44.1 kHz start difference changed sign when run order reversed. Host load
+varied across runs. These measurements do not isolate the cost of a clock
+gap. All runs retained the same node counts and reported no browser errors.
+
+### Tonal playback through a clock gap
+
+A live frequency, pulse or level change glides over 12 ms. If the browser
+skips frames, the worklet advances the glide and integrates oscillator phase
+over the missing interval in constant time. A completed mute stays silent.
+Repeated timestamps still advance by the actual rendered block length.
+
+Run `node benchmarks/studio-exports.mjs /absolute/new/receipt.json` to
+compare the shipped processors under an explicit clock. The interrupted
+48 kHz case changes both tones and gain at frame 128, then skips 768 frames
+starting at frame 256. On Node 26.15.0, the median for 48,000 emitted frames
+over five runs was 93.65 ms before the fix and 76.33 ms after it. All nine
+continuous workloads retained identical PCM hashes. The interrupted output
+changed as intended. The clock tests compare resumed samples against continuous
+playback at 44.1 and 48 kHz. These timings measure offline rendering on a
+shared host, so they cannot establish a browser deadline or speedup.
 
 Rollback removes optional inspection and preview-route UI wiring while
 preserving the editor, saved revisions, player, listening admission and exports.
