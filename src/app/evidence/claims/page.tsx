@@ -121,6 +121,20 @@ function EvidenceInputs({
 export default function ClaimReviewPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, router, user]);
+
+  if (!hydrated || !user) {
+    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return <AccountClaims key={user.id} />;
+}
+
+/** Keep claim revisions, private drafts and operator decisions with their verified owner. */
+function AccountClaims() {
   const [items, setItems] = useState<ClaimLifecycleRevision[]>([]);
   const [queue, setQueue] = useState<ClaimLifecycleRevision[]>([]);
   const [draft, setDraft] = useState<SubmissionDraft>({ ...EMPTY_SUBMISSION });
@@ -143,11 +157,6 @@ export default function ClaimReviewPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, router, user]);
-
-  useEffect(() => {
-    if (!user) return;
     let active = true;
     claimsApi
       .list()
@@ -168,7 +177,7 @@ export default function ClaimReviewPage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, []);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -295,10 +304,6 @@ export default function ClaimReviewPage() {
       setBusy("");
     }
   };
-
-  if (!hydrated || !user) {
-    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
-  }
 
   const inputClass = "mt-2 min-h-11 w-full rounded-lg border border-border bg-background px-3";
   return (

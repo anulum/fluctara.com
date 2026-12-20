@@ -7,7 +7,7 @@
 // Fluctara — Real exported browser finding lifecycle and owner boundaries
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Export } from "../../src/lib/evidence-findings/contracts";
 import { LANGUAGE_KEY } from "../../src/lib/i18n";
 import { SESSION_EPOCH_KEY } from "../../src/lib/session-transition";
@@ -249,4 +249,76 @@ test("actual corrupted list data is refused and an explicit fresh read recovers"
   await expect.poll(() => inFlight).toBe(0);
   await page.getByRole("button", { name: "Reload findings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open finding finding.alice.0", exact: true })).toBeVisible();
+});
+
+/** Publish the new cookie generation from another same-origin tab. */
+async function changeClaimOwner(page: Page) {
+  const context = page.context();
+  const peer = await context.newPage();
+  try {
+    await peer.goto("/login");
+    await select(context, 1);
+    await peer.evaluate((key) => {
+      localStorage.setItem(key, JSON.stringify({ id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" }));
+    }, SESSION_EPOCH_KEY);
+  } finally {
+    await peer.close();
+  }
+  await expect(page.getByText("Findings bob", { exact: true })).toBeAttached();
+}
+
+test("claim submission drafts are private across account changes", async ({ page }) => {
+  await page.goto("/evidence/claims");
+  const statement = page.getByRole("textbox", { name: "Statement", exact: true });
+  await statement.fill("Private draft for the first account");
+  await page.getByLabel("Source ID", { exact: true }).fill("private.source");
+  const loaded = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/v1/claims" && response.status() === 200,
+  );
+  await changeClaimOwner(page);
+  await loaded;
+  await expect(statement).toHaveValue("");
+  await expect(page.getByLabel("Source ID", { exact: true })).toHaveValue("");
+  await statement.fill("New owner draft");
+  await expect(statement).toHaveValue("New owner draft");
+});
+
+test("claim history and corrections disappear even if the next owner's list fails", async ({ page }) => {
+  await select(page.context(), 2);
+  const id = randomUUID();
+  const digest = `sha256:${createHash("sha256").update(id).digest("hex")}`;
+  const created = await page.request.post("/api/v1/evidence-graphs", {
+    headers: { "X-CSRF-Token": accounts()[2].csrf },
+    data: {
+      subject_id: id, idempotency_key: id, purpose_id: "synthetic_browser_qualification",
+      objects: [{ object_id: "adverse_event-1", kind: "adverse_event", version: "v1", state: "present",
+        digest, recorded_at: new Date().toISOString(), metadata: {} }],
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { graph, revision_digest } = await created.json();
+  await page.goto("/evidence/claims");
+  const statement = "Synthetic observation " + id;
+  await page.getByLabel("Statement", { exact: true }).fill(statement);
+  await page.getByLabel("Source ID", { exact: true }).fill("source.browser");
+  await page.getByLabel("Source version", { exact: true }).fill("1");
+  await page.getByLabel("Source SHA-256", { exact: true }).fill(digest);
+  await page.getByLabel("Initial Evidence Graph ID", { exact: true }).fill(graph.graph_id);
+  await page.getByLabel("Initial Evidence Graph SHA-256", { exact: true }).fill(revision_digest);
+  await page.getByLabel("Expiry", { exact: true }).fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
+  await page.getByRole("button", { name: "Submit claim", exact: true }).click();
+  const claim = page.getByRole("article").filter({ hasText: statement });
+  await claim.getByRole("button", { name: "History" }).click();
+  const history = page.getByRole("heading", { name: /Immutable history for/ });
+  await expect(history).toBeVisible();
+  await claim.getByRole("button", { name: "Correct" }).click();
+  const dialog = page.getByRole("dialog", { name: "Append a correction" });
+  await dialog.getByLabel("Correction reason").fill("Private correction");
+  await page.route("**/api/v1/claims?limit=*", (route) => route.abort());
+  await changeClaimOwner(page);
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(history).toHaveCount(0);
+  await expect(claim).toHaveCount(0);
+  await expect(page.getByText("Claim submitted with exact evidence custody")).toHaveCount(0);
 });

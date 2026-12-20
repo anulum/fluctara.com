@@ -12,6 +12,19 @@ Fluctara — Workspace guide
 
 What each workspace of the app does, its limits, and how to qualify it locally. The [README](../README.md) gives the overview.
 
+## Evidence claims
+
+Open `/evidence/claims` to submit a statement tied to a specific revision of
+an owned evidence graph. Save any work you need before switching accounts.
+The page discards unfinished submissions and corrections, closes history and
+review dialogs, and requests the new account’s claims and review queue.
+If the new request fails, previously loaded claims stay hidden. A change of
+account does not undo an action the server already accepted.
+
+Run `pnpm run test:e2e:findings-real` for desktop and mobile browser checks
+against the disposable evidence service. The claim cases cover a draft and
+a saved statement with an open history and correction during a failed reload.
+
 ## Sleep and dream journal
 
 /sleep, under Practice and Discover, brings together all thirteen native
