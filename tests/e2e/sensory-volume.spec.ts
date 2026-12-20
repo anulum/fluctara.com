@@ -885,3 +885,39 @@ test("round-trip every published calibration site through each reference skin", 
     expect(exported).toEqual(profiles[model]);
   }
 });
+
+test("expand the live anatomy without losing the camera, probe or sensor", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const expand = map.getByRole("button", { name: "Expand 3D" });
+  const stage = page.getByRole("dialog", { name: "Expanded anatomy" });
+  const canvas = scene.locator("canvas").last();
+  const original = await canvas.elementHandle();
+  await map.getByLabel("Reference anatomy").selectOption("male");
+  await expect(map.getByRole("button", { name: "Compare female" })).toBeVisible();
+  await expand.click();
+  await expect(stage.getByText("Male · Human Reference Atlas")).toBeVisible();
+  await expect(canvas).toBeFocused();
+  await expect(canvas).toBeInViewport({ ratio: 0.99 });
+  expect(await stage.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+  expect(await canvas.evaluate((c) => c.clientHeight / innerHeight)).toBeGreaterThan(0.5);
+  await stage.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await stage.getByLabel("Cut depth from the front").press("ArrowLeft");
+  await canvas.press("ArrowRight");
+  await canvas.press("Escape");
+  await expect(stage).toBeHidden();
+  await expect(expand).toBeFocused();
+  expect(await canvas.evaluate((c, old) => c === old, original)).toBe(true);
+  await expect(map.getByLabel("Inspect sensory site")).toHaveValue("chest-ecg");
+  await expect(map.getByLabel("Cut depth from the front")).toHaveValue("23");
+  await expect(map.getByText("Yaw 10° · Tilt 0°")).toBeVisible();
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  await expand.click();
+  await expect(stage.locator(".atlas-depth")).toBeVisible();
+  await canvas.press("Escape");
+  await expect(stage).toBeVisible();
+  await expect(stage.locator(".atlas-depth")).toBeHidden();
+  await stage.getByRole("button", { name: "Close view" }).click();
+  await expect(expand).toBeFocused();
+  await expect(map.locator(".volume-scene")).toHaveCount(1);
+});

@@ -602,16 +602,18 @@ export function mountAtlas(
 	region.onchange = reframe;
 
 	const box = document.createElement('details');
-	box.className = 'thorax-layers';
+	box.className = 'thorax-layers px-3 pb-2';
 	const summary = document.createElement('summary');
 	const grid = document.createElement('div');
 	grid.className = 'grid overflow-y-auto';
-	summary.className = 'cursor-pointer';
+	summary.className = 'cursor-pointer p-2';
 	const toggles = layers.map((layer) => {
 		const label = document.createElement('label');
+		label.className = 'flex items-center gap-1.5 min-h-9';
 		label.title = layer.source ?? layer.fma.join(', ');
 		const toggle = document.createElement('input');
 		toggle.type = 'checkbox';
+		toggle.className = 'shrink-0 w-4 h-4';
 		toggle.checked = !['arm', 'legs'].includes(layer.group);
 		label.append(toggle, layer.title);
 		grid.append(label);
@@ -764,10 +766,12 @@ export function mountAtlas(
 	zoom.value = '100';
 	zoom.oninput = invalidate;
 	const magnification = document.createElement('label');
+	magnification.className = label.className = 'flex flex-wrap items-center gap-1.5 min-h-9';
+	zoom.className = opacity.className = 'flex-1 min-w-0';
 	magnification.append('Atlas zoom', zoom);
 	box.append(summary, grid, label, magnification);
 	const credit = document.createElement('p');
-	credit.className = 'thorax-credit';
+	credit.className = 'thorax-credit px-3 pb-2 text-xs';
 	if (scan) {
 		label.hidden = layers.length === 1;
 		preset.hidden = true;
@@ -828,7 +832,7 @@ export function mountAtlas(
 	probe.textContent = 'Inspect depth';
 	probe.setAttribute('aria-pressed', 'false');
 	const report = document.createElement('p');
-	report.className = 'atlas-depth';
+	report.className = 'atlas-depth px-3 pb-2 text-xs';
 	report.setAttribute('role', 'status');
 	report.hidden = true;
 	const isolate = document.createElement('select');

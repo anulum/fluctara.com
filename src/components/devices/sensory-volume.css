@@ -7,91 +7,47 @@
 /* Fluctara — Volumetric sensory viewport */
 
 /* Local volumetric view. Keep the atlas available through context loss. */
-.sv {
+.sv, .sv dialog {
   background: #091720;
 }
 
-.sv label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1 1 175px;
-}
-
-.sv :is(select, button) {
+.sv :is(select,button) {
   flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   color: #b5f4ff;
   border: 1px solid #376472;
   border-radius: 6px;
   padding: 5px 8px;
   background: #10252e;
 }
-
-.sv input {
-  min-width: 0;
-  flex: 1;
-  accent-color: #67dce7;
-}
-.sv :focus-visible {
-  outline: 2px solid #70ecff;
-  outline-offset: -2px;
-}
-.sv > p {
-  color: #aac7cf;
-  padding: 0 14px 12px;
-  font-size: 12px;
-}
-.volume-scene {
-  height: clamp(410px, 64vh, 710px);
-}
-.volume-scene canvas {
-  position: absolute;
-}
-.volume-scene canvas:last-child {
-  touch-action: none;
-  cursor: grab;
-}
-
-.sv [aria-pressed="true"] {
-  background: #17615e;
-}
-.thorax-layers {
-  padding: 0 12px 10px;
-}
-.thorax-layers summary {
-  padding: 6px;
-  color: #9df4ed;
-}
+.sv input { accent-color: #67dce7; }
+.sv :focus-visible { outline: 2px solid #70ecff; outline-offset: -2px; }
+.sv p { color: #aac7cf; }
+.volume-scene { height: clamp(410px, 64vh, 710px); }
+.sv canvas { position: absolute; }
+.sv canvas:last-child { touch-action: none; cursor: grab; }
+.sv [aria-pressed="true"] { background: #17615e; }
+.sv summary, .sv a { color: #9df4ed; }
 .thorax-layers > div {
   max-height: min(38vh, 320px);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
 }
-.thorax-layers label {
-  min-height: 36px;
-}
-.thorax-layers [type="checkbox"] {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-.thorax-layers > label {
-  flex-wrap: wrap;
-}
-.thorax-credit a {
-  color: #9df4ed;
-}
+.sv .atlas-depth { color: #faffaf; }
+.sv:has(.atlas-depth:not([hidden])) canvas:last-child { cursor: crosshair; }
+.sv .atlas-isolate { width: calc(100% - 24px); margin: 0 12px 10px; }
 
-.sv .atlas-depth {
-  color: #faffaf;
+/* The native dialog owns the viewport while the original scene is expanded. */
+html:has(.sv :modal) { overflow: hidden; }
+.sv dialog[open] {
+  display: flex;
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.sv:has(.atlas-depth:not([hidden])) canvas:last-child {
-  cursor: crosshair;
-}
-
-.sv .atlas-isolate {
-  width: calc(100% - 24px);
-  margin: 0 12px 10px;
-}
+.sv dialog .volume-scene { flex: 1; min-height: 140px; }
+.sv dialog button { flex: none; }
+.volume-controls { max-height: 32dvh; }

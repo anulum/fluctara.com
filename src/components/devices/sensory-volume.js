@@ -564,6 +564,7 @@ export function mountVolume(root, select, fallback) {
 	scene.append(canvas, overlay);
 	const tools = document.createElement('div');
 	toolbar.className = tools.className = 'flex flex-wrap items-center gap-1 p-3';
+	tools.classList.add('mx-auto', 'max-w-3xl');
 	const siteList = control(tools, 'select', 'Inspect sensory site', []);
 	const section = document.createElement('input');
 	section.type = 'range';
@@ -572,6 +573,8 @@ export function mountVolume(root, select, fallback) {
 	section.value = '24';
 	section.setAttribute('aria-label', 'Cut depth from the front');
 	const label = document.createElement('label');
+	label.className = 'flex items-center gap-1.5 min-w-48 flex-1';
+	section.className = 'min-w-0 flex-1';
 	label.append('Section', section);
 	tools.appendChild(label);
 	const readout = document.createElement('p');
@@ -581,6 +584,7 @@ export function mountVolume(root, select, fallback) {
 	timing.hidden = true;
 	const note = document.createElement('p');
 	note.textContent = 'Illustrative volume · Drag or use arrow keys to rotate · ● Input   ◆ Output';
+	for (const text of [readout, timing, status, note]) text.className = 'px-3 pb-2 text-xs';
 	const views = document.createElement('div');
 	views.className = 'camera-bar ' + toolbar.className;
 	views.setAttribute('role', 'group');
@@ -602,6 +606,52 @@ export function mountVolume(root, select, fallback) {
 	});
 	views.append(angles);
 	panel.append(toolbar, status, views, scene, tools, readout, timing, note, scans);
+	// Move the live canvases together. A second WebGL context would duplicate
+	// geometry and lose the current camera, cut, probe and personal placements.
+	const stage = document.createElement('dialog');
+	stage.className = 'volume-stage fixed inset-0 w-full flex-col text-white';
+	stage.setAttribute('aria-label', 'Expanded anatomy');
+	const expand = control(toolbar, 'button', 'Expand 3D');
+	expand.setAttribute('aria-haspopup', 'dialog');
+	expand.hidden = typeof stage.showModal !== 'function';
+	const heading = document.createElement('div');
+	heading.className = 'flex items-center gap-2 px-3 py-2 justify-between break-words';
+	const caption = document.createElement('strong');
+	heading.append(caption);
+	const exit = control(heading, 'button', 'Close view');
+	const footer = document.createElement('div');
+	footer.className = 'volume-controls overflow-y-auto break-words';
+	stage.append(heading, footer);
+	panel.append(stage);
+	const slots = new Map();
+	function moveIntoStage(node, target) {
+		const slot = document.createComment('inline volume');
+		node.before(slot);
+		slots.set(node, slot);
+		target.append(node);
+	}
+	function restoreView() {
+		for (const [node, slot] of slots) slot.replaceWith(node);
+		slots.clear();
+		if (stage.open) stage.close();
+	}
+	expand.onclick = () => {
+		caption.textContent = !atlas
+			? 'Illustrative volume'
+			: atlas.whole ? reference.selectedOptions[0].text : 'Thorax atlas';
+		stage.showModal();
+		moveIntoStage(scene, stage);
+		stage.append(footer);
+		for (const node of panel.querySelectorAll(':scope > .atlas-depth, :scope > .atlas-isolate'))
+			moveIntoStage(node, footer);
+		moveIntoStage(tools, footer);
+		overlay.focus({ preventScroll: true });
+	};
+	exit.onclick = restoreView;
+	stage.oncancel = (event) => {
+		event.preventDefault();
+		restoreView();
+	};
 	const ctx = overlay.getContext('2d');
 	if (!ctx) throw new Error('Overlay unavailable');
 	const gpu = renderer(canvas);
@@ -840,6 +890,7 @@ export function mountVolume(root, select, fallback) {
 		refresh();
 	}
 	function closeAtlas() {
+		restoreView();
 		atlas.dispose();
 		atlas = null;
 		siteList.disabled = !model.sites.length;
@@ -858,7 +909,8 @@ export function mountVolume(root, select, fallback) {
 			closeAtlas();
 			return;
 		}
-		pose.disabled =
+		expand.disabled =
+			pose.disabled =
 			scanButton.disabled =
 			sections.disabled =
 			compare.disabled =
@@ -952,7 +1004,8 @@ export function mountVolume(root, select, fallback) {
 					? 'Requested anatomy unavailable. Previous atlas retained.'
 					: 'Reference anatomy unavailable. The illustrative volume is active.';
 		} finally {
-			pose.disabled =
+			expand.disabled =
+				pose.disabled =
 				scanButton.disabled =
 				sections.disabled =
 				compare.disabled =
@@ -1123,6 +1176,7 @@ export function mountVolume(root, select, fallback) {
 		/** Stop drawing, disconnect visibility and resize listeners, and free the GPU resources. */
 		dispose() {
 			disposed = true;
+			restoreView();
 			cache.clear();
 			clearTimeout(settle);
 			cancelAnimationFrame(frameId);
