@@ -7,8 +7,8 @@
 # Fluctara Frontend — OpenSSF Security Insights 2.2.0 record (tests/repository-metadata.test.mjs checks it)
 header:
   schema-version: 2.2.0
-  last-updated: "2026-12-08"
-  last-reviewed: "2026-12-08"
+  last-updated: "2026-12-20"
+  last-reviewed: "2026-12-20"
   url: https://raw.githubusercontent.com/anulum/fluctara.com/main/SECURITY-INSIGHTS.yml
   comment: |
     Security metadata of the Fluctara web application in the OpenSSF Security Insights 2.2.0 form. Each document
@@ -97,7 +97,7 @@ repository:
         rulesets: [".gitleaks.toml"]
         integration: {adhoc: false, ci: true, release: false}
         results: {}
-        comment: Scans the full Git history with the repository rules, after a negative control proves the rules fire.
+        comment: Scans the full Git history with the repository rules. A separate negative control exercises the rules.
       - name: OSV-Scanner
         type: SCA
         rulesets: ["osv-scanner.toml"]
@@ -106,3 +106,24 @@ repository:
         comment: >-
           Scans pnpm-lock.yaml, the Python tool locks and the runtime SBOM against the OSV database; its accepted
           findings are the reviewed pnpm audit exceptions, each with a review date.
+      - name: CodeQL
+        type: SAST
+        rulesets: ["default"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: >-
+          Public repositories only. Analyses Python, JavaScript and TypeScript and GitHub Actions workflows in CI.
+      - name: GitHub Dependency Review
+        type: SCA
+        rulesets: ["runtime", "development", "unknown"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: >-
+          Public repositories only. Reviews dependency changes in pull requests and pushes to an
+          existing branch. The push comparison runs from the previous commit to the new head.
+      - name: Bandit
+        type: SAST
+        rulesets: ["default"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: Checks every tracked Python file for findings of medium or higher severity.

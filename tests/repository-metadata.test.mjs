@@ -26,21 +26,23 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const WORKFLOWS = join(ROOT, ".github", "workflows");
 const BLOB = "https://github.com/anulum/fluctara.com/blob/main/";
 const RAW = "https://raw.githubusercontent.com/anulum/fluctara.com/main/";
-const WORKFLOWS = join(ROOT, ".github", "workflows");
 const URL_RE = /^https?:\/\/\S+$/;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const STATUSES = new Set(["active", "abandoned", "concept", "inactive", "moved", "suspended", "unsupported", "WIP"]);
 const TOOL_TYPES = new Set(["fuzzing", "container", "secret", "SCA", "SAST", "other"]);
 
-/** Where each listed tool runs: the workflow and the text that shows the invocation. */
-const TOOL_EVIDENCE = {
-  "pnpm audit": ["ci-security.yml", "run: pnpm audit\n"],
-  "pip-audit": ["ci-security.yml", "run: pnpm audit:python"],
-  Gitleaks: ["ci-security.yml", "run: pnpm secret-scan\n"],
-  "OSV-Scanner": ["ci-security.yml", "run: pnpm osv-scan"],
+const PUBLIC_ONLY = "toJSON(github.event.repository.private) == 'false'";
+const COMMANDS = {
+  "pnpm audit": ["dependency-audit", "audit"],
+  "pip-audit": ["dependency-audit", "audit:python"],
+  Gitleaks: ["secret-scan", "secret-scan"],
+  "OSV-Scanner": ["osv-scan", "osv-scan"],
+  Bandit: ["supply-chain", "lint:python-security"],
 };
+const PUBLIC_JOBS = { CodeQL: "codeql", "GitHub Dependency Review": "dependency-review" };
 
 /**
  * Read a repository file as text.
@@ -131,17 +133,6 @@ function urls(value) {
   if (Array.isArray(value)) return value.flatMap(urls);
   if (value && typeof value === "object") return Object.values(value).flatMap(urls);
   return typeof value === "string" && URL_RE.test(value) ? [value] : [];
-}
-
-/**
- * Return the events of a workflow that run it outside a pull request.
- *
- * @param {string} name The workflow file name.
- * @returns {Set<string>} The subset of push, schedule and workflow_dispatch it declares.
- */
-function triggers(name) {
-  const on = parse(readFileSync(join(WORKFLOWS, name), "utf8")).on ?? {};
-  return new Set(["push", "schedule", "workflow_dispatch"].filter((event) => event in on));
 }
 
 test("every release record names the package.json version", () => {
@@ -274,37 +265,89 @@ test("every repository link in the security record names a tracked file", () => 
   for (const url of links) assert.ok(tracked.has(url.replace(BLOB, "").replace(RAW, "")), url);
 });
 
-test("each listed tool runs where its integration flags say", () => {
-  const tools = Object.fromEntries(insights.repository.security.tools.map((tool) => [tool.name, tool]));
-  assert.deepEqual(Object.keys(tools).sort(), Object.keys(TOOL_EVIDENCE).sort());
-  const workflows = readdirWorkflows();
-  for (const [name, [target, marker]] of Object.entries(TOOL_EVIDENCE)) {
-    assert.ok(readFileSync(join(WORKFLOWS, target), "utf8").includes(marker), name);
-    const callers = workflows.filter((wf) =>
-      readFileSync(join(WORKFLOWS, wf), "utf8").includes(`uses: ./.github/workflows/${target}`),
-    );
-    if (triggers(target).size) callers.push(target);
-    assert.ok(callers.length > 0, name);
-    const events = new Set(callers.flatMap((wf) => [...triggers(wf)]));
-    const flags = tools[name].integration;
-    assert.equal(flags.ci, events.has("push") || events.has("schedule"), name);
-    assert.equal(flags.adhoc, events.has("workflow_dispatch"), name);
-    assert.equal(flags.release, false, name);
+/**
+ * Match each unique record to the job that runs the scanner.
+ *
+ * @param {Array<Record<string, any>>} records Security Insights tools.
+ * @param {Record<string, any>} jobs Parsed CI security jobs.
+ */
+function verifyInventory(records, jobs) {
+  const names = records.map((tool) => tool.name);
+  assert.equal(new Set(names).size, names.length, "duplicate tool");
+  assert.deepEqual(names.sort(), Object.keys({ ...COMMANDS, ...PUBLIC_JOBS }).sort(), "tool inventory");
+  const expectedJobs = new Set([...Object.values(COMMANDS).map(([job]) => job), ...Object.values(PUBLIC_JOBS)]);
+  assert.deepEqual(new Set(Object.keys(jobs)), expectedJobs, "unaccounted security job");
+  for (const tool of records) {
+    if (tool.name === "GitHub Dependency Review") {
+      assert.deepEqual(tool.rulesets, ["runtime", "development", "unknown"]);
+    }
+    const name = tool.name;
+    const restricted = Object.hasOwn(PUBLIC_JOBS, name);
+    const job = jobs[restricted ? PUBLIC_JOBS[name] : COMMANDS[name][0]];
+    assert.equal(job.if, restricted ? PUBLIC_ONLY : undefined, name);
+    assert.equal(tool.comment.startsWith("Public repositories only."), restricted, name);
+    assert.deepEqual(tool.integration, { ci: true, adhoc: false, release: false }, name);
+    if (!restricted) {
+      const command = "pnpm " + COMMANDS[name][1];
+      assert.ok(job.steps.some((step) => step.run === command && !("if" in step)), name);
+    }
+  }
+}
+
+test("security claims match executable CI steps and the public repository conditions", () => {
+  const ci = parse(text(".github/workflows/ci.yml"));
+  assert.deepEqual(Object.keys(ci.on).sort(), ["pull_request", "push"]);
+  assert.equal(ci.jobs.security.uses, "./.github/workflows/ci-security.yml");
+  assert.equal(ci.jobs.security.if, undefined);
+  const callers = execFileSync("git", ["ls-files", ".github/workflows/*.yml"], { cwd: ROOT })
+    .toString("utf8")
+    .trim()
+    .split("\n")
+    .filter((path) => Object.values(parse(text(path)).jobs).some((job) => job.uses === ci.jobs.security.uses));
+  assert.deepEqual(callers, [".github/workflows/ci.yml"]);
+  const security = parse(text(".github/workflows/ci-security.yml"));
+  assert.deepEqual(Object.keys(security.on), ["workflow_call"]);
+  const jobs = security.jobs;
+  verifyInventory(insights.repository.security.tools, jobs);
+  assert.equal(pkg.scripts["lint:python-security"], "git ls-files -z '*.py' | xargs -0 bandit -q --severity-level medium");
+  assert.match(pkg.scripts["audit:python"], /^pip-audit --disable-pip --no-deps --require-hashes /);
+  assert.match(pkg.scripts["secret-scan"], /^gitleaks git /);
+  assert.match(pkg.scripts["osv-scan"], /^osv-scanner scan source --config osv-scanner\.toml /);
+  const languages = jobs.codeql.strategy.matrix.include.map((entry) => entry.language);
+  assert.deepEqual(languages.sort(), ["actions", "javascript-typescript", "python"]);
+  const actions = jobs.codeql.steps.filter((step) => step.uses && !("if" in step));
+  const init = actions.find((step) => step.uses.startsWith("github/codeql-action/init@"));
+  assert.equal(init.with.languages, "${{ matrix.language }}");
+  assert.ok(actions.some((step) => step.uses.startsWith("github/codeql-action/analyze@")));
+  const reviews = jobs["dependency-review"].steps.filter((step) =>
+    step.uses?.startsWith("actions/dependency-review-action@"),
+  );
+  assert.deepEqual(reviews.map((step) => step.if).sort(), [
+    "github.event_name == 'pull_request'",
+    "github.event_name == 'push' && github.event.created == false",
+  ]);
+  for (const step of reviews) {
+    assert.equal(step.with["fail-on-scopes"], "runtime, development, unknown");
+    if (step.if.includes("'push'")) {
+      assert.equal(step.with["base-ref"], "${{ github.event.before }}");
+      assert.equal(step.with["head-ref"], "${{ github.sha }}");
+    }
   }
 });
 
-/**
- * List the workflow files.
- *
- * @returns {string[]} The `.yml` file names under `.github/workflows`.
- */
-function readdirWorkflows() {
-  return execFileSync("git", ["ls-files", ".github/workflows/*.yml"], { cwd: ROOT })
-    .toString("utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((path) => path.replace(".github/workflows/", ""));
-}
+test("inventory refuses a missing, invented or duplicate tool and disabled workflow checks", () => {
+  const tools = insights.repository.security.tools;
+  const { jobs } = parse(text(".github/workflows/ci-security.yml"));
+  assert.throws(() => verifyInventory(tools.filter((tool) => tool.name !== "Bandit"), jobs), /tool inventory/);
+  assert.throws(() => verifyInventory([...tools, { name: "invented" }], jobs), /tool inventory/);
+  assert.throws(() => verifyInventory([...tools, tools[0]], jobs), /duplicate tool/);
+  assert.throws(() => verifyInventory(tools, { ...jobs, extra: {} }), /unaccounted security job/);
+  const unrestricted = structuredClone(jobs);
+  delete unrestricted.codeql.if;
+  assert.throws(() => verifyInventory(tools, unrestricted), /CodeQL/);
+  jobs["supply-chain"].steps = [{ run: "# pnpm lint:python-security" }];
+  assert.throws(() => verifyInventory(tools, jobs), /Bandit/);
+});
 
 test("MAINTAINERS.md states the bus factor, matches CODEOWNERS and links only existing files", () => {
   const rows = maintainers.split("\n").filter((line) => line.startsWith("| ") && line.includes("ORCID"));
