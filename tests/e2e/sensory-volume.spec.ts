@@ -524,4 +524,13 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#wstatus")).toHaveText("Selected · Prostate");
   await page.getByRole("link", { name: "Forearm and tissue studies" }).click();
   await expect(page.locator("#voxel")).toContainText("Right flexor");
+  await page.getByRole("link", { name: "Hydration and temperature" }).click();
+  await expect(page.locator("#fitValue")).toHaveText("96.176 %");
+  await page.locator("#dielectric").click();
+  await expect(page.locator("#fitValue")).toHaveText("2.2939 S/m");
+  await page.locator("#personal").click();
+  await page.locator("#demoVisits").click();
+  await expect(page.locator("#localSummary")).toContainText("4 prior visits");
+  await page.locator("#localSite").selectOption({ index: 1 });
+  await expect(page.locator("#visits")).toHaveValue("");
 });
