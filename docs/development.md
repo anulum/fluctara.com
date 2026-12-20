@@ -76,6 +76,12 @@ still receives fault and lifecycle events there.
 | 11–13 | Burst count, envelope gain and nonnegative rhythm frequency in Hz |
 | 14–15 | Rendered frame and ingested packet counts |
 
+For sensor input, the shared ring and MessagePort both pass the supplied rate
+to the WASM projector. A missing, nonfinite or out-of-range rate (outside
+1–4000 Hz) does not advance the ingested packet count. A rejected packet
+does not replace the last accepted sample. The next valid packet can be
+processed without resetting the worklet.
+
 Quality, R and gain range from zero to one. Counts are nonnegative safe
 integers. Unknown codes, fractional codes, malformed fields and torn reads
 return `null`. No telemetry callback fires for an invalid sample. The UI

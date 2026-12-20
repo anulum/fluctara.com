@@ -783,7 +783,8 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           this.ingestSamplesChunk(
             Math.trunc(Number(message.slotIdx) || 0),
             message.samples,
-            Number(message.sampleRateHz) || 250,
+            // Preserve invalid rates for the same WASM validation as shared ring slots.
+            Number(message.sampleRateHz),
             Number(message.clockUncertaintyNs) || 0,
             Math.trunc(Number(message.qualityFlagCode) || 0),
             Number(message.enqueueMs) || 0,

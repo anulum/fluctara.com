@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Sub-5 ms WebAssembly AudioWorklet processor behavioural and 100% coverage suite.
 
+import { createSensorHost, checkSensorRates } from "./closedloop-sensor-host.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -74,29 +75,11 @@ test("refuses missing WebAssembly.Module and out-of-range sample rates", () => {
   assert.throws(() => createWorkletHost(48000, { wasmModule: throwNoMemWasm }), /WASM panic/);
 });
 
+checkSensorRates(createWorkletHost, wasmModule, RING_SAB_BYTES, TELEMETRY_SAB_BYTES);
+
 test("executes SWS PLAS, Theta-Gamma PAC, and RSA over lock-free SharedArrayBuffer ring under 5 ms", () => {
-  const sensorRingSab = new SharedArrayBuffer(RING_SAB_BYTES);
-  const telemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
-  const ringHeader = new Int32Array(sensorRingSab, 0, 8);
-  const ringSlots = new Float64Array(sensorRingSab, 32, 64 * 72);
-  const telemetrySeq = new Int32Array(telemetrySab, 0, 2);
-  const telemetryData = new Float64Array(telemetrySab, 8, 16);
-
-  function pushSabPacket(slotIdx, samples, rateHz, uncertaintyNs, qualityCode, enqueueMs) {
-    const writeSeq = Atomics.load(ringHeader, 0);
-    const base = (writeSeq & 63) * 72;
-    ringSlots[base] = slotIdx;
-    ringSlots[base + 1] = rateHz;
-    ringSlots[base + 2] = samples.length;
-    ringSlots[base + 3] = uncertaintyNs;
-    ringSlots[base + 4] = qualityCode;
-    ringSlots[base + 5] = enqueueMs;
-    for (let i = 0; i < samples.length; i++) {
-      ringSlots[base + 8 + i] = samples[i];
-    }
-    Atomics.store(ringHeader, 0, (writeSeq + 1) | 0);
-  }
-
+  const { sensorRingSab, telemetrySab, ringHeader, telemetrySeq, telemetryData, pushSabPacket } =
+    createSensorHost(RING_SAB_BYTES, TELEMETRY_SAB_BYTES);
   const host = createWorkletHost(48000, {
     wasmModule,
     mode: "sws_plas",
