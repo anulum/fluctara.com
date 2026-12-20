@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Protocol } from "@/lib/api";
+import { announceWithdrawal, onWithdrawal } from "@/lib/privacy-choice";
 import { togetherMessages } from "@/lib/together/messages";
 import { CLOCK_PING_INTERVAL_MS, RECONNECT_BACKOFF_MS, TogetherWorkspace } from "./Workspace";
 
@@ -352,6 +353,11 @@ describe("TogetherWorkspace", () => {
     act(() => {
       ws.emitJson({ type: "session_ended", room_id: "r-host", reason: null });
     });
+
+      announceWithdrawal("PUR-BIOMETRIC");
+      await waitFor(() => expect(within(sharingCard).getByRole("radio", { name: /Private/ })).toBeChecked());
+      expect(screen.getByTestId("together-room-band")).toHaveTextContent("—");
+      expect(within(selfReportCard).getByLabelText(m.scopeHostLabel)).toBeChecked();
 
       fireEvent.click(screen.getByRole("button", { name: m.backToLobby }));
       expect(await screen.findByText(m.createHeading)).toBeInTheDocument();
@@ -706,6 +712,22 @@ describe("TogetherWorkspace", () => {
       });
       expect(screen.getByRole("button", { name: m.leaveButton })).toBeInTheDocument();
 
+      // Chromium covers the live socket. Hold a disconnected REST reply past
+      // withdrawal here because its delivery order cannot be forced on a real network.
+      const late = Promise.withResolvers<Response>();
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => late.promise);
+      fireEvent.click(within(evsCard).getByLabelText(new RegExp(m.scopeRoomLabel)));
+      await act(async () => {
+        const delivered = Promise.withResolvers<void>();
+        const stop = onWithdrawal("PUR-BIOMETRIC", delivered.resolve);
+        announceWithdrawal("PUR-BIOMETRIC");
+        await delivered.promise;
+        stop();
+        late.resolve(jsonRes({ share: "room" }));
+      });
+      expect(within(evsCard).getByRole("radio", { name: /Private/ })).toBeChecked();
+      expect(within(evsCard).getByRole("link", { name: m.privacyLinkLabel })).toBeVisible();
+
       // Confirmed REST leave clears room and returns to lobby (and ignores late REST share replies)
       let resolveLateEvsShare!: (res: Response) => void;
       let resolveLateShare!: (res: Response) => void;
@@ -759,6 +781,42 @@ describe("TogetherWorkspace", () => {
       />,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(m.genericError);
+  });
+
+  it("replaces pending lobby and guest room reads after withdrawal", async () => {
+    // The real room chain cannot reliably hold the lobby and join reads
+    // across two separate withdrawals. Capture their actual abort signals here.
+    const requests: Array<{ url: string; signal: RequestInit["signal"] }> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      requests.push({ url: String(input), signal: init?.signal });
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("cancelled")));
+      });
+    });
+    const sockets: FakeWebSocket[] = [];
+    const restoreWs = stubWebSocket(sockets);
+    try {
+      render(<TogetherWorkspace account="guest" defaultDisplayName="Guest" messages={m}
+        loadProtocols={async () => PROTOCOLS} />);
+      await waitFor(() => expect(requests).toHaveLength(4));
+      announceWithdrawal("PUR-BIOMETRIC");
+      await waitFor(() => expect(requests).toHaveLength(8));
+      expect(requests.slice(0, 4).every(({ signal }) => signal?.aborted)).toBe(true);
+      fireEvent.change(screen.getByLabelText(m.joinCodeLabel), { target: { value: "K7XQ2M" } });
+      fireEvent.submit(screen.getByLabelText(m.joinCodeLabel).closest("form")!);
+      act(() => {
+        sockets[0].emitOpen();
+        sockets[0].emitJson({ type: "joined", room_id: "r-slow", status: "waiting" });
+      });
+      const reads = () => requests.filter(({ url }) => url.endsWith("/rooms/r-slow"));
+      await waitFor(() => expect(reads()).toHaveLength(1));
+      announceWithdrawal("PUR-BIOMETRIC");
+      await waitFor(() => expect(reads()).toHaveLength(2));
+      expect(reads().map(({ signal }) => signal?.aborted)).toEqual([true, false]);
+      expect(sockets[0].sent.at(-1)).toEqual({ action: "status" });
+    } finally {
+      restoreWs();
+    }
   });
 
   it("ignores late protocol, lobby and room-hydration settlements after unmount", async () => {

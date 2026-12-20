@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanPosition } from "@/lib/session-timeline";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
-import { stopPlanSession } from "@/lib/plan-session";
+import { announceWithdrawal } from "@/lib/privacy-choice";
+import { planSessionState, selectPlan, stopPlanSession } from "@/lib/plan-session";
 import { PLAN_CATALOGUE, type SessionPlan } from "@/lib/session-plans";
 import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
@@ -183,6 +184,42 @@ describe("PlansPage", () => {
     expect(playerMock.plan?.scenes.map((scene) => scene.body.type === "binaural" ? scene.body.beatHz : null))
       .toEqual([10.2, 10.2, 10.2]);
     expect(tune).toBeDisabled();
+  });
+
+  // C3 "Studio calibration privacy" covers real withdrawal, including the personal and
+  // untuned plans. Reusing the passport fixture here forces an identical post-event
+  // anchor and lets us inspect the exact beat frequencies given to the player.
+  it("does not reapply a previous tuning choice when the same anchor is read again", async () => {
+    const user = userEvent.setup();
+    passportMock.value = parsePassport(fullPassport());
+    render(<PlansPage />);
+    await user.click(await screen.findByRole("checkbox", { name: /alpha frequency/ }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    const revision = planSessionState().calibrationRevision;
+    await act(async () => {
+      announceWithdrawal("PUR-PERSONALISE");
+      await vi.waitFor(() => expect(planSessionState().calibrationRevision).toBeGreaterThan(revision));
+    });
+    expect(playerMock.dispose).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("checkbox", { name: /alpha frequency/ })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(playerMock.plan?.scenes.map((scene) => scene.body.type === "binaural" ? scene.body.beatHz : null))
+      .toEqual([12, 10, 13]);
+  });
+
+  // The C3 account switch checks the real tuning control. Keep this local case for a
+  // removed catalogue ID, which the live picker cannot select, while an anchor is set.
+  it("cannot play a removed plan using a previous alpha choice", async () => {
+    const user = userEvent.setup();
+    passportMock.value = parsePassport(fullPassport());
+    render(<PlansPage />);
+    await user.click(await screen.findByRole("checkbox", { name: /alpha frequency/ }));
+    act(() => selectPlan("retired-plan"));
+    expect(screen.getByText("Unknown plan.")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /alpha frequency/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start session" })).not.toBeInTheDocument();
+    act(() => selectPlan("alpha-focus-20"));
+    expect(await screen.findByRole("button", { name: "Start session" })).toBeEnabled();
   });
 
   it("plays the plan as authored when the alpha option stays off", async () => {

@@ -436,7 +436,35 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
     await session.disconnect();
     expect(disconnectCalls).toBe(1);
 
-    // Second session where peripheral radio already dropped (connected === false) and named device
+    // C3 covers withdrawal during setup. Reuse this transport to count releases
+    // even when the same server has already been reconnected by the browser.
+    const started = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<BleCharacteristicLike>();
+    characteristic.startNotifications = () => {
+      started.resolve();
+      return ready.promise;
+    };
+    const controller = new AbortController();
+    const pending = connectBleHeartRateSensor({
+      bluetooth: bt, signal: controller.signal, onFrame: (f) => frames.push(f.samples.values),
+    });
+    await started.promise;
+    controller.abort();
+    expect(savedListener).toBeNull();
+    expect(disconnectCalls).toBe(2);
+    ready.resolve(characteristic);
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(disconnectCalls).toBe(2);
+
+    connectedFlag = false;
+    characteristic.startNotifications = async () => { throw new Error("link lost"); };
+    await expect(connectBleHeartRateSensor({
+      bluetooth: bt, onFrame: () => undefined,
+    })).rejects.toThrow("link lost");
+    expect(savedListener).toBeNull();
+    expect(disconnectCalls).toBe(2);
+
+    // New session where peripheral radio already dropped (connected === false) and named device
     connectedFlag = false;
     const namedBt: NavigatorBluetoothLike = {
       requestDevice: async () => ({
@@ -448,6 +476,7 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
             getPrimaryService: async () => ({
               getCharacteristic: async () => ({
                 ...characteristic,
+                startNotifications: async () => characteristic,
                 stopNotifications: async () => characteristic,
               }),
             }),
@@ -466,7 +495,7 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
     });
     expect(session2.label).toBe("Polar H10");
     await session2.disconnect();
-    expect(disconnectCalls).toBe(1);
+    expect(disconnectCalls).toBe(2);
   });
 });
 
@@ -555,6 +584,30 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
         expect(parse).toThrow(/cardiac\.hr/);
       }
     });
+  });
+
+  // Exercise WebSerial chooser timing that Chromium cannot drive without a USB device.
+  it.each(["chooser", "open"])("drops a serial selection cancelled during %s", async (stage) => {
+    const controller = new AbortController();
+    const events: string[] = [];
+    await expect(connectSerialNdjsonSensor({
+      signal: controller.signal,
+      serial: {
+        requestPort: async () => {
+          if (stage === "chooser") controller.abort();
+          return {
+            open: async () => {
+              events.push("opened");
+              controller.abort();
+            },
+            close: async () => { events.push("closed"); },
+            readable: null,
+          };
+        },
+      },
+      onFrame: () => events.push("frame"),
+    })).rejects.toMatchObject({ name: "AbortError" });
+    expect(events).toEqual(stage === "chooser" ? [] : ["opened", "closed"]);
   });
 
   it("releases a pending serial read on disconnect without reporting a sensor error", async () => {

@@ -12,6 +12,28 @@ Fluctara — Workspace guide
 
 What each workspace of the app does, its limits, and how to qualify it locally. The [README](../README.md) gives the overview.
 
+## Evidence claims
+
+Open `/evidence/claims` to submit a statement tied to a specific revision of
+an owned evidence graph. Save any work you need before switching accounts.
+The page discards unfinished submissions and corrections, closes history and
+review dialogs, and requests the new account’s claims and review queue.
+If the new request fails, previously loaded claims stay hidden. A change of
+account does not undo an action the server already accepted.
+
+Run `pnpm run test:e2e:findings-real` for desktop and mobile browser checks
+against the disposable evidence service. The claim cases cover a draft and
+a saved statement with an open history and correction during a failed reload.
+
+## Together rooms
+
+In `/session/together`, withdrawing biometric consent in Privacy settings
+returns your EVS sharing choice to **Private (nobody)**. Open tabs listening
+for that withdrawal clear your score and the previous room bands, then ask
+the service for updated room data. The room stays open. Your self-report
+sharing choice is independent. Granting consent again leaves your EVS score
+private until you explicitly select a wider scope.
+
 ## Sleep and dream journal
 
 /sleep, under Practice and Discover, brings together all thirteen native
@@ -166,6 +188,12 @@ those. Saving needs the personalisation choice, and the page links to Privacy
 and data when it is missing. The response parser refuses unknown fields,
 provenance values and inconsistent anchor flags.
 
+Changing accounts or withdrawing biometric or personalisation consent in
+another tab resets open calibration checks and reloads the passport. If the
+read fails, the page shows an error and discards the previous values.
+Withdrawing biometric consent removes the alpha frequency and measured
+breathing resonance while keeping separate results such as headphone checks.
+
 The page also links the passport to one of the account's instrument-measured
 display profiles (`GET /api/v1/capabilities/visual-calibrations`). Expired
 profiles cannot be linked; the link records the profile's measurement time and
@@ -177,9 +205,12 @@ tinnitus renders on `/protocol-audio` show the stored tinnitus match or
 resonance breathing rate (with its provenance and date, and only inside the
 field's bounds) next to a "Use this value" button, and `/breathe` lists a
 "Your resonance breathing" pattern (equal inhale and exhale at the stored rate)
-without selecting it. Neither changes a value on its own, and an unreadable
-passport leaves both pages as they were. The app does not yet run the EEG
-measurement behind the alpha-frequency anchor.
+without selecting it. Changing accounts stops the pacer and clears local
+capture. Withdrawing biometric or personalisation consent stops a passport
+pattern and reloads the available rate. A surviving manually entered rate
+requires a fresh selection. A failed read leaves only catalogue patterns,
+and an exercise already using a catalogue pattern continues uninterrupted.
+The app does not yet run the EEG measurement behind the alpha-frequency anchor.
 
 The resonance breathing test on `/calibration` produces the other anchor. It
 connects a Bluetooth heart-rate strap through Web Bluetooth (the shared sensor
@@ -197,7 +228,10 @@ says whether that happened. Stopping cancels the run and disconnects the strap,
 and an answer arriving after a stop is ignored.
 
 Protocol renders on `/protocol-audio` also read the passport's hearing
-thresholds and headphone check. When a tone was measured in both ears and the
+thresholds and headphone check. The hearing result may include a device
+identifier (`output_sink_id`) or a null value. The app preserves it when
+saving another component and accepts older results that omit it. The
+listener still confirms the device before choosing a level. When a tone was measured in both ears and the
 ears differ by at least 6 dB, the panel offers "Balance my ears": a peaking cut
 of the better ear by the difference (at most 12 dB, one octave wide) in the
 shared player's per-ear chain, so the two ears hear a binaural layer at the
@@ -205,6 +239,15 @@ same sensation level. It never boosts, it is off until ticked, and it is offered
 only while the personalisation choice is granted (otherwise the panel says so).
 A headphone check that found a mono downmix raises a warning on binaural
 renders.
+
+Withdrawing biometric or personalisation consent refreshes the passport on
+`/protocol-audio` and `/vagus`. The protocol form restores the last manual
+value, stops waiting for a render that used the passport and releases the
+local preview of such a render. Already accepted server jobs and downloaded
+files have separate lifetimes. A render playing with ear balancing or a
+reduced level ceiling stops before the player drops that attenuation. A
+fresh device confirmation is required for level targeting. Unadjusted manual
+playback and the live vagal voice continue.
 
 `/plans` and `/studio` show a compact summary of the passport (measured anchors,
 hearing thresholds, headphone check, resonance rate, display link) with a link to
@@ -214,7 +257,20 @@ passport holds an alpha frequency measured from EEG or entered by the listener,
 isochronic pulses from 8 to 13 Hz) to it; the option is off until ticked and
 nothing else in the plan changes. The studio's quick render offers the same value
 as the binaural beat or isochronic pulse, filled in only when you press the
-button.
+button. Changing accounts clears the studio and loads the new account’s
+passport. If that read fails, the studio offers no previous frequency.
+
+Changing accounts also clears the calibration shown on `/plans`. If the new
+passport cannot be read, the tuning option stays hidden. Withdrawing biometric
+or personalisation consent clears the tuning choice and reloads the passport.
+A plan that used the personal frequency stops, even during startup or after
+you navigate away. A plan playing its original frequencies keeps playing.
+
+When Studio receives a biometric or personalisation withdrawal from another
+tab, it refreshes the passport and discards the quick render if you used the
+alpha button in that draft. This cancels pending rendering and releases the
+local result. A manual draft that never used the button and open project
+edits stay in place. Files already saved outside the app remain on the device.
 
 ```bash
 pnpm test:cov:calibration
@@ -238,6 +294,14 @@ remain available when a higher grant supplies access. Completed billing actions
 refresh the shared projection; unavailable membership disables new purchases and
 provides retry. Plans already covered by effective membership are not offered as
 upgrades. Bought programme files retain their separate purchase authorisation.
+
+The client encodes checkout and saved preset identifiers as single URL path
+segments. To verify this with the disposable backend, run
+`pnpm test:e2e:chains-real --project=c5-demo-membership` after building the
+static export. The browser checks demo mode before starting checkout, reads
+the subscription after activation and cancellation, and verifies that a
+different identifier cannot activate the pending checkout or delete the saved
+preset. The test uses the account lifecycle runtime and its local mail sink.
 
 ## Browser sessions and local data
 
@@ -334,7 +398,14 @@ local WebAssembly `AudioWorklet` engine (`public/closedloop-worklet.js`,
 (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), so the
 page starts on the local engine (`0.1 Hz RSA`, no `/ws/closedloop` socket) and names the reason
 when it has to fall back to the server macro. The session lives in a module store
-(`src/lib/closedloop-session-store.ts`) and keeps playing while you visit `/cymatics`. Supported real-time paradigms cover
+(`src/lib/closedloop-session-store.ts`) and keeps playing while you visit `/cymatics`.
+Each Bluetooth or serial connection must finish pairing and replace its previous
+session before samples can affect the display, safety checks, worklet or server.
+Leaving the page cancels pending pairings opened there. Stopping the loop, signing
+out or withdrawing consent also cancels pending replacements. If a browser chooser
+stays open, its late selection is discarded.
+
+Supported real-time paradigms cover
 slow-oscillation up-state pink-noise bursts (`SWS PLAS`), EEG theta-gamma phase-amplitude coupling
 (`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`). Uncalibrated Bluetooth `A2DP`
 sinks and combined sensor-to-ear latencies above `40 ms` are automatically refused for sub-cycle

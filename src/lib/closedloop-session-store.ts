@@ -14,6 +14,7 @@ import {
 } from "./audio-session-bus";
 import type { AudioLoopbackComponent } from "./calibration-passport-contracts";
 import { closedLoopUrl, type ClosedLoopMessage } from "./closedloop";
+import { ClosedLoopPairing } from "./closedloop-pairing";
 import { ClosedLoopCommandFence } from "./closedloop-command-fence";
 import { closedLoopDemoStep } from "./closedloop-demo-signals";
 import {
@@ -149,8 +150,8 @@ let audioClaim: AudioSessionClaim | null = null;
 let liveSourceReg: LiveSharedAudioRegistration | null = null;
 let wantRunning = false;
 let runGeneration = 0;
-let bleOpGeneration = 0;
-let serialOpGeneration = 0;
+const blePairing = new ClosedLoopPairing();
+const serialPairing = new ClosedLoopPairing();
 let tickCount = 0;
 let sampleCursor = 0;
 let elapsedSeconds = 0;
@@ -340,8 +341,8 @@ function endRunStoppedByServer(): void {
   setSafetyHapticScale(1);
   const keepSensors = activeMounts.size > 0;
   if (!keepSensors) {
-    bleOpGeneration += 1;
-    serialOpGeneration += 1;
+    blePairing.cancel();
+    serialPairing.cancel();
     disconnectActiveSensors();
   }
   patch({
@@ -597,9 +598,9 @@ export function registerClosedLoopPageMount(): number {
  */
 export function unregisterClosedLoopPageMount(mountToken: number): void {
   activeMounts.delete(mountToken);
+  blePairing.cancel(mountToken);
+  serialPairing.cancel(mountToken);
   if (!wantRunning && !snapshot.running) {
-    bleOpGeneration += 1;
-    serialOpGeneration += 1;
     if (snapshot.bleSession || snapshot.serialSession) {
       disconnectActiveSensors();
       patch({ bleSession: null, serialSession: null, choiceNeeded: false, liveProjection: null });
@@ -894,8 +895,8 @@ export async function startClosedLoopSession(): Promise<void> {
 export function stopClosedLoopSession(): void {
   wantRunning = false;
   runGeneration += 1;
-  bleOpGeneration += 1;
-  serialOpGeneration += 1;
+  blePairing.cancel();
+  serialPairing.cancel();
   commandFence.reset();
   releaseAudioHandles(true);
   setSafetyHapticScale(1);
@@ -916,19 +917,22 @@ export function stopClosedLoopSession(): void {
 /** Pair a Web Bluetooth heart-rate sensor with per-transport slot tracking and safe chooser guards. */
 export async function pairClosedLoopBleSensor(mountToken: number): Promise<void> {
   patch({ error: null });
+  if (!activeMounts.has(mountToken)) return;
   const nav = navigator as unknown as { bluetooth?: NavigatorBluetoothLike };
   if (!nav.bluetooth) {
     patch({ error: "Web Bluetooth is not available in this browser" });
     return;
   }
-  const myGen = ++bleOpGeneration;
+  const transport = nav.bluetooth;
   let attached: BrowserSensorSession | null = null;
-  try {
-    const session = await connectBleHeartRateSensor({
-      bluetooth: nav.bluetooth,
+  await blePairing.pair(
+    mountToken,
+    (signal) => connectBleHeartRateSensor({
+      signal,
+      bluetooth: transport,
       streamId: "ble.hr",
       onFrame: (frame, parsed) => {
-        if (snapshot.bleSession !== attached) return;
+        if (!attached || snapshot.bleSession !== attached) return;
         const latestRr =
           parsed.rrIntervalsMs.at(-1) ??
           (parsed.heartRateBpm > 0 ? 60000 / parsed.heartRateBpm : null);
@@ -948,40 +952,33 @@ export async function pairClosedLoopBleSensor(mountToken: number): Promise<void>
           ws.send(JSON.stringify({ action: "ingest", frame }));
         }
       },
-    });
-    if (!activeMounts.has(mountToken) || myGen !== bleOpGeneration) {
-      await session.disconnect();
-      return;
-    }
-    if (snapshot.bleSession) {
-      const prevOwned = new Set(bleOwnedSlots);
-      bleOwnedSlots.clear();
-      for (const slotIdx of prevOwned) {
-        if (!serialOwnedSlots.has(slotIdx)) {
-          worklet?.unplugSlot(slotIdx);
-        }
+    }),
+    () => {
+      const previous = snapshot.bleSession;
+      if (previous) patch({ bleSession: null });
+      for (const slot of bleOwnedSlots) {
+        if (!serialOwnedSlots.has(slot)) worklet?.unplugSlot(slot);
       }
-      await snapshot.bleSession.disconnect();
-    } else {
       bleOwnedSlots.clear();
-    }
-    attached = session;
-    bleOwnedSlots.add(2);
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ action: "start", command_generation: true }));
-    }
-    patch({ bleSession: session });
-  } catch (err) {
-    if (!activeMounts.has(mountToken) || myGen !== bleOpGeneration) return;
-    patch({ error: err instanceof Error ? err.message : "Could not connect BLE sensor" });
-  }
+      return previous;
+    },
+    (session) => {
+      attached = session;
+      bleOwnedSlots.add(2);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "start", command_generation: true }));
+      }
+      patch({ bleSession: session });
+    },
+    (err) => patch({ error: err instanceof Error ? err.message : "Could not connect BLE sensor" }),
+  );
 }
 
 /** Unplug the active Web Bluetooth sensor, releasing only worklet slots not held by WebSerial. */
 export async function unplugClosedLoopBleSensor(): Promise<void> {
+  blePairing.cancel();
   const current = snapshot.bleSession;
   if (!current) return;
-  bleOpGeneration += 1;
   // A paired strap always owns slot 2 (its interval), so this set is never empty here.
   const owned = new Set(bleOwnedSlots);
   bleOwnedSlots.clear();
@@ -992,33 +989,36 @@ export async function unplugClosedLoopBleSensor(): Promise<void> {
     }
   }
   try {
-    await current.disconnect();
-  } finally {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
       if (!snapshot.serialSession) {
         ws.send(JSON.stringify({ action: "start", demo: true, command_generation: true }));
       }
     }
+  } finally {
+    await current.disconnect();
   }
 }
 
 /** Pair a WebSerial NDJSON sensor with per-transport slot tracking (`0..3`) and safe chooser guards. */
 export async function pairClosedLoopSerialSensor(mountToken: number): Promise<void> {
   patch({ error: null });
+  if (!activeMounts.has(mountToken)) return;
   const nav = navigator as unknown as { serial?: NavigatorSerialLike };
   if (!nav.serial) {
     patch({ error: "Web Serial is not available in this browser" });
     return;
   }
-  const myGen = ++serialOpGeneration;
+  const transport = nav.serial;
   let attached: BrowserSensorSession | null = null;
-  try {
-    const session = await connectSerialNdjsonSensor({
-      serial: nav.serial,
+  await serialPairing.pair(
+    mountToken,
+    (signal) => connectSerialNdjsonSensor({
+      signal,
+      serial: transport,
       streamId: "serial.biosignal",
       onFrame: (frame) => {
-        if (snapshot.serialSession !== attached) return;
+        if (!attached || snapshot.serialSession !== attached) return;
         for (const slotIdx of inferWorkletSlotsForFrame(frame)) {
           serialOwnedSlots.add(slotIdx);
         }
@@ -1033,43 +1033,36 @@ export async function pairClosedLoopSerialSensor(mountToken: number): Promise<vo
         }
       },
       onError: (err) => {
-        if (snapshot.serialSession === attached) {
+        if (attached && snapshot.serialSession === attached) {
           patch({ error: err.message });
         }
       },
-    });
-    if (!activeMounts.has(mountToken) || myGen !== serialOpGeneration) {
-      await session.disconnect();
-      return;
-    }
-    if (snapshot.serialSession) {
-      const prevOwned = new Set(serialOwnedSlots);
-      serialOwnedSlots.clear();
-      for (const slotIdx of prevOwned) {
-        if (!bleOwnedSlots.has(slotIdx)) {
-          worklet?.unplugSlot(slotIdx);
-        }
+    }),
+    () => {
+      const previous = snapshot.serialSession;
+      if (previous) patch({ serialSession: null });
+      for (const slot of serialOwnedSlots) {
+        if (!bleOwnedSlots.has(slot)) worklet?.unplugSlot(slot);
       }
-      await snapshot.serialSession.disconnect();
-    } else {
       serialOwnedSlots.clear();
-    }
-    attached = session;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ action: "start", command_generation: true }));
-    }
-    patch({ serialSession: session });
-  } catch (err) {
-    if (!activeMounts.has(mountToken) || myGen !== serialOpGeneration) return;
-    patch({ error: err instanceof Error ? err.message : "Could not connect WebSerial sensor" });
-  }
+      return previous;
+    },
+    (session) => {
+      attached = session;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "start", command_generation: true }));
+      }
+      patch({ serialSession: session });
+    },
+    (err) => patch({ error: err instanceof Error ? err.message : "Could not connect WebSerial sensor" }),
+  );
 }
 
 /** Unplug the active WebSerial sensor, releasing every owned slot (`0..3`) not held by BLE. */
 export async function unplugClosedLoopSerialSensor(): Promise<void> {
+  serialPairing.cancel();
   const current = snapshot.serialSession;
   if (!current) return;
-  serialOpGeneration += 1;
   const owned = new Set(serialOwnedSlots);
   serialOwnedSlots.clear();
   patch({ serialSession: null, choiceNeeded: false, liveProjection: null });
@@ -1079,14 +1072,14 @@ export async function unplugClosedLoopSerialSensor(): Promise<void> {
     }
   }
   try {
-    await current.disconnect();
-  } finally {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ action: "unplug_sensor", stream_id: current.streamId }));
       if (!snapshot.bleSession) {
         ws.send(JSON.stringify({ action: "start", demo: true, command_generation: true }));
       }
     }
+  } finally {
+    await current.disconnect();
   }
 }
 

@@ -52,7 +52,7 @@ Python orchestration, and it is served at **[app.fluctara.com](https://app.fluct
 | **ARSIS editorial listening** | `/arsis` | A declared goal and protocol catalogue, source-labelled suggestions, binaural and isochronic playback and separately submitted ratings |
 | **Geometry lab** | `/ssgf` | Experimental compiled SSGF geometry with bounded runs; results stay simulation observables |
 | **Single-neuron workspace** | `/neuron-model` | Synthetic single-neuron (LIF) simulation, frequency grids and fixed-input comparisons; no brain signal is measured |
-| **Calibration passport** | `/calibration` | Headphone, hearing-threshold and optional tinnitus-match checks on the current output device, stored as revisions |
+| **Calibration passport** | `/calibration` | Headphone, hearing-threshold and optional tinnitus-match checks on the current output device, stored as revisions. [Open checks reset on consent withdrawal](docs/workspaces.md#calibration-passport) |
 | **COSMOS chart readings** | `/cosmos` | Traditional readings of chart placements and aspects, labelled as cultural tradition and linked to evidence classes |
 | **Devices** | `/devices` | The device catalogue with each connection path's status; supported sensors connect in Chromium browsers over Web Bluetooth, WebSerial or WebUSB |
 | **Membership and billing** | `/membership` | Plans, grants and paid entitlements from one capability projection; renewal and cancellation stay reachable |

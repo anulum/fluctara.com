@@ -76,6 +76,15 @@ export default defineConfig({
       testMatch: "**/sensory-catalogue.chain.real.spec.ts",
       use: { ...devices["Desktop Chrome"], channel: "chromium" },
     },
+    {
+      name: "c5-demo-membership",
+      testMatch: "**/membership.chain.real.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        channel: "chromium",
+        baseURL: "http://localhost:3118",
+      },
+    },
   ],
   webServer: [
     {

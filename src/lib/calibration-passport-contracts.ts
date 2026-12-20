@@ -81,6 +81,8 @@ export interface HearingThreshold {
 /** Per-ear thresholds from the in-browser staircase on one output device. */
 export interface HearingComponent extends ComponentBase {
   /** Label of the output device the thresholds belong to. */ output_device_label: string;
+  /** Opaque output identifier if the recording client supplied one. Older passports omit it. */
+  output_sink_id?: string | null;
   /** One threshold per ear and frequency. */ thresholds: HearingThreshold[];
   /** Always behavioural psychophysics. */ provenance: "behavioral_psychophysics";
 }
@@ -299,7 +301,13 @@ function breath(value: unknown): BreathComponent | null {
 function hearing(value: unknown): HearingComponent | null {
   if (value === null) return null;
   const row = record(value, "hearing");
-  exactKeys(row, [...BASE_KEYS, "output_device_label", "thresholds", "provenance"], "hearing");
+  const fields = [...BASE_KEYS, "output_device_label", "thresholds", "provenance"];
+  const hasSink = Object.prototype.hasOwnProperty.call(row, "output_sink_id");
+  exactKeys(row, hasSink ? [...fields, "output_sink_id"] : fields, "hearing");
+  const sink = hasSink ? row.output_sink_id : null;
+  if (sink !== null && (typeof sink !== "string" || sink.length === 0 || Array.from(sink).length > 128)) {
+    throw new Error("Invalid hearing output_sink_id");
+  }
   const label = row.output_device_label;
   if (typeof label !== "string" || label.length < 1 || label.length > 64) throw new Error("Invalid hearing device");
   if (!Array.isArray(row.thresholds) || row.thresholds.length < 1 || row.thresholds.length > 32) throw new Error("Invalid hearing thresholds");
@@ -316,6 +324,7 @@ function hearing(value: unknown): HearingComponent | null {
   if (keys.size !== thresholds.length) throw new Error("Repeated hearing threshold");
   return {
     ...base(row, "hearing"),
+    ...(hasSink ? { output_sink_id: sink } : {}),
     output_device_label: label,
     thresholds,
     provenance: oneOf(row.provenance, ["behavioral_psychophysics"] as const, "hearing provenance"),

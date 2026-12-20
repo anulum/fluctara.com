@@ -19,6 +19,13 @@ async function install(page: Page, account: number) {
     { name: "fl_csrf", value: session.csrf, domain: "127.0.0.1", path: "/", sameSite: "Strict" },
   ]);
 }
+async function switchAccount(page: Page, account: number) {
+  await install(page, account);
+  await page.evaluate((key) => {
+    const epoch = JSON.stringify({ id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" });
+    localStorage.setItem(key, epoch); window.dispatchEvent(new StorageEvent("storage", { key, newValue: epoch }));
+  }, SESSION_EPOCH_KEY);
+}
 async function open(page: Page, account = 0, language = "en", path = "/progress") {
   await install(page, account);
   await page.addInitScript(({ language }) => localStorage.setItem("fluctara_language", language), { language });
@@ -78,14 +85,35 @@ test("network refusal removes old data and explicit retry reloads actual results
 test("actual cookie account transition clears the previous earned projection", async ({ page }) => {
   const m = progressMessages("en"); await open(page);
   await expect(page.getByText(m.earned, { exact: true })).toBeVisible();
-  await install(page, 1);
-  await page.evaluate((key) => {
-    const epoch = JSON.stringify({ id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" });
-    localStorage.setItem(key, epoch); window.dispatchEvent(new StorageEvent("storage", { key, newValue: epoch }));
-  }, SESSION_EPOCH_KEY);
+  await switchAccount(page, 1);
   await expect(page.getByText(m.noEarned, { exact: true })).toBeVisible();
   await expect(page.getByText(m.earned, { exact: true })).toHaveCount(0);
   await expect(page.getByText(m.empty, { exact: true })).toBeVisible();
+});
+test("analytics hides the previous goals while a new account loads", async ({ page }) => {
+  await open(page, 0, "en", "/analytics");
+  const priorGoal = page.getByText("1 / 2 sessions", { exact: true });
+  await expect(priorGoal).toBeVisible();
+
+  // Hold the new account's real metrics request so a fast response cannot hide stale data.
+  const metrics = "**/api/v1/analytics/metrics?*";
+  const pending = page.waitForRequest(metrics);
+  const gate = Promise.withResolvers<void>();
+  await page.route(metrics, async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  try {
+    await switchAccount(page, 1);
+    await pending;
+    await expect(page.getByRole("heading", { name: "Analytics", exact: true })).toBeVisible();
+    await expect(priorGoal).toHaveCount(0);
+    await expect(page.locator("main").getByText("Loading…", { exact: true })).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.getByText("No goals set yet — set one to track your progress.")).toBeVisible();
+  await expect(priorGoal).toHaveCount(0);
 });
 test("anonymous session has sign-in and no personal results", async ({ page }) => {
   await page.goto("/progress"); const m = progressMessages("en");
@@ -106,4 +134,166 @@ test("retains signed values written through actual goal APIs", async ({ page }) 
   expect(updated.status()).toBe(200);
   await page.getByRole("button", { name: m.refresh }).click();
   await expect(page.getByRole("region", { name: m.goals }).getByText("-1 / -2 delta", { exact: true }).first()).toBeVisible();
+});
+test("analytics waits for the verified session before reading private data", async ({ page }) => {
+  const gate = Promise.withResolvers<void>();
+  const verifying = page.waitForRequest("**/api/v1/auth/me");
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/v1/analytics/")) reads.push(path);
+  });
+  await page.route("**/api/v1/auth/me", async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  try {
+    await open(page, 0, "en", "/analytics");
+    await verifying;
+    await expect(page.getByText("Loading…", { exact: true })).toBeVisible();
+    expect(reads).toEqual([]);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.getByText("1 / 2 sessions", { exact: true })).toBeVisible();
+  expect(reads).toContain("/api/v1/analytics/metrics");
+});
+
+test("analytics failure after switching accounts cannot expose the previous dashboard", async ({ page }) => {
+  await open(page, 0, "en", "/analytics");
+  const oldGoal = page.getByText("1 / 2 sessions", { exact: true });
+  await expect(oldGoal).toBeVisible();
+  await page.route("**/api/v1/analytics/metrics?*", (route) => route.abort("failed"));
+  await switchAccount(page, 1);
+  await expect(page.locator("main").getByText("Failed to fetch", { exact: true })).toBeVisible();
+  await expect(oldGoal).toHaveCount(0);
+  await expect(page.locator("main").getByRole("img")).toHaveCount(0);
+  await expect(page.getByText("Total sessions", { exact: true })).toHaveCount(0);
+});
+
+test("a late dismissal failure belongs only to the original analytics account", async ({ page }) => {
+  // Five real submissions cross a milestone for both accounts on desktop and mobile.
+  for (const account of [2, 0]) {
+    await install(page, account);
+    for (let n = 0; n < 5; n++) {
+      const recorded = await page.request.post("/api/v1/analytics/sessions/record", {
+        headers: { "X-CSRF-Token": sessions()[account].csrf },
+        data: { duration_seconds: 60, completed: true },
+      });
+      expect(recorded.status()).toBe(200);
+    }
+  }
+  await open(page, 0, "en", "/analytics");
+  const dismiss = page.getByRole("button", { name: /^Dismiss \d+ Sessions Milestone$/ }).first();
+  const path = "**/api/v1/analytics/insights/*/dismiss";
+  const accepted = Promise.withResolvers<number>();
+  const gate = Promise.withResolvers<void>();
+  await page.route(path, async (route) => {
+    const response = await route.fetch();
+    accepted.resolve(response.status());
+    await gate.promise;
+    // Simulate loss of the acknowledgement only after the real server has committed.
+    await route.abort("failed");
+  });
+  const failure = page.waitForEvent("requestfailed", {
+    predicate: (request) => request.url().endsWith("/dismiss"),
+  });
+  try {
+    await dismiss.click();
+    expect(await accepted.promise).toBe(200);
+    await switchAccount(page, 2);
+    await expect(page.getByText("No goals set yet — set one to track your progress.")).toBeVisible();
+    await expect(dismiss).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
+  await failure;
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await expect(page.locator("main").getByText("Failed to fetch", { exact: true })).toHaveCount(0);
+  await expect(dismiss).toBeVisible();
+});
+test("session history drops an open recording on withdrawal and account change", async ({ page }, testInfo) => {
+  await open(page, 0, "en", "/privacy");
+  const card = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Optional biometric and sensor processing" }),
+  });
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+  const protocol = `synthetic-session-${testInfo.project.name}`;
+  const headers = { "X-CSRF-Token": sessions()[0].csrf };
+  const created = await page.request.post("/api/v1/sessions", { headers, data: { protocol_id: protocol } });
+  expect(created.status()).toBe(200);
+  const { id } = await created.json() as { id: string };
+  const path = `/api/v1/sessions/${encodeURIComponent(id)}/recording`;
+  const recorded = await page.request.post(path, {
+    headers,
+    data: { samples: [{ t_s: 0, evs_score: 60, heart_rate: 68 }, { t_s: 10, evs_score: 90, heart_rate: 72 }] },
+  });
+  expect(recorded.status()).toBe(200);
+
+  const history = await page.context().newPage();
+  try {
+    await history.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1"
+      ? route.continue() : route.abort());
+    await history.goto("/sessions-history");
+    const row = history.getByRole("listitem").filter({ hasText: protocol });
+    const replay = row.getByRole("button", { name: "Replay" });
+    const trace = history.getByLabel("EVS score over the session");
+    const heartRate = history.getByText("Mean heart rate 70 bpm");
+    await replay.click();
+    await expect(trace).toBeVisible();
+    await expect(heartRate).toBeVisible();
+
+    await card.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
+    await expect(trace).toHaveCount(0);
+    await expect(heartRate).toHaveCount(0);
+    await replay.click();
+    await expect(row.getByText("No telemetry was recorded for this session.")).toBeVisible();
+
+    // Fail the new account's list request to expose stale rows and destructive controls.
+    await history.route("**/api/v1/sessions?*", (route) => route.abort("failed"));
+    await switchAccount(history, 1);
+    await expect(history.locator("main").getByText("Failed to fetch", { exact: true })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(history.getByRole("button", { name: /Delete session/ })).toHaveCount(0);
+  } finally {
+    await history.close();
+  }
+});
+
+test("rewards never carries an unpublished leaderboard name into another account", async ({ page }) => {
+  await open(page, 2, "en", "/rewards");
+  const name = page.getByRole("textbox", { name: "Display name" });
+  const join = page.getByRole("button", { name: "Join leaderboard" });
+  const rest = page.getByRole("combobox", { name: "Rest day" });
+  await expect(page.getByText("80000 XP", { exact: true })).toBeVisible();
+  await name.fill("Private draft");
+  await rest.selectOption("1");
+  await expect(join).toBeEnabled();
+
+  await switchAccount(page, 1);
+  await expect(page.getByText("0 XP", { exact: true })).toBeVisible();
+  await expect(name).toHaveValue("");
+  await expect(join).toBeDisabled();
+  await expect(rest).toHaveValue("0");
+
+  // Only a new choice by the new account may enable publication.
+  await name.fill("Second player");
+  await expect(join).toBeEnabled();
+});
+
+test("a failed rewards read after a switch leaves no old balance or actions", async ({ page }) => {
+  await open(page, 2, "en", "/rewards");
+  const balance = page.getByText("80000 XP", { exact: true });
+  await expect(balance).toBeVisible();
+  await page.getByRole("textbox", { name: "Display name" }).fill("Private draft");
+  await page.route("**/api/v1/gamification/progress", (route) => route.abort("failed"));
+  await switchAccount(page, 1);
+  await expect(page.locator("main").getByText("Failed to fetch", { exact: true })).toBeVisible();
+  await expect(balance).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Display name" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Join leaderboard" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Streak time zone" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Rest day" })).toHaveCount(0);
 });

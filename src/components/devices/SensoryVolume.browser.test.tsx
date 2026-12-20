@@ -199,7 +199,7 @@ it("centres a catalogue location once and leaves subsequent camera changes intac
   const framing = await screen.findByLabelText("Volume framing");
   fireEvent.change(framing, { target: { value: "chest" } });
   rerender(<SensoryBodyMap {...props} catalog={catalog} inspection={inspection} />);
-  await waitFor(() => expect(framing).toHaveValue("full"));
+  expect(framing).toHaveValue("full");
   click("View 3D scene");
   expect(container.querySelector(".volume-scene canvas[tabindex]")).toHaveFocus();
   fireEvent.change(framing, { target: { value: "torso" } });

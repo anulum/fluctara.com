@@ -14,6 +14,7 @@ import type { AmbientStatus } from "./ambient/controller";
 import type { BedAdmission } from "./ambient/headroom";
 import type { ListeningClient, ListeningLease } from "./listening-client";
 import type { MediaSessionActions } from "./media-session";
+import { onWithdrawal } from "./privacy-choice";
 import { createSessionPlayer, type SessionPlayer } from "./session-player";
 import { PLAN_CATALOGUE, type SessionPlan } from "./session-plans";
 import { totalPlanDurationMs, type PlanPosition } from "./session-timeline";
@@ -29,6 +30,8 @@ export interface PlanSessionState {
   readonly planId: string;
   /** True when the plan's alpha scenes are to be tuned to the passport's alpha frequency. */
   readonly tuneAlpha: boolean;
+  /** Invalidates passport reads and tuned start requests after either consent changes. */
+  readonly calibrationRevision: number;
   /** Output volume from 0 to 1. */
   readonly volume: number;
   /** Channel balance from left to right, identity preserving. */
@@ -60,6 +63,7 @@ function choicesFor(accountId: string | null): PlanSessionState {
     accountId,
     planId: PLAN_CATALOGUE[0].id,
     tuneAlpha: false,
+    calibrationRevision: 0,
     volume: 0.8,
     balance: 0,
     ambient: null,
@@ -94,7 +98,7 @@ const listeners = new Set<() => void>();
 let player: SessionPlayer | null = null;
 let lease: ListeningLease | null = null;
 let claim: AudioSessionClaim | null = null;
-let playing: { title: string; durationS: number } | null = null;
+let playing: { title: string; durationS: number; tuned: boolean } | null = null;
 let generation = 0;
 let starting = false;
 let intent: string | null = null;
@@ -161,6 +165,19 @@ export function subscribePlanSession(listener: () => void): () => void {
   };
 }
 
+let watchingWithdrawals = false;
+
+/** Discard personal tuning even off the plans page, preserving playback of an unmodified plan. */
+function forgetCalibration(): void {
+  const reset = { tuneAlpha: false, calibrationRevision: state.calibrationRevision + 1 };
+  if (playing?.tuned) {
+    teardown();
+    set({ ...STOPPED, ...reset });
+  } else {
+    set(reset);
+  }
+}
+
 /**
  * Make the store `accountId`'s; another account's choices are reset and its session stops.
  *
@@ -170,7 +187,12 @@ export function subscribePlanSession(listener: () => void): () => void {
 export function adoptPlanSession(accountId: string): void {
   if (state.accountId === accountId) return;
   teardown();
-  set(choicesFor(accountId));
+  if (!watchingWithdrawals) {
+    watchingWithdrawals = true;
+    onWithdrawal("PUR-BIOMETRIC", forgetCalibration);
+    onWithdrawal("PUR-PERSONALISE", forgetCalibration);
+  }
+  set({ ...choicesFor(accountId), calibrationRevision: state.calibrationRevision + 1 });
 }
 
 /** Stop the session and release its listening admission; the choices stay. */
@@ -192,15 +214,21 @@ export function setPlanAlphaTuning(tuneAlpha: boolean): void {
 
 /**
  * Start `plan` once the listening allowance admits it.
+ * Pass the passport revision only when the plan actually uses the personal frequency.
  *
  * `plan` is the selected plan as it will sound, already tuned when tuning was chosen. A request
  * made while a session starts or plays does nothing. A failure before admission keeps the
  * listening intent, so a retry after an uncertain network answer is not counted twice.
  */
-export async function startPlanSession(listening: ListeningClient, plan: SessionPlan): Promise<void> {
+export async function startPlanSession(
+  listening: ListeningClient,
+  plan: SessionPlan,
+  tunedRevision?: number,
+): Promise<void> {
+  if (tunedRevision !== undefined && (!state.tuneAlpha || tunedRevision !== state.calibrationRevision)) return;
   if (starting || player) return;
   const totalMs = totalPlanDurationMs(plan);
-  playing = { title: plan.name, durationS: totalMs / 1000 };
+  playing = { title: plan.name, durationS: totalMs / 1000, tuned: tunedRevision !== undefined };
   starting = true;
   set({ error: null, running: true });
   const started = generation;

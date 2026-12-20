@@ -151,14 +151,18 @@ export function SensoryBodyMap({
     setSelectedSiteId(id);
   }
 
+  // Apply a new catalogue request before the renderer sees the new props.
+  // Polling with the same request must preserve subsequent camera adjustments.
+  const [previousInspection, setPreviousInspection] = useState<SensoryBodyMapProps["inspection"]>();
+  if (inspection !== previousInspection) {
+    setPreviousInspection(inspection);
+    if (inspection) revealSite(inspection.siteId);
+  }
+
   useEffect(() => {
     if (!inspection) return;
-    const timer = window.setTimeout(() => {
-      revealSite(inspection.siteId);
-      navigation.current?.focus({ preventScroll: true });
-      navigation.current?.scrollIntoView?.({ block: "start" });
-    }, 0);
-    return () => window.clearTimeout(timer);
+    navigation.current?.focus({ preventScroll: true });
+    navigation.current?.scrollIntoView?.({ block: "start" });
   }, [inspection]);
 
   const [activeLoopId, setActiveLoopId] = useState<string | null>(null);

@@ -8,16 +8,26 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { Workspace } from "@/components/calibration/Workspace";
 import { useAuth } from "@/lib/auth";
 import { calibrationMessages } from "@/lib/calibration-messages";
 import { useInterfaceLanguage } from "@/lib/i18n";
+import { onWithdrawal } from "@/lib/privacy-choice";
 
-/** Account-scoped calibration passport; switching accounts starts a fresh workspace. */
+/** Retire the passport, unsaved checks and active probes when the account or its choices change. */
 export default function CalibrationPage() {
   const { user, hydrated } = useAuth();
   const messages = calibrationMessages(useInterfaceLanguage());
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    // Remount before fetching again so even a failed read cannot expose the old revision.
+    const reset = () => setRevision((current) => current + 1);
+    const stopBiometric = onWithdrawal("PUR-BIOMETRIC", reset);
+    const stopPersonalisation = onWithdrawal("PUR-PERSONALISE", reset);
+    return () => { stopBiometric(); stopPersonalisation(); };
+  }, []);
   return (
     <div className="flex-1">
       <AppHeader />
@@ -29,7 +39,7 @@ export default function CalibrationPage() {
           <p className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{messages.limits}</p>
         </header>
         {!hydrated ? <p role="status">{messages.waitAuth}</p> : user ? (
-          <Workspace key={user.id} messages={messages} />
+          <Workspace key={`${user.id}:${revision}`} messages={messages} />
         ) : <Link href="/login" className="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-background">{messages.signIn}</Link>}
       </main>
     </div>

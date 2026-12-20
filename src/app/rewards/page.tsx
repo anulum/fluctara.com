@@ -96,6 +96,21 @@ export default function RewardsPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
 
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <AccountRewards key={user.id} />;
+}
+
+/** Keep balances, streak controls and unpublished leaderboard drafts with their owner. */
+function AccountRewards() {
   const [progress, setProgress] = useState<GamificationProgress | null>(null);
   const [levels, setLevels] = useState<LevelThreshold[]>([]);
   const [board, setBoard] = useState<LeaderboardPage | null>(null);
@@ -111,10 +126,6 @@ export default function RewardsPage() {
   const loadEpochRef = useRef(0);
   const participationEpochRef = useRef(0);
   const streakEpochRef = useRef(0);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   const load = useCallback(() => {
     const epoch = ++loadEpochRef.current;
@@ -223,20 +234,13 @@ export default function RewardsPage() {
   };
 
   useEffect(() => {
-    if (!user) return;
     load();
     return () => {
       loadEpochRef.current += 1;
       participationEpochRef.current += 1;
       streakEpochRef.current += 1;
     };
-  }, [user, load]);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
+  }, [load]);
 
   const view = progress ? levelProgress(progress, levels) : null;
   const timeZoneOptions = (() => {

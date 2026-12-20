@@ -7,7 +7,7 @@
 // Fluctara — Purchase library and encrypted offline custody
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { useAuth } from "@/lib/auth";
@@ -70,6 +70,26 @@ function fileExtension(mediaType: string): string {
 export default function PurchaseLibraryPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return <AccountLibrary key={user.id} />;
+}
+
+/** Keep secrets, download checkpoints and pending actions within one verified account. */
+function AccountLibrary() {
+  // Unmount also invalidates work already awaiting a ticket, crypto or export.
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const vault = useMemo(() => new BrowserOfflineVault(), []);
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [offline, setOffline] = useState<OfflineVaultRecord[]>([]);
@@ -79,10 +99,6 @@ export default function PurchaseLibraryPage() {
   const [checkpoints, setCheckpoints] = useState<Record<string, DownloadCheckpoint>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   const refreshOffline = useCallback(async () => {
     try {
@@ -116,9 +132,8 @@ export default function PurchaseLibraryPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     void Promise.all([load(), refreshOffline()]);
-  }, [user, load, refreshOffline]);
+  }, [load, refreshOffline]);
 
   const storeOffline = async (item: LibraryItem) => {
     const key = item.asset.artifact_sha256;
@@ -131,17 +146,20 @@ export default function PurchaseLibraryPage() {
         item.asset.asset_id,
         `library.${crypto.randomUUID()}`,
       );
+      if (!active.current) return;
       const download = await downloadVerifiedAsset(
         issued,
         checkpoints[key],
         (received, total) =>
           setProgress((current) => ({ ...current, [key]: Math.round((received / total) * 100) })),
       );
+      if (!active.current) return;
       const record = await sealOfflineAsset(
         passphrase,
         item.entitlement.entitlement_id,
         download,
       );
+      if (!active.current) return;
       await vault.put(record);
       setCheckpoints((current) => {
         const next = { ...current };
@@ -167,6 +185,7 @@ export default function PurchaseLibraryPage() {
     setError(null);
     try {
       const download = await openOfflineAsset(passphrase, record);
+      if (!active.current) return;
       saveBytes(
         download.bytes,
         `${record.asset.asset_id}${fileExtension(record.asset.media_type)}`,
@@ -190,6 +209,7 @@ export default function PurchaseLibraryPage() {
     setError(null);
     try {
       const envelope = await purchaseExport();
+      if (!active.current) return;
       saveBytes(
         new TextEncoder().encode(`${JSON.stringify(envelope, null, 2)}\n`),
         `fluctara-purchase-export-${envelope.export.exported_at.slice(0, 10)}.json`,
@@ -200,10 +220,6 @@ export default function PurchaseLibraryPage() {
       setError(errorMessage(exportError));
     }
   };
-
-  if (!hydrated || !user) {
-    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
-  }
 
   return (
     <div className="flex-1">

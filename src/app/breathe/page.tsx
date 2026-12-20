@@ -16,7 +16,8 @@ import { phasesOf } from "@/lib/breath-phases";
 import { AppHeader } from "@/components/AppHeader";
 import { api, type BreathPattern } from "@/lib/api";
 import { calibrationPassportApi } from "@/lib/calibration-passport-api";
-import { resonancePattern } from "@/lib/calibration-values";
+import { onWithdrawal } from "@/lib/privacy-choice";
+import { PASSPORT_RESONANCE_PATTERN_ID, resonancePattern } from "@/lib/calibration-values";
 import { canVibrate, sendBreathCue, stopVibration } from "@/lib/haptic-bridge";
 import { isHapticCuesAllowed } from "@/lib/sensory-axes";
 import {
@@ -42,13 +43,29 @@ const VocalToningPanel = lazy(() =>
 export default function BreathePage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <AccountPacer key={user.id} />;
+}
+
+/** Keep pacing, capture sessions and calibration reads local to one signed-in account. */
+function AccountPacer() {
 
   const [patterns, setPatterns] = useState<BreathPattern[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [resonance, setResonance] = useState<BreathPattern | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [reading, setReading] = useState<{ revision: number; pattern: BreathPattern | null } | null>(null);
+  const resonance = reading?.revision === revision ? reading.pattern : null;
   const vibrationAvailable = useSyncExternalStore(noSubscription, () => canVibrate(navigator), () => false);
   const governedSensory = useSyncExternalStore(
     subscribeLiveSensoryLoad,
@@ -60,10 +77,6 @@ export default function BreathePage() {
   const [busFramesReceived, setBusFramesReceived] = useState(0);
   const [adaptPacerTempo, setAdaptPacerTempo] = useState(false);
   const [activeTab, setActiveTab] = useState<"paced" | "vocal">("paced");
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   // Subscribe to the local in-browser acoustic breath SensorBus (zero network egress).
   useEffect(() => {
@@ -94,19 +107,20 @@ export default function BreathePage() {
   }, []);
 
   useEffect(() => {
-    if (user) load();
-  }, [user, load]);
+    load();
+  }, [load]);
 
   // A resonance rate in the calibration passport becomes its own pattern; without one the list is unchanged.
   useEffect(() => {
-    if (!user) return;
     const controller = new AbortController();
     calibrationPassportApi.read(controller.signal).then(
-      (passport) => setResonance(resonancePattern(passport)),
+      (passport) => {
+        if (!controller.signal.aborted) setReading({ revision, pattern: resonancePattern(passport) });
+      },
       () => undefined,
     );
     return () => controller.abort();
-  }, [user]);
+  }, [revision]);
 
   const listed = useMemo(() => (resonance ? [resonance, ...patterns] : patterns), [resonance, patterns]);
   const selected = listed.find((p) => p.id === selectedId) ?? null;
@@ -170,7 +184,6 @@ export default function BreathePage() {
   // Vibration is chosen for one session; ending it silences and clears the choice.
   const endVibration = useCallback(() => {
     setVibrate(false);
-    stopVibration(navigator);
   }, []);
 
   const stop = useCallback(() => {
@@ -178,6 +191,25 @@ export default function BreathePage() {
     setPhaseIdx(0);
     endVibration();
   }, [endVibration]);
+
+  // Cancel outstanding physical cues when the account changes or the page closes.
+  useEffect(() => () => {
+    if (vibrate) stopVibration(navigator);
+  }, [vibrate]);
+
+  useEffect(() => {
+    const refresh = () => {
+      setReading(null);
+      setRevision((current) => current + 1);
+      if (selectedId === PASSPORT_RESONANCE_PATTERN_ID) {
+        stop();
+        setSelectedId(patterns[0]?.id ?? null);
+      }
+    };
+    const stopBiometric = onWithdrawal("PUR-BIOMETRIC", refresh);
+    const stopPersonalisation = onWithdrawal("PUR-PERSONALISE", refresh);
+    return () => { stopBiometric(); stopPersonalisation(); };
+  }, [patterns, selectedId, stop]);
 
   const start = useCallback(() => {
     setPhaseIdx(0);
@@ -199,12 +231,6 @@ export default function BreathePage() {
     setBusEvent(null);
     setBusFramesReceived(0);
   }, []);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   const phase = running && phases.length > 0 ? phases[phaseIdx % phases.length] : null;
   const visualSuppressed = !governedSensory.allowVisualPulse;

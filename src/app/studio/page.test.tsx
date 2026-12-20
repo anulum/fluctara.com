@@ -7,6 +7,7 @@
 // Fluctara — Studio account lifecycle tests
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import { studioAudio, studioTransport } from "@/components/studio/test-fixtures";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
@@ -85,4 +86,22 @@ it("switches to the saved project library for the signed-in account", async () =
   fireEvent.click(screen.getByRole("button", { name: "Functional carriers" }));
   expect(screen.getByRole("button", { name: "Functional carriers" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByTestId("acoustic-dose-readout")).toBeInTheDocument();
+});
+
+// C3 "Studio calibration privacy" exercises both applied and manual drafts with real
+// calibration and withdrawal in two tabs. The local passport fixture lets us exercise
+// repeated Quick render selection in both branches with the same measured input.
+// It caught the lost applied flag on reselection without relying on browser timing.
+it.each([true, false])("retires only a quick render that applied calibration (applied=%s)", async (apply) => {
+  passportMock.value = parsePassport(fullPassport());
+  render(<StudioPage />);
+  const offer = await screen.findByRole("button", { name: /Use my alpha frequency/ });
+  if (apply) fireEvent.click(offer);
+  else fireEvent.change(screen.getByLabelText("Beat (Hz)"), { target: { value: "8.7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Quick render" }));
+  expect(screen.getByLabelText("Beat (Hz)")).toHaveValue(apply ? 10.2 : 8.7);
+  passportMock.value = null;
+  announceWithdrawal("PUR-BIOMETRIC");
+  await waitFor(() => expect(offer).not.toBeInTheDocument());
+  expect(screen.getByLabelText("Beat (Hz)")).toHaveValue(apply ? 10 : 8.7);
 });

@@ -116,14 +116,14 @@ async function allowBiometrics(page: Page): Promise<void> {
   await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
 }
 
-/** Withdraw the biometric choice on the privacy page of a second tab of the same session. */
-async function withdrawInSecondTab(page: Page): Promise<void> {
+/** Withdraw the selected choice on the privacy page of a second tab of the same session. */
+async function withdrawInSecondTab(page: Page, purpose = BIOMETRIC_CARD): Promise<void> {
   const tab = await page.context().newPage();
   await guardLoopbackOnly(tab);
   try {
     await tab.goto("/privacy");
     const card = tab.locator("article").filter({
-      has: tab.getByRole("heading", { name: BIOMETRIC_CARD }),
+      has: tab.getByRole("heading", { name: purpose, exact: true }),
     });
     await card.getByRole("button", { name: "Withdraw", exact: true }).click();
     await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
@@ -289,7 +289,23 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     expect(latestBiometricDecision(rightsDb, subjectId)?.granted).toBe(1);
     await startLiveRun(page, "0.1 Hz RSA");
     const beforeWithdrawal = flightPosts.length;
-    await withdrawInSecondTab(page);
+    const pairing = await page.context().newPage();
+    await guardLoopbackOnly(pairing);
+    try {
+      await pairing.goto("/closedloop");
+      await pairing.evaluate(() => document.documentElement.setAttribute("data-c3-hold-pairing", ""));
+      await pairing.getByRole("button", { name: "Connect BLE heart rate" }).click();
+      await expect.poll(async () => (await readSyntheticStrap(pairing)).notifications).toBeGreaterThan(1);
+      const display = pairing.getByText("Sim. HR bpm", { exact: true }).locator("..");
+      await expect.soft(display).toContainText("—");
+      await withdrawInSecondTab(page);
+      await expectRunEndedForWithdrawal(pairing);
+      await pairing.evaluate(() => window.dispatchEvent(new Event("c3-release-pairing")));
+      await expect(display).toContainText("—");
+      await expect(pairing.getByRole("button", { name: "Connect BLE heart rate" })).toBeVisible();
+    } finally {
+      await pairing.close();
+    }
     await expectRunEndedForWithdrawal(page);
     await page.waitForTimeout(3_000);
     expect(flightPosts.length).toBe(beforeWithdrawal);
@@ -442,5 +458,217 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     await expect(entry).toHaveCount(0);
     expect(writes).toBe(1);
     await withdrawInSecondTab(page);
+  });
+});
+
+/** Save an actual user-entered anchor with the account's personalisation choice. */
+async function openCalibratedStudio(page: Page) {
+  await page.goto("/privacy");
+  const card = page.locator("article").filter({
+    has: page.getByRole("heading", { name: "Optional personalisation", exact: true }),
+  });
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "fl_csrf");
+  const saved = await page.request.post("/api/v1/calibration/passport", {
+    headers: { "X-CSRF-Token": csrf?.value ?? "" },
+    data: {
+      expected_revision: 0, idempotency_key: "studio.iaf",
+      components: {
+        iaf: { iaf_hz: 9.6, provenance: "user_entered", measured_at: new Date().toISOString() },
+        breath_resonance: { frequency_hz: 0.09, provenance: "user_entered", measured_at: new Date().toISOString() },
+        headphones: {
+          provenance: "behavioral_check", measured_at: new Date().toISOString(),
+          left_channel_heard: true, right_channel_heard: true, phase_check_passed: true, mono_downmix_detected: false,
+        },
+      },
+    },
+  });
+  expect(saved.status()).toBe(200);
+  await page.goto("/studio");
+  const offer = page.getByRole("button", { name: /Use my alpha frequency \(9\.60 Hz/ });
+  await offer.click();
+  await expect(page.getByLabel("Beat (Hz)")).toHaveValue("9.6");
+  return offer;
+}
+
+/** Open a real plan in another tab sharing the signed-in browser context. */
+async function calibratedPlan(page: Page) {
+  const tab = await page.context().newPage();
+  await guardLoopbackOnly(tab);
+  await tab.goto("/plans");
+  const tuning = tab.getByRole("checkbox", { name: /alpha frequency.*9\.60 Hz/ });
+  await expect(tuning).toBeVisible();
+  return { tab, tuning, bar: tab.getByRole("region", { name: "Now playing" }) };
+}
+
+/** Require a real listening start receipt before checking playback across navigation. */
+async function playPlan(tab: Page) {
+  const started = tab.waitForResponse((response) =>
+    /\/listening\/admissions\/[^/]+\/started$/.test(response.url()));
+  await tab.getByRole("button", { name: "Start session" }).click();
+  expect((await started).ok()).toBe(true);
+}
+
+/** Start a passport-paced exercise in the same session as the other workspaces. */
+async function pacedBreathing(page: Page) {
+  const tab = await page.context().newPage();
+  await guardLoopbackOnly(tab);
+  await tab.goto("/breathe");
+  const personal = tab.getByRole("button", { name: "Your resonance breathing" });
+  await personal.click();
+  await expect(tab.getByText(/5.4 breaths per minute from your calibration passport/)).toBeVisible();
+  const start = tab.getByRole("button", { name: "Start", exact: true });
+  const stop = tab.getByRole("button", { name: "Stop", exact: true });
+  await start.click();
+  await expect(stop).toBeVisible();
+  return { tab, personal, start, stop };
+}
+
+test.describe("Studio calibration privacy", () => {
+  test.beforeEach(async ({ page }) => {
+    await guardLoopbackOnly(page);
+  });
+
+  test("failed passport reads hide the previous account’s frequency in Studio and Plans", async ({ page }) => {
+    const { bystander, subject } = readState();
+    await signIn(page, bystander);
+    const offer = await openCalibratedStudio(page);
+    const breath = await pacedBreathing(page);
+    await breath.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
+    const plan = await calibratedPlan(page);
+    await plan.tuning.check();
+    await plan.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
+    await page.route("**/api/v1/calibration/passport", (route) => route.abort());
+    const other = await page.context().newPage();
+    await guardLoopbackOnly(other);
+    try {
+      await signIn(other, subject);
+      await expect(page.getByText("Chain C3 Subject", { exact: true })).toBeAttached();
+      await expect(page.getByText(/passport cannot be read/)).toBeVisible();
+      await expect(offer).toHaveCount(0);
+      await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
+      await expect(plan.tab.getByText(/passport cannot be read/)).toBeVisible();
+      await expect(plan.tuning).toHaveCount(0);
+      await plan.tab.getByRole("radio", { name: "Instrumentation" }).click();
+      await expect(plan.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
+      await expect(breath.tab.getByText("Chain C3 Subject", { exact: true })).toBeAttached();
+      await expect(breath.personal).toHaveCount(0);
+      await expect(breath.start).toBeVisible();
+    } finally {
+      await breath.tab.close();
+      await plan.tab.close();
+      await other.close();
+    }
+  });
+
+  test("withdrawal retires applied Studio and Plans tuning but leaves manual and untuned audio alone", async ({ page }) => {
+    await signIn(page, readState().subject);
+    await allowBiometrics(page);
+    const offer = await openCalibratedStudio(page);
+    // Reselecting the active view must not detach a draft from its biometric origin.
+    await page.getByRole("button", { name: "Quick render", exact: true }).click();
+    await expect(page.getByLabel("Beat (Hz)")).toHaveValue("9.6");
+    const breath = await pacedBreathing(page);
+    const tuned = await calibratedPlan(page);
+    const original = await calibratedPlan(page);
+    const pending = await calibratedPlan(page);
+    const release = Promise.withResolvers<void>();
+    const protocol = await page.context().newPage();
+    await guardLoopbackOnly(protocol);
+    const manual = await page.context().newPage();
+    await guardLoopbackOnly(manual);
+    try {
+      await protocol.goto("/protocol-audio");
+      const hrv = protocol.getByRole("region", { name: "HRV breathing pacer" });
+      const rate = hrv.getByLabel(/Breathing rate/);
+      const apply = hrv.getByRole("button", { name: "Use this value" });
+      await rate.fill("5");
+      await apply.click();
+      await expect(rate).toHaveValue("5.4");
+      await manual.goto("/studio");
+      await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toBeVisible();
+      const beat = manual.getByLabel("Beat (Hz)");
+      await beat.fill("8.7");
+      await tuned.tuning.check();
+      await playPlan(tuned.tab);
+      await tuned.tab.getByRole("link", { name: "Open the calibration passport" }).click();
+      await expect(tuned.tab).toHaveURL(/\/calibration\/?$/);
+      const measured = tuned.tab.locator("dd").filter({ hasText: "9.60 Hz" });
+      const retained = tuned.tab.locator("dd").filter({ hasText: "✓ ✓ ✓" });
+      await expect(measured).toBeVisible();
+      await expect(retained).toBeVisible();
+      await expect(tuned.bar).toBeVisible();
+      await original.tab.getByRole("radio", { name: "Instrumentation" }).click();
+      await expect(original.tab.getByText("9.60 Hz", { exact: true })).toBeVisible();
+      await playPlan(original.tab);
+      await expect(original.bar).toBeVisible();
+
+      // The server reserves the last start. Only delivery of its actual reply is delayed.
+      const reserved = Promise.withResolvers<number>();
+      await pending.tab.route("**/api/v1/membership/listening/admissions", async (route) => {
+        try {
+          const response = await route.fetch({ maxRedirects: 0 });
+          reserved.resolve(response.status());
+          await release.promise;
+          await route.fulfill({ response });
+        } catch (error) {
+          reserved.reject(error);
+          throw error;
+        }
+      });
+      await pending.tuning.check();
+      await pending.tab.getByRole("button", { name: "Start session" }).click();
+      expect(await reserved.promise).toBe(200);
+      await expect(pending.bar).toBeVisible();
+      await withdrawInSecondTab(page);
+      await expect(offer).toHaveCount(0);
+      await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
+      await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toHaveCount(0);
+      await expect(beat).toHaveValue("8.7");
+      await expect.soft(tuned.bar).toHaveCount(0);
+      await expect(pending.bar).toHaveCount(0);
+      const transition = pending.tab.waitForResponse(/\/listening\/admissions\/[^/]+\/(cancel|started)$/);
+      release.resolve();
+      const cancelled = await transition;
+      expect(cancelled.url()).toMatch(/\/cancel$/);
+      expect(cancelled.ok()).toBe(true);
+      expect(await cancelled.json()).toEqual({ cancelled: true });
+      await expect(pending.bar).toHaveCount(0);
+      await expect(original.tuning).toHaveCount(0);
+      await expect(original.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
+      await expect(original.bar).toBeVisible();
+      await expect(measured).toHaveCount(0);
+      await expect(tuned.tab.getByText(/Revision 2/)).toBeVisible();
+      await expect(retained).toBeVisible();
+      await expect(rate).toHaveValue("5");
+      await expect(apply).toBeEnabled();
+      await rate.fill("7");
+      await protocol.route("**/api/v1/calibration/passport", (route) => route.abort());
+      // The manually entered rate survives on the server. Reusing it still needs a new selection.
+      await expect(breath.personal).toHaveAttribute("aria-pressed", "false");
+      await expect(breath.start).toBeVisible();
+      await breath.start.click();
+      await expect(breath.stop).toBeVisible();
+      await breath.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
+      // A failed refresh must not leave a previous revision available for a later save.
+      await tuned.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
+      await withdrawInSecondTab(page, "Optional personalisation");
+      await expect(retained).toHaveCount(0);
+      await expect(apply).toHaveCount(0);
+      await expect(rate).toHaveValue("7");
+      await expect(breath.personal).toHaveCount(0);
+      await expect(breath.stop).toBeVisible();
+      await expect(tuned.tab.getByText(/Could not complete this step/)).toBeVisible();
+      await original.bar.getByRole("button", { name: "Stop", exact: true }).click();
+    } finally {
+      release.resolve();
+      await breath.tab.close();
+      await pending.tab.close();
+      await tuned.tab.close();
+      await original.tab.close();
+      await protocol.close();
+      await manual.close();
+    }
   });
 });

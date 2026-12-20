@@ -9,6 +9,7 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceWithdrawal } from "./privacy-choice";
 import { activeAudioSession, commandAudioSession } from "./audio-session-bus";
 import type { AmbientPlanConfigV1 } from "./ambient/bed-adapter";
 import type { ListeningClient, ListeningLease } from "./listening-client";
@@ -137,6 +138,39 @@ describe("plan session choices", () => {
 });
 
 describe("a plan session", () => {
+  // C3 "Studio calibration privacy" verifies a real delayed admission and server cancellation.
+  // Use the existing controllable lease here to replay the stale start with the same revision
+  // after reselecting tuning, and to check that no player is even constructed.
+  it("cancels a late tuned admission after personalisation withdrawal and rejects stale restarts", async () => {
+    setPlanAlphaTuning(true);
+    const revision = planSessionState().calibrationRevision;
+    let admit: (lease: unknown) => void = () => undefined;
+    const late = fakeLease();
+    const pending = startPlanSession(
+      client(() => new Promise((resolve) => { admit = resolve; })).listening, plan, revision,
+    );
+    announceWithdrawal("PUR-PERSONALISE");
+    await vi.waitFor(() => expect(planSessionState().tuneAlpha).toBe(false));
+    expect(planSessionState().running).toBe(false);
+    admit(late);
+    await pending;
+    expect(late.cancel).toHaveBeenCalledOnce();
+    setPlanAlphaTuning(true);
+    await startPlanSession(client(async () => fakeLease()).listening, plan, revision);
+    expect(players.made).toHaveLength(0);
+  });
+
+  // C3 also keeps an actual untuned session playing. The player double distinguishes
+  // uninterrupted playback from disposal and recreation behind an unchanged transport bar.
+  it("preserves an untuned plan when tuning was selected for an earlier plan", async () => {
+    setPlanAlphaTuning(true);
+    await startPlanSession(client(async () => fakeLease()).listening, plan);
+    announceWithdrawal("PUR-BIOMETRIC");
+    await vi.waitFor(() => expect(planSessionState().tuneAlpha).toBe(false));
+    expect(planSessionState().running).toBe(true);
+    expect(latest().player.dispose).not.toHaveBeenCalled();
+  });
+
   it("plays the given plan with the chosen sound and holds the shared controls with a way back", async () => {
     const lease = fakeLease();
     const { listening, local } = client(async () => lease);

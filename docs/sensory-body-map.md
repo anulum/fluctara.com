@@ -39,6 +39,8 @@ Server devices remain associated with their owner.
 - **Accessibility & strict CSP:** Every marker is keyboard reachable (`Tab`, `Enter`, `Space`), backed by an `aria-live="polite"` inspector panel and a collapsible plain-text reference table. Motion respects both `prefers-reduced-motion: reduce` and an explicit `Pause motion` toggle, removing pulse animations completely when reduced motion is active. No inline `style=` attributes or external network requests are used.
 - **Non-medical boundary:** Fluctara is not a medical device and no biosignal adapter is hardware-qualified yet.
 
+If the server refuses biometric processing or another tab announces withdrawal of biometric consent, the browser stops forwarding measurements, discards queued sends, clears projections and disconnects paired sensors. A system device picker may stay open. If pairing finishes later, the panel releases the device without starting a new stream. After granting consent again, pair the device again to resume.
+
 ## Local BrainFlow connections
 
 When connecting a discovered device through BrainFlow, use **ExG montage** to assign a modality to a shared data row. Enter the preset and physical row number from the board descriptor, then choose EEG, EMG, ECG or EOG. Each preset and row pair can appear once. Leave the montage empty to use the board defaults.

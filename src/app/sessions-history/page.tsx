@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { onWithdrawal } from "@/lib/privacy-choice";
 import { useAuth } from "@/lib/auth";
 import {
   api,
@@ -110,6 +111,27 @@ function stat(value: string, label: string) {
 export default function SessionsHistoryPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  // A successful withdrawal removes recordings and scores but preserves session rows.
+  // Discard the entire replay before reading the retained history again.
+  useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => setRevision((n) => n + 1)), []);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <AccountHistory key={`${user.id}:${revision}`} />;
+}
+
+/** Keep selections, telemetry and pending operations within one verified account. */
+function AccountHistory() {
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [recording, setRecording] = useState<SessionRecording | null>(null);
@@ -118,10 +140,6 @@ export default function SessionsHistoryPage() {
   const loadEpochRef = useRef(0);
   const replayEpochRef = useRef(0);
   const selectedRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   const load = useCallback(() => {
     const epoch = ++loadEpochRef.current;
@@ -139,13 +157,12 @@ export default function SessionsHistoryPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     void load();
     return () => {
       loadEpochRef.current += 1;
       replayEpochRef.current += 1;
     };
-  }, [user, load]);
+  }, [load]);
 
   const openReplay = async (id: string) => {
     const epoch = ++replayEpochRef.current;
@@ -183,12 +200,6 @@ export default function SessionsHistoryPage() {
       setError(e instanceof Error ? e.message : "Could not delete the session");
     }
   };
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   const agg = recording ? summarise(recording) : null;
 

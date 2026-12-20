@@ -6,6 +6,7 @@
   ],
   "entryPointStrategy": "expand",
   "exclude": [
+    "public/worklets-dev/**",
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/*.test.mjs",

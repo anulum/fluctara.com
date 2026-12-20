@@ -12,6 +12,7 @@ import { createHash, createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { verifyLibraryTransition } from "./library-transition";
 import { DatabaseSync } from "node:sqlite";
 
 interface SeededAccount {
@@ -989,6 +990,23 @@ test.describe("Chain C4 — Real purchase to download", () => {
     const bystanderExportJson = (await bystanderExport.json()) as PurchaseExportFile;
     expect(bystanderExportJson.export.orders).toEqual([]);
     expect(bystanderExportJson.export.assets).toEqual([]);
+
+    const stream = await page.context().newPage();
+    const otherTab = await page.context().newPage();
+    try {
+      const streamRequests = await enforceLoopbackOnly(stream);
+      const otherRequests = await enforceLoopbackOnly(otherTab);
+      await verifyLibraryTransition(
+        page, stream,
+        { id: state.asset_id, sha256: state.asset_sha256, buyerId: state.buyer.id },
+        () => signInViaUi(otherTab, state.bystander),
+      );
+      expect(streamRequests).toEqual([]);
+      expect(otherRequests).toEqual([]);
+    } finally {
+      await stream.close();
+      await otherTab.close();
+    }
 
     expect(externalRequests).toEqual([]);
     expect(consoleErrors).toEqual([]);

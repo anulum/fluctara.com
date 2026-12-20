@@ -8,6 +8,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { onWithdrawal, socketRefusedForChoice } from "@/lib/privacy-choice";
 import { connectBleSigProfileSensor } from "@/lib/sensors/ble-sig-profiles";
 import { connectMuseBleSensor } from "@/lib/sensors/muse-ble";
 import { connectPolarPmdSensor, connectPolarVerityPmdSensor } from "@/lib/sensors/polar-pmd";
@@ -78,7 +79,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     }
     const handleOpen = () => {
       ws.removeEventListener("open", handleOpen);
-      ws.send(encoded);
+      if (wsRef.current === ws) ws.send(encoded);
     };
     ws.addEventListener("open", handleOpen);
   }, []);
@@ -114,20 +115,52 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     [unplugStreamIds],
   );
 
-  const unplugAllSessions = useCallback(async () => {
+  // Invalidate pending choosers and queued sends before releasing any hardware.
+  const retireBus = useCallback(() => {
     busEpoch.current += 1;
-    const active = [...sessionsRef.current];
-    for (const s of active) {
-      detachSessionState(s.streamId);
-    }
-    for (const s of active) {
+    const ws = wsRef.current;
+    wsRef.current = null;
+    if (ws) {
+      ws.onmessage = null;
+      ws.onerror = null;
+      if (ws.readyState === WebSocket.OPEN) {
+        for (const sid of configuredStreamsRef.current) {
+          try {
+            ws.send(JSON.stringify({ action: "unplug_sensor_stream", stream_id: sid }));
+          } catch {
+            // A closing socket must not prevent local device cleanup.
+          }
+        }
+      }
       try {
-        await s.disconnect();
+        ws.close();
       } catch {
-        /* ignore disconnect fault on batch teardown */
+        // The transport may already have closed.
       }
     }
-  }, [detachSessionState]);
+    for (const session of sessionsRef.current) {
+      void session.disconnect().catch(() => undefined);
+    }
+    sessionsRef.current = [];
+    sessionChildrenRef.current.clear();
+    configuredStreamsRef.current.clear();
+    nextObsIdxRef.current = 0;
+  }, []);
+
+  const refuseBiometrics = useCallback((message?: string) => {
+    retireBus();
+    setSessions([]);
+    setProjections({});
+    setBusError(message ?? "Biometric consent is required before streaming sensor frames");
+  }, [retireBus]);
+
+  useEffect(() => {
+    const unsubscribe = onWithdrawal("PUR-BIOMETRIC", refuseBiometrics);
+    return () => {
+      unsubscribe();
+      retireBus();
+    };
+  }, [refuseBiometrics, retireBus]);
 
   const ensureSocket = useCallback((): WebSocket => {
     const existing = wsRef.current;
@@ -145,11 +178,11 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
         const chans = parsed.projection.channels;
         setProjections((prev) => ({ ...prev, [sid]: chans }));
       } else if (
+        socketRefusedForChoice(parsed, "PUR-BIOMETRIC") ||
         parsed.type === "biometric_choice_required" ||
         parsed.code === "biometric_choice_required"
       ) {
-        setBusError(parsed.msg ?? "Biometric consent is required before streaming sensor frames");
-        void unplugAllSessions();
+        refuseBiometrics(parsed.msg);
       } else if (parsed.type === "error" && parsed.msg) {
         setBusError(parsed.msg);
       }
@@ -157,7 +190,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     ws.onerror = () => setBusError("Sensor bus WebSocket connection error");
     wsRef.current = ws;
     return ws;
-  }, [unplugAllSessions]);
+  }, [refuseBiometrics]);
 
   const configureStreamOnce = useCallback(
     (ws: WebSocket, streamId: string) => {
@@ -212,8 +245,12 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
           onFrame: (frame: SignalFrameV1) => {
             if (busEpoch.current === epoch) forwardFrame(streamId, frame);
           },
-          onError: (err: Error) => setBusError(err.message),
-          onUnexpectedDisconnect: () => detachSessionState(streamId),
+          onError: (err: Error) => {
+            if (busEpoch.current === epoch) setBusError(err.message);
+          },
+          onUnexpectedDisconnect: () => {
+            if (busEpoch.current === epoch) detachSessionState(streamId);
+          },
         };
         if (pluginId === "ble.openbci_ganglion") {
           if (!nav.bluetooth) throw new Error("Web Bluetooth is not available in this browser");
@@ -265,8 +302,9 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
             session = await connectMuseBleSensor({
               bluetooth: nav.bluetooth,
               ...common,
-              onContactLoss: (ch, detail) =>
-                setBusError(`Muse ${ch.toUpperCase()} electrode contact lost (${detail})`),
+              onContactLoss: (ch, detail) => {
+                if (busEpoch.current === epoch) setBusError(`Muse ${ch.toUpperCase()} electrode contact lost (${detail})`);
+              },
             });
           } else {
             session = await connectBleHeartRateSensor({ bluetooth: nav.bluetooth, ...common });
@@ -299,6 +337,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
         sessionsRef.current = next;
         setSessions(next);
       } catch (err) {
+        if (busEpoch.current !== epoch) return;
         detachSessionState(streamId);
         setBusError(err instanceof Error ? err.message : "Could not connect browser sensor");
       } finally {
@@ -319,43 +358,6 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     },
     [detachSessionState],
   );
-
-  useEffect(() => {
-    const childrenMap = sessionChildrenRef.current;
-    const configuredSet = configuredStreamsRef.current;
-    return () => {
-      busEpoch.current += 1;
-      const ws = wsRef.current;
-      // Every paired session registers its child streams before it is listed, so the tracked
-      // streams are exactly the ones configured on the bus.
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        for (const ids of childrenMap.values()) {
-          for (const sid of ids) {
-            try {
-              ws.send(JSON.stringify({ action: "unplug_sensor_stream", stream_id: sid }));
-            } catch {
-              /* ignore socket write fault on unmount */
-            }
-          }
-        }
-      }
-      for (const s of sessionsRef.current) {
-        void s.disconnect();
-      }
-      sessionsRef.current = [];
-      childrenMap.clear();
-      configuredSet.clear();
-      if (ws) {
-        ws.onmessage = null;
-        try {
-          ws.close();
-        } catch {
-          /* ignore close fault on teardown */
-        }
-        wsRef.current = null;
-      }
-    };
-  }, []);
 
   return (
     <section className="mt-8" aria-label="Browser sensor bus">

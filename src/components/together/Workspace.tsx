@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Protocol } from "@/lib/api";
-import { BiometricChoiceRequired } from "@/lib/privacy-choice";
+import { BiometricChoiceRequired, onWithdrawal } from "@/lib/privacy-choice";
 import type { PreparedAudio } from "@/lib/shared-audio-player";
 import {
   adaptRoomOverRest,
@@ -32,7 +32,9 @@ import {
   INITIAL_TOGETHER_STATE,
   applyLocalAdapt,
   applyLocalCheckIn,
+  confirmRoomEvsShare,
   mergeHydratedRoom,
+  withdrawRoomEvs,
   type TogetherSessionState,
 } from "@/lib/together/room-reducer";
 import {
@@ -105,10 +107,13 @@ export function TogetherWorkspace({
     message: string;
   } | null>(null);
 
+  const evsAbortRef = useRef<AbortController | null>(null);
+  const lobbyAbortRef = useRef<AbortController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const hostResponsesAbortRef = useRef<AbortController | null>(null);
 
   const abortHydration = useCallback(() => {
+    evsAbortRef.current?.abort();
     abortRef.current?.abort();
     abortRef.current = null;
     hostResponsesAbortRef.current?.abort();
@@ -131,7 +136,10 @@ export function TogetherWorkspace({
         // Keep the initial WebSocket room snapshot when REST hydration is unavailable.
       })
       .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
+        if (!controller.signal.aborted) {
+          abortRef.current = null;
+          setBusy(false);
+        }
       });
   }, []);
 
@@ -210,6 +218,7 @@ export function TogetherWorkspace({
 
   useEffect(() => {
     const controller = new AbortController();
+    lobbyAbortRef.current = controller;
     void loadTogetherLobby(controller.signal)
       .then((data) => {
         setLobby(data);
@@ -288,28 +297,22 @@ export function TogetherWorkspace({
   };
 
   const handleEvsShare = (roomId: string, scope: ShareScope) => {
-    if (sendAction({ action: "share", share: scope })) {
+    evsAbortRef.current?.abort();
+    if (session.pendingPrivateRoom !== roomId && sendAction({ action: "share", share: scope })) {
       return;
     }
     const controller = new AbortController();
+    evsAbortRef.current = controller;
     void setEvsShareOverRest(roomId, scope, controller.signal)
       .then((confirmed) => {
         if (!confirmed) {
           setSession((prev) => ({ ...prev, error: m.genericError }));
           return;
         }
-        setSession((prev) =>
-          prev.room?.roomId === roomId
-            ? {
-                ...prev,
-                room: { ...prev.room, myEvsShare: confirmed },
-                biometricChoiceNeeded: false,
-                error: null,
-              }
-            : prev,
-        );
+        setSession((prev) => confirmRoomEvsShare(prev, roomId, confirmed));
       })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
         if (error instanceof BiometricChoiceRequired) {
           setSession((prev) => ({ ...prev, biometricChoiceNeeded: true }));
           return;
@@ -469,6 +472,21 @@ export function TogetherWorkspace({
       controller.abort();
     };
   }, [activeHostRoomId, activeHostRoomStatus, fetchAndStoreHostResponses]);
+
+  const roomId = activeRoom?.roomId;
+  useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => {
+    lobbyAbortRef.current?.abort();
+    setLobby(EMPTY_LOBBY);
+    refreshLobby();
+    if (!roomId) return;
+    const hydrating = abortRef.current !== null;
+    abortHydration();
+    if (hydrating) hydrateRoom(roomId, null);
+    setSession((prev) => withdrawRoomEvs(prev, account));
+    setHostResponses(null);
+    if (activeHostRoomId) loadHostResponses(activeHostRoomId);
+    sendAction({ action: "status" });
+  }), [abortHydration, account, activeHostRoomId, hydrateRoom, loadHostResponses, refreshLobby, roomId, sendAction]);
 
   const visibleHostResponses =
     activeHostRoomId && hostResponses?.roomId === activeHostRoomId ? hostResponses : null;

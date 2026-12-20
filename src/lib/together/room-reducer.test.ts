@@ -11,7 +11,9 @@ import {
   INITIAL_TOGETHER_STATE,
   applyLocalAdapt,
   applyLocalCheckIn,
+  confirmRoomEvsShare,
   mergeHydratedRoom,
+  withdrawRoomEvs,
   reduceTogetherFrame,
   type TogetherSessionState,
 } from "./room-reducer";
@@ -55,6 +57,51 @@ function withRoom(room: ActiveRoomSnapshot = BASE_ROOM): TogetherSessionState {
 }
 
 describe("reduceTogetherFrame", () => {
+  it("rejects queued EVS frames until the server confirms a private roster", () => {
+    expect(withdrawRoomEvs(INITIAL_TOGETHER_STATE, "host1")).toBe(INITIAL_TOGETHER_STATE);
+    const peer = { userId: "other", displayName: "Ada", evsScore: 75 };
+    const own = { userId: "host1", displayName: "Host", share: "room", evsScore: 86, calm: 3 } as const;
+    const state = withdrawRoomEvs(withRoom({
+      ...BASE_ROOM, participants: [own, peer], myEvsShare: "room", mySelfReportShare: "host",
+      groupAvg: 80, groupSync: 0.9,
+    }), "host1");
+    expect(state.room).toMatchObject({
+      myEvsShare: "none", mySelfReportShare: "host", groupAvg: null, groupSync: null,
+      participants: [{ ...own, evsScore: null, share: "none" }, peer],
+    });
+    const status = {
+      type: "room_status", roomId: "r1", status: "active", participants: [own, peer],
+      myShare: "room", mySelfReportShare: "host", groupAvg: null, groupSync: null,
+      groupCalm: null, groupAlert: null, intensity: 1, protocolId: null, timing: EMPTY_TIMING,
+    } as const;
+    for (const frame of [
+      status,
+      { ...status, myShare: "none", participants: [{ ...own, share: "none" }] },
+      { type: "share_set", share: "room" },
+      { type: "evs_update", userId: "host1", evsScore: 86, groupAvg: 80 },
+      { type: "group_update", groupAvg: 80 },
+      { type: "group_sync", groupSync: 0.9 },
+    ] as const) {
+      expect(reduceTogetherFrame(state, frame, 100)).toBe(state);
+    }
+    const ended = reduceTogetherFrame(state, {
+      type: "session_ended", roomId: "r1", reason: null, groupAvg: 80,
+    }, 110);
+    expect(ended.room?.groupAvg).toBeNull();
+    expect(ended.room?.timeline.status).toBe("ended");
+    const privateRoom = reduceTogetherFrame(state, {
+      ...status, myShare: "none", participants: [{ ...own, share: "none", evsScore: null }, peer],
+    }, 120);
+    expect(confirmRoomEvsShare(state, "previous-room", "room")).toBe(state);
+    expect(privateRoom.pendingPrivateRoom).toBeNull();
+    const peerUpdate = reduceTogetherFrame(privateRoom, {
+      type: "evs_update", userId: "other", evsScore: 72, groupAvg: null,
+    }, 130);
+    expect(peerUpdate.biometricChoiceNeeded).toBe(true);
+    expect(peerUpdate.room?.participants[1].evsScore).toBe(72);
+    expect(privateRoom.room?.timeline.status).toBe("active");
+  });
+
   it("calibrates the NTP clock filter from valid pongs and ignores invalid ones", () => {
     const state = reduceTogetherFrame(
       INITIAL_TOGETHER_STATE,
@@ -329,7 +376,7 @@ describe("reduceTogetherFrame", () => {
     expect(state.room?.intensity).toBe(1.4);
     expect(state.room?.timeline.pausedMs).toBe(0);
 
-    // biometric_choice_required flags consent prompt; share_set & evs_update clear it; group_update & group_sync update bands
+    // biometric_choice_required flags consent prompt; share_set clears it; group_update & group_sync update bands
     state = reduceTogetherFrame(state, { type: "biometric_choice_required" }, 31_600);
     expect(state.biometricChoiceNeeded).toBe(true);
     state = reduceTogetherFrame(state, { type: "share_set", share: "room" }, 31_700);
