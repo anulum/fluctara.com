@@ -393,6 +393,15 @@ test("calibrate a skin site independently on each specimen", async ({ page }) =>
   await place.click();
   await expect(info).toContainText("mm offset");
   const offset = (await info.innerText()).split("mm offset")[0];
+  const opened = page.context().waitForEvent("page");
+  await map.getByRole("button", { name: "Open reference section" }).click();
+  const atlas = await opened;
+  await expect(atlas.locator("#wi")).toHaveText("Section 30 / 112");
+  await expect(atlas.locator("#ws")).toHaveValue("female");
+  expect(new URL(atlas.url()).hash).toBe("#hra1/female/4252");
+  expect(await atlas.evaluate(() => window.opener === null)).toBe(true);
+  await atlas.close();
+  await expect(info).toContainText(offset + "mm offset");
   await map.getByRole("button", { name: "Compare male" }).click();
   await expect(ref).toHaveValue("male", { timeout: 20000 });
   await expect(reset).toBeDisabled();
@@ -440,6 +449,7 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   await upload(obj);
   const ref = map.getByLabel("Reference anatomy");
   await expect(ref).toHaveValue("scan", { timeout: 20000 });
+  await expect(map.getByRole("button", { name: "Open reference section" })).toHaveCount(0);
   await expect(map.getByText(/1719 mm tall · OBJ units m/)).toBeVisible();
   const inspect = map.getByRole("button", { name: "Inspect depth" });
   await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
