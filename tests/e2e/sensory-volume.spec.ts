@@ -5,12 +5,11 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — GPU rendering and recovery in the device manager
-import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { expect, test, type Page } from "@playwright/test";
 
-test("rotate anatomy, follow pathways and retain the selected site after context loss", async ({
-  page,
-}) => {
-  test.slow();
+async function openDevices(page: Page) {
   const owner = { id: "atlas", email: "atlas@fluctara.test", display_name: "Atlas" };
   await page.addInitScript(
     (user) => localStorage.setItem("fluctara_user", JSON.stringify(user)),
@@ -18,6 +17,14 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   );
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    const pack = path.match(
+      /^\/api\/v1\/catalogue\/anatomy\/(female|male|head|nerves|body|thorax)$/,
+    );
+    if (pack)
+      return route.fulfill({
+        path: "tests/fixtures/sensory/" + pack[1] + ".bin",
+        contentType: "application/octet-stream",
+      });
     if (path.endsWith("/auth/me")) return route.fulfill({ json: owner });
     if (path.endsWith("/devices/catalog")) return route.fulfill({ json: { devices: [] } });
     if (path.endsWith("/devices/status")) return route.fulfill({ json: { connections: {} } });
@@ -31,6 +38,14 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   await map.getByRole("button", { name: "3D volume" }).click();
   const scene = map.locator(".volume-scene");
   await expect(scene).toBeVisible();
+  return { map, scene };
+}
+
+test("rotate anatomy, follow pathways and retain the selected site after context loss", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
   const selector = map.getByLabel("Inspect sensory site");
   await selector.selectOption("chest-ecg");
   await map.getByLabel("Volume layers").selectOption("circulation");
@@ -42,12 +57,35 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   const initial = await signature();
   await overlay.press("ArrowRight");
   await expect.poll(async () => (await signature()) !== initial).toBe(true);
+  const atlas = map.getByRole("button", { name: "Thorax atlas" });
+  await atlas.click();
+  const structures = map.getByLabel("Thorax structures");
+  await expect(structures).toBeVisible();
+  await expect(map.getByRole("link", { name: "BodyParts3D" })).toBeVisible();
+  await structures.selectOption("heart");
+  await map.locator(".thorax-layers summary").click();
+  const toggles = map.locator('.thorax-layers input[type="checkbox"]');
+  await expect(toggles).toHaveCount(9);
+  await expect(toggles.first()).toBeDisabled();
+  await toggles.nth(1).check();
+  await expect(structures).toHaveValue("custom");
+  await map.getByLabel("Atlas zoom").press("End");
+  await map.getByRole("button", { name: "Reset view" }).click();
+  await expect(map.getByLabel("Atlas zoom")).toHaveValue("100");
+  await map.locator(".thorax-layers summary").click();
+  await structures.selectOption("all");
+  await atlas.click();
+  await expect(structures).toHaveCount(0);
+  await expect(selector).toHaveValue("chest-ecg");
+  await atlas.click();
+  await expect(structures).toBeVisible();
   const loops = map.locator('[aria-label="Feedback loop overlay"] button');
   await expect(loops).toHaveCount(6);
   for (let i = 1; i <= 5; i++) {
     await loops.nth(i).click();
     await expect(loops.nth(i)).toHaveAttribute("aria-pressed", "true");
     await expect(scene).toBeVisible();
+    await expect(atlas).toHaveAttribute("aria-pressed", "true");
   }
   await loops.first().click();
   await expect(selector).toHaveValue("thorax-breath");
@@ -66,4 +104,450 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   await expect(selector).toHaveValue("chest-ecg");
   await map.getByRole("button", { name: "2D atlas" }).click();
   await expect(scene).toHaveCount(0);
+});
+
+test("focus every device on the reference body and switch regions during feedback", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const atlas = map.getByRole("button", { name: "Body atlas" });
+  await atlas.click();
+  const structures = map.getByLabel("Body structures");
+  const region = map.getByLabel("Atlas region");
+  await expect(structures).toBeVisible({ timeout: 30000 });
+  await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(39);
+  await structures.selectOption("peripheral");
+  await expect(region).toHaveValue("arm");
+  await expect(map.locator(".thorax-layers input:checked")).toHaveCount(8);
+  await expect(map.locator(".thorax-layers")).toContainText("Left ulnar nerve");
+  for (const [id, count] of [
+    ["arm", 6],
+    ["legs", 6],
+    ["limbs", 20],
+  ] as const) {
+    await structures.selectOption(id);
+    await expect(map.locator(".thorax-layers input:checked")).toHaveCount(count);
+  }
+  await structures.selectOption("neural");
+  await expect(region).toHaveValue("head");
+  await map.getByLabel("Cut depth from the front").press("Home");
+  await region.selectOption("right");
+  await expect(structures).toHaveValue("all");
+  await expect(map.getByLabel("Cut depth from the front")).toHaveValue("24");
+  const selector = map.getByLabel("Inspect sensory site");
+  const ids = await selector
+    .locator("option")
+    .evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
+  expect(ids).toHaveLength(19);
+  for (const id of ids) {
+    await selector.selectOption(id);
+    await expect(selector).toHaveValue(id);
+    await expect(region).toHaveValue("selected");
+  }
+  const loops = map.locator('[aria-label="Feedback loop overlay"] button');
+  for (let i = 1; i <= 5; i++) {
+    await loops.nth(i).click();
+    await expect(loops.nth(i)).toHaveAttribute("aria-pressed", "true");
+    await structures.selectOption(i % 2 ? "ocular" : "flow");
+    await expect(atlas).toHaveAttribute("aria-pressed", "true");
+    await expect(region).toHaveValue(i % 2 ? "head" : "full");
+  }
+  await map.getByRole("button", { name: "Reset view" }).click();
+  await expect(region).toHaveValue("full");
+  await map.getByRole("button", { name: "Thorax atlas" }).click();
+  await expect(map.getByLabel("Thorax structures")).toBeVisible();
+  await expect(region).toHaveCount(0);
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await expect(scene).toHaveCount(0);
+});
+
+test("reference anatomy stays independent of selected devices and route", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  const sites = map.getByLabel("Inspect sensory site");
+  const route = map.locator('[aria-label="Feedback loop overlay"] button').nth(1);
+  await route.click();
+  const before = await sites.inputValue();
+  for (const [value, title, count] of [
+    ["female", "Female", 16],
+    ["male", "Male", 15],
+  ] as const) {
+    await ref.selectOption(value);
+    await expect(
+      map.getByRole("link", { name: new RegExp("Human Reference Atlas · " + title) }),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(map.locator(".thorax-layers input[type=checkbox]")).toHaveCount(count);
+    await expect(sites).toHaveValue(before);
+    await expect(route).toHaveAttribute("aria-pressed", "true");
+    await map.getByLabel("Body structures").selectOption("pelvic");
+    await expect(map.getByLabel("Atlas region")).toHaveValue("pelvis");
+    await expect(map.locator(".thorax-layers input:checked")).toHaveCount(
+      value === "female" ? 3 : 2,
+    );
+    await map.getByLabel("Body structures").selectOption("surface");
+    await map.getByLabel("Atlas region").selectOption("chest");
+    await map.getByRole("button", { name: "Inspect depth" }).click();
+    const report = map.locator(".atlas-depth");
+    await expect(report).toContainText("Skin");
+    const canvas = scene.locator("canvas").last();
+    await canvas.press("ArrowRight");
+    await canvas.press("Escape");
+    await expect(report).toBeHidden();
+    await expect(sites).toHaveValue(before);
+    expect(await map.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+});
+
+test("compare references without losing the cut, probe or device focus", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("female");
+  await map.getByLabel("Body structures").selectOption("pelvic");
+  const canvas = scene.locator("canvas").last();
+  await canvas.press("ArrowRight");
+  await map.locator(".thorax-layers summary").click();
+  await map.getByLabel("Atlas zoom").press("End");
+  const cut = map.getByLabel("Cut depth from the front");
+  await cut.press("ArrowLeft");
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  await canvas.press("Shift+ArrowLeft");
+  for (const id of ["male", "female"]) {
+    await map.getByRole("button", { name: "Compare " + id }).click();
+    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await expect(map.getByLabel("Body structures")).toHaveValue("pelvic");
+    await expect(map.getByLabel("Atlas region")).toHaveValue("pelvis");
+    await expect(map.getByLabel("Atlas zoom")).toBeVisible();
+    await expect(map.getByLabel("Atlas zoom")).toHaveValue("200");
+    await expect(cut).toHaveValue("23");
+    await expect(map.locator(".atlas-depth")).toBeVisible();
+    await expect(map.locator(".thorax-layers input:checked")).toHaveCount(id === "male" ? 2 : 3);
+  }
+  await canvas.press("Escape");
+  await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await map.getByRole("button", { name: "Compare male" }).click();
+  await expect(ref).toHaveValue("male");
+  await expect(map.getByLabel("Inspect sensory site")).toHaveValue("chest-ecg");
+  await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
+});
+
+test("isolate a probed structure, compare and drag away without changing devices", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("female");
+  const region = map.getByLabel("Atlas region");
+  await region.selectOption("chest");
+  const sites = map.getByLabel("Inspect sensory site");
+  const before = await sites.inputValue();
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  await expect(scene).toBeInViewport({ ratio: 0.5 });
+  const isolate = map.getByLabel("Isolate probed layer");
+  await isolate.selectOption("skin");
+  await map.getByRole("button", { name: "Compare male" }).click();
+  await expect(ref).toHaveValue("male", { timeout: 20000 });
+  await expect(isolate).toHaveValue("skin");
+  await expect(map.getByLabel("Body structures")).toHaveValue("all");
+  const canvas = scene.locator("canvas").last();
+  await canvas.scrollIntoViewIfNeeded();
+  const rect = (await canvas.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 2, rect.y + 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(map.locator(".atlas-depth")).toContainText("No enabled structure");
+  await expect(isolate).toHaveValue("");
+  await expect(sites).toHaveValue(before);
+  await expect(region).toHaveValue("chest");
+  await canvas.press("Escape");
+  await expect(isolate).toBeHidden();
+});
+
+test("load only the requested anatomy, reject corruption and reuse verified data offline", async ({
+  page,
+}) => {
+  test.slow();
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/catalogue/anatomy/"))
+      requests.push(new URL(request.url()).pathname);
+  });
+  const { map } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  expect(requests).toEqual([]);
+  const female = "/api/v1/catalogue/anatomy/female";
+  await page.evaluate(async (url) => {
+    const store = await caches.open("fluctara-anatomy-v1");
+    await store.put(url, new Response("corrupt"));
+  }, female);
+  await ref.selectOption("female");
+  const credit = map.getByRole("link", { name: /Human Reference Atlas · Female/ });
+  await expect(credit).toBeVisible({ timeout: 20000 });
+  expect(requests).toEqual([female]);
+  await page.route("**/catalogue/anatomy/male?*", (route) => route.fulfill({ body: "damaged" }));
+  await ref.selectOption("male");
+  await expect(map.getByText(/Previous atlas retained/)).toBeVisible();
+  await expect(ref).toHaveValue("female");
+  await expect(credit).toBeVisible();
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await expect(credit).toHaveCount(0);
+  await page.context().setOffline(true);
+  await map.getByRole("button", { name: "3D volume" }).click();
+  await ref.selectOption("female");
+  await expect(credit).toBeVisible({ timeout: 20000 });
+  expect(requests).toEqual([female, "/api/v1/catalogue/anatomy/male"]);
+});
+
+test("section removes surface hits and restores the same sensor across specimens", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const cut = map.getByLabel("Cut depth from the front");
+  const ref = map.getByLabel("Reference anatomy");
+  const sensor = map.getByLabel("Inspect sensory site");
+  const canvas = scene.locator("canvas").last();
+  const centre = () =>
+    canvas.evaluate(
+      (node: HTMLCanvasElement) =>
+        node.getContext("2d")!.getImageData(node.width / 2, node.height / 2, 1, 1).data[3],
+    );
+  for (const id of ["female", "male", "bp3d"]) {
+    await ref.selectOption(id);
+    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await sensor.selectOption("chest-ecg");
+    await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
+    await scene.scrollIntoViewIfNeeded();
+    await expect.poll(centre).toBeGreaterThan(0);
+    await cut.press("Home");
+    await expect(cut).toHaveAttribute("aria-valuetext", "Z -18 cm · Selected site outside cut");
+    await expect.poll(centre).toBe(0);
+    await canvas.press("ArrowRight");
+    await expect.poll(centre).toBe(0);
+    await expect(sensor).toHaveValue("chest-ecg");
+    await cut.press("End");
+    await expect(cut).toHaveAttribute("aria-valuetext", "Full view");
+    await scene.scrollIntoViewIfNeeded();
+    await expect.poll(centre).toBeGreaterThan(0);
+  }
+});
+
+test("turn a selected sensor behind the skin without losing zoom, section or route", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  const sensor = map.getByLabel("Inspect sensory site");
+  const cut = map.getByLabel("Cut depth from the front");
+  const turn = map.getByRole("button", { name: "Turn 180°" });
+  const behind = map.getByText("Selected site behind skin", { exact: false });
+  const route = map.locator('[aria-label="Feedback loop overlay"] button').nth(1);
+  await route.click();
+  for (const id of ["female", "male", "bp3d"]) {
+    await ref.selectOption(id);
+    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await sensor.selectOption("chest-ecg");
+    await map.locator(".thorax-layers summary").click();
+    const zoom = map.getByLabel("Atlas zoom");
+    await zoom.press("End");
+    await cut.press("ArrowLeft");
+    await turn.click();
+    await scene.scrollIntoViewIfNeeded();
+    await expect(behind).toBeVisible();
+    await expect(cut).toHaveValue("23");
+    await expect(zoom).toHaveValue("200");
+    await expect(sensor).toHaveValue("chest-ecg");
+    await expect(route).toHaveAttribute("aria-pressed", "true");
+    await turn.click();
+    await scene.scrollIntoViewIfNeeded();
+    await expect(behind).toBeHidden();
+    await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
+    await map.locator(".thorax-layers summary").click();
+  }
+});
+
+test("calibrate a skin site independently on each specimen", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("female");
+  await expect(ref).toHaveValue("female", { timeout: 30000 });
+  await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  const canvas = scene.locator("canvas").last();
+  await canvas.press("Shift+ArrowRight");
+  const place = map.getByRole("button", { name: "Place on skin" });
+  const reset = map.getByRole("button", { name: "Reset site" });
+  const info = map.locator(".atlas-calibration");
+  await expect(place).toBeEnabled();
+  await place.click();
+  await expect(info).toContainText("mm offset");
+  const offset = (await info.innerText()).split("mm offset")[0];
+  await map.getByRole("button", { name: "Compare male" }).click();
+  await expect(ref).toHaveValue("male", { timeout: 20000 });
+  await expect(reset).toBeDisabled();
+  await map.getByRole("button", { name: "Compare female" }).click();
+  await expect(ref).toHaveValue("female");
+  await expect(info).toContainText(offset + "mm offset");
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await map.getByLabel("Cut depth from the front").press("Home");
+  await canvas.scrollIntoViewIfNeeded();
+  await expect(place).toBeDisabled();
+});
+
+test("local OBJ placement survives reopening via a matching calibration file", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const scan = map.getByLabel("Body scan OBJ");
+  const file = map.getByLabel("Calibration file");
+  const upload = (data: string) =>
+    scan.setInputFiles({ name: "surface.obj", mimeType: "text/plain", buffer: Buffer.from(data) });
+  // Re-encode the distributed skin in metres, Z up and -Y anterior.
+  const pack = readFileSync("tests/fixtures/sensory/body.bin");
+  const end = pack.indexOf(10);
+  const { layers } = JSON.parse(pack.subarray(0, end).toString());
+  const skin = layers.at(-1);
+  expect(skin.title).toBe("Skin");
+  const data = gunzipSync(pack.subarray(end + 1));
+  const faces = data.length - 2 * skin.indices;
+  const rows: string[] = [];
+  for (let i = faces - 6 * skin.vertices; i < faces; i += 6) {
+    rows.push(
+      `v ${data.readInt16LE(i) / 16000} ${-data.readInt16LE(i + 4) / 16000} ${-data.readInt16LE(i + 2) / 16000}`,
+    );
+  }
+  for (let i = faces; i < data.length; i += 6) {
+    rows.push(
+      `f ${data.readUInt16LE(i) - skin.vertices} ${data.readUInt16LE(i + 2) - skin.vertices} ${data.readUInt16LE(i + 4) - skin.vertices}`,
+    );
+  }
+  const obj = rows.join("\n") + "\nv 900 900 900\n";
+  const pose = map.getByLabel("Orientation for next scan");
+  await upload(obj);
+  await expect(map.getByText(/Check scale and orientation/)).toBeVisible();
+  await pose.selectOption("z");
+  await upload(obj);
+  const ref = map.getByLabel("Reference anatomy");
+  await expect(ref).toHaveValue("scan", { timeout: 20000 });
+  await expect(map.getByText(/1719 mm tall · OBJ units m/)).toBeVisible();
+  const inspect = map.getByRole("button", { name: "Inspect depth" });
+  await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await inspect.click();
+  await scene.locator("canvas").last().press("Shift+ArrowRight");
+  await map.getByRole("button", { name: "Place on skin" }).click();
+  const info = map.locator(".atlas-calibration");
+  await expect(info).toContainText("mm offset");
+  const download = page.waitForEvent("download");
+  await map.getByRole("button", { name: "Save calibration" }).click();
+  const path = await (await download).path();
+  await upload("v nan 0 0");
+  await expect(map.getByText(/Cannot open scan/)).toBeVisible();
+  await expect(info).toContainText("mm offset");
+  await pose.selectOption("zy");
+  await upload(obj);
+  await expect(info).toBeHidden();
+  await inspect.click();
+  await file.setInputFiles(path);
+  await expect(info).toContainText("No changes");
+  await pose.selectOption("z");
+  await upload(obj);
+  await expect(info).toBeHidden();
+  await inspect.click();
+  await file.setInputFiles(path);
+  await expect(info).toContainText("Restored sites");
+  await scene.scrollIntoViewIfNeeded();
+  await expect(info).toContainText("mm offset");
+});
+
+test("registered regional anatomy shares one frame without invented sensor sites", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const upload = (data: string) =>
+    map
+      .getByLabel("Body scan OBJ")
+      .setInputFiles({ name: "registered.obj", mimeType: "text/plain", buffer: Buffer.from(data) });
+  const rows = ["o FLUCTARA-Region"];
+  for (let i = 0; i <= 12; i++) {
+    const j = i * 4 + 1;
+    for (const x of [-180, 180]) for (const z of [-120, 120]) rows.push(`v ${x} ${i * 40} ${z}`);
+    if (i)
+      for (const n of [j, j + 1]) rows.push(`f ${n - 4} ${n - 2} ${n}`, `f ${n} ${n - 2} ${n + 2}`);
+  }
+  rows.push("o FLUCTARA-Heart", "v -40 200 10", "v 40 200 10", "v 0 300 10", "f 53 54 55");
+  const obj = rows.join("\n");
+  await upload(obj);
+  await expect(map.getByText(/Regional scan/)).toBeVisible();
+  await expect(map.getByLabel("Inspect sensory site")).toBeDisabled();
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  await scene.scrollIntoViewIfNeeded();
+  await expect(map.locator(".atlas-depth")).toContainText("Heart");
+  await expect(map.getByRole("button", { name: "Place on skin" })).toHaveCount(0);
+  await upload(obj.replace("300 10", "300 900"));
+  await expect(map.getByText(/Organ outside skin bounds/)).toBeVisible();
+  await expect(map.locator(".atlas-depth")).toContainText("Heart");
+  await map.getByRole("button", { name: "Body atlas" }).click();
+  await expect(map.getByLabel("Inspect sensory site")).toBeEnabled();
+});
+
+test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
+  const { map } = await openDevices(page);
+  await map.getByRole("link", { name: "Human Holonomic Atlas" }).click();
+  await expect(page.locator("#hzHuman")).toBeVisible();
+  await expect(page.locator("#voxel")).toContainText("Right flexor digitorum profundus");
+  await page.locator("#armSide").selectOption({ index: 1 });
+  await page.locator("#armLevel").selectOption({ index: 0 });
+  await expect(page.locator("#sliceInfo")).toContainText("Left forearm · Z index 1870");
+  await page.locator("#muscleMap").press("ArrowRight");
+  await expect(page.locator("#voxel")).toContainText("grid 40, 39");
+  await page.locator("#hzHuman").fill("6");
+  await expect(page.locator("#hzRead")).toHaveText("1,000,000 Hz");
+  await expect(page.locator("#mtValues tr")).toHaveCount(5);
+  await expect(page.getByRole("navigation").getByText("FLUCTARA")).toHaveAttribute(
+    "href",
+    "/devices/",
+  );
+  await page.getByRole("link", { name: "Whole-body sections" }).click();
+  await expect(page.locator("#wi")).toContainText("/ 112");
+  await page.locator("#wo").selectOption("uterus");
+  await expect(page.locator("#wstatus")).toHaveText("Selected · Uterus and cervix");
+  await page.locator("#ws").selectOption("male");
+  await page.locator("#wo").selectOption("prostate");
+  await expect(page.locator("#wi")).toContainText("/ 123");
+  await expect(page.locator("#wstatus")).toHaveText("Selected · Prostate");
+  await page.getByRole("link", { name: "Forearm and tissue studies" }).click();
+  await expect(page.locator("#voxel")).toContainText("Right flexor");
+  await page.getByRole("link", { name: "Hydration and temperature" }).click();
+  await expect(page.locator("#fitValue")).toHaveText("96.176 %");
+  await page.locator("#dielectric").click();
+  await expect(page.locator("#fitValue")).toHaveText("2.2939 S/m");
+  await page.locator("#personal").click();
+  await page.locator("#demoVisits").click();
+  await expect(page.locator("#localSummary")).toContainText("4 prior visits");
+  await page.locator("#localSite").selectOption({ index: 1 });
+  await expect(page.locator("#visits")).toHaveValue("");
+  await page.getByRole("link", { name: "Motion across phases" }).click();
+  await expect(page.locator("#moSource")).toContainText("Synthetic example");
+  await expect(page.locator("#moPlot g")).toHaveCount(40);
+  await page.locator("#moPhase").selectOption("30");
+  const rigid = page.locator("#moStats tr").nth(2);
+  await expect(rigid.locator("td")).toHaveText(["0.000", "0.000", "0.000", "0.000"]);
+  await page.locator("#moZoom").check();
+  await expect(rigid.locator("td").last()).toHaveText("0.000");
+  await page.getByText("Compare a local series").click();
+  await page.locator("#moFile").setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"unit":"cm"}'),
+  });
+  await expect(page.locator("#moError")).toContainText("Invalid series");
+  await page.locator("#moClear").click();
+  await expect(page.locator("#moError")).toBeEmpty();
 });

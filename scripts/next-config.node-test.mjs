@@ -156,3 +156,29 @@ test("browser routes share a medium module without changing server or stricter s
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("share app features without extracting the shell, framework or sleep route", () => {
+  const cacheGroups = {};
+  const splitChunks = { minSize: 20000, cacheGroups };
+  nextConfig.webpack({ optimization: { splitChunks } }, { isServer: false });
+  const sensors = cacheGroups.sensorRuntime;
+  assert.equal(sensors.minChunks, 2);
+  assert.ok(sensors.test.test("/app/src/lib/sensor-bus.ts"));
+  assert.ok(sensors.test.test(String.raw`C:\app\src\lib\sensor-frame.ts`));
+  assert.ok(!sensors.test.test("/app/src/lib/sensor-bus.test.ts"));
+  assert.ok(!sensors.test.test("/app/src/lib/sleep/journal.ts"));
+  const group = cacheGroups.sharedFeatures;
+  const accepts = (resource, ...names) => group.test({ resource }, {
+    chunkGraph: { getModuleChunksIterable: () => names.map((name) => ({ name })) },
+  });
+  const feature = "/app/src/components/devices/map.tsx";
+  assert.ok(accepts(feature, "app/devices/page", undefined));
+  assert.ok(accepts("C:\\app\\src\\lib\\frame.ts", "app/studio/page"));
+  assert.ok(!accepts("/app/node_modules/react/index.js"));
+  assert.ok(!accepts(undefined));
+  assert.ok(!accepts(feature, "app/devices/page", "app/sleep/page"));
+  assert.ok(!accepts(feature, "app/layout"));
+  const strict = { minSize: 4000, cacheGroups: {} };
+  nextConfig.webpack({ optimization: { splitChunks: strict } }, { isServer: false });
+  assert.deepEqual(strict, { minSize: 4000, cacheGroups: {} });
+});

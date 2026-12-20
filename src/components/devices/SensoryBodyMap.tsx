@@ -236,6 +236,12 @@ export function SensoryBodyMap({
             Choose a sensor or trace a feedback loop. Organ motion is illustrative. No hardware
             adapter is clinically qualified yet.
           </p>
+          <p className="mt-2 text-sm">
+            <a className="text-accent underline" href="/human-holonomic-atlas/index.html">
+              Human Holonomic Atlas
+            </a>{" "}
+            · Explore group tissue estimates and uncertainty without sending device data.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-full border border-border bg-surface-2 px-3 py-1 font-mono text-foreground">

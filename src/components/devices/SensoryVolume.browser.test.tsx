@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Device atlas lifecycle with a real WebGL 2 context
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { SensoryBodyMap } from "./SensoryBodyMap";
 
 const props = {
@@ -20,7 +20,10 @@ const props = {
 function click(name: string | RegExp) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("keeps one GPU context across live updates and disposes it on return to the atlas", async () => {
   const { rerender, container } = render(<SensoryBodyMap {...props} />);
@@ -129,3 +132,57 @@ it("distinguishes fresh device cadence from synthetic, invalid and stale frames"
     expect(screen.queryByText(/Pulse tempo/)).toBeNull();
   }
 });
+
+it("keeps fresh cadence on reference changes and suspends it away from the heart", async () => {
+  const network = window.fetch.bind(window);
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const pack = String(url).match(/\/catalogue\/anatomy\/(female|male|thorax|head|body)\?/);
+    return network(pack ? "/tests/fixtures/sensory/" + pack[1] + ".bin" : url, init);
+  });
+  const { container, rerender } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  const scene = container.querySelector(".volume-scene")!;
+  scene.scrollIntoView();
+  const gl = scene.querySelector("canvas")!.getContext("webgl2")!;
+  let femaleProgram: WebGLProgram | null = null;
+  for (const id of ["female", "male"]) {
+    fireEvent.change(ref, { target: { value: id } });
+    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    expect(ref).toHaveValue(id);
+    const region = screen.getByLabelText("Atlas region");
+    if (id === "male") expect(region).toHaveValue("head");
+    fireEvent.change(region, { target: { value: "chest" } });
+    scene.scrollIntoView();
+    const now = Date.now() / 1000;
+    const connection = {
+      device_type: "synthetic_hr",
+      display_name: "Demo",
+      category: "hr",
+      samples_received: 5,
+      connected_at: now - 30,
+      last_sample_time: now,
+    };
+    rerender(
+      <SensoryBodyMap
+        {...props}
+        connections={{ demo: connection }}
+        deviceData={{ device_id: "demo", timestamp: now, hr_rr_ms: 810 }}
+      />,
+    );
+    expect(await screen.findByText(/Simulated · R–R 810 ms/)).toBeVisible();
+    if (id === "female") femaleProgram = gl.getParameter(gl.CURRENT_PROGRAM);
+    fireEvent.change(region, { target: { value: "head" } });
+    await waitFor(() => expect(screen.queryByText(/Pulse tempo|Illustrative pulse/)).toBeNull());
+  }
+  const maleProgram = gl.getParameter(gl.CURRENT_PROGRAM);
+  expect(maleProgram).toBeTruthy();
+  expect(femaleProgram).toBeTruthy();
+  expect(maleProgram).not.toBe(femaleProgram);
+  click("Compare female");
+  await waitFor(() => expect(gl.getParameter(gl.CURRENT_PROGRAM)).toBe(femaleProgram));
+  expect(ref).toHaveValue("female");
+  click("Body atlas");
+  await waitFor(() => expect(gl.isProgram(femaleProgram)).toBe(false));
+  expect(gl.isProgram(maleProgram)).toBe(false);
+}, 30000);
