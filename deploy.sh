@@ -76,7 +76,6 @@ RELEASE_RETENTION_COUNT="${FLUCTARA_FRONTEND_RELEASE_RETENTION_COUNT:-5}"
 # TARGET; scripts/activate-static-release.sh uses the same path.
 CADDY_SITE="${FLUCTARA_CADDY_SITE:-/etc/caddy/sites/fluctara.caddy}"
 ACTIVE_SNIPPET="$(dirname "${TARGET}")/.active-release.caddy"
-REQUIRED_ROUTES=(verify-email reset-password unsubscribe mail/preferences login membership session)
 
 SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -118,19 +117,7 @@ NEXT_PUBLIC_API_BASE="${API_BASE}" pnpm run build
 
 echo "==> Guard exported routes, assets, service worker, budgets, and policy"
 pnpm web:gate
-missing=0
-for route in "${REQUIRED_ROUTES[@]}"; do
-    if [[ -e "out/${route}.html" || -e "out/${route}/index.html" ]]; then
-        echo "    ok: /${route}"
-    else
-        echo "    MISSING: /${route}" >&2
-        missing=1
-    fi
-done
-[[ "${missing}" -eq 0 ]] || {
-    echo "ABORT: build is missing routes referenced by the backend." >&2
-    exit 1
-}
+bash "${HELPER}" check-routes out
 if [[ -n "${API_BASE}" ]]; then
     grep -rq "${API_BASE}" out/_next/static/ || {
         echo "ABORT: ${API_BASE} not found in build output." >&2
@@ -221,16 +208,7 @@ previous="$(printf '%s\n' "${activation}" | sed -n 's/^PREVIOUS_RELEASE=//p')"
 
 echo "==> Verify public routes, worker, and a hashed asset"
 fail=0
-for route in "${REQUIRED_ROUTES[@]}"; do
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "${APP_URL}/${route}" || true)"
-    title="$(curl -sS --max-time 12 "${APP_URL}/${route}" 2>/dev/null | grep -oiE '<title>[^<]*</title>' | head -1 || true)"
-    if [[ "${code}" = "200" ]] && ! printf '%s' "${title}" | grep -qi "could not be found"; then
-        echo "    ok: /${route} (${code})"
-    else
-        echo "    FAIL: /${route} (${code} ${title})" >&2
-        fail=1
-    fi
-done
+bash "${HELPER}" check-public "${APP_URL}" || fail=1
 hashed_asset="$(find out/_next/static -type f -print -quit | sed 's#^out##')"
 for asset in "/sw.js" "${hashed_asset}"; do
     code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "${APP_URL}${asset}" || true)"

@@ -30,10 +30,11 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'fluctara-deploy-gate-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, 'repo');
-  mkdirSync(dir);
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  copyFileSync(helper, join(dir, 'scripts', 'activate-static-release.sh'));
   copyFileSync(source, join(dir, 'deploy.sh'));
   assert.equal(command(dir, 'git', ['init', '--quiet', '--initial-branch=main']).status, 0);
-  assert.equal(command(dir, 'git', ['add', 'deploy.sh']).status, 0);
+  assert.equal(command(dir, 'git', ['add', 'deploy.sh', 'scripts/activate-static-release.sh']).status, 0);
   assert.equal(command(dir, 'git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '-m', 'base']).status, 0);
   const sha = command(dir, 'git', ['rev-parse', 'HEAD']).stdout.trim();
   const bin = join(root, 'bin');
@@ -118,7 +119,7 @@ function remoteBoundary(t, env = {}) {
   writeFileSync(join(bin, 'pnpm'), [
     '#!/bin/sh',
     'if [ "$2" = build ]; then',
-    '  for route in verify-email reset-password unsubscribe mail/preferences login membership session; do',
+    '  for route in verify-email reset-password account/email-change unsubscribe mail/preferences login membership session; do',
     '    mkdir -p "out/$(dirname "$route")" && echo page > "out/$route.html"',
     '  done',
     '  mkdir -p out/_next/static && echo "/api/v1/auth/" > out/_next/static/app.js',
@@ -227,7 +228,7 @@ function liveDeploy(t, env = {}, retained = 'legacy', host = {}) {
   const stub = (name, lines) => writeFileSync(join(bin, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
   stub('pnpm', [
     'if [ "$*" = "run build" ]; then',
-    '  for route in verify-email reset-password unsubscribe mail/preferences login membership session; do',
+    '  for route in verify-email reset-password account/email-change unsubscribe mail/preferences login membership session; do',
     `    mkdir -p "out/$(dirname "$route")" && echo '${PAGE}' > "out/$route.html"`,
     '  done',
     `  echo '${PAGE}' > out/index.html && echo worker > out/sw.js`,
@@ -252,12 +253,17 @@ function liveDeploy(t, env = {}, retained = 'legacy', host = {}) {
     '',
   ].join('\n'), { mode: 0o755 });
   stub('curl', [
-    'url=""; code=0',
-    'for arg; do case "$arg" in http://*) url=$arg ;; -w) code=1 ;; esac; done',
+    'url=""; code=0; with_body=0',
+    'for arg; do case "$arg" in http://*) url=$arg ;; -w) code=1 ;; *\\n%*) with_body=1 ;; esac; done',
     'path=${url#"$FLUCTARA_APP_URL"}',
     'if [ "$path" = /DEPLOYED_SHA ] && [ -n "$FLUCTARA_TEST_SERVED_SHA" ]; then echo "$FLUCTARA_TEST_SERVED_SHA"; exit 0; fi',
     'for candidate in "$FLUCTARA_FRONTEND_DIR$path.html" "$FLUCTARA_FRONTEND_DIR$path" "$FLUCTARA_FRONTEND_DIR$path/index.html"; do',
-    '  if [ -f "$candidate" ]; then if [ "$code" = 1 ]; then printf 200; else cat "$candidate"; fi; exit 0; fi',
+    '  if [ -f "$candidate" ]; then',
+    '    if [ "$code" = 0 ]; then cat "$candidate";',
+    '    elif [ "$with_body" = 1 ]; then cat "$candidate"; printf "\\n200";',
+    '    else printf 200; fi',
+    '    exit 0',
+    '  fi',
     'done',
     'if [ "$code" = 1 ]; then printf 404; exit 0; fi',
     'exit 22',
@@ -280,6 +286,7 @@ test('a live origin that names the released commit keeps the new release active'
   assert.notEqual(active, previous);
   assert.equal(readFileSync(join(active, 'DEPLOYED_SHA'), 'utf8').trim(), sha);
   assert.match(result.stdout, /is active and verified/);
+  assert.match(result.stdout, /ok: \/account\/email-change \(200\)/);
   // The pre-CSP release kept for rollback was pulled, qualified, and given its artefacts back on the host.
   assert.match(result.stdout, /qualifying pre-CSP retained release/);
   for (const artefact of ['.csp-manifest.json', '.csp-headers.caddy']) assert.ok(existsSync(join(previous, artefact)), artefact);

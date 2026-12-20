@@ -149,8 +149,9 @@ budget includes these worklets; packaging does not exclude them from the gate.
 `/srv/fluctara-app/releases/<UTC>`; each release carries its `DEPLOYED_SHA`).
 **Always deploy with the script** — it builds with the production API base and refuses to ship a
 build that is missing any route the backend links to from email (verify-email,
-reset-password, unsubscribe, mail/preferences), then transfers an immutable
-release, checks it byte for byte, activates it atomically, verifies the live
+reset-password, account/email-change, unsubscribe, mail/preferences). It also checks
+login, membership and session. It transfers an immutable release, checks it byte
+for byte, checks those routes again before activation, activates it atomically, verifies the live
 routes and that the live `/DEPLOYED_SHA` names the commit just released, and restores the previous
 release if a check fails (`pnpm test:deploy-source` runs the whole flow against a disposable host). This is what prevents the frontend from drifting
 behind the backend (which on 2026-06-29 broke real email verification):

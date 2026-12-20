@@ -15,6 +15,51 @@ die() {
     exit 1
 }
 
+# The same inventory governs the local export, staged candidate and live origin.
+REQUIRED_ROUTES=(
+    verify-email reset-password account/email-change unsubscribe mail/preferences
+    login membership session
+)
+
+check_routes() {
+    local root="$1" route page missing=0
+    for route in "${REQUIRED_ROUTES[@]}"; do
+        page="${root}/${route}.html"
+        if [[ ! -e "${page}" && ! -L "${page}" ]]; then
+            page="${root}/${route}/index.html"
+        fi
+        if [[ -f "${page}" && -s "${page}" && ! -L "${page}" ]]; then
+            echo "    ok: /${route}"
+        else
+            echo "    MISSING: /${route}" >&2
+            missing=1
+        fi
+    done
+    [[ "${missing}" -eq 0 ]] || die "release is missing routes referenced by the backend"
+}
+
+check_public() {
+    local origin="${1%/}" route response code body title failed=0
+    for route in "${REQUIRED_ROUTES[@]}"; do
+        # Check status and content from the same request, including soft 404 pages.
+        if ! response="$(curl -sS --max-time 12 -w '\n%{http_code}' "${origin}/${route}")"; then
+            echo "    FAIL: /${route} (request failed)" >&2
+            failed=1
+            continue
+        fi
+        code="${response##*$'\n'}"
+        body="${response%$'\n'*}"
+        title="$(grep -oiE '<title>[^<]*</title>' <<< "${body}" | head -1 || true)"
+        if [[ "${code}" = "200" && -n "${body}" && "${title,,}" != *"could not be found"* ]]; then
+            echo "    ok: /${route} (${code})"
+        else
+            echo "    FAIL: /${route} (${code} ${title})" >&2
+            failed=1
+        fi
+    done
+    return "${failed}"
+}
+
 validate_target() {
     local target="$1"
     [[ "${target}" = /* && "${target}" != "/" ]] || die "target must be a specific absolute path"
@@ -311,6 +356,7 @@ activate() {
     [[ -d "${release}" && -f "${release}/index.html" && -d "${release}/_next/static" ]] || \
         die "candidate release is incomplete"
     require_release_csp_policy "${release}" "candidate release"
+    check_routes "${release}"
 
     mkdir -p "${release_root}"
     if [[ -L "${target}" ]]; then
@@ -469,10 +515,12 @@ prune() {
         -regex '.*/[0-9]{8}T[0-9]{6}Z' -print | sort -r)
 }
 
-[[ "$#" -ge 1 ]] || die "usage: $0 activate|rollback|prune ..."
+[[ "$#" -ge 1 ]] || die "usage: $0 check-routes|check-public|activate|rollback|prune ..."
 command="$1"
 shift
 case "${command}" in
+    check-routes) [[ "$#" -eq 1 ]] || die "check-routes requires DIRECTORY"; check_routes "$1" ;;
+    check-public) [[ "$#" -eq 1 ]] || die "check-public requires ORIGIN"; check_public "$1" ;;
     activate) [[ "$#" -ge 2 && "$#" -le 3 ]] || die "activate requires TARGET RELEASE [RETENTION_DAYS]"; activate "$@" ;;
     rollback) [[ "$#" -eq 2 ]] || die "rollback requires TARGET RELEASE"; rollback "$@" ;;
     prune) [[ "$#" -ge 1 && "$#" -le 3 ]] || die "prune requires TARGET [KEEP] [PROTECTED]"; prune "$@" ;;

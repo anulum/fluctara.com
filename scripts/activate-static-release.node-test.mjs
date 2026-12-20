@@ -20,7 +20,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { spawn, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { generateCspArtifacts, qualifyLegacyRelease } from "./generate-csp-hashes.mjs";
@@ -28,6 +30,110 @@ import { CSP_PARSER_CORPUS } from "../tests/csp-parser-corpus.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(projectRoot, "scripts", "activate-static-release.sh");
+
+const requiredPages = [
+  "verify-email", "reset-password", "account/email-change", "unsubscribe",
+  "mail/preferences", "login", "membership", "session",
+];
+
+/** Materialise the independent backend link inventory without replacing custom fixture pages. */
+function writePages(root) {
+  for (const route of requiredPages) {
+    const file = join(root, route + ".html");
+    mkdirSync(dirname(file), { recursive: true });
+    if (!existsSync(file)) writeFileSync(file, "<title>" + route + "</title>");
+  }
+}
+
+test("every release link has an application page", () => {
+  for (const route of requiredPages) {
+    assert.ok(existsSync(join(projectRoot, "src/app", route, "page.tsx")), route);
+  }
+});
+
+test("both export layouts require every linked page before activation", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "fluctara-route-export-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const candidate = release(root, "20261220T010000Z", "asset.js");
+  const target = join(root, "current");
+  const activate = () => spawnSync("bash", ["-s", "--", "activate", target, candidate], {
+    input: readFileSync(script, "utf8"),
+    encoding: "utf8",
+    env: { ...process.env, RELEASE_ROOT: root, CADDY_RELOAD_CMD: "none" },
+    timeout: 10000,
+  });
+  for (const route of requiredPages) {
+    const flat = join(candidate, route + ".html");
+    rmSync(flat);
+    // Rebuild the CSP artefacts so the route check itself must reject this candidate.
+    generateCspArtifacts(candidate);
+    for (const result of [runWith({}, "check-routes", candidate), activate()]) {
+      assert.equal(result.status, 1, result.stderr);
+      assert.ok(result.stderr.includes("MISSING: /" + route), result.stderr);
+    }
+    assert.equal(existsSync(target), false);
+    assert.equal(existsSync(join(root, ".active-release.caddy")), false);
+    writePages(candidate);
+  }
+  run("check-routes", candidate);
+  const emailPage = join(candidate, "account/email-change.html");
+  writeFileSync(emailPage, "");
+  assert.equal(runWith({}, "check-routes", candidate).status, 1);
+  rmSync(emailPage);
+  symlinkSync(join(candidate, "index.html"), emailPage);
+  assert.equal(runWith({}, "check-routes", candidate).status, 1);
+  for (const route of requiredPages) {
+    rmSync(join(candidate, route + ".html"));
+    mkdirSync(join(candidate, route));
+    writeFileSync(join(candidate, route, "index.html"), "<title>" + route + "</title>");
+  }
+  generateCspArtifacts(candidate);
+  run("check-routes", candidate);
+  const result = activate();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readlinkSync(target), candidate);
+});
+
+test("public verification checks email change over HTTP and rejects a soft 404", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "fluctara-route-http-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writePages(root);
+  const requests = [];
+  const server = createServer((request, response) => {
+    const route = request.url.slice(1);
+    requests.push(route);
+    const file = join(root, route + ".html");
+    if (!requiredPages.includes(route) || !existsSync(file)) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(readFileSync(file));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  async function check(expected, diagnostic) {
+    const child = spawn("bash", [script, "check-public", origin], {
+      env: { ...process.env, NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" },
+      timeout: 15000,
+    });
+    let output = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (data) => { output += data; });
+    const [code] = await once(child, "close");
+    assert.equal(code, expected, output);
+    assert.ok(output.includes(diagnostic), output);
+  }
+  const page = join(root, "account/email-change.html");
+  await check(0, "ok: /account/email-change (200)");
+  assert.deepEqual(requests.sort(), [...requiredPages].sort());
+  rmSync(page);
+  await check(1, "FAIL: /account/email-change (404");
+  writeFileSync(page, "");
+  await check(1, "FAIL: /account/email-change (200");
+  writeFileSync(page, "<title>This page could not be found</title>");
+  await check(1, "FAIL: /account/email-change (200");
+});
 
 for (const { name, html } of CSP_PARSER_CORPUS) {
   test(`streamed release accepts the build parser corpus: ${name}`, (t) => {
@@ -38,6 +144,7 @@ for (const { name, html } of CSP_PARSER_CORPUS) {
     const target = join(temporary, "current");
     mkdirSync(join(candidate, "_next", "static", "chunks"), { recursive: true });
     writeFileSync(join(candidate, "index.html"), html);
+    writePages(candidate);
     generateCspArtifacts(candidate);
     const result = spawnSync("bash", ["-s", "--", "activate", target, candidate, "30"], {
       input: readFileSync(script, "utf8"),
@@ -70,6 +177,7 @@ function release(root, stamp, asset, { withCsp = true } = {}) {
   mkdirSync(join(path, "_next", "static", "chunks"), { recursive: true });
   writeFileSync(join(path, "index.html"), stamp);
   writeFileSync(join(path, "_next", "static", "chunks", asset), asset);
+  writePages(path);
   if (withCsp) writeCspPolicy(path);
   return path;
 }
@@ -427,6 +535,7 @@ test("rollback and activate refuse a restored release whose CSP policy belongs t
     writeFileSync(join(genA, "index.html"), "<!doctype html><script>window.__gen=1;</script>");
     writeFileSync(join(genA, "login.html"), "<!doctype html><script>window.__login=1;</script>");
     writeFileSync(join(genA, "_next", "static", "chunks", "a.js"), "a");
+    writePages(genA);
     generateCspArtifacts(genA);
 
     // Release B (restored): inline script B + matching CSP policy B initially, then poisoned with policy A!
@@ -435,6 +544,7 @@ test("rollback and activate refuse a restored release whose CSP policy belongs t
     writeFileSync(join(genB, "index.html"), "<!doctype html><script>window.__gen=2;</script>");
     writeFileSync(join(genB, "login.html"), "<!doctype html><script>window.__login=2;</script>");
     writeFileSync(join(genB, "_next", "static", "chunks", "b.js"), "b");
+    writePages(genB);
     generateCspArtifacts(genB);
 
     // Activate genA cleanly
@@ -523,6 +633,7 @@ test("streamed bash -s activation enforces deployment-controlled base CSP and le
     writeFileSync(join(validRel, "404.html"), "<html><script>console.log('404')</script></html>");
     writeFileSync(join(validRel, "ui-init.js"), "// fluctara-trusted-types-default-policy\n");
     writeFileSync(join(validRel, "_next", "static", "chunks", "valid.js"), "console.log(1);");
+    writePages(validRel);
     generateCspArtifacts(validRel, baseline);
     const okActivate = runStreamed(
       { RELEASE_ROOT: releaseRoot, CADDY_RELOAD_CMD: "none", EXPECTED_BASE_CSP: strictBase },
