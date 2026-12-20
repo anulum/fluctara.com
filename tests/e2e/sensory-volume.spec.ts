@@ -501,6 +501,12 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   const { map } = await openDevices(page);
   await map.getByRole("link", { name: "Human Holonomic Atlas" }).click();
   await expect(page.locator("#hzHuman")).toBeVisible();
+  await expect(page.locator("#voxel")).toContainText("Right flexor digitorum profundus");
+  await page.locator("#armSide").selectOption({ index: 1 });
+  await page.locator("#armLevel").selectOption({ index: 0 });
+  await expect(page.locator("#sliceInfo")).toContainText("Left forearm · Z index 1870");
+  await page.locator("#muscleMap").press("ArrowRight");
+  await expect(page.locator("#voxel")).toContainText("grid 40, 39");
   await page.locator("#hzHuman").fill("6");
   await expect(page.locator("#hzRead")).toHaveText("1,000,000 Hz");
   await expect(page.locator("#mtValues tr")).toHaveCount(5);
