@@ -71,6 +71,22 @@ function connectable(descriptor: CapabilityDescriptor, deviceType: string): bool
  */
 export default function DevicesPage() {
   const { user, hydrated } = useAuth();
+  const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <DeviceWorkspace key={user.id} accountId={user.id} />;
+}
+
+/** Remount the device controls, streams and pending requests together on account changes. */
+function DeviceWorkspace({ accountId }: { accountId: string }) {
   const delivery = useSyncExternalStore(
     subscribeSessionDelivery,
     sessionDeliveryState,
@@ -79,7 +95,7 @@ export default function DevicesPage() {
   const compiledAudioSlot = useSharedAudioSlot("session-compiled");
   const protocolAudioSlot = useSharedAudioSlot("session-protocol");
   const activeCompiledSession =
-    user && delivery.accountId === user.id ? delivery.compiled : null;
+    delivery.accountId === accountId ? delivery.compiled : null;
   const activeMidiAudioSlot: SharedAudioSlotId | null = compiledAudioSlot.playing
     ? "session-compiled"
     : protocolAudioSlot.playing
@@ -95,13 +111,9 @@ export default function DevicesPage() {
       : activeMidiAudioSlot === "session-protocol"
         ? protocolAudioSlot.levelCeiling
         : null;
-  const router = useRouter();
 
   const [catalog, setCatalog] = useState<DeviceCatalogEntry[]>([]);
-  const [catalogStatus, setCatalogStatus] = useState<{
-    accountId: string | null;
-    state: CatalogLoadState;
-  }>({ accountId: null, state: "loading" });
+  const [catalogState, setCatalogState] = useState<CatalogLoadState>("loading");
   const [connections, setConnections] = useState<Record<string, DeviceConnection>>({});
   const [data, setData] = useState<DeviceData | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -111,16 +123,11 @@ export default function DevicesPage() {
   const [error, setError] = useState<string | null>(null);
   const [descriptors, setDescriptors] = useState<CapabilityDescriptor[]>([]);
   const [descriptorId, setDescriptorId] = useState("");
-  const [allowUnqualified, setAllowUnqualified] = useState(false);
+  const [approved, setApproved] = useState<CapabilityDescriptor | null>(null);
   const [busSnapshot, setBusSnapshot] = useState<BrowserSensorBusSnapshot | null>(null);
 
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const accountEpochRef = useRef(0);
   const statusEpochRef = useRef(0);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   const refresh = useCallback(async () => {
     const epoch = ++statusEpochRef.current;
@@ -134,54 +141,37 @@ export default function DevicesPage() {
     }
   }, []);
 
-  const load = useCallback(
-    (accountId: string) => {
-      const accountEpoch = ++accountEpochRef.current;
-      statusEpochRef.current += 1;
-      api
-        .deviceCatalog()
-        .then((c) => {
-          if (accountEpochRef.current !== accountEpoch) return;
-          setError(null);
-          setBusy(false);
-          setCatalog(c.devices);
-          setCatalogStatus({ accountId, state: "loaded" });
-          return refresh();
-        })
-        .catch((e) => {
-          if (accountEpochRef.current !== accountEpoch) return;
-          setCatalog([]);
-          setCatalogStatus({ accountId, state: "error" });
-          setError(e instanceof Error ? e.message : "Could not load devices");
-        });
-    },
-    [refresh],
-  );
-
   useEffect(() => {
-    if (!user) return;
-    load(user.id);
+    const accountEpoch = ++accountEpochRef.current;
+    statusEpochRef.current += 1;
+    api
+      .deviceCatalog()
+      .then((c) => {
+        if (accountEpochRef.current !== accountEpoch) return;
+        setError(null);
+        setBusy(false);
+        setCatalog(c.devices);
+        setCatalogState("loaded");
+        return refresh();
+      })
+      .catch((e) => {
+        if (accountEpochRef.current !== accountEpoch) return;
+        setCatalog([]);
+        setCatalogState("error");
+        setError(e instanceof Error ? e.message : "Could not load devices");
+      });
     return () => {
       accountEpochRef.current += 1;
       statusEpochRef.current += 1;
     };
-  }, [user, load]);
-
-  const catalogState: CatalogLoadState =
-    user && catalogStatus.accountId === user.id ? catalogStatus.state : "loading";
+  }, [refresh]);
 
   const hasConnections = Object.keys(connections).length > 0;
 
   useEffect(() => {
-    if (!hasConnections) {
-      if (timer.current) clearInterval(timer.current);
-      timer.current = null;
-      return;
-    }
-    timer.current = setInterval(() => void refresh(), POLL_MS);
-    return () => {
-      if (timer.current) clearInterval(timer.current);
-    };
+    if (!hasConnections) return;
+    const timer = setInterval(() => void refresh(), POLL_MS);
+    return () => clearInterval(timer);
   }, [hasConnections, refresh]);
 
   const selectedEntry = catalog.find((d) => d.device_type === selected) ?? null;
@@ -193,8 +183,20 @@ export default function DevicesPage() {
     : [];
   const chosen = matching.find((descriptor) => descriptor.descriptor_id === descriptorId) ?? matching[0] ?? null;
 
+  const allowUnqualified = chosen !== null && chosen === approved;
+  const rate = Number(selectedEntry?.category === "hr" ? bpm : freq);
+  const invalidRate = !Number.isFinite(rate) || rate <= 0;
+
+  const selectDevice = (type: string) => {
+    if (selected === type) return;
+    setSelected(type);
+    setDescriptorId("");
+    setApproved(null);
+    setDescriptors([]);
+  };
+
   useEffect(() => {
-    if (!physicalConnectable || !user) return;
+    if (!physicalConnectable) return;
     let active = true;
     api
       .capabilities()
@@ -207,7 +209,7 @@ export default function DevicesPage() {
     return () => {
       active = false;
     };
-  }, [physicalConnectable, user]);
+  }, [physicalConnectable, selected]);
 
   const connect = async (body: ConnectDeviceBody) => {
     const accountEpoch = accountEpochRef.current;
@@ -245,12 +247,6 @@ export default function DevicesPage() {
     [refresh],
   );
 
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
-
   return (
     <div className="flex-1">
       <AppHeader />
@@ -280,7 +276,7 @@ export default function DevicesPage() {
                   key={d.device_type}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => setSelected(d.device_type)}
+                  onClick={() => selectDevice(d.device_type)}
                   className={`rounded-xl border p-4 text-left transition-colors ${
                     on ? "border-accent bg-surface-2" : "border-border bg-surface hover:border-accent/50"
                   }`}
@@ -329,7 +325,10 @@ export default function DevicesPage() {
                   <span className="block">Discovered device</span>
                   <select
                     value={chosen.descriptor_id}
-                    onChange={(e) => setDescriptorId(e.target.value)}
+                    onChange={(e) => {
+                      setDescriptorId(e.target.value);
+                      setApproved(null);
+                    }}
                     aria-label="Discovered device"
                     className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground"
                   >
@@ -346,7 +345,7 @@ export default function DevicesPage() {
                   <input
                     type="checkbox"
                     checked={allowUnqualified}
-                    onChange={(e) => setAllowUnqualified(e.target.checked)}
+                    onChange={(e) => setApproved(e.target.checked ? chosen : null)}
                   />
                   Use this unrecognised device without qualification
                 </label>
@@ -357,6 +356,8 @@ export default function DevicesPage() {
                     <span className="block">Heart rate (BPM)</span>
                     <input
                       type="number"
+                      step="any"
+                      aria-invalid={invalidRate}
                       value={bpm}
                       onChange={(e) => setBpm(e.target.value)}
                       aria-label="Heart rate"
@@ -368,6 +369,8 @@ export default function DevicesPage() {
                     <span className="block">Dominant frequency (Hz)</span>
                     <input
                       type="number"
+                      step="any"
+                      aria-invalid={invalidRate}
                       value={freq}
                       onChange={(e) => setFreq(e.target.value)}
                       aria-label="Dominant frequency"
@@ -375,9 +378,12 @@ export default function DevicesPage() {
                     />
                   </label>
                 ))}
+              {isSynthetic(selectedEntry.device_type) && invalidRate && (
+                <p role="alert" className="text-sm text-red-400">Enter a number greater than zero.</p>
+              )}
               {chosen && selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local") ? (
                 <BrainFlowMontageEditor
-                  key={`${user.id}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
+                  key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
                   device={selectedEntry.display_name}
                   busy={busy}
                   onConnect={(montage) =>
@@ -400,11 +406,11 @@ export default function DevicesPage() {
                             allow_unqualified_device: allowUnqualified,
                           }
                         : selectedEntry.category === "hr"
-                          ? { device_type: selectedEntry.device_type, hr_bpm: Number(bpm) }
-                          : { device_type: selectedEntry.device_type, eeg_frequency_hz: Number(freq) },
+                          ? { device_type: selectedEntry.device_type, hr_bpm: rate }
+                          : { device_type: selectedEntry.device_type, eeg_frequency_hz: rate },
                     )
                   }
-                  disabled={busy}
+                  disabled={busy || (!chosen && invalidRate)}
                   className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
                 >
                   {busy ? "Connecting…" : `Connect ${selectedEntry.display_name}`}
@@ -455,7 +461,7 @@ export default function DevicesPage() {
           busSnapshot={busSnapshot}
           audioPlaying={compiledAudioSlot.playing || protocolAudioSlot.playing}
           audioArmed={Boolean(compiledAudioSlot.src || protocolAudioSlot.src)}
-          onSelectDeviceType={setSelected}
+          onSelectDeviceType={selectDevice}
         />
         <BrowserSensorBusPanel onSnapshotChange={setBusSnapshot} />
         <MidiInteropPanel

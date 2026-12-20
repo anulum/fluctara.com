@@ -993,4 +993,45 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       ),
     ).toThrow(/Expected auth\.db user/);
   });
+
+  test("device permission stays with the selected descriptor and synthetic rates are checked", async ({ page }) => {
+    const { operator } = readState();
+    const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
+    const fixture = resolve(backend, "tests/fixtures/capability_descriptor_v1_examples.json");
+    const { unknown } = JSON.parse(readFileSync(fixture, "utf8"));
+    for (const id of ["device_one", "device_two"]) {
+      const response = await page.request.post("/api/v1/capabilities/devices", {
+        headers: { Authorization: `Bearer ${operator.token}` },
+        data: {
+          ...unknown,
+          descriptor_id: id,
+          identity: { ...unknown.identity, runtime_device_id: id, model_name: id },
+        },
+      });
+      expect(response.status()).toBe(200);
+    }
+    await page.goto("/login");
+    await page.getByPlaceholder("Email").fill(operator.user.email);
+    await page.getByPlaceholder("Password (min 8 characters)").fill(operator.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/session\/?$/);
+    await page.goto("/devices");
+    await page.getByRole("button", { name: /^Muse 2/ }).first().click();
+    const devices = page.getByLabel("Discovered device", { exact: true });
+    const permission = page.getByLabel("Use this unrecognised device without qualification");
+    await devices.selectOption("device_one");
+    await permission.check();
+    await devices.selectOption("device_two");
+    await expect.soft(permission).not.toBeChecked();
+    await page.getByRole("button", { name: /^Synthetic Heart Rate/ }).first().click();
+    const bpm = page.getByLabel("Heart rate", { exact: true });
+    const connect = page.getByRole("button", { name: "Connect Synthetic Heart Rate" });
+    await bpm.fill("0");
+    await expect.soft(connect).toBeDisabled();
+    await bpm.fill("72");
+    await connect.click();
+    const disconnect = page.getByRole("button", { name: "Disconnect", exact: true });
+    await disconnect.click();
+    await expect(disconnect).toHaveCount(0);
+  });
 });

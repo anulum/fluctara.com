@@ -193,10 +193,57 @@ describe("DevicesPage", () => {
     });
 
     await user.selectOptions(select, "device_b");
+    const permission = screen.getByLabelText("Use this unrecognised device without qualification");
+    await user.click(permission);
+    await user.click(permission);
+    expect(permission).not.toBeChecked();
     await user.click(screen.getByLabelText("Use this unrecognised device without qualification"));
     await user.click(screen.getByRole("button", { name: "Connect Muse 2" }));
     expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
       device_type: "muse_2", discovery_device_id: "device_b", allow_unqualified_device: true,
+    });
+  });
+
+  // C1 uses real discovery and synthetic connections. The page fixture also lets us
+  // switch accounts synchronously while the second catalogue is unavailable.
+  it("clears connections, device selection and permission before another account loads", async () => {
+    apiMock.deviceStatus.mockResolvedValueOnce({ connections: { abc: CONN } });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("muse_2", "present", "same_id", "Personal headset", true),
+    ]);
+    const user = userEvent.setup();
+    const { rerender } = render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
+    await user.click(screen.getByRole("button", { name: /^Muse 2/ }));
+    const label = "Use this unrecognised device without qualification";
+    await user.click(await screen.findByLabelText(label));
+    expect(screen.getByRole("button", { name: "Disconnect" })).toBeVisible();
+    authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+    rerender(<DevicesPage />);
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    expect(screen.queryByLabelText(label)).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
+    expect(await screen.findByLabelText(label)).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Connect Muse 2" }));
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: "muse_2", discovery_device_id: "same_id", allow_unqualified_device: false,
+    });
+  });
+
+  it("does not submit an empty or nonpositive synthetic rate", async () => {
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Synthetic EEG/ }));
+    const input = screen.getByLabelText("Dominant frequency");
+    const connect = screen.getByRole("button", { name: "Connect Synthetic EEG" });
+    for (const value of ["", "-1", "0"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(connect).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: "0.5" } });
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: "synthetic_eeg", eeg_frequency_hz: 0.5,
     });
   });
 
@@ -504,6 +551,8 @@ describe("DevicesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Connect Synthetic EEG/ }));
     authState.user = { id: "5", email: "fifth@b.c", display_name: "Fifth" };
     rerender(<DevicesPage />);
+    expect(screen.queryByLabelText("Dominant frequency")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /^Synthetic EEG/ }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeEnabled(),
     );
@@ -521,6 +570,8 @@ describe("DevicesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Connect Synthetic EEG/ }));
     authState.user = { id: "6", email: "sixth@b.c", display_name: "Sixth" };
     rerender(<DevicesPage />);
+    expect(screen.queryByLabelText("Dominant frequency")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /^Synthetic EEG/ }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Connect Synthetic EEG/ })).toBeEnabled(),
     );
@@ -546,6 +597,7 @@ describe("DevicesPage", () => {
     authState.user = { id: "8", email: "eighth@b.c", display_name: "Eighth" };
     rerender(<DevicesPage />);
     await waitFor(() => expect(apiMock.deviceCatalog).toHaveBeenCalledTimes(8));
+    await screen.findByRole("button", { name: "Disconnect" });
     const statusBeforeDisc = apiMock.deviceStatus.mock.calls.length;
     resolveDisconnect({ status: "disconnected" });
     await Promise.resolve();
@@ -579,6 +631,8 @@ describe("DevicesPage", () => {
 
     authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
     rerender(<DevicesPage />);
+    expect(screen.queryByText("Account A Muse (present)")).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
     expect(await screen.findByRole("option", { name: "Account B Muse (present)" })).toBeInTheDocument();
   });
 
