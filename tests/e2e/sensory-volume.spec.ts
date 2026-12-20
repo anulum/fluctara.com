@@ -766,6 +766,25 @@ test("compare visible phase boundaries offline", async ({ page }) => {
   await expect(page.locator("#review")).toBeHidden();
 });
 
+test("explore and clear the synthetic scan comparison on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/human-holonomic-atlas/cohort.html");
+  await page.getByRole("button", { name: "Try synthetic example" }).press("Enter");
+  await expect(page.locator("#kind")).toContainText("Synthetic example");
+  await expect(page.locator("#breakdown dd")).toHaveText(["4 / 6", "124", "1", "1"]);
+  await expect(page.locator("#rows svg")).toHaveCount(4);
+  await expect(page.locator("#rows .reason")).toHaveText(["Pose rejected", "Local fit rejected"]);
+  for (const metric of ["p95", "rms", "max", "mean"]) {
+    await page.locator("#metric").selectOption(metric);
+    expect(await page.locator(".scroll").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "Clear cohort" }).click();
+  await expect(page.locator("#load")).toBeFocused();
+  await expect(page.locator("#kind")).toBeEmpty();
+  await expect(page.locator("#rows tr")).toHaveCount(0);
+  await expect(page.locator("#example")).toBeVisible();
+});
+
 test("review a landmark cohort", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/validation.html");
   await page.getByRole("link", { name: "Compare scan pairs" }).click();
