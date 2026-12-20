@@ -88,6 +88,10 @@ it("switches to the saved project library for the signed-in account", async () =
   expect(screen.getByTestId("acoustic-dose-readout")).toBeInTheDocument();
 });
 
+// C3 "Studio calibration privacy" exercises both applied and manual drafts with real
+// calibration and withdrawal in two tabs. The local passport fixture lets us exercise
+// repeated Quick render selection in both branches with the same measured input.
+// It caught the lost applied flag on reselection without relying on browser timing.
 it.each([true, false])("retires only a quick render that applied calibration (applied=%s)", async (apply) => {
   passportMock.value = parsePassport(fullPassport());
   render(<StudioPage />);
