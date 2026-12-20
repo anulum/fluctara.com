@@ -13,12 +13,15 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { DEV_IMMUTABLE_WORKLET_PREFIX } from "./write-module-integrity.mjs";
 
 const require = createRequire(import.meta.url);
 const rootDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Enumerate source files; every new file starts with a zero-debt ceiling. */
 function sourceFiles(root, directory) {
+  // The development build copies the public modules here under content hashes.
+  if (directory === resolve(root, "public", DEV_IMMUTABLE_WORKLET_PREFIX.slice(1))) return [];
   if (!existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
@@ -39,6 +42,7 @@ class MeasurementLogger extends Logger {
 
 /** Measure public documentation with TypeDoc and enforce or lower per-file debt. */
 export async function auditDocumentation(root = rootDirectory, update = false) {
+  root = resolve(root);
   const files = ["src", "scripts", "public"].flatMap((name) => sourceFiles(root, join(root, name))).sort();
   if (!files.length) throw new Error("No source files were measured");
   const app = await Application.bootstrapWithPlugins({ options: join(root, "typedoc.json") });

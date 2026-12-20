@@ -10,8 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { auditDocumentation } from "./documentation-audit.mjs";
+import { VERIFIED_MODULES, cleanDevModuleIntegrity, writeModuleIntegrity } from "./write-module-integrity.mjs";
 
 /** Calibrate native measurement using the real band-classification module. */
 test("native documentation debt cannot grow, including after reaching zero", async () => {
@@ -52,4 +53,39 @@ test("native documentation debt cannot grow, including after reaching zero", asy
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+/** Development copies must leave source counts, ceilings and provenance unchanged. */
+test("the development worklet build cannot change the source audit", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "fluctara-doc-worklets-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const assets = join(root, "public");
+  mkdirSync(assets);
+  mkdirSync(join(root, "config"));
+  for (const name of ["typedoc.json", "tsconfig.json", "tsconfig.docs.json", "package.json"]) {
+    copyFileSync(resolve(name), join(root, name));
+  }
+  const options = JSON.parse(readFileSync(join(root, "typedoc.json"), "utf8"));
+  options.entryPoints = ["public"];
+  writeFileSync(join(root, "typedoc.json"), JSON.stringify(options));
+  for (const name of VERIFIED_MODULES) copyFileSync(resolve("public", name), join(assets, name));
+
+  const manifest = writeModuleIntegrity(assets, { dev: true });
+  const generated = join(assets, manifest.immutable["/closedloop-worklet.js"]);
+  assert.equal(readFileSync(generated, "utf8"), readFileSync(join(assets, "closedloop-worklet.js"), "utf8"));
+  const source = join(assets, "new-worklet.js");
+  writeFileSync(source, "/** Linear gain. */\nexport const gain = 1;\n");
+  const baseline = await auditDocumentation(root, true);
+  assert.ok(Object.hasOwn(baseline.counts, "public/closedloop-worklet.js"));
+  const ceiling = join(root, "config/documentation-ceiling.json");
+  const before = readFileSync(ceiling, "utf8");
+  assert.equal(baseline.counts["public/new-worklet.js"], 0);
+  assert.ok(!Object.keys(baseline.counts).some((name) => name.startsWith("public/worklets-dev/")));
+  cleanDevModuleIntegrity(assets);
+  assert.deepEqual(await auditDocumentation(relative(process.cwd(), root), true), baseline);
+  assert.equal(readFileSync(ceiling, "utf8"), before);
+
+  writeFileSync(source, "export const gain = 1;\n");
+  await assert.rejects(auditDocumentation(root, true), /new-worklet\.js: 1 undocumented items exceed ceiling 0/);
+  assert.equal(readFileSync(ceiling, "utf8"), before);
 });

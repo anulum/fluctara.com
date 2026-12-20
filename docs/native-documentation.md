@@ -30,6 +30,12 @@ passes an undocumented export to the checker and fails if that fixture is not
 rejected. `scripts/check-native-docs.test.mjs` independently exercises the same
 positive, negative, and private-symbol boundaries.
 
+Run `pnpm docs:audit` before lowering any per-file ceilings with
+`pnpm docs:audit --update`. Both commands inspect the original worklets
+in `public/` and skip the generated copies in `public/worklets-dev/`.
+The development build replaces that directory. Keep new source modules
+outside it so the audit checks them even before you stage them in Git.
+
 Useful documentation states input/output shapes, units, errors, state mutation,
 browser/platform behaviour, compatibility, and safety/scientific limits where
 relevant. It describes implemented behaviour; it cannot strengthen evidence or
