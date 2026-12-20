@@ -493,6 +493,32 @@ test("registered regional anatomy shares one frame without invented sensor sites
   await upload(obj.replace("300 10", "300 900"));
   await expect(map.getByText(/Organ outside skin bounds/)).toBeVisible();
   await expect(map.locator(".atlas-depth")).toContainText("Heart");
+  const pair = (left: number, right: number) =>
+    [
+      obj,
+      "o FLUCTARA-LeftLung",
+      `v ${left} 180 0`,
+      `v ${left} 240 0`,
+      `v ${left} 240 60`,
+      "v -170 180 0",
+      "f 56 57 58",
+      "o FLUCTARA-RightLung",
+      `v ${right} 180 0`,
+      `v ${right} 230 0`,
+      `v ${right} 230 55`,
+      "f 60 61 62",
+    ].join("\n");
+  await upload(pair(1.00001, 1));
+  await expect(map.getByText(/Check left\/right labels/)).toBeVisible();
+  await upload(pair(10, -10));
+  await expect(map.getByText(/Regional scan/)).toBeVisible();
+  await map.locator(".thorax-layers summary").click();
+  await expect(map.getByLabel("LeftLung", { exact: true })).toBeVisible();
+  await map.getByLabel("LeftLung", { exact: true }).uncheck();
+  await upload(pair(-10, 10).replace("FLUCTARA-Region", "FLUCTARA-Motion20"));
+  await expect(map.getByText(/Check left\/right labels/)).toBeVisible();
+  await expect(map.getByLabel("LeftLung", { exact: true })).not.toBeChecked();
+  await expect(map.getByLabel("Inspect sensory site")).toBeDisabled();
   await upload(obj.replace("FLUCTARA-Region", "FLUCTARA-Motion00"));
   await expect(map.getByText(/Predicted phase 00/)).toBeVisible();
   await expect(map.getByLabel("Inspect sensory site")).toBeDisabled();
