@@ -43,6 +43,11 @@ describe("live output evidence", () => {
     });
     try {
       expect(session.routeAssessment().tier1Admissible).toBe(true);
+      const initialRoute = session.routeAssessment();
+      devices.dispatchEvent(new Event("devicechange"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(session.routeAssessment()).toBe(initialRoute);
+      expect(reasons).toEqual([]);
       sinkId = "bt";
       events.dispatchEvent(new Event("sinkchange"));
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
@@ -67,6 +72,8 @@ describe("live output evidence", () => {
         .tier1Admissible).toBe(false);
       events.dispatchEvent(new Event("sinkchange"));
       expect(session.routeAssessment().tier1Admissible).toBe(false);
+      outputs[2].label = "Bluetooth A2DP Headphones";
+      await vi.waitFor(() => expect(session.routeAssessment().routeRefusal).toBe("bluetooth_a2dp_refused"));
       session.updateRouteProfile({ sinkLabel: "Wireless", transportKind: "bluetooth_a2dp" });
       devices.dispatchEvent(new Event("devicechange"));
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
@@ -217,7 +224,7 @@ describe("live output evidence", () => {
     }
   });
 
-  it("holds a pending bind and discards superseded metadata even on late physical completion", async () => {
+  it.each(["first", "last"])("discards a superseded output binding when it finishes %s", async (order) => {
     const harness = makeFakeWorkletCtor();
     const first = Promise.withResolvers<void>();
     const second = Promise.withResolvers<void>();
@@ -240,10 +247,20 @@ describe("live output evidence", () => {
         .tier1Admissible).toBe(false);
       expect(session.updateRouteProfile({ sinkId: "usb", transportKind: "wired", calibratedLoopbackMs: 27 })
         .tier1Admissible).toBe(false);
+      if (order === "first") {
+        first.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(sinkId).toBe("bt");
+        expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
+      }
       second.resolve();
       await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(true));
       expect(session.routeAssessment().outputLatencyMs).toBeCloseTo(10.6667, 3);
       expect(session.updateRouteProfile({ calibratedLoopbackMs: 18 }).outputLatencyMs).toBe(18);
+      if (order === "first") {
+        expect(sinkId).toBe("usb");
+        return;
+      }
       first.resolve();
       await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false));
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
@@ -253,6 +270,81 @@ describe("live output evidence", () => {
       expect(session.updateRouteProfile({ sinkId: "bt", transportKind: "bluetooth_a2dp" })
         .routeRefusal).toBe("bluetooth_a2dp_refused");
     } finally {
+      await session.dispose();
+    }
+  });
+
+  it("closes a session-owned context on resume failure even before the first route callback", async () => {
+    const context = makeFakeContext({ state: "suspended" });
+    context.resume = async () => { throw new Error("device unavailable"); };
+    vi.stubGlobal("AudioContext", function () { return context; });
+    await expect(startClosedLoopWorkletSession({
+      WorkletNodeCtor: makeFakeWorkletCtor().Ctor,
+      wasmModule: realWasmModule,
+    })).rejects.toThrow("device unavailable");
+    expect(context.closed()).toBe(true);
+    expect(context.events.filter((event) => event === "close")).toHaveLength(1);
+  });
+
+  it("ignores already queued browser events after releasing the output", async () => {
+    const queued = new Map<string, () => void>();
+    const capture = (type: string, listener: () => void) => { queued.set(type, listener); };
+    const enumerateDevices = vi.fn(async () => []);
+    vi.stubGlobal("navigator", { mediaDevices: {
+      addEventListener: capture, removeEventListener: vi.fn(), enumerateDevices,
+    } });
+    const harness = makeFakeWorkletCtor();
+    let sinkId = "usb";
+    const session = await startClosedLoopWorkletSession({
+      context: { ...makeFakeContext(), get sinkId() { return sinkId; }, addEventListener: capture },
+      WorkletNodeCtor: harness.Ctor,
+      wasmModule: realWasmModule,
+      transportKind: "wired",
+    });
+    await session.dispose();
+    const count = harness.sentMessages.length;
+    const route = session.routeAssessment();
+    sinkId = "bt";
+    expect([...queued.keys()].sort()).toEqual(["devicechange", "sinkchange"]);
+    for (const listener of queued.values()) listener();
+    expect(enumerateDevices).not.toHaveBeenCalled();
+    expect(session.routeAssessment()).toBe(route);
+    expect(harness.sentMessages).toHaveLength(count);
+  });
+
+  it("waits for binding confirmation even when sinkchange arrives before setSinkId settles", async () => {
+    const events = new EventTarget();
+    const ack = Promise.withResolvers<void>();
+    const harness = makeFakeWorkletCtor();
+    let sinkId = "usb";
+    const session = await startClosedLoopWorkletSession({
+      context: {
+        ...makeFakeContext(),
+        get sinkId() { return sinkId; },
+        async setSinkId(id) {
+          sinkId = String(id);
+          events.dispatchEvent(new Event("sinkchange"));
+          await ack.promise;
+        },
+        addEventListener: events.addEventListener.bind(events),
+        removeEventListener: events.removeEventListener.bind(events),
+      },
+      WorkletNodeCtor: harness.Ctor,
+      wasmModule: realWasmModule,
+      transportKind: "wired",
+      calibratedLoopbackMs: 24,
+    });
+    try {
+      sinkId = "unannounced";
+      const pending = session.updateRouteProfile({ sinkId: "second-usb", transportKind: "wired" });
+      expect(sinkId).toBe("second-usb");
+      expect(pending.tier1Admissible).toBe(false);
+      expect(harness.sentMessages.at(-1)).toMatchObject({ type: "route", latencyMeasured: false });
+      ack.resolve();
+      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(true));
+      expect(session.routeAssessment().outputLatencyMs).toBeCloseTo(10.6667, 3);
+    } finally {
+      ack.resolve();
       await session.dispose();
     }
   });
