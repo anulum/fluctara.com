@@ -217,41 +217,73 @@ describe("PurchaseLibraryPage", () => {
     expect(screen.getByRole("progressbar")).toHaveValue(50);
   });
 
-  it.each(["ticket", "download", "encryption"])(
-    "retires a pending %s when the verified account changes",
-    async (stage) => {
-      const view = render(<PurchaseLibraryPage />);
-      const save = await screen.findByRole("button", { name: "Save encrypted offline" });
-      const phrase = () => screen.getByLabelText("Offline vault passphrase", { selector: "input" });
-      fireEvent.change(phrase(), { target: { value: "correct horse battery staple" } });
-      fireEvent.click(save);
-      // Stop at the selected boundary before its result reaches the next operation.
-      expect(issueMock).toHaveBeenCalledOnce();
-      if (stage !== "ticket") await issueMock.mock.results[0].value;
-      if (stage === "encryption") await downloadMock.mock.results[0].value;
-      authState.user = { id: "bob", display_name: "Bob" };
-      view.rerender(<PurchaseLibraryPage />);
-      await screen.findByRole("button", { name: "Save encrypted offline" });
-      expect(phrase()).toHaveValue("");
-      expect(downloadMock).toHaveBeenCalledTimes(stage === "ticket" ? 0 : 1);
-      expect(sealOfflineAsset).toHaveBeenCalledTimes(stage === "encryption" ? 1 : 0);
-      expect(vault.put).not.toHaveBeenCalled();
-    },
-  );
+  // C4 holds real ticket and file responses across login. A network gate cannot
+  // interleave React teardown between an already fulfilled promise and its next
+  // microtask. Check those exact local handoffs here as well. In particular the
+  // final IndexedDB guard can hide an unnecessary call to WebCrypto in C4.
+  it.each(["ticket", "verified bytes"])("stops before consuming already resolved %s", async (stage) => {
+    const view = render(<PurchaseLibraryPage />);
+    const save = await screen.findByRole("button", { name: "Save encrypted offline" });
+    fireEvent.change(screen.getByLabelText("Offline vault passphrase", { selector: "input" }), {
+      target: { value: "correct horse battery staple" },
+    });
+    fireEvent.click(save);
+    expect(issueMock).toHaveBeenCalledOnce();
+    if (stage === "verified bytes") await issueMock.mock.results[0].value;
+    const resolved = stage === "ticket" ? issueMock : downloadMock;
+    expect(resolved).toHaveBeenCalledOnce();
+    view.unmount();
+    await resolved.mock.results[0].value;
+    expect(downloadMock).toHaveBeenCalledTimes(stage === "ticket" ? 0 : 1);
+    expect(sealOfflineAsset).not.toHaveBeenCalled();
+  });
 
-  it("does not save a decrypted file or recovery export after leaving the library", async () => {
+  // C4's held download covers the last network boundary. After those bytes arrive,
+  // WebCrypto has no external pause point between sealing and the IndexedDB write.
+  // Use the existing scheduler here to switch owners at exactly that local handoff.
+  it("discards encryption finishing after the verified account changes", async () => {
+    const view = render(<PurchaseLibraryPage />);
+    const save = await screen.findByRole("button", { name: "Save encrypted offline" });
+    const phrase = () => screen.getByLabelText("Offline vault passphrase", { selector: "input" });
+    fireEvent.change(phrase(), { target: { value: "correct horse battery staple" } });
+    fireEvent.click(save);
+    await issueMock.mock.results[0].value;
+    await downloadMock.mock.results[0].value;
+    expect(sealOfflineAsset).toHaveBeenCalledOnce();
+    authState.user = { id: "bob", display_name: "Bob" };
+    view.rerender(<PurchaseLibraryPage />);
+    await screen.findByRole("button", { name: "Save encrypted offline" });
+    expect(phrase()).toHaveValue("");
+    expect(vault.put).not.toHaveBeenCalled();
+  });
+
+  // C4 holds the actual recovery export and detects browser saves. HTTP cannot
+  // pause after local digest verification but before the continuation that
+  // allocates the blob URL. Check this narrower teardown window separately.
+  it("never allocates a URL for a verified export after synchronous unmount", async () => {
+    const view = render(<PurchaseLibraryPage />);
+    await screen.findByText("asset-one");
+    fireEvent.click(screen.getByRole("button", { name: "Export purchase record" }));
+    expect(exportMock).toHaveBeenCalledOnce();
+    view.unmount();
+    await exportMock.mock.results[0].value;
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  // C4's held download and real decrypt cover acquisition and normal playback file
+  // recovery. Local WebCrypto decryption makes no request that the browser test
+  // can hold to place unmount precisely between decryption and the browser save.
+  it("does not save a decrypted file after leaving the library", async () => {
     vault.list.mockResolvedValue([record]);
     const view = render(<PurchaseLibraryPage />);
     const decrypt = await screen.findByRole("button", { name: "Decrypt and save" });
     fireEvent.change(screen.getByLabelText("Offline vault passphrase", { selector: "input" }), {
       target: { value: "correct horse battery staple" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Export purchase record" }));
     fireEvent.click(decrypt);
     view.unmount();
     expect(openMock).toHaveBeenCalledOnce();
-    expect(exportMock).toHaveBeenCalledOnce();
-    await Promise.all([openMock.mock.results[0].value, exportMock.mock.results[0].value]);
+    await openMock.mock.results[0].value;
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });

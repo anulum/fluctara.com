@@ -12,6 +12,7 @@ import { createHash, createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { verifyLibraryTransition } from "./library-transition";
 import { DatabaseSync } from "node:sqlite";
 
 interface SeededAccount {
@@ -990,21 +991,20 @@ test.describe("Chain C4 — Real purchase to download", () => {
     expect(bystanderExportJson.export.orders).toEqual([]);
     expect(bystanderExportJson.export.assets).toEqual([]);
 
-    // A second sign-in must retire the buyer's open library, including the secret input.
-    const phrase = page.getByRole("textbox", { name: "Offline vault passphrase" });
-    await expect(phrase).not.toHaveValue("");
-    await expect(page.getByRole("button", { name: "Decrypt and save" })).toBeEnabled();
+    const stream = await page.context().newPage();
     const otherTab = await page.context().newPage();
     try {
+      const streamRequests = await enforceLoopbackOnly(stream);
       const otherRequests = await enforceLoopbackOnly(otherTab);
-      await signInViaUi(otherTab, state.bystander);
-      await expect(page.getByText("No active one-time purchase assets are available.")).toBeVisible();
-      await expect(page.getByText("No encrypted offline assets are stored here.")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Decrypt and save" })).toHaveCount(0);
-      await expect(page.getByText(state.asset_id, { exact: true })).toHaveCount(0);
-      await expect.poll(async () => (await phrase.inputValue()).length).toBe(0);
+      await verifyLibraryTransition(
+        page, stream,
+        { id: state.asset_id, sha256: state.asset_sha256, buyerId: state.buyer.id },
+        () => signInViaUi(otherTab, state.bystander),
+      );
+      expect(streamRequests).toEqual([]);
       expect(otherRequests).toEqual([]);
     } finally {
+      await stream.close();
       await otherTab.close();
     }
 
