@@ -539,6 +539,14 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await page.locator("#moPhase").selectOption("30");
   const rigid = page.locator("#moStats tr").nth(2);
   await expect(rigid.locator("td")).toHaveText(["0.000", "0.000", "0.000", "0.000"]);
+  await expect(page.locator("#moStats tr").last().locator("td")).toHaveText([
+    "0.000", "0.000", "0.000", "0.000",
+  ]);
+  await page.locator("#moPoint").selectOption({ value: "8" });
+  await expect(page.locator("#moDetail")).toContainText("Point 9 · held-out group");
+  await page.locator("#moModel").selectOption("3");
+  await page.locator("#moPeak").click();
+  await expect(page.locator("#moDetail")).toContainText("Nonlinear error");
   await page.locator("#moZoom").check();
   await expect(rigid.locator("td").last()).toHaveText("0.000");
   await page.getByText("Compare a local series").click();
