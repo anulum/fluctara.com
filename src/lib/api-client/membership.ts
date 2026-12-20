@@ -159,7 +159,7 @@ export const membershipApi = {
   /** Complete a checkout session (demo mode activates the subscription directly). */
   completeCheckout: (sessionId: string) =>
     request<Subscription>(
-      `/api/v1/billing/checkout/complete/${sessionId}`,
+      `/api/v1/billing/checkout/complete/${encodeURIComponent(sessionId)}`,
       { method: "POST" },
       true,
     ),

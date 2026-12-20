@@ -239,6 +239,14 @@ refresh the shared projection; unavailable membership disables new purchases and
 provides retry. Plans already covered by effective membership are not offered as
 upgrades. Bought programme files retain their separate purchase authorisation.
 
+The client encodes checkout and saved preset identifiers as single URL path
+segments. To verify this with the disposable backend, run
+`pnpm test:e2e:chains-real --project=c5-demo-membership` after building the
+static export. The browser checks demo mode before starting checkout, reads
+the subscription after activation and cancellation, and verifies that a
+different identifier cannot activate the pending checkout or delete the saved
+preset. The test uses the account lifecycle runtime and its local mail sink.
+
 ## Browser sessions and local data
 
 Authenticated API calls, including account hydration and security settings, rotate

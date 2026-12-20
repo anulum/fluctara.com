@@ -70,6 +70,15 @@ export default defineConfig({
         baseURL: "http://localhost:3121",
       },
     },
+    {
+      name: "c5-demo-membership",
+      testMatch: "**/membership.chain.real.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        channel: "chromium",
+        baseURL: "http://localhost:3118",
+      },
+    },
   ],
   webServer: [
     {

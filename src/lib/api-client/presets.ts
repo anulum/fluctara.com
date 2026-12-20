@@ -89,7 +89,7 @@ export const presetsApi = {
   /** Delete one of the caller's saved sound presets. */
   deletePreset: (presetId: string) =>
     request<PresetDeletion>(
-      `/api/v1/presets/${presetId}`,
+      `/api/v1/presets/${encodeURIComponent(presetId)}`,
       { method: "DELETE" },
       true,
     ),
