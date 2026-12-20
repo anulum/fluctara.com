@@ -65,7 +65,7 @@ function AccountStudio({ owner }: { owner: string }) {
       <h2 className="text-xl font-semibold">Audio studio</h2>
       <p className="mt-2"><Link href="/studio/experience" className="underline">Open a portable experience file</Link></p>
       <AudioResources owner={owner}/>
-      <CalibrationStatus key={calibrationRevision} onPassport={setPassport} />
+      <CalibrationStatus key={`calibration:${calibrationRevision}`} onPassport={setPassport} />
       <p className="mt-1 text-sm text-muted">Configure a supported generator and render raw audio. Your completed result keeps its original settings when you edit the next sound.</p>
       <div className="mt-4 flex flex-wrap gap-4" role="group" aria-label="Studio workspace">
         <button type="button" aria-pressed={view === "quick"} onClick={() => switchFromProjects("quick")} className="underline">Quick render</button>
@@ -76,7 +76,7 @@ function AccountStudio({ owner }: { owner: string }) {
         ? <StudioProjectLibrary owner={owner} onDirty={setProjectDirty}/>
         : view === "functional"
           ? <FunctionalCarrierPanel accountId={owner}/>
-          : <StudioWorkspace key={renderRevision} owner={owner} iaf={iaf} onApplyIaf={() => { applied.current = true; }} />}
+          : <StudioWorkspace key={`workspace:${renderRevision}`} owner={owner} iaf={iaf} onApplyIaf={() => { applied.current = true; }} />}
     </main>
   </div>;
 }
