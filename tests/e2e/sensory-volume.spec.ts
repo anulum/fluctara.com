@@ -977,3 +977,35 @@ test("opening 3D reveals the complete inline scene and supports immediate keyboa
   await expect(scene).toBeInViewport({ ratio: 0.99 });
   expect((await scene.boundingBox())?.height).toBeGreaterThan(200);
 });
+
+test("resolve fine nerve edges from the live anatomy mesh", async ({ page }) => {
+  const { map, scene } = await openDevices(page);
+  await map.getByRole("button", { name: "Body atlas" }).click();
+  const structures = map.getByLabel("Body structures");
+  await expect(structures).toBeVisible();
+  const canvas = scene.locator("canvas").first();
+  await canvas.scrollIntoViewIfNeeded();
+  // Inspect the original WebGL drawing buffer before the browser clears it for presentation.
+  await canvas.evaluate((el: HTMLCanvasElement) => {
+    const gl = el.getContext("webgl2")!;
+    const observer = new MutationObserver(() => {
+      const { width, height } = el;
+      if (width * height <= 300000) return;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let edges = 0;
+      for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i] > 0 && pixels[i] < 255) edges++;
+      }
+      el.dataset.nerveEdges = String(edges);
+      el.dataset.renderError = String(gl.getError());
+      observer.disconnect();
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ["width"] });
+  });
+  await structures.selectOption("limbs");
+  await canvas.scrollIntoViewIfNeeded();
+  await expect(canvas).toHaveAttribute("data-nerve-edges", /^[1-9]/);
+  await expect(canvas).toHaveAttribute("data-render-error", "0");
+  await expect(map.locator(".thorax-layers input:checked")).toHaveCount(20);
+});
