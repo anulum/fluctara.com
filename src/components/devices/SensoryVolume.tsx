@@ -26,6 +26,7 @@ interface VolumeProps {
   view: BodyView;
   controller?: string;
   phase: number;
+  onPhase?: (index: number) => void;
   blocked: boolean;
   playing: boolean;
   reduced: boolean;
@@ -68,6 +69,7 @@ function pushState(viewer: Viewer, props: VolumeProps) {
     selected: props.selected,
     focusRequest: props.focusRequest,
     controller: props.controller,
+    onPhase: props.onPhase,
     phase: props.blocked ? 1 : props.phase,
     blocked: props.blocked,
     playing: props.playing,

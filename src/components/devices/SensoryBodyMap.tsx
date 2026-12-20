@@ -221,6 +221,14 @@ export function SensoryBodyMap({
   const complete =
     routeSites.length === (activeLoop?.companionSiteId ? 3 : 2) &&
     routeSites.every((site) => visibleSites.includes(site));
+  function selectPhase(index: number) {
+    if (!activeLoop || gated || !complete) return;
+    setStepping(true);
+    setPhase(index);
+    if (index !== 1) {
+      setSelectedSiteId(index === 0 ? activeLoop.sourceSiteId : activeLoop.targetSiteId);
+    }
+  }
   const routeLabels = (direction: SensoryDirection) =>
     routeSites
       .filter(({ spec }) => spec.direction === direction)
@@ -498,15 +506,7 @@ export function SensoryBodyMap({
                     disabled={gated || !complete}
                     aria-pressed={complete && (gated ? index === 1 : phase === index)}
                     className="rounded-md border border-border px-2 py-2 aria-pressed:border-accent aria-pressed:text-accent"
-                    onClick={() => {
-                      setStepping(true);
-                      setPhase(index);
-                      if (index !== 1) {
-                        setSelectedSiteId(
-                          index === 0 ? activeLoop.sourceSiteId : activeLoop.targetSiteId,
-                        );
-                      }
-                    }}
+                    onClick={() => selectPhase(index)}
                   >
                     {label}
                   </button>
@@ -543,6 +543,7 @@ export function SensoryBodyMap({
               controller={complete ? activeLoop?.controller : undefined}
               view={view}
               phase={phase}
+              onPhase={selectPhase}
               playing={playing}
               blocked={gated}
               reduced={reducedMotion}

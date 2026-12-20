@@ -695,6 +695,35 @@ export function mountVolume(root, select, fallback) {
 	const footer = document.createElement('div');
 	footer.className = 'volume-controls overflow-y-auto break-words';
 	stage.append(heading, footer);
+	const flow = document.createElement('section');
+	flow.className = 'volume-flow';
+	flow.setAttribute('aria-label', 'Illustrative feedback path');
+	footer.append(flow);
+	const phases = ['Measure', 'Decide', 'Act'].map((name, index) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		const title = document.createElement('strong');
+		title.textContent = name;
+		const detail = document.createElement('span');
+		button.append(title, detail);
+		button.onclick = () => {
+			if (stage.open && !flow.hidden && !model.blocked) model.onPhase(index);
+		};
+		flow.append(button);
+		return { button, detail };
+	});
+	function syncFlow() {
+		flow.hidden = !stage.open || !model?.controller || !model.onPhase || atlas?.regional === true;
+		if (flow.hidden) return;
+		const endpoints = output => model.sites.filter(site => site.route && site.output === output)
+			.map(site => site.label).join(' + ');
+		const labels = [endpoints(false), model.controller, model.blocked ? 'Output blocked' : endpoints(true)];
+		phases.forEach(({ button, detail }, index) => {
+			if (detail.textContent !== labels[index]) detail.textContent = labels[index];
+			button.disabled = model.blocked;
+			button.setAttribute('aria-pressed', String(model.phase === index));
+		});
+	}
 	panel.append(stage);
 	const slots = new Map();
 	function moveIntoStage(node, target) {
@@ -716,6 +745,7 @@ export function mountVolume(root, select, fallback) {
 			? 'Illustrative volume'
 			: atlas.whole ? reference.selectedOptions[0].text : 'Thorax atlas';
 		stage.showModal();
+		syncFlow();
 		moveIntoStage(views, heading);
 		views.className = 'camera-bar grid grid-cols-4 gap-1 basis-full stage-views';
 		moveIntoStage(angles, identity);
@@ -723,6 +753,7 @@ export function mountVolume(root, select, fallback) {
 		if (atlas) moveIntoStage(atlas.magnification, tools);
 		moveIntoStage(scene, stage);
 		stage.append(footer);
+		footer.scrollTop = 0;
 		for (const node of panel.querySelectorAll(':scope > .atlas-depth, :scope > .atlas-isolate'))
 			moveIntoStage(node, footer);
 		moveIntoStage(tools, footer);
@@ -979,6 +1010,7 @@ export function mountVolume(root, select, fallback) {
 		restoreView();
 		atlas.dispose();
 		atlas = null;
+		syncFlow();
 		siteList.disabled = !model.sites.length;
 		releasePair();
 		reference.hidden = false;
@@ -1037,6 +1069,7 @@ export function mountVolume(root, select, fallback) {
 			reference.value = whole ? variant : '';
 			atlas?.dispose();
 			atlas = next;
+			syncFlow();
 			siteList.disabled = next.regional || !model.sites.length;
 			if (hra) {
 				sections.hidden = !siteList.value;
@@ -1255,6 +1288,7 @@ export function mountVolume(root, select, fallback) {
 			const request = next.focusRequest;
 			const focus = request && request !== model?.focusRequest && request.siteId === next.selected;
 			model = next;
+			syncFlow();
 			if (resetPose) home();
 			if (focus) revealMarker(request.siteId);
 			refresh();

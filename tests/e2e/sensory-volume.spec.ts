@@ -1009,3 +1009,34 @@ test("resolve fine nerve edges from the live anatomy mesh", async ({ page }) => 
   await expect(canvas).toHaveAttribute("data-render-error", "0");
   await expect(map.locator(".thorax-layers input:checked")).toHaveCount(20);
 });
+
+test("step through every feedback path inside expanded anatomy", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { map } = await openDevices(page);
+  const loops = map.locator('[aria-label="Feedback loop overlay"] button');
+  const stage = page.getByRole("dialog", { name: "Expanded anatomy" });
+  const path = stage.getByRole("region", { name: "Illustrative feedback path" });
+  const expand = map.getByRole("button", { name: "Expand 3D" });
+  await expand.click();
+  await expect(path).toBeHidden();
+  await page.keyboard.press("Escape");
+  for (let i = 1; i <= 5; i++) {
+    await loops.nth(i).click();
+    await expand.click();
+    await expect(path.getByRole("button")).toHaveCount(3);
+    expect(await stage.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+    for (const phase of ["Measure", "Decide", "Act"]) {
+      const step = path.getByRole("button", { name: new RegExp("^" + phase) });
+      await expect(step.locator("span")).not.toBeEmpty();
+      await step.press("Enter");
+      await expect(step).toHaveAttribute("aria-pressed", "true");
+      await expect(step).toBeFocused();
+    }
+    await page.keyboard.press("Escape");
+    await expect(map.getByLabel("Pathway phase").getByText("Act", { exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+});
