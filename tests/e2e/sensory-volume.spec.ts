@@ -1066,3 +1066,35 @@ test("follow Sensory section history without reloading the atlas", async ({ page
   await expect(page.locator("#worigin")).toBeHidden();
   await expect(height).not.toContainText("site");
 });
+
+test("annotate both feedback outputs without moving the controller across the body", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { map, scene } = await openDevices(page);
+  await map.locator('[aria-label="Feedback loop overlay"] button').nth(4).click();
+  await map.getByRole("button", { name: "Expand 3D" }).click();
+  const stage = page.getByRole("dialog", { name: "Expanded anatomy" });
+  const overlay = scene.locator("canvas").last();
+  for (const view of ["Left", "Front"]) {
+    await stage.getByRole("button", { name: view + " camera view" }).click();
+    await expect.poll(() => overlay.evaluate((node: HTMLCanvasElement) => {
+      const { width, height } = node;
+      const data = node.getContext("2d")!.getImageData(0, 0, width, height).data;
+      // Count the pale name rows, excluding the coloured role headings.
+      return [0.04, 0.61].map((start, index) => {
+        let last = -height;
+        let count = 0;
+        for (let y = 0; y < height; y++) {
+          for (let x = Math.floor(width * start); x < width * (index ? 0.99 : 0.39); x++) {
+            const k = (y * width + x) * 4;
+            if (data[k] < 220 || data[k + 1] < 235 || data[k + 2] < 240 || data[k + 3] < 180)
+              continue;
+            if (y - last > 8 * width / node.clientWidth) count++;
+            last = y;
+            break;
+          }
+        }
+        return count;
+      });
+    })).toEqual([1, 3]);
+  }
+});
