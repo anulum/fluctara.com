@@ -24,15 +24,24 @@ import {
 export default function ExperimentsPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
+  }
+
+  return <AccountStudies key={user.id} />;
+}
+
+/** Keep active work on profile refresh and discard it synchronously when the owner changes. */
+function AccountStudies() {
   const [prerequisites, setPrerequisites] = useState<ExperimentPrerequisites | null>(null);
   const [studies, setStudies] = useState<StudySnapshot[] | null>(null);
   const [selected, setSelected] = useState<StudySnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadEpochRef = useRef(0);
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
 
   const load = useCallback(async () => {
     const epoch = ++loadEpochRef.current;
@@ -53,23 +62,14 @@ export default function ExperimentsPage() {
 
   useEffect(() => {
     loadEpochRef.current += 1;
-    if (!user) return;
     const timer = window.setTimeout(() => {
-      setPrerequisites(null);
-      setStudies(null);
-      setSelected(null);
-      setError(null);
       void load();
     }, 0);
     return () => {
       window.clearTimeout(timer);
       loadEpochRef.current += 1;
     };
-  }, [user, load]);
-
-  if (!hydrated || !user) {
-    return <div className="flex flex-1 items-center justify-center text-muted">Loading…</div>;
-  }
+  }, [load]);
 
   const upsert = (study: StudySnapshot) => {
     setStudies((current) => [
@@ -85,7 +85,6 @@ export default function ExperimentsPage() {
       <main className="mx-auto max-w-5xl px-5 py-8 sm:px-6">
         {selected ? (
           <StudyWorkspace
-            key={user.id}
             study={selected}
             onUpdated={upsert}
             onBack={() => setSelected(null)}
@@ -123,7 +122,7 @@ export default function ExperimentsPage() {
               </section>
             )}
 
-            {prerequisites ? <StudyBuilder key={user.id} prerequisites={prerequisites} onCreated={upsert} /> : !error ? <p className="text-sm text-muted">Loading qualified programmes and outcomes…</p> : null}
+            {prerequisites ? <StudyBuilder prerequisites={prerequisites} onCreated={upsert} /> : !error ? <p className="text-sm text-muted">Loading qualified programmes and outcomes…</p> : null}
 
             <section>
               <div className="flex items-end justify-between gap-3">
