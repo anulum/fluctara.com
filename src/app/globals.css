@@ -11,9 +11,13 @@
 @source "../**/*.{jsx,tsx}";
 @source not "../**/*.test.{jsx,tsx}";
 
-/* Shared utilities for the JS-created anatomy controls and layered canvases. */
-@source inline("rounded-xl overflow-hidden text-sm relative inset-0 w-full h-full flex flex-wrap items-center gap-1 p-3 grid overflow-y-auto underline cursor-pointer");
-@source inline("fixed flex-col text-white min-w-48 gap-2 px-3 py-2 justify-between break-words shrink-0 gap-1.5 min-w-0 flex-1 pb-2 text-xs mx-auto max-w-3xl p-2 min-h-9 w-4 h-4 font-mono text-center px-2");
+/* These two modules build the anatomical controls outside React. Scan the
+   class names at their source so other views can change independently. */
+@source "../components/devices/sensory-{volume,thorax}.js";
+
+/* Array filtering, transition strings, a container ref and the isolate
+   button variable are not layout utilities. See utility-sources.test.ts. */
+@source not inline("filter transform container isolate");
 
 :root {
   --background: #05090b;
