@@ -478,6 +478,35 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   await expect(info).toContainText("Restored sites");
   await scene.scrollIntoViewIfNeeded();
   await expect(info).toContainText("mm offset");
+
+  // A later rejected import must supersede an older read still in flight.
+  const reset = map.getByRole("button", { name: "Reset site" });
+  const save = map.getByRole("button", { name: "Save calibration" });
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await file.evaluate((node: HTMLInputElement) => {
+    node.addEventListener("change", () => {
+      const next = new DataTransfer();
+      next.items.add(new File([" ".repeat(16385)], "oversized.json"));
+      node.files = next.files;
+      node.dispatchEvent(new Event("change"));
+    }, { once: true });
+  });
+  await file.setInputFiles(path);
+  await expect(info).toContainText("No changes");
+  await save.click();
+  await expect(info).toContainText("Place a sensor first");
+
+  const original = JSON.parse(readFileSync(path, "utf8"));
+  await file.setInputFiles({
+    name: "extended.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...original, patient_id: "unexpected" })),
+  });
+  await expect(info).toContainText("No changes");
+  await expect(reset).toBeDisabled();
+  await file.setInputFiles(path);
+  await expect(info).toContainText("Restored sites");
+  await expect(reset).toBeEnabled();
 });
 
 test("registered regional anatomy shares one frame without invented sensor sites", async ({
