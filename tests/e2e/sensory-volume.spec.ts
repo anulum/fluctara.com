@@ -18,7 +18,7 @@ async function openDevices(page: Page) {
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const pack = path.match(
-      /^\/api\/v1\/catalogue\/anatomy\/(female|male|head|limbs|body|thorax)$/,
+      /^\/api\/v1\/catalogue\/anatomy\/(female|male|head|nerves|body|thorax)$/,
     );
     if (pack)
       return route.fulfill({
@@ -122,7 +122,7 @@ test("focus every device on the reference body and switch regions during feedbac
   await expect(map.locator(".thorax-layers input:checked")).toHaveCount(8);
   await expect(map.locator(".thorax-layers")).toContainText("Left ulnar nerve");
   for (const [id, count] of [
-    ["mirror", 6],
+    ["arm", 6],
     ["legs", 6],
     ["limbs", 20],
   ] as const) {
@@ -463,4 +463,36 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   await expect(info).toContainText("Restored sites");
   await scene.scrollIntoViewIfNeeded();
   await expect(info).toContainText("mm offset");
+});
+
+test("registered regional anatomy shares one frame without invented sensor sites", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const upload = (data: string) =>
+    map
+      .getByLabel("Body scan OBJ")
+      .setInputFiles({ name: "registered.obj", mimeType: "text/plain", buffer: Buffer.from(data) });
+  const rows = ["o FLUCTARA-Region"];
+  for (let i = 0; i <= 12; i++) {
+    const j = i * 4 + 1;
+    for (const x of [-180, 180]) for (const z of [-120, 120]) rows.push(`v ${x} ${i * 40} ${z}`);
+    if (i)
+      for (const n of [j, j + 1]) rows.push(`f ${n - 4} ${n - 2} ${n}`, `f ${n} ${n - 2} ${n + 2}`);
+  }
+  rows.push("o FLUCTARA-Heart", "v -40 200 10", "v 40 200 10", "v 0 300 10", "f 53 54 55");
+  const obj = rows.join("\n");
+  await upload(obj);
+  await expect(map.getByText(/Regional scan/)).toBeVisible();
+  await expect(map.getByLabel("Inspect sensory site")).toBeDisabled();
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  await scene.scrollIntoViewIfNeeded();
+  await expect(map.locator(".atlas-depth")).toContainText("Heart");
+  await expect(map.getByRole("button", { name: "Place on skin" })).toHaveCount(0);
+  await upload(obj.replace("300 10", "300 900"));
+  await expect(map.getByText(/Organ outside skin bounds/)).toBeVisible();
+  await expect(map.locator(".atlas-depth")).toContainText("Heart");
+  await map.getByRole("button", { name: "Body atlas" }).click();
+  await expect(map.getByLabel("Inspect sensory site")).toBeEnabled();
 });

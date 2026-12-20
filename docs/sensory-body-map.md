@@ -109,14 +109,16 @@ Eight layers show 40 selected [BodyParts3D 4.3](https://lifesciencedb.jp/bp3d/?l
 objects, including the brachial plexus, median, ulnar and radial nerves and
 selected digital branches. Open **Anatomical layers** to add bones or skin.
 Use **Inspect depth** to isolate a structure under the crosshair. These meshes
-share the BodyParts3D coordinate frame. Source coverage is partial and unilateral. **Right arm · mirrored** reflects
-the arm and cervical layers and restores triangle winding. **Leg nerves ·
-schematic** shows bilateral sciatic, tibial and fibular guides based on
-[lower limb branching anatomy](https://www.ncbi.nlm.nih.gov/books/NBK539725/).
-Both derived groups are off by default. The offline builder
-`scripts/build_sensory_limbs.py` checks the front and rear skin boundaries
-at each vertex. This does not establish clinical accuracy or check every
-triangle interior.
+share the BodyParts3D coordinate frame. **Right arm · Z-Anatomy** and **Leg nerves · Z-Anatomy** use selected
+named objects from [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy).
+The source uses symmetric pairs. The build tessellates the curves and fits
+them to this reference. It omits the deep fibular branch because the two
+reference surfaces do not align there. Both groups are optional. The new
+`nerves` pack is an adaptation under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Credits go to Kousaku Okubo, Gauthier Kervyn, Marcin Zielinski, Lluis Vinent
+and The Database Center for Life Science. See `scripts/build_sensory_nerves.py`
+for the input digest and transformations. Older packs remain for earlier clients.
+
 The HRA specimens have independent geometry. The build script
 `scripts/build_sensory_peripheral.py` in FLUCTARA lists the source object
 IDs and checks the export before simplification.
@@ -253,5 +255,29 @@ negative relative OBJ indices are supported. Limits are
 ignored. The browser keeps the original scale, centres the bounding box and
 estimates starting landmarks from its dimensions. Check the sites manually
 using **Inspect depth**. Replacing or closing the scan clears unsaved scan
-adjustments. The scan stays local. The viewer displays only the surface
-and illustrative device paths, without projecting internal reference organs.
+adjustments. The scan stays local. A standalone skin scan contains no internal anatomy.
+
+## Registering organ surfaces
+
+Use the FLUCTARA repository’s offline tool with segmented meshes of the same
+person. All inputs must use millimetres, triangular positive indices and
+anatomical left, superior and anterior as X, Y and Z. With a shared physical
+frame, a regional export can be created locally using
+
+```sh
+uv run --script scripts/register_sensory_scan.py skin.obj region.obj --aligned --regional --organ Heart=heart.obj --organ Liver=liver.obj
+```
+
+For different rigid frames, replace `--aligned` with `--pairs points.json`
+and `--tolerance-mm` followed by the maximum permitted landmark error.
+The JSON fields `fit` and `check` each contain arrays of coordinate pairs
+`[[organX, organY, organZ], [skinX, skinY, skinZ]]`. Use at least four
+noncoplanar fit landmarks and one separate check landmark. Use one common
+source frame for all organs. Review registration independently. The tool
+cannot infer organs, correct for breathing or pose changes, or certify
+clinical accuracy. Avoid identifying file names and keep exports private.
+
+Open the exported OBJ using Y up and +Z front. **Anatomical layers** controls
+visibility and surface opacity. **Inspect depth** lists the intersections.
+Regional scans omit device overlays and placement. Omit `--regional` only
+for a complete surface with arms down.
