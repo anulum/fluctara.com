@@ -562,6 +562,34 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#moError")).toContainText("Invalid series");
   await page.locator("#moClear").click();
   await expect(page.locator("#moError")).toBeEmpty();
+  await page.getByRole("link", { name: "Organ motion by slice" }).click();
+  const input = page.getByLabel("Motion report JSON");
+  const summary = {
+    voxels: 10, outside_fit_hull: 2, outside_source_grid: 1, mean_shift_mm: 3,
+    max_shift_mm: 5, min_jacobian: 0.8, max_jacobian: 1.2,
+  };
+  const organ = {
+    ...summary, reference_mm3: 100, predicted_mm3: 110,
+    slices: [{ ...summary, k: 7, mean_jacobian: 1.1 }],
+  };
+  const report = {
+    schema: "fluctara.motion.surface.v1", reference: "00", phase: "50",
+    model: "rigid_plus_local", scope: "regional_visualization_only",
+    interior: { method: "voxel_center_forward_jacobian", layers: { Heart: organ } },
+  };
+  const upload = () => input.setInputFiles({
+    name: "report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(report)),
+  });
+  await upload();
+  await expect(page.locator("#readout")).toContainText("Slice 7");
+  await expect(page.locator("#stats")).toContainText("0.110 mL");
+  await page.locator("#metric").selectOption("mean_jacobian");
+  await expect(page.locator("#heading")).toContainText("Local volume change");
+  await page.getByRole("button", { name: "Clear report" }).click();
+  await expect(page.locator("#readout")).toBeEmpty();
+  organ.predicted_mm3 = 20;
+  await upload();
+  await expect(page.locator("#message")).toContainText("Invalid report");
 });
 
 test("review a local surface report without replacing the selected device site", async ({ page }) => {
