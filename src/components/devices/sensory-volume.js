@@ -563,8 +563,8 @@ export function mountVolume(root, select, fallback) {
 	canvas.setAttribute('aria-hidden', 'true');
 	scene.append(canvas, overlay);
 	const tools = document.createElement('div');
-	toolbar.className = tools.className = 'flex flex-wrap items-center gap-1 p-3';
-	tools.classList.add('mx-auto', 'max-w-3xl');
+	toolbar.className = 'flex flex-wrap items-center gap-1 p-3';
+	tools.className = 'flex flex-wrap items-center gap-2 px-3 py-1 mx-auto max-w-3xl';
 	const siteList = control(tools, 'select', 'Inspect sensory site', []);
 	const section = document.createElement('input');
 	section.type = 'range';
@@ -590,7 +590,8 @@ export function mountVolume(root, select, fallback) {
 	views.setAttribute('role', 'group');
 	views.setAttribute('aria-label', 'Anatomical camera');
 	const angles = document.createElement('span');
-	angles.className = 'camera-angles text-xs font-mono text-center px-2';
+	const inlineAngles = 'camera-angles text-xs font-mono text-center px-2';
+	angles.className = inlineAngles;
 	// The camera looks from positive Z. X increases toward anatomical left.
 	let lastAngle, lastTilt;
 	const presets = ['Front', 'Right', 'Back', 'Left'].map((name, i) => {
@@ -615,10 +616,16 @@ export function mountVolume(root, select, fallback) {
 	expand.setAttribute('aria-haspopup', 'dialog');
 	expand.hidden = typeof stage.showModal !== 'function';
 	const heading = document.createElement('div');
-	heading.className = 'flex items-center gap-2 px-3 py-2 justify-between break-words';
+	heading.className = 'flex flex-wrap items-center gap-2 px-3 py-2 justify-between break-words';
 	const caption = document.createElement('strong');
-	heading.append(caption);
-	const exit = control(heading, 'button', 'Close view');
+	const identity = document.createElement('div');
+	identity.className = 'flex flex-col flex-1 min-w-0';
+	identity.append(caption);
+	heading.append(identity);
+	const actions = document.createElement('div');
+	actions.className = 'volume-exit flex justify-end';
+	heading.append(actions);
+	const exit = control(actions, 'button', 'Close view');
 	const footer = document.createElement('div');
 	footer.className = 'volume-controls overflow-y-auto break-words';
 	stage.append(heading, footer);
@@ -633,6 +640,9 @@ export function mountVolume(root, select, fallback) {
 	function restoreView() {
 		for (const [node, slot] of slots) slot.replaceWith(node);
 		slots.clear();
+		angles.className = inlineAngles;
+		siteList.classList.remove('w-28');
+		views.className = 'camera-bar ' + toolbar.className;
 		if (stage.open) stage.close();
 	}
 	expand.onclick = () => {
@@ -640,11 +650,17 @@ export function mountVolume(root, select, fallback) {
 			? 'Illustrative volume'
 			: atlas.whole ? reference.selectedOptions[0].text : 'Thorax atlas';
 		stage.showModal();
+		moveIntoStage(views, heading);
+		views.className = 'camera-bar grid grid-cols-4 gap-1 basis-full stage-views';
+		moveIntoStage(angles, identity);
+		angles.className = 'camera-angles text-xs font-mono';
+		if (atlas) moveIntoStage(atlas.magnification, tools);
 		moveIntoStage(scene, stage);
 		stage.append(footer);
 		for (const node of panel.querySelectorAll(':scope > .atlas-depth, :scope > .atlas-isolate'))
 			moveIntoStage(node, footer);
 		moveIntoStage(tools, footer);
+		siteList.classList.add('w-28');
 		overlay.focus({ preventScroll: true });
 	};
 	exit.onclick = restoreView;

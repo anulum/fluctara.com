@@ -50,4 +50,8 @@ html:has(.sv :modal) { overflow: hidden; }
 }
 .sv dialog .volume-scene { flex: 1; min-height: 140px; }
 .sv dialog button { flex: none; }
+@media (min-width: 34rem) {
+  .stage-views { flex-basis: auto; }
+  .volume-exit { order: 1; flex: 1; }
+}
 .volume-controls { max-height: 32dvh; }

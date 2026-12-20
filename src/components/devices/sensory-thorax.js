@@ -766,7 +766,8 @@ export function mountAtlas(
 	zoom.value = '100';
 	zoom.oninput = invalidate;
 	const magnification = document.createElement('label');
-	magnification.className = label.className = 'flex flex-wrap items-center gap-1.5 min-h-9';
+	label.className = 'flex flex-wrap items-center gap-1.5 min-h-9';
+	magnification.className = 'flex flex-1 items-center gap-1.5 min-w-48 min-h-9';
 	zoom.className = opacity.className = 'flex-1 min-w-0';
 	magnification.append('Atlas zoom', zoom);
 	box.append(summary, grid, label, magnification);
@@ -1101,6 +1102,8 @@ export function mountAtlas(
 		},
 		/** Layer preset selector. */
 		preset,
+		/** Move the live zoom slider with the expanded scene. */
+		magnification,
 		/** Identifier of the current anatomical reference. */
 		reference,
 		/** Approximate cardiac landmark in viewer coordinates. */

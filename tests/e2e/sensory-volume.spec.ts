@@ -901,7 +901,34 @@ test("expand the live anatomy without losing the camera, probe or sensor", async
   await expect(canvas).toBeInViewport({ ratio: 0.99 });
   expect(await stage.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   expect(await canvas.evaluate((c) => c.clientHeight / innerHeight)).toBeGreaterThan(0.5);
+  const originalViewport = page.viewportSize();
+  if (originalViewport) {
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 544, height: 320 },
+      { width: 568, height: 320 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect(stage.getByLabel("Atlas zoom")).toBeInViewport({ ratio: 0.99 });
+      await expect(canvas).toBeInViewport({ ratio: 0.99 });
+      expect(await stage.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+      expect(await canvas.evaluate((c) => c.clientHeight / innerHeight)).toBeGreaterThan(0.5);
+    }
+    await page.setViewportSize(originalViewport);
+  }
+  for (const side of ["Front", "Right", "Back", "Left"]) {
+    const button = stage.getByRole("button", { name: side + " camera view" });
+    await expect(button).toBeInViewport({ ratio: 0.99 });
+    expect(await button.evaluate((b) => b.clientHeight)).toBeGreaterThanOrEqual(42);
+  }
   await stage.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await stage.getByRole("button", { name: "Right camera view" }).click();
+  await expect(stage.getByText("Yaw 90° · Tilt 0°")).toBeVisible();
+  await stage.getByLabel("Atlas zoom").press("End");
+  await stage.getByRole("button", { name: "Front camera view" }).click();
+  await expect(stage.getByText("Yaw 0° · Tilt 0°")).toBeVisible();
+  await expect(stage.getByLabel("Atlas zoom")).toHaveValue("200");
   await stage.getByLabel("Cut depth from the front").press("ArrowLeft");
   await canvas.press("ArrowRight");
   await canvas.press("Escape");
@@ -911,6 +938,7 @@ test("expand the live anatomy without losing the camera, probe or sensor", async
   await expect(map.getByLabel("Inspect sensory site")).toHaveValue("chest-ecg");
   await expect(map.getByLabel("Cut depth from the front")).toHaveValue("23");
   await expect(map.getByText("Yaw 10° · Tilt 0°")).toBeVisible();
+  await expect(map.locator(".thorax-layers").getByLabel("Atlas zoom")).toHaveValue("200");
   await map.getByRole("button", { name: "Inspect depth" }).click();
   await expand.click();
   await expect(stage.locator(".atlas-depth")).toBeVisible();
