@@ -261,3 +261,39 @@ test("session history drops an open recording on withdrawal and account change",
     await history.close();
   }
 });
+
+test("rewards never carries an unpublished leaderboard name into another account", async ({ page }) => {
+  await open(page, 2, "en", "/rewards");
+  const name = page.getByRole("textbox", { name: "Display name" });
+  const join = page.getByRole("button", { name: "Join leaderboard" });
+  const rest = page.getByRole("combobox", { name: "Rest day" });
+  await expect(page.getByText("80000 XP", { exact: true })).toBeVisible();
+  await name.fill("Private draft");
+  await rest.selectOption("1");
+  await expect(join).toBeEnabled();
+
+  await switchAccount(page, 1);
+  await expect(page.getByText("0 XP", { exact: true })).toBeVisible();
+  await expect(name).toHaveValue("");
+  await expect(join).toBeDisabled();
+  await expect(rest).toHaveValue("0");
+
+  // Only a new choice by the new account may enable publication.
+  await name.fill("Second player");
+  await expect(join).toBeEnabled();
+});
+
+test("a failed rewards read after a switch leaves no old balance or actions", async ({ page }) => {
+  await open(page, 2, "en", "/rewards");
+  const balance = page.getByText("80000 XP", { exact: true });
+  await expect(balance).toBeVisible();
+  await page.getByRole("textbox", { name: "Display name" }).fill("Private draft");
+  await page.route("**/api/v1/gamification/progress", (route) => route.abort("failed"));
+  await switchAccount(page, 1);
+  await expect(page.locator("main").getByText("Failed to fetch", { exact: true })).toBeVisible();
+  await expect(balance).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Display name" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Join leaderboard" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Streak time zone" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Rest day" })).toHaveCount(0);
+});
