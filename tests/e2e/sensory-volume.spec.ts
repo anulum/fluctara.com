@@ -1040,3 +1040,29 @@ test("step through every feedback path inside expanded anatomy", async ({ page }
     );
   }
 });
+
+test("follow Sensory section history without reloading the atlas", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/body.html#hra1/female/4252");
+  const height = page.locator("#wd");
+  await expect(height).toContainText("3.8 mm above site");
+  await page.locator("#wnext").click();
+  await expect(height).toContainText("11.2 mm below site");
+  await page.locator("#ws").selectOption("male");
+  await expect(height).toContainText("Different reference");
+  await page.locator("#wreturn").click();
+  await expect(height).toContainText("3.8 mm above site");
+  await page.evaluate(() => {
+    location.hash = "hra1/male/4451";
+  });
+  await expect(page.locator("#ws")).toHaveValue("male");
+  await expect(height).toContainText("6.3 mm below site");
+  await page.goBack();
+  await expect(height).toContainText("3.8 mm above site");
+  await page.goForward();
+  await expect(height).toContainText("6.3 mm below site");
+  await page.evaluate(() => {
+    location.hash = "hra1/scan/1";
+  });
+  await expect(page.locator("#worigin")).toBeHidden();
+  await expect(height).not.toContainText("site");
+});
