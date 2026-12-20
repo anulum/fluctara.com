@@ -514,4 +514,14 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
     "href",
     "/devices/",
   );
+  await page.getByRole("link", { name: "Whole-body sections" }).click();
+  await expect(page.locator("#wi")).toContainText("/ 112");
+  await page.locator("#wo").selectOption("uterus");
+  await expect(page.locator("#wstatus")).toHaveText("Selected · Uterus and cervix");
+  await page.locator("#ws").selectOption("male");
+  await page.locator("#wo").selectOption("prostate");
+  await expect(page.locator("#wi")).toContainText("/ 123");
+  await expect(page.locator("#wstatus")).toHaveText("Selected · Prostate");
+  await page.getByRole("link", { name: "Forearm and tissue studies" }).click();
+  await expect(page.locator("#voxel")).toContainText("Right flexor");
 });
