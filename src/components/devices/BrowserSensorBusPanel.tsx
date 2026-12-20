@@ -59,6 +59,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
   const [busError, setBusError] = useState<string | null>(null);
   const [connectingPlugin, setConnectingPlugin] = useState<string | null>(null);
 
+  const busEpoch = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const sessionsRef = useRef<BrowserSensorSession[]>([]);
   const sessionChildrenRef = useRef<Map<string, Set<string>>>(new Map());
@@ -114,6 +115,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
   );
 
   const unplugAllSessions = useCallback(async () => {
+    busEpoch.current += 1;
     const active = [...sessionsRef.current];
     for (const s of active) {
       detachSessionState(s.streamId);
@@ -197,6 +199,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     ) => {
       setBusError(null);
       setConnectingPlugin(pluginId);
+      const epoch = busEpoch.current;
       try {
         const nav = navigator as unknown as {
           bluetooth?: NavigatorBluetoothLike;
@@ -206,7 +209,9 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
         let session: BrowserSensorSession;
         const common = {
           streamId,
-          onFrame: (frame: SignalFrameV1) => forwardFrame(streamId, frame),
+          onFrame: (frame: SignalFrameV1) => {
+            if (busEpoch.current === epoch) forwardFrame(streamId, frame);
+          },
           onError: (err: Error) => setBusError(err.message),
           onUnexpectedDisconnect: () => detachSessionState(streamId),
         };
@@ -270,6 +275,12 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
           if (!nav.serial) throw new Error("Web Serial is not available in this browser");
           session = await connectSerialNdjsonSensor({ serial: nav.serial, ...common });
         }
+        // The chooser may resolve after unmount or a consent refusal. Never
+        // open a fresh socket under the account that happens to be signed in.
+        if (epoch !== busEpoch.current) {
+          await session.disconnect();
+          return;
+        }
         const initialStreams =
           session.childStreamIds && session.childStreamIds.length > 0
             ? [...session.childStreamIds]
@@ -313,6 +324,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     const childrenMap = sessionChildrenRef.current;
     const configuredSet = configuredStreamsRef.current;
     return () => {
+      busEpoch.current += 1;
       const ws = wsRef.current;
       // Every paired session registers its child streams before it is listed, so the tracked
       // streams are exactly the ones configured on the bus.

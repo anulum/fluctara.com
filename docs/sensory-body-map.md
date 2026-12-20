@@ -12,6 +12,18 @@ Fluctara — In-app anatomical sensory body map documentation
 
 The `/devices` screen renders an interactive anatomical sensory body map (`SensoryBodyMap`) backed by a pure contract and state-derivation layer (`src/lib/sensory-body-map-data.ts` and `src/lib/sensory-body-map.ts`).
 
+## Connecting a source
+
+On the Devices screen, select a catalogue entry and a discovered device.
+Permission to use an unrecognised device applies only to that selection.
+Switching devices clears the checkbox. For a synthetic source, enter a positive
+heart rate in BPM or a positive frequency in Hz.
+
+Switching accounts clears the displayed connections, readings, selections and
+montage. The page closes its browser sensor connections. A pairing that finishes
+after the switch is disconnected before it can open another account's socket.
+Server devices remain associated with their owner.
+
 ## Design Principles
 
 - **Honest integration status:** Every anatomical interface carries its confirmed catalogue truth rendered as explicit text rather than colour alone:

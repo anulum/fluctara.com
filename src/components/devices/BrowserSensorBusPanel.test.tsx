@@ -78,6 +78,8 @@ describe("BrowserSensorBusPanel", () => {
   it("pairs a BLE 0x180D sensor, queues configure + ingest_frame, renders Tier 1 state, and hot-unplugs", async () => {
     let charListener: ((ev: Event) => void) | null = null;
     let stopCalled = 0;
+    const pending = Promise.withResolvers<void>();
+    let delayPairing = false;
     const btMock = {
       requestDevice: async () => ({
         id: "polar-1",
@@ -88,6 +90,7 @@ describe("BrowserSensorBusPanel", () => {
             getPrimaryService: async () => ({
               getCharacteristic: async () => ({
                 startNotifications: async function () {
+                  if (delayPairing) await pending.promise;
                   return this;
                 },
                 stopNotifications: async function () {
@@ -211,7 +214,16 @@ describe("BrowserSensorBusPanel", () => {
 
     // Teardown closes remaining session and swallows close fault
     ws.throwOnClose = true;
+    // A browser may deliver notifications while the previous account's
+    // connection is still being established, even after the page unmounts.
+    delayPairing = true;
+    await user.click(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ }));
     unmount();
+    const dv = new DataView(new Uint8Array([0x10, 60, 0x00, 0x04]).buffer);
+    charListener!({ target: { value: dv } } as unknown as Event);
+    await act(async () => { pending.resolve(); });
+    expect(MockWs.instances).toHaveLength(1);
+    expect(stopCalled).toBe(2);
   });
 
   it("handles missing runtime navigator APIs and non-Error pairing failures", async () => {
