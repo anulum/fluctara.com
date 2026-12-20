@@ -805,3 +805,47 @@ test("catalogue navigation keeps the reference volume mounted and returns keyboa
   await explorer.getByRole("button", { name: "Back to device" }).click();
   await expect(origin).toBeFocused();
 });
+
+test("round-trip every published calibration site through each reference skin", async ({ page }) => {
+  test.slow();
+  const profiles = JSON.parse(readFileSync("tests/fixtures/sensory/calibration-v1.json", "utf8"));
+  const { map, scene } = await openDevices(page);
+  const reference = map.getByLabel("Reference anatomy");
+  const picker = map.getByLabel("Inspect sensory site");
+  const inspect = map.getByRole("button", { name: "Inspect depth" });
+  const info = map.locator(".atlas-calibration");
+  const input = map.getByLabel("Calibration file");
+  const reset = map.getByRole("button", { name: "Reset site" });
+  const upload = (id: string) => input.setInputFiles({
+    name: "calibration.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(profiles[id])),
+  });
+  const models = ["bp3d", "female", "male"];
+  expect(Object.keys(profiles).sort()).toEqual(models);
+  for (const model of models) {
+    await reference.selectOption(model);
+    await expect(reference).toHaveValue(model, { timeout: 30000 });
+    if (await inspect.getAttribute("aria-pressed") !== "true") await inspect.click();
+    const sites = await picker.locator("option").evaluateAll(options =>
+      options.map(option => ({ id: option.getAttribute("value")!, label: option.textContent! })),
+    );
+    expect(sites).toHaveLength(19);
+    await upload(model);
+    await expect(info).toContainText("Restored sites · 19");
+    for (const { id, label } of sites) {
+      await picker.selectOption(id);
+      await scene.scrollIntoViewIfNeeded();
+      await expect(info).toContainText(label + " · ");
+      await expect(info).toContainText("mm offset");
+      await expect(reset).toBeEnabled();
+    }
+    // An incompatible import must preserve the complete active set.
+    await upload(model === "male" ? "female" : "male");
+    await expect(info).toContainText("No changes");
+    const download = page.waitForEvent("download");
+    await map.getByRole("button", { name: "Save calibration" }).click();
+    const exported = JSON.parse(readFileSync(await (await download).path(), "utf8"));
+    expect(exported).toEqual(profiles[model]);
+  }
+});
