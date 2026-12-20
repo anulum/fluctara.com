@@ -202,16 +202,21 @@ export async function prepareOutputRoute(
 
   const devices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
   return {
+    /** Read the latest assessment without starting another device lookup. */
     assessment: () => current,
+    /** Reconcile a silent sink switch after the browser resumes the audio context. */
     checkReadback() {
       if (concrete(context.sinkId) !== observedSink) sinkChanged();
     },
+    /** Apply a profile to the current sink or revoke its evidence while a new binding is pending. */
     update,
+    /** Subscribe to route assessments before resuming playback so startup changes are observed. */
     listen(callback: (assessment: AudioRouteAssessment) => void) {
       notify = callback;
       context.addEventListener?.("sinkchange", sinkChanged);
       devices?.addEventListener?.("devicechange", devicesChanged);
     },
+    /** Detach both browser listeners and discard outstanding device lookups and binding results. */
     dispose() {
       disposed = true;
       context.removeEventListener?.("sinkchange", sinkChanged);
