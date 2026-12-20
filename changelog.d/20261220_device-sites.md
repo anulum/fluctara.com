@@ -10,6 +10,6 @@ Fluctara — Device site mapping
 
 # Added (2026-12-20 — Device site mapping)
 
-Explore 46 catalogue associations in the 2D and 3D body map. Switch between
-sites, identify related feedback loops and return to the same catalogue card
-without selecting a device for connection or changing a live stream.
+- Explore 46 catalogue associations in the 2D and 3D body map. Switch between
+  sites, identify related feedback loops and return to the same catalogue card
+  without selecting a device for connection or changing a live stream.

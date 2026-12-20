@@ -988,32 +988,52 @@ export function mountAtlas(
 	scene.parentNode.append(credit);
 	update();
 	return {
+		/** Count of previously selected layers missing from the restored selection. */
 		unavailable,
+		/** Whether the scan covers only a region of the body. */
 		regional: !!scan?.regional,
+		/** Capture the controls needed to restore the current atlas view. */
 		snapshot() {
 			return {
+				/** Selected framing region. */
 				region: region.value,
+				/** Selected layer preset. */
 				preset: preset.value,
+				/** Magnification control value in percent. */
 				zoom: zoom.value,
+				/** Opacity control value in percent. */
 				opacity: opacity.value,
+				/** Current clipping control value. */
 				section: section.value,
+				/** Whether the layer controls are expanded. */
 				open: box.open,
+				/** Whether the inspection report is visible. */
 				probing: !report.hidden,
+				/** Key of the layer shown alone, or null for the combined view. */
 				isolated: isolated >= 0 ? keyOf(layers[isolated]) : null,
+				/** Copy of the probe coordinates as fractions of viewport width and height. */
 				cursor: [...cursor],
+				/** Checked layer keys retained across changes of view. */
 				keys: layers.filter((_, i) => toggles[i].checked).map(keyOf),
 			};
 		},
+		/** Button that toggles anatomical inspection. */
 		probe,
+		/** Report whether the probe is active. */
 		probing: () => !report.hidden,
+		/** Position the probe using normalised viewport coordinates. */
 		move,
+		/** Offset the probe from its current normalised position. */
 		step(dx, dy) {
 			move(cursor[0] + dx, cursor[1] + dy);
 		},
+		/** Test whether a pointer is within the active probe’s hit radius. */
 		onCursor(x, y, width, height) {
 			return !report.hidden && Math.hypot(x - width * cursor[0], y - height * cursor[1]) <= 22;
 		},
+		/** Cancel pending surface inspection. */
 		cancelPick,
+		/** Resolve the surface under the probe for the current camera and cut. */
 		trace(camera, bounds, cut, busy) {
 			if (report.hidden) return;
 			const key = [
@@ -1055,6 +1075,7 @@ export function mountAtlas(
 			query = busy ? '' : key;
 			return isolated;
 		},
+		/** Draw the probe on the overlay canvas. */
 		inspect(ctx, width, height) {
 			if (report.hidden) return;
 			const x = width * cursor[0],
@@ -1074,14 +1095,21 @@ export function mountAtlas(
 			ctx.stroke();
 			ctx.restore();
 		},
+		/** Layer preset selector. */
 		preset,
+		/** Identifier of the current anatomical reference. */
 		reference,
+		/** Approximate cardiac landmark in viewer coordinates. */
 		heart: hra ? (female ? [4, 0, 0] : [3, 0, 5]) : [2.5, 0, 4],
+		/** Whether whole-body framing is available. */
 		whole,
+		/** Camera region selector. */
 		region,
+		/** Resolve an adjusted placement, surface point or seed for a site. */
 		anchor,
 		// Only the original HRA skin can supply a public section height. Never
 		// serialise a personal scan, a user placement or a device identifier.
+		/** Return the reference cut height in tenths of a millimetre from the top of the skin. */
 		sectionHeight(id) {
 			if (!hra || !skin || !whole) return;
 			const seed = referenceSites[reference]?.[aliases[id] || id];
@@ -1093,7 +1121,9 @@ export function mountAtlas(
 			}
 			return Math.round((point[1] - top) * 100);
 		},
+		/** Supply a point occlusion test when visible skin and camera state allow it. */
 		behindSkin,
+		/** Compute the viewport span and origin for the active frame and zoom. */
 		bounds(width, height, selected) {
 			const [, x, y, z, h, w] = regions[whole ? region.value : 'chest'];
 			const origin = region.value === 'selected' ? anchor(selected) || [0, 0, 0] : [x, y, z];
@@ -1104,22 +1134,27 @@ export function mountAtlas(
 			);
 			return [(span * width) / height, span, 0, 1, origin];
 		},
+		/** Frame a mapped site and report whether its anchor was found. */
 		select(id) {
 			if (!anchor(id)) return false;
 			if (whole) region.value = 'selected';
 			reframe();
 			return true;
 		},
+		/** Restore default magnification and full framing where available. */
 		resetZoom() {
 			if (whole) region.value = 'full';
 			zoom.value = '100';
 			invalidate();
 		},
+		/** Check the heart layer against visibility and isolation controls. */
 		heartVisible: () =>
 			heartIndex >= 0 && toggles[heartIndex].checked && (isolated < 0 || isolated === heartIndex),
+		/** Render the selected anatomical layers with current opacity and clipping. */
 		draw(camera, bounds, section) {
 			gpu.draw(camera, bounds, section, toggles, Number(opacity.value) / 100, isolated);
 		},
+		/** Release the atlas controls and rendering resources. */
 		dispose() {
 			box.remove();
 			probe.remove();

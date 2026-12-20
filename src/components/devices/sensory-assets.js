@@ -49,7 +49,9 @@ export async function loadPack(name) {
 	}
 	const end = data.indexOf(10);
 	return {
+		/** Layer descriptors decoded from the verified pack header. */
 		layers: JSON.parse(new TextDecoder().decode(data.subarray(0, end))).layers,
+		/** Packed geometry following the header newline. */
 		bytes: data.subarray(end + 1),
 	};
 }

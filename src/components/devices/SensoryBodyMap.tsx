@@ -34,9 +34,13 @@ import {
 export interface SensoryBodyMapProps {
   /** Navigation from one catalogue card, with keyboard focus return. */
   readonly inspection?: {
+    /** Account ID used by the device manager to discard inspection across account changes. */
     readonly owner: string;
+    /** Catalogue device type used to look up the selected device and its capabilities. */
     readonly deviceType: string;
+    /** Sensory site to reveal and frame in the anatomical view. */
     readonly siteId: string;
+    /** Clear the inspection and restore focus to the originating catalogue control. */
     readonly returnToCard: () => void;
   };
   /** Backend device catalogue entries fetched by the device manager. */
