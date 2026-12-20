@@ -1068,6 +1068,8 @@ describe("BrowserSensorBusPanel", () => {
           act(() => ws.onmessage?.({ data: JSON.stringify(frame) }));
           expect(snapshots.at(-1)?.count).toBe(1);
           if (scenario === "refusal") {
+            // Retirement must finish even if both the transport and radio fail.
+            // C1 cannot force native send and GATT disconnect to throw during teardown.
             vi.spyOn(ws, "send").mockImplementationOnce(() => { throw new Error("Transport lost"); });
             disconnected.mockImplementationOnce(() => { throw new Error("Radio lost"); });
           }
