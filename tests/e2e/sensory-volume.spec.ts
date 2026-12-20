@@ -50,6 +50,11 @@ test("rotate anatomy, follow pathways and retain the selected site after context
   await selector.selectOption("chest-ecg");
   await map.getByLabel("Volume layers").selectOption("circulation");
   await map.getByLabel("Volume framing").selectOption("torso");
+  await map.getByRole("button", { name: "Right camera view" }).click();
+  await expect(map.getByText("Yaw 90° · Tilt 0°")).toBeVisible();
+  await expect(map.getByLabel("Volume framing")).toHaveValue("torso");
+  await map.getByRole("button", { name: "Front camera view" }).click();
+  await expect(map.getByText("Yaw 0° · Tilt 0°")).toBeVisible();
   const overlay = scene.locator("canvas").last();
   await overlay.scrollIntoViewIfNeeded();
   await expect.poll(() => overlay.evaluate((c: HTMLCanvasElement) => c.width)).not.toBe(300);
@@ -532,6 +537,9 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await map.getByRole("link", { name: "Human Holonomic Atlas" }).click();
   await expect(page.locator("#hzHuman")).toBeVisible();
   await expect(page.locator("#voxel")).toContainText("Right flexor digitorum profundus");
+  const stack = page.getByRole("slider", { name: "Forearm section overview" });
+  await stack.press("End");
+  await expect(stack).toHaveAttribute("aria-valuenow", "5");
   await page.locator("#armSide").selectOption({ index: 1 });
   await page.locator("#armLevel").selectOption({ index: 0 });
   await expect(page.locator("#sliceInfo")).toContainText("Left forearm · Z index 1870");
@@ -546,6 +554,11 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   );
   await page.getByRole("link", { name: "Whole-body sections" }).click();
   await expect(page.locator("#wi")).toContainText("/ 112");
+  await page.locator("#wdepth").click();
+  await expect(page.locator("#wdepth")).toHaveAttribute("aria-pressed", "false");
+  await page.locator("#wr").fill("90");
+  await page.locator("#wreset").click();
+  await expect(page.locator("#wr")).toHaveValue("0");
   await page.locator("#wo").selectOption("uterus");
   await expect(page.locator("#wstatus")).toHaveText("Selected · Uterus and cervix");
   await page.locator("#ws").selectOption("male");
